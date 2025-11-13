@@ -1,4 +1,7 @@
 {
+  "name": "kinhive",
+  "private": true,
+  "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node index.js"
@@ -8,18 +11,10 @@
     "webtorrent": "^2.8.4"
   },
   "devDependencies": {
-    "@tsconfig/node22": "^22.0.2",
+    "@biomejs/biome": "^2.3.5",
+    "@tsconfig/node24": "^24.0.1",
     "@types/node": "^24.10.0",
+    "@types/webtorrent": "^0.110.1",
     "typescript": "^5.9.3"
-  },
-  "overrides": {
-    "node-datachannel": "0.30.0",
-    "webtorrent": {
-      "@thaunknown/simple-peer": {
-        "webrtc-polyfill": {
-          "node-datachannel": "0.30.0"
-        }
-      }
-    }
   }
 }
