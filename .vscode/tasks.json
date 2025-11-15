@@ -4,13 +4,11 @@
 		{
 			"type": "npm",
 			"script": "build",
-			"path": "src",
 			"group": "build",
 			"problemMatcher": [
 				"$tsc"
 			],
 			"label": "npm: build",
-			"detail": "tsc -p tsconfig.json"
 		}
 	]
 }

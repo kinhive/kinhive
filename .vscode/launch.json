@@ -8,13 +8,13 @@
             "type": "node",
             "request": "launch",
             "name": "Launch Program",
-            "program": "${workspaceFolder}/src/index.ts",
-            "preLaunchTask": "npm: build",
+            "program": "${workspaceFolder}/src/index.mts",
+            // "preLaunchTask": "npm: build",
             "skipFiles": [
                 "<node_internals>/**"
             ],
             "outFiles": [
-                "${workspaceFolder}/src/index.js"
+                "${workspaceFolder}/dist/**/*.mjs"
             ]
         }
     ]
