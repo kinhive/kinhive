@@ -1,5 +1,7 @@
 import type { AddressInfo } from "node:net";
-import { hex2bin } from "uint8-util";
+import dotenv from 'dotenv'
+
+dotenv.config();
 
 const peerIdString = process.env.PEER_ID;
 if (!peerIdString) {
@@ -9,12 +11,16 @@ if (peerIdString.length !== 20) {
 	throw new Error("PEER_ID must be a 20-character UTF-16 string");
 }
 
+const trackerPort = process.env.TRACKER_PORT && parseInt(process.env.TRACKER_PORT, 10);
+if (!trackerPort || (Number.isNaN(trackerPort) || trackerPort <= 0 || trackerPort > 65535)) {
+	throw new Error("TRACKER_PORT must be a valid port number between 1 and 65535");
+}
+
 // start tracker server listening! Use 0 to listen on a random free port.
-const port = 0;
 const hostname = "localhost";
 const trackerServer = (await import("./tracker-server/index.mts"))
 	.trackerServer;
-trackerServer.listen(port, hostname, async () => {
+trackerServer.listen(trackerPort, hostname, async () => {
 	// Do something on listening...
 	const websocketAddress = trackerServer.ws?.address() as
 		| AddressInfo
@@ -62,5 +68,5 @@ server.listen({ port: 8080 }, (err, address) => {
 		console.error(err);
 		process.exit(1);
 	}
-	console.log(`Server listening at ${address}`);
+	console.log(`Web Server listening at ${address}`);
 });

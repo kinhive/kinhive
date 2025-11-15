@@ -43,7 +43,7 @@ trackerServer.on("warning", (err: Error) => {
 trackerServer.on("listening", () => {
     // fired when all requested servers are listening
 
-    console.log(`WebSocket tracker is listening.`);
+    console.log(`Tracker is listening.`);
 });
 
 
