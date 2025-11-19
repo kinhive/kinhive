@@ -1,72 +1,126 @@
 import type { AddressInfo } from "node:net";
-import dotenv from 'dotenv'
+import debug from "debug";
+import dotenv from "dotenv";
 
-dotenv.config();
+debug.enable("*,-simple-peer*,-nat-api*,-nat-pmp");
+debug.log = console.info.bind(console);
 
-const peerIdString = process.env.PEER_ID;
-if (!peerIdString) {
-	throw new Error("PEER_ID environment variable is not set");
-}
-if (peerIdString.length !== 20) {
-	throw new Error("PEER_ID must be a 20-character UTF-16 string");
-}
+const { seederIdBuffer, clientIdBuffer, trackerPort } = getEnvVars();
 
-const trackerPort = process.env.TRACKER_PORT && parseInt(process.env.TRACKER_PORT, 10);
-if (!trackerPort || (Number.isNaN(trackerPort) || trackerPort <= 0 || trackerPort > 65535)) {
-	throw new Error("TRACKER_PORT must be a valid port number between 1 and 65535");
-}
+function getEnvVars() {
+	dotenv.config();
 
-// start tracker server listening! Use 0 to listen on a random free port.
-const hostname = "localhost";
-const trackerServer = (await import("./tracker-server/index.mts"))
-	.trackerServer;
-trackerServer.listen(trackerPort, hostname, async () => {
-	// Do something on listening...
-	const websocketAddress = trackerServer.ws?.address() as
-		| AddressInfo
-		| null
-		| undefined;
-	const udpAddress = trackerServer.udp6?.address() as
-		| AddressInfo
-		| null
-		| undefined;
-	const httpAddress = trackerServer.http?.address() as
-		| AddressInfo
-		| null
-		| undefined;
-
-	const announceList: string[] = [];
-	if (websocketAddress) {
-		announceList.push(
-			`wss://${websocketAddress.address}:${websocketAddress.port}`,
-		);
+	const seederPeerIdString = process.env.SEEDER_PEER_ID;
+	if (!seederPeerIdString) {
+		throw new Error("SEEDER_PEER_ID environment variable is not set");
 	}
-	if (udpAddress) {
-		announceList.push(`udp://${udpAddress.address}:${udpAddress.port}`);
+	if (seederPeerIdString.length !== 20 || Array.from(seederPeerIdString).some(char => char.charCodeAt(0) >= 256)) {
+		throw new Error("SEEDER_PEER_ID must be a 20-character string of ASCII characters");
 	}
-	if (httpAddress) {
-		announceList.push(
-			`http://${httpAddress.address}:${httpAddress.port}/announce`,
+	const seederIdBuffer = Buffer.from(seederPeerIdString, "ascii");
+
+
+	const clientPeerIdString = process.env.CLIENT_PEER_ID;
+	if (!clientPeerIdString) {
+		throw new Error("CLIENT_PEER_ID environment variable is not set");
+	}
+	if (clientPeerIdString.length !== 20 || Array.from(clientPeerIdString).some(char => char.charCodeAt(0) >= 256)) {
+		throw new Error("CLIENT_PEER_ID must be a 20-character string of ASCII characters");
+	}
+	const clientIdBuffer = Buffer.from(clientPeerIdString, "ascii");
+
+	const trackerPort =
+		process.env.TRACKER_PORT && parseInt(process.env.TRACKER_PORT, 10);
+	if (
+		!trackerPort ||
+		Number.isNaN(trackerPort) ||
+		trackerPort <= 0 ||
+		trackerPort > 65535
+	) {
+		throw new Error(
+			"TRACKER_PORT must be a valid port number between 1 and 65535",
 		);
 	}
 
-	const seeder = new (await import("./seeder/index.mts")).Seeder(
-		peerIdString,
-		announceList.flat(),
-	);
-	seeder.start();
+	return { seederIdBuffer, clientIdBuffer, trackerPort };
+}
+
+async function startTrackerServer(
+	then: (announceList: string[]) => Promise<void> | void,
+) {
+	const hostname = "localhost";
+	const trackerServerModule = await import("./tracker-server/index.mts");
+	const trackerServer = trackerServerModule.trackerServer;
+	trackerServer.listen(trackerPort, hostname, async () => {
+		const websocketAddress = trackerServer.ws?.address() as
+			| AddressInfo
+			| null
+			| undefined;
+		const udpAddress = trackerServer.udp6?.address() as
+			| AddressInfo
+			| null
+			| undefined;
+		const httpAddress = trackerServer.http?.address() as
+			| AddressInfo
+			| null
+			| undefined;
+
+		const announceList: string[] = [];
+		if (websocketAddress) {
+			announceList.push(
+				`ws://[${websocketAddress.address}]:${websocketAddress.port}`,
+			);
+		}
+		if (udpAddress) {
+			announceList.push(`udp://[${udpAddress.address}]:${udpAddress.port}`);
+		}
+		if (httpAddress) {
+			announceList.push(
+				`http://[${httpAddress.address}]:${httpAddress.port}/announce`,
+			);
+		}
+
+		await then(announceList);
+	});
+
+	return trackerServer;
+}
+
+async function startSeeder(announceList: string[]) {
+	const seederModule = await import("./seeder/index.mts");
+	const seeder = new seederModule.Seeder(seederIdBuffer, announceList);
+	seeder.addSeedPath("/workspaces/kinhive/src/seeder/ToSeed");
+	return await seeder.start();
+}
+
+async function startClient(announceList: string[]) {
+	const clientModule = await import("./client/index.mts");
+	const client = new clientModule.Client(clientIdBuffer, announceList);
+	return await client.start();
+}
+
+const trackerServer = await startTrackerServer(async (announceList) => {
+	const seeder = await startSeeder(announceList);
+	const client = await startClient(announceList);
+	// await startWebServer(trackerServer, client, seeder);
 });
 
-const server = (await import("fastify")).default();
+async function startWebServer(trackerServer: any, client: any, seeder: any) {
+	const fastifyModule = await import("fastify");
+	const server = fastifyModule.default();
 
-server.get("/ping", async (request, reply) => {
-	return "pong\n";
-});
+	server.get("/ping", async (request, reply) => {
+		const x = trackerServer.x;
+		const y = client.x;
+		const z = seeder.x;
+		return "pong\n";
+	});
 
-server.listen({ port: 8080 }, (err, address) => {
-	if (err) {
-		console.error(err);
-		process.exit(1);
-	}
-	console.log(`Web Server listening at ${address}`);
-});
+	server.listen({ port: 8080 }, (err, address) => {
+		if (err) {
+			console.error(err);
+			process.exit(1);
+		}
+		console.log(`Web Server listening at ${address}`);
+	});
+}
