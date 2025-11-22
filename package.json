@@ -5,7 +5,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "build:watch": "tsc -p tsconfig.json --watch",
-    "start": "node dist/index.mjs"
+    "start": "node --experimental-transform-types src/index.mts",
+    "start:after-tsc": "node dist/index.mjs"
   },
   "dependencies": {
     "bittorrent-tracker": "^11.2.2",

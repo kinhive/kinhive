@@ -1,31 +1,41 @@
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import debug from "debug";
 import dotenv from "dotenv";
 
-debug.enable("*,-simple-peer*,-nat-api*,-nat-pmp");
+// debug.enable("*,-simple-peer*,-nat-api*,-nat-pmp");
 debug.log = console.info.bind(console);
 
 const { seederIdBuffer, clientIdBuffer, trackerPort } = getEnvVars();
 
 function getEnvVars() {
-	dotenv.config();
+	dotenv.config({ path: `${path.resolve(process.cwd(), ".env.example")}` });
 
 	const seederPeerIdString = process.env.SEEDER_PEER_ID;
 	if (!seederPeerIdString) {
 		throw new Error("SEEDER_PEER_ID environment variable is not set");
 	}
-	if (seederPeerIdString.length !== 20 || Array.from(seederPeerIdString).some(char => char.charCodeAt(0) >= 256)) {
-		throw new Error("SEEDER_PEER_ID must be a 20-character string of ASCII characters");
+	if (
+		seederPeerIdString.length !== 20 ||
+		Array.from(seederPeerIdString).some((char) => char.charCodeAt(0) >= 256)
+	) {
+		throw new Error(
+			"SEEDER_PEER_ID must be a 20-character string of ASCII characters",
+		);
 	}
 	const seederIdBuffer = Buffer.from(seederPeerIdString, "ascii");
-
 
 	const clientPeerIdString = process.env.CLIENT_PEER_ID;
 	if (!clientPeerIdString) {
 		throw new Error("CLIENT_PEER_ID environment variable is not set");
 	}
-	if (clientPeerIdString.length !== 20 || Array.from(clientPeerIdString).some(char => char.charCodeAt(0) >= 256)) {
-		throw new Error("CLIENT_PEER_ID must be a 20-character string of ASCII characters");
+	if (
+		clientPeerIdString.length !== 20 ||
+		Array.from(clientPeerIdString).some((char) => char.charCodeAt(0) >= 256)
+	) {
+		throw new Error(
+			"CLIENT_PEER_ID must be a 20-character string of ASCII characters",
+		);
 	}
 	const clientIdBuffer = Buffer.from(clientPeerIdString, "ascii");
 

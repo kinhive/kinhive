@@ -1,6 +1,5 @@
 import EventEmitter from "node:events";
 import * as fsPromises from "node:fs/promises";
-import * as path from "node:path";
 // @ts-expect-error no types
 import WebTorrent from "webtorrent";
 
