@@ -31,8 +31,7 @@ export class Seeder {
 			}
 			const torrent = this.client.seed(
 				seedDirPath,
-				{ private: true },
-				// { private: true, announce: this.announce },
+				{ private: true, announce: this.announce },
 				(torrent: any) => {
 					console.log(`Seeding directory: ${seedDirPath}`);
 					console.log(`Magnet URI: ${torrent.magnetURI}`);
