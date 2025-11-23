@@ -1,0 +1,108 @@
+import { initTRPC } from '@trpc/server';
+import { createHTTPServer } from '@trpc/server/adapters/standalone';
+import { z } from 'zod';
+
+interface SwarmStats { complete: number; incomplete: number }
+interface TrackerServer { torrents: Record<string, SwarmStats> }
+interface SeedTorrent { name: string; infoHash: string; downloaded: number; uploaded: number; ratio: number; numPeers: number }
+interface SeederInstance { client: { torrents: SeedTorrent[] } }
+
+const t = initTRPC.create();
+
+export const BackendStatsSchema = z.object({
+  torrentsCount: z.number(),
+  torrents: z.array(
+    z.object({
+      infoHash: z.string(),
+      name: z.string().optional(),
+      complete: z.number(),
+      incomplete: z.number(),
+      downloaded: z.number().optional(),
+      uploaded: z.number().optional(),
+      ratio: z.number().optional(),
+      numPeers: z.number().optional(),
+    }),
+  ),
+});
+
+export type BackendStats = z.infer<typeof BackendStatsSchema>;
+
+export const backendRouter = t.router({
+  stats: t.procedure.output(BackendStatsSchema).query(({ ctx }) => {
+    const { trackerServer, seeder } = ctx as { trackerServer: TrackerServer; seeder: SeederInstance };
+    
+    // Get tracker stats
+    const torrentsObj: Record<string, SwarmStats> = trackerServer?.torrents || {};
+    const trackerEntries = Object.entries(torrentsObj) as Array<[string, SwarmStats]>;
+    
+    // Get seeder stats
+    const client = seeder?.client;
+    const seederTorrents: SeedTorrent[] = client?.torrents || [];
+    
+    // Merge torrents by infoHash
+    interface MergedTorrent {
+      infoHash: string;
+      name?: string;
+      complete: number;
+      incomplete: number;
+      downloaded?: number;
+      uploaded?: number;
+      ratio?: number;
+      numPeers?: number;
+    }
+    const mergedTorrentsMap = new Map<string, MergedTorrent>();
+    
+    // Add tracker torrents
+    for (const [infoHash, swarm] of trackerEntries) {
+      mergedTorrentsMap.set(infoHash, {
+        infoHash,
+        complete: swarm?.complete || 0,
+        incomplete: swarm?.incomplete || 0,
+      });
+    }
+    
+    // Merge seeder torrents
+    for (const torrent of seederTorrents) {
+      const existing = mergedTorrentsMap.get(torrent.infoHash);
+      if (existing) {
+        mergedTorrentsMap.set(torrent.infoHash, {
+          ...existing,
+          name: torrent.name,
+          downloaded: torrent.downloaded,
+          uploaded: torrent.uploaded,
+          ratio: torrent.ratio,
+          numPeers: torrent.numPeers,
+        });
+      } else {
+        mergedTorrentsMap.set(torrent.infoHash, {
+          infoHash: torrent.infoHash,
+          name: torrent.name,
+          complete: 0,
+          incomplete: 0,
+          downloaded: torrent.downloaded,
+          uploaded: torrent.uploaded,
+          ratio: torrent.ratio,
+          numPeers: torrent.numPeers,
+        });
+      }
+    }
+    
+    return {
+      torrentsCount: mergedTorrentsMap.size,
+      torrents: Array.from(mergedTorrentsMap.values()),
+    };
+  }),
+});
+
+export type BackendRouter = typeof backendRouter;
+
+export function createBackendStatsServer(
+  trackerServer: TrackerServer,
+  seeder: SeederInstance,
+  port: number
+) {
+  return createHTTPServer({
+    router: backendRouter,
+    createContext: () => ({ trackerServer, seeder }),
+  }).listen(port);
+}

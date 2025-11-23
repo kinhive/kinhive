@@ -1,30 +1,20 @@
 import { track, effect } from 'ripple';
-import { createTRPCClient, httpBatchLink } from '@trpc/client';
-import { type WebRouter } from '../trpc/router.mts';
+import { trpcClient } from './api.ts';
 
-interface TorrentItem { infoHash: string; complete: number; incomplete: number }
-interface SeedItem { name: string; infoHash: string; downloaded: number; uploaded: number; ratio: number; numPeers: number }
+interface TorrentItem { infoHash: string; name?: string; complete: number; incomplete: number; downloaded?: number; uploaded?: number; ratio?: number; numPeers?: number }
 import './style.css';
 
 export component App() {
   // Reactive state
   let torrentsCount = track(0);
   let torrents = #[] as TorrentItem[];
-  let seedsCount = track(0);
-  let seeds = #[] as SeedItem[];
   let lastError = track<string | null>(null);
-
-  const client = createTRPCClient<WebRouter>({
-    links: [httpBatchLink({ url: 'http://localhost:3000/trpc' })],
-  });
 
   async function fetchStats() {
     try {
-      const data = await client.stats.query();
-      @torrentsCount = data.tracker.torrentsCount;
-      torrents.splice(0, torrents.length, ...data.tracker.torrents);
-      @seedsCount = data.seeder.seedsCount;
-      seeds.splice(0, seeds.length, ...data.seeder.seeds);
+      const data = await trpcClient.stats.query();
+      @torrentsCount = data.torrentsCount;
+      torrents.splice(0, torrents.length, ...data.torrents);
       @lastError = null;
     } catch (e) {
       console.error('Failed to fetch stats', e);
@@ -54,10 +44,10 @@ export component App() {
       <div class="error-banner">{'Error: '}{@lastError}</div>
     }
     <section class="stats-section">
-      <h2>{'Tracker'}</h2>
+      <h2>{'Torrents'}</h2>
       <div class="stat-card">
         <div class="stat-value">{@torrentsCount}</div>
-        <div class="stat-label">{'Torrents'}</div>
+        <div class="stat-label">{'Total Torrents'}</div>
       </div>
       <div class="torrents-list">
         if (torrents.length === 0 && !lastError) {
@@ -65,34 +55,25 @@ export component App() {
         } else {
           for (const t of torrents; key t.infoHash) {
             <div class="torrent-item">
-              <div class="torrent-hash">{t.infoHash.substring(0,16)}{'...'}</div>
-              <div class="torrent-peers">
+              <div class="torrent-header">
+                <div class="torrent-name">{t.name || t.infoHash.substring(0,16) + '...'}</div>
+                <div class="torrent-hash">{t.infoHash.substring(0,16)}{'...'}</div>
+              </div>
+              <div class="torrent-stats">
                 <span class="complete">{t.complete}{' seeders'}</span>
                 <span class="incomplete">{t.incomplete}{' leechers'}</span>
-              </div>
-            </div>
-          }
-        }
-      </div>
-    </section>
-    <section class="stats-section">
-      <h2>{'Seeder'}</h2>
-      <div class="stat-card">
-        <div class="stat-value">{@seedsCount}</div>
-        <div class="stat-label">{'Active Seeds'}</div>
-      </div>
-      <div class="seeds-list">
-        if (seeds.length === 0 && !lastError) {
-          <div class="empty">{'No seeds active.'}</div>
-        } else {
-          for (const s of seeds; key s.infoHash) {
-            <div class="seed-item">
-              <div class="seed-name">{s.name || 'Unnamed'}</div>
-              <div class="seed-stats">
-                <span>{'↑ '}{formatBytes(s.uploaded)}</span>
-                <span>{'↓ '}{formatBytes(s.downloaded)}</span>
-                <span>{'Ratio: '}{s.ratio.toFixed(2)}</span>
-                <span>{s.numPeers}{' peers'}</span>
+                if (t.uploaded !== undefined) {
+                  <span>{'↑ '}{formatBytes(t.uploaded)}</span>
+                }
+                if (t.downloaded !== undefined) {
+                  <span>{'↓ '}{formatBytes(t.downloaded)}</span>
+                }
+                if (t.ratio !== undefined) {
+                  <span>{'Ratio: '}{t.ratio.toFixed(2)}</span>
+                }
+                if (t.numPeers !== undefined) {
+                  <span>{t.numPeers}{' connected'}</span>
+                }
               </div>
             </div>
           }

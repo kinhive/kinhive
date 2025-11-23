@@ -2,11 +2,9 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { nodeHTTPRequestHandler } from "@trpc/server/adapters/node-http";
 import dotenv from "dotenv";
-import { createWebRouter } from "./trpc/router.mts";
 
-dotenv.config({ path: path.resolve(process.cwd(), ".env") });
+dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 
 function loadEnv() {
 	const webPort = process.env.WEB_PORT && parseInt(process.env.WEB_PORT, 10);
@@ -14,44 +12,27 @@ function loadEnv() {
 		throw new Error("WEB_PORT must be a valid port number between 1 and 65535");
 	}
 
-	const trackerStatsPort =
-		process.env.TRACKER_STATS_PORT &&
-		parseInt(process.env.TRACKER_STATS_PORT, 10);
+	const backendStatsPort =
+		process.env.BACKEND_STATS_PORT &&
+		parseInt(process.env.BACKEND_STATS_PORT, 10);
 	if (
-		!trackerStatsPort ||
-		Number.isNaN(trackerStatsPort) ||
-		trackerStatsPort <= 0 ||
-		trackerStatsPort > 65535
+		!backendStatsPort ||
+		Number.isNaN(backendStatsPort) ||
+		backendStatsPort <= 0 ||
+		backendStatsPort > 65535
 	) {
 		throw new Error(
-			"TRACKER_STATS_PORT must be a valid port number between 1 and 65535",
+			"BACKEND_STATS_PORT must be a valid port number between 1 and 65535",
 		);
 	}
 
-	const seederStatsPort =
-		process.env.SEEDER_STATS_PORT &&
-		parseInt(process.env.SEEDER_STATS_PORT, 10);
-	if (
-		!seederStatsPort ||
-		Number.isNaN(seederStatsPort) ||
-		seederStatsPort <= 0 ||
-		seederStatsPort > 65535
-	) {
-		throw new Error(
-			"SEEDER_STATS_PORT must be a valid port number between 1 and 65535",
-		);
-	}
-
-	return { webPort, trackerStatsPort, seederStatsPort };
+	return { webPort, backendStatsPort };
 }
 
 async function main() {
-	const { webPort, trackerStatsPort, seederStatsPort } = loadEnv();
+	const { webPort, backendStatsPort } = loadEnv();
 
-	const trackerStatsUrl = `http://localhost:${trackerStatsPort}`;
-	const seederStatsUrl = `http://localhost:${seederStatsPort}`;
-
-	const appRouter = createWebRouter(trackerStatsUrl, seederStatsUrl);
+	const backendStatsUrl = `http://localhost:${backendStatsPort}`;
 
 	// Wrap to serve static files
 	const publicDir = path.join(
@@ -60,16 +41,34 @@ async function main() {
 	);
 
 	const server = http.createServer(async (req, res) => {
-		// Serve tRPC on /trpc
+		// Proxy tRPC requests to backend
 		if (req.url?.startsWith("/trpc")) {
-			// Extract procedure path after /trpc/ (e.g. /trpc/stats -> stats)
-			const procPath = req.url.replace(/^\/trpc\/?/, "").split("?")[0];
-			return nodeHTTPRequestHandler({
-				router: appRouter,
-				req,
-				res,
-				path: procPath, // tRPC expects the procedure path only
-			});
+			const backendUrl = `${backendStatsUrl}${req.url.replace(/^\/trpc/, "")}`;
+			try {
+				const response = await fetch(backendUrl, {
+					method: req.method,
+					headers: req.headers as HeadersInit,
+					body: req.method !== "GET" && req.method !== "HEAD" ? await getRequestBody(req) : undefined,
+				});
+				const headers: Record<string, string> = {};
+				response.headers.forEach((value, key) => {
+					headers[key] = value;
+				});
+				res.writeHead(response.status, headers);
+				if (response.body) {
+					const reader = response.body.getReader();
+					while (true) {
+						const { done, value } = await reader.read();
+						if (done) break;
+						res.write(value);
+					}
+				}
+				res.end();
+			} catch (error) {
+				res.writeHead(502);
+				res.end(`Backend error: ${error}`);
+			}
+			return;
 		}
 
 		// Serve index.html for root
@@ -104,6 +103,18 @@ async function main() {
 
 	server.listen(webPort, () => {
 		console.log(`Web server listening on http://localhost:${webPort}`);
+		console.log(`Proxying /trpc to backend at ${backendStatsUrl}`);
+	});
+}
+
+function getRequestBody(req: http.IncomingMessage): Promise<string> {
+	return new Promise((resolve, reject) => {
+		let body = '';
+		req.on('data', (chunk) => {
+			body += chunk;
+		});
+		req.on('end', () => resolve(body));
+		req.on('error', reject);
 	});
 }
 
