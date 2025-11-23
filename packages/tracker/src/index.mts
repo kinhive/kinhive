@@ -9,7 +9,8 @@ import { createTrackerStatsServer } from "./trpc.mts";
 debug.log = console.info.bind(console);
 
 function loadEnv() {
-	// Load root .env (assumes process.cwd() at repo root when launched via VS Code compound)
+	// Load package-local .env.local first, then fall back to package .env, then root .env
+	dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 	dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 	const trackerPort =
 		process.env.TRACKER_PORT && parseInt(process.env.TRACKER_PORT, 10);

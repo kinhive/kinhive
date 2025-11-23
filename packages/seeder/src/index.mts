@@ -5,6 +5,8 @@ import { Seeder } from "./Seeder.mts";
 import { createSeederStatsServer } from "./trpc.mts";
 
 function loadEnv() {
+	// Load package-local .env.local first, then fall back to package .env, then root .env
+	dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 	dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 	const peerIdString = process.env.SEEDER_PEER_ID;
 	if (!peerIdString || peerIdString.length !== 20) {
