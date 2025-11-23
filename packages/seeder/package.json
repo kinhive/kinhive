@@ -1,0 +1,13 @@
+{
+  "name": "@kinhive/seeder",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node --experimental-transform-types src/index.mts",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "webtorrent": "^2.8.4"
+  }
+}

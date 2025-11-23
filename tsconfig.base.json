@@ -1,14 +1,12 @@
 {
   "extends": "@tsconfig/node24/tsconfig.json",
   "compilerOptions": {
-    // Enable running TypeScript files directly with Node.js
+    // To TypeScript runnable in Node.js with --experimental-transform-types
     "erasableSyntaxOnly": true,
     "rewriteRelativeImportExtensions": true,
     "verbatimModuleSyntax": true,
 
     // other options
     "forceConsistentCasingInFileNames": true,
-    "rootDir": "src",
-    "outDir": "dist",
   }
 }

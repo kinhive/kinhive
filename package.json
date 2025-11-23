@@ -2,24 +2,25 @@
   "name": "kinhive",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "packages/tracker",
+    "packages/seeder"
+  ],
+  "packageManager": "npm@11.6.2",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "build:watch": "tsc -p tsconfig.json --watch",
-    "start": "node --experimental-transform-types src/index.mts",
-    "start:after-tsc": "node dist/index.mjs"
-  },
-  "dependencies": {
-    "bittorrent-tracker": "^11.2.2",
-    "debug": "^4.4.3",
-    "dotenv": "^17.2.3",
-    "fastify": "^5.6.2",
-    "webtorrent": "^2.8.4"
+    "build": "turbo run build",
+    "dev:tracker": "turbo run dev --filter=@kinhive/tracker",
+    "dev:seeder": "turbo run dev --filter=@kinhive/seeder",
+    "dev:all": "turbo run dev",
+    "lint": "turbo run lint",
+    "build:watch": "turbo run build --watch"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.5",
     "@tsconfig/node24": "^24.0.1",
     "@types/debug": "^4.1.12",
     "@types/node": "^24.10.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "turbo": "^2.1.1"
   }
 }

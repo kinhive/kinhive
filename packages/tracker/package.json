@@ -1,0 +1,15 @@
+{
+  "name": "@kinhive/tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node --experimental-transform-types src/index.mts",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "bittorrent-tracker": "^11.2.2",
+    "debug": "^4.4.3",
+    "dotenv": "^17.2.3"
+  }
+}

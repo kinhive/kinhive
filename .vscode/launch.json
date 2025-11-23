@@ -7,12 +7,26 @@
         {
             "type": "node",
             "request": "launch",
-            "name": "Launch Program",
-            "program": "${workspaceFolder}/src/index.mts",
+            "name": "Tracker",
+            "program": "${workspaceFolder}/packages/tracker/src/index.mts",
             "args": ["--experimental-transform-types"],
-            "skipFiles": [
-                "<node_internals>/**"
-            ]
+            "skipFiles": ["<node_internals>/**"],
+            "cwd": "${workspaceFolder}/packages/tracker"
+        },
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Seeder",
+            "program": "${workspaceFolder}/packages/seeder/src/index.mts",
+            "args": ["--experimental-transform-types"],
+            "skipFiles": ["<node_internals>/**"],
+            "cwd": "${workspaceFolder}/packages/seeder"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Tracker + Seeder",
+            "configurations": ["Tracker", "Seeder"]
         }
     ]
 }

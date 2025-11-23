@@ -1,0 +1,93 @@
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+// @ts-expect-error no types
+import { Server } from "bittorrent-tracker";
+import debug from "debug";
+import dotenv from "dotenv";
+
+debug.log = console.info.bind(console);
+
+function loadEnv() {
+	dotenv.config({ path: path.resolve(process.cwd(), ".env.example") });
+	const trackerPort =
+		process.env.TRACKER_PORT && parseInt(process.env.TRACKER_PORT, 10);
+	if (
+		!trackerPort ||
+		Number.isNaN(trackerPort) ||
+		trackerPort <= 0 ||
+		trackerPort > 65535
+	) {
+		throw new Error(
+			"TRACKER_PORT must be a valid port number between 1 and 65535",
+		);
+	}
+	return { trackerPort };
+}
+
+function createTrackerServer() {
+	const trackerServer = new Server({
+		udp: true,
+		http: true,
+		ws: true,
+		stats: false,
+		trustProxy: false,
+		filter: (
+			infoHash: string,
+			_params: unknown,
+			cb: (err: Error | null) => void,
+		) => {
+			cb(null);
+		},
+	});
+
+	trackerServer.on("error", (err: Error) => console.log(err.message));
+	trackerServer.on("warning", (err: Error) => console.log(err.message));
+	trackerServer.on("listening", () => console.log("Tracker is listening."));
+	trackerServer.on("start", (addr: string) =>
+		console.log("got start message from " + addr),
+	);
+
+	return trackerServer;
+}
+
+async function main() {
+	const { trackerPort } = loadEnv();
+	const hostname = "localhost";
+	const trackerServer = createTrackerServer();
+	trackerServer.listen(trackerPort, hostname, () => {
+		const websocketAddress = trackerServer.ws?.address() as
+			| AddressInfo
+			| null
+			| undefined;
+		const udpAddress = trackerServer.udp6?.address() as
+			| AddressInfo
+			| null
+			| undefined;
+		const httpAddress = trackerServer.http?.address() as
+			| AddressInfo
+			| null
+			| undefined;
+
+		const announceList: string[] = [];
+		if (websocketAddress) {
+			announceList.push(
+				`ws://[${websocketAddress.address}]:${websocketAddress.port}`,
+			);
+		}
+		if (udpAddress) {
+			announceList.push(`udp://[${udpAddress.address}]:${udpAddress.port}`);
+		}
+		if (httpAddress) {
+			announceList.push(
+				`http://[${httpAddress.address}]:${httpAddress.port}/announce`,
+			);
+		}
+
+		console.log("Announce list:", announceList);
+	});
+}
+
+main().catch((err) => {
+	console.error(err);
+	process.exit(1);
+});
