@@ -2,11 +2,7 @@
   "name": "kinhive",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "packages/tracker",
-    "packages/seeder"
-  ],
-  "packageManager": "npm@11.6.2",
+  "packageManager": "pnpm@10.23.0",
   "scripts": {
     "build": "turbo run build",
     "dev:tracker": "turbo run dev --filter=@kinhive/tracker",

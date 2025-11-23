@@ -11,6 +11,7 @@
     "files.exclude": {
         "node_modules": true,
         "**/.turbo": true,
-        "**/dist": true
+        "**/dist": true,
+        ".pnpm-store": true
     },
 }

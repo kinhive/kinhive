@@ -2,6 +2,7 @@
   "name": "@kinhive/tracker",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.23.0",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "node --experimental-transform-types src/index.mts",
