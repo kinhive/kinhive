@@ -9,7 +9,7 @@
         "source.fixAll.biome": "explicit"
     },
     "files.exclude": {
-        "node_modules": true,
+        "**/node_modules": true,
         "**/.turbo": true,
         "**/dist": true,
         ".pnpm-store": true
