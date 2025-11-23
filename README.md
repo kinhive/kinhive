@@ -44,11 +44,23 @@ Root `.env.example` demonstrates variables:
 - `TRACKER_PORT` – Port for tracker server (1–65535).
 - `SEEDER_PEER_ID` – 20 ASCII characters identifying the seeder peer.
 - `TRACKER_ANNOUNCE` – Comma-separated list of announce URLs (optional for seeder; tracker logs its own list).
+- `SEEDER_FILES_DIR` – Optional absolute or relative directory path containing files to seed. If omitted, defaults to `packages/seeder/ToSeed`. The seeder will auto-create this directory on startup if it does not exist.
 
 The tracker will read `TRACKER_PORT`; the seeder reads `SEEDER_PEER_ID` and optionally `TRACKER_ANNOUNCE`.
 
-## Seeder Sample Data
-Sample files live in `packages/seeder/ToSeed`. Adjust or add paths via `seeder.addSeedPath()` logic in `packages/seeder/src/index.mts`.
+## Seeder Sample Data & Directory
+By default sample files live in `packages/seeder/ToSeed`.
+
+To override, set `SEEDER_FILES_DIR` in your `.env`:
+```env
+SEEDER_FILES_DIR=./my-seed-files
+```
+On startup the seeder:
+1. Resolves the directory (relative paths are relative to repo root).
+2. Creates it if missing.
+3. Scans it and adds each file to the WebTorrent client.
+
+Add or remove files while running; new files require a restart to seed (simple scan model).
 
 ## Adding New Packages
 1. Create `packages/<name>` directory.

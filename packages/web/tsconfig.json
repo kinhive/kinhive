@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "lib": ["ES2024", "DOM"],
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "ripple"
+  },
+  "include": ["src"]
+}

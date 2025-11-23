@@ -9,6 +9,7 @@ export class Seeder {
 	private readonly peerId: Buffer<ArrayBuffer>;
 	private readonly announce: string[];
 	private readonly seedDirPaths: string[] = [];
+	public client: any; // WebTorrent client
 
 	constructor(peerId: Buffer<ArrayBuffer>, announce: string[]) {
 		this.peerId = peerId;
@@ -21,14 +22,14 @@ export class Seeder {
 	}
 
 	public async start() {
-		const client = this.createClient();
+		this.client = this.createClient();
 		for (const seedDirPath of this.seedDirPaths) {
 			const stat = await fsPromises.stat(seedDirPath);
 			if (!stat.isDirectory()) {
 				console.warn(`Skipping non-directory path: ${seedDirPath}`);
 				continue;
 			}
-			const torrent = client.seed(
+			const torrent = this.client.seed(
 				seedDirPath,
 				{ private: true },
 				// { private: true, announce: this.announce },
@@ -41,7 +42,7 @@ export class Seeder {
 				console.log(`Torrent seeder ready for directory: ${seedDirPath}`);
 			});
 		}
-		return client;
+		return this.client;
 	}
 
 	private createClient() {

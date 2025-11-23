@@ -1,0 +1,6 @@
+{
+    "recommendations": [
+        "ripple-ts.ripple-ts-vscode-plugin",
+        "biomejs.biome",
+    ]
+}

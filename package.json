@@ -7,6 +7,7 @@
     "build": "turbo run build",
     "dev:tracker": "turbo run dev --filter=@kinhive/tracker",
     "dev:seeder": "turbo run dev --filter=@kinhive/seeder",
+    "dev:web": "turbo run dev --filter=@kinhive/web",
     "dev:all": "turbo run dev",
     "lint": "turbo run lint",
     "build:watch": "turbo run build --watch"

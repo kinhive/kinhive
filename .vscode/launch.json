@@ -21,12 +21,21 @@
             "args": ["--experimental-transform-types"],
             "skipFiles": ["<node_internals>/**"],
             "cwd": "${workspaceFolder}/packages/seeder"
+        },
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Web",
+            "program": "${workspaceFolder}/packages/web/src/server.mts",
+            "args": ["--experimental-transform-types"],
+            "skipFiles": ["<node_internals>/**"],
+            "cwd": "${workspaceFolder}/packages/web"
         }
     ],
     "compounds": [
         {
-            "name": "Tracker + Seeder",
-            "configurations": ["Tracker", "Seeder"]
+            "name": "Tracker + Seeder + Web",
+            "configurations": ["Tracker", "Seeder", "Web"]
         }
     ]
 }

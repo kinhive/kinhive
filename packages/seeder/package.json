@@ -9,6 +9,9 @@
     "lint": "biome check ."
   },
   "dependencies": {
-    "webtorrent": "^2.8.4"
+    "webtorrent": "^2.8.4",
+    "@trpc/server": "^11.0.0",
+    "dotenv": "^17.2.3",
+    "zod": "^3.23.8"
   }
 }

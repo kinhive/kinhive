@@ -4,11 +4,13 @@ import path from "node:path";
 import { Server } from "bittorrent-tracker";
 import debug from "debug";
 import dotenv from "dotenv";
+import { createTrackerStatsServer } from "./trpc.mts";
 
 debug.log = console.info.bind(console);
 
 function loadEnv() {
-	dotenv.config({ path: path.resolve(process.cwd(), ".env.example") });
+	// Load root .env (assumes process.cwd() at repo root when launched via VS Code compound)
+	dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 	const trackerPort =
 		process.env.TRACKER_PORT && parseInt(process.env.TRACKER_PORT, 10);
 	if (
@@ -21,7 +23,19 @@ function loadEnv() {
 			"TRACKER_PORT must be a valid port number between 1 and 65535",
 		);
 	}
-	return { trackerPort };
+	const trackerStatsPort =
+		process.env.TRACKER_STATS_PORT && parseInt(process.env.TRACKER_STATS_PORT, 10);
+	if (
+		!trackerStatsPort ||
+		Number.isNaN(trackerStatsPort) ||
+		trackerStatsPort <= 0 ||
+		trackerStatsPort > 65535
+	) {
+		throw new Error(
+			"TRACKER_STATS_PORT must be a valid port number between 1 and 65535",
+		);
+	}
+	return { trackerPort, trackerStatsPort };
 }
 
 function createTrackerServer() {
@@ -51,9 +65,10 @@ function createTrackerServer() {
 }
 
 async function main() {
-	const { trackerPort } = loadEnv();
+	const { trackerPort, trackerStatsPort } = loadEnv();
 	const hostname = "localhost";
 	const trackerServer = createTrackerServer();
+	
 	trackerServer.listen(trackerPort, hostname, () => {
 		const websocketAddress = trackerServer.ws?.address() as
 			| AddressInfo
@@ -84,6 +99,10 @@ async function main() {
 		}
 
 		console.log("Announce list:", announceList);
+		
+		// Start tRPC stats server
+		createTrackerStatsServer(trackerServer, trackerStatsPort);
+		console.log(`Tracker stats API listening on port ${trackerStatsPort}`);
 	});
 }
 
