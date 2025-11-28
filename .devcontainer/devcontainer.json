@@ -4,6 +4,17 @@
 	"name": "Node.js & TypeScript",
 	// Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
 	"image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+
+	// Features to add to the dev container. More info: https://containers.dev/features.
+	"features": {
+		"ghcr.io/devcontainers/features/node": "lts",
+		"ghcr.io/devcontainers/features/github-cli:1": {}
+	},
+	// Use 'forwardPorts' to make a list of ports inside the container available locally.
+	// "forwardPorts": [],
+	// Use 'postCreateCommand' to run commands after the container is created.
+	"postCreateCommand": "npm install -g pnpm@10.23.0 && pnpm install && pnpm dlx playwright install chromium",
+	// Configure tool-specific properties.
 	"customizations": {
 		"vscode": {
 			"extensions": [
@@ -11,25 +22,25 @@
 				"github.vscode-github-actions",
 				"Ripple-TS.ripple-ts-vscode-plugin",
 				"Upstash.context7-mcp"
-			]
+			],
+			"mcp": {
+				"servers": {
+					"playwright": {
+						"command": "pnpm",
+						"args": [
+							"dlx",
+							"@playwright/mcp@latest",
+							"--browser",
+							"chromium",
+							"--headless",
+							"--no-sandbox",
+							"--isolated"
+						]
+					}
+				}
+			}
 		}
-	},
-
-	// Features to add to the dev container. More info: https://containers.dev/features.
-	"features": {
-		"ghcr.io/devcontainers/features/node": "lts",
-		"ghcr.io/devcontainers/features/github-cli:1": {}
-	},
-
-	// Use 'forwardPorts' to make a list of ports inside the container available locally.
-	// "forwardPorts": [],
-
-	// Use 'postCreateCommand' to run commands after the container is created.
-	"postCreateCommand": "npm install -g pnpm@10.23.0 && pnpm install"
-
-	// Configure tool-specific properties.
-	// "customizations": {},
-
+	}
 	// Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
 	// "remoteUser": "root"
 }
