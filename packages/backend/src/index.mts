@@ -186,7 +186,16 @@ async function main() {
 				});
 				for (const entry of tvEntries) {
 					if (entry.isDirectory()) {
-						seeder.addSeedPath(path.join(tvPath, entry.name));
+						// Scan for individual seasons within each series
+						const seriesPath = path.join(tvPath, entry.name);
+						const seasonEntries = await fs.promises.readdir(seriesPath, {
+							withFileTypes: true,
+						});
+						for (const seasonEntry of seasonEntries) {
+							if (seasonEntry.isDirectory() && seasonEntry.name.match(/^Season \d+$/i)) {
+								seeder.addSeedPath(path.join(seriesPath, seasonEntry.name));
+							}
+						}
 					}
 				}
 			}

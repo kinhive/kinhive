@@ -1,0 +1,71 @@
+import { track, effect } from 'ripple';
+import { trpcClient } from '../api.ts';
+import type { TorrentItem } from '../types.ts';
+
+export function useTorrents() {
+  let torrentsCount = track(0);
+  let torrents = track<TorrentItem[]>([]);
+  let lastError = track<string | null>(null);
+  let searchQuery = track('');
+  let searchResults = track<string[] | null>(null);
+
+  async function fetchStats() {
+    try {
+      const data = await trpcClient.stats.query();
+      @torrentsCount = data.torrentsCount;
+      @torrents = data.torrents;
+      @lastError = null;
+    } catch (e) {
+      console.error('Failed to fetch stats', e);
+      @lastError = (e as Error).message;
+    }
+  }
+
+  effect(() => {
+    const query = @searchQuery;
+    if (!query) {
+      @searchResults = null;
+      return;
+    }
+    (async () => {
+      try {
+        const results = await trpcClient.search.query({ query });
+        @searchResults = results;
+      } catch (e) {
+        console.error('Search failed', e);
+        @searchResults = [];
+      }
+    })();
+  });
+
+  effect(() => {
+    fetchStats();
+    const id = setInterval(fetchStats, 5000);
+    return () => clearInterval(id);
+  });
+
+  let visibleTorrents = track<TorrentItem[]>([]);
+
+  effect(() => {
+    const results = @searchResults;
+    const query = @searchQuery;
+    const allTorrents = @torrents;
+    
+    if (results) {
+      @visibleTorrents = allTorrents.filter(t => results.includes(t.infoHash));
+    } else if (query) {
+      @visibleTorrents = [];
+    } else {
+      @visibleTorrents = allTorrents;
+    }
+  });
+
+  return {
+    torrentsCount,
+    torrents,
+    lastError,
+    searchQuery,
+    searchResults,
+    visibleTorrents,
+  };
+}

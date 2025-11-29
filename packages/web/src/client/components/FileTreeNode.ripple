@@ -1,0 +1,37 @@
+import { track } from 'ripple';
+import { formatBytes } from '../utils/formatters.ts';
+import type { FileTreeNode as FileTreeNodeType } from '../types.ts';
+
+export component FileTreeNode({ node, depth = 0 }: { node: FileTreeNodeType; depth?: number }) {
+  let expanded = track(depth < 1);
+  
+  const paddingLeft = `${depth * 1.5}rem`;
+  
+  <div class="text-sm">
+    if (node.isDirectory) {
+      <div 
+        class="flex items-center gap-2 py-1 px-2 hover:bg-white/5 rounded cursor-pointer"
+        style={`padding-left: ${paddingLeft}`}
+        onclick={() => { @expanded = !@expanded }}
+      >
+        <span class="text-blue-400">{@expanded ? '📂' : '📁'}</span>
+        <span class="text-zinc-300">{node.name}</span>
+        <span class="text-xs text-zinc-600">{`(${node.children?.length || 0})`}</span>
+      </div>
+      if (@expanded && node.children) {
+        for (const child of node.children; key child.path) {
+          <FileTreeNode node={child} depth={depth + 1} />
+        }
+      }
+    } else {
+      <div 
+        class="flex items-center gap-2 py-1 px-2 hover:bg-white/5 rounded"
+        style={`padding-left: ${paddingLeft}`}
+      >
+        <span class="text-zinc-500">{'📄'}</span>
+        <span class="text-zinc-400 flex-1">{node.name}</span>
+        <span class="text-xs text-zinc-600">{formatBytes(node.size || 0)}</span>
+      </div>
+    }
+  </div>
+}

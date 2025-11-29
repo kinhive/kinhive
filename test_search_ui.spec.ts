@@ -26,7 +26,11 @@ test("search functionality", async ({ page }) => {
 	await expect(page.locator("text=Inception (2010)")).toBeVisible();
 
 	// Test search with no results
-	await searchInput.fill("NonExistentMovie123");
+	await searchInput.click();
+	await searchInput.clear();
+	await searchInput.pressSequentially("NonExistentMovie123");
+	// Wait a moment for the async search to complete
+	await page.waitForTimeout(500);
 	// Wait for the empty state to appear
 	await expect(page.locator("text=No matching torrents found")).toBeVisible();
 

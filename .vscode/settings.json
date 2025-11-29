@@ -19,7 +19,8 @@
         "**/.turbo": true,
         "**/dist": true,
         "**/test-results": true,
-        ".pnpm-store": true
+        ".pnpm-store": true,
+        "playwright-report": true
     },
     "css.lint.unknownAtRules": "ignore",
     "tailwindCSS.includeLanguages": {

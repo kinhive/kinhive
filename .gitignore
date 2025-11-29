@@ -5,3 +5,4 @@ dist/
 .pnpm-store/
 .playwright-mcp/
 test-results/
+playwright-report/

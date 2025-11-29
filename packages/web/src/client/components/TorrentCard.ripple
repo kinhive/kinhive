@@ -1,0 +1,91 @@
+import { track } from 'ripple';
+import { formatBytes } from '../utils/formatters.ts';
+import type { TorrentItem } from '../types.ts';
+
+export component TorrentCard({ torrent, onViewDetails }: { torrent: TorrentItem; onViewDetails: () => void }) {
+  let copiedHash = track<string | null>(null);
+
+  async function copyToClipboard(text: string, hash: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      @copiedHash = hash;
+      setTimeout(() => { @copiedHash = null; }, 2000);
+    } catch (e) {
+      console.error('Failed to copy', e);
+    }
+  }
+
+  <div class="group relative bg-linear-to-b from-white/8 to-transparent p-1 rounded-2xl transition-all duration-300 hover:shadow-[0_0_40px_-10px_rgba(59,130,246,0.3)]">
+    <div class="absolute inset-0 bg-linear-to-r from-blue-500/10 to-purple-500/10 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+    <div class="relative bg-[#0a0a0a] p-4 rounded-2xl h-full border border-white/5 group-hover:border-white/10 transition-colors flex flex-col md:flex-row gap-6 items-center">
+      
+      <div class="flex-1 min-w-0 w-full">
+        <div class="flex items-center gap-3 mb-2">
+          <h3 
+            class="text-lg font-bold text-white leading-snug truncate cursor-pointer hover:text-blue-400 transition" 
+            title={torrent.name}
+            onclick={onViewDetails}
+          >
+            {torrent.name || 'Unnamed Torrent'}
+          </h3>
+          <div class="flex gap-2 shrink-0">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">{'SEEDING'}</span>
+          </div>
+        </div>
+        
+        <div class="flex items-center gap-2 text-xs font-mono text-blue-200/40 mb-3">
+          <span class="truncate max-w-[200px]">{torrent.infoHash}</span>
+          <button
+            class={`p-1 rounded hover:bg-white/10 transition ${@copiedHash === torrent.infoHash ? 'text-emerald-400' : 'text-current'}`}
+            onclick={() => copyToClipboard(torrent.infoHash, torrent.infoHash)}
+            title="Copy info hash"
+          >
+            {@copiedHash === torrent.infoHash ? '✓' : '📋'}
+          </button>
+        </div>
+
+        <div class="flex flex-wrap gap-4 text-xs text-zinc-400">
+          <div class="flex items-center gap-1.5">
+            <span class="text-emerald-400">{'●'}</span>
+            <span>{torrent.complete}{' Seeds'}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-yellow-400">{'●'}</span>
+            <span>{torrent.incomplete}{' Leech'}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span>{'👥'}</span>
+            <span>{torrent.numPeers ?? 0}{' Peers'}</span>
+          </div>
+          <div class="w-px h-3 bg-white/10"></div>
+          <div>{'↑ '}{formatBytes(torrent.uploaded ?? 0)}</div>
+          <div>{'↓ '}{formatBytes(torrent.downloaded ?? 0)}</div>
+          <div class={`font-bold ${(torrent.ratio ?? 0) >= 1 ? 'text-emerald-400' : 'text-orange-400'}`}>
+            {'Ratio: '}{(torrent.ratio ?? 0).toFixed(2)}
+          </div>
+        </div>
+      </div>
+
+      <div class="flex gap-2 w-full md:w-auto shrink-0">
+        <button
+          class="flex-1 md:flex-none px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold tracking-wide shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98]"
+          onclick={onViewDetails}
+        >
+          {'📋 Details'}
+        </button>
+        <a 
+          href={torrent.magnetURI || '#'} 
+          class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide shadow-lg shadow-blue-900/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+        >
+          {'🧲 Magnet'}
+        </a>
+        <button 
+          class={`px-4 py-2 rounded-lg text-xs font-bold tracking-wide border transition-all hover:scale-[1.02] active:scale-[0.98] ${@copiedHash === 'magnet-' + torrent.infoHash ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white'}`}
+          onclick={() => copyToClipboard(torrent.magnetURI || '', 'magnet-' + torrent.infoHash)}
+        >
+          {@copiedHash === 'magnet-' + torrent.infoHash ? '✓' : 'Copy'}
+        </button>
+      </div>
+    </div>
+  </div>
+}

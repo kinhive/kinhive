@@ -23,11 +23,14 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 #### Testing
 - **Simple approach**: `pnpm test:e2e` - Playwright will automatically start test servers on separate ports (3001, 45816, 46816) and clean up afterward
 - **Manual approach**: 
-  1. Start dev servers: `pnpm dev:all` (uses ports 3000, 45815, 46815)
-  2. Run tests: Playwright will detect the running servers and reuse them if on the correct test ports
+  1. Start dev servers on test ports: `WEB_PORT=3001 BACKEND_STATS_PORT=46816 TRACKER_PORT=45816 SEEDER_PEER_ID=1V9cePrbugCPhARNKEvW SEEDER_FILES_DIRS=ToSeed pnpm dev:all`
+  2. Run tests in separate terminal: `pnpm exec playwright test`
 - Tests run on **separate ports** from development to avoid conflicts:
   - Dev: Web 3000, Backend 46815, Tracker 45815
   - Test: Web 3001, Backend 46816, Tracker 45816
+- **Important**: Playwright's webServer configuration in `playwright.config.ts` automatically starts and stops test servers
+  - Uses `globalEnv` in `turbo.json` to pass environment variables through Turbo to child processes
+  - Environment variables are passed directly in the webServer command to override `.env.local` defaults
 
 ## Technology Stack
 

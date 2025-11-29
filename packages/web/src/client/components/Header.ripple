@@ -1,0 +1,39 @@
+import '../tailwind.css';
+
+export component Header({ searchQuery }: { searchQuery: ReturnType<typeof track<string>> }) {
+  function handleInput(e: Event) {
+    @searchQuery = (e.target as HTMLInputElement).value;
+  }
+  
+  <header class="relative overflow-hidden border-b border-white/5 bg-black/40 backdrop-blur-2xl shadow-2xl shadow-blue-900/20 px-6 py-4">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-transparent pointer-events-none"></div>
+    <div class="relative max-w-7xl mx-auto flex items-center justify-between gap-6">
+      <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <h1 class="text-xl font-bold tracking-tight bg-clip-text text-transparent bg-linear-to-br from-white via-blue-100 to-blue-400 drop-shadow-sm">{'Kinhive'}</h1>
+        </div>
+        <div class="hidden md:block h-4 w-px bg-white/10"></div>
+        <p class="hidden md:block text-blue-200/60 text-xs font-light">{'Real-time Swarm Telemetry'}</p>
+      </div>
+
+      <div class="flex-1 max-w-md">
+        <div class="relative group">
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+            <span class="text-zinc-500 group-focus-within:text-blue-400 transition-colors">{'🔍'}</span>
+          </div>
+          <input 
+            type="text" 
+            class="block w-full pl-9 pr-3 py-1.5 border border-white/10 rounded-lg leading-5 bg-white/5 text-zinc-300 placeholder-zinc-600 focus:outline-none focus:bg-black/40 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 sm:text-sm transition-all" 
+            placeholder="Search torrents or files..." 
+            oninput={handleInput}
+            value={@searchQuery}
+          />
+        </div>
+      </div>
+    </div>
+  </header>
+}

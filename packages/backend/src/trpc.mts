@@ -5,7 +5,8 @@ import type { Seeder } from './Seeder.mts';
 
 interface SwarmStats { complete: number; incomplete: number }
 interface TrackerServer { torrents: Record<string, SwarmStats> }
-interface SeedTorrent { name: string; infoHash: string; downloaded: number; uploaded: number; ratio: number; numPeers: number }
+interface TorrentFile { path: string; name: string; length: number }
+interface SeedTorrent { name: string; infoHash: string; magnetURI: string; downloaded: number; uploaded: number; ratio: number; numPeers: number; files: TorrentFile[] }
 interface SeederInstance { client?: { torrents: SeedTorrent[] } }
 
 const t = initTRPC.create();
@@ -16,6 +17,7 @@ export const BackendStatsSchema = z.object({
     z.object({
       infoHash: z.string(),
       name: z.string().optional(),
+      magnetURI: z.string().optional(),
       complete: z.number(),
       incomplete: z.number(),
       downloaded: z.number().optional(),
@@ -38,6 +40,45 @@ export const backendRouter = t.router({
       const results = seeder.search(input.query);
       return results.map((r) => r.infoHash as string);
     }),
+  torrentDetails: t.procedure
+    .input(z.object({ infoHash: z.string() }))
+    .output(z.object({
+      infoHash: z.string(),
+      name: z.string(),
+      magnetURI: z.string(),
+      files: z.array(z.object({
+        path: z.string(),
+        name: z.string(),
+        length: z.number(),
+      })),
+      downloaded: z.number(),
+      uploaded: z.number(),
+      ratio: z.number(),
+      numPeers: z.number(),
+    }))
+    .query(({ input, ctx }) => {
+      const { seeder } = ctx as { seeder: SeederInstance };
+      const torrent = seeder.client?.torrents.find(
+        t => t.infoHash === input.infoHash
+      );
+      if (!torrent) {
+        throw new Error('Torrent not found');
+      }
+      return {
+        infoHash: torrent.infoHash,
+        name: torrent.name,
+        magnetURI: torrent.magnetURI,
+        files: torrent.files.map(f => ({
+          path: f.path,
+          name: f.name,
+          length: f.length,
+        })),
+        downloaded: torrent.downloaded,
+        uploaded: torrent.uploaded,
+        ratio: torrent.ratio,
+        numPeers: torrent.numPeers,
+      };
+    }),
   stats: t.procedure.output(BackendStatsSchema).query(({ ctx }) => {
     const { trackerServer, seeder } = ctx as { trackerServer: TrackerServer; seeder: SeederInstance };
     
@@ -53,6 +94,7 @@ export const backendRouter = t.router({
     interface MergedTorrent {
       infoHash: string;
       name?: string;
+      magnetURI?: string;
       complete: number;
       incomplete: number;
       downloaded?: number;
@@ -78,6 +120,7 @@ export const backendRouter = t.router({
         mergedTorrentsMap.set(torrent.infoHash, {
           ...existing,
           name: torrent.name,
+          magnetURI: torrent.magnetURI,
           downloaded: torrent.downloaded,
           uploaded: torrent.uploaded,
           ratio: torrent.ratio,
@@ -87,6 +130,7 @@ export const backendRouter = t.router({
         mergedTorrentsMap.set(torrent.infoHash, {
           infoHash: torrent.infoHash,
           name: torrent.name,
+          magnetURI: torrent.magnetURI,
           complete: 0,
           incomplete: 0,
           downloaded: torrent.downloaded,
