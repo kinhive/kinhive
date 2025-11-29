@@ -10,6 +10,16 @@ test("search functionality", async ({ page }) => {
 	);
 	await expect(searchInput).toBeVisible();
 
+	// Wait for torrents to load (wait for either a torrent to appear or the "No active torrents found" message)
+	// This ensures the initial fetch has completed
+	await page.waitForFunction(
+		() => {
+			const pageText = document.body.textContent || '';
+			return pageText.includes('Inception') || pageText.includes('No active torrents found');
+		},
+		{ timeout: 10000 }
+	);
+
 	// Test search with results
 	await searchInput.fill("Inception");
 	// Wait for the list to update - assuming "Inception" is seeded in the dev environment
