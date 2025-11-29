@@ -9,7 +9,7 @@ interface PeersCache { cache: Record<string, PeerData> }
 interface SwarmStats { complete: number; incomplete: number; peers?: PeersCache }
 interface TrackerServer { torrents: Record<string, SwarmStats> }
 interface TorrentFile { path: string; name: string; length: number }
-interface SeedTorrent { name: string; infoHash: string; magnetURI: string; downloaded: number; uploaded: number; ratio: number; numPeers: number; files: TorrentFile[] }
+interface SeedTorrent { name: string; infoHash: string; magnetURI: string; downloaded: number; uploaded: number; ratio: number; numPeers: number; files: TorrentFile[]; length?: number }
 interface SeederInstance { client?: { torrents: SeedTorrent[] } }
 
 const t = initTRPC.create();
@@ -67,6 +67,8 @@ export const backendRouter = t.router({
       if (!torrent) {
         throw new Error('Torrent not found');
       }
+      // Calculate ratio correctly: uploaded / downloaded
+      const ratio = torrent.downloaded > 0 ? torrent.uploaded / torrent.downloaded : 0;
       return {
         infoHash: torrent.infoHash,
         name: torrent.name,
@@ -78,7 +80,7 @@ export const backendRouter = t.router({
         })),
         downloaded: torrent.downloaded,
         uploaded: torrent.uploaded,
-        ratio: torrent.ratio,
+        ratio: ratio,
         numPeers: torrent.numPeers,
       };
     }),
