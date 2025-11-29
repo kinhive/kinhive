@@ -2,8 +2,8 @@
 
 This repository contains two Node.js/TypeScript packages managed with pnpm workspaces and Turborepo:
 
-- `@kinhive/tracker` – Bittorrent tracker server wrapper.
-- `@kinhive/seeder` – WebTorrent-based seeder for providing content to the tracker.
+- `@kinhive/backend` – Bittorrent tracker + stats API + seeder orchestration.
+- `@kinhive/web` – Web UI served via Vite.
 
 ## Structure
 ```
@@ -16,51 +16,46 @@ packages/
 ```
 
 ## Development Scripts
-Run from repo root (pnpm examples shown; `npx` still works for turbo if preferred):
+Run from repo root:
 
 ```sh
-# Build all packages
-pnpm turbo run build
-
-# Start tracker only (needs env)
-TRACKER_PORT=8000 pnpm turbo run dev --filter=@kinhive/tracker
-
-# Start seeder only (needs SEEDER_PEER_ID and optional TRACKER_ANNOUNCE)
-SEEDER_PEER_ID=ABCDEFGHIJKLMNOPQRST TRACKER_ANNOUNCE=ws://[::1]:8000 pnpm turbo run dev --filter=@kinhive/seeder
-
-# Start both (provide all env vars)
-TRACKER_PORT=8000 SEEDER_PEER_ID=ABCDEFGHIJKLMNOPQRST pnpm turbo run dev --filter=@kinhive/tracker --filter=@kinhive/seeder
-
-# Alternative filter syntax (pnpm built-in)
-TRACKER_PORT=8000 pnpm -F @kinhive/tracker dev
-SEEDER_PEER_ID=ABCDEFGHIJKLMNOPQRST pnpm -F @kinhive/seeder dev
+pnpm turbo run build               # Build all packages
+pnpm -w run dev:backend            # Start backend only
+pnpm -w run dev:web                # Start web only
+pnpm -w run dev:all                # Start backend + web together
 ```
 
-You can also use the VS Code compound debug configuration `Tracker + Seeder`.
+You can also use the VS Code compound debug configuration `Backend + Web`.
 
 ## Environment Variables
-Root `.env.example` demonstrates variables:
+Create `packages/backend/.env.local` with:
 
-- `TRACKER_PORT` – Port for tracker server (1–65535).
-- `SEEDER_PEER_ID` – 20 ASCII characters identifying the seeder peer.
-- `TRACKER_ANNOUNCE` – Comma-separated list of announce URLs (optional for seeder; tracker logs its own list).
-- `SEEDER_FILES_DIR` – Optional absolute or relative directory path containing files to seed. If omitted, defaults to `packages/seeder/ToSeed`. The seeder will auto-create this directory on startup if it does not exist.
+```env
+# Backend ports
+TRACKER_PORT=45815
+BACKEND_STATS_PORT=46815
 
-The tracker will read `TRACKER_PORT`; the seeder reads `SEEDER_PEER_ID` and optionally `TRACKER_ANNOUNCE`.
+# Seeder peer ID (exactly 20 ASCII chars)
+SEEDER_PEER_ID=3156396365507262756743506841524e4b457657
+
+# Seed directories (comma-separated list, required)
+SEEDER_FILES_DIRS=packages/backend/ToSeed,../media/library
+```
+
+- `SEEDER_FILES_DIRS` allows passing multiple directories and expects a Jellyfin-like structure:
+  - `Movies/<MovieName>/**` – one torrent per movie (the `<MovieName>` folder)
+  - `TV/<SeriesName>/**` – one torrent per series (the `<SeriesName>` folder, including seasons)
+  - Otherwise: each first-level directory under a seed dir is treated as a separate torrent.
 
 ## Seeder Sample Data & Directory
-By default sample files live in `packages/seeder/ToSeed`.
+Sample files live in `packages/backend/ToSeed`. You can add subdirectories; each becomes a separate torrent in the UI.
 
-To override, set `SEEDER_FILES_DIR` in your `.env`:
-```env
-SEEDER_FILES_DIR=./my-seed-files
+Add more examples:
+```zsh
+mkdir -p packages/backend/ToSeed/Books && echo "Library index" > packages/backend/ToSeed/Books/index.txt
 ```
-On startup the seeder:
-1. Resolves the directory (relative paths are relative to repo root).
-2. Creates it if missing.
-3. Scans it and adds each file to the WebTorrent client.
 
-Add or remove files while running; new files require a restart to seed (simple scan model).
+Restart required for the backend to rescan seed dirs at startup.
 
 ## Adding New Packages
 1. Create `packages/<name>` directory.
@@ -73,6 +68,13 @@ Biome is configured at the root. Run:
 ```sh
 pnpm turbo run lint
 ```
+
+## Tailwind CSS Setup (Web)
+- Tailwind v4 is configured via Vite’s `css.postcss` with `@tailwindcss/postcss` and `autoprefixer` in `packages/web/vite.config.ts`.
+- Tailwind styles are loaded from `packages/web/src/client/tailwind.css` using `@tailwind base; @tailwind components; @tailwind utilities;`.
+- Content scanning includes `.ripple` files via `packages/web/tailwind.config.ts`.
+
+No standalone `postcss.config.*` is needed.
 
 ## License
 Private / Internal – no explicit license.

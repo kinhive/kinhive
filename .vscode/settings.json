@@ -5,6 +5,9 @@
     "[typescriptreact]": {
         "editor.defaultFormatter": "biomejs.biome"
     },
+    "[ripple]": {
+        "editor.defaultFormatter": "biomejs.biome",
+    },
     "editor.codeActionsOnSave": {
         "source.fixAll.biome": "explicit"
     },
@@ -14,4 +17,8 @@
         "**/dist": true,
         ".pnpm-store": true
     },
+    "css.lint.unknownAtRules": "ignore",
+    "tailwindCSS.includeLanguages": {
+        "ripple": "html"
+    }
 }

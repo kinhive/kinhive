@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@source "../../public/index.html";
+@source "./**/*.{ts,ripple}";
+
+:root {
+	color-scheme: dark;
+}
+
+@layer base {
+	body {
+		min-height: 100vh;
+		background-color: #020617;
+		background-image:
+			radial-gradient(circle at top, rgba(59, 130, 246, 0.15), transparent 45%),
+			linear-gradient(to bottom, #020617 0%, #0f172a 100%);
+		color: #f4f4f5;
+		font-family: "Inter", system-ui, sans-serif;
+	}
+
+	code {
+		font-size: 0.875rem;
+		line-height: 1.25rem;
+	}
+}
+
+@layer components {
+	.empty-state {
+		border: 1px dashed rgba(255, 255, 255, 0.2);
+		border-radius: 0.75rem;
+		padding: 2rem 1.5rem;
+		text-align: center;
+		color: #a1a1aa;
+		background-color: rgba(255, 255, 255, 0.05);
+	}
+}

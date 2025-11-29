@@ -63,19 +63,25 @@ function loadEnv() {
 		throw new Error("SEEDER_PEER_ID must contain only ASCII characters");
 	}
 
-	const filesDirRaw = process.env.SEEDER_FILES_DIR?.trim();
-	if (!filesDirRaw) {
+	// Require multiple directories via SEEDER_FILES_DIRS (comma-separated). Legacy SEEDER_FILES_DIR is not supported.
+	const filesDirsRaw = (process.env.SEEDER_FILES_DIRS || "")
+		.split(",")
+		.map((s) => s.trim())
+		.filter(Boolean);
+
+	if (filesDirsRaw.length === 0) {
 		throw new Error(
-			"SEEDER_FILES_DIR missing. Provide an absolute or relative path in env.",
+			"Provide seed directories in env: SEEDER_FILES_DIRS=dir1,dir2",
 		);
 	}
-	const seedDir = path.resolve(filesDirRaw);
+
+	const seedDirs = filesDirsRaw.map((p) => path.resolve(p));
 
 	return {
 		trackerPort,
 		backendStatsPort,
 		peerId: Buffer.from(peerIdString, "ascii"),
-		seedDir,
+		seedDirs,
 	};
 }
 
@@ -106,7 +112,7 @@ function createTrackerServer() {
 }
 
 async function main() {
-	const { trackerPort, backendStatsPort, peerId, seedDir } = loadEnv();
+	const { trackerPort, backendStatsPort, peerId, seedDirs } = loadEnv();
 	const hostname = "localhost";
 	const trackerServer = createTrackerServer();
 
@@ -144,15 +150,37 @@ async function main() {
 		// Initialize seeder with the announce list from tracker
 		const seeder = new Seeder(peerId, announceList);
 
-		// Verify seed directory exists
-		if (!fs.existsSync(seedDir)) {
-			throw new Error(`Seed directory does not exist: ${seedDir}`);
-		}
-		if (!fs.statSync(seedDir).isDirectory()) {
-			throw new Error(`Seed path is not a directory: ${seedDir}`);
+
+		// Verify and register all seed directories
+		for (const seedDir of seedDirs) {
+			if (!fs.existsSync(seedDir)) {
+				console.warn(`Seed directory does not exist, skipping: ${seedDir}`);
+				continue;
+			}
+			if (!fs.statSync(seedDir).isDirectory()) {
+				console.warn(`Seed path is not a directory, skipping: ${seedDir}`);
+				continue;
+			}
+
+			// Content-based detection (no required folder names):
+			// - If a first-level directory contains media files directly => treat as movie (seed that directory)
+			// - If a first-level directory contains season-like subfolders or is predominantly subdirectories => treat as series (seed that directory)
+			// - If seedDir itself has media files directly => seed seedDir as one movie-like torrent
+			const entries = await fs.promises.readdir(seedDir, { withFileTypes: true });
+			const hasDirectMedia = entries.some((e) => e.isFile() && isMediaFile(e.name));
+			if (hasDirectMedia) {
+				seeder.addSeedPath(seedDir);
+			}
+			for (const entry of entries) {
+				if (!entry.isDirectory()) continue;
+				const firstLevelPath = path.join(seedDir, entry.name);
+				const type = await classifyDirectory(firstLevelPath);
+				if (type === "movie" || type === "series") {
+					seeder.addSeedPath(firstLevelPath);
+				}
+			}
 		}
 
-		seeder.addSeedPath(seedDir);
 		await seeder.start();
 
 		// Start unified tRPC stats server
@@ -165,3 +193,43 @@ main().catch((err) => {
 	console.error(err);
 	process.exit(1);
 });
+
+function isMediaFile(name: string): boolean {
+	const ext = path.extname(name).toLowerCase();
+	return [
+		".mp4",
+		".mkv",
+		".avi",
+		".mov",
+		".wmv",
+		".flv",
+		".mpeg",
+		".mpg",
+		".m4v",
+	].includes(ext);
+}
+
+async function classifyDirectory(dirPath: string): Promise<"series" | "movie" | "other"> {
+	const entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+	const files = entries.filter((e) => e.isFile());
+	const dirs = entries.filter((e) => e.isDirectory());
+
+	const hasMediaFiles = files.some((f) => isMediaFile(f.name));
+	if (hasMediaFiles) {
+		return "movie";
+	}
+
+	const seasonLikeCount = dirs.filter((d) => isSeasonFolder(d.name)).length;
+	if (seasonLikeCount > 0 || (dirs.length > 0 && files.length === 0)) {
+		return "series";
+	}
+
+	return "other";
+}
+
+function isSeasonFolder(name: string): boolean {
+	const n = name.toLowerCase().trim();
+	if (/^season[\s_]*\d{1,2}$/.test(n)) return true;
+	if (/^s\d{1,2}$/.test(n)) return true;
+	return false;
+}
