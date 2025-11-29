@@ -11,15 +11,19 @@ import { createBackendStatsServer } from "./trpc.mts";
 debug.log = console.info.bind(console);
 
 function loadEnv() {
-	// Load only package-local .env.local file
-	const pkgDir = process.cwd();
-	const envPath = path.join(pkgDir, ".env.local");
-	
-	if (fs.existsSync(envPath)) {
-		dotenv.config({ path: envPath });
-		console.log("Loaded env file:", envPath);
-	} else {
-		console.warn("No .env.local found; relying on process environment only.");
+	// Load environment file based on NODE_ENV
+	const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env.local';
+	if (!process.env.TRACKER_PORT) {
+		// Load only package-local env file
+		const pkgDir = process.cwd();
+		const envPath = path.join(pkgDir, envFile);
+		
+		if (fs.existsSync(envPath)) {
+			dotenv.config({ path: envPath });
+			console.log("Loaded env file:", envPath);
+		} else {
+			console.warn(`No ${envFile} found; relying on process environment only.`);
+		}
 	}
 
 	const trackerPort = parseInt(String(process.env.TRACKER_PORT || ""), 10);
@@ -162,21 +166,28 @@ async function main() {
 				continue;
 			}
 
-			// Content-based detection (no required folder names):
-			// - If a first-level directory contains media files directly => treat as movie (seed that directory)
-			// - If a first-level directory contains season-like subfolders or is predominantly subdirectories => treat as series (seed that directory)
-			// - If seedDir itself has media files directly => seed seedDir as one movie-like torrent
-			const entries = await fs.promises.readdir(seedDir, { withFileTypes: true });
-			const hasDirectMedia = entries.some((e) => e.isFile() && isMediaFile(e.name));
-			if (hasDirectMedia) {
-				seeder.addSeedPath(seedDir);
+			// Specific Jellyfin-like structure handling
+			const moviesPath = path.join(seedDir, "Movies");
+			if (fs.existsSync(moviesPath) && fs.statSync(moviesPath).isDirectory()) {
+				const movieEntries = await fs.promises.readdir(moviesPath, {
+					withFileTypes: true,
+				});
+				for (const entry of movieEntries) {
+					if (entry.isDirectory()) {
+						seeder.addSeedPath(path.join(moviesPath, entry.name));
+					}
+				}
 			}
-			for (const entry of entries) {
-				if (!entry.isDirectory()) continue;
-				const firstLevelPath = path.join(seedDir, entry.name);
-				const type = await classifyDirectory(firstLevelPath);
-				if (type === "movie" || type === "series") {
-					seeder.addSeedPath(firstLevelPath);
+
+			const tvPath = path.join(seedDir, "TV");
+			if (fs.existsSync(tvPath) && fs.statSync(tvPath).isDirectory()) {
+				const tvEntries = await fs.promises.readdir(tvPath, {
+					withFileTypes: true,
+				});
+				for (const entry of tvEntries) {
+					if (entry.isDirectory()) {
+						seeder.addSeedPath(path.join(tvPath, entry.name));
+					}
 				}
 			}
 		}

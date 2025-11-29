@@ -10,6 +10,8 @@ export component App() {
   let torrents = #[] as TorrentItem[];
   let lastError = track<string | null>(null);
   let copiedHash = track<string | null>(null);
+  let searchQuery = track('');
+  let searchResults = track<string[] | null>(null);
 
   async function fetchStats() {
     try {
@@ -22,6 +24,24 @@ export component App() {
       @lastError = (e as Error).message;
     }
   }
+
+  async function performSearch() {
+    if (!@searchQuery) {
+      @searchResults = null;
+      return;
+    }
+    try {
+      const results = await trpcClient.search.query({ query: @searchQuery });
+      @searchResults = results;
+    } catch (e) {
+      console.error('Search failed', e);
+      @searchResults = []; // Ensure empty array on failure or no results
+    }
+  }
+
+  effect(() => {
+    performSearch();
+  });
 
   effect(() => {
     fetchStats();
@@ -52,112 +72,121 @@ export component App() {
     }
   }
 
-  <header class="relative overflow-hidden border-b border-white/5 bg-black/40 backdrop-blur-2xl shadow-2xl shadow-blue-900/20 px-6 py-12">
-    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-transparent pointer-events-none"></div>
-    <div class="relative max-w-5xl mx-auto flex flex-col gap-3">
-      <div class="flex items-center gap-3">
-        <span class="relative flex h-3 w-3">
-          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-          <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
-        </span>
-        <p class="text-xs font-bold uppercase tracking-[0.2em] text-emerald-400/90">{'Live System Active'}</p>
+  let visibleTorrents = track<TorrentItem[]>([]);
+
+  effect(() => {
+    @visibleTorrents = @searchResults 
+      ? torrents.filter(t => @searchResults!.includes(t.infoHash))
+      : (@searchQuery ? [] : torrents);
+  });
+
+  <header class="relative overflow-hidden border-b border-white/5 bg-black/40 backdrop-blur-2xl shadow-2xl shadow-blue-900/20 px-6 py-4">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-transparent pointer-events-none"></div>
+    <div class="relative max-w-7xl mx-auto flex items-center justify-between gap-6">
+      <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <h1 class="text-xl font-bold tracking-tight bg-clip-text text-transparent bg-linear-to-br from-white via-blue-100 to-blue-400 drop-shadow-sm">{'Kinhive'}</h1>
+        </div>
+        <div class="hidden md:block h-4 w-px bg-white/10"></div>
+        <p class="hidden md:block text-blue-200/60 text-xs font-light">{'Real-time Swarm Telemetry'}</p>
       </div>
-      <h1 class="text-5xl md:text-6xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-br from-white via-blue-100 to-blue-400 drop-shadow-sm">{'Kinhive'}</h1>
-      <p class="text-blue-200/60 text-lg font-light max-w-2xl">{'Advanced real-time BitTorrent swarm monitoring and telemetry system.'}</p>
+
+      <div class="flex-1 max-w-md">
+        <div class="relative group">
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+            <span class="text-zinc-500 group-focus-within:text-blue-400 transition-colors">{'🔍'}</span>
+          </div>
+          <input 
+            type="text" 
+            class="block w-full pl-9 pr-3 py-1.5 border border-white/10 rounded-lg leading-5 bg-white/5 text-zinc-300 placeholder-zinc-600 focus:outline-none focus:bg-black/40 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 sm:text-sm transition-all" 
+            placeholder="Search torrents or files..." 
+            oninput={(e) => { @searchQuery = (e.target as HTMLInputElement).value }}
+            value={@searchQuery}
+          />
+        </div>
+      </div>
     </div>
   </header>
-  <main class="max-w-5xl mx-auto p-6 md:p-8 flex flex-col gap-10">
+  <main class="max-w-7xl mx-auto p-6 flex flex-col gap-6">
     if (lastError && @lastError && @lastError !== 'null') {
       <div class="bg-red-500/10 border border-red-500/20 text-red-200 p-4 rounded-xl mb-6 font-medium shadow-lg backdrop-blur-sm flex items-center gap-3">
         <span class="text-xl">{'⚠️'}</span>
         <span>{@lastError}</span>
       </div>
     }
-      <section class="space-y-8">
-      <div class="flex items-end justify-between flex-wrap gap-4 border-b border-white/5 pb-6">
-        <div>
-          <h2 class="text-2xl font-semibold text-white flex items-center gap-2">
-            <span class="text-blue-400">{'📊'}</span>
-            {'Network Overview'}
-          </h2>
-        </div>
-        <div class="group relative">
-          <div class="absolute -inset-0.5 bg-gradient-to-r from-blue-600 to-cyan-600 rounded-2xl blur opacity-30 group-hover:opacity-75 transition duration-500"></div>
-          <div class="relative bg-black/60 backdrop-blur-xl border border-white/10 px-6 py-4 rounded-xl flex flex-col items-end min-w-[140px]">
-            <p class="text-[10px] font-bold tracking-widest uppercase text-blue-300/50 mb-1">{'Active Torrents'}</p>
-            <p class="text-4xl font-mono font-bold text-white tracking-tighter">{@torrentsCount}</p>
-          </div>
-        </div>
-      </div>
-      <div class="grid gap-6">
-        if (torrents.length === 0 && (!lastError || @lastError === 'null')) {
+      
+      <div class="grid gap-4">
+        if (@visibleTorrents.length === 0 && (!@lastError || @lastError === 'null')) {
           <div class="empty-state py-20 flex flex-col items-center justify-center gap-4 text-center">
             <div class="text-6xl opacity-20">{'📭'}</div>
-            <div class="text-xl text-zinc-400 font-light">{'No active torrents found'}</div>
-            <div class="text-sm text-zinc-600">{'Drop media into your watched directories to begin seeding.'}</div>
+            <div class="text-xl text-zinc-400 font-light">
+              {@searchQuery ? 'No matching torrents found' : 'No active torrents found'}
+            </div>
+            if (!@searchQuery) {
+               <div class="text-sm text-zinc-600">{'Drop media into your watched directories to begin seeding.'}</div>
+            }
           </div>
         } else {
-          for (const t of torrents; key t.infoHash) {
-            <div class="group relative bg-gradient-to-b from-white/[0.08] to-transparent p-1 rounded-3xl transition-all duration-300 hover:shadow-[0_0_40px_-10px_rgba(59,130,246,0.3)]">
-              <div class="absolute inset-0 bg-gradient-to-r from-blue-500/10 to-purple-500/10 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-              <div class="relative bg-[#0a0a0a] p-6 rounded-[1.3rem] h-full border border-white/5 group-hover:border-white/10 transition-colors">
-                <div class="flex flex-col md:flex-row md:items-start justify-between gap-6 mb-8">
-                  <div class="flex-1 min-w-0">
-                    <h3 class="text-xl md:text-2xl font-bold text-white mb-3 leading-snug break-words">{t.name || 'Unnamed Torrent'}</h3>
-                    <div class="flex items-center gap-2 text-xs font-mono text-blue-200/40 bg-blue-950/20 px-3 py-1.5 rounded-lg border border-blue-900/20 w-fit max-w-full">
-                      <span class="truncate">{t.infoHash}</span>
-                      <button
-                        class={`ml-2 p-1 rounded hover:bg-white/10 transition ${@copiedHash === t.infoHash ? 'text-emerald-400' : 'text-current'}`}
-                        onclick={() => copyToClipboard(t.infoHash, t.infoHash)}
-                        title="Copy info hash"
-                      >
-                        {@copiedHash === t.infoHash ? '✓' : '📋'}
-                      </button>
+          for (const t of @visibleTorrents; key t.infoHash) {
+            <div class="group relative bg-linear-to-b from-white/8 to-transparent p-1 rounded-2xl transition-all duration-300 hover:shadow-[0_0_40px_-10px_rgba(59,130,246,0.3)]">
+              <div class="absolute inset-0 bg-linear-to-r from-blue-500/10 to-purple-500/10 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+              <div class="relative bg-[#0a0a0a] p-4 rounded-2xl h-full border border-white/5 group-hover:border-white/10 transition-colors flex flex-col md:flex-row gap-6 items-center">
+                
+                <div class="flex-1 min-w-0 w-full">
+                  <div class="flex items-center gap-3 mb-2">
+                    <h3 class="text-lg font-bold text-white leading-snug truncate" title={t.name}>{t.name || 'Unnamed Torrent'}</h3>
+                    <div class="flex gap-2 shrink-0">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">{'SEEDING'}</span>
                     </div>
                   </div>
-                  <div class="flex gap-2 shrink-0">
-                     <div class="flex flex-col items-center bg-white/5 px-4 py-2 rounded-xl border border-white/5 min-w-[80px]">
-                        <span class="text-xs uppercase tracking-wider text-zinc-500 font-bold">{'Seeds'}</span>
-                        <span class="text-xl font-mono font-bold text-emerald-400">{t.complete}</span>
-                     </div>
-                     <div class="flex flex-col items-center bg-white/5 px-4 py-2 rounded-xl border border-white/5 min-w-[80px]">
-                        <span class="text-xs uppercase tracking-wider text-zinc-500 font-bold">{'Leech'}</span>
-                        <span class="text-xl font-mono font-bold text-yellow-400">{t.incomplete}</span>
-                     </div>
+                  
+                  <div class="flex items-center gap-2 text-xs font-mono text-blue-200/40 mb-3">
+                    <span class="truncate max-w-[200px]">{t.infoHash}</span>
+                    <button
+                      class={`p-1 rounded hover:bg-white/10 transition ${@copiedHash === t.infoHash ? 'text-emerald-400' : 'text-current'}`}
+                      onclick={() => copyToClipboard(t.infoHash, t.infoHash)}
+                      title="Copy info hash"
+                    >
+                      {@copiedHash === t.infoHash ? '✓' : '📋'}
+                    </button>
+                  </div>
+
+                  <div class="flex flex-wrap gap-4 text-xs text-zinc-400">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-emerald-400">{'●'}</span>
+                        <span>{t.complete}{' Seeds'}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-yellow-400">{'●'}</span>
+                        <span>{t.incomplete}{' Leech'}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span>{'👥'}</span>
+                        <span>{t.numPeers ?? 0}{' Peers'}</span>
+                    </div>
+                    <div class="w-px h-3 bg-white/10"></div>
+                    <div>{'↑ '}{formatBytes(t.uploaded ?? 0)}</div>
+                    <div>{'↓ '}{formatBytes(t.downloaded ?? 0)}</div>
+                    <div class={`font-bold ${(t.ratio ?? 0) >= 1 ? 'text-emerald-400' : 'text-orange-400'}`}>{'Ratio: '}{(t.ratio ?? 0).toFixed(2)}</div>
                   </div>
                 </div>
 
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                  <div class="bg-white/[0.02] p-3 rounded-xl border border-white/5">
-                    <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold mb-1">{'Peers'}</div>
-                    <div class="text-zinc-200 font-mono">{t.numPeers ?? 0}</div>
-                  </div>
-                  <div class="bg-white/[0.02] p-3 rounded-xl border border-white/5">
-                    <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold mb-1">{'Uploaded'}</div>
-                    <div class="text-blue-300 font-mono">{formatBytes(t.uploaded ?? 0)}</div>
-                  </div>
-                  <div class="bg-white/[0.02] p-3 rounded-xl border border-white/5">
-                    <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold mb-1">{'Downloaded'}</div>
-                    <div class="text-purple-300 font-mono">{formatBytes(t.downloaded ?? 0)}</div>
-                  </div>
-                  <div class="bg-white/[0.02] p-3 rounded-xl border border-white/5">
-                    <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold mb-1">{'Ratio'}</div>
-                    <div class={`font-mono font-bold ${(t.ratio ?? 0) >= 1 ? 'text-emerald-400' : 'text-orange-400'}`}>{(t.ratio ?? 0).toFixed(2)}</div>
-                  </div>
-                </div>
-
-                <div class="flex gap-3">
+                <div class="flex gap-2 w-full md:w-auto shrink-0">
                   <a 
                     href={getMagnetLink(t.infoHash, t.name)} 
-                    class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold tracking-wide shadow-lg shadow-blue-900/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                    class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide shadow-lg shadow-blue-900/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
                   >
-                    {'🧲 Open Magnet'}
+                    {'🧲 Magnet'}
                   </a>
                   <button 
-                    class={`px-6 py-3.5 rounded-xl text-sm font-bold tracking-wide border transition-all hover:scale-[1.02] active:scale-[0.98] ${@copiedHash === 'magnet-' + t.infoHash ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white'}`}
+                    class={`px-4 py-2 rounded-lg text-xs font-bold tracking-wide border transition-all hover:scale-[1.02] active:scale-[0.98] ${@copiedHash === 'magnet-' + t.infoHash ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white'}`}
                     onclick={() => copyToClipboard(getMagnetLink(t.infoHash, t.name), 'magnet-' + t.infoHash)}
                   >
-                    {@copiedHash === 'magnet-' + t.infoHash ? '✓ Copied' : 'Copy Link'}
+                    {@copiedHash === 'magnet-' + t.infoHash ? '✓' : 'Copy'}
                   </button>
                 </div>
               </div>
@@ -165,6 +194,5 @@ export component App() {
           }
         }
       </div>
-      </section>
     </main>
 }

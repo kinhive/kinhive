@@ -1,24 +1,67 @@
 import EventEmitter from "node:events";
 import * as fsPromises from "node:fs/promises";
+import MiniSearch from "minisearch";
 // @ts-expect-error no types
 import WebTorrent from "webtorrent";
 
 EventEmitter.setMaxListeners(1000);
 
+interface WebTorrentFile {
+	path: string;
+	name: string;
+	length: number;
+}
+
+interface WebTorrentTorrent {
+	infoHash: string;
+	magnetURI: string;
+	name: string;
+	files: WebTorrentFile[];
+	downloaded: number;
+	uploaded: number;
+	ratio: number;
+	numPeers: number;
+	on(event: string, callback: () => void): void;
+}
+
+interface WebTorrentClient {
+	seed(
+		path: string,
+		options: { private: boolean; announce: string[] },
+		onseed: (torrent: WebTorrentTorrent) => void,
+	): WebTorrentTorrent;
+	on(event: string, callback: (err: string | Error) => void): void;
+	torrents: WebTorrentTorrent[];
+}
+
 export class Seeder {
 	private readonly peerId: Buffer<ArrayBuffer>;
 	private readonly announce: string[];
 	private readonly seedDirPaths: string[] = [];
-	public client: any; // WebTorrent client
+	public client: WebTorrentClient | undefined; // WebTorrent client
+	private searchIndex: MiniSearch;
 
 	constructor(peerId: Buffer<ArrayBuffer>, announce: string[]) {
 		this.peerId = peerId;
 		this.announce = announce;
+		this.searchIndex = new MiniSearch({
+			fields: ["name", "files"], // fields to index for full-text search
+			storeFields: ["infoHash", "name"], // fields to return with search results
+			searchOptions: {
+				boost: { name: 2 },
+				fuzzy: 0.2,
+				prefix: true,
+			},
+		});
 	}
 
 	public addSeedPath(dirPath: string) {
 		if (this.seedDirPaths.includes(dirPath)) return;
 		this.seedDirPaths.push(dirPath);
+	}
+
+	public search(query: string) {
+		return this.searchIndex.search(query);
 	}
 
 	public async start() {
@@ -32,9 +75,19 @@ export class Seeder {
 			const torrent = this.client.seed(
 				seedDirPath,
 				{ private: true, announce: this.announce },
-				(torrent: any) => {
+				(torrent: WebTorrentTorrent) => {
 					console.log(`Seeding directory: ${seedDirPath}`);
 					console.log(`Magnet URI: ${torrent.magnetURI}`);
+
+					const filePaths = torrent.files
+						? torrent.files.map((f) => f.path).join(" ")
+						: "";
+					this.searchIndex.add({
+						id: torrent.infoHash,
+						infoHash: torrent.infoHash,
+						name: torrent.name,
+						files: filePaths,
+					});
 				},
 			);
 			torrent.on("ready", () => {
@@ -44,7 +97,7 @@ export class Seeder {
 		return this.client;
 	}
 
-	private createClient() {
+	private createClient(): WebTorrentClient {
 		const client = new WebTorrent({
 			tracker: { announce: this.announce, wrtc: true },
 			peerId: this.peerId,

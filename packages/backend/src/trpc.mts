@@ -1,11 +1,12 @@
 import { initTRPC } from '@trpc/server';
 import { createHTTPServer } from '@trpc/server/adapters/standalone';
 import { z } from 'zod';
+import type { Seeder } from './Seeder.mts';
 
 interface SwarmStats { complete: number; incomplete: number }
 interface TrackerServer { torrents: Record<string, SwarmStats> }
 interface SeedTorrent { name: string; infoHash: string; downloaded: number; uploaded: number; ratio: number; numPeers: number }
-interface SeederInstance { client: { torrents: SeedTorrent[] } }
+interface SeederInstance { client?: { torrents: SeedTorrent[] } }
 
 const t = initTRPC.create();
 
@@ -28,6 +29,15 @@ export const BackendStatsSchema = z.object({
 export type BackendStats = z.infer<typeof BackendStatsSchema>;
 
 export const backendRouter = t.router({
+  search: t.procedure
+    .input(z.object({ query: z.string() }))
+    .output(z.array(z.string()))
+    .query(({ input, ctx }) => {
+      const { seeder } = ctx as { seeder: Seeder };
+      if (!input.query) return [];
+      const results = seeder.search(input.query);
+      return results.map((r) => r.infoHash as string);
+    }),
   stats: t.procedure.output(BackendStatsSchema).query(({ ctx }) => {
     const { trackerServer, seeder } = ctx as { trackerServer: TrackerServer; seeder: SeederInstance };
     

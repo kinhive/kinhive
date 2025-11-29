@@ -4,7 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
-dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
+// Load environment file based on NODE_ENV
+const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env.local';
+if (!process.env.WEB_PORT) {
+	dotenv.config({ path: path.resolve(process.cwd(), envFile) });
+}
 
 function loadEnv() {
 	const webPort = process.env.WEB_PORT && parseInt(process.env.WEB_PORT, 10);
