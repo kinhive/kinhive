@@ -22,7 +22,8 @@
 				"github.vscode-github-actions",
 				"Ripple-TS.ripple-ts-vscode-plugin",
 				"Upstash.context7-mcp",
-				"bradlc.vscode-tailwindcss"
+				"bradlc.vscode-tailwindcss",
+				"ms-playwright.playwright"
 			],
 			"mcp": {
 				"servers": {

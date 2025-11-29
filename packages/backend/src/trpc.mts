@@ -3,7 +3,10 @@ import { createHTTPServer } from '@trpc/server/adapters/standalone';
 import { z } from 'zod';
 import type { Seeder } from './Seeder.mts';
 
-interface SwarmStats { complete: number; incomplete: number }
+interface PeerValue { type: string; complete: boolean; peerId: string; ip: string; port: number }
+interface PeerData { value: PeerValue; modified: number; next: string | null; prev: string | null }
+interface PeersCache { cache: Record<string, PeerData> }
+interface SwarmStats { complete: number; incomplete: number; peers?: PeersCache }
 interface TrackerServer { torrents: Record<string, SwarmStats> }
 interface TorrentFile { path: string; name: string; length: number }
 interface SeedTorrent { name: string; infoHash: string; magnetURI: string; downloaded: number; uploaded: number; ratio: number; numPeers: number; files: TorrentFile[] }
@@ -104,12 +107,34 @@ export const backendRouter = t.router({
     }
     const mergedTorrentsMap = new Map<string, MergedTorrent>();
     
-    // Add tracker torrents
+    // Add tracker torrents with deduplicated peer counts
     for (const [infoHash, swarm] of trackerEntries) {
+      // Deduplicate peers by peerId to get accurate complete/incomplete counts
+      const peers = swarm?.peers?.cache || {};
+      const uniquePeerIds = new Set<string>();
+      let completeCount = 0;
+      let incompleteCount = 0;
+      
+      for (const peerData of Object.values(peers)) {
+        const peer = peerData?.value;
+        if (peer?.peerId) {
+          // Only count each peerId once
+          if (!uniquePeerIds.has(peer.peerId)) {
+            uniquePeerIds.add(peer.peerId);
+            if (peer.complete) {
+              completeCount++;
+            } else {
+              incompleteCount++;
+            }
+          }
+        }
+      }
+      
       mergedTorrentsMap.set(infoHash, {
         infoHash,
-        complete: swarm?.complete || 0,
-        incomplete: swarm?.incomplete || 0,
+        complete: completeCount,
+        incomplete: incompleteCount,
+        numPeers: uniquePeerIds.size, // Total unique peers
       });
     }
     
@@ -117,16 +142,19 @@ export const backendRouter = t.router({
     for (const torrent of seederTorrents) {
       const existing = mergedTorrentsMap.get(torrent.infoHash);
       if (existing) {
+        // Recalculate ratio based on actual uploaded/downloaded
+        const ratio = torrent.downloaded > 0 ? torrent.uploaded / torrent.downloaded : 0;
         mergedTorrentsMap.set(torrent.infoHash, {
           ...existing,
           name: torrent.name,
           magnetURI: torrent.magnetURI,
           downloaded: torrent.downloaded,
           uploaded: torrent.uploaded,
-          ratio: torrent.ratio,
-          numPeers: torrent.numPeers,
+          ratio: ratio,
+          // Keep the deduplicated peer count from tracker
         });
       } else {
+        const ratio = torrent.downloaded > 0 ? torrent.uploaded / torrent.downloaded : 0;
         mergedTorrentsMap.set(torrent.infoHash, {
           infoHash: torrent.infoHash,
           name: torrent.name,
@@ -135,8 +163,8 @@ export const backendRouter = t.router({
           incomplete: 0,
           downloaded: torrent.downloaded,
           uploaded: torrent.uploaded,
-          ratio: torrent.ratio,
-          numPeers: torrent.numPeers,
+          ratio: ratio,
+          numPeers: 0,
         });
       }
     }
