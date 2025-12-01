@@ -1,38 +1,15 @@
 import EventEmitter from "node:events";
 import * as fsPromises from "node:fs/promises";
 import MiniSearch from "minisearch";
-// @ts-expect-error no types
-import WebTorrent from "webtorrent";
+import type { TrustedPeersMap } from "./PeerAuth.mts";
+import { createPeerAuthExtension } from "./PeerAuthExtension.mts";
+import WebTorrent, {
+	type WebTorrentClient,
+	type WebTorrentFile,
+	type Torrent as WebTorrentTorrent,
+} from "./types/WebTorrentWrapper.mts";
 
 EventEmitter.setMaxListeners(1000);
-
-interface WebTorrentFile {
-	path: string;
-	name: string;
-	length: number;
-}
-
-interface WebTorrentTorrent {
-	infoHash: string;
-	magnetURI: string;
-	name: string;
-	files: WebTorrentFile[];
-	downloaded: number;
-	uploaded: number;
-	ratio: number;
-	numPeers: number;
-	on(event: string, callback: () => void): void;
-}
-
-interface WebTorrentClient {
-	seed(
-		path: string,
-		options: { private: boolean; announce: string[] },
-		onseed: (torrent: WebTorrentTorrent) => void,
-	): WebTorrentTorrent;
-	on(event: string, callback: (err: string | Error) => void): void;
-	torrents: WebTorrentTorrent[];
-}
 
 export class Seeder {
 	private readonly peerId: Buffer<ArrayBuffer>;
@@ -40,10 +17,19 @@ export class Seeder {
 	private readonly seedDirPaths: string[] = [];
 	public client: WebTorrentClient | undefined; // WebTorrent client
 	private searchIndex: MiniSearch;
+	private readonly peerPrivateKey: string;
+	private readonly trustedPeers: TrustedPeersMap;
 
-	constructor(peerId: Buffer<ArrayBuffer>, announce: string[]) {
+	constructor(
+		peerId: Buffer<ArrayBuffer>,
+		announce: string[],
+		peerPrivateKey: string,
+		trustedPeers: TrustedPeersMap,
+	) {
 		this.peerId = peerId;
 		this.announce = announce;
+		this.peerPrivateKey = peerPrivateKey;
+		this.trustedPeers = trustedPeers;
 		this.searchIndex = new MiniSearch({
 			fields: ["name", "files"], // fields to index for full-text search
 			storeFields: ["infoHash", "name"], // fields to return with search results
@@ -80,7 +66,7 @@ export class Seeder {
 					console.log(`Magnet URI: ${torrent.magnetURI}`);
 
 					const filePaths = torrent.files
-						? torrent.files.map((f) => f.path).join(" ")
+						? torrent.files.map((f: WebTorrentFile) => f.path).join(" ")
 						: "";
 					this.searchIndex.add({
 						id: torrent.infoHash,
@@ -92,6 +78,22 @@ export class Seeder {
 			);
 			torrent.on("ready", () => {
 				console.log(`Torrent seeder ready for directory: ${seedDirPath}`);
+			});
+
+			// Add peer authentication extension to every wire (peer connection)
+			torrent.on("wire", (wire) => {
+				try {
+					const authExtension = createPeerAuthExtension(
+						this.peerPrivateKey,
+						this.trustedPeers,
+					);
+					wire.use(authExtension);
+				} catch (err) {
+					console.error(
+						"Failed to attach auth extension:",
+						err instanceof Error ? err.message : String(err),
+					);
+				}
 			});
 		}
 		return this.client;

@@ -9,6 +9,7 @@
     "lint": "biome check ."
   },
   "dependencies": {
+    "@noble/ed25519": "^3.0.0",
     "@trpc/server": "^11.0.0",
     "bittorrent-tracker": "^11.2.2",
     "debug": "^4.4.3",

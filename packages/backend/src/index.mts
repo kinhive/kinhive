@@ -5,19 +5,25 @@ import path from "node:path";
 import { Server } from "bittorrent-tracker";
 import debug from "debug";
 import dotenv from "dotenv";
+import {
+	generateKeypair,
+	getPublicKey,
+	loadTrustedPeers,
+	validatePrivateKey,
+} from "./PeerAuth.mts";
 import { Seeder } from "./Seeder.mts";
 import { createBackendStatsServer } from "./trpc.mts";
 
 debug.log = console.info.bind(console);
 
-function loadEnv() {
+async function loadEnv() {
 	// Load environment file based on NODE_ENV
-	const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env.local';
+	const envFile = process.env.NODE_ENV === "test" ? ".env.test" : ".env.local";
 	if (!process.env.TRACKER_PORT) {
 		// Load only package-local env file
 		const pkgDir = process.cwd();
 		const envPath = path.join(pkgDir, envFile);
-		
+
 		if (fs.existsSync(envPath)) {
 			dotenv.config({ path: envPath });
 			console.log("Loaded env file:", envPath);
@@ -81,17 +87,50 @@ function loadEnv() {
 
 	const seedDirs = filesDirsRaw.map((p) => path.resolve(p));
 
+	// Load peer authentication configuration
+	let peerPrivateKey = process.env.PEER_PRIVATE_KEY;
+	if (!peerPrivateKey) {
+		console.warn("PEER_PRIVATE_KEY not set. Generating new keypair for you.");
+		// Generate a keypair
+		const kp = await generateKeypair();
+		console.log("Generated new Ed25519 keypair for peer authentication:");
+		console.log(`  Private key: ${kp.privateKey}`);
+		console.log(`  Public key:  ${kp.publicKey}`);
+		console.log("Save the private key to PEER_PRIVATE_KEY in .env.local");
+		throw new Error(
+			"PEER_PRIVATE_KEY missing. Set it in .env.local (64 hex chars).",
+		);
+	}
+
+	peerPrivateKey = peerPrivateKey.trim();
+	if (!validatePrivateKey(peerPrivateKey)) {
+		throw new Error(
+			"PEER_PRIVATE_KEY must be a valid Ed25519 private key (64 hex characters).",
+		);
+	}
+
+	// Log our public key for distribution to other peers
+	const pubKey = await getPublicKey(peerPrivateKey);
+	console.log(`Our public key (share with trusted peers): ${pubKey}`);
+
+	const trustedPeersJsonPath =
+		process.env.TRUSTED_PEERS_JSON || "trusted_peers.json";
+	const trustedPeersPath = path.resolve(trustedPeersJsonPath);
+	const trustedPeers = loadTrustedPeers(trustedPeersPath);
+
 	return {
 		trackerPort,
 		backendStatsPort,
 		peerId: Buffer.from(peerIdString, "ascii"),
 		seedDirs,
+		peerPrivateKey,
+		trustedPeers,
 	};
 }
 
 function createTrackerServer() {
 	const trackerServer = new Server({
-		udp: true,
+		udp: false, // Disabled for security - UDP cannot support authentication
 		http: true,
 		ws: true,
 		stats: false,
@@ -116,7 +155,14 @@ function createTrackerServer() {
 }
 
 async function main() {
-	const { trackerPort, backendStatsPort, peerId, seedDirs } = loadEnv();
+	const {
+		trackerPort,
+		backendStatsPort,
+		peerId,
+		seedDirs,
+		peerPrivateKey,
+		trustedPeers,
+	} = await loadEnv();
 	const hostname = "localhost";
 	const trackerServer = createTrackerServer();
 
@@ -152,8 +198,12 @@ async function main() {
 		console.log("Announce list:", announceList);
 
 		// Initialize seeder with the announce list from tracker
-		const seeder = new Seeder(peerId, announceList);
-
+		const seeder = new Seeder(
+			peerId,
+			announceList,
+			peerPrivateKey,
+			trustedPeers,
+		);
 
 		// Verify and register all seed directories
 		for (const seedDir of seedDirs) {
@@ -192,7 +242,10 @@ async function main() {
 							withFileTypes: true,
 						});
 						for (const seasonEntry of seasonEntries) {
-							if (seasonEntry.isDirectory() && seasonEntry.name.match(/^Season \d+$/i)) {
+							if (
+								seasonEntry.isDirectory() &&
+								seasonEntry.name.match(/^Season \d+$/i)
+							) {
 								seeder.addSeedPath(path.join(seriesPath, seasonEntry.name));
 							}
 						}
