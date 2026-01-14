@@ -1,36 +1,18 @@
-export interface TorrentItem {
-  infoHash: string;
-  name?: string;
-  magnetURI?: string;
-  complete: number;
-  incomplete: number;
-  downloaded?: number;
-  uploaded?: number;
-  ratio?: number;
-  numPeers?: number;
+export type ShareCapability = 'Read' | 'Write';
+
+export interface ShareItem {
+  id: string;
+  name: string | null;
+  createdAt: string | null;
+  rootPath: string | null;
+  capability: ShareCapability;
 }
 
-export interface TorrentFile {
-  path: string;
-  name: string;
-  length: number;
-}
-
-export interface TorrentDetails {
-  infoHash: string;
-  name: string;
-  magnetURI: string;
-  files: TorrentFile[];
-  downloaded: number;
-  uploaded: number;
-  ratio: number;
-  numPeers: number;
-}
-
-export interface FileTreeNode {
-  name: string;
-  path: string;
-  size?: number;
-  children?: FileTreeNode[];
-  isDirectory: boolean;
+export interface NodeInfo {
+  nodeId: string;
+  nodeAddr: {
+    nodeId: string;
+    relayUrl: string | null;
+    addresses: string[] | null;
+  };
 }

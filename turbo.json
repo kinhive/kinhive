@@ -1,6 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalEnv": ["NODE_ENV", "WEB_PORT", "BACKEND_STATS_PORT", "TRACKER_PORT", "SEEDER_PEER_ID", "SEEDER_FILES_DIRS"],
+  "globalEnv": ["NODE_ENV", "WEB_PORT", "BACKEND_STATS_PORT", "IROH_DATA_DIR"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

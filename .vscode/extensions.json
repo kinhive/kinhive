@@ -6,6 +6,7 @@
         "github.vscode-github-actions",
         "Upstash.context7-mcp",
         "ms-playwright.playwright",
-        "github.copilot-chat"
+        "github.copilot-chat",
+        "bierner.markdown-mermaid"
     ]
 }

@@ -1,0 +1,125 @@
+import { track, effect } from 'ripple';
+import { trpcClient } from '../api.ts';
+import type { ShareItem, ShareCapability } from '../types.ts';
+
+export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: () => void }) {
+  let share = track<ShareItem | null>(null);
+  let loading = track(true);
+  let error = track<string | null>(null);
+  let ticket = track<string>('');
+  let copiedTicket = track(false);
+
+  async function loadShare() {
+    @loading = true;
+    @error = null;
+    try {
+      const shares = await trpcClient.sharesList.query();
+      @share = shares.find((s) => s.id === shareId) ?? null;
+    } catch (e) {
+      @error = (e as Error).message;
+    } finally {
+      @loading = false;
+    }
+  }
+
+  async function generateTicket(mode: ShareCapability) {
+    try {
+      const res = await trpcClient.shareTicket.mutate({ docId: shareId, mode });
+      @ticket = res.ticket;
+    } catch (e) {
+      @error = (e as Error).message;
+    }
+  }
+
+  async function copyTicket() {
+    if (!@ticket) return;
+    try {
+      await navigator.clipboard.writeText(@ticket);
+      @copiedTicket = true;
+      setTimeout(() => { @copiedTicket = false; }, 2000);
+    } catch (e) {
+      console.error('Failed to copy', e);
+    }
+  }
+
+  effect(() => {
+    loadShare();
+  });
+
+  <div class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" onclick={onClose}>
+    <div class="bg-[#0a0a0a] border border-white/10 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl" onclick={(e) => e.stopPropagation()}>
+      <div class="flex items-center justify-between p-6 border-b border-white/10">
+        <h2 class="text-xl font-bold text-white">{@share?.name || 'Share details'}</h2>
+        <button 
+          class="text-zinc-400 hover:text-white transition p-2 hover:bg-white/10 rounded"
+          onclick={onClose}
+        >
+          {'✕'}
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto max-h-[calc(90vh-180px)]">
+        if (@loading) {
+          <div class="text-center py-12 text-zinc-400">{'Loading...'}</div>
+        } else if (@error) {
+          <div class="bg-red-500/10 border border-red-500/20 text-red-200 p-4 rounded-xl">
+            <span class="text-xl">{'⚠️'}</span> {@error}
+          </div>
+        } else if (@share) {
+          <div class="space-y-6">
+            <div class="grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <div class="text-zinc-500 mb-1">{'Share ID'}</div>
+                <div class="font-mono text-xs text-zinc-300 break-all">{@share.id}</div>
+              </div>
+              <div>
+                <div class="text-zinc-500 mb-1">{'Capability'}</div>
+                <div class={`font-bold ${@share.capability === 'Write' ? 'text-emerald-400' : 'text-zinc-300'}`}>
+                  {@share.capability}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-zinc-400 mb-3 font-semibold">{'Tickets'}</div>
+              <div class="bg-black/40 border border-white/5 rounded-xl p-4 space-y-3">
+                <div class="flex gap-2">
+                  <button
+                    class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white text-xs font-bold tracking-wide transition-all"
+                    onclick={() => generateTicket('Read')}
+                  >
+                    {'Generate Read Ticket'}
+                  </button>
+                  if (@share.capability === 'Write') {
+                    <button
+                      class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide shadow-lg shadow-blue-900/20 transition-all"
+                      onclick={() => generateTicket('Write')}
+                    >
+                      {'Generate Write Ticket'}
+                    </button>
+                  }
+                </div>
+
+                <textarea
+                  class="block w-full min-h-24 px-3 py-2 border border-white/10 rounded-lg leading-5 bg-white/5 text-zinc-300 placeholder-zinc-600 focus:outline-none focus:bg-black/40 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 text-xs font-mono"
+                  readonly
+                  value={@ticket}
+                  placeholder="Ticket will appear here..."
+                ></textarea>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="p-6 border-t border-white/10 flex gap-3">
+        <button
+          class={`px-4 py-2 rounded-lg text-sm font-bold border transition ${@copiedTicket ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'}`}
+          onclick={copyTicket}
+        >
+          {@copiedTicket ? '✓ Copied' : '📋 Copy Ticket'}
+        </button>
+      </div>
+    </div>
+  </div>
+}

@@ -1,21 +1,50 @@
-import { useTorrents } from './hooks/useTorrents.ripple';
+import { track } from 'ripple';
+import { useShares } from './hooks/useShares.ripple';
 import { Header } from './components/Header.ripple';
 import { ErrorDisplay } from './components/ErrorDisplay.ripple';
-import { TorrentList } from './components/TorrentList.ripple';
+import { ShareList } from './components/ShareList.ripple';
 import './tailwind.css';
 
 export component App() {
-  const { lastError, searchQuery, visibleTorrents } = useTorrents();
+  const { lastError, shares, createShare, joinShare } = useShares();
+  let createName = track('');
+  let joinTicket = track('');
+
+  async function onCreate() {
+    const name = @createName.trim();
+    if (!name) return;
+    try {
+      await createShare(name);
+      @createName = '';
+    } catch {
+      // Error is surfaced via lastError
+    }
+  }
+
+  async function onJoin() {
+    const ticket = @joinTicket.trim();
+    if (!ticket) return;
+    try {
+      await joinShare(ticket);
+      @joinTicket = '';
+    } catch {
+      // Error is surfaced via lastError
+    }
+  }
 
   <div>
-    <Header searchQuery={searchQuery} />
+    <Header
+      createName={createName}
+      joinTicket={joinTicket}
+      onCreate={onCreate}
+      onJoin={onJoin}
+    />
     <main class="max-w-7xl mx-auto p-6 flex flex-col gap-6">
       if (lastError && @lastError && @lastError !== 'null') {
         <ErrorDisplay error={@lastError} />
       }
-      <TorrentList 
-        visibleTorrents={visibleTorrents}
-        searchQuery={searchQuery}
+      <ShareList 
+        shares={shares}
         lastError={lastError}
       />
     </main>

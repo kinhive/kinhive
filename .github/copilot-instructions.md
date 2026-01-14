@@ -23,11 +23,11 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 #### Testing
 - **Simple approach**: `pnpm test:e2e` - Playwright will automatically start test servers on separate ports (3001, 45816, 46816) and clean up afterward
 - **Manual approach**: 
-  1. Start dev servers on test ports: `WEB_PORT=3001 BACKEND_STATS_PORT=46816 TRACKER_PORT=45816 SEEDER_PEER_ID=1V9cePrbugCPhARNKEvW SEEDER_FILES_DIRS=ToSeed pnpm dev:all`
+  1. Start dev servers on test ports: `WEB_PORT=3001 BACKEND_STATS_PORT=46816 IROH_DATA_DIR=.data/iroh-test pnpm dev:all`
   2. Run tests in separate terminal: `pnpm exec playwright test`
 - Tests run on **separate ports** from development to avoid conflicts:
-  - Dev: Web 3000, Backend 46815, Tracker 45815
-  - Test: Web 3001, Backend 46816, Tracker 45816
+  - Dev: Web 3000, Backend 46815
+  - Test: Web 3001, Backend 46816
 - **Important**: Playwright's webServer configuration in `playwright.config.ts` automatically starts and stops test servers
   - Uses `globalEnv` in `turbo.json` to pass environment variables through Turbo to child processes
   - Environment variables are passed directly in the webServer command to override `.env.local` defaults
@@ -47,8 +47,7 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 ### Backend
 - Node.js with TypeScript (using experimental transform types)
 - tRPC server
-- WebTorrent for BitTorrent tracker
-- MiniSearch for full-text search
+- Iroh (`@number0/iroh`) for ticket-gated private sharing
 
 ## Code Style
 
@@ -69,11 +68,9 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 
 3. **Port Conflicts**: 
    - Development:
-     - Backend tracker: 45815
      - Backend stats API: 46815
      - Web server: 3000
    - Testing (Playwright):
-     - Backend tracker: 45816
      - Backend stats API: 46816
      - Web server: 3001
 
@@ -83,10 +80,8 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 
 - Backend: `packages/backend/.env.local`
   ```
-  TRACKER_PORT=45815
   BACKEND_STATS_PORT=46815
-  SEEDER_PEER_ID=<20-char-ascii>
-  SEEDER_FILES_DIRS=ToSeed
+  IROH_DATA_DIR=.data/iroh
   ```
 - Web: `packages/web/.env.local`
   ```
@@ -99,12 +94,11 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 ```
 kinhive/
 ├── packages/
-│   ├── backend/     # BitTorrent tracker + tRPC API
+│   ├── backend/     # Iroh node + tRPC API
 │   │   ├── src/
-│   │   │   ├── index.mts    # Main tracker server
+│   │   │   ├── index.mts    # Main backend server
 │   │   │   ├── trpc.mts     # tRPC router
-│   │   │   └── Seeder.mts   # WebTorrent seeder with search
-│   │   └── ToSeed/          # Directories to seed
+│   │   │   └── Seeder.mts   # (Legacy) left empty
 │   └── web/         # Frontend (Ripple) + Express proxy server
 │       ├── src/
 │       │   ├── client/      # Ripple frontend

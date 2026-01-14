@@ -1,5 +1,0 @@
-{
-  "comment": "Map peer IDs to their Ed25519 public keys (64 hex characters)",
-  "1V9cePrbugCPhARNKEvW": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-  "anotherPeerId123456": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-}

@@ -25,5 +25,26 @@
     "css.lint.unknownAtRules": "ignore",
     "tailwindCSS.includeLanguages": {
         "ripple": "html"
-    }
+    },
+     "chat.tools.terminal.autoApprove": {
+        "/^pnpm install$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "/^pnpm turbo run build$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "test": true,
+        "/^pnpm build$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "/^cd /workspaces/kinhive/packages/web && node --experimental-transform-types src/server\\.mts$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "pnpm": true,
+        "lsof": true
+    },
 }

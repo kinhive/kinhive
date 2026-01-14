@@ -1,20 +1,14 @@
-// For format details, see https://aka.ms/devcontainer.json. For config options, see the
-// README at: https://github.com/devcontainers/templates/tree/main/src/typescript-node
 {
 	"name": "Node.js & TypeScript",
-	// Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-	"image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+	"image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
 
-	// Features to add to the dev container. More info: https://containers.dev/features.
 	"features": {
 		"ghcr.io/devcontainers/features/node": "lts",
+		"ghcr.io/devcontainers-extra/features/ripgrep": {},
 		"ghcr.io/devcontainers/features/github-cli:1": {}
+		// TODO rigrep, ast-grep?
 	},
-	// Use 'forwardPorts' to make a list of ports inside the container available locally.
-	// "forwardPorts": [],
-	// Use 'postCreateCommand' to run commands after the container is created.
 	"postCreateCommand": "npm install -g pnpm@10.23.0 && pnpm install && pnpm dlx playwright install chromium --with-deps",
-	// Configure tool-specific properties.
 	"customizations": {
 		"vscode": {
 			"extensions": [
@@ -24,7 +18,8 @@
 				"Upstash.context7-mcp",
 				"bradlc.vscode-tailwindcss",
 				"ms-playwright.playwright",
-				"GitHub.copilot-chat"
+				"GitHub.copilot-chat",
+				"bierner.markdown-mermaid"
 			],
 			"mcp": {
 				"servers": {
@@ -44,6 +39,4 @@
 			}
 		}
 	}
-	// Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
-	// "remoteUser": "root"
 }

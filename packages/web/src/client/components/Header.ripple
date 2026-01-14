@@ -1,8 +1,18 @@
+import { track } from 'ripple';
 import '../tailwind.css';
 
-export component Header({ searchQuery }: { searchQuery: ReturnType<typeof track<string>> }) {
-  function handleInput(e: Event) {
-    @searchQuery = (e.target as HTMLInputElement).value;
+export component Header({ createName, joinTicket, onCreate, onJoin }: {
+  createName: ReturnType<typeof track<string>>;
+  joinTicket: ReturnType<typeof track<string>>;
+  onCreate: () => void | Promise<void>;
+  onJoin: () => void | Promise<void>;
+}) {
+  function handleCreateName(e: Event) {
+    @createName = (e.target as HTMLInputElement).value;
+  }
+
+  function handleJoinTicket(e: Event) {
+    @joinTicket = (e.target as HTMLInputElement).value;
   }
   
   <header class="relative overflow-hidden border-b border-white/5 bg-black/40 backdrop-blur-2xl shadow-2xl shadow-blue-900/20 px-6 py-4">
@@ -17,22 +27,37 @@ export component Header({ searchQuery }: { searchQuery: ReturnType<typeof track<
           <h1 class="text-xl font-bold tracking-tight bg-clip-text text-transparent bg-linear-to-br from-white via-blue-100 to-blue-400 drop-shadow-sm">{'Kinhive'}</h1>
         </div>
         <div class="hidden md:block h-4 w-px bg-white/10"></div>
-        <p class="hidden md:block text-blue-200/60 text-xs font-light">{'Real-time Swarm Telemetry'}</p>
+        <p class="hidden md:block text-blue-200/60 text-xs font-light">{'Private shares over Iroh'}</p>
       </div>
 
-      <div class="flex-1 max-w-md">
-        <div class="relative group">
-          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <span class="text-zinc-500 group-focus-within:text-blue-400 transition-colors">{'🔍'}</span>
-          </div>
-          <input 
-            type="text" 
-            class="block w-full pl-9 pr-3 py-1.5 border border-white/10 rounded-lg leading-5 bg-white/5 text-zinc-300 placeholder-zinc-600 focus:outline-none focus:bg-black/40 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 sm:text-sm transition-all" 
-            placeholder="Search torrents or files..." 
-            oninput={handleInput}
-            value={@searchQuery}
-          />
-        </div>
+      <div class="flex-1 max-w-3xl flex items-center gap-3">
+        <input
+          type="text"
+          class="block w-full px-3 py-1.5 border border-white/10 rounded-lg leading-5 bg-white/5 text-zinc-300 placeholder-zinc-600 focus:outline-none focus:bg-black/40 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 sm:text-sm transition-all"
+          placeholder="New share name..."
+          oninput={handleCreateName}
+          value={@createName}
+        />
+        <button
+          class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide shadow-lg shadow-blue-900/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+          onclick={onCreate}
+        >
+          {'Create'}
+        </button>
+        <div class="hidden md:block h-4 w-px bg-white/10"></div>
+        <input
+          type="text"
+          class="block w-full px-3 py-1.5 border border-white/10 rounded-lg leading-5 bg-white/5 text-zinc-300 placeholder-zinc-600 focus:outline-none focus:bg-black/40 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 sm:text-sm transition-all"
+          placeholder="Paste a ticket to join..."
+          oninput={handleJoinTicket}
+          value={@joinTicket}
+        />
+        <button
+          class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white text-xs font-bold tracking-wide transition-all hover:scale-[1.02] active:scale-[0.98]"
+          onclick={onJoin}
+        >
+          {'Join'}
+        </button>
       </div>
     </div>
   </header>

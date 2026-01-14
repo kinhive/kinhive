@@ -1,192 +1,231 @@
-import { initTRPC } from '@trpc/server';
-import { createHTTPServer } from '@trpc/server/adapters/standalone';
-import { z } from 'zod';
-import type { Seeder } from './Seeder.mts';
+import type { Iroh } from "@number0/iroh";
+import { DocTicket, Query } from "@number0/iroh";
+import { initTRPC } from "@trpc/server";
+import { createHTTPServer } from "@trpc/server/adapters/standalone";
+import { z } from "zod";
+import type { WatcherManager } from "./WatcherManager.mts";
 
-interface PeerValue { type: string; complete: boolean; peerId: string; ip: string; port: number }
-interface PeerData { value: PeerValue; modified: number; next: string | null; prev: string | null }
-interface PeersCache { cache: Record<string, PeerData> }
-interface SwarmStats { complete: number; incomplete: number; peers?: PeersCache }
-interface TrackerServer { torrents: Record<string, SwarmStats> }
-interface TorrentFile { path: string; name: string; length: number }
-interface SeedTorrent { name: string; infoHash: string; magnetURI: string; downloaded: number; uploaded: number; ratio: number; numPeers: number; files: TorrentFile[]; length?: number }
-interface SeederInstance { client?: { torrents: SeedTorrent[] } }
+const t = initTRPC
+	.context<{
+		iroh: Iroh;
+		irohDataDir: string;
+		watcherManager: WatcherManager;
+	}>()
+	.create();
 
-const t = initTRPC.create();
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
-export const BackendStatsSchema = z.object({
-  torrentsCount: z.number(),
-  torrents: z.array(
-    z.object({
-      infoHash: z.string(),
-      name: z.string().optional(),
-      magnetURI: z.string().optional(),
-      complete: z.number(),
-      incomplete: z.number(),
-      downloaded: z.number().optional(),
-      uploaded: z.number().optional(),
-      ratio: z.number().optional(),
-      numPeers: z.number().optional(),
-    }),
-  ),
+const META_READ_TIMEOUT_MS = process.env.NODE_ENV === "test" ? 20 : 100;
+const JOIN_TIMEOUT_MS = process.env.NODE_ENV === "test" ? 10_000 : 30_000;
+
+function sleep(ms: number) {
+	return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+async function withTimeout<T>(
+	promise: Promise<T>,
+	ms: number,
+): Promise<T | null> {
+	return (await Promise.race([
+		promise,
+		sleep(ms).then(() => null),
+	])) as T | null;
+}
+
+function keyBytes(key: string): Array<number> {
+	return Array.from(encoder.encode(key));
+}
+
+async function readDocStringKey(iroh: Iroh, docId: string, key: string) {
+	try {
+		const doc = await iroh.docs.open(docId);
+		if (!doc) return null;
+
+		const entry = await doc.getOne(
+			Query.singleLatestPerKeyExact(keyBytes(key)),
+		);
+		if (!entry) return null;
+
+		// Best-effort: avoid blocking the entire shares list on remote replication.
+		const bytes = await withTimeout(
+			iroh.blobs.readToBytes(entry.hash),
+			META_READ_TIMEOUT_MS,
+		);
+		if (!bytes) return null;
+		return decoder.decode(Uint8Array.from(bytes));
+	} catch {
+		return null;
+	}
+}
+
+export const ShareSchema = z.object({
+	id: z.string(),
+	name: z.string().nullable(),
+	createdAt: z.string().nullable(),
+	rootPath: z.string().nullable(),
+	capability: z.enum(["Read", "Write"]),
 });
-
-export type BackendStats = z.infer<typeof BackendStatsSchema>;
+export type Share = z.infer<typeof ShareSchema>;
 
 export const backendRouter = t.router({
-  search: t.procedure
-    .input(z.object({ query: z.string() }))
-    .output(z.array(z.string()))
-    .query(({ input, ctx }) => {
-      const { seeder } = ctx as { seeder: Seeder };
-      if (!input.query) return [];
-      const results = seeder.search(input.query);
-      return results.map((r) => r.infoHash as string);
-    }),
-  torrentDetails: t.procedure
-    .input(z.object({ infoHash: z.string() }))
-    .output(z.object({
-      infoHash: z.string(),
-      name: z.string(),
-      magnetURI: z.string(),
-      files: z.array(z.object({
-        path: z.string(),
-        name: z.string(),
-        length: z.number(),
-      })),
-      downloaded: z.number(),
-      uploaded: z.number(),
-      ratio: z.number(),
-      numPeers: z.number(),
-    }))
-    .query(({ input, ctx }) => {
-      const { seeder } = ctx as { seeder: SeederInstance };
-      const torrent = seeder.client?.torrents.find(
-        t => t.infoHash === input.infoHash
-      );
-      if (!torrent) {
-        throw new Error('Torrent not found');
-      }
-      // Calculate ratio correctly: uploaded / downloaded
-      const ratio = torrent.downloaded > 0 ? torrent.uploaded / torrent.downloaded : 0;
-      return {
-        infoHash: torrent.infoHash,
-        name: torrent.name,
-        magnetURI: torrent.magnetURI,
-        files: torrent.files.map(f => ({
-          path: f.path,
-          name: f.name,
-          length: f.length,
-        })),
-        downloaded: torrent.downloaded,
-        uploaded: torrent.uploaded,
-        ratio: ratio,
-        numPeers: torrent.numPeers,
-      };
-    }),
-  stats: t.procedure.output(BackendStatsSchema).query(({ ctx }) => {
-    const { trackerServer, seeder } = ctx as { trackerServer: TrackerServer; seeder: SeederInstance };
-    
-    // Get tracker stats
-    const torrentsObj: Record<string, SwarmStats> = trackerServer?.torrents || {};
-    const trackerEntries = Object.entries(torrentsObj) as Array<[string, SwarmStats]>;
-    
-    // Get seeder stats
-    const client = seeder?.client;
-    const seederTorrents: SeedTorrent[] = client?.torrents || [];
-    
-    // Merge torrents by infoHash
-    interface MergedTorrent {
-      infoHash: string;
-      name?: string;
-      magnetURI?: string;
-      complete: number;
-      incomplete: number;
-      downloaded?: number;
-      uploaded?: number;
-      ratio?: number;
-      numPeers?: number;
-    }
-    const mergedTorrentsMap = new Map<string, MergedTorrent>();
-    
-    // Add tracker torrents with deduplicated peer counts
-    for (const [infoHash, swarm] of trackerEntries) {
-      // Deduplicate peers by peerId to get accurate complete/incomplete counts
-      const peers = swarm?.peers?.cache || {};
-      const uniquePeerIds = new Set<string>();
-      let completeCount = 0;
-      let incompleteCount = 0;
-      
-      for (const peerData of Object.values(peers)) {
-        const peer = peerData?.value;
-        if (peer?.peerId) {
-          // Only count each peerId once
-          if (!uniquePeerIds.has(peer.peerId)) {
-            uniquePeerIds.add(peer.peerId);
-            if (peer.complete) {
-              completeCount++;
-            } else {
-              incompleteCount++;
-            }
-          }
-        }
-      }
-      
-      mergedTorrentsMap.set(infoHash, {
-        infoHash,
-        complete: completeCount,
-        incomplete: incompleteCount,
-        numPeers: uniquePeerIds.size, // Total unique peers
-      });
-    }
-    
-    // Merge seeder torrents
-    for (const torrent of seederTorrents) {
-      const existing = mergedTorrentsMap.get(torrent.infoHash);
-      if (existing) {
-        // Recalculate ratio based on actual uploaded/downloaded
-        const ratio = torrent.downloaded > 0 ? torrent.uploaded / torrent.downloaded : 0;
-        mergedTorrentsMap.set(torrent.infoHash, {
-          ...existing,
-          name: torrent.name,
-          magnetURI: torrent.magnetURI,
-          downloaded: torrent.downloaded,
-          uploaded: torrent.uploaded,
-          ratio: ratio,
-          // Keep the deduplicated peer count from tracker
-        });
-      } else {
-        const ratio = torrent.downloaded > 0 ? torrent.uploaded / torrent.downloaded : 0;
-        mergedTorrentsMap.set(torrent.infoHash, {
-          infoHash: torrent.infoHash,
-          name: torrent.name,
-          magnetURI: torrent.magnetURI,
-          complete: 0,
-          incomplete: 0,
-          downloaded: torrent.downloaded,
-          uploaded: torrent.uploaded,
-          ratio: ratio,
-          numPeers: 0,
-        });
-      }
-    }
-    
-    return {
-      torrentsCount: mergedTorrentsMap.size,
-      torrents: Array.from(mergedTorrentsMap.values()),
-    };
-  }),
+	nodeInfo: t.procedure
+		.output(
+			z.object({
+				nodeId: z.string(),
+				nodeAddr: z.object({
+					nodeId: z.string(),
+					relayUrl: z.string().nullable(),
+					addresses: z.array(z.string()).nullable(),
+				}),
+				activeWatchers: z.number(),
+			}),
+		)
+		.query(async ({ ctx }) => {
+			const nodeId = await ctx.iroh.net.nodeId();
+			const nodeAddr = await ctx.iroh.net.nodeAddr();
+			return {
+				nodeId,
+				nodeAddr: {
+					nodeId: nodeAddr.nodeId,
+					relayUrl: nodeAddr.relayUrl ?? null,
+					addresses: nodeAddr.addresses ?? null,
+				},
+				activeWatchers: ctx.watcherManager.activeWatcherCount(),
+			};
+		}),
+
+	sharesList: t.procedure
+		.output(z.array(ShareSchema))
+		.query(async ({ ctx }) => {
+			const docs = await ctx.iroh.docs.list();
+			const shares: Share[] = [];
+			for (const d of docs) {
+				const name = await readDocStringKey(ctx.iroh, d.namespace, "meta:name");
+				const createdAt = await readDocStringKey(
+					ctx.iroh,
+					d.namespace,
+					"meta:createdAt",
+				);
+				const rootPath = await readDocStringKey(
+					ctx.iroh,
+					d.namespace,
+					"meta:rootPath",
+				);
+				shares.push({
+					id: d.namespace,
+					name,
+					createdAt,
+					rootPath,
+					capability: d.capability,
+				});
+			}
+			return shares;
+		}),
+
+	shareCreate: t.procedure
+		.input(
+			z.object({
+				name: z.string().trim().min(1).max(200),
+				rootPath: z.string().trim().min(1).max(500).optional(),
+			}),
+		)
+		.output(ShareSchema)
+		.mutation(async ({ ctx, input }) => {
+			const doc = await ctx.iroh.docs.create();
+			const author = await ctx.iroh.authors.default();
+			const createdAt = new Date().toISOString();
+			await doc.setBytes(
+				author,
+				keyBytes("meta:name"),
+				Array.from(encoder.encode(input.name)),
+			);
+			await doc.setBytes(
+				author,
+				keyBytes("meta:createdAt"),
+				Array.from(encoder.encode(createdAt)),
+			);
+			if (input.rootPath) {
+				await doc.setBytes(
+					author,
+					keyBytes("meta:rootPath"),
+					Array.from(encoder.encode(input.rootPath)),
+				);
+				// Start watching the filesystem path
+				await ctx.watcherManager.startWatcher(doc.id(), input.rootPath);
+			}
+			return {
+				id: doc.id(),
+				name: input.name,
+				createdAt,
+				rootPath: input.rootPath ?? null,
+				capability: "Write",
+			};
+		}),
+
+	shareTicket: t.procedure
+		.input(
+			z.object({
+				docId: z.string(),
+				mode: z.enum(["Read", "Write"]),
+				addressMode: z
+					.enum(["Id", "Relay", "Addresses", "RelayAndAddresses"])
+					.optional(),
+			}),
+		)
+		.output(z.object({ ticket: z.string() }))
+		.mutation(async ({ ctx, input }) => {
+			const doc = await ctx.iroh.docs.open(input.docId);
+			if (!doc) throw new Error("Share not found");
+
+			const addressMode = await (async () => {
+				if (input.addressMode) return input.addressMode;
+				if (process.env.NODE_ENV === "test") return "RelayAndAddresses";
+				const nodeAddr = await ctx.iroh.net.nodeAddr();
+				return nodeAddr.relayUrl ? "Relay" : "RelayAndAddresses";
+			})();
+
+			const ticket = await doc.share(
+				input.mode as never,
+				// Privacy-first default is relay-only when a relay is available.
+				// If no relay is configured, include direct addresses so local multi-peer works out of the box.
+				addressMode as never,
+			);
+			return { ticket: ticket.toString() };
+		}),
+
+	shareJoin: t.procedure
+		.input(z.object({ ticket: z.string().trim().min(1) }))
+		.output(ShareSchema)
+		.mutation(async ({ ctx, input }) => {
+			const ticket = DocTicket.fromString(input.ticket);
+			const doc = await withTimeout(
+				ctx.iroh.docs.join(ticket),
+				JOIN_TIMEOUT_MS,
+			);
+			if (!doc) throw new Error("Timed out joining share");
+
+			// Do not synchronously read metadata here: on first join, blobs may not have replicated yet.
+			return {
+				id: doc.id(),
+				name: null,
+				createdAt: null,
+				rootPath: null,
+				capability: ticket.capabilityKind,
+			};
+		}),
 });
 
 export type BackendRouter = typeof backendRouter;
 
 export function createBackendStatsServer(
-  trackerServer: TrackerServer,
-  seeder: SeederInstance,
-  port: number
+	iroh: Iroh,
+	irohDataDir: string,
+	watcherManager: WatcherManager,
+	port: number,
 ) {
-  return createHTTPServer({
-    router: backendRouter,
-    createContext: () => ({ trackerServer, seeder }),
-  }).listen(port);
+	return createHTTPServer({
+		router: backendRouter,
+		createContext: () => ({ iroh, irohDataDir, watcherManager }),
+	}).listen(port);
 }

@@ -6,16 +6,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "node --experimental-transform-types src/index.mts",
-    "lint": "biome check ."
+    "lint": "biome check ."    ,
+    "test": "node --experimental-transform-types --test src/**/*.test.mts"
   },
   "dependencies": {
-    "@noble/ed25519": "^3.0.0",
-    "@trpc/server": "^11.0.0",
-    "bittorrent-tracker": "^11.2.2",
+    "@number0/iroh": "^0.35.0",
+    "@trpc/server": "^11.8.1",
     "debug": "^4.4.3",
     "dotenv": "^17.2.3",
-    "minisearch": "^7.2.0",
-    "webtorrent": "^2.8.4",
-    "zod": "^3.23.8"
+    "zod": "^4.3.5"
   }
 }

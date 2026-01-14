@@ -1,0 +1,57 @@
+import { track, effect } from 'ripple';
+import { trpcClient } from '../api.ts';
+import type { ShareItem } from '../types.ts';
+
+export function useShares() {
+  let shares = track<ShareItem[]>([]);
+  let lastError = track<string | null>(null);
+
+  async function refreshShares() {
+    try {
+      const data = await trpcClient.sharesList.query();
+      @shares = data;
+      @lastError = null;
+    } catch (e) {
+      console.error('Failed to fetch shares', e);
+      @lastError = (e as Error).message;
+    }
+  }
+
+  async function createShare(name: string) {
+    try {
+      const created = await trpcClient.shareCreate.mutate({ name });
+      await refreshShares();
+      return created;
+    } catch (e) {
+      console.error('Failed to create share', e);
+      @lastError = (e as Error).message;
+      throw e;
+    }
+  }
+
+  async function joinShare(ticket: string) {
+    try {
+      const joined = await trpcClient.shareJoin.mutate({ ticket });
+      await refreshShares();
+      return joined;
+    } catch (e) {
+      console.error('Failed to join share', e);
+      @lastError = (e as Error).message;
+      throw e;
+    }
+  }
+
+  effect(() => {
+    refreshShares();
+    const id = setInterval(refreshShares, 5000);
+    return () => clearInterval(id);
+  });
+
+  return {
+    shares,
+    lastError,
+    refreshShares,
+    createShare,
+    joinShare,
+  };
+}
