@@ -81,8 +81,15 @@ async function main() {
 	for (const d of docs) {
 		const rootPath = await readDocStringKey(iroh, d.namespace, "meta:rootPath");
 		if (rootPath && d.capability === "Write") {
-			await watcherManager.startWatcher(d.namespace, rootPath);
-			console.log(`Started watcher for share ${d.namespace} at ${rootPath}`);
+			try {
+				await watcherManager.startWatcher(d.namespace, rootPath);
+				console.log(`Started watcher for share ${d.namespace} at ${rootPath}`);
+			} catch (err) {
+				console.warn(
+					`Failed to start watcher for share ${d.namespace} at ${rootPath}:`,
+					err,
+				);
+			}
 		}
 	}
 

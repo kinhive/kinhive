@@ -76,7 +76,10 @@ export class ShareWatcher {
 					// TODO make it non-recursive
 					await walk(fullPath);
 				} else if (entry.isFile()) {
-					const relPath = path.relative(this.rootPath, fullPath);
+					const relPath = path
+						.relative(this.rootPath, fullPath)
+						.split(path.sep)
+						.join("/");
 					currentFiles.add(relPath);
 
 					const stats = await fs.promises.stat(fullPath);
@@ -94,6 +97,7 @@ export class ShareWatcher {
 							mtimeMs: stats.mtimeMs,
 						});
 					}
+				} else if (entry.isSymbolicLink()) {
 				}
 			}
 		};
@@ -111,7 +115,9 @@ export class ShareWatcher {
 		for (const [relPath, _state] of this.fileStates.entries()) {
 			if (!currentFiles.has(relPath)) {
 				const fileKey = `file:${relPath}`;
+				const metaKey = `meta:file:${relPath}`;
 				await doc.delete(author, keyBytes(fileKey));
+				await doc.delete(author, keyBytes(metaKey));
 				this.fileStates.delete(relPath);
 			}
 		}

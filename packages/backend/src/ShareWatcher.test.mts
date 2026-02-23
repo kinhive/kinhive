@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, writeFile, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 
 import { Iroh, Query } from "@number0/iroh";
 import { ShareWatcher } from "./ShareWatcher.mts";
@@ -14,7 +14,9 @@ function keyBytes(key: string): Array<number> {
 	return Array.from(encoder.encode(key));
 }
 
-async function withIrohNode<T>(fn: (args: { iroh: Iroh; dir: string }) => Promise<T>) {
+async function withIrohNode<T>(
+	fn: (args: { iroh: Iroh; dir: string }) => Promise<T>,
+) {
 	const dir = await mkdtemp(join(tmpdir(), "kinhive-iroh-"));
 	const iroh = await Iroh.persistent(dir, {
 		enableDocs: true,
@@ -57,7 +59,9 @@ test("ShareWatcher: syncs files from filesystem to Iroh doc", async () => {
 			await sleep(300);
 
 			// Verify files are in the doc
-			const entry1 = await doc.getOne(Query.singleLatestPerKeyExact(keyBytes("file:test1.txt")));
+			const entry1 = await doc.getOne(
+				Query.singleLatestPerKeyExact(keyBytes("file:test1.txt")),
+			);
 			assert.ok(entry1, "test1.txt should be in doc");
 			const content1 = await iroh.blobs.readToBytes(entry1.hash);
 			assert.equal(decoder.decode(Uint8Array.from(content1)), "Hello World");
@@ -94,10 +98,15 @@ test("ShareWatcher: detects file modifications", async () => {
 			await sleep(300);
 
 			// Verify initial content
-			const entry1 = await doc.getOne(Query.singleLatestPerKeyExact(keyBytes("file:modify.txt")));
+			const entry1 = await doc.getOne(
+				Query.singleLatestPerKeyExact(keyBytes("file:modify.txt")),
+			);
 			assert.ok(entry1);
 			const content1 = await iroh.blobs.readToBytes(entry1.hash);
-			assert.equal(decoder.decode(Uint8Array.from(content1)), "Initial content");
+			assert.equal(
+				decoder.decode(Uint8Array.from(content1)),
+				"Initial content",
+			);
 
 			// Modify file
 			await sleep(50); // Ensure mtime changes
@@ -105,10 +114,15 @@ test("ShareWatcher: detects file modifications", async () => {
 			await sleep(300);
 
 			// Verify modified content
-			const entry2 = await doc.getOne(Query.singleLatestPerKeyExact(keyBytes("file:modify.txt")));
+			const entry2 = await doc.getOne(
+				Query.singleLatestPerKeyExact(keyBytes("file:modify.txt")),
+			);
 			assert.ok(entry2);
 			const content2 = await iroh.blobs.readToBytes(entry2.hash);
-			assert.equal(decoder.decode(Uint8Array.from(content2)), "Modified content");
+			assert.equal(
+				decoder.decode(Uint8Array.from(content2)),
+				"Modified content",
+			);
 
 			watcher.stop();
 		} finally {
@@ -139,6 +153,10 @@ test("ShareWatcher: detects file deletions", async () => {
 				Query.singleLatestPerKeyExact(keyBytes("file:delete-me.txt")),
 			);
 			assert.ok(entry1, "File should exist initially");
+			const meta1 = await doc.getOne(
+				Query.singleLatestPerKeyExact(keyBytes("meta:file:delete-me.txt")),
+			);
+			assert.ok(meta1, "File metadata should exist initially");
 
 			// Delete file
 			await rm(join(watchDir, "delete-me.txt"));
@@ -148,7 +166,19 @@ test("ShareWatcher: detects file deletions", async () => {
 			const entry2 = await doc.getOne(
 				Query.singleLatestPerKeyExact(keyBytes("file:delete-me.txt")),
 			);
-			assert.equal(entry2, null, "File should be removed from doc after deletion");
+			assert.equal(
+				entry2,
+				null,
+				"File should be removed from doc after deletion",
+			);
+			const meta2 = await doc.getOne(
+				Query.singleLatestPerKeyExact(keyBytes("meta:file:delete-me.txt")),
+			);
+			assert.equal(
+				meta2,
+				null,
+				"File metadata should be removed from doc after deletion",
+			);
 
 			watcher.stop();
 		} finally {
@@ -175,11 +205,16 @@ test("ShareWatcher: handles non-existent directory gracefully", async () => {
 
 		// Create directory and add file
 		await mkdir(watchDir, { recursive: true });
-		await writeFile(join(watchDir, "late.txt"), "Created after watcher started");
+		await writeFile(
+			join(watchDir, "late.txt"),
+			"Created after watcher started",
+		);
 		await sleep(300);
 
 		// Verify file is synced
-		const entry = await doc.getOne(Query.singleLatestPerKeyExact(keyBytes("file:late.txt")));
+		const entry = await doc.getOne(
+			Query.singleLatestPerKeyExact(keyBytes("file:late.txt")),
+		);
 		assert.ok(entry, "File should be synced after directory creation");
 
 		watcher.stop();

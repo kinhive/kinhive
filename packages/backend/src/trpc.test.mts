@@ -60,6 +60,7 @@ test("backendRouter: shareCreate persists meta:name and lists shares", async () 
 			assert.ok(found?.createdAt);
 			assert.equal(found?.rootPath, watchDir);
 		} finally {
+			watcherManager.stopAll();
 			await rm(watchDir, { recursive: true, force: true });
 		}
 	});
@@ -142,6 +143,47 @@ test("backendRouter: shareCreate with rootPath starts filesystem watcher", async
 			const bytes = await iroh.blobs.readToBytes(entry.hash);
 			const content = decoder.decode(Uint8Array.from(bytes));
 			assert.equal(content, "Hello from filesystem!");
+
+			watcherManager.stopAll();
+		} finally {
+			await rm(watchDir, { recursive: true, force: true });
+		}
+	});
+});
+
+test("backendRouter: shareJoin starts watcher for write share with rootPath metadata", async () => {
+	await withIrohNode(async ({ iroh, dir }) => {
+		const watcherManager = new WatcherManager(iroh);
+		const caller = backendRouter.createCaller({
+			iroh,
+			irohDataDir: dir,
+			watcherManager,
+		});
+
+		const watchDir = await mkdtemp(join(tmpdir(), "kinhive-join-watch-"));
+		try {
+			const created = await caller.shareCreate({ name: "Join Watcher Seed" });
+
+			const doc = await iroh.docs.open(created.id);
+			assert.ok(doc, "Doc should exist");
+			const author = await iroh.authors.default();
+			await doc.setBytes(
+				author,
+				keyBytes("meta:rootPath"),
+				Array.from(encoder.encode(watchDir)),
+			);
+
+			assert.equal(watcherManager.activeWatcherCount(), 0);
+
+			const { ticket } = await caller.shareTicket({
+				docId: created.id,
+				mode: "Write",
+			});
+
+			const joined = await caller.shareJoin({ ticket });
+			assert.equal(joined.capability, "Write");
+			assert.equal(joined.rootPath, watchDir);
+			assert.equal(watcherManager.activeWatcherCount(), 1);
 
 			watcherManager.stopAll();
 		} finally {

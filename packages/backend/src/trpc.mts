@@ -205,12 +205,27 @@ export const backendRouter = t.router({
 			);
 			if (!doc) throw new Error("Timed out joining share");
 
+			let rootPath: string | null = null;
+			if (ticket.capabilityKind === "Write") {
+				rootPath = await readDocStringKey(ctx.iroh, doc.id(), "meta:rootPath");
+				if (rootPath) {
+					try {
+						await ctx.watcherManager.startWatcher(doc.id(), rootPath);
+					} catch (err) {
+						console.warn(
+							`Failed to start watcher for joined share ${doc.id()} at ${rootPath}:`,
+							err,
+						);
+					}
+				}
+			}
+
 			// Do not synchronously read metadata here: on first join, blobs may not have replicated yet.
 			return {
 				id: doc.id(),
 				name: null,
 				createdAt: null,
-				rootPath: null,
+				rootPath,
 				capability: ticket.capabilityKind,
 			};
 		}),
