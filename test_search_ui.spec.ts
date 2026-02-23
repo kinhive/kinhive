@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import fs from 'node:fs/promises';
+import { type ChildProcess, spawn } from "node:child_process";
+import fs from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 type PeerConfig = {
@@ -19,7 +19,9 @@ async function waitFor(condition: () => Promise<boolean>, timeoutMs: number) {
 		if (await condition()) return;
 		await sleep(250);
 	}
-	throw new Error(`Timed out after ${timeoutMs}ms waiting for peer servers to become ready`);
+	throw new Error(
+		`Timed out after ${timeoutMs}ms waiting for peer servers to become ready`,
+	);
 }
 
 async function httpOk(url: string) {
@@ -31,14 +33,20 @@ async function httpOk(url: string) {
 	}
 }
 
-function spawnDetached(command: string, args: string[], cwd: string, env: Record<string, string>) {
+function spawnDetached(
+	command: string,
+	args: string[],
+	cwd: string,
+	env: Record<string, string>,
+) {
 	const child = spawn(command, args, {
 		cwd,
 		env: { ...process.env, ...env },
-		stdio: 'inherit',
+		stdio: "inherit",
 		detached: true,
 	});
-	if (!child.pid) throw new Error(`Failed to start: ${command} ${args.join(' ')}`);
+	if (!child.pid)
+		throw new Error(`Failed to start: ${command} ${args.join(" ")}`);
 	child.unref();
 	return child;
 }
@@ -49,14 +57,24 @@ function killProcessGroup(pid: number, signal: NodeJS.Signals) {
 }
 
 const peers: PeerConfig[] = [
-	{ name: 'peer1', webPort: 3001, backendPort: 46816, irohDataDir: '.data/iroh-test-peer1' },
-	{ name: 'peer2', webPort: 3002, backendPort: 46817, irohDataDir: '.data/iroh-test-peer2' },
+	{
+		name: "peer1",
+		webPort: 3001,
+		backendPort: 46816,
+		irohDataDir: ".data/iroh-test-peer1",
+	},
+	{
+		name: "peer2",
+		webPort: 3002,
+		backendPort: 46817,
+		irohDataDir: ".data/iroh-test-peer2",
+	},
 ];
 
 let peerChildren: ChildProcess[] = [];
 
 test.beforeAll(async () => {
-	await fs.mkdir('.data', { recursive: true });
+	await fs.mkdir(".data", { recursive: true });
 
 	// Ensure deterministic state per run.
 	await Promise.all(
@@ -67,11 +85,11 @@ test.beforeAll(async () => {
 		for (const p of peers) {
 			peerChildren.push(
 				spawnDetached(
-					'node',
-					['--experimental-transform-types', 'src/index.mts'],
-					'packages/backend',
+					"node",
+					["--experimental-transform-types", "src/index.mts"],
+					"packages/backend",
 					{
-						NODE_ENV: 'test',
+						NODE_ENV: "test",
 						BACKEND_STATS_PORT: String(p.backendPort),
 						IROH_DATA_DIR: p.irohDataDir,
 					},
@@ -79,11 +97,11 @@ test.beforeAll(async () => {
 			);
 			peerChildren.push(
 				spawnDetached(
-					'node',
-					['--experimental-transform-types', 'src/server.mts'],
-					'packages/web',
+					"node",
+					["--experimental-transform-types", "src/server.mts"],
+					"packages/web",
 					{
-						NODE_ENV: 'test',
+						NODE_ENV: "test",
 						WEB_PORT: String(p.webPort),
 						BACKEND_STATS_PORT: String(p.backendPort),
 					},
@@ -94,8 +112,8 @@ test.beforeAll(async () => {
 		// Wait for both peers to be ready via the web proxy -> backend.
 		await waitFor(
 			async () =>
-				(await httpOk('http://localhost:3001/trpc/nodeInfo?input=%7B%7D')) &&
-				(await httpOk('http://localhost:3002/trpc/nodeInfo?input=%7B%7D')),
+				(await httpOk("http://localhost:3001/trpc/nodeInfo?input=%7B%7D")) &&
+				(await httpOk("http://localhost:3002/trpc/nodeInfo?input=%7B%7D")),
 			60_000,
 		);
 	} catch (e) {
@@ -103,7 +121,7 @@ test.beforeAll(async () => {
 		for (const c of peerChildren) {
 			if (c.pid) {
 				try {
-					killProcessGroup(c.pid, 'SIGTERM');
+					killProcessGroup(c.pid, "SIGTERM");
 				} catch {
 					// ignore
 				}
@@ -117,7 +135,7 @@ test.afterAll(async () => {
 	for (const c of peerChildren) {
 		if (c.pid) {
 			try {
-				killProcessGroup(c.pid, 'SIGTERM');
+				killProcessGroup(c.pid, "SIGTERM");
 			} catch {
 				// ignore
 			}
@@ -127,7 +145,7 @@ test.afterAll(async () => {
 	for (const c of peerChildren) {
 		if (c.pid) {
 			try {
-				killProcessGroup(c.pid, 'SIGKILL');
+				killProcessGroup(c.pid, "SIGKILL");
 			} catch {
 				// ignore
 			}
@@ -160,7 +178,9 @@ test("create share and generate ticket", async ({ page }) => {
 	await page.getByRole("button", { name: "Details" }).first().click();
 
 	await page.getByRole("button", { name: "Generate Read Ticket" }).click();
-	const ticketTextarea = page.locator('textarea[placeholder="Ticket will appear here..."]');
+	const ticketTextarea = page.locator(
+		'textarea[placeholder="Ticket will appear here..."]',
+	);
 	await expect(ticketTextarea).toBeVisible();
 	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30000 });
 });
@@ -182,22 +202,25 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	const shareName = `Join Ticket Share ${Date.now()}`;
 	await page.locator('input[placeholder="New share name..."]').fill(shareName);
 	await page.getByRole("button", { name: "Create" }).click();
-	await expect(page.getByRole('heading', { name: shareName })).toBeVisible();
+	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
 
 	// Open details so we can capture the share id and generate a ticket.
-	await page.getByRole('heading', { name: shareName }).click();
+	await page.getByRole("heading", { name: shareName }).click();
 
-	const shareId = (await page
-		.getByText("Share ID")
-		.locator("..")
-		.locator("div")
-		.nth(1)
-		.textContent())
-		?.trim();
+	const shareId = (
+		await page
+			.getByText("Share ID")
+			.locator("..")
+			.locator("div")
+			.nth(1)
+			.textContent()
+	)?.trim();
 	if (!shareId) throw new Error("Failed to read Share ID from details view");
 
 	await page.getByRole("button", { name: "Generate Read Ticket" }).click();
-	const ticketTextarea = page.locator('textarea[placeholder="Ticket will appear here..."]');
+	const ticketTextarea = page.locator(
+		'textarea[placeholder="Ticket will appear here..."]',
+	);
 	await expect(ticketTextarea).toBeVisible();
 	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30000 });
 	const ticket = await ticketTextarea.inputValue();
@@ -214,16 +237,21 @@ test("join via ticket between two peers", async ({ page, context }) => {
 		{ timeout: 10000 },
 	);
 
-	const joinRes = await peer2.request.post('http://localhost:3002/trpc/shareJoin', {
-		data: { ticket },
-	});
+	const joinRes = await peer2.request.post(
+		"http://localhost:3002/trpc/shareJoin",
+		{
+			data: { ticket },
+		},
+	);
 	const joinJson = (await joinRes.json()) as any;
 	if (!joinRes.ok() || joinJson?.error) {
-		throw new Error(`Join failed: ${JSON.stringify(joinJson?.error ?? joinJson)}`);
+		throw new Error(
+			`Join failed: ${JSON.stringify(joinJson?.error ?? joinJson)}`,
+		);
 	}
 	if (joinJson?.result?.data?.id !== shareId) {
 		throw new Error(
-			`Join returned unexpected id: ${joinJson?.result?.data?.id ?? 'missing'}`,
+			`Join returned unexpected id: ${joinJson?.result?.data?.id ?? "missing"}`,
 		);
 	}
 	async function peer2HasShareId() {
@@ -236,9 +264,9 @@ test("join via ticket between two peers", async ({ page, context }) => {
 		return shares.some((s) => s?.id === shareId);
 	}
 	await expect
-		.poll(async () => (await peer2HasShareId()) ? 'joined' : 'pending', {
+		.poll(async () => ((await peer2HasShareId()) ? "joined" : "pending"), {
 			timeout: 5_000,
 			intervals: [250, 500, 1000],
 		})
-		.toBe('joined');
+		.toBe("joined");
 });

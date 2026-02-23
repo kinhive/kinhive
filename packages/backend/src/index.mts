@@ -3,17 +3,13 @@ import path from "node:path";
 import { Iroh, Query } from "@number0/iroh";
 import debug from "debug";
 import dotenv from "dotenv";
+import { keyBytes } from "./shared.mts";
 import { createBackendStatsServer } from "./trpc.mts";
 import { WatcherManager } from "./WatcherManager.mts";
 
 debug.log = console.info.bind(console);
 
-const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-
-function keyBytes(key: string): Array<number> {
-	return Array.from(encoder.encode(key));
-}
 
 async function readDocStringKey(iroh: Iroh, docId: string, key: string) {
 	try {
@@ -71,6 +67,7 @@ async function main() {
 
 	const iroh = await Iroh.persistent(irohDataDir, {
 		enableDocs: true,
+		// TODO secret key?
 		// Avoid public discovery; use only ticket-provided addressing.
 		nodeDiscovery: "None" as never,
 	});

@@ -1,12 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { AuthorId, Doc, Iroh } from "@number0/iroh";
-
-const encoder = new TextEncoder();
-
-function keyBytes(key: string): Array<number> {
-	return Array.from(encoder.encode(key));
-}
+import { encoder, keyBytes } from "./shared.mts";
 
 export type WatcherConfig = {
 	iroh: Iroh;
@@ -73,10 +68,12 @@ export class ShareWatcher {
 
 		// Recursively walk directory
 		const walk = async (dir: string) => {
+			// TODO use iterators to avoid loading all entries at once
 			const entries = await fs.promises.readdir(dir, { withFileTypes: true });
 			for (const entry of entries) {
 				const fullPath = path.join(dir, entry.name);
 				if (entry.isDirectory()) {
+					// TODO make it non-recursive
 					await walk(fullPath);
 				} else if (entry.isFile()) {
 					const relPath = path.relative(this.rootPath, fullPath);
