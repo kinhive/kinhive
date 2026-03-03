@@ -2,6 +2,14 @@
 
 Last updated: 2025-12-22
 
+## Migration to Rust Backend
+
+- [ ] Create Rust backend scaffold replacing Node.js backend
+- [ ] Implement robust auth whitelist using `EndpointHooks` and a custom ALPN
+- [ ] Migrate `iroh-ffi` usage over to native `iroh-docs` + `iroh-blobs` for delta syncs
+- [ ] Wire up Web UI to point to new API endpoints using appropriate protocols
+- [ ] Update build and run scripts to support cargo builds rather than just `pnpm` workspace tooling
+
 ## Cleanups
 
 - [x] Neutralize BitTorrent/WebTorrent leftover stub modules:

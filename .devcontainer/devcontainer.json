@@ -4,6 +4,7 @@
 
 	"features": {
 		"ghcr.io/devcontainers/features/node": "lts",
+		"ghcr.io/devcontainers/features/rust:1": "latest",
 		"ghcr.io/devcontainers-extra/features/ripgrep": {},
 		"ghcr.io/devcontainers/features/github-cli:1": {}
 		// TODO rigrep, ast-grep?

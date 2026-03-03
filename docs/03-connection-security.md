@@ -186,23 +186,30 @@ sequenceDiagram
     participant A as Alice (Iroh Node)
     participant LS as Alice's Local Secrets<br/>(encrypted at rest)
 
-    Note over P,A: Phase 1: QUIC TLS Handshake + Ticket Delivery (0-RTT Capable)
+    Note over P,A: Phase 1: Authentication Connection (Custom ALPN)
 
-    P->>A: QUIC ClientHello<br/>+ Ticket struct (in 0-RTT data or early data)<br/>Content: peer_node_id, signed capability
-    A->>LS: Lookup & extract ticket metadata<br/>→ Expected peer NodeId<br/>→ Document capability<br/>→ Permission (R/O or R/W)
-
-    A->>A: CRITICAL: Verify peer identity<br/>Algorithm (constant-time):<br/>1. Extract claimed_node_id from QUIC<br/>2. Verify signature on ticket<br/>3. If invalid → close (no response)
-
+    P->>A: QUIC ClientHello<br/>ALPN: "kinhive-auth"
+    A->>P: ServerHello (Auth TLS complete)
+    P->>A: Stream Auth Token (0-RTT capable)<br/>Content: signed capability
+    A->>A: IncomingAuthHook intercepts<br/>Verify signature
+    
     alt Peer Identity Verified
         Note over A: ✅ Peer is trusted
-        A->>P: ServerHello (TLS complete)
-        A->>A: Now safe to load & serve:<br/>• Document metadata<br/>• Content hashes<br/>• Peer's permissions<br/>• Backup quota (if applicable)
+        A->>A: Add peer_node_id to in-memory whitelist
     else Peer Identity Invalid
         Note over A: ❌ Peer is untrusted
-        A->>A: Log attempt (no response sent)<br/>Action: CLOSE connection<br/>Action: Release resources
+        A->>A: Log attempt<br/>Action: CLOSE connection immediately
     end
 
-    Note over P,A: Phase 2: Authenticated Operations (Optional Roundtrips)
+    Note over P,A: Phase 2: Application Data Connection
+
+    P->>A: QUIC ClientHello<br/>ALPN: "kinhive-data"
+    A->>A: EndpointHooks::after_handshake intercepts
+    A->>A: Verify if peer is whitelisted
+    A->>P: ServerHello (TLS complete) / Reject
+    A->>A: Now safe to load & serve:<br/>• Document metadata<br/>• Content hashes<br/>• Peer permissions
+
+    Note over P,A: Phase 3: Authenticated Operations
 
     P->>A: Request "Venice2024" Document
     A->>A: Verify permission<br/>Action: stream if authorized<br/>Action: timeout if not

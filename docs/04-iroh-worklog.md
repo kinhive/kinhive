@@ -1,27 +1,35 @@
 # Iroh Rewrite Worklog
 
-Status: in progress (WebTorrent removal + Iroh shares).
+Status: in progress (Moving to Native Rust Iroh implementation).
 
 ## Decisions
 
-- **TypeScript integration**: use the Node.js bindings published as `@number0/iroh` (from `n0-computer/iroh-ffi`).
-  - Rationale: provides a JS/TS API while keeping the implementation in the upstream project; no Rust code in this repo.
-  - Note: install may download prebuilt binaries or compile locally (toolchain-dependent).
+- **Backend rewritten in Rust**: We are dropping `iroh-ffi` in Node.js in favor of a native Rust backend that connects directly to the Iroh networking stack.
+  - Rationale: Gives us access to the latest Iroh features, exact control over `EndpointHooks` for authentication, and better performance. Connect to the frontend via adapted API source.
+- **Incremental/Differential File Syncing**: We will orchestrate `iroh-docs` as the pointer/metadata engine and `iroh-blobs` for the actual mutable file chunks.
+  - When a file changes, the new file bytes are imported into the Blobs layer (which efficiently chunks the file using Bao trees).
+  - Then, the `iroh-docs` layer is updated to point the file path key to the new Blob's ID.
+  - Connected peers receive the Document change instantly, then seamlessly stream only the new blob chunks via the Blobs layer.
+- **Authentication with Hooks**: We will use custom `EndpointHooks` to validate connections.
+  - The client will first connect on a custom "Authentication Protocol" ALPN and exchange a token.
+  - The server's `IncomingAuthHook` will dynamically whitelist the client's `EndpointId`.
+  - Upon a successful handshake, subsequent connections to the main application data ALPN will be instantly processed or rejected by the `after_handshake` hook, depending on the whitelist presence. This achieves a firewall-like capability separate from the application logic.
 - **Tickets UX**: copy/paste only (no QR).
 - **Views**: R/O peers see a **merged view** of shared doc state + local-only overlay.
 
 ## Requirements (from docs)
 
-- Connection security: ticket-gated connections, early reject, uniform failure behavior, no public discovery.
-- Content sharing: per-directory directional trust, R/O vs R/W enforcement, CRDT metadata for directory listings, content-addressed blobs.
+- Connection security: ticket-gated connections, `EndpointHooks`-based early reject, uniform failure behavior, no public discovery.
+- Content sharing: per-directory directional trust, R/O vs R/W enforcement, CRDT metadata for directory listings, content-addressed blobs for efficient diffing.
 
 ## Implementation Plan (high level)
 
-1. Remove BitTorrent/WebTorrent/tracker usage.
-2. Add Iroh dependency and a backend wrapper module.
-3. Replace torrent-shaped tRPC routes with share-shaped routes.
-4. Update web UI to show shares and tickets.
-5. Add local multi-peer dev runner and a minimal e2e scenario.
+1. Set up DevContainer to include the Rust Toolchain (done).
+2. Remove `iroh-ffi` and associated Node.js backend logic.
+3. Scaffold initial Rust backend connecting to Iroh with the EndpointHooks authentication pattern.
+4. Implement `iroh-docs` combined with `iroh-blobs` to solve the mutable file syncing incrementally.
+5. Update web UI to call the new Rust backend APIs.
+6. Add local multi-peer testing logic for the new binaries.
 
 ## Local Multi-Peer Testing
 

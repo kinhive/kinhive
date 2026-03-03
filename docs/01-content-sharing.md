@@ -308,3 +308,23 @@ exact same file as `photo1.jpg`:
 - **CRDT semantics** - Concurrent writes from different peers always merge
   deterministically
 - **Asymmetric visibility** - Alice doesn't see what Bob only keeps locally
+
+## Native Rust and Incremental/Differential Sync
+
+By migrating to a Native Rust backend built on `iroh-docs` and `iroh-blobs`, we enable efficient differential syncing of mutable files.
+
+### The Problem with Whole-file Syncs
+If Alice makes a 1MB change to a 5GB video file, sending the entire 5GB file again is prohibitively expensive.
+
+### The Iroh Native Solution
+The native architecture solves this using a two-layered approach:
+
+1. **The Mutable Layer (`iroh-docs`)**: Acts as a live, CRDT-based key-value store for file metadata.
+2. **The Immutable Layer (`iroh-blobs`)**: Handles the actual file bytes, chunking them efficiently using verifiable Bao trees.
+
+**Differential Sync Flow**:
+- When Alice updates the 5GB video file, the new file state is imported into `iroh-blobs`.
+- Because Iroh chunks data, only the new chunks get unique Content IDs (CIDs).
+- Alice updates the Document (`iroh-docs`): `{"filename": "video.mp4", "hash": <NEW_BLOB_HASH>}`.
+- Bob receives the Document update instantly (metadata is tiny).
+- Bob requests `<NEW_BLOB_HASH>`. Thanks to the underlying Bao chunks, Iroh intelligently streams *only* the new chunks Bob doesn't already have, recreating the 5GB file with negligible bandwidth.
