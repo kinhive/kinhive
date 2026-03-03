@@ -45,6 +45,15 @@
             "matchCommandLine": true
         },
         "pnpm": true,
-        "lsof": true
+        "lsof": true,
+        "cargo new": true,
+        "rustc": true,
+        "cargo search": true,
+        "cargo add": true,
+        "cargo metadata": true,
+        "true": true,
+        "cargo check": true,
+        "cargo doc": true,
+        "cargo run": true
     },
 }

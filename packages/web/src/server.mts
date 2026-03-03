@@ -46,8 +46,9 @@ async function main() {
 
 	const server = http.createServer(async (req, res) => {
 		// Proxy tRPC requests to backend
-		if (req.url?.startsWith("/trpc")) {
-			const backendUrl = `${backendStatsUrl}${req.url.replace(/^\/trpc/, "")}`;
+		// Proxy API requests to backend
+                if (req.url?.startsWith("/api")) {
+			const backendUrl = `${backendStatsUrl}${req.url}`;
 			try {
 				const response = await fetch(backendUrl, {
 					method: req.method,
@@ -107,7 +108,7 @@ async function main() {
 
 	server.listen(webPort, () => {
 		console.log(`Web server listening on http://localhost:${webPort}`);
-		console.log(`Proxying /trpc to backend at ${backendStatsUrl}`);
+		console.log(`Proxying /api to backend at ${backendStatsUrl}`);
 	});
 }
 
