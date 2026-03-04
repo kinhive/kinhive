@@ -1,58 +1,217 @@
+use std::sync::Arc;
 use axum::{
     routing::{get, post},
-    Router, Json, extract::State,
+    Router as AxumRouter, Json, extract::State,
 };
-use std::sync::Arc;
 use tokio::net::TcpListener;
+
+use iroh::{protocol::Router as IrohRouter, Endpoint};
+use iroh_blobs::{store::fs::FsStore, BlobsProtocol, ALPN as BLOBS_ALPN, api::Store as BlobsStore};
+use iroh_docs::{protocol::Docs, ALPN as DOCS_ALPN, api::DocsApi, store::Query};
+use iroh_gossip::{net::Gossip, ALPN as GOSSIP_ALPN};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone)]
 struct AppState {
-    // iroh: ...
+    endpoint: Endpoint,
+    docs: Arc<DocsApi>,
+    blobs: BlobsStore,
 }
 
 #[tokio::main]
-async fn main() {
-    let _ = dotenvy::from_filename(".env.local");
+async fn main() -> anyhow::Result<()> {
+    let workspace_root = std::env::current_dir()?;
+    let _ = dotenvy::from_filename(workspace_root.join("packages/backend/.env.local"));
 
-    let app = Router::new()
+    let data_dir = workspace_root.join(".data/iroh");
+    std::fs::create_dir_all(&data_dir)?;
+    std::fs::create_dir_all(data_dir.join("blobs"))?;
+    std::fs::create_dir_all(data_dir.join("docs"))?;
+
+    let endpoint = Endpoint::builder()
+        .bind()
+        .await?;
+
+    let fs_store = FsStore::load(data_dir.join("blobs")).await?;
+    let blobs_store: BlobsStore = fs_store.into();
+
+    let gossip = Gossip::builder().spawn(endpoint.clone());
+
+    let docs = Docs::persistent(data_dir.join("docs"))
+        .spawn(endpoint.clone(), blobs_store.clone(), gossip.clone())
+        .await?;
+
+    let docs_api = Arc::new(docs.api().clone());
+
+    let _router = IrohRouter::builder(endpoint.clone())
+        .accept(BLOBS_ALPN, Arc::new(BlobsProtocol::new(&blobs_store, None)))
+        .accept(GOSSIP_ALPN, Arc::new(gossip.clone()))
+        .accept(DOCS_ALPN, Arc::new(docs.clone()))
+        .spawn();
+
+    let app = AxumRouter::new()
         .route("/api/nodeInfo", get(node_info))
         .route("/api/sharesList", get(shares_list))
         .route("/api/shareCreate", post(share_create))
         .route("/api/shareTicket", post(share_ticket))
         .route("/api/shareJoin", post(share_join))
-        .with_state(Arc::new(AppState {}));
+        .with_state(Arc::new(AppState { 
+            endpoint: endpoint.clone(),
+            docs: docs_api,
+            blobs: blobs_store
+        }));
 
     let port = std::env::var("BACKEND_STATS_PORT").unwrap_or("46815".to_string()).parse::<u16>().unwrap();
     let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await.unwrap();
     println!("Backend API server listening on http://localhost:{}", port);
     axum::serve(listener, app).await.unwrap();
+    
+    Ok(())
 }
 
-async fn node_info(State(_state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+async fn node_info(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    let node_id = state.endpoint.id().to_string();
+    let endpoint_addr = state.endpoint.addr();
+    
+    let relay_url = endpoint_addr.relay_urls().next().map(|u| u.to_string());
+    let addresses: Vec<String> = endpoint_addr.ip_addrs().map(|a| a.to_string()).collect();
+
     Json(serde_json::json!({
-        "nodeId": "test",
+        "nodeId": node_id,
         "nodeAddr": {
-            "nodeId": "test",
-            "relayUrl": null,
-            "addresses": []
+            "nodeId": node_id,
+            "relayUrl": relay_url,
+            "addresses": addresses
         },
         "activeWatchers": 0
     }))
 }
 
-async fn shares_list(State(_state): State<Arc<AppState>>) -> Json<serde_json::Value> {
-    Json(serde_json::json!([]))
+async fn read_doc_string_key(state: &AppState, doc_id: &iroh_docs::NamespaceId, key: &str) -> Option<String> {
+    let doc = state.docs.open(*doc_id).await.ok()??;
+    let entry = doc.get_one(Query::single_latest_per_key().key_exact(key)).await.ok()??;
+    let bytes = state.blobs.get_bytes(entry.content_hash()).await.ok()?;
+    String::from_utf8(bytes.to_vec()).ok()
 }
 
-async fn share_create(State(_state): State<Arc<AppState>>) -> Json<serde_json::Value> {
-    Json(serde_json::json!({}))
+#[derive(Serialize)]
+struct Share {
+    id: String,
+    name: Option<String>,
+    #[serde(rename = "createdAt")]
+    created_at: Option<String>,
+    #[serde(rename = "rootPath")]
+    root_path: Option<String>,
+    capability: String,
 }
 
-async fn share_ticket(State(_state): State<Arc<AppState>>) -> Json<serde_json::Value> {
-    Json(serde_json::json!({}))
+async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
+    let mut shares = Vec::new();
+    
+    if let Ok(mut stream) = state.docs.list().await {
+        use futures_util::StreamExt;
+        
+        while let Some(Ok((doc_id, capability))) = stream.next().await {
+            let name = read_doc_string_key(&state, &doc_id, "meta:name").await;
+            let created_at = read_doc_string_key(&state, &doc_id, "meta:createdAt").await;
+            let root_path = read_doc_string_key(&state, &doc_id, "meta:rootPath").await;
+            
+            let capability_str = match capability {
+                iroh_docs::CapabilityKind::Write => "Write".to_string(),
+                iroh_docs::CapabilityKind::Read => "Read".to_string(),
+            };
+            
+            shares.push(Share {
+                id: doc_id.to_string(),
+                name,
+                created_at,
+                root_path,
+                capability: capability_str,
+            });
+        }
+    }
+    
+    Json(shares)
 }
 
-async fn share_join(State(_state): State<Arc<AppState>>) -> Json<serde_json::Value> {
-    Json(serde_json::json!({}))
+#[derive(Deserialize)]
+struct ShareCreateInput {
+    name: String,
+    #[serde(rename = "rootPath")]
+    root_path: Option<String>,
+}
+
+async fn share_create(State(state): State<Arc<AppState>>, Json(input): Json<ShareCreateInput>) -> Json<Share> {
+    let doc = state.docs.create().await.unwrap();
+    let author_id = state.docs.author_default().await.unwrap();
+    let created_at = chrono::Utc::now().to_rfc3339();
+    
+    doc.set_bytes(author_id, "meta:name", input.name.as_bytes().to_vec()).await.unwrap();
+    doc.set_bytes(author_id, "meta:createdAt", created_at.as_bytes().to_vec()).await.unwrap();
+    
+    if let Some(ref path) = input.root_path {
+        doc.set_bytes(author_id, "meta:rootPath", path.as_bytes().to_vec()).await.unwrap();
+    }
+    
+    Json(Share {
+        id: doc.id().to_string(),
+        name: Some(input.name),
+        created_at: Some(created_at),
+        root_path: input.root_path,
+        capability: "Write".to_string(),
+    })
+}
+
+#[derive(Deserialize)]
+struct ShareTicketInput {
+    #[serde(rename = "docId")]
+    doc_id: String,
+    mode: String,
+}
+
+async fn share_ticket(State(state): State<Arc<AppState>>, Json(input): Json<ShareTicketInput>) -> Json<serde_json::Value> {
+    use std::str::FromStr;
+    let doc_id = iroh_docs::NamespaceId::from_str(&input.doc_id).unwrap();
+    let doc = state.docs.open(doc_id).await.unwrap().unwrap();
+    
+    let mode = match input.mode.as_str() {
+        "Write" => iroh_docs::api::protocol::ShareMode::Write,
+        _ => iroh_docs::api::protocol::ShareMode::Read,
+    };
+    
+    let ticket = doc.share(mode, iroh_docs::api::protocol::AddrInfoOptions::RelayAndAddresses).await.unwrap();
+    
+    Json(serde_json::json!({
+        "ticket": ticket.to_string()
+    }))
+}
+
+#[derive(Deserialize)]
+struct ShareJoinInput {
+    ticket: String,
+}
+
+async fn share_join(State(state): State<Arc<AppState>>, Json(input): Json<ShareJoinInput>) -> Json<Share> {
+    use std::str::FromStr;
+    let ticket = iroh_docs::DocTicket::from_str(&input.ticket).unwrap();
+    let capability = match ticket.capability {
+        iroh_docs::Capability::Write(_) => "Write",
+        iroh_docs::Capability::Read(_) => "Read",
+    };
+    
+    let doc = state.docs.import(ticket).await.unwrap();
+    
+    let root_path = if capability == "Write" {
+        read_doc_string_key(&state, &doc.id(), "meta:rootPath").await
+    } else {
+        None
+    };
+    
+    Json(Share {
+        id: doc.id().to_string(),
+        name: None,
+        created_at: None,
+        root_path,
+        capability: capability.to_string()
+    })
 }
