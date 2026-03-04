@@ -1,8 +1,11 @@
+mod watcher;
+
 use std::sync::Arc;
 use axum::{
     routing::{get, post},
     Router as AxumRouter, Json, extract::State,
 };
+use futures_util::StreamExt;
 use tokio::net::TcpListener;
 
 use iroh::{protocol::Router as IrohRouter, Endpoint};
@@ -10,12 +13,14 @@ use iroh_blobs::{store::fs::FsStore, BlobsProtocol, ALPN as BLOBS_ALPN, api::Sto
 use iroh_docs::{protocol::Docs, ALPN as DOCS_ALPN, api::DocsApi, store::Query};
 use iroh_gossip::{net::Gossip, ALPN as GOSSIP_ALPN};
 use serde::{Deserialize, Serialize};
+use watcher::WatcherManager;
 
 #[derive(Clone)]
 struct AppState {
     endpoint: Endpoint,
     docs: Arc<DocsApi>,
     blobs: BlobsStore,
+    watchers: WatcherManager,
 }
 
 #[tokio::main]
@@ -49,6 +54,24 @@ async fn main() -> anyhow::Result<()> {
         .accept(DOCS_ALPN, Arc::new(docs.clone()))
         .spawn();
 
+    // Boot WatcherManager and re-start watchers for any existing shares with a rootPath.
+    let watcher_manager = WatcherManager::new(docs_api.clone());
+    if let Ok(mut list) = docs_api.list().await {
+        while let Some(Ok((doc_id, capability))) = list.next().await {
+            if !matches!(capability, iroh_docs::CapabilityKind::Write) {
+                continue;
+            }
+            if let Some(root_path) = read_meta(&docs_api, &blobs_store, &doc_id, "meta:rootPath").await {
+                if let Err(e) = watcher_manager
+                    .start_watcher(doc_id, std::path::PathBuf::from(root_path))
+                    .await
+                {
+                    eprintln!("Failed to start watcher for {}: {}", doc_id, e);
+                }
+            }
+        }
+    }
+
     let app = AxumRouter::new()
         .route("/api/nodeInfo", get(node_info))
         .route("/api/sharesList", get(shares_list))
@@ -57,8 +80,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/shareJoin", post(share_join))
         .with_state(Arc::new(AppState { 
             endpoint: endpoint.clone(),
-            docs: docs_api,
-            blobs: blobs_store
+            docs: docs_api.clone(),
+            blobs: blobs_store.clone(),
+            watchers: watcher_manager.clone(),
         }));
 
     let port = std::env::var("BACKEND_STATS_PORT").unwrap_or("46815".to_string()).parse::<u16>().unwrap();
@@ -72,9 +96,10 @@ async fn main() -> anyhow::Result<()> {
 async fn node_info(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
     let node_id = state.endpoint.id().to_string();
     let endpoint_addr = state.endpoint.addr();
-    
+
     let relay_url = endpoint_addr.relay_urls().next().map(|u| u.to_string());
     let addresses: Vec<String> = endpoint_addr.ip_addrs().map(|a| a.to_string()).collect();
+    let active_watchers = state.watchers.active_watcher_count().await;
 
     Json(serde_json::json!({
         "nodeId": node_id,
@@ -83,15 +108,20 @@ async fn node_info(State(state): State<Arc<AppState>>) -> Json<serde_json::Value
             "relayUrl": relay_url,
             "addresses": addresses
         },
-        "activeWatchers": 0
+        "activeWatchers": active_watchers
     }))
 }
 
-async fn read_doc_string_key(state: &AppState, doc_id: &iroh_docs::NamespaceId, key: &str) -> Option<String> {
-    let doc = state.docs.open(*doc_id).await.ok()??;
+/// Low-level helper used during startup (before AppState exists).
+async fn read_meta(docs: &DocsApi, blobs: &BlobsStore, doc_id: &iroh_docs::NamespaceId, key: &str) -> Option<String> {
+    let doc = docs.open(*doc_id).await.ok()??;
     let entry = doc.get_one(Query::single_latest_per_key().key_exact(key)).await.ok()??;
-    let bytes = state.blobs.get_bytes(entry.content_hash()).await.ok()?;
+    let bytes = blobs.get_bytes(entry.content_hash()).await.ok()?;
     String::from_utf8(bytes.to_vec()).ok()
+}
+
+async fn read_doc_string_key(state: &AppState, doc_id: &iroh_docs::NamespaceId, key: &str) -> Option<String> {
+    read_meta(&state.docs, &state.blobs, doc_id, key).await
 }
 
 #[derive(Serialize)]
@@ -107,9 +137,8 @@ struct Share {
 
 async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
     let mut shares = Vec::new();
-    
+
     if let Ok(mut stream) = state.docs.list().await {
-        use futures_util::StreamExt;
         
         while let Some(Ok((doc_id, capability))) = stream.next().await {
             let name = read_doc_string_key(&state, &doc_id, "meta:name").await;
@@ -148,11 +177,17 @@ async fn share_create(State(state): State<Arc<AppState>>, Json(input): Json<Shar
     
     doc.set_bytes(author_id, "meta:name", input.name.as_bytes().to_vec()).await.unwrap();
     doc.set_bytes(author_id, "meta:createdAt", created_at.as_bytes().to_vec()).await.unwrap();
-    
+
     if let Some(ref path) = input.root_path {
         doc.set_bytes(author_id, "meta:rootPath", path.as_bytes().to_vec()).await.unwrap();
+        if let Err(e) = state.watchers
+            .start_watcher(doc.id(), std::path::PathBuf::from(path))
+            .await
+        {
+            eprintln!("[shareCreate] Failed to start watcher: {}", e);
+        }
     }
-    
+
     Json(Share {
         id: doc.id().to_string(),
         name: Some(input.name),
@@ -206,7 +241,17 @@ async fn share_join(State(state): State<Arc<AppState>>, Json(input): Json<ShareJ
     } else {
         None
     };
-    
+
+    // Start watching if we own this doc and it has a local path.
+    if let Some(ref path) = root_path {
+        if let Err(e) = state.watchers
+            .start_watcher(doc.id(), std::path::PathBuf::from(path))
+            .await
+        {
+            eprintln!("[shareJoin] Failed to start watcher: {}", e);
+        }
+    }
+
     Json(Share {
         id: doc.id().to_string(),
         name: None,

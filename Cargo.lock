@@ -255,6 +255,7 @@ dependencies = [
  "anyhow",
  "axum",
  "axum-macros",
+ "bytes",
  "chrono",
  "dotenvy",
  "futures",
@@ -268,6 +269,7 @@ dependencies = [
  "tokio",
  "tower-http",
  "tracing",
+ "walkdir",
 ]
 
 [[package]]
