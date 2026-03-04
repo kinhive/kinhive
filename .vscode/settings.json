@@ -20,7 +20,8 @@
         "**/dist": true,
         "**/test-results": true,
         ".pnpm-store": true,
-        "playwright-report": true
+        "playwright-report": true,
+        "target": true
     },
     "css.lint.unknownAtRules": "ignore",
     "tailwindCSS.includeLanguages": {
@@ -47,6 +48,10 @@
         "pnpm": true,
         "lsof": true,
         "cargo": true,
-        "rustc": true
+        "rustc": true,
+        "/^curl .*localhost:(3000|3001|3002|46815|46816|46817)/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
     }
 }

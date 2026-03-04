@@ -1,14 +1,21 @@
 # Kinhive TODO
 
-Last updated: 2025-12-22
+Last updated: 2026-03-04
 
 ## Migration to Rust Backend
 
-- [ ] Create Rust backend scaffold replacing Node.js backend
-- [ ] Implement robust auth whitelist using `EndpointHooks` and a custom ALPN
-- [ ] Migrate `iroh-ffi` usage over to native `iroh-docs` + `iroh-blobs` for delta syncs
-- [ ] Wire up Web UI to point to new API endpoints using appropriate protocols
-- [ ] Update build and run scripts to support cargo builds rather than just `pnpm` workspace tooling
+- [x] Create Rust backend scaffold replacing Node.js backend (`packages/backend-rs`)
+- [x] Implement `iroh-docs` + `iroh-blobs` for delta syncs (file watcher in `watcher.rs`)
+- [x] Wire up Web UI to point to new Rust API endpoints (web server proxies `/api/*` to `BACKEND_STATS_PORT`)
+- [x] Update build and run scripts: `pnpm dev:backend-rs`, `pnpm dev:all-rs`, `pnpm build:backend-rs`
+- [x] Add multi-peer scripts for Rust backend: `pnpm dev:peer1-rs`, `pnpm dev:peer2-rs`
+- [x] `IROH_DATA_DIR` env var honoured by Rust backend (absolute or workspace-relative)
+- [x] Graceful shutdown on CTRL+C (stops all file watchers, closes Iroh endpoint)
+- [x] Implement peer whitelist using `EndpointHooks` (`AuthHook` in `auth.rs`, open/strict modes via `kinhive_STRICT_AUTH`)
+  - `shareJoin` automatically whitelists node IDs from the imported ticket
+  - `nodeInfo` now reports `whitelistedPeers` count
+  - Future: custom `kinhive-auth` ALPN for active authentication of connecting unknown peers
+- [ ] Remove / archive the old Node.js backend (`packages/backend`) once auth is in place
 
 ## Cleanups
 

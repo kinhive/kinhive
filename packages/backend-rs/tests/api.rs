@@ -1,0 +1,254 @@
+//! HTTP API integration tests for the axum router.
+//!
+//! These tests create a **real Iroh node in a temporary directory** and call
+//! each route via Tower's in-process `oneshot` helper (no TCP socket needed).
+//!
+//! Each test uses a fresh temporary directory and a separate Iroh node, so
+//! tests are fully isolated and can run in parallel.
+
+use axum::body::Body;
+use backend_rs::{auth::AuthHook, create_app};
+use http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use tempfile::tempdir;
+use tower::ServiceExt; // gives Router the `oneshot` method
+
+// ── Helper ────────────────────────────────────────────────────────────────────
+
+/// Spin up a fresh app in a temp dir and return the Axum [`Router`].
+///
+/// The `ServerHandles` are intentionally dropped here; in integration tests
+/// we don't need graceful shutdown – the async runtime cleans up on exit.
+async fn app() -> anyhow::Result<(axum::Router, tempfile::TempDir)> {
+    let dir = tempdir()?;
+    let (router, _handles) =
+        create_app(dir.path().to_path_buf(), AuthHook::new(false)).await?;
+    Ok((router, dir))
+}
+
+/// POST helper that sends a JSON body.
+fn post_json(uri: &str, body: impl Into<String>) -> anyhow::Result<Request<Body>> {
+    Ok(Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("Content-Type", "application/json")
+        .body(Body::from(body.into()))?)
+}
+
+/// Deserialise the response body into a `serde_json::Value`.
+async fn json_body(resp: axum::response::Response) -> anyhow::Result<serde_json::Value> {
+    let bytes = resp.into_body().collect().await?.to_bytes();
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+// ── GET /api/nodeInfo ─────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn node_info_returns_200_with_node_id() -> anyhow::Result<()> {
+    let (app, _dir) = app().await?;
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/nodeInfo")
+                .body(Body::empty())?,
+        )
+        .await?;
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = json_body(resp).await?;
+    assert!(json["nodeId"].is_string(), "nodeId should be a string");
+    assert!(
+        !json["nodeId"].as_str().unwrap().is_empty(),
+        "nodeId should be non-empty"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn node_info_includes_whitelisted_peers_count() -> anyhow::Result<()> {
+    let (app, _dir) = app().await?;
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/nodeInfo")
+                .body(Body::empty())?,
+        )
+        .await?;
+
+    let json = json_body(resp).await?;
+    // A freshly started node has no whitelisted peers.
+    assert_eq!(
+        json["whitelistedPeers"], 0,
+        "fresh node should have 0 whitelisted peers"
+    );
+    assert_eq!(
+        json["activeWatchers"], 0,
+        "fresh node should have 0 active watchers"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn node_info_node_addr_has_expected_shape() -> anyhow::Result<()> {
+    let (app, _dir) = app().await?;
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/nodeInfo")
+                .body(Body::empty())?,
+        )
+        .await?;
+
+    let json = json_body(resp).await?;
+    let addr = &json["nodeAddr"];
+    assert!(addr["nodeId"].is_string());
+    // relayUrl may be null (no relay in our test setup), that's acceptable.
+    assert!(
+        addr["addresses"].is_array(),
+        "nodeAddr.addresses should be an array"
+    );
+    Ok(())
+}
+
+// ── GET /api/sharesList ───────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn shares_list_empty_on_fresh_node() -> anyhow::Result<()> {
+    let (app, _dir) = app().await?;
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/sharesList")
+                .body(Body::empty())?,
+        )
+        .await?;
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = json_body(resp).await?;
+    assert_eq!(json, serde_json::json!([]));
+    Ok(())
+}
+
+// ── POST /api/shareCreate ─────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn share_create_returns_share_with_correct_fields() -> anyhow::Result<()> {
+    let (app, _dir) = app().await?;
+
+    let resp = app
+        .oneshot(post_json(
+            "/api/shareCreate",
+            r#"{"name":"My Test Share","rootPath":null}"#,
+        )?)
+        .await?;
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = json_body(resp).await?;
+    assert!(json["id"].is_string(), "share.id should be a string");
+    assert_eq!(json["name"], "My Test Share");
+    assert_eq!(json["capability"], "Write");
+    assert!(json["createdAt"].is_string(), "share.createdAt should be set");
+    Ok(())
+}
+
+#[tokio::test]
+async fn share_create_then_list_returns_it() -> anyhow::Result<()> {
+    let (app, _dir) = app().await?;
+
+    // Create a share.
+    let create_resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/shareCreate",
+            r#"{"name":"Listed Share","rootPath":null}"#,
+        )?)
+        .await?;
+    assert_eq!(create_resp.status(), StatusCode::OK);
+    let created = json_body(create_resp).await?;
+    let created_id = created["id"].as_str().unwrap().to_owned();
+
+    // List shares and verify the new share appears.
+    let list_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/sharesList")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list = json_body(list_resp).await?;
+    let items = list.as_array().unwrap();
+    assert_eq!(items.len(), 1, "list should contain exactly one share");
+    assert_eq!(items[0]["id"], created_id);
+    assert_eq!(items[0]["name"], "Listed Share");
+    Ok(())
+}
+
+#[tokio::test]
+async fn share_create_multiple_shares() -> anyhow::Result<()> {
+    let (app, _dir) = app().await?;
+
+    for i in 0..3usize {
+        let body = format!(r#"{{"name":"Share {}","rootPath":null}}"#, i);
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/shareCreate", body)?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+    }
+
+    let list_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/sharesList")
+                .body(Body::empty())?,
+        )
+        .await?;
+    let list = json_body(list_resp).await?;
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    Ok(())
+}
+
+// ── POST /api/shareTicket ─────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn share_ticket_returns_ticket_string() -> anyhow::Result<()> {
+    let (app, _dir) = app().await?;
+
+    // First create a share.
+    let create_resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/shareCreate",
+            r#"{"name":"Ticket Test","rootPath":null}"#,
+        )?)
+        .await?;
+    let created = json_body(create_resp).await?;
+    let share_id = created["id"].as_str().unwrap().to_owned();
+
+    // Request a read ticket.
+    let ticket_resp = app
+        .oneshot(post_json(
+            "/api/shareTicket",
+            format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+        )?)
+        .await?;
+
+    assert_eq!(ticket_resp.status(), StatusCode::OK);
+    let ticket_json = json_body(ticket_resp).await?;
+    let ticket_str = ticket_json["ticket"].as_str().unwrap();
+    assert!(
+        !ticket_str.is_empty(),
+        "ticket string should be non-empty"
+    );
+    // iroh tickets begin with a known prefix; just check it's a reasonable string.
+    assert!(
+        ticket_str.len() > 20,
+        "ticket should be a substantial base-32/58 string"
+    );
+    Ok(())
+}
