@@ -2,13 +2,13 @@
 
 This repository contains a Rust backend and a web frontend managed from a pnpm + Turbo monorepo:
 
-- `backend-rs` – native Rust Iroh backend (`axum` + `iroh-docs` + `iroh-blobs` + `iroh-gossip`).
+- `backend` – native Rust Iroh backend (`axum` + `iroh-docs` + `iroh-blobs` + `iroh-gossip`).
 - `@kinhive/web` – web UI served via Vite + Ripple.
 
 ## Structure
 ```
 packages/
-  backend-rs/
+  backend/
     src/
   web/
     src/

@@ -118,7 +118,7 @@ pub async fn run() -> anyhow::Result<()> {
 
     let workspace_root = std::env::current_dir()?;
     let _ = dotenvy::from_filename(
-        workspace_root.join("packages/backend-rs/.env.local"),
+        workspace_root.join("packages/backend/.env.local"),
     );
 
     let data_dir = match std::env::var("IROH_DATA_DIR") {

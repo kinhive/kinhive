@@ -4,11 +4,11 @@ Last updated: 2026-03-06
 
 ## Migration to Rust Backend
 
-- [x] Create Rust backend scaffold replacing Node.js backend (`packages/backend-rs`)
+- [x] Create Rust backend scaffold replacing Node.js backend (`packages/backend`)
 - [x] Implement `iroh-docs` + `iroh-blobs` for delta syncs (file watcher in `watcher.rs`)
 - [x] Wire up Web UI to point to new Rust API endpoints (web server proxies `/api/*` to `BACKEND_STATS_PORT`)
-- [x] Update build and run scripts: `pnpm dev:backend-rs`, `pnpm dev:all-rs`, `pnpm build:backend-rs`
-- [x] Add multi-peer scripts for Rust backend: `pnpm dev:peer1-rs`, `pnpm dev:peer2-rs`
+- [x] Update build and run scripts: `pnpm dev:backend`, `pnpm dev:all`, `pnpm build:backend`
+- [x] Add multi-peer scripts for Rust backend: `pnpm dev:peer1`, `pnpm dev:peer2`
 - [x] `IROH_DATA_DIR` env var honoured by Rust backend (absolute or workspace-relative)
 - [x] Graceful shutdown on CTRL+C (stops all file watchers, closes Iroh endpoint)
 - [x] Implement peer whitelist using `EndpointHooks` (`AuthHook` in `auth.rs`, open/strict modes via `kinhive_STRICT_AUTH`)
@@ -19,11 +19,11 @@ Last updated: 2026-03-06
 
 ## Cleanups
 
-- [x] Neutralize BitTorrent/WebTorrent leftover stub modules:
-  - `packages/backend/src/Seeder.mts`
-  - `packages/backend/src/PeerAuthExtension.mts`
-  - `packages/backend/src/types/WebTorrentWrapper.mts`
-- [x] Remove legacy sample directories/files (`packages/backend/ToSeed`, `trusted_peers.example.json`, `test-results/`)
+- [x] Neutralize BitTorrent/WebTorrent leftover stub modules (legacy backend):
+  - `Seeder.mts`
+  - `PeerAuthExtension.mts`
+  - `types/WebTorrentWrapper.mts`
+- [x] Remove legacy sample directories/files (`ToSeed`, `trusted_peers.example.json`, `test-results/`)
 - [x] Remove torrent-era type shims (`WebTorrentWrapper.mts`, `webtorrent.d.ts`)
 - [x] Remove unused backend dependency: `minisearch`
 - [x] Remove obsolete root scripts/env (tracker/seeder)

@@ -94,7 +94,7 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 ```
 kinhive/
 ├── packages/
-│   ├── backend-rs/  # Rust Iroh backend (axum)
+│   ├── backend/     # Rust Iroh backend (axum)
 │   │   ├── src/
 │   │   │   ├── lib.rs       # App wiring + handlers
 │   │   │   ├── main.rs      # Binary entrypoint
