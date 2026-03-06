@@ -4,21 +4,22 @@
   "type": "module",
   "packageManager": "pnpm@10.23.0",
   "scripts": {
-    "build": "turbo run build",
-    "dev:backend": "turbo run dev --filter=@kinhive/backend",
+    "build:web": "turbo run build --filter=@kinhive/web",
+    "build": "pnpm build:web && pnpm build:backend-rs",
+    "dev:backend": "pnpm dev:backend-rs",
     "dev:backend-rs": "cargo run --manifest-path packages/backend-rs/Cargo.toml",
     "build:backend-rs": "cargo build --release --manifest-path packages/backend-rs/Cargo.toml",
     "dev:web": "turbo run dev --filter=@kinhive/web",
-    "dev:all": "turbo run dev",
+    "dev:all": "pnpm dev:all-rs",
     "dev:all-rs": "concurrently -n backend-rs,web -c cyan,green \"pnpm dev:backend-rs\" \"pnpm dev:web\"",
-    "dev:peer1": "WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh-peer1 pnpm dev:all",
-    "dev:peer2": "WEB_PORT=3002 BACKEND_STATS_PORT=46817 IROH_DATA_DIR=.data/iroh-peer2 pnpm dev:all",
+    "dev:peer1": "WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh-peer1 pnpm dev:all-rs",
+    "dev:peer2": "WEB_PORT=3002 BACKEND_STATS_PORT=46817 IROH_DATA_DIR=.data/iroh-peer2 pnpm dev:all-rs",
     "dev:peer1-rs": "WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh-peer1 pnpm dev:all-rs",
     "dev:peer2-rs": "WEB_PORT=3002 BACKEND_STATS_PORT=46817 IROH_DATA_DIR=.data/iroh-peer2 pnpm dev:all-rs",
     "lint": "turbo run lint",
     "build:watch": "turbo run build --watch",
     "test:e2e": "pnpm build && pnpm exec playwright test",
-    "test:backend": "pnpm -C packages/backend test"
+    "test:backend": "cargo test --manifest-path packages/backend-rs/Cargo.toml"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.11",

@@ -1,14 +1,14 @@
 # Kinhive Monorepo
 
-This repository contains two Node.js/TypeScript packages managed with pnpm workspaces and Turborepo:
+This repository contains a Rust backend and a web frontend managed from a pnpm + Turbo monorepo:
 
-- `@kinhive/backend` – Iroh-based share/ticket API (tRPC).
-- `@kinhive/web` – Web UI served via Vite + Ripple.
+- `backend-rs` – native Rust Iroh backend (`axum` + `iroh-docs` + `iroh-blobs` + `iroh-gossip`).
+- `@kinhive/web` – web UI served via Vite + Ripple.
 
 ## Structure
 ```
 packages/
-  backend/
+  backend-rs/
     src/
   web/
     src/
@@ -18,20 +18,18 @@ packages/
 Run from repo root:
 
 ```sh
-pnpm turbo run build               # Build all packages
-pnpm -w run dev:backend            # Start backend only
-pnpm -w run dev:web                # Start web only
-pnpm -w run dev:all                # Start backend + web together
+pnpm build                          # Build web + Rust backend
+pnpm dev:backend                    # Start Rust backend only
+pnpm dev:web                        # Start web only
+pnpm dev:all                        # Start Rust backend + web together
 
 # Run two local peers (separate ports + separate Iroh data dirs)
-pnpm -w run dev:peer1
-pnpm -w run dev:peer2
+pnpm dev:peer1
+pnpm dev:peer2
 ```
 
-You can also use the VS Code compound debug configuration `Backend + Web`.
-
 ## Environment Variables
-Create `packages/backend/.env.local` with:
+The backend reads env values from the process (and falls back to defaults):
 
 ```env
 BACKEND_STATS_PORT=46815
@@ -39,11 +37,22 @@ BACKEND_STATS_PORT=46815
 # Iroh persistent node data directory
 # Use a different directory per peer when running multiple peers locally.
 IROH_DATA_DIR=.data/iroh
+
+# Optional: enforce endpoint whitelist on managed ALPNs
+kinhive_STRICT_AUTH=0
+```
+
+The web server reads:
+
+```env
+WEB_PORT=3000
+BACKEND_STATS_PORT=46815
 ```
 
 ## Notes
-- The app currently supports creating shares and generating join tickets.
-- A full multi-peer local harness is tracked in docs/todo.md.
+- Share creation, ticket generation, and ticket join are implemented through the Rust backend API.
+- `shareJoin` auto-whitelists ticket node IDs; `nodeInfo` exposes `whitelistedPeers`.
+- Multi-peer local harness scripts are available (`dev:peer1`, `dev:peer2`).
 
 ## Adding New Packages
 1. Create `packages/<name>` directory.

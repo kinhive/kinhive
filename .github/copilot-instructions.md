@@ -12,7 +12,7 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 ### Development Workflow
 
 #### Running the Application
-- **Always run the entire project**: `pnpm dev:all` (runs both backend and web)
+- **Always run the entire project**: `pnpm dev:all` (runs Rust backend + web)
 - Backend only: `pnpm dev:backend`
 - Web only: `pnpm dev:web`
 
@@ -45,9 +45,8 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 - tRPC client
 
 ### Backend
-- Node.js with TypeScript (using experimental transform types)
-- tRPC server
-- Iroh (`@number0/iroh`) for ticket-gated private sharing
+- Rust (`axum` + native Iroh crates)
+- Iroh (`iroh`, `iroh-docs`, `iroh-blobs`, `iroh-gossip`) for ticket-gated private sharing
 
 ## Code Style
 
@@ -78,10 +77,11 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 
 ## Environment Files
 
-- Backend: `packages/backend/.env.local`
+- Backend runtime env:
   ```
   BACKEND_STATS_PORT=46815
   IROH_DATA_DIR=.data/iroh
+  kinhive_STRICT_AUTH=0
   ```
 - Web: `packages/web/.env.local`
   ```
@@ -94,11 +94,12 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 ```
 kinhive/
 ├── packages/
-│   ├── backend/     # Iroh node + tRPC API
+│   ├── backend-rs/  # Rust Iroh backend (axum)
 │   │   ├── src/
-│   │   │   ├── index.mts    # Main backend server
-│   │   │   ├── trpc.mts     # tRPC router
-│   │   │   └── Seeder.mts   # (Legacy) left empty
+│   │   │   ├── lib.rs       # App wiring + handlers
+│   │   │   ├── main.rs      # Binary entrypoint
+│   │   │   ├── auth.rs      # EndpointHooks whitelist
+│   │   │   └── watcher.rs   # Filesystem poll watcher
 │   └── web/         # Frontend (Ripple) + Express proxy server
 │       ├── src/
 │       │   ├── client/      # Ripple frontend

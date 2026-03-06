@@ -1,6 +1,6 @@
 # Kinhive TODO
 
-Last updated: 2026-03-04
+Last updated: 2026-03-06
 
 ## Migration to Rust Backend
 
@@ -15,7 +15,7 @@ Last updated: 2026-03-04
   - `shareJoin` automatically whitelists node IDs from the imported ticket
   - `nodeInfo` now reports `whitelistedPeers` count
   - Future: custom `kinhive-auth` ALPN for active authentication of connecting unknown peers
-- [ ] Remove / archive the old Node.js backend (`packages/backend`) once auth is in place
+- [x] Remove / archive the old Node.js backend (`packages/backend`) once auth is in place
 
 ## Cleanups
 
@@ -37,6 +37,14 @@ Last updated: 2026-03-04
 - [ ] Add share permissions model (beyond ticket capability) if needed by UX/docs
 - [ ] Implement “local merges appear in same UI view” (overlay/merge semantics)
 - [x] Add multi-peer local dev scripts (two peers with separate ports + separate `IROH_DATA_DIR`)
+
+## Migration Finish Plan (2026-03-06)
+
+- [x] Make Rust backend scripts the default (`dev:backend`, `dev:all`, `dev:peer1`, `dev:peer2`)
+- [x] Remove root test script dependency on old Node backend (`test:backend` now runs Rust tests)
+- [x] Archive/remove `packages/backend`
+- [x] Update top-level README and worklog to Rust-first architecture
+- [x] Re-validate: Rust tests + workspace build
 
 ## Tests (add gradually)
 

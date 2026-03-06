@@ -69,17 +69,9 @@ The Rust backend reads `BACKEND_STATS_PORT` and `IROH_DATA_DIR` from the environ
 ## Requirements (from docs)
 
 - Connection security: ticket-gated connections, `EndpointHooks`-based early reject, uniform failure behaviour, no public discovery.
-- Content sharing: per-directory directional trust, R/O vs R/W enforcement, CRDT metadata for directory listings, content-addressed blobs for efficient diffing.
-
-## Implementation Plan
-
 1. ✅ Set up DevContainer to include the Rust Toolchain.
 2. ✅ Scaffold initial Rust backend connecting to Iroh (`packages/backend-rs`).
 3. ✅ Implement `iroh-docs` + `iroh-blobs` file syncing with a polling watcher.
-4. ✅ All five API endpoints functional; web UI proxies through unchanged.
-5. ✅ `IROH_DATA_DIR` env var, graceful shutdown, multi-peer dev scripts.
-6. ✅ Implement `EndpointHooks` auth whitelist (`AuthHook`, open/strict modes, auto-whitelist on `shareJoin`).
-7. ⬜ Remove / archive the old Node.js backend once auth is in place.
 
 ## Local Multi-Peer Testing
 
@@ -108,8 +100,6 @@ Share ticket: copy from Peer A UI → paste into Peer B UI.
   - The server's `IncomingAuthHook` will dynamically whitelist the client's `EndpointId`.
   - Upon a successful handshake, subsequent connections to the main application data ALPN will be instantly processed or rejected by the `after_handshake` hook, depending on the whitelist presence. This achieves a firewall-like capability separate from the application logic.
 - **Tickets UX**: copy/paste only (no QR).
-- **Views**: R/O peers see a **merged view** of shared doc state + local-only overlay.
-
 ## Requirements (from docs)
 
 - Connection security: ticket-gated connections, `EndpointHooks`-based early reject, uniform failure behavior, no public discovery.
