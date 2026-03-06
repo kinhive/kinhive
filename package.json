@@ -1,30 +1,39 @@
 {
-  "name": "kinhive",
-  "private": true,
-  "type": "module",
-  "packageManager": "pnpm@10.23.0",
-  "scripts": {
-    "build:web": "turbo run build --filter=@kinhive/web",
-    "build": "pnpm build:web && pnpm build:backend",
-    "dev:backend": "cargo run --manifest-path packages/backend/Cargo.toml",
-    "build:backend": "cargo build --release --manifest-path packages/backend/Cargo.toml",
-    "dev:web": "turbo run dev --filter=@kinhive/web",
-    "dev:all": "concurrently -n backend,web -c cyan,green \"pnpm dev:backend\" \"pnpm dev:web\"",
-    "dev:peer1": "WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh-peer1 pnpm dev:all",
-    "dev:peer2": "WEB_PORT=3002 BACKEND_STATS_PORT=46817 IROH_DATA_DIR=.data/iroh-peer2 pnpm dev:all",
-    "lint": "turbo run lint",
-    "build:watch": "turbo run build --watch",
-    "test:e2e": "pnpm build && pnpm exec playwright test",
-    "test:backend": "cargo test --manifest-path packages/backend/Cargo.toml"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "^2.4.6",
-    "@playwright/test": "^1.58.2",
-    "@tsconfig/node24": "^24.0.4",
-    "@types/debug": "^4.1.12",
-    "@types/node": "^24.12.0",
-    "concurrently": "^9.2.1",
-    "turbo": "^2.8.14",
-    "typescript": "^5.9.3"
-  }
+	"name": "kinhive",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@10.23.0",
+	"scripts": {
+		"build:web": "turbo run build --filter=@kinhive/web",
+		"build": "pnpm build:web && pnpm build:backend",
+		"dev:backend": "cargo run --manifest-path packages/backend/Cargo.toml",
+		"build:backend": "cargo build --release --manifest-path packages/backend/Cargo.toml",
+		"dev:web": "turbo run dev --filter=@kinhive/web",
+		"dev:all": "concurrently -n backend,web -c cyan,green \"pnpm dev:backend\" \"pnpm dev:web\"",
+		"dev:peer1": "WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh-peer1 pnpm dev:all",
+		"dev:peer2": "WEB_PORT=3002 BACKEND_STATS_PORT=46817 IROH_DATA_DIR=.data/iroh-peer2 pnpm dev:all",
+		"lint": "turbo run lint",
+		"lint:biome": "biome check .",
+		"build:watch": "turbo run build --watch",
+		"test:e2e": "pnpm build && pnpm exec playwright test",
+		"test:backend": "cargo test --manifest-path packages/backend/Cargo.toml",
+		"prepare": "husky install"
+	},
+	"lint-staged": {
+		"*.{js,jsx,ts,tsx,json,css,md,yaml,yml}": [
+			"biome check --write"
+		]
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.4.6",
+		"@playwright/test": "^1.58.2",
+		"@tsconfig/node24": "^24.0.4",
+		"@types/debug": "^4.1.12",
+		"@types/node": "^24.12.0",
+		"concurrently": "^9.2.1",
+		"husky": "^9.1.7",
+		"lint-staged": "^16.3.2",
+		"turbo": "^2.8.14",
+		"typescript": "^5.9.3"
+	}
 }

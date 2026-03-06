@@ -9,7 +9,7 @@
 		"ghcr.io/devcontainers/features/github-cli:1": {}
 		// TODO rigrep, ast-grep?
 	},
-	"postCreateCommand": "sudo apt-get update && sudo apt-get install -y cmake clang libssl-dev pkg-config && npm install -g pnpm@10.23.0 && pnpm install && pnpm dlx playwright install chromium --with-deps",
+	"postCreateCommand": "sudo apt-get update && sudo apt-get install -y cmake clang libssl-dev pkg-config && npm install -g pnpm@10.23.0 && pnpm install && pnpm exec husky install && pnpm dlx playwright install chromium --with-deps",
 	"customizations": {
 		"vscode": {
 			"extensions": [
