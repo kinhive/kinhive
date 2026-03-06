@@ -1,90 +1,62 @@
-# Part 3: Connection Initialization (Metadata Privacy)
+# Part 3: Connection Security
+
+> **Status:** Partially implemented. The `EndpointHooks` whitelist (`auth.rs`) is live.
+> The `kinhive-auth` custom ALPN approach described in §"Planned" is the next step.
+
+---
 
 ## Goal: Block Untrusted Peers Before Any Information Leak
 
 **Principles:**
 
-1. Verify peer identity BEFORE accepting any data
-2. Use cryptographic tickets for authentication
-3. Disconnect immediately on identity mismatch
-4. Minimize roundtrips and timing side-channels
+1. Verify peer identity BEFORE touching iroh-docs / iroh-blobs state
+2. Use cryptographic capability tokens derived from the shared `DocTicket`
+3. Disconnect immediately on verification failure, without leaking state
+4. Support both first connections (1-RTT) and reconnections (0-RTT)
 
-## Out-of-Band Ticket Exchange (Bootstrap New Peers)
+---
 
-**Problem:** A new peer needs to discover Alice's node ID and establish initial trust. This cannot happen in-band (over the Iroh network) because that would reveal metadata to untrusted parties.
+## How iroh Actually Authenticates Peers
 
-**Solution:** Exchange tickets through a secure out-of-band channel. Alice generates a ticket for Bob and sends it through a channel that ensures identity verification without revealing Alice's network metadata.
+Iroh uses **TLS 1.3 with RFC 7250 Raw Public Keys**. Each node's Ed25519 keypair is its identity — the public key IS the "certificate". During the QUIC handshake both sides present and verify each other's raw public key. By the time `after_handshake` fires, the remote peer's `EndpointId` (= their node public key) is cryptographically established.
 
-### Bootstrap Sequence
+This means **iroh's TLS already solves peer identity** — you always know exactly who you are talking to after the handshake. What it does NOT solve is **authorization**: knowing who someone is doesn't mean they should access your documents.
+
+---
+
+## Ticket Model (What iroh DocTickets Actually Are)
+
+An iroh `DocTicket` is **not** addressed to a specific peer. It contains:
+
+- Alice's node address + relay URLs (so Bob can reach her)
+- A `NamespaceCapability` — read-only or read-write access to the document
+- Alice's node's public key (embedded in the address)
+
+Any holder of the ticket can join the document. The ticket is the capability. When `shareJoin` is called with a ticket, the imported peer node IDs are added to the whitelist — this is how the current auth flow works.
 
 ```
-Alice (wants to share with Bob)           Bob (wants to access Alice's content)
-     |                                            |
-     |--- 1. Generate ShareTicket ------>        |
-     |      • bob_node_id (Alice knows this)      |
-     |      • permission: R/O                     |
-     |      • document_id: Venice2024             |
-     |      • issued_at, expires_at               |
-     |      • Sign with Alice's private key       |
-     |                                            |
-     |--- 2. Encode ticket as QR code ------>     |
-     |      (or send via Signal, PGP email)       |
-     |      (or print on paper in person)         |
-     |                                            |
-     |      [Out-of-band delivery]                |
-     |                                            |
-     |                              Bob decodes   |
-     |                              and saves     |
-     |                              ticket to:    |
-     |                              ~/.iroh/tickets/alice_bob.ticket
-     |                                            |
-     |<--- 3. Bob knows Alice's relay addrs ---  |
-     |      (included in ticket)                  |
-     |      + Alice's direct IPs (if available)   |
-     |      + Alice's node_id                     |
-     |                                            |
-     |<--- 4. Bob connects with ticket ----------|
-     |      (ClientHello + ticket in 0-RTT)       |
-     |      Alice verifies signature              |
-     |      Connection established!               |
+Out-of-band delivery (Signal, QR code, etc.)
+Alice ──[DocTicket]──► Bob
+
+Contents of DocTicket:
+  alice_node_addr: (NodeId + relay URLs)
+  namespace_capability: NamespaceCapability::Read(secret_key)
+
+Bob calls shareJoin(ticket):
+  1. Iroh imports the namespace capability (grants doc access internally)
+  2. ticket.nodes → extracted node IDs → added to in-memory whitelist
+  3. Bob connects to Alice; Alice's after_handshake sees Bob is whitelisted ✅
 ```
 
-### Ticket Generation
+Tickets are not automatically stored anywhere — the application is responsible for persisting them.
 
-```python
-def generate_ticket_for_peer(peer_node_id: NodeId, document_id: DocumentId, 
-                             permission: Permission) -> ShareTicket:
-    """
-    Alice generates a ticket to give to Bob.
-    Bob will use this ticket to connect and prove his identity.
-    """
-    
-    ticket = ShareTicket(
-        # Bob's identity (Alice must know this already)
-        peer_node_id=peer_node_id,
-        peer_public_key=load_peer_public_key(peer_node_id),  # From offline contact
-        
-        # How Bob can reach Alice
-        relay_addresses=config.private_relay_urls,  # Alice's trusted relays
-        direct_addresses=[],  # Optional: Alice's current IPs
-        
-        # What Bob can access
-        document_id=document_id,
-        permission=permission,  # R/O or R/W
-        
-        # Ticket lifecycle
-        issued_at=now(),
-        expires_at=now() + timedelta(days=90),
-        
-        # Alice's signature proves she authorized this access
-        issuer_signature=sign(
-            message=document_id + permission,
-            private_key=alice_private_key
-        )
-    )
-    
-    return ticket
-```
+---
+
+## Out-of-Band Ticket Exchange
+
+**Problem:** A new peer needs to reach Alice and join her document. This bootstrap must happen securely without revealing Alice's state to untrusted parties.
+
+**Solution:** Alice generates a `DocTicket` via `shareTicket` and sends it out-of-band. The ticket contains everything Bob needs to connect.
 
 ### Out-of-Band Exchange Methods
 
@@ -96,380 +68,245 @@ def generate_ticket_for_peer(peer_node_id: NodeId, document_id: DocumentId,
 | **Print on paper** | ✅ Very High | ⚠️ Low | Paranoid setup, offline-first |
 | **Phone call (read aloud)** | ✅ Medium (voice verification) | ⚠️ Tedious | Emergency access |
 
-**Why each method works:**
-- QR codes: Visual verification prevents MITM
-- Signal/WhatsApp: Already encrypted end-to-end by Signal
-- PGP: Signature chain proves Alice authorized it
-- Paper: Completely offline, no network vulnerability
-- Voice: Human verification of key fingerprint
-
-### Bootstrap Example: Alice shares Venice photos with Bob
-
-**Setup phase (happens once, out-of-band):**
-
-1. Alice and Bob meet in person or have existing secure relationship
-2. They verify each other's node IDs (e.g., from PGP keys, business cards)
-3. Alice:
-   ```python
-   ticket = generate_ticket_for_peer(
-       peer_node_id=bob_node_id,
-       document_id="venice_2024",
-       permission=Permission::ReadOnly
-   )
-   
-   qr_code = encode_qr(serialize(ticket))
-   # Alice shows QR code in person or via encrypted chat
-   ```
-4. Bob scans QR code → saves ticket to `~/.iroh/tickets/`
-
-**Connection phase (happens automatically after bootstrap):**
-
-1. Bob's Iroh client starts and sees the saved ticket
-2. Bob connects to Alice via relay addresses in ticket
-3. Bob sends ClientHello + ticket in 0-RTT
-4. Alice verifies signature in constant-time
-5. If valid → connection established
-6. Bob can now read Venice2024 photos
-
 ### Discovery of Alice's Node ID
 
-**How does Bob know Alice's node_id initially?**
-
-Alice's node_id is NOT secret - it's her cryptographic identity. Bob can learn it through:
-
-| Source | Example | Trust Model |
-|--------|---------|------------|
-| **Direct exchange** | Alice texts: "my iroh id is abc123..." | Personal relationship |
-| **Existing trust** | Alice's PGP fingerprint known; node_id signed by same key | Key infrastructure |
-| **Signal/WhatsApp** | Alice shares in chat (E2E transport) | Platform's E2E security |
-| **QR code in person** | Alice shows QR at meetup with venue proof | Social verification |
-| **Business card** | Alice's node_id printed + her signature | Formal relationship |
-
-**Why this doesn't leak metadata:**
-- Alice's node_id is cryptographic public key, not a secret
-- Knowing it doesn't reveal Alice's location, IP, or content
-- It's like knowing someone's PGP fingerprint or Signal ID
+Alice's `NodeId` is NOT secret — it is her cryptographic public key. Knowing it doesn't reveal her IP, content, or documents. It's equivalent to knowing someone's PGP fingerprint. Bob learns it from the ticket.
 
 ### Preventing MITM During Bootstrap
 
-**Threat:** Attacker intercepts Alice's QR code and gives Bob a fake ticket with attacker's node_id
+The `DocTicket` is internally signed / capability-bound. An attacker who intercepts the ticket and modifies it will produce an invalid capability that Alice will reject when Bob's node presents it. An attacker who creates a fresh ticket with their own node ID gives Bob access to the attacker's content — not useful.
 
-**Defense:**
-- Bob verifies the signature on the ticket: only Alice (with Alice's private key) can create valid signatures
-- Attacker cannot forge Alice's signature without her private key
-- If attacker tries to modify the ticket → signature fails
-- If attacker creates a new ticket with attacker_node_id → Bob would get access to attacker's content, not Alice's (not useful)
+---
 
-**Example attack failure:**
+## Currently Implemented: `after_handshake` Whitelist
+
+`auth.rs` installs an `EndpointHooks` implementation. After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh-gossip), the remote peer's `EndpointId` is checked against an in-memory whitelist. Unknown peers are rejected in **strict mode** (`kinhive_STRICT_AUTH=1`).
+
 ```
-Attacker intercepts QR                Bob's verification
-     |                                        |
-     | Modifies document_id: Venice2024       |
-     | → Hacker2024 (document Bob doesn't    |
-     |   have permission for)                |
-     |                                        |
-     | Re-encodes QR                         |
-     |                                        |
-     |---> Give QR to Bob             Bob decodes
-     |                               Verifies signature
-     |                               ❌ FAILS (message changed)
-     |                               Rejects ticket
+Bob                                   Alice
+ |                                      |
+ |── QUIC + TLS 1.3 (1-RTT) ──────────►|  Ed25519 raw public key handshake
+ |◄─────────────────────────────────── |
+ |                            after_handshake fires:
+ |                            is Bob's EndpointId whitelisted?
+ |                              ✅ yes → accept
+ |                              ❌ no  → close (strict mode)
+ |
+ |── iroh-docs sync ──────────────────►|
 ```
 
-## Connection Initialization Sequence
+**Limitation:** The whitelist check happens after the TLS handshake is already complete. An unknown peer can initiate a full 1-RTT handshake and only gets rejected once the handshake finishes. For the iroh-docs/blobs protocol layers, the peer cannot do anything useful without being whitelisted, but the handshake resources are consumed.
 
-### Optimized 2-Phase Handshake
+---
+
+## Planned: `kinhive-auth` ALPN + Capability Token
+
+The goal is to have a dedicated ALPN that verifies a capability token as the very first application message, **before the peer is permitted to speak on any iroh-docs/blobs ALPN**. This rejects unauthorized peers one step earlier: after their TLS identity is established, but before they touch any document state.
+
+### Capability Token
+
+The client derives a 32-byte token from the `DocTicket`'s namespace secret key:
+
+```rust
+// Both sides share the same NamespaceSecret from the DocTicket
+let token = blake3::hash(
+    &[b"kinhive-auth-v1", namespace_secret.as_bytes()].concat()
+);
+```
+
+This is zero-roundtrip additional key exchange — the secret is already in the ticket.
+
+### Connection Flow
+
+#### First Connection (1-RTT mandatory)
+
+On first contact between two nodes there is no cached TLS session — 0-RTT is not available.
+
+```
+Bob                                   Alice
+ |                                      |
+ |── QUIC connect, ALPN: kinhive-auth ─►|
+ |◄── TLS 1.3 handshake (1-RTT) ──────►|  Ed25519 identity established
+ |                            after_handshake fires:
+ |                            EndpointId whitelisted ✅ (from shareJoin)
+ |                                      |
+ |── open unidirectional stream ───────►|
+ |── write: capability token (32B) ────►|  read token
+ |                            blake3 verify against expected token
+ |                              ✅ valid  → proceed to iroh-docs
+ |                              ❌ invalid → close connection
+```
+
+Total: 1 RTT for TLS + 1 half-RTT for token delivery. The token verification
+happens before any iroh-docs/blobs ALPN is opened.
+
+#### Reconnection (0-RTT capable)
+
+After the first successful connection, iroh caches up to `DEFAULT_MAX_TLS_TICKETS`
+TLS session tickets per remote node. On the next connection, the client can use
+`Connecting::into_0rtt()` to send data before the handshake completes.
+
+```
+Bob                                   Alice
+ |                                      |
+ |── QUIC ClientHello ─────────────────►|
+ |   (TLS session ticket included)      |
+ |── early data stream: token (32B) ───►|  IncomingZeroRttConnection
+ |                            read capability token from early stream
+ |                            (remote_id not yet confirmed — note below)
+ |◄── TLS handshake completes ─────────►|  Ed25519 identity confirmed
+ |                            after_handshake fires: whitelist check
+ |                            cross-check: cached token matches this EndpointId
+ |                              ✅ both checks pass → proceed to iroh-docs
+ |                              ❌ either fails    → close
+```
+
+**Important caveats for 0-RTT:**
+
+- `IncomingZeroRttConnection::remote_id` may not be set until the full handshake
+  completes. The token alone cannot be trusted in isolation — the server must
+  wait for `after_handshake` to confirm the `EndpointId` matches the node that
+  is expected to hold this token.
+- 0-RTT data is inherently susceptible to **replay attacks** in the QUIC model.
+  Mitigate with a short-lived nonce embedded in the token (e.g., BLAKE3 of
+  `namespace_secret || unix_minute`), accepted only within a ±60-second window.
+- 0-RTT is only possible on **reconnections**. First-time connections always use
+  the 1-RTT path above.
+
+#### Sequence Diagram
 
 ```mermaid
 sequenceDiagram
-    participant P as Peer
+    participant B as Bob (Peer)
     participant A as Alice (Iroh Node)
-    participant LS as Alice's Local Secrets<br/>(encrypted at rest)
 
-    Note over P,A: Phase 1: Authentication Connection (Custom ALPN)
+    Note over B,A: First connection (1-RTT, no cached session)
 
-    P->>A: QUIC ClientHello<br/>ALPN: "kinhive-auth"
-    A->>P: ServerHello (Auth TLS complete)
-    P->>A: Stream Auth Token (0-RTT capable)<br/>Content: signed capability
-    A->>A: IncomingAuthHook intercepts<br/>Verify signature
-    
-    alt Peer Identity Verified
-        Note over A: ✅ Peer is trusted
-        A->>A: Add peer_node_id to in-memory whitelist
-    else Peer Identity Invalid
-        Note over A: ❌ Peer is untrusted
-        A->>A: Log attempt<br/>Action: CLOSE connection immediately
+    B->>A: QUIC connect (ALPN: kinhive-auth)
+    A->>B: TLS 1.3 handshake (1-RTT)
+    Note over A: after_handshake: whitelist check ✅
+    B->>A: unidirectional stream: capability token
+    Note over A: verify token (blake3 of namespace secret)
+    alt Token valid
+        Note over A: ✅ whitelist confirmed, open iroh-docs
+    else Token invalid
+        A->>B: close connection
     end
 
-    Note over P,A: Phase 2: Application Data Connection
+    Note over B,A: Reconnection (0-RTT, cached TLS session ticket)
 
-    P->>A: QUIC ClientHello<br/>ALPN: "kinhive-data"
-    A->>A: EndpointHooks::after_handshake intercepts
-    A->>A: Verify if peer is whitelisted
-    A->>P: ServerHello (TLS complete) / Reject
-    A->>A: Now safe to load & serve:<br/>• Document metadata<br/>• Content hashes<br/>• Peer permissions
-
-    Note over P,A: Phase 3: Authenticated Operations
-
-    P->>A: Request "Venice2024" Document
-    A->>A: Verify permission<br/>Action: stream if authorized<br/>Action: timeout if not
-    A->>P: Document stream
-
-    P->>A: Request blob "abc123"
-    A->>P: Blob stream
+    B->>A: QUIC ClientHello + TLS session ticket
+    B->>A: early data stream: token (0-RTT)
+    Note over A: IncomingZeroRttConnection: read token, cache it
+    A->>B: TLS handshake completes
+    Note over A: after_handshake: EndpointId confirmed
+    Note over A: cross-check cached token vs EndpointId
+    alt Both checks pass
+        Note over A: ✅ proceed to iroh-docs/blobs
+    else Either check fails
+        A->>B: close connection
+    end
 ```
 
-## Implementation Details: Early Rejection
-
-### Ticket Structure (contains identity material)
+### Replay Protection for 0-RTT Tokens
 
 ```rust
-struct ShareTicket {
-    // Identity verification
-    peer_node_id: NodeId,                    // Who they claim to be
-    peer_public_key: PublicKey,              // For signature verification
+// Token includes a time-bounded nonce
+fn make_capability_token(namespace_secret: &NamespaceSecret) -> [u8; 32] {
+    let unix_minute = SystemTime::now()
+        .duration_since(UNIX_EPOCH).unwrap()
+        .as_secs() / 60;  // changes every 60 seconds
+    
+    *blake3::hash(
+        &[b"kinhive-auth-v1", namespace_secret.as_bytes(), &unix_minute.to_le_bytes()].concat()
+    ).as_bytes()
+}
 
-    // Connection info
-    relay_addresses: Vec<SocketAddr>,        // Relay servers to try
-    direct_addresses: Vec<SocketAddr>,       // Direct IPs (can change, not validated)
-
-    // Capability
-    document_id: DocumentId,                 // Which doc to access
-    permission: Permission,                  // R/O or R/W
-
-    // Metadata (minimal)
-    issued_at: Timestamp,
-    expires_at: Timestamp,
-
-    // Signature by issuer (Alice) over (document_id + permission)
-    issuer_signature: Signature,
+// Server accepts tokens valid within ±1 minute window (allow for clock skew)
+fn verify_capability_token(token: &[u8; 32], namespace_secret: &NamespaceSecret) -> bool {
+    let now_minute = current_unix_minute();
+    [-1i64, 0, 1].iter().any(|offset| {
+        let expected = make_capability_token_at(namespace_secret, (now_minute as i64 + offset) as u64);
+        constant_time_eq(token, &expected)
+    })
 }
 ```
 
-### Connection Handler Pseudocode
-
-```python
-async fn handle_connection_0rtt(incoming_quic_conn):
-    """
-    Accept incoming connection with 0-RTT ticket delivery.
-    GOAL: Verify peer identity in ONE roundtrip before any state access.
-
-    Timeline:
-      T=0: Peer sends ClientHello + ticket in 0-RTT data
-      T=1: Alice verifies signature (constant-time, ~1ms)
-      T=2: If valid, ServerHello sent; peer can start requesting data
-    """
-
-    # Extract ticket from 0-RTT data (delivered with ClientHello)
-    try:
-        ticket_bytes = await quic_conn.get_0rtt_data()
-        ticket = deserialize_ticket(ticket_bytes)
-    except:
-        # Invalid message format - close immediately
-        quic_conn.close()
-        return
-
-    # CRITICAL: Verify peer identity BEFORE completing TLS or loading any state
-    try:
-        # Extract peer node ID from QUIC handshake
-        claimed_peer_id = quic_conn.peer_node_id
-
-        # Verify signature (constant-time operation ~1ms)
-        message_to_verify = ticket.document_id + ticket.permission
-        if not constant_time_verify(
-            message=message_to_verify,
-            signature=ticket.issuer_signature,
-            public_key=ticket.peer_public_key
-        ):
-            # Signature invalid - close without response
-            log_security_event("Invalid signature from", claimed_peer_id)
-            quic_conn.close()
-            return
-
-        # Verify peer node ID matches ticket (prevents ID spoofing)
-        if claimed_peer_id != ticket.peer_node_id:
-            log_security_event("Identity mismatch from", claimed_peer_id)
-            quic_conn.close()
-            return
-
-        # Verify ticket hasn't expired
-        if current_time() > ticket.expires_at:
-            quic_conn.close()
-            return
-
-    except Exception as e:
-        # Any error = untrusted
-        log_security_event("Verification error", e)
-        quic_conn.close()
-        return
-
-    # NOW it's safe to complete TLS and load state
-    try:
-        # Complete TLS handshake
-        await quic_conn.complete_handshake()
-
-        # Load peer state
-        peer_config = load_peer_config(claimed_peer_id)
-        document = load_document(ticket.document_id)
-
-        # Verify permission still valid
-        if ticket.permission not in peer_config.allowed_permissions:
-            quic_conn.close()
-            return
-
-        # Handle protocol messages from trusted peer
-        await handle_trusted_peer(
-            quic_conn,
-            document,
-            ticket.permission,
-            peer_config
-        )
-
-    except Exception as e:
-        log_error(e)
-        quic_conn.close()
-```
-
-### Roundtrip Optimization
-
-**Original 4-phase approach:**
-- Round 1: ClientHello → ServerHello
-- Round 2: ClientHello (resume) + stateless token → ClientFinished
-- Round 3: Ticket validation → start operations
-- **Total: 3 roundtrips**
-
-**Optimized 2-phase approach (with 0-RTT):**
-- Round 1: ClientHello + ticket (0-RTT) → ServerHello + accept/reject
-- Round 2: First authenticated operation
-- **Total: 1 roundtrip for authentication**
-
-**Key optimization: 0-RTT ticket in ClientHello**
-- Peer sends ticket immediately in QUIC 0-RTT data
-- Alice verifies signature before completing TLS
-- Reject decision made before ServerHello completes
-- Eliminates token exchange roundtrip entirely
-
-## Defense in Depth: Early Rejection Example
-
-```
-Scenario: Attacker learns Alice's IP and attempts connection
-
-Attacker                              Alice
-  |                                     |
-  |---- QUIC ClientHello ------>        |
-  |     + Ticket (0-RTT)                |
-  |                            [Verify signature]
-  |                            [Signature invalid!]
-  |                            [Close connection]
-  |
-  | [Attacker is rejected]
-  | [Alice revealed: nothing]
-  | [Attacker learned: nothing about Alice's network]
-  |
-  | Attacker learned nothing about:
-  |   - Document names
-  |   - Peer list
-  |   - Alice's content
-  |   - Even that Alice is using Iroh
-```
+---
 
 ## Metadata Leak Prevention
 
 ```
-During 0-RTT Ticket Delivery (Phase 1):
-  ✅ DO: Verify signature before processing anything
-  ✅ DO: Use constant-time operations for signature check
-  ✅ DO: Close connection silently on verification failure
-  ❌ DON'T: Send "invalid ticket" response
-  ❌ DON'T: Respond differently for signature vs expiry failures
-  ❌ DON'T: Load any state before signature is verified
+During capability token verification:
+  ✅ DO: Verify token before loading any doc/blob state
+  ✅ DO: Use constant-time comparison for token check
+  ✅ DO: Close connection silently on failure
+  ❌ DON'T: Send "invalid token" or any error response
+  ❌ DON'T: Respond differently for wrong token vs expired nonce
+  ❌ DON'T: Log IP addresses
 
-After Authentication (Phase 2):
+After authentication:
   ✅ DO: Check permission per-request
-  ✅ DO: Return generic timeout for unauthorized
-  ✅ DO: Log attempts locally (not to peer)
-  ❌ DON'T: Confirm document existence if unauthorized
-  ❌ DON'T: Confirm peer identity if unauthorized
-  ❌ DON'T: Reveal any internal state
+  ✅ DO: Return generic timeout for unauthorized resource access
+  ❌ DON'T: Confirm document existence to unauthorized peer
 ```
 
-### Application State Management
-
-```rust
-struct PeerConnectionState {
-    // Peer identity (verified during handshake)
-    node_id: NodeId,
-    public_key: PublicKey,
-
-    // Active connection
-    connection_id: String,
-    connected_at: Timestamp,
-    last_activity: Timestamp,
-
-    // Authorized documents
-    trusted_documents: HashMap<DocumentId, Permission>,
-
-    // Backup allocations
-    backup_quota: Option<BackupQuota>,
-
-    // Connection stats
-    bytes_received: u64,
-    bytes_sent: u64,
-    messages_received: u64,
-    messages_sent: u64,
-}
-```
-
-### Privacy Monitoring
-
-```
-Connection Attempt Log:
-  2025-12-16T14:23:45Z - Untrusted peer attempted connection
-    Signature: INVALID
-    Action: REJECTED immediately
-
-  2025-12-16T14:24:01Z - Trusted peer connected
-    Peer: Bob
-    Document: Venice2024
-    Permission: R/O
-    Synced: 10 new entries
-
-Guidelines:
-  - Do not log peer IP addresses
-  - Do not log exact connection timestamps
-  - Log volume of data transferred, not content hashes
-```
+---
 
 ## Key Properties
 
-- **Cryptographic identity verification** - Peer verified via signature on ticket
-- **Early authentication** - Before TLS completion or state loading
-- **No metadata leakage** - Connection rejected silently on verification failure
-- **Constant-time verification** - Resistant to timing attacks
-- **IP-independent** - Dynamic addresses, relay support, NAT traversal all work
-- **One roundtrip authentication** - 0-RTT ticket in ClientHello
-- **Private relay network** - Only trusted friends run relays
+| Property | Status |
+|----------|--------|
+| Ed25519 peer identity via TLS | ✅ Implemented (iroh built-in) |
+| Whitelist enforcement post-handshake | ✅ Implemented (`auth.rs`) |
+| `kinhive-auth` ALPN + capability token (1-RTT) | 🔲 Planned |
+| 0-RTT early data token on reconnection | 🔲 Planned |
+| Replay protection (time-bounded nonce) | 🔲 Planned |
 
-## Iroh Configuration
+---
 
-```toml
-[iroh]
-# Disable public discovery - prevents metadata leaks to untrusted parties
-dht_enabled = false
-mdns_enabled = false  # Only local network discovery if needed
+## Future Enhancement: In-Handshake Authentication
 
-# Enable private infrastructure only
-private_relay_urls = [
-  "iroh://friend1.example.com:8080",
-  "iroh://friend2.example.com:8080"
-]
+> This section describes a **potential future direction** that is not achievable
+> with current library versions and would require upstream changes.
 
-# Connection security
-require_ticket_for_new_peers = true
-ticket_signature_algorithm = "ed25519"
+The ideal flow would embed an authentication token *inside the TLS handshake
+messages themselves*, so the server can reject unknown peers before the handshake
+completes — consuming zero server resources for untrusted peers.
 
-# Aggressive timeouts prevent attackers from holding connections open
-connection_timeout = 5000  # ms
-handshake_timeout = 2000   # ms, fast peer rejection for slow/invalid clients
-```
-                             ----- | --- | ----------------                | ❌ Breaks            | ✅ Works
+**Two ways this could work:**
+
+### Option A: Custom TLS Extension
+
+A custom TLS `ClientHello` extension carries a signed capability token. The server
+reads it during handshake and aborts (`handshake_failure` alert) before any
+application data is exchanged.
+
+**Why this isn't available today:** `rustls` (the TLS library used by iroh) does
+not support custom TLS extensions and has explicitly stated this is a non-goal:
+
+> *"OpenSSL allows an application to add arbitrary TLS extensions … We don't
+> support this."*  — `rustls` source, `manual/features.rs`
+
+If `rustls` ever adds standardised extension support (e.g., ALPS — Application-
+Layer Protocol Settings, draft-vvv-tls-alps), this could be revisited. Forking
+`rustls` or iroh for this purpose is not recommended.
+
+### Option B: Replace the `ClientCertVerifier`
+
+iroh's `ClientCertificateVerifier` only receives the raw public key bytes. If
+iroh were extended to allow injecting a custom `ClientCertVerifier`, that verifier
+could combine identity check + capability check in one step.
+
+**Why this isn't available today:** iroh 0.96.1 does not expose a method to
+replace the TLS verifier on `Endpoint::Builder`. The `TlsConfig` is constructed
+internally. This would require a PR to iroh to expose this customisation point.
+
+### Practical Impact
+
+The `kinhive-auth` ALPN approach (§ Planned above) delivers equivalent security in
+practice: the capability token is verified before iroh-docs/blobs state is
+accessed, within the same QUIC connection that already encrypted the transport.
+The distinction between "before handshake completes" and "first stream after
+handshake" is a resource-cost difference for the server, not a cryptographic
+security difference.
