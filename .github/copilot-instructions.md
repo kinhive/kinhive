@@ -28,9 +28,8 @@ This is a monorepo using **pnpm** workspaces and Turbo.
 - Tests run on **separate ports** from development to avoid conflicts:
   - Dev: Web 3000, Backend 46815
   - Test: Web 3001, Backend 46816
-- **Important**: Playwright's webServer configuration in `playwright.config.ts` automatically starts and stops test servers
-  - Uses `globalEnv` in `turbo.json` to pass environment variables through Turbo to child processes
-  - Environment variables are passed directly in the webServer command to override `.env.local` defaults
+- **Important**: `playwright.config.ts` has **no `webServer` block**. The test file (`test_search_ui.spec.ts`) spawns dev servers manually via `node:child_process` (`spawn`) and kills them in the `afterAll` cleanup hook.
+  - Environment variables (`WEB_PORT`, `BACKEND_STATS_PORT`, `IROH_DATA_DIR`) are set directly in the spawn options for each child process.
 
 ## Technology Stack
 

@@ -1,5 +1,7 @@
 # Part 2: Backup Space Sharing
 
+> **Status: Design document — not yet implemented.** The features described here (backup quotas, storage allocation enforcement, backup-specific tickets, stateless blob serving) have no current backend implementation.
+
 ## Concept: Storage Contribution
 
 Separate from content sharing. Focus on:

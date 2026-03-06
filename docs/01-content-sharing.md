@@ -1,5 +1,7 @@
 # Part 1: Content Sharing (R/O and R/W)
 
+> **Status: Design document — not yet implemented.** The features described here (per-peer R/O vs R/W enforcement, CRDT-based merging of multi-author documents) have no current backend implementation. The backend supports creating shares and generating tickets, but per-request permission enforcement and CRDT merge are not built yet.
+
 ## Concept: Directional Trust
 
 Trust relationships are **per-directory, directional, and independent**:
