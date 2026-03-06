@@ -18,13 +18,13 @@
     "test:backend": "cargo test --manifest-path packages/backend/Cargo.toml"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.3.11",
-    "@playwright/test": "^1.57.0",
-    "@tsconfig/node24": "^24.0.3",
+    "@biomejs/biome": "^2.4.6",
+    "@playwright/test": "^1.58.2",
+    "@tsconfig/node24": "^24.0.4",
     "@types/debug": "^4.1.12",
-    "@types/node": "^24.10.8",
+    "@types/node": "^24.12.0",
     "concurrently": "^9.2.1",
-    "turbo": "^2.7.4",
+    "turbo": "^2.8.14",
     "typescript": "^5.9.3"
   }
 }
