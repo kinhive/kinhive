@@ -85,9 +85,9 @@ test.beforeAll(async () => {
 		for (const p of peers) {
 			peerChildren.push(
 				spawnDetached(
-					"node",
-					["--experimental-transform-types", "src/index.mts"],
-					"packages/backend",
+					"cargo",
+					["run", "--manifest-path", "packages/backend/Cargo.toml"],
+					".",
 					{
 						NODE_ENV: "test",
 						BACKEND_STATS_PORT: String(p.backendPort),
@@ -112,8 +112,8 @@ test.beforeAll(async () => {
 		// Wait for both peers to be ready via the web proxy -> backend.
 		await waitFor(
 			async () =>
-				(await httpOk("http://localhost:3001/trpc/nodeInfo?input=%7B%7D")) &&
-				(await httpOk("http://localhost:3002/trpc/nodeInfo?input=%7B%7D")),
+				(await httpOk("http://localhost:3001/api/nodeInfo")) &&
+				(await httpOk("http://localhost:3002/api/nodeInfo")),
 			60_000,
 		);
 	} catch (e) {
@@ -238,28 +238,25 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	);
 
 	const joinRes = await peer2.request.post(
-		"http://localhost:3002/trpc/shareJoin",
+		"http://localhost:3002/api/shareJoin",
 		{
 			data: { ticket },
 		},
 	);
 	const joinJson = (await joinRes.json()) as any;
-	if (!joinRes.ok() || joinJson?.error) {
-		throw new Error(
-			`Join failed: ${JSON.stringify(joinJson?.error ?? joinJson)}`,
-		);
+	if (!joinRes.ok()) {
+		throw new Error(`Join failed: ${JSON.stringify(joinJson)}`);
 	}
-	if (joinJson?.result?.data?.id !== shareId) {
+	if (joinJson?.id !== shareId) {
 		throw new Error(
-			`Join returned unexpected id: ${joinJson?.result?.data?.id ?? "missing"}`,
+			`Join returned unexpected id: ${joinJson?.id ?? "missing"}`,
 		);
 	}
 	async function peer2HasShareId() {
 		const res = await peer2.request.get(
-			`http://localhost:3002/trpc/sharesList?input=%7B%7D`,
+			"http://localhost:3002/api/sharesList",
 		);
-		const json = (await res.json()) as any;
-		const shares = json?.result?.data;
+		const shares = (await res.json()) as any;
 		if (!Array.isArray(shares)) return false;
 		return shares.some((s) => s?.id === shareId);
 	}
