@@ -18,7 +18,7 @@ Completed in this session. See Recently Completed section below.
 
 ## Doc Inconsistencies
 
-- [ ] `docs/p2p-media.sharing-architecture.md`: refine remaining phase descriptions after custom auth removal.
+All cleaned up. Architecture doc refined for accuracy after custom auth removal.
 
 ## Research Notes: Ticket-First Direction
 

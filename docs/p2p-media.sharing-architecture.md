@@ -43,21 +43,7 @@ This architecture is split into three independent pillars, each documented separ
 - **Author Keys**: Identity/signing keys (Ed25519) for each participant
 - **Private Relay Network**: Trusted relay servers run by the friend group
 - **Directional Trust**: Per-directory, independent trust relationships
-
-## Architecture Overview
-
-The complete system rests on three independent pillars:
-
-1. **Content Sharing** - Asymmetric, directional trust per directory with CRDT-based merging
-2. **Backup Space** - Separate quota and storage allocation management
-3. **Connection Security** - Early untrusted peer rejection via cryptographic tickets (no IP allowlists)
-
-Each pillar solves a specific problem without mixing concerns. Together they create a privacy-preserving, trust-based P2P system where:
-- **Metadata is never publicly discoverable** - No DHT, no public relays, no cloud infrastructure
-- **Peers are authenticated before any state access** - Identity verified before loading documents
-- **Storage and sharing decisions are completely independent** - Can back up with Bob while only reading from Carol
-- **IP addresses are irrelevant to security** - Dynamic IPs work seamlessly via cryptographic verification
-- **No central authority required** - Completely decentralized friend-to-friend network
+- **Endpoint Whitelist**: In-memory peer allowlist enforced after TLS handshake via `EndpointHooks`
 
 ## Why Three Separate Documents?
 
@@ -103,14 +89,14 @@ Previously, this architecture was documented as a single combined sequence diagr
 **File**: [03-connection-security.md](./03-connection-security.md)
 
 **Key Topics**:
-- Four-phase connection handshake
-- Early untrusted peer rejection
-- Cryptographic ticket verification
+- TLS 1.3 peer identity verification via Ed25519 raw public keys
+- After-handshake endpoint whitelist enforcement via `EndpointHooks`
+- Ticket-based peer authorization (nodes extracted from shared ticket)
 - No IP allowlist required
 - Defense against spoofing and timing attacks
-- Minimal metadata leakage
+- Minimal metadata leakage on rejection
 
-**Use when**: Understanding how Alice blocks untrusted peers without revealing anything about her network
+**Use when**: Understanding how Alice blocks untrusted peers after verifying their Ed25519 identity
 
 ---
 
@@ -151,8 +137,8 @@ Untrusted peer attempts connection:
 3. If node ID not on whitelist: connection rejected (iroh closes ALPN-level)
 4. If valid: connection established, iroh-docs/blobs sync proceeds normally
 
-Current: after_handshake whitelist (auth.rs, kinhive_STRICT_AUTH=1)
-Direction: keep authorization and capabilities ticket-based (`DocTicket` + whitelist updates in `shareJoin`)
+**Current implementation**: after_handshake whitelist (auth.rs, kinhive_STRICT_AUTH=1) with persistent trusted peer store
+**Active direction**: Keep authorization and capabilities ticket-based (peers extracted from `DocTicket`, persisted for strict-mode restarts)
 ```
 
 ---
@@ -161,10 +147,10 @@ Direction: keep authorization and capabilities ticket-based (`DocTicket` + white
 
 1. **Review each section** in the separate documents
 2. **Understand the separation** - Each pillar is independent
-3. **Implementation phases**:
-   - ~~Phase 1: Connection security (Part 3)~~ ✅ Done — `EndpointHooks` whitelist live; ticket-based capability flow is the active direction
-   - Phase 2: Content sharing with CRDT (Part 1) — design only, not yet implemented
-   - Phase 3: Backup space management (Part 2) — design only, not yet implemented
+3. **Implementation status**:
+   - ✅ **Phase 1 complete**: Endpoint whitelist via `EndpointHooks` (auth.rs) with ticket-based peer discovery
+   - 🔲 **Phase 2 planned**: Content sharing with CRDT (Part 1) — design only, not yet implemented
+   - 🔲 **Phase 3 planned**: Backup space management (Part 2) — design only, not yet implemented
 4. **Test thoroughly**:
    - Test untrusted peer rejection (Part 3)
    - Test asymmetric trust scenarios (Part 1)
@@ -173,22 +159,6 @@ Direction: keep authorization and capabilities ticket-based (`DocTicket` + white
    - Audit connection attempts
    - Verify no metadata leaks
    - Validate CRDT merges
-
----
-
-## Summary: Three Pillars
-
-The complete system rests on three independent pillars:
-
-1. **Content Sharing** - Asymmetric, directional trust per directory with CRDT-based merging
-2. **Backup Space** - Separate quota and storage allocation management
-3. **Connection Security** - Early untrusted peer rejection via cryptographic tickets (no IP allowlists)
-
-Each pillar solves a specific problem without mixing concerns. Together they create a privacy-preserving, trust-based P2P system where:
-- Metadata is never publicly discoverable
-- Peers are authenticated before any state access
-- Storage and sharing decisions are completely independent
-- IP addresses are irrelevant to security
 
 ---
 
