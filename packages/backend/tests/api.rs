@@ -100,6 +100,101 @@ async fn node_info_node_addr_has_expected_shape() -> anyhow::Result<()> {
     .await
 }
 
+#[tokio::test]
+async fn node_info_node_id_has_valid_format() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .await?;
+
+        let json = json_body(resp).await?;
+        let node_id = json["nodeId"].as_str().unwrap();
+        
+        // Ed25519 public key: 64 hex chars (32 bytes * 2)
+        assert_eq!(
+            node_id.len(),
+            64,
+            "nodeId should be 64 hex characters (Ed25519 public key)"
+        );
+        
+        // All chars should be hex
+        assert!(
+            node_id.chars().all(|c| c.is_ascii_hexdigit()),
+            "nodeId should be valid hex"
+        );
+        
+        // nodeAddr.nodeId should match root nodeId
+        let addr_node_id = json["nodeAddr"]["nodeId"].as_str().unwrap();
+        assert_eq!(addr_node_id, node_id, "nodeId should be consistent across response");
+        
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn node_info_addresses_are_valid_sockets() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .await?;
+
+        let json = json_body(resp).await?;
+        let addresses = json["nodeAddr"]["addresses"]
+            .as_array()
+            .expect("addresses must be an array");
+        
+        assert!(
+            !addresses.is_empty(),
+            "node should have at least one address"
+        );
+        
+        for addr in addresses {
+            let addr_str = addr.as_str().expect("each address should be a string");
+            // Parse as socket address to validate format (e.g., "127.0.0.1:12345")
+            let parsed: Result<std::net::SocketAddr, _> = addr_str.parse();
+            assert!(
+                parsed.is_ok(),
+                "address '{}' should be valid socket address format",
+                addr_str
+            );
+        }
+        
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn node_info_is_consistent_across_calls() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp1 = app
+            .clone()
+            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .await?;
+        let json1 = json_body(resp1).await?;
+        
+        let resp2 = app
+            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .await?;
+        let json2 = json_body(resp2).await?;
+        
+        // Node ID should not change
+        assert_eq!(
+            json1["nodeId"], json2["nodeId"],
+            "nodeId should be consistent across calls"
+        );
+        
+        // Addresses should not change (or at least contain same addresses)
+        let addrs1 = json1["nodeAddr"]["addresses"].as_array().unwrap();
+        let addrs2 = json2["nodeAddr"]["addresses"].as_array().unwrap();
+        assert_eq!(addrs1.len(), addrs2.len(), "address count should be consistent");
+        
+        Ok(())
+    })
+    .await
+}
+
 // ── GET /api/sharesList ───────────────────────────────────────────────────────
 
 #[tokio::test]

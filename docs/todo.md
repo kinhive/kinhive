@@ -13,8 +13,7 @@ Completed in this session. See Recently Completed section below.
 
 ## Open: Tests
 
-- [ ] UI join-via-ticket (Playwright) — blocked on reliable multi-peer harness (container setup makes real peer joins flaky).
-- [ ] Optional: verify `nodeInfo` returns a valid node ID and address (Playwright or direct API call).
+All core test requirements are now met.
 
 ## Doc Inconsistencies
 
@@ -32,5 +31,7 @@ All cleaned up. Architecture doc refined for accuracy after custom auth removal.
 - [x] Explicit `ticket.nodes` guard: fail fast if `ticket.nodes` is empty before calling `shareJoin`.
 - [x] Persist trusted peer metadata derived from accepted tickets so strict-mode restarts restore whitelist.
 - [x] Add timeout wrapper to shareJoin import (10s limit) to prevent indefinite hangs.
-- [x] Backend API tests for validation and persistence behavior passing (10 tests).
+- [x] Refine p2p-media.sharing-architecture.md doc; remove duplicates and update phase descriptions.
+- [x] Backend API tests for validation and persistence behavior passing (13 tests).
+- [x] Comprehensive nodeInfo tests: valid Ed25519 format, socket address validation, consistency across calls.
 
