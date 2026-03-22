@@ -10,7 +10,7 @@ Last updated: 2026-03-22
 ## Open: Ticket-Based Authorization Hardening
 
 - [x] Explicit `ticket.nodes` guard: fail fast if `ticket.nodes` is empty before calling `shareJoin` (prevents silent no-op whitelist update).
-- [ ] Persist trusted peer metadata derived from accepted tickets so strict-mode restarts do not temporarily drop known peers.
+- [x] Persist trusted peer metadata derived from accepted tickets so strict-mode restarts do not temporarily drop known peers.
 
 ## Open: Tests
 

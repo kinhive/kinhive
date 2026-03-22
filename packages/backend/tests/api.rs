@@ -253,3 +253,27 @@ async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<
     })
     .await
 }
+
+#[tokio::test]
+async fn startup_restores_persisted_trusted_peers() -> anyhow::Result<()> {
+    let dir = tempdir()?;
+    let peer_id = iroh::SecretKey::from_bytes(&[7u8; 32]).public();
+
+    let trusted_path = dir.path().join("trusted_peers.json");
+    let payload = serde_json::json!({
+        "peers": [peer_id.to_string()]
+    });
+    tokio::fs::write(&trusted_path, serde_json::to_vec_pretty(&payload)?).await?;
+
+    let (app, handles) = create_app(dir.path().to_path_buf(), AuthHook::new(true)).await?;
+    let node_info_resp = app
+        .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+        .await?;
+    assert_eq!(node_info_resp.status(), StatusCode::OK);
+
+    let node_info = json_body(node_info_resp).await?;
+    assert_eq!(node_info["whitelistedPeers"], 1);
+
+    handles.close().await;
+    Ok(())
+}

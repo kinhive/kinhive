@@ -1,7 +1,8 @@
 pub mod auth;
+pub mod trusted_peers;
 pub mod watcher;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, str::FromStr, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -15,9 +16,12 @@ use iroh_blobs::{BlobsProtocol, ALPN as BLOBS_ALPN, api::Store as BlobsStore, st
 use iroh_docs::{ALPN as DOCS_ALPN, api::DocsApi, protocol::Docs, store::Query};
 use iroh_gossip::{ALPN as GOSSIP_ALPN, net::Gossip};
 use serde::{Deserialize, Serialize};
+use trusted_peers::TrustedPeersStore;
 
 use auth::AuthHook;
 use watcher::WatcherManager;
+
+const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
 
 // ── Shared application state ─────────────────────────────────────────────────
 
@@ -28,6 +32,7 @@ pub struct AppState {
     pub blobs: BlobsStore,
     pub watchers: WatcherManager,
     pub auth: AuthHook,
+    pub trusted_peers: Arc<TrustedPeersStore>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -72,6 +77,20 @@ pub async fn create_app(
         .await?;
 
     let docs_api = Arc::new(docs.api().clone());
+    let trusted_peers = Arc::new(
+        TrustedPeersStore::load(data_dir.join("trusted_peers.json")).await?,
+    );
+
+    // Restore trusted peers discovered from prior ticket joins.
+    for raw_id in trusted_peers.ids().await {
+        match iroh::EndpointId::from_str(&raw_id) {
+            Ok(id) => auth_hook.allow(id),
+            Err(err) => eprintln!(
+                "[auth] Skipping invalid persisted peer id '{}': {}",
+                raw_id, err
+            ),
+        }
+    }
 
     // Register all iroh sub-protocols so the router can route incoming QUIC
     // connections by ALPN.
@@ -107,6 +126,7 @@ pub async fn create_app(
         blobs: blobs_store,
         watchers: watcher_manager.clone(),
         auth: auth_hook,
+        trusted_peers,
     });
 
     let app = Router::new()
@@ -367,14 +387,31 @@ async fn share_join(
     for node_addr in &ticket.nodes {
         state.auth.allow(node_addr.id);
     }
+    if let Err(err) = state
+        .trusted_peers
+        .remember_many(ticket.nodes.iter().map(|n| n.id))
+        .await
+    {
+        eprintln!("[shareJoin] Failed to persist trusted peers: {}", err);
+    }
 
-    let doc = state.docs.import(ticket).await.map_err(|e| {
-        eprintln!("[shareJoin] Failed to import ticket: {}", e);
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "failed to import ticket" })),
-        )
-    })?;
+    let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::REQUEST_TIMEOUT,
+                Json(serde_json::json!({
+                    "error": "share join timed out"
+                })),
+            )
+        })?
+        .map_err(|e| {
+            eprintln!("[shareJoin] Failed to import ticket: {}", e);
+            (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "failed to import ticket" })),
+            )
+        })?;
 
     let root_path = if capability == "Write" {
         read_doc_string_key(&state, &doc.id(), "meta:rootPath").await
