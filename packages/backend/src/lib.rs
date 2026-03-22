@@ -6,6 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 use axum::{
     Json, Router,
     extract::State,
+    http::StatusCode,
     routing::{get, post},
 };
 use futures_util::StreamExt;
@@ -341,9 +342,22 @@ struct ShareJoinInput {
 async fn share_join(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareJoinInput>,
-) -> Json<Share> {
+) -> Result<Json<Share>, (StatusCode, Json<serde_json::Value>)> {
     use std::str::FromStr;
-    let ticket = iroh_docs::DocTicket::from_str(&input.ticket).unwrap();
+    let ticket = iroh_docs::DocTicket::from_str(&input.ticket).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "invalid ticket" })),
+        )
+    })?;
+
+    if ticket.nodes.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "ticket contains no nodes" })),
+        ));
+    }
+
     let capability = match ticket.capability {
         iroh_docs::Capability::Write(_) => "Write",
         iroh_docs::Capability::Read(_) => "Read",
@@ -354,7 +368,13 @@ async fn share_join(
         state.auth.allow(node_addr.id);
     }
 
-    let doc = state.docs.import(ticket).await.unwrap();
+    let doc = state.docs.import(ticket).await.map_err(|e| {
+        eprintln!("[shareJoin] Failed to import ticket: {}", e);
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "failed to import ticket" })),
+        )
+    })?;
 
     let root_path = if capability == "Write" {
         read_doc_string_key(&state, &doc.id(), "meta:rootPath").await
@@ -372,11 +392,11 @@ async fn share_join(
         }
     }
 
-    Json(Share {
+    Ok(Json(Share {
         id: doc.id().to_string(),
         name: None,
         created_at: None,
         root_path,
         capability: capability.to_string(),
-    })
+    }))
 }

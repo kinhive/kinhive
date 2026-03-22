@@ -11,6 +11,7 @@ use backend_rs::{auth::AuthHook, create_app};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use std::future::Future;
+use std::str::FromStr;
 use tempfile::tempdir;
 use tower::ServiceExt; // gives Router the `oneshot` method
 
@@ -205,6 +206,49 @@ async fn share_ticket_returns_ticket_string() -> anyhow::Result<()> {
         assert!(!ticket_str.is_empty(), "ticket string should be non-empty");
         // iroh tickets begin with a known prefix; just check it's a reasonable string.
         assert!(ticket_str.len() > 20, "ticket should be a substantial base-32/58 string");
+        Ok(())
+    })
+    .await
+}
+
+// ── POST /api/shareJoin ─────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Join Guard Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let ticket_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        let ticket_json = json_body(ticket_resp).await?;
+        let ticket_str = ticket_json["ticket"].as_str().unwrap();
+
+        let mut ticket = iroh_docs::DocTicket::from_str(ticket_str)?;
+        ticket.nodes.clear();
+
+        let join_resp = app
+            .oneshot(post_json(
+                "/api/shareJoin",
+                serde_json::json!({ "ticket": ticket.to_string() }).to_string(),
+            )?)
+            .await?;
+
+        assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+        let err = json_body(join_resp).await?;
+        assert_eq!(err["error"], "invalid ticket");
         Ok(())
     })
     .await

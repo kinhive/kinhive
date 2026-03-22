@@ -1,6 +1,6 @@
 # Kinhive TODO
 
-Last updated: 2026-03-06
+Last updated: 2026-03-22
 
 ## Open: Functionality
 
@@ -9,7 +9,7 @@ Last updated: 2026-03-06
 
 ## Open: Ticket-Based Authorization Hardening
 
-- [ ] Explicit `ticket.nodes` guard: fail fast if `ticket.nodes` is empty before calling `shareJoin` (prevents silent no-op whitelist update).
+- [x] Explicit `ticket.nodes` guard: fail fast if `ticket.nodes` is empty before calling `shareJoin` (prevents silent no-op whitelist update).
 - [ ] Persist trusted peer metadata derived from accepted tickets so strict-mode restarts do not temporarily drop known peers.
 
 ## Open: Tests
@@ -20,8 +20,8 @@ Last updated: 2026-03-06
 ## Doc Inconsistencies
 
 - [x] `docs/03-connection-security.md`: rewrote entirely — ticket model corrected, 1-RTT/0-RTT flows documented, in-TLS auth moved to Future Enhancement.
-- [ ] `docs/01-content-sharing.md`: add "design only / not yet implemented" disclaimer at top.
-- [ ] `docs/02-backup-space.md`: add "design only / not yet implemented" disclaimer at top.
+- [x] `docs/01-content-sharing.md`: add "design only / not yet implemented" disclaimer at top.
+- [x] `docs/02-backup-space.md`: add "design only / not yet implemented" disclaimer at top.
 - [ ] `docs/p2p-media.sharing-architecture.md`: remove inline Part 3 fabrications, fix duplicate sections, update phase plan.
 
 ## Research Notes: Ticket-First Direction
