@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use backend_rs::auth::AuthHook;
 use iroh::{
-    Endpoint, RelayMode,
+    Endpoint,
     endpoint::VarInt,
     protocol::{AcceptError, ProtocolHandler, Router},
 };
@@ -58,7 +58,7 @@ struct TestServer {
 impl TestServer {
     /// Spin up a local iroh server with the given `AuthHook`.
     async fn start(auth: AuthHook) -> anyhow::Result<Self> {
-        let ep = Endpoint::empty_builder(RelayMode::Disabled)
+        let ep = Endpoint::empty_builder()
             .hooks(auth.clone())
             .bind()
             .await?;
@@ -80,7 +80,7 @@ impl TestServer {
 }
 
 async fn make_client() -> anyhow::Result<Endpoint> {
-    Ok(Endpoint::empty_builder(RelayMode::Disabled).bind().await?)
+    Ok(Endpoint::empty_builder().bind().await?)
 }
 
 /// Connect `client` to `server_addr` using `TEST_ALPN`.
@@ -210,7 +210,7 @@ async fn unmanaged_alpn_always_passes_through() -> anyhow::Result<()> {
     // Server manages TEST_ALPN only.  We register OTHER_ALPN as a handler so
     // the TLS handshake succeeds.
     let auth = AuthHook::with_managed_alpns(true, &[TEST_ALPN]);
-    let ep = Endpoint::empty_builder(RelayMode::Disabled)
+    let ep = Endpoint::empty_builder()
         .hooks(auth)
         .bind()
         .await?;

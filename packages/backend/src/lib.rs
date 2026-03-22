@@ -9,7 +9,7 @@ use axum::{
     routing::{get, post},
 };
 use futures_util::StreamExt;
-use iroh::{Endpoint, protocol::Router as IrohRouter};
+use iroh::{Endpoint, endpoint::presets, protocol::Router as IrohRouter};
 use iroh_blobs::{BlobsProtocol, ALPN as BLOBS_ALPN, api::Store as BlobsStore, store::fs::FsStore};
 use iroh_docs::{ALPN as DOCS_ALPN, api::DocsApi, protocol::Docs, store::Query};
 use iroh_gossip::{ALPN as GOSSIP_ALPN, net::Gossip};
@@ -35,6 +35,13 @@ pub struct ServerHandles {
     pub watchers: WatcherManager,
 }
 
+impl ServerHandles {
+    pub async fn close(self) {
+        self.watchers.stop_all().await;
+        self.endpoint.close().await;
+    }
+}
+
 // ── App factory ──────────────────────────────────────────────────────────────
 
 /// Create the Axum [`Router`] backed by a fully initialised Iroh node.
@@ -49,7 +56,7 @@ pub async fn create_app(
     std::fs::create_dir_all(data_dir.join("blobs"))?;
     std::fs::create_dir_all(data_dir.join("docs"))?;
 
-    let endpoint = Endpoint::builder()
+    let endpoint = Endpoint::builder(presets::N0)
         .hooks(auth_hook.clone())
         .bind()
         .await?;
@@ -152,8 +159,7 @@ pub async fn run() -> anyhow::Result<()> {
         .await?;
 
     println!("Shutting down...");
-    handles.watchers.stop_all().await;
-    handles.endpoint.close().await;
+    handles.close().await;
 
     Ok(())
 }
