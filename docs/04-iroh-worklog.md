@@ -76,5 +76,5 @@ pnpm test:backend  # cargo test --manifest-path packages/backend/Cargo.toml
 
 ## Remaining Follow-ups
 
-- Optional: add custom dedicated auth ALPN (currently strict whitelist is enforced on managed iroh ALPNs).
 - Optional: add explicit rejection for malformed/empty `ticket.nodes` before import.
+- Optional: persist trusted peers derived from accepted tickets to reduce strict-mode restart friction.

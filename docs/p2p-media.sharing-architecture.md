@@ -152,7 +152,7 @@ Untrusted peer attempts connection:
 4. If valid: connection established, iroh-docs/blobs sync proceeds normally
 
 Current: after_handshake whitelist (auth.rs, kinhive_STRICT_AUTH=1)
-Planned: kinhive-auth ALPN + capability token for active auth
+Direction: keep authorization and capabilities ticket-based (`DocTicket` + whitelist updates in `shareJoin`)
 ```
 
 ---
@@ -162,7 +162,7 @@ Planned: kinhive-auth ALPN + capability token for active auth
 1. **Review each section** in the separate documents
 2. **Understand the separation** - Each pillar is independent
 3. **Implementation phases**:
-   - ~~Phase 1: Connection security (Part 3)~~ ✅ Done — `EndpointHooks` whitelist live; `kinhive-auth` ALPN is next
+   - ~~Phase 1: Connection security (Part 3)~~ ✅ Done — `EndpointHooks` whitelist live; ticket-based capability flow is the active direction
    - Phase 2: Content sharing with CRDT (Part 1) — design only, not yet implemented
    - Phase 3: Backup space management (Part 2) — design only, not yet implemented
 4. **Test thoroughly**:

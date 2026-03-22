@@ -1,7 +1,7 @@
 # Part 3: Connection Security
 
-> **Status:** Partially implemented. The `EndpointHooks` whitelist (`auth.rs`) is live.
-> The `kinhive-auth` custom ALPN approach described in §"Planned" is the next step.
+> **Status:** Implemented for current scope. The `EndpointHooks` whitelist (`auth.rs`) is live.
+> Authorization and capability flow remains ticket-based (`DocTicket` + `shareJoin`).
 
 ---
 
@@ -99,141 +99,6 @@ Bob                                   Alice
 
 ---
 
-## Planned: `kinhive-auth` ALPN + Capability Token
-
-The goal is to have a dedicated ALPN that verifies a capability token as the very first application message, **before the peer is permitted to speak on any iroh-docs/blobs ALPN**. This rejects unauthorized peers one step earlier: after their TLS identity is established, but before they touch any document state.
-
-### Capability Token
-
-The client derives a 32-byte token from the `DocTicket`'s namespace secret key:
-
-```rust
-// Both sides share the same NamespaceSecret from the DocTicket
-let token = blake3::hash(
-    &[b"kinhive-auth-v1", namespace_secret.as_bytes()].concat()
-);
-```
-
-This is zero-roundtrip additional key exchange — the secret is already in the ticket.
-
-### Connection Flow
-
-#### First Connection (1-RTT mandatory)
-
-On first contact between two nodes there is no cached TLS session — 0-RTT is not available.
-
-```
-Bob                                   Alice
- |                                      |
- |── QUIC connect, ALPN: kinhive-auth ─►|
- |◄── TLS 1.3 handshake (1-RTT) ──────►|  Ed25519 identity established
- |                            after_handshake fires:
- |                            EndpointId whitelisted ✅ (from shareJoin)
- |                                      |
- |── open unidirectional stream ───────►|
- |── write: capability token (32B) ────►|  read token
- |                            blake3 verify against expected token
- |                              ✅ valid  → proceed to iroh-docs
- |                              ❌ invalid → close connection
-```
-
-Total: 1 RTT for TLS + 1 half-RTT for token delivery. The token verification
-happens before any iroh-docs/blobs ALPN is opened.
-
-#### Reconnection (0-RTT capable)
-
-After the first successful connection, iroh caches up to `DEFAULT_MAX_TLS_TICKETS`
-TLS session tickets per remote node. On the next connection, the client can use
-`Connecting::into_0rtt()` to send data before the handshake completes.
-
-```
-Bob                                   Alice
- |                                      |
- |── QUIC ClientHello ─────────────────►|
- |   (TLS session ticket included)      |
- |── early data stream: token (32B) ───►|  IncomingZeroRttConnection
- |                            read capability token from early stream
- |                            (remote_id not yet confirmed — note below)
- |◄── TLS handshake completes ─────────►|  Ed25519 identity confirmed
- |                            after_handshake fires: whitelist check
- |                            cross-check: cached token matches this EndpointId
- |                              ✅ both checks pass → proceed to iroh-docs
- |                              ❌ either fails    → close
-```
-
-**Important caveats for 0-RTT:**
-
-- `IncomingZeroRttConnection::remote_id` may not be set until the full handshake
-  completes. The token alone cannot be trusted in isolation — the server must
-  wait for `after_handshake` to confirm the `EndpointId` matches the node that
-  is expected to hold this token.
-- 0-RTT data is inherently susceptible to **replay attacks** in the QUIC model.
-  Mitigate with a short-lived nonce embedded in the token (e.g., BLAKE3 of
-  `namespace_secret || unix_minute`), accepted only within a ±60-second window.
-- 0-RTT is only possible on **reconnections**. First-time connections always use
-  the 1-RTT path above.
-
-#### Sequence Diagram
-
-```mermaid
-sequenceDiagram
-    participant B as Bob (Peer)
-    participant A as Alice (Iroh Node)
-
-    Note over B,A: First connection (1-RTT, no cached session)
-
-    B->>A: QUIC connect (ALPN: kinhive-auth)
-    A->>B: TLS 1.3 handshake (1-RTT)
-    Note over A: after_handshake: whitelist check ✅
-    B->>A: unidirectional stream: capability token
-    Note over A: verify token (blake3 of namespace secret)
-    alt Token valid
-        Note over A: ✅ whitelist confirmed, open iroh-docs
-    else Token invalid
-        A->>B: close connection
-    end
-
-    Note over B,A: Reconnection (0-RTT, cached TLS session ticket)
-
-    B->>A: QUIC ClientHello + TLS session ticket
-    B->>A: early data stream: token (0-RTT)
-    Note over A: IncomingZeroRttConnection: read token, cache it
-    A->>B: TLS handshake completes
-    Note over A: after_handshake: EndpointId confirmed
-    Note over A: cross-check cached token vs EndpointId
-    alt Both checks pass
-        Note over A: ✅ proceed to iroh-docs/blobs
-    else Either check fails
-        A->>B: close connection
-    end
-```
-
-### Replay Protection for 0-RTT Tokens
-
-```rust
-// Token includes a time-bounded nonce
-fn make_capability_token(namespace_secret: &NamespaceSecret) -> [u8; 32] {
-    let unix_minute = SystemTime::now()
-        .duration_since(UNIX_EPOCH).unwrap()
-        .as_secs() / 60;  // changes every 60 seconds
-    
-    *blake3::hash(
-        &[b"kinhive-auth-v1", namespace_secret.as_bytes(), &unix_minute.to_le_bytes()].concat()
-    ).as_bytes()
-}
-
-// Server accepts tokens valid within ±1 minute window (allow for clock skew)
-fn verify_capability_token(token: &[u8; 32], namespace_secret: &NamespaceSecret) -> bool {
-    let now_minute = current_unix_minute();
-    [-1i64, 0, 1].iter().any(|offset| {
-        let expected = make_capability_token_at(namespace_secret, (now_minute as i64 + offset) as u64);
-        constant_time_eq(token, &expected)
-    })
-}
-```
-
----
-
 ## Metadata Leak Prevention
 
 ```
@@ -259,9 +124,6 @@ After authentication:
 |----------|--------|
 | Ed25519 peer identity via TLS | ✅ Implemented (iroh built-in) |
 | Whitelist enforcement post-handshake | ✅ Implemented (`auth.rs`) |
-| `kinhive-auth` ALPN + capability token (1-RTT) | 🔲 Planned |
-| 0-RTT early data token on reconnection | 🔲 Planned |
-| Replay protection (time-bounded nonce) | 🔲 Planned |
 
 ---
 
@@ -304,9 +166,6 @@ internally. This would require a PR to iroh to expose this customisation point.
 
 ### Practical Impact
 
-The `kinhive-auth` ALPN approach (§ Planned above) delivers equivalent security in
-practice: the capability token is verified before iroh-docs/blobs state is
-accessed, within the same QUIC connection that already encrypted the transport.
-The distinction between "before handshake completes" and "first stream after
-handshake" is a resource-cost difference for the server, not a cryptographic
-security difference.
+If this direction is revisited later, additional in-connection capability proofs
+can still deliver equivalent security in practice when they are verified before
+iroh-docs/blobs state access inside the same encrypted QUIC connection.
