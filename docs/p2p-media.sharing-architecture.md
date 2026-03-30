@@ -37,6 +37,7 @@ This architecture is split into three independent pillars, each documented separ
 ## Key Components
 
 - **Iroh Node**: Each user runs an Iroh node for P2P communication (DHT disabled)
+- **HTTP Control Plane**: Owner-instance UI/API orchestration (share lifecycle + diagnostics), distinct from P2P data transport
 - **Content Addressing**: Immutable content identified by hash (Blake3)
 - **Documents**: Mutable collaborative spaces for shared directories with CRDT semantics
 - **Tickets**: Shareable tokens containing node ID, addresses, and capabilities
@@ -44,6 +45,12 @@ This architecture is split into three independent pillars, each documented separ
 - **Private Relay Network**: Trusted relay servers run by the friend group
 - **Directional Trust**: Per-directory, independent trust relationships
 - **Endpoint Whitelist**: In-memory peer allowlist enforced after TLS handshake via `EndpointHooks`
+
+## Transport Roles
+
+- **Control plane (HTTP API)**: Used by the local frontend/server workflow to orchestrate actions such as share creation, ticket generation/join, and node info queries.
+- **Data plane (Iroh subprotocols)**: All peer replication/sync communication occurs over Iroh (`iroh-docs`, `iroh-blobs`, `iroh-gossip`) after ticket + whitelist authorization.
+- **Deployment note**: HTTP may be exposed through reverse proxies when operators choose to do so; this does not change the data-plane model and should be treated as an administrative surface.
 
 ## Why Three Separate Documents?
 

@@ -54,6 +54,11 @@ BACKEND_STATS_PORT=46815
 - `shareJoin` auto-whitelists ticket node IDs; `nodeInfo` exposes `whitelistedPeers`.
 - Multi-peer local harness scripts are available (`dev:peer1`, `dev:peer2`).
 
+## Control Plane vs Data Plane
+- The HTTP API is intended as a control plane for the owner-facing frontend UI (create/list shares, generate/join tickets, node diagnostics).
+- Peer-to-peer data synchronization and capability-bearing replication are handled by Iroh protocols (`iroh-docs`, `iroh-blobs`, `iroh-gossip`) over QUIC.
+- Deployments may expose the HTTP API via reverse proxy if desired. When doing so, treat it as an admin/control endpoint and apply normal edge protections (TLS termination, authn/authz, rate limiting, network policy).
+
 ## Adding New Packages
 1. Create `packages/<name>` directory.
 2. Add a `package.json` with scripts (`build`, `dev`, `lint`).

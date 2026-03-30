@@ -45,9 +45,8 @@ async function main() {
 	);
 
 	const server = http.createServer(async (req, res) => {
-		// Proxy tRPC requests to backend
 		// Proxy API requests to backend
-                if (req.url?.startsWith("/api")) {
+		if (req.url && /^\/api(?:\/|$)/.test(req.url)) {
 			const backendUrl = `${backendStatsUrl}${req.url}`;
 			try {
 				const response = await fetch(backendUrl, {
