@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod permissions;
 pub mod trusted_peers;
 pub mod watcher;
 
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use trusted_peers::TrustedPeersStore;
 
 use auth::AuthHook;
+use permissions::PermissionStore;
 use watcher::WatcherManager;
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -33,6 +35,7 @@ pub struct AppState {
     pub watchers: WatcherManager,
     pub auth: AuthHook,
     pub trusted_peers: Arc<TrustedPeersStore>,
+    pub permissions: Arc<PermissionStore>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -81,6 +84,8 @@ pub async fn create_app(
         TrustedPeersStore::load(data_dir.join("trusted_peers.json")).await?,
     );
 
+    let permissions = Arc::new(PermissionStore::new());
+
     // Restore trusted peers discovered from prior ticket joins.
     for raw_id in trusted_peers.ids().await {
         match iroh::EndpointId::from_str(&raw_id) {
@@ -127,6 +132,7 @@ pub async fn create_app(
         watchers: watcher_manager.clone(),
         auth: auth_hook,
         trusted_peers,
+        permissions,
     });
 
     let app = Router::new()
@@ -328,15 +334,62 @@ struct ShareTicketInput {
     #[serde(rename = "docId")]
     doc_id: String,
     mode: String,
+    #[serde(rename = "peerId", default)]
+    peer_id: Option<String>,
 }
 
 async fn share_ticket(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareTicketInput>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
     use std::str::FromStr;
-    let doc_id = iroh_docs::NamespaceId::from_str(&input.doc_id).unwrap();
-    let doc = state.docs.open(doc_id).await.unwrap().unwrap();
+    let doc_id = iroh_docs::NamespaceId::from_str(&input.doc_id).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "invalid share id" })),
+        )
+    })?;
+
+    // Enforce permission check if peer ID provided
+    if let Some(peer_id_str) = &input.peer_id {
+        let peer_id = iroh::EndpointId::from_str(peer_id_str).map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "invalid peer id" })),
+            )
+        })?;
+
+        // If requesting Write mode, verify peer has Write permission
+        if input.mode == "Write" {
+            let can_write = state
+                .permissions
+                .can_access(peer_id, doc_id, permissions::Capability::Write)
+                .await;
+
+            if !can_write {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    Json(serde_json::json!({
+                        "error": "peer does not have write permission for this share"
+                    })),
+                ));
+            }
+        }
+    }
+
+    let doc = state.docs.open(doc_id).await.map_err(|e| {
+        eprintln!("[shareTicket] Failed to open doc: {}", e);
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "share not found" })),
+        )
+    })?;
+    let doc = doc.ok_or_else(|| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "share not found" })),
+        )
+    })?;
 
     let mode = match input.mode.as_str() {
         "Write" => iroh_docs::api::protocol::ShareMode::Write,
@@ -349,14 +402,22 @@ async fn share_ticket(
             iroh_docs::api::protocol::AddrInfoOptions::RelayAndAddresses,
         )
         .await
-        .unwrap();
+        .map_err(|e| {
+            eprintln!("[shareTicket] Failed to generate ticket: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": "failed to generate ticket" })),
+            )
+        })?;
 
-    Json(serde_json::json!({ "ticket": ticket.to_string() }))
+    Ok(Json(serde_json::json!({ "ticket": ticket.to_string() })))
 }
 
 #[derive(Deserialize)]
 struct ShareJoinInput {
     ticket: String,
+    #[serde(rename = "peerId", default)]
+    peer_id: Option<String>,
 }
 
 async fn share_join(
@@ -383,7 +444,6 @@ async fn share_join(
         iroh_docs::Capability::Read(_) => "Read",
     };
 
-    // Whitelist all nodes carried in the ticket before establishing sync.
     for node_addr in &ticket.nodes {
         state.auth.allow(node_addr.id);
     }
@@ -412,6 +472,18 @@ async fn share_join(
                 Json(serde_json::json!({ "error": "failed to import ticket" })),
             )
         })?;
+
+    // Record peer's capability after successful import
+    if let Some(peer_id_str) = &input.peer_id {
+        if let Ok(peer_id) = iroh::EndpointId::from_str(peer_id_str) {
+            let cap = if capability == "Write" {
+                permissions::Capability::Write
+            } else {
+                permissions::Capability::Read
+            };
+            state.permissions.grant(peer_id, doc.id(), cap).await;
+        }
+    }
 
     let root_path = if capability == "Write" {
         read_doc_string_key(&state, &doc.id(), "meta:rootPath").await

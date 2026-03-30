@@ -4,7 +4,6 @@ Last updated: 2026-03-22
 
 ## Open: Functionality
 
-- [ ] Share permissions model: R/O vs R/W enforcement at the API layer (beyond the ticket capability flag). Currently `shareTicket` accepts `mode` but there is no server-side enforcement per request.
 - [ ] Local-merge UI: synced peers' changes appear in the same view (overlay/merge semantics, requires UI work).
 
 ## Open: Ticket-Based Authorization Hardening
@@ -34,4 +33,5 @@ All cleaned up. Architecture doc refined for accuracy after custom auth removal.
 - [x] Refine p2p-media.sharing-architecture.md doc; remove duplicates and update phase descriptions.
 - [x] Backend API tests for validation and persistence behavior passing (13 tests).
 - [x] Comprehensive nodeInfo tests: valid Ed25519 format, socket address validation, consistency across calls.
+- [x] Share permissions model: R/O vs R/W enforcement at API layer. Added `PermissionStore` with grant/can_access methods; `shareTicket` blocks Write ticket generation if peer lacks Write capability; `shareJoin` records peer capability after successful ticket import.
 
