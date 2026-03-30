@@ -17,6 +17,36 @@ This enables scenarios where:
 - Alice never sees Bob's private additions
 - Carol might be bidirectional with Alice but unidirectional with Bob
 
+## Capability Invitation Requirements
+
+The sharing model is ticket-first and does not require pre-registration of the
+invitee identity.
+
+1. **No pre-known invitee node ID for invites**
+  - Owners can mint both Read and Write tickets without knowing who will join.
+  - Capability is bound to the ticket, not to a pre-declared recipient node.
+2. **Join-time identity discovery**
+  - Peer node IDs are learned during/after successful join and connection.
+  - Any local allowlists/audit records are post-join operational state, not a
+    prerequisite for issuing invitations.
+
+## Capability Surface (Current + Future)
+
+At present, only two capability classes are defined:
+
+- **Read**: consume/sync shared state without write authority
+- **Write**: full write authority for the share
+
+This surface is intentionally extensible. Future capability variants may add
+finer restrictions, for example:
+
+- Expiring write capability (time-bounded)
+- Append-only capability (add allowed, edit/remove denied)
+- Policy-scoped write capability (limited paths, object classes, or operations)
+
+Design constraint: future capability variants must remain backward-compatible at
+the ticket and replication layers, with unsupported variants failing closed.
+
 ## Content Sharing Diagram
 
 ```mermaid

@@ -46,11 +46,23 @@ This architecture is split into three independent pillars, each documented separ
 - **Directional Trust**: Per-directory, independent trust relationships
 - **Endpoint Whitelist**: In-memory peer allowlist enforced after TLS handshake via `EndpointHooks`
 
+## Capability Model Location
+
+Capability invitation rules and capability-surface evolution are documented in
+[Part 1: Content Sharing](./01-content-sharing.md) and treated as the single
+source of truth.
+
 ## Transport Roles
 
 - **Control plane (HTTP API)**: Used by the local frontend/server workflow to orchestrate actions such as share creation, ticket generation/join, and node info queries.
 - **Data plane (Iroh subprotocols)**: All peer replication/sync communication occurs over Iroh (`iroh-docs`, `iroh-blobs`, `iroh-gossip`) after ticket + whitelist authorization.
 - **Deployment note**: HTTP may be exposed through reverse proxies when operators choose to do so; this does not change the data-plane model and should be treated as an administrative surface.
+
+## Relay Expectations
+
+- Relay-assisted reachability is allowed when direct connection is not immediate.
+- Relay is a connectivity primitive only: it advertises/reaches node presence and helps establish transport paths.
+- Relay should not have visibility into share metadata or content beyond transport-level routing information.
 
 ## Why Three Separate Documents?
 

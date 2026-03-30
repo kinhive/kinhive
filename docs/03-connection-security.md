@@ -50,6 +50,23 @@ Bob calls shareJoin(ticket):
 
 Tickets are not automatically stored anywhere — the application is responsible for persisting them.
 
+Capability invitation semantics and capability-type evolution are documented in
+[Part 1: Content Sharing](./01-content-sharing.md) to keep capability policy in
+one place.
+
+## Relay-Assisted Discovery Requirements
+
+When direct connectivity is not immediately possible, relay-assisted discovery is
+an acceptable bootstrap path for ticket holders.
+
+- A ticket holder may use shared relay infrastructure to discover/reach the
+  owner node identified in the ticket.
+- Relay responsibility is limited to rendezvous/connectivity facilitation.
+- Relay must not learn share metadata, capability semantics, filenames, or
+  document contents.
+- Relay visibility should be limited to transport-level existence/routing data
+  (for example node ID presence and forwarding state).
+
 ---
 
 ## Out-of-Band Ticket Exchange
