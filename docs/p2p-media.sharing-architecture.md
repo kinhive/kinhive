@@ -87,7 +87,7 @@ Previously, this architecture was documented as a single combined sequence diagr
 - CRDT-based conflict resolution
 - Filename collision handling via content addressing
 - Per-author entry signing
-- Local-only write enforcement
+- Read-mirror behavior plus local-only extras
 
 **Use when**: Understanding how Alice and Bob can have different views of "Venice Photos"
 

@@ -13,8 +13,9 @@ Trust relationships are **per-directory, directional, and independent**:
 This enables scenarios where:
 
 - Alice shares documents with Bob (R/O)
-- Bob can contribute (R/W) to his own view
-- Alice never sees Bob's private additions
+- Bob receives a synchronized mirror of Alice's shared state
+- Bob may keep additional local-only files in the same filesystem directory
+- Those local-only files never synchronize back to Alice through the shared Read capability
 - Carol might be bidirectional with Alice but unidirectional with Bob
 
 ## Capability Invitation Requirements
@@ -34,7 +35,7 @@ invitee identity.
 
 At present, only two capability classes are defined:
 
-- **Read**: consume/sync shared state without write authority
+- **Read**: consume/sync shared state without write authority; owner-side deletes, edits, and renames propagate to the reader's mirrored view, while reader-local extra files remain local-only
 - **Write**: full write authority for the share
 
 This surface is intentionally extensible. Future capability variants may add
@@ -79,15 +80,16 @@ sequenceDiagram
     A->>C: Stream photo data
     C->>C: Store & pin locally
 
-    Note over A,C: Bob & Carol Each Maintain Own View
+    Note over A,C: Bob mirrors shared state; Carol can contribute
 
-    Note over B: Bob's Local State (R/O Only)
+    Note over B: Bob's Local State (R/O Mirror + Local Extras)
 
-    B->>B: Import new photo locally<br/>(not shared: "Bob_private_beach.jpg")
-    B->>B: Create LOCAL entry in Document<br/>(signed by Bob)
-    B->>B: ❌ CANNOT sync to Alice<br/>(R/O means read-only from Alice)
-    B->>B: ❌ CANNOT sync to Carol<br/>(no trust relationship with Carol)
-    B->>B: Bob's Document now has<br/>Alice's photos + Bob's photos<br/>(locally only)
+    A->>A: Delete old photo "IMG_001.jpg"
+    A->>A: Rename "beach.jpg" -> "beach-2024.jpg"
+    A->>B: Sync updated document state
+    B->>B: Applies delete + rename locally<br/>(mirror follows Alice's state)
+    B->>B: Add local file "Bob_private_beach.jpg" beside mirror
+    B->>B: ❌ Local extra does not sync to Alice or Carol
 
     Note over C: Carol's Local State (R/W)
 
@@ -96,16 +98,16 @@ sequenceDiagram
     C->>A: Sync Document update<br/>(Carol has write access)
     A->>A: Verify Carol's signature & accept<br/>Carol as contributor
     A->>A: Store Carol's entry<br/>(now in Alice's Document)
-    A->>A: Do NOT sync Carol's photo<br/>to Bob (Bob is R/O)
+    A->>B: Sync updated owner-visible state<br/>(including Carol's accepted changes)
     C->>A: Request Alice's latest state
     A->>C: Send all updates<br/>(including other contributors)
     C->>C: Carol's Document now has<br/>Alice's photos + Carol's photos
 
-    Note over A,C: Result: Three Independent Views
+    Note over A,C: Result: Owner-visible state + mirrored readers + writable collaborators
 
-    A->>A: Alice's view:<br/>• Alice's photos<br/>• Carol's photos<br/>• NO Bob's additions
-    B->>B: Bob's view:<br/>• Alice's photos<br/>• Bob's photos<br/>• NO Carol's content
-    C->>C: Carol's view:<br/>• Alice's photos<br/>• Carol's photos<br/>• NO Bob's content
+    A->>A: Alice's view:<br/>• Alice's photos<br/>• Carol's photos<br/>• NO Bob local-only extras
+    B->>B: Bob's view:<br/>• Mirrored Alice/Carol shared state<br/>• Bob's local-only extras in same directory
+    C->>C: Carol's view:<br/>• Alice's photos<br/>• Carol's photos<br/>• Can continue writing
 ```
 
 ## Conflict Resolution: Asymmetric Multi-Contributor Scenario
@@ -113,7 +115,7 @@ sequenceDiagram
 **Scenario:**
 
 - Alice creates "Venice2024" (R/W to Carol, R/O to Bob)
-- Bob secretly adds photos to his local copy
+  - Bob keeps extra local-only files next to his mirrored copy
 - Carol adds photos and syncs with Alice
 - Alice syncs new updates
 
@@ -126,11 +128,13 @@ Alice's Version (ground truth):
 ├── Carol_selfie.jpg (Carol added, synced to Alice)
 └── [CRDT metadata]: author=Carol, timestamp=T2, timestamp=T3
 
-Bob's Version (local only):
+Bob's Version (mirrored + local extras):
 ├── photo_001.jpg (from Alice)
-├── Bob_beach.jpg (Bob added locally, NOT synced)
-├── Bob_dinner.jpg (Bob added locally, NOT synced)
-└── [CRDT metadata]: author=Bob (not replicated)
+├── Carol_sunset.jpg (from shared state)
+├── Carol_selfie.jpg (from shared state)
+├── Bob_beach.jpg (Bob local-only file, NOT synced)
+├── Bob_dinner.jpg (Bob local-only file, NOT synced)
+└── [local-only filesystem entries outside replicated shared state]
 
 Carol's Version (synced with Alice):
 ├── photo_001.jpg (Alice's original)
@@ -141,11 +145,12 @@ Carol's Version (synced with Alice):
 
 ### Conflict Resolution Strategy
 
-1. **Bob's Additions Don't Conflict** (because they're local-only)
-   - Bob has R/O access to Alice's Document
-   - Bob's local writes don't propagate
-   - No conflict possible
-   - Alice never sees "Bob_beach.jpg"
+1. **Bob's Local Extras Usually Don't Conflict**
+  - Bob has R/O access to Alice's Document
+  - Alice/Carol shared-state changes still mirror onto Bob's shared view
+  - Bob's extra local files do not propagate into the shared document
+  - Alice never sees "Bob_beach.jpg"
+  - Exception: if Alice later introduces a shared file whose path collides with Bob's existing local-only file, synchronization must stop with an error-level local conflict instead of overwriting either side silently
 
 2. **Carol's Additions Integrate Cleanly** (CRDT merge)
    - Both Alice and Carol can write
@@ -155,10 +160,35 @@ Carol's Version (synced with Alice):
    - No data loss
 
 3. **Bob Later Gets R/W Access** (hypothetical)
-   - Old Bob edits remain local (lost if not manually migrated)
+  - Old Bob local-only extras remain local unless explicitly imported into shared state
    - New Bob edits propagate to Alice & Carol
    - Carol sees Bob's new content immediately
    - Alice can choose to sync with Carol (pulling Bob's content transitively)
+
+## Local Mirror File Conflict Rule
+
+Corner case: a Read-capability peer may keep local-only files in the same
+filesystem directory as the synchronized mirror. If the owner later publishes a
+shared file at the same relative path, the mirror cannot be updated safely.
+
+Example:
+
+- Bob has a local-only file `asd.qwe` in his mirrored directory.
+- Later, Alice adds a shared file also named `asd.qwe`.
+
+Required behavior:
+
+1. The application must not overwrite Bob's local-only file.
+2. The application must not silently rename either file.
+3. The application must raise an **error-level synchronization conflict** to Bob.
+4. Synchronization for that conflicted path remains incomplete until the user resolves the conflict.
+
+Recommended resolution model:
+
+- Mark the path as conflicted in sync state.
+- Continue syncing unrelated paths when safe.
+- Present an explicit user-facing conflict explaining that a local-only file blocks the incoming shared path.
+- Require user action before the shared `asd.qwe` can be materialized locally.
 
 ## Content Addressing & Filename Collisions
 
@@ -259,8 +289,7 @@ vec![
 2. **Verifiable** - Content hashes prove authenticity
 3. **Auditable** - Full history shows who wrote what, when
 4. **Bandwidth efficient** - Identical content (same hash) isn't re-downloaded
-5. **Works across trust levels** - Bob's R/O, Carol's R/W both reflected
-   accurately
+5. **Works across trust levels** - Bob's R/O mirror and Carol's R/W collaboration are both reflected accurately
 
 ### Recommendations
 
@@ -334,12 +363,13 @@ exact same file as `photo1.jpg`:
 
 ### Key Properties
 
-- **Local-only edits enforced at connection time** - Peers with R/O cannot sync
-  writes upward
+- **Read mirrors stay in sync with owner state** - Deletes, edits, and renames replicate downward to R/O peers
+- **Reader-local extras stay local** - Extra files in the same directory do not sync upward through a Read capability, but they can block sync if they collide with an incoming shared path
+- **Path collisions are error-level conflicts** - If a local-only reader file and incoming shared file claim the same relative path, the app must surface a synchronization error instead of silently overwriting/renaming
 - **Per-author entry signing** - Proves who contributed what
 - **CRDT semantics** - Concurrent writes from different peers always merge
   deterministically
-- **Asymmetric visibility** - Alice doesn't see what Bob only keeps locally
+- **Asymmetric visibility** - Alice doesn't see Bob's local-only extras
 
 ## Native Rust and Incremental/Differential Sync
 
