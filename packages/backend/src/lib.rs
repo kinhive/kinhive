@@ -335,8 +335,6 @@ struct ShareTicketInput {
     #[serde(rename = "docId")]
     doc_id: String,
     mode: String,
-    #[serde(rename = "peerId", default)]
-    peer_id: Option<String>,
 }
 
 async fn share_ticket(
@@ -350,48 +348,6 @@ async fn share_ticket(
             Json(serde_json::json!({ "error": "invalid share id" })),
         )
     })?;
-
-    // Write tickets require an explicit peer and stored write capability.
-    if input.mode == "Write" {
-        let peer_id_str = input.peer_id.as_ref().ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({
-                    "error": "peerId is required for Write tickets"
-                })),
-            )
-        })?;
-
-        let peer_id = iroh::EndpointId::from_str(peer_id_str).map_err(|_| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "invalid peer id" })),
-            )
-        })?;
-
-        if !state.auth.is_allowed(&peer_id) {
-            return Err((
-                StatusCode::FORBIDDEN,
-                Json(serde_json::json!({
-                    "error": "peer is not whitelisted"
-                })),
-            ));
-        }
-
-        let can_write = state
-            .permissions
-            .can_access(peer_id, doc_id, permissions::Capability::Write)
-            .await;
-
-        if !can_write {
-            return Err((
-                StatusCode::FORBIDDEN,
-                Json(serde_json::json!({
-                    "error": "peer does not have write permission for this share"
-                })),
-            ));
-        }
-    }
 
     let doc = state.docs.open(doc_id).await.map_err(|e| {
         eprintln!("[shareTicket] Failed to open doc: {}", e);

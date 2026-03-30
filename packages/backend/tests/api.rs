@@ -306,6 +306,39 @@ async fn share_ticket_returns_ticket_string() -> anyhow::Result<()> {
     .await
 }
 
+#[tokio::test]
+async fn share_ticket_write_does_not_require_peer_id() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json("/api/shareCreate", r#"{"name":"Write Ticket Test","rootPath":null}"#)?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let ticket_resp = app
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Write"}}"#, share_id),
+            )?)
+            .await?;
+
+        assert_eq!(ticket_resp.status(), StatusCode::OK);
+        let ticket_json = json_body(ticket_resp).await?;
+        let ticket_str = ticket_json["ticket"].as_str().unwrap();
+        assert!(!ticket_str.is_empty(), "write ticket string should be non-empty");
+
+        let ticket = iroh_docs::DocTicket::from_str(ticket_str)?;
+        assert!(
+            matches!(ticket.capability, iroh_docs::Capability::Write(_)),
+            "expected Write capability in generated ticket"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
 // ── POST /api/shareJoin ─────────────────────────────────────────────────────
 
 #[tokio::test]
