@@ -7,11 +7,12 @@
 //! tests are fully isolated and can run in parallel.
 
 use axum::body::Body;
-use backend_rs::{auth::AuthHook, create_app};
+use backend_rs::{AppState, auth::AuthHook, create_app, create_app_with_state};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use std::future::Future;
 use std::str::FromStr;
+use std::sync::Arc;
 use tempfile::tempdir;
 use tower::ServiceExt; // gives Router the `oneshot` method
 
@@ -28,6 +29,19 @@ where
     let (router, handles) =
         create_app(dir.path().to_path_buf(), AuthHook::new(false)).await?;
     let result = f(router, dir).await;
+    handles.close().await;
+    result
+}
+
+async fn with_app_state<F, Fut>(f: F) -> anyhow::Result<()>
+where
+    F: FnOnce(axum::Router, Arc<AppState>, tempfile::TempDir) -> Fut,
+    Fut: Future<Output = anyhow::Result<()>>,
+{
+    let dir = tempdir()?;
+    let (router, handles, state) =
+        create_app_with_state(dir.path().to_path_buf(), AuthHook::new(false)).await?;
+    let result = f(router, state, dir).await;
     handles.close().await;
     result
 }
@@ -404,4 +418,111 @@ async fn startup_restores_persisted_trusted_peers() -> anyhow::Result<()> {
 
     handles.close().await;
     Ok(())
+}
+
+#[tokio::test]
+async fn read_joined_share_rejects_runtime_writes() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, joiner_state, _joiner_dir| async move {
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Read Runtime Enforcement","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            let ticket_resp = owner_app
+                .oneshot(post_json(
+                    "/api/shareTicket",
+                    format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(ticket_resp.status(), StatusCode::OK);
+            let ticket_json = json_body(ticket_resp).await?;
+            let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+
+            let join_resp = joiner_app
+                .oneshot(post_json(
+                    "/api/shareJoin",
+                    serde_json::json!({ "ticket": ticket }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+            let joined = json_body(join_resp).await?;
+            let joined_id = iroh_docs::NamespaceId::from_str(joined["id"].as_str().unwrap())?;
+
+            let doc = joiner_state
+                .docs
+                .open(joined_id)
+                .await?
+                .expect("joined doc should exist");
+            let author = joiner_state.docs.author_default().await?;
+
+            let write_result = doc
+                .set_bytes(author, "test:readonly", b"blocked".to_vec())
+                .await;
+            assert!(
+                write_result.is_err(),
+                "read-capability doc should reject runtime writes"
+            );
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
+#[tokio::test]
+async fn write_joined_share_allows_runtime_writes() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, joiner_state, _joiner_dir| async move {
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Write Runtime Enforcement","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            let ticket_resp = owner_app
+                .oneshot(post_json(
+                    "/api/shareTicket",
+                    format!(r#"{{"docId":"{}","mode":"Write"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(ticket_resp.status(), StatusCode::OK);
+            let ticket_json = json_body(ticket_resp).await?;
+            let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+
+            let join_resp = joiner_app
+                .oneshot(post_json(
+                    "/api/shareJoin",
+                    serde_json::json!({ "ticket": ticket }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+            let joined = json_body(join_resp).await?;
+            let joined_id = iroh_docs::NamespaceId::from_str(joined["id"].as_str().unwrap())?;
+
+            let doc = joiner_state
+                .docs
+                .open(joined_id)
+                .await?
+                .expect("joined doc should exist");
+            let author = joiner_state.docs.author_default().await?;
+
+            doc.set_bytes(author, "test:writable", b"allowed".to_vec())
+                .await?;
+
+            Ok(())
+        })
+        .await
+    })
+    .await
 }

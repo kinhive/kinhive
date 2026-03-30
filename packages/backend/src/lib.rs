@@ -61,6 +61,14 @@ pub async fn create_app(
     data_dir: PathBuf,
     auth_hook: AuthHook,
 ) -> anyhow::Result<(Router, ServerHandles)> {
+    let (app, handles, _) = create_app_with_state(data_dir, auth_hook).await?;
+    Ok((app, handles))
+}
+
+pub async fn create_app_with_state(
+    data_dir: PathBuf,
+    auth_hook: AuthHook,
+) -> anyhow::Result<(Router, ServerHandles, Arc<AppState>)> {
     std::fs::create_dir_all(&data_dir)?;
     std::fs::create_dir_all(data_dir.join("blobs"))?;
     std::fs::create_dir_all(data_dir.join("docs"))?;
@@ -142,9 +150,9 @@ pub async fn create_app(
         .route("/api/shareCreate", post(share_create))
         .route("/api/shareTicket", post(share_ticket))
         .route("/api/shareJoin", post(share_join))
-        .with_state(state);
+        .with_state(state.clone());
 
-    Ok((app, ServerHandles { endpoint, watchers: watcher_manager }))
+    Ok((app, ServerHandles { endpoint, watchers: watcher_manager }, state))
 }
 
 /// Run the production server (reads config from environment).
