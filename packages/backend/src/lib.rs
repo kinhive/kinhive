@@ -84,7 +84,8 @@ pub async fn create_app(
         TrustedPeersStore::load(data_dir.join("trusted_peers.json")).await?,
     );
 
-    let permissions = Arc::new(PermissionStore::new());
+    let permissions =
+        Arc::new(PermissionStore::load(data_dir.join("permissions.json")).await?);
 
     // Restore trusted peers discovered from prior ticket joins.
     for raw_id in trusted_peers.ids().await {
@@ -350,8 +351,17 @@ async fn share_ticket(
         )
     })?;
 
-    // Enforce permission check if peer ID provided
-    if let Some(peer_id_str) = &input.peer_id {
+    // Write tickets require an explicit peer and stored write capability.
+    if input.mode == "Write" {
+        let peer_id_str = input.peer_id.as_ref().ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({
+                    "error": "peerId is required for Write tickets"
+                })),
+            )
+        })?;
+
         let peer_id = iroh::EndpointId::from_str(peer_id_str).map_err(|_| {
             (
                 StatusCode::BAD_REQUEST,
@@ -359,21 +369,27 @@ async fn share_ticket(
             )
         })?;
 
-        // If requesting Write mode, verify peer has Write permission
-        if input.mode == "Write" {
-            let can_write = state
-                .permissions
-                .can_access(peer_id, doc_id, permissions::Capability::Write)
-                .await;
+        if !state.auth.is_allowed(&peer_id) {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({
+                    "error": "peer is not whitelisted"
+                })),
+            ));
+        }
 
-            if !can_write {
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    Json(serde_json::json!({
-                        "error": "peer does not have write permission for this share"
-                    })),
-                ));
-            }
+        let can_write = state
+            .permissions
+            .can_access(peer_id, doc_id, permissions::Capability::Write)
+            .await;
+
+        if !can_write {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({
+                    "error": "peer does not have write permission for this share"
+                })),
+            ));
         }
     }
 
@@ -416,8 +432,6 @@ async fn share_ticket(
 #[derive(Deserialize)]
 struct ShareJoinInput {
     ticket: String,
-    #[serde(rename = "peerId", default)]
-    peer_id: Option<String>,
 }
 
 async fn share_join(
@@ -455,6 +469,9 @@ async fn share_join(
         eprintln!("[shareJoin] Failed to persist trusted peers: {}", err);
     }
 
+    let ticket_peer_ids: Vec<iroh::EndpointId> =
+        ticket.nodes.iter().map(|n| n.id).collect();
+
     let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))
         .await
         .map_err(|_| {
@@ -473,17 +490,17 @@ async fn share_join(
             )
         })?;
 
-    // Record peer's capability after successful import
-    if let Some(peer_id_str) = &input.peer_id {
-        if let Ok(peer_id) = iroh::EndpointId::from_str(peer_id_str) {
-            let cap = if capability == "Write" {
-                permissions::Capability::Write
-            } else {
-                permissions::Capability::Read
-            };
-            state.permissions.grant(peer_id, doc.id(), cap).await;
-        }
-    }
+    // Record granted capability for every node listed in the accepted ticket.
+    // This avoids trusting caller-supplied peer identity in the HTTP payload.
+    let cap = if capability == "Write" {
+        permissions::Capability::Write
+    } else {
+        permissions::Capability::Read
+    };
+    state
+        .permissions
+        .grant_many(ticket_peer_ids, doc.id(), cap)
+        .await;
 
     let root_path = if capability == "Write" {
         read_doc_string_key(&state, &doc.id(), "meta:rootPath").await
