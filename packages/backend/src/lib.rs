@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod mirror_state;
 pub mod permissions;
+pub mod read_sync;
 pub mod reconciler;
 pub mod trusted_peers;
 pub mod watcher;
@@ -22,8 +23,10 @@ use serde::{Deserialize, Serialize};
 use trusted_peers::TrustedPeersStore;
 
 use auth::AuthHook;
-use mirror_state::MirrorStateStore;
+use mirror_state::{MirrorStateStore, PathKind};
 use permissions::PermissionStore;
+use read_sync::ReadSyncManager;
+use reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use watcher::WatcherManager;
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -38,6 +41,7 @@ pub struct AppState {
     pub watchers: WatcherManager,
     pub auth: AuthHook,
     pub mirror_state: Arc<MirrorStateStore>,
+    pub read_sync: Arc<ReadSyncManager>,
     pub trusted_peers: Arc<TrustedPeersStore>,
     pub permissions: Arc<PermissionStore>,
 }
@@ -46,10 +50,12 @@ pub struct AppState {
 pub struct ServerHandles {
     pub endpoint: Endpoint,
     pub watchers: WatcherManager,
+    pub read_sync: Arc<ReadSyncManager>,
 }
 
 impl ServerHandles {
     pub async fn close(self) {
+        self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
         self.endpoint.close().await;
     }
@@ -101,6 +107,7 @@ pub async fn create_app_with_state(
 
     let permissions =
         Arc::new(PermissionStore::load(data_dir.join("permissions.json")).await?);
+    let read_sync = Arc::new(ReadSyncManager::new());
 
     // Restore trusted peers discovered from prior ticket joins.
     for raw_id in trusted_peers.ids().await {
@@ -148,9 +155,24 @@ pub async fn create_app_with_state(
         watchers: watcher_manager.clone(),
         auth: auth_hook,
         mirror_state,
+        read_sync: read_sync.clone(),
         trusted_peers,
         permissions,
     });
+
+    // Restore background read-mirror sync workers.
+    if let Ok(configs) = state.mirror_state.list_read_mirror_configs().await {
+        for cfg in configs {
+            match iroh_docs::NamespaceId::from_str(&cfg.share_id) {
+                Ok(doc_id) => {
+                    start_read_sync_background(state.clone(), doc_id, PathBuf::from(cfg.root_path)).await;
+                }
+                Err(err) => {
+                    eprintln!("[read-sync] Skipping invalid persisted share id '{}': {}", cfg.share_id, err);
+                }
+            }
+        }
+    }
 
     let app = Router::new()
         .route("/api/nodeInfo", get(node_info))
@@ -158,9 +180,18 @@ pub async fn create_app_with_state(
         .route("/api/shareCreate", post(share_create))
         .route("/api/shareTicket", post(share_ticket))
         .route("/api/shareJoin", post(share_join))
+        .route("/api/shareSyncProgress", get(share_sync_progress))
         .with_state(state.clone());
 
-    Ok((app, ServerHandles { endpoint, watchers: watcher_manager }, state))
+    Ok((
+        app,
+        ServerHandles {
+            endpoint,
+            watchers: watcher_manager,
+            read_sync,
+        },
+        state,
+    ))
 }
 
 /// Run the production server (reads config from environment).
@@ -267,6 +298,28 @@ pub struct Share {
     pub capability: String,
 }
 
+#[derive(Deserialize)]
+struct ShareSyncProgressQuery {
+    #[serde(rename = "shareId")]
+    share_id: String,
+}
+
+#[derive(Serialize)]
+struct ShareSyncProgressResponse {
+    #[serde(rename = "shareId")]
+    share_id: String,
+    phase: String,
+    #[serde(rename = "processedItems")]
+    processed_items: u64,
+    #[serde(rename = "totalItems")]
+    total_items: Option<u64>,
+    #[serde(rename = "updatedAt")]
+    updated_at: String,
+    message: String,
+    #[serde(rename = "isError")]
+    is_error: bool,
+}
+
 // ── Handler implementations ──────────────────────────────────────────────────
 
 async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
@@ -296,6 +349,28 @@ async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
     }
 
     Json(shares)
+}
+
+async fn share_sync_progress(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(query): axum::extract::Query<ShareSyncProgressQuery>,
+) -> Result<Json<ShareSyncProgressResponse>, (StatusCode, Json<serde_json::Value>)> {
+    let progress = state.read_sync.get_progress(&query.share_id).await.ok_or_else(|| {
+        (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "progress not found" })),
+        )
+    })?;
+
+    Ok(Json(ShareSyncProgressResponse {
+        share_id: progress.share_id,
+        phase: progress.phase,
+        processed_items: progress.processed_items,
+        total_items: progress.total_items,
+        updated_at: chrono::DateTime::<chrono::Utc>::from(progress.updated_at).to_rfc3339(),
+        message: progress.message,
+        is_error: progress.is_error,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -404,6 +479,8 @@ async fn share_ticket(
 #[derive(Deserialize)]
 struct ShareJoinInput {
     ticket: String,
+    #[serde(rename = "rootPath")]
+    root_path: Option<String>,
 }
 
 async fn share_join(
@@ -424,6 +501,8 @@ async fn share_join(
             Json(serde_json::json!({ "error": "ticket contains no nodes" })),
         ));
     }
+
+    let ticket_nodes = ticket.nodes.clone();
 
     let capability = match ticket.capability {
         iroh_docs::Capability::Write(_) => "Write",
@@ -462,6 +541,10 @@ async fn share_join(
             )
         })?;
 
+    if let Err(err) = doc.start_sync(ticket_nodes).await {
+        eprintln!("[shareJoin] Failed to start doc sync: {}", err);
+    }
+
     // Record granted capability for every node listed in the accepted ticket.
     // This avoids trusting caller-supplied peer identity in the HTTP payload.
     let cap = if capability == "Write" {
@@ -477,16 +560,35 @@ async fn share_join(
     let root_path = if capability == "Write" {
         read_doc_string_key(&state, &doc.id(), "meta:rootPath").await
     } else {
-        None
+        input.root_path.clone()
     };
 
     if let Some(ref path) = root_path {
-        if let Err(e) = state
-            .watchers
-            .start_watcher(doc.id(), PathBuf::from(path))
-            .await
-        {
-            eprintln!("[shareJoin] Failed to start watcher: {}", e);
+        if capability == "Write" {
+            if let Err(e) = state
+                .watchers
+                .start_watcher(doc.id(), PathBuf::from(path))
+                .await
+            {
+                eprintln!("[shareJoin] Failed to start watcher: {}", e);
+            }
+        } else {
+            if let Err(err) = state
+                .mirror_state
+                .upsert_read_mirror_root(&doc.id().to_string(), path)
+                .await
+            {
+                eprintln!("[shareJoin] Failed to persist read mirror root: {}", err);
+            }
+
+            // Run one immediate sync for fast first-use UX, then continue in background.
+            if let Err(err) = sync_read_mirror_once(&state, doc.id(), PathBuf::from(path)).await {
+                state
+                    .read_sync
+                    .set_error(&doc.id().to_string(), format!("initial sync failed: {}", err))
+                    .await;
+            }
+            start_read_sync_background(state.clone(), doc.id(), PathBuf::from(path)).await;
         }
     }
 
@@ -497,4 +599,344 @@ async fn share_join(
         root_path,
         capability: capability.to_string(),
     }))
+}
+
+async fn sync_read_mirror_once(
+    state: &AppState,
+    doc_id: iroh_docs::NamespaceId,
+    root_path: PathBuf,
+) -> anyhow::Result<()> {
+    let share_id = doc_id.to_string();
+    tokio::fs::create_dir_all(&root_path).await?;
+
+    // Discover existing untracked local files and mark them as local extras so
+    // incoming shared paths can detect collisions correctly.
+    state
+        .read_sync
+        .set_progress(
+            &share_id,
+            "discovering-local-state",
+            0,
+            None,
+            "Scanning local directory for pre-existing files".to_string(),
+        )
+        .await;
+    for entry in walkdir::WalkDir::new(&root_path)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let rel_path = match entry.path().strip_prefix(&root_path) {
+            Ok(p) => p.to_string_lossy().replace('\\', "/"),
+            Err(_) => continue,
+        };
+        if state
+            .mirror_state
+            .get_entry(&share_id, &rel_path)
+            .await?
+            .is_none()
+        {
+            state
+                .mirror_state
+                .upsert_entry(&share_id, &rel_path, PathKind::LocalExtra, None, None)
+                .await?;
+        }
+    }
+
+    let doc = state
+        .docs
+        .open(doc_id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("doc not found: {}", doc_id))?;
+
+    let mut incoming_manifest = Vec::new();
+    state
+        .read_sync
+        .set_progress(
+            &share_id,
+            "fetching-manifest",
+            0,
+            None,
+            "Reading shared manifest from document".to_string(),
+        )
+        .await;
+    for attempt in 0..50u8 {
+        incoming_manifest.clear();
+        let query = Query::single_latest_per_key().key_prefix("file:");
+        let stream = match tokio::time::timeout(Duration::from_secs(2), doc.get_many(query)).await {
+            Ok(Ok(stream)) => stream,
+            Ok(Err(err)) => return Err(err.into()),
+            Err(_) => {
+                if attempt == 49 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                continue;
+            }
+        };
+        tokio::pin!(stream);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+
+        loop {
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                break;
+            }
+            let next_item = tokio::time::timeout(deadline - now, stream.next()).await;
+            let maybe = match next_item {
+                Ok(value) => value,
+                Err(_) => break,
+            };
+            let Some(entry) = maybe else {
+                break;
+            };
+            let entry = entry?;
+            let key = String::from_utf8_lossy(entry.key()).to_string();
+            if !key.starts_with("file:") {
+                continue;
+            }
+            let rel_path = key[5..].to_string();
+            incoming_manifest.push(IncomingManifestEntry {
+                relative_path: rel_path,
+                content_hash: entry.content_hash().to_string(),
+                last_seen_revision: entry.timestamp().to_string(),
+            });
+        }
+
+        if !incoming_manifest.is_empty() || attempt == 49 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
+    incoming_manifest.sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path));
+
+    let tracked_cursor = state
+        .mirror_state
+        .mirrored_entries_cursor(&share_id, 2048)?;
+    let local_extras: std::collections::HashSet<String> = state
+        .mirror_state
+        .list_local_extra_paths(&share_id)
+        .await?
+        .into_iter()
+        .collect();
+
+    let plan = reconciler::plan_reconciliation_from_cursor_with_config(
+        share_id.clone(),
+        tracked_cursor,
+        incoming_manifest.into_iter(),
+        local_extras,
+        ReconcilerConfig::default(),
+    )?;
+
+    state
+        .read_sync
+        .set_progress(
+            &share_id,
+            "applying-plan",
+            0,
+            Some(plan.actions.len() as u64),
+            format!("Applying {} planned filesystem operations", plan.actions.len()),
+        )
+        .await;
+
+    let mut processed: u64 = 0;
+    let mut throttle = read_sync::ReadSyncManager::progress_throttle();
+
+    for action in plan.actions {
+        match action {
+            reconciler::ReconciliationAction::Create {
+                relative_path,
+                content_hash,
+                last_seen_revision,
+            }
+            | reconciler::ReconciliationAction::Update {
+                relative_path,
+                new_content_hash: content_hash,
+                last_seen_revision,
+                ..
+            } => {
+                let hash = iroh_blobs::Hash::from_str(&content_hash)?;
+                let bytes = state.blobs.get_bytes(hash).await?;
+                let full_path = root_path.join(&relative_path);
+                if let Some(parent) = full_path.parent() {
+                    tokio::fs::create_dir_all(parent).await?;
+                }
+                if let Err(err) = tokio::task::spawn_blocking(move || std::fs::write(full_path, bytes))
+                    .await?
+                {
+                    state
+                        .mirror_state
+                        .record_conflict(
+                            &share_id,
+                            &relative_path,
+                            mirror_state::ConflictKind::FileSystemApplyError,
+                            &format!("write failed: {}", err),
+                        )
+                        .await?;
+                    continue;
+                }
+                state
+                    .mirror_state
+                    .upsert_entry(
+                        &share_id,
+                        &relative_path,
+                        PathKind::Mirrored,
+                        Some(&content_hash),
+                        Some(&last_seen_revision),
+                    )
+                    .await?;
+            }
+            reconciler::ReconciliationAction::Delete { relative_path } => {
+                let full_path = root_path.join(&relative_path);
+                if let Err(err) = tokio::task::spawn_blocking(move || std::fs::remove_file(full_path))
+                    .await?
+                {
+                    if err.kind() != std::io::ErrorKind::NotFound {
+                        state
+                            .mirror_state
+                            .record_conflict(
+                                &share_id,
+                                &relative_path,
+                                mirror_state::ConflictKind::FileSystemApplyError,
+                                &format!("delete failed: {}", err),
+                            )
+                            .await?;
+                    }
+                }
+                state
+                    .mirror_state
+                    .delete_entry(&share_id, &relative_path)
+                    .await?;
+            }
+            reconciler::ReconciliationAction::Rename {
+                from_path,
+                to_path,
+                content_hash,
+                last_seen_revision,
+            } => {
+                let from_full = root_path.join(&from_path);
+                let to_full = root_path.join(&to_path);
+                if let Some(parent) = to_full.parent() {
+                    tokio::fs::create_dir_all(parent).await?;
+                }
+                let from_for_rename = from_full.clone();
+                let to_for_rename = to_full.clone();
+                if tokio::task::spawn_blocking(move || std::fs::rename(from_for_rename, to_for_rename))
+                    .await?
+                    .is_err()
+                {
+                    let hash = iroh_blobs::Hash::from_str(&content_hash)?;
+                    let bytes = state.blobs.get_bytes(hash).await?;
+                    let to_for_write = to_full.clone();
+                    if let Err(err) = tokio::task::spawn_blocking(move || std::fs::write(to_for_write, bytes))
+                        .await?
+                    {
+                        state
+                            .mirror_state
+                            .record_conflict(
+                                &share_id,
+                                &to_path,
+                                mirror_state::ConflictKind::FileSystemApplyError,
+                                &format!("rename/write fallback failed: {}", err),
+                            )
+                            .await?;
+                        continue;
+                    }
+                    let _ = tokio::task::spawn_blocking(move || std::fs::remove_file(from_full)).await?;
+                }
+                state
+                    .mirror_state
+                    .delete_entry(&share_id, &from_path)
+                    .await?;
+                state
+                    .mirror_state
+                    .upsert_entry(
+                        &share_id,
+                        &to_path,
+                        PathKind::Mirrored,
+                        Some(&content_hash),
+                        Some(&last_seen_revision),
+                    )
+                    .await?;
+            }
+        }
+
+        processed += 1;
+        if throttle.should_emit() {
+            state
+                .read_sync
+                .set_progress(
+                    &share_id,
+                    "applying-plan",
+                    processed,
+                    None,
+                    "Applying mirror updates".to_string(),
+                )
+                .await;
+        }
+    }
+
+    for conflict in plan.new_conflicts {
+        state
+            .mirror_state
+            .record_conflict(
+                &share_id,
+                &conflict.relative_path,
+                conflict.kind,
+                &conflict.details,
+            )
+            .await?;
+    }
+
+    state
+        .read_sync
+        .set_progress(
+            &share_id,
+            "completed",
+            processed,
+            None,
+            "Mirror sync completed".to_string(),
+        )
+        .await;
+
+    Ok(())
+}
+
+async fn start_read_sync_background(
+    state: Arc<AppState>,
+    doc_id: iroh_docs::NamespaceId,
+    root_path: PathBuf,
+) {
+    let share_id = doc_id.to_string();
+    state
+        .read_sync
+        .set_progress(
+            &share_id,
+            "queued",
+            0,
+            None,
+            "Read mirror sync queued".to_string(),
+        )
+        .await;
+
+    let task_state = state.clone();
+    state
+        .read_sync
+        .start_or_replace(doc_id, async move {
+            let mut ticker = read_sync::ReadSyncManager::sync_interval();
+            loop {
+                ticker.tick().await;
+                if let Err(err) = sync_read_mirror_once(&task_state, doc_id, root_path.clone()).await {
+                    task_state
+                        .read_sync
+                        .set_error(&share_id, format!("sync failed: {}", err))
+                        .await;
+                }
+            }
+        })
+        .await;
 }

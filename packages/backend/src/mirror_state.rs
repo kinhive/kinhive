@@ -35,21 +35,30 @@ impl PathKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConflictKind {
     IncomingSharedPathBlocked,
+    FileSystemApplyError,
 }
 
 impl ConflictKind {
     fn as_str(self) -> &'static str {
         match self {
             ConflictKind::IncomingSharedPathBlocked => "incoming_shared_path_blocked",
+            ConflictKind::FileSystemApplyError => "filesystem_apply_error",
         }
     }
 
     fn from_str(value: &str) -> Result<Self> {
         match value {
             "incoming_shared_path_blocked" => Ok(ConflictKind::IncomingSharedPathBlocked),
+            "filesystem_apply_error" => Ok(ConflictKind::FileSystemApplyError),
             _ => anyhow::bail!("unknown conflict kind: {}", value),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadMirrorConfig {
+    pub share_id: String,
+    pub root_path: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -229,6 +238,71 @@ impl MirrorStateStore {
         Ok(())
     }
 
+    pub async fn upsert_read_mirror_root(&self, share_id: &str, root_path: &str) -> Result<()> {
+        let connection = self.connection.lock().await;
+        connection.execute(
+            "
+            INSERT INTO read_mirror_configs (share_id, root_path)
+            VALUES (?1, ?2)
+            ON CONFLICT(share_id) DO UPDATE SET
+                root_path = excluded.root_path,
+                updated_at = CURRENT_TIMESTAMP
+            ",
+            params![share_id, root_path],
+        )?;
+        Ok(())
+    }
+
+    pub async fn get_read_mirror_root(&self, share_id: &str) -> Result<Option<String>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT root_path
+            FROM read_mirror_configs
+            WHERE share_id = ?1
+            ",
+        )?;
+        let root_path = statement
+            .query_row(params![share_id], |row| row.get::<_, String>(0))
+            .optional()?;
+        Ok(root_path)
+    }
+
+    pub async fn list_read_mirror_configs(&self) -> Result<Vec<ReadMirrorConfig>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT share_id, root_path
+            FROM read_mirror_configs
+            ORDER BY share_id ASC
+            ",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(ReadMirrorConfig {
+                share_id: row.get(0)?,
+                root_path: row.get(1)?,
+            })
+        })?;
+
+        let mut configs = Vec::new();
+        for row in rows {
+            configs.push(row?);
+        }
+        Ok(configs)
+    }
+
+    pub async fn delete_entry(&self, share_id: &str, relative_path: &str) -> Result<()> {
+        let connection = self.connection.lock().await;
+        connection.execute(
+            "
+            DELETE FROM mirror_entries
+            WHERE share_id = ?1 AND relative_path = ?2
+            ",
+            params![share_id, relative_path],
+        )?;
+        Ok(())
+    }
+
     pub async fn get_entry(
         &self,
         share_id: &str,
@@ -393,6 +467,12 @@ impl MirrorStateStore {
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (share_id, relative_path, kind)
             );
+
+            CREATE TABLE IF NOT EXISTS read_mirror_configs (
+                share_id TEXT NOT NULL PRIMARY KEY,
+                root_path TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             ",
         )?;
         Ok(())
@@ -539,5 +619,40 @@ mod tests {
         assert_eq!(first.relative_path, "alpha.jpg");
         assert_eq!(second.relative_path, "zeta.jpg");
         assert!(third.is_none(), "cursor should be exhausted after two mirrored rows");
+    }
+
+    #[tokio::test]
+    async fn persists_and_lists_read_mirror_configs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+
+        let store = MirrorStateStore::load(path).await.expect("load store");
+        store
+            .upsert_read_mirror_root("share-a", "/tmp/a")
+            .await
+            .expect("upsert a");
+        store
+            .upsert_read_mirror_root("share-b", "/tmp/b")
+            .await
+            .expect("upsert b");
+        store
+            .upsert_read_mirror_root("share-a", "/tmp/a2")
+            .await
+            .expect("update a");
+
+        let root_a = store
+            .get_read_mirror_root("share-a")
+            .await
+            .expect("get root a")
+            .expect("root a exists");
+        assert_eq!(root_a, "/tmp/a2");
+
+        let configs = store
+            .list_read_mirror_configs()
+            .await
+            .expect("list configs");
+        assert_eq!(configs.len(), 2);
+        assert_eq!(configs[0].share_id, "share-a");
+        assert_eq!(configs[1].share_id, "share-b");
     }
 }

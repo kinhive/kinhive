@@ -1,57 +1,58 @@
 {
-    "[typescript]": {
-        "editor.defaultFormatter": "biomejs.biome",
-        "editor.codeActionsOnSave": {
-            "source.fixAll.biome": "explicit"
-        },
-    },
-    "[typescriptreact]": {
-        "editor.defaultFormatter": "biomejs.biome",
-        "editor.codeActionsOnSave": {
-            "source.fixAll.biome": "explicit"
-        },
-    },
-    "[ripple]": {
-        "editor.defaultFormatter": "vscode.typescript-language-features",
-    },
-    "files.exclude": {
-        "**/node_modules": true,
-        "**/.turbo": true,
-        "**/dist": true,
-        "**/test-results": true,
-        ".pnpm-store": true,
-        "playwright-report": true,
-        "target": true
-    },
-    "css.lint.unknownAtRules": "ignore",
-    "tailwindCSS.includeLanguages": {
-        "ripple": "html"
-    },
-     "chat.tools.terminal.autoApprove": {
-        "/^pnpm install$/": {
-            "approve": true,
-            "matchCommandLine": true
-        },
-        "/^pnpm turbo run build$/": {
-            "approve": true,
-            "matchCommandLine": true
-        },
-        "test": true,
-        "/^pnpm build$/": {
-            "approve": true,
-            "matchCommandLine": true
-        },
-        "/^cd /workspaces/kinhive/packages/web && node --experimental-transform-types src/server\\.mts$/": {
-            "approve": true,
-            "matchCommandLine": true
-        },
-        "pnpm": true,
-        "lsof": true,
-        "cargo": true,
-        "rustc": true,
-        "/^curl .*localhost:(3000|3001|3002|46815|46816|46817)/": {
-            "approve": true,
-            "matchCommandLine": true
-        }
-    }
+	"[typescript]": {
+		"editor.defaultFormatter": "biomejs.biome",
+		"editor.codeActionsOnSave": {
+			"source.fixAll.biome": "explicit"
+		}
+	},
+	"[typescriptreact]": {
+		"editor.defaultFormatter": "biomejs.biome",
+		"editor.codeActionsOnSave": {
+			"source.fixAll.biome": "explicit"
+		}
+	},
+	"[ripple]": {
+		"editor.defaultFormatter": "vscode.typescript-language-features"
+	},
+	"files.exclude": {
+		"**/node_modules": true,
+		"**/.turbo": true,
+		"**/dist": true,
+		"**/test-results": true,
+		".pnpm-store": true,
+		"playwright-report": true,
+		"target": true
+	},
+	"css.lint.unknownAtRules": "ignore",
+	"tailwindCSS.includeLanguages": {
+		"ripple": "html"
+	},
+	"chat.tools.terminal.autoApprove": {
+		"/^pnpm install$/": {
+			"approve": true,
+			"matchCommandLine": true
+		},
+		"/^pnpm turbo run build$/": {
+			"approve": true,
+			"matchCommandLine": true
+		},
+		"test": true,
+		"/^pnpm build$/": {
+			"approve": true,
+			"matchCommandLine": true
+		},
+		"/^cd /workspaces/kinhive/packages/web && node --experimental-transform-types src/server\\.mts$/": {
+			"approve": true,
+			"matchCommandLine": true
+		},
+		"pnpm": true,
+		"lsof": true,
+		"cargo": true,
+		"rustc": true,
+		"/^curl .*localhost:(3000|3001|3002|46815|46816|46817)/": {
+			"approve": true,
+			"matchCommandLine": true
+		},
+		"timeout": true
+	}
 }
