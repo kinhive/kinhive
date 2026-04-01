@@ -1,0 +1,83 @@
+# 05. Project Structure and Guidelines
+
+This document describes the repository structure, working conventions, and project-level goals/non-goals.
+
+## Repository Structure
+
+```
+kinhive/
+├── docs/                          # Architecture notes, worklogs, project guidance
+├── todos/                         # Actionable engineering TODOs (one topic per file)
+├── packages/
+│   ├── backend/                   # Rust backend (Iroh + axum)
+│   │   ├── src/
+│   │   │   ├── sync/              # Read-sync lifecycle and progress tracking
+│   │   │   ├── fs/                # Filesystem watcher and fs-specific logic
+│   │   │   ├── mirror_state.rs    # SQLite persistence for mirror entries/conflicts
+│   │   │   ├── reconciler.rs      # Sort-merge reconciliation planning
+│   │   │   └── lib.rs             # App composition + HTTP handlers
+│   │   └── tests/                 # Integration tests
+│   └── web/                       # Frontend app and server proxy
+├── test_search_ui.spec.ts         # E2E test entry
+└── README.md
+```
+
+## Working Conventions
+
+### 1. TODO placement
+- Put actionable technical TODOs in [todos](../todos/).
+- Use one file per topic, with clear rationale and acceptance criteria.
+- Prefer filename pattern:
+  - `<topic>-<action>.md` (for example: `notify-integration.md`, `memfs-testable-io.md`)
+
+### 2. Docs placement
+- Put durable architecture/process documentation in [docs](./).
+- Use numbered filenames for major docs to keep order:
+  - `01-...md`, `02-...md`, etc.
+- Keep project-wide policy/process docs in this folder, not inside feature code.
+
+### 3. Backend module boundaries
+- Keep I/O and orchestration concerns separated where practical:
+  - `sync/` for read-sync lifecycle/progress
+  - `fs/` for watcher and filesystem concerns
+  - `reconciler` for diff/planning logic
+  - `mirror_state` for persistence schema and access
+- Avoid large multi-purpose modules when adding new functionality.
+
+### 4. Test strategy
+- Prefer integration tests for end-to-end behavior.
+- Add targeted unit tests when logic has many branches or failure paths.
+- For filesystem-heavy logic:
+  - Keep real FS integration tests
+  - Add in-memory FS tests (planned via `memfs`) where deterministic behavior helps.
+
+## Project Goals
+
+1. Reliable private P2P sharing with ticket-based access.
+2. Resumable, uncertainty-tolerant synchronization.
+3. Clear conflict handling instead of silent data loss.
+4. Good UX feedback with progress and understandable sync phases.
+5. Maintainable architecture with explicit module boundaries.
+
+## Non-Goals (for now)
+
+1. Full Dropbox-like real-time collaboration semantics.
+2. Global conflict auto-resolution for all edge cases.
+3. Cross-device remote administration UI.
+4. Multi-tenant cloud-hosted orchestration service.
+5. Replacing robust integration tests with only unit tests.
+
+## Definition of Done for New Backend Features
+
+1. Behavior implemented with tests.
+2. No regression in existing backend test suite.
+3. Relevant docs updated:
+   - [README.md](../README.md)
+   - [packages/backend/README.md](../packages/backend/README.md)
+   - this docs folder, if architecture/process changed
+4. New actionable follow-ups captured under [todos](../todos/) when not completed in current change.
+
+## Maintenance Notes
+
+- Revisit this document whenever module boundaries or workflow conventions evolve.
+- Keep goals/non-goals concise and stable; avoid adding implementation details here.
