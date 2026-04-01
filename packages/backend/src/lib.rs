@@ -1,10 +1,10 @@
 pub mod auth;
+pub mod fs;
 pub mod mirror_state;
 pub mod permissions;
-pub mod read_sync;
 pub mod reconciler;
+pub mod sync;
 pub mod trusted_peers;
-pub mod watcher;
 
 use std::{path::PathBuf, str::FromStr, sync::Arc, time::Duration};
 
@@ -23,11 +23,11 @@ use serde::{Deserialize, Serialize};
 use trusted_peers::TrustedPeersStore;
 
 use auth::AuthHook;
+use fs::WatcherManager;
 use mirror_state::{MirrorStateStore, PathKind};
 use permissions::PermissionStore;
-use read_sync::ReadSyncManager;
+use sync::ReadSyncManager;
 use reconciler::{IncomingManifestEntry, ReconcilerConfig};
-use watcher::WatcherManager;
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -743,123 +743,231 @@ async fn sync_read_mirror_once(
         )
         .await;
 
-    let mut processed: u64 = 0;
-    let mut throttle = read_sync::ReadSyncManager::progress_throttle();
+    // Pre-fetch all needed bytes asynchronously before blocking apply
+    #[derive(Debug, Clone)]
+    struct FsApplyWork {
+        action: reconciler::ReconciliationAction,
+        bytes: Option<bytes::Bytes>,
+    }
 
+    let mut apply_batch = Vec::with_capacity(plan.actions.len());
     for action in plan.actions {
-        match action {
+        let bytes = match &action {
             reconciler::ReconciliationAction::Create {
-                relative_path,
-                content_hash,
-                last_seen_revision,
+                content_hash, ..
             }
             | reconciler::ReconciliationAction::Update {
-                relative_path,
                 new_content_hash: content_hash,
-                last_seen_revision,
                 ..
-            } => {
-                let hash = iroh_blobs::Hash::from_str(&content_hash)?;
-                let bytes = state.blobs.get_bytes(hash).await?;
-                let full_path = root_path.join(&relative_path);
-                if let Some(parent) = full_path.parent() {
-                    tokio::fs::create_dir_all(parent).await?;
-                }
-                if let Err(err) = tokio::task::spawn_blocking(move || std::fs::write(full_path, bytes))
-                    .await?
-                {
-                    state
-                        .mirror_state
-                        .record_conflict(
-                            &share_id,
-                            &relative_path,
-                            mirror_state::ConflictKind::FileSystemApplyError,
-                            &format!("write failed: {}", err),
-                        )
-                        .await?;
-                    continue;
-                }
-                state
-                    .mirror_state
-                    .upsert_entry(
-                        &share_id,
-                        &relative_path,
-                        PathKind::Mirrored,
-                        Some(&content_hash),
-                        Some(&last_seen_revision),
-                    )
-                    .await?;
             }
-            reconciler::ReconciliationAction::Delete { relative_path } => {
-                let full_path = root_path.join(&relative_path);
-                if let Err(err) = tokio::task::spawn_blocking(move || std::fs::remove_file(full_path))
-                    .await?
-                {
-                    if err.kind() != std::io::ErrorKind::NotFound {
-                        state
-                            .mirror_state
-                            .record_conflict(
-                                &share_id,
-                                &relative_path,
-                                mirror_state::ConflictKind::FileSystemApplyError,
-                                &format!("delete failed: {}", err),
-                            )
-                            .await?;
+            | reconciler::ReconciliationAction::Rename {
+                content_hash, ..
+            } => {
+                let hash = iroh_blobs::Hash::from_str(content_hash)?;
+                Some(state.blobs.get_bytes(hash).await?)
+            }
+            reconciler::ReconciliationAction::Delete { .. } => None,
+        };
+        apply_batch.push(FsApplyWork { action, bytes });
+    }
+
+    // Apply all filesystem operations in a single blocking call
+    #[derive(Debug)]
+    struct FsApplyResult {
+        relative_path: String,
+        kind: FsApplyResultKind,
+    }
+
+    #[derive(Debug)]
+    enum FsApplyResultKind {
+        /// Operation succeeded; includes metadata to persist
+        Success {
+            path_kind: PathKind,
+            content_hash: Option<String>,
+            last_seen_revision: Option<String>,
+        },
+        /// Operation succeeded for Delete
+        DeleteSuccess,
+        /// Operation failed; includes error message and which path was affected
+        Error { message: String },
+    }
+
+    let apply_results = tokio::task::spawn_blocking({
+        let root_path = root_path.clone();
+        move || {
+            let mut results = Vec::new();
+            for work in apply_batch {
+                match work.action {
+                    reconciler::ReconciliationAction::Create {
+                        relative_path,
+                        content_hash,
+                        last_seen_revision,
+                    } => {
+                        let full_path = root_path.join(&relative_path);
+                        if let Some(parent) = full_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        match std::fs::write(&full_path, work.bytes.unwrap_or_default()) {
+                            Ok(()) => {
+                                results.push(FsApplyResult {
+                                    relative_path,
+                                    kind: FsApplyResultKind::Success {
+                                        path_kind: PathKind::Mirrored,
+                                        content_hash: Some(content_hash),
+                                        last_seen_revision: Some(last_seen_revision),
+                                    },
+                                });
+                            }
+                            Err(err) => {
+                                results.push(FsApplyResult {
+                                    relative_path,
+                                    kind: FsApplyResultKind::Error {
+                                        message: format!("write failed: {}", err),
+                                    },
+                                });
+                            }
+                        }
+                    }
+                    reconciler::ReconciliationAction::Update {
+                        relative_path,
+                        new_content_hash: content_hash,
+                        last_seen_revision,
+                        ..
+                    } => {
+                        let full_path = root_path.join(&relative_path);
+                        if let Some(parent) = full_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        match std::fs::write(&full_path, work.bytes.unwrap_or_default()) {
+                            Ok(()) => {
+                                results.push(FsApplyResult {
+                                    relative_path,
+                                    kind: FsApplyResultKind::Success {
+                                        path_kind: PathKind::Mirrored,
+                                        content_hash: Some(content_hash),
+                                        last_seen_revision: Some(last_seen_revision),
+                                    },
+                                });
+                            }
+                            Err(err) => {
+                                results.push(FsApplyResult {
+                                    relative_path,
+                                    kind: FsApplyResultKind::Error {
+                                        message: format!("write failed: {}", err),
+                                    },
+                                });
+                            }
+                        }
+                    }
+                    reconciler::ReconciliationAction::Delete { relative_path } => {
+                        let full_path = root_path.join(&relative_path);
+                        match std::fs::remove_file(&full_path) {
+                            Ok(()) => {
+                                results.push(FsApplyResult {
+                                    relative_path,
+                                    kind: FsApplyResultKind::DeleteSuccess,
+                                });
+                            }
+                            Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+                                results.push(FsApplyResult {
+                                    relative_path,
+                                    kind: FsApplyResultKind::Error {
+                                        message: format!("delete failed: {}", err),
+                                    },
+                                });
+                            }
+                            Err(_) => {
+                                // NotFound is not an error; the file is already gone
+                                results.push(FsApplyResult {
+                                    relative_path,
+                                    kind: FsApplyResultKind::DeleteSuccess,
+                                });
+                            }
+                        }
+                    }
+                    reconciler::ReconciliationAction::Rename {
+                        from_path,
+                        to_path,
+                        content_hash,
+                        last_seen_revision,
+                    } => {
+                        let from_full = root_path.join(&from_path);
+                        let to_full = root_path.join(&to_path);
+                        if let Some(parent) = to_full.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if std::fs::rename(&from_full, &to_full).is_ok() {
+                            results.push(FsApplyResult {
+                                relative_path: to_path,
+                                kind: FsApplyResultKind::Success {
+                                    path_kind: PathKind::Mirrored,
+                                    content_hash: Some(content_hash),
+                                    last_seen_revision: Some(last_seen_revision),
+                                },
+                            });
+                        } else {
+                            // Fallback: write file to destination and delete source
+                            if let Ok(()) = std::fs::write(&to_full, work.bytes.unwrap_or_default()) {
+                                let _ = std::fs::remove_file(&from_full);
+                                results.push(FsApplyResult {
+                                    relative_path: to_path,
+                                    kind: FsApplyResultKind::Success {
+                                        path_kind: PathKind::Mirrored,
+                                        content_hash: Some(content_hash),
+                                        last_seen_revision: Some(last_seen_revision),
+                                    },
+                                });
+                            } else {
+                                results.push(FsApplyResult {
+                                    relative_path: to_path,
+                                    kind: FsApplyResultKind::Error {
+                                        message: "rename failed and fallback write also failed".to_string(),
+                                    },
+                                });
+                            }
+                        }
                     }
                 }
-                state
-                    .mirror_state
-                    .delete_entry(&share_id, &relative_path)
-                    .await?;
             }
-            reconciler::ReconciliationAction::Rename {
-                from_path,
-                to_path,
+            results
+        }
+    })
+    .await?;
+
+    // Now process all results asynchronously (DB updates)
+    let mut processed: u64 = 0;
+    let mut throttle = sync::ReadSyncManager::progress_throttle();
+
+    for result in apply_results {
+        match result.kind {
+            FsApplyResultKind::Success {
+                path_kind,
                 content_hash,
                 last_seen_revision,
             } => {
-                let from_full = root_path.join(&from_path);
-                let to_full = root_path.join(&to_path);
-                if let Some(parent) = to_full.parent() {
-                    tokio::fs::create_dir_all(parent).await?;
-                }
-                let from_for_rename = from_full.clone();
-                let to_for_rename = to_full.clone();
-                if tokio::task::spawn_blocking(move || std::fs::rename(from_for_rename, to_for_rename))
-                    .await?
-                    .is_err()
-                {
-                    let hash = iroh_blobs::Hash::from_str(&content_hash)?;
-                    let bytes = state.blobs.get_bytes(hash).await?;
-                    let to_for_write = to_full.clone();
-                    if let Err(err) = tokio::task::spawn_blocking(move || std::fs::write(to_for_write, bytes))
-                        .await?
-                    {
+                if let Some(hash) = content_hash {
+                    if let Some(rev) = last_seen_revision {
                         state
                             .mirror_state
-                            .record_conflict(
-                                &share_id,
-                                &to_path,
-                                mirror_state::ConflictKind::FileSystemApplyError,
-                                &format!("rename/write fallback failed: {}", err),
-                            )
+                            .upsert_entry(&share_id, &result.relative_path, path_kind, Some(&hash), Some(&rev))
                             .await?;
-                        continue;
                     }
-                    let _ = tokio::task::spawn_blocking(move || std::fs::remove_file(from_full)).await?;
                 }
+            }
+            FsApplyResultKind::DeleteSuccess => {
                 state
                     .mirror_state
-                    .delete_entry(&share_id, &from_path)
+                    .delete_entry(&share_id, &result.relative_path)
                     .await?;
+            }
+            FsApplyResultKind::Error { message } => {
                 state
                     .mirror_state
-                    .upsert_entry(
+                    .record_conflict(
                         &share_id,
-                        &to_path,
-                        PathKind::Mirrored,
-                        Some(&content_hash),
-                        Some(&last_seen_revision),
+                        &result.relative_path,
+                        mirror_state::ConflictKind::FileSystemApplyError,
+                        &message,
                     )
                     .await?;
             }
@@ -927,7 +1035,7 @@ async fn start_read_sync_background(
     state
         .read_sync
         .start_or_replace(doc_id, async move {
-            let mut ticker = read_sync::ReadSyncManager::sync_interval();
+            let mut ticker = sync::ReadSyncManager::sync_interval();
             loop {
                 ticker.tick().await;
                 if let Err(err) = sync_read_mirror_once(&task_state, doc_id, root_path.clone()).await {

@@ -1,53 +1,306 @@
-# Kinhive Monorepo
+# Kinhive
 
-This repository contains a Rust backend and a web frontend managed from a pnpm + Turbo monorepo:
+**Secure peer-to-peer file synchronization over Iroh.**
 
-- `backend` – native Rust Iroh backend (`axum` + `iroh-docs` + `iroh-blobs` + `iroh-gossip`).
-- `@kinhive/web` – web UI served via Vite + Ripple.
+Kinhive is a monorepo combining a high-performance Rust backend with an interactive web frontend for sharing and synchronizing files privately over P2P networks.
 
-## Structure
+## Quick Start
+
+### Prerequisites
+- Node.js 18+ (for web)
+- Rust 1.70+ (for backend)
+- pnpm (package manager)
+
+### Run locally
+
+```bash
+# Install all dependencies
+pnpm install
+
+# Start full dev stack (backend + web)
+pnpm dev:all
+
+# Or run separately
+pnpm dev:backend      # Rust backend on :46815
+pnpm dev:web          # Web frontend on :3000
 ```
-packages/
-  backend/
-    src/
-  web/
-    src/
+
+### Run tests
+
+```bash
+# End-to-end tests (Playwright)
+# Automatically starts servers on isolated ports
+pnpm test:e2e
+
+# Backend unit tests
+cd packages/backend && cargo test
+
+# Build everything
+pnpm build
 ```
 
-## Development Scripts
-Run from repo root:
+## Project Structure
 
-```sh
-pnpm build                          # Build web + Rust backend
-pnpm dev:backend                    # Start Rust backend only
-pnpm dev:web                        # Start web only
-pnpm dev:all                        # Start Rust backend + web together
-
-# Run two local peers (separate ports + separate Iroh data dirs)
-pnpm dev:peer1
-pnpm dev:peer2
 ```
+kinhive/
+├── packages/
+│   ├── backend/              # Rust P2P backend (Iroh + axum)
+│   │   ├── src/
+│   │   │   ├── sync/         # Read-only mirror sync lifecycle
+│   │   │   ├── fs/           # Filesystem watching & operations
+│   │   │   ├── reconciler.rs # Sort-merge diff engine
+│   │   │   └── ...
+│   │   ├── tests/            # Integration tests (17 tests)
+│   │   ├── Cargo.toml        # Backend dependencies
+│   │   └── README.md         # ↳ In-depth backend documentation
+│   │
+│   └── web/                  # Frontend (Ripple + Express proxy)
+│       ├── src/
+│       │   ├── client/       # Ripple UI components
+│       │   └── server.mts    # Express server + tRPC proxy
+│       ├── package.json
+│       └── public/           # Built assets
+│
+├── docs/                     # Architecture documents
+├── todos/                    # Planned features & roadmap
+│   └── notify-integration.md # ↳ OS-native filesystem watching migration
+├── test_search_ui.spec.ts    # E2E tests (Playwright)
+├── pnpm-workspace.yaml       # Monorepo workspace config
+└── README.md                 # ↳ This file
+```
+
+## Key Features
+
+### Write-owned shares (Publisher)
+- **Create** a share mapping a local directory
+- **WatcherManager** automatically detects file changes every 2 seconds
+- Changes push to Iroh P2P network for subscribers to receive
+- Progress visible to subscribers in real-time
+
+### Read-only subscriptions (Subscriber)
+- **Join** a share via ticket-based invite
+- **Specify local root_path** where files should download
+- **ReadSyncManager** background task continuously syncs files
+- Progress tracked with phases: discovering → fetching → applying → completed
+
+### Robust synchronization
+- **Sort-merge reconciliation**: Detects renames, avoids duplicates, O(1) memory
+- **Fault-tolerant**: Per-file errors recorded as conflicts; sync continues
+- **Collision detection**: Warns when local files conflict with incoming
+- **Resumable**: Sync config persisted; survives restarts
+
+## System Architecture
+
+### Two-sided sync model
+
+```
+┌─────────────────────────────┐        ┌──────────────────────────┐
+│   OWNER (Write-capable)     │        │  SUBSCRIBER (Read-only)  │
+│                             │        │                          │
+│ 1. Create share             │        │  1. Join share           │
+│    └→ Specify root path     │        │     └→ Provide root path │
+│                             │        │                          │
+│ 2. User edits files locally │        │  2. ReadSyncManager      │
+│    (e.g., create file.txt)  │        │     Background loop:     │
+│                             │        │     - Scan local dir     │
+│ 3. WatcherManager (2s poll) │        │     - Fetch manifest     │
+│    Detects changes          │        │     - Plan operations    │
+│    Syncs to Iroh doc        │ ─────→ │     - Apply to disk      │
+│    (file: + meta: keys)     │        │     - Report progress    │
+│                             │        │     (every 3s, then      │
+│                             │        │      throttle updates)   │
+└─────────────────────────────┘        └──────────────────────────┘
+```
+
+### Backend modules
+
+| Module | Purpose | Location |
+|--------|---------|----------|
+| **`sync`** | Read-only mirror sync logistics (tasks, progress) | `src/sync/` |
+| **`fs`** | Filesystem watching for write-owned sharers | `src/fs/` |
+| **`reconciler`** | Sort-merge diff algorithm | `src/reconciler.rs` |
+| **`mirror_state`** | SQLite persistence (entries, conflicts, configs) | `src/mirror_state.rs` |
+
+**→ See [packages/backend/README.md](packages/backend/README.md) for in-depth backend documentation.**
+
+## HTTP API
+
+All endpoints served on `BACKEND_STATS_PORT` (default: 46815):
+
+### Share management
+- `POST /api/shares` — Create new share
+- `GET /api/shares` — List shares
+- `POST /api/shares/:shareId/join` — Join (subscribe) to a share
+- `GET /api/shareSyncProgress?shareId=<id>` — Poll read-only sync progress
+- `POST /api/shares/:shareId/write` — Write file to shared doc
+
+### Node info
+- `GET /api/node-info` — Node identity + peer count
+- `GET /api/trusted-peers` — Whitelisted peer endpoints
 
 ## Environment Variables
-The backend reads env values from the process (and falls back to defaults):
 
-```env
-BACKEND_STATS_PORT=46815
-
-# Iroh persistent node data directory
-# Use a different directory per peer when running multiple peers locally.
-IROH_DATA_DIR=.data/iroh
-
-# Optional: enforce endpoint whitelist on managed ALPNs
-kinhive_STRICT_AUTH=0
+### Backend
+```bash
+BACKEND_STATS_PORT=46815         # HTTP port for API endpoints
+IROH_DATA_DIR=.data/iroh         # Where Iroh persists node state
+kinhive_STRICT_AUTH=0             # Require peer on allowlist? (0=open, 1=strict)
 ```
 
-The web server reads:
-
-```env
-WEB_PORT=3000
-BACKEND_STATS_PORT=46815
+### Web
+```bash
+WEB_PORT=3000                    # Frontend dev server port
+BACKEND_STATS_PORT=46815         # Where to find backend API
 ```
+
+### Testing
+```bash
+WEB_PORT=3001                    # Test runner uses isolated port
+BACKEND_STATS_PORT=46816         # Test backend on separate port
+IROH_DATA_DIR=.data/iroh-test    # Isolated test data
+```
+
+## Development Workflow
+
+### Build & run locally
+
+```bash
+# Full stack
+pnpm dev:all
+
+# Backend only (watches for changes)
+pnpm dev:backend
+
+# Web only
+pnpm dev:web
+
+# Run multiple local peers
+pnpm dev:peer1 &
+pnpm dev:peer2
+# → Different ports & Iroh data dirs
+```
+
+### Testing
+
+```bash
+# End-to-end (Playwright) — auto-starts test servers
+pnpm test:e2e
+
+# Backend unit + integration
+cd packages/backend && cargo test
+
+# Format & lint
+pnpm format && pnpm lint
+cargo fmt --manifest-path packages/backend/Cargo.toml
+cargo clippy --manifest-path packages/backend/Cargo.toml
+```
+
+### Code organization conventions
+
+- **Backend tests**: `packages/backend/tests/*.rs` (integration) + `src/*.rs` (unit)
+- **Module documentation**: `src/*/README.md` explains design, types, integration points
+- **API types**: `src/lib.rs` near HTTP handlers
+- **Database schema**: Comment annotations in `mirror_state.rs`
+
+## Important Concepts
+
+### Iroh
+Third-party P2P library providing:
+- **Docs**: Collaborative key-value stores synced over P2P
+- **Blobs**: Content-addressed blob storage
+- **Endpoint**: QUIC-based connections between peers
+
+Files are stored as Iroh docs with:
+- `file:<path>` — File content (binary)
+- `meta:file:<path>` — Metadata (JSON: size, mtime)
+
+### Shares & Capabilities
+
+Every share has a capability:
+- **Write** (owner): Create share, watch local files, sync changes upstream
+- **Read** (subscriber): Download files, see progress, no uploads
+
+Enforced via capability check + HTTP validation.
+
+### Reconciliation
+When a subscriber syncs:
+
+1. **Planning** (sort-merge): Compare local mirror state with incoming manifest
+   - Detects: Creates, Updates, Deletes, Renames
+   - Handles: Collisions, missing local files
+   - Output: Vec of `ReconciliationAction`
+
+2. **Applying** (atomic batch): Execute all FS ops in single `spawn_blocking` call
+   - All `std::fs::*` calls together (no thread thrashing)
+   - Per-file errors recorded as conflicts (fault-tolerant)
+   - DB updates afterwards (async)
+
+### Sync phases (subscriber)
+
+| Phase | What happens | Typical duration |
+|-------|--------------|------------------|
+| `discovering-local-state` | Scan local dir to find pre-existing files | <1s |
+| `fetching-manifest` | Download file list from owner via P2P | 100ms–10s |
+| `applying-plan` | Download files + write to disk | 100ms–30s+ |
+| `completed` | ✅ Sync succeeded | (final) |
+| `error` | ❌ Fatal error; will retry next interval | (final) |
+
+Progress reported every ~750ms; can be polled from UI.
+
+## Testing & Quality
+
+### Test coverage
+- **29 backend unit tests** — Reconciliation, auth, persistence
+- **17 API integration tests** — HTTP workflows, end-to-end sync
+- **E2E Playwright tests** — User-visible flows
+
+### Fault tolerance
+- Per-file errors (e.g., write fails) → recorded as conflict, sync continues
+- Transient P2P timeouts → automatic retry (up to 50 attempts over 100s)
+- Subscriber can pause/restart share join — config persisted in SQLite
+
+### Performance constraints
+- **Memory**: O(1) reconciliation (streaming), configurable cursor batch size (default 2048)
+- **Latency**: 2s polling (filesystem) + 3s sync loop (P2P)
+- **Throughput**: 1000+ files supported; tested with moderate file trees
+
+## Known Limitations & Future Work
+
+### Current limitations
+- Filesystem polling (2s latency) — planned replacement with `notify` crate (OS events)
+- No selective file syncing (all-or-nothing per share)
+- No compression for large file transfers
+
+### Planned improvements
+See [todos/](todos/) directory:
+
+1. **`notify-integration.md`** — OS-native filesystem events (100ms latency)
+2. **Phase 2 modularization** — Extract `sync/runner.rs`, `sync/apply.rs`, `http/`
+3. **Progress UX** — Display %, ETA, sync history
+4. **Selective sync** — Ignore patterns, on-demand sync trigger
+
+## Contributing
+
+**Code style**: See `.github/copilot-instructions.md` for conventions.
+
+**When modifying**:
+- Update tests + module READMEs
+- Run `pnpm build && cargo test`
+- Check that E2E tests pass: `pnpm test:e2e`
+
+## Resources
+
+- **Backend README**: [packages/backend/README.md](packages/backend/README.md)
+- **Sync module**: [packages/backend/src/sync/README.md](packages/backend/src/sync/README.md)
+- **FS module**: [packages/backend/src/fs/README.md](packages/backend/src/fs/README.md)
+- **Architecture**: [docs/](docs/)
+- **Roadmap**: [todos/](todos/)
+- **Iroh docs**: https://iroh.computer/
+- **Ripple framework**: https://ripple-lang.dev/
+
+## License
+
+[To be determined]
 
 ## Notes
 - Share creation, ticket generation, and ticket join are implemented through the Rust backend API.
