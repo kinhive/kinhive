@@ -36,7 +36,7 @@
 //! | Gradual file creation  | Repeated Update actions; no re-download of unchanged   |
 //! | First-time large share | Tracked is empty; pure Create stream from manifest     |
 
-use crate::mirror_state::{ConflictKind, MirrorEntry, SyncConflict};
+use crate::mirror_state::{ConflictKind, MirrorEntry, MirrorEntryCursor, SyncConflict};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -502,12 +502,79 @@ pub fn plan_reconciliation_with_config(
     plan
 }
 
+/// Reconcile using a streaming SQLite cursor for tracked entries.
+///
+/// This is the large-dataset path: tracked metadata is consumed incrementally
+/// via [`MirrorEntryCursor`] instead of loading all tracked rows in memory.
+///
+/// The `incoming_manifest` iterator must already be sorted by `relative_path`.
+/// Use this with iroh-docs ordered queries.
+pub fn plan_reconciliation_from_cursor_with_config<M>(
+    share_id: String,
+    mut tracked_cursor: MirrorEntryCursor,
+    incoming_manifest: M,
+    local_extras: HashSet<String>,
+    config: ReconcilerConfig,
+) -> anyhow::Result<ReconciliationPlan>
+where
+    M: Iterator<Item = IncomingManifestEntry>,
+{
+    let mut cursor_error: Option<anyhow::Error> = None;
+
+    let tracked_iter = std::iter::from_fn(|| match tracked_cursor.next_entry() {
+        Ok(next) => next,
+        Err(err) => {
+            cursor_error = Some(err);
+            None
+        }
+    });
+
+    let mut plan = ReconciliationPlan::default();
+    for event in SortMergeReconciler::new(
+        share_id,
+        tracked_iter,
+        incoming_manifest,
+        local_extras,
+        config,
+    ) {
+        match event {
+            ReconciliationEvent::Action(a) => plan.actions.push(a),
+            ReconciliationEvent::Conflict(c) => plan.new_conflicts.push(c),
+        }
+    }
+
+    if let Some(err) = cursor_error {
+        return Err(err);
+    }
+
+    Ok(plan)
+}
+
+/// Same as [`plan_reconciliation_from_cursor_with_config`] but with default config.
+pub fn plan_reconciliation_from_cursor<M>(
+    share_id: String,
+    tracked_cursor: MirrorEntryCursor,
+    incoming_manifest: M,
+    local_extras: HashSet<String>,
+) -> anyhow::Result<ReconciliationPlan>
+where
+    M: Iterator<Item = IncomingManifestEntry>,
+{
+    plan_reconciliation_from_cursor_with_config(
+        share_id,
+        tracked_cursor,
+        incoming_manifest,
+        local_extras,
+        ReconcilerConfig::default(),
+    )
+}
+
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mirror_state::PathKind;
+    use crate::mirror_state::{MirrorStateStore, PathKind};
 
     fn make_tracked_entry(
         share_id: &str,
@@ -788,5 +855,97 @@ mod tests {
         assert!(paths.contains("c1.jpg"));
         assert!(paths.contains("d1.jpg"));
         assert_eq!(plan.new_conflicts.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn reconciles_from_sqlite_cursor_without_materializing_tracked_vec() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("mirror_state.sqlite3");
+
+        let store = MirrorStateStore::load(db_path).await.expect("load store");
+
+        // Existing mirrored state on reader.
+        store
+            .upsert_entry(
+                "share-cursor",
+                "a.txt",
+                PathKind::Mirrored,
+                Some("hash-a-v1"),
+                Some("r1"),
+            )
+            .await
+            .expect("upsert a");
+        store
+            .upsert_entry(
+                "share-cursor",
+                "b.txt",
+                PathKind::Mirrored,
+                Some("hash-b"),
+                Some("r1"),
+            )
+            .await
+            .expect("upsert b");
+
+        // Local extra that should conflict if owner publishes same path.
+        store
+            .upsert_entry(
+                "share-cursor",
+                "blocked.txt",
+                PathKind::LocalExtra,
+                None,
+                None,
+            )
+            .await
+            .expect("upsert local extra");
+
+        let cursor = store
+            .mirrored_entries_cursor("share-cursor", 1)
+            .expect("open cursor");
+
+        // Sorted manifest from owner:
+        // - a.txt changed -> Update
+        // - c.txt new -> Create
+        // - blocked.txt collides with local extra -> Conflict
+        // - b.txt missing -> Delete
+        let manifest = vec![
+            make_manifest_entry("a.txt", "hash-a-v2", "r2"),
+            make_manifest_entry("blocked.txt", "hash-blocked", "r1"),
+            make_manifest_entry("c.txt", "hash-c", "r1"),
+        ];
+        let local_extras = ["blocked.txt".to_string()].into_iter().collect();
+
+        let plan = plan_reconciliation_from_cursor_with_config(
+            "share-cursor".to_string(),
+            cursor,
+            manifest.into_iter(),
+            local_extras,
+            ReconcilerConfig::low_memory(),
+        )
+        .expect("cursor reconciliation");
+
+        assert_eq!(plan.new_conflicts.len(), 1);
+        assert_eq!(plan.new_conflicts[0].relative_path, "blocked.txt");
+
+        assert!(plan.actions.iter().any(|a| matches!(
+            a,
+            ReconciliationAction::Update {
+                relative_path,
+                old_content_hash,
+                new_content_hash,
+                ..
+            } if relative_path == "a.txt" && old_content_hash == "hash-a-v1" && new_content_hash == "hash-a-v2"
+        )));
+        assert!(plan.actions.iter().any(|a| matches!(
+            a,
+            ReconciliationAction::Create {
+                relative_path,
+                content_hash,
+                ..
+            } if relative_path == "c.txt" && content_hash == "hash-c"
+        )));
+        assert!(plan.actions.iter().any(|a| matches!(
+            a,
+            ReconciliationAction::Delete { relative_path } if relative_path == "b.txt"
+        )));
     }
 }
