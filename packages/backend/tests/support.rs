@@ -1,0 +1,74 @@
+use std::{path::Path, sync::Arc, time::Duration};
+
+use anyhow::{Result, anyhow};
+use axum::{Router, body::Body, response::Response};
+use backend_rs::{AppState, ServerHandles, auth::AuthHook, create_app_with_state};
+use http::Request;
+use http_body_util::BodyExt;
+use tempfile::{TempDir, tempdir};
+
+pub struct TestNode {
+    pub app: Router,
+    pub state: Arc<AppState>,
+    pub data_dir: TempDir,
+    handles: Option<ServerHandles>,
+}
+
+impl TestNode {
+    pub async fn start() -> Result<Self> {
+        let data_dir = tempdir()?;
+        let (app, handles, state) =
+            create_app_with_state(data_dir.path().to_path_buf(), AuthHook::new(false)).await?;
+
+        Ok(Self {
+            app,
+            state,
+            data_dir,
+            handles: Some(handles),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        self.data_dir.path()
+    }
+
+    pub async fn close(mut self) {
+        if let Some(handles) = self.handles.take() {
+            handles.close().await;
+        }
+    }
+}
+
+pub fn post_json(uri: &str, body: impl Into<String>) -> Result<Request<Body>> {
+    Ok(Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("Content-Type", "application/json")
+        .body(Body::from(body.into()))?)
+}
+
+pub async fn json_body(resp: Response) -> Result<serde_json::Value> {
+    let bytes = resp.into_body().collect().await?.to_bytes();
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+pub async fn wait_until<F, Fut>(
+    timeout: Duration,
+    step: Duration,
+    mut check: F,
+) -> Result<()>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<bool>>,
+{
+    let started = tokio::time::Instant::now();
+    loop {
+        if check().await? {
+            return Ok(());
+        }
+        if started.elapsed() >= timeout {
+            return Err(anyhow!("condition not met within {:?}", timeout));
+        }
+        tokio::time::sleep(step).await;
+    }
+}

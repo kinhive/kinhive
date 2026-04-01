@@ -1,0 +1,543 @@
+use std::{
+    collections::VecDeque,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use anyhow::Result;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PathKind {
+    Mirrored,
+    LocalExtra,
+}
+
+impl PathKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            PathKind::Mirrored => "mirrored",
+            PathKind::LocalExtra => "local_extra",
+        }
+    }
+
+    fn from_str(value: &str) -> Result<Self> {
+        match value {
+            "mirrored" => Ok(PathKind::Mirrored),
+            "local_extra" => Ok(PathKind::LocalExtra),
+            _ => anyhow::bail!("unknown path kind: {}", value),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConflictKind {
+    IncomingSharedPathBlocked,
+}
+
+impl ConflictKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            ConflictKind::IncomingSharedPathBlocked => "incoming_shared_path_blocked",
+        }
+    }
+
+    fn from_str(value: &str) -> Result<Self> {
+        match value {
+            "incoming_shared_path_blocked" => Ok(ConflictKind::IncomingSharedPathBlocked),
+            _ => anyhow::bail!("unknown conflict kind: {}", value),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MirrorEntry {
+    pub share_id: String,
+    pub relative_path: String,
+    pub path_kind: PathKind,
+    pub content_hash: Option<String>,
+    pub last_seen_revision: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncConflict {
+    pub share_id: String,
+    pub relative_path: String,
+    pub kind: ConflictKind,
+    pub details: String,
+}
+
+#[derive(Debug)]
+pub struct MirrorStateStore {
+    db_path: PathBuf,
+    connection: Arc<Mutex<Connection>>,
+}
+
+pub struct MirrorEntryCursor {
+    connection: Connection,
+    share_id: String,
+    batch_size: usize,
+    last_path: Option<String>,
+    finished: bool,
+    buffer: VecDeque<MirrorEntry>,
+}
+
+impl MirrorEntryCursor {
+    fn new(db_path: &Path, share_id: String, batch_size: usize) -> Result<Self> {
+        let connection = Connection::open(db_path)?;
+        Ok(Self {
+            connection,
+            share_id,
+            batch_size: batch_size.max(1),
+            last_path: None,
+            finished: false,
+            buffer: VecDeque::new(),
+        })
+    }
+
+    fn fill_buffer(&mut self) -> Result<()> {
+        if self.finished || !self.buffer.is_empty() {
+            return Ok(());
+        }
+
+        let mut rows_batch = Vec::with_capacity(self.batch_size);
+
+        if let Some(last_path) = self.last_path.as_deref() {
+            let mut statement = self.connection.prepare(
+                "
+                SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
+                FROM mirror_entries
+                WHERE share_id = ?1
+                  AND path_kind = 'mirrored'
+                  AND relative_path > ?2
+                ORDER BY relative_path ASC
+                LIMIT ?3
+                ",
+            )?;
+            let rows = statement.query_map(params![self.share_id, last_path, self.batch_size], |row| {
+                Ok(MirrorEntry {
+                    share_id: row.get(0)?,
+                    relative_path: row.get(1)?,
+                    path_kind: PathKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
+                    content_hash: row.get(3)?,
+                    last_seen_revision: row.get(4)?,
+                })
+            })?;
+            for row in rows {
+                rows_batch.push(row?);
+            }
+        } else {
+            let mut statement = self.connection.prepare(
+                "
+                SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
+                FROM mirror_entries
+                WHERE share_id = ?1
+                  AND path_kind = 'mirrored'
+                ORDER BY relative_path ASC
+                LIMIT ?2
+                ",
+            )?;
+            let rows = statement.query_map(params![self.share_id, self.batch_size], |row| {
+                Ok(MirrorEntry {
+                    share_id: row.get(0)?,
+                    relative_path: row.get(1)?,
+                    path_kind: PathKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
+                    content_hash: row.get(3)?,
+                    last_seen_revision: row.get(4)?,
+                })
+            })?;
+            for row in rows {
+                rows_batch.push(row?);
+            }
+        }
+
+        if rows_batch.is_empty() {
+            self.finished = true;
+            return Ok(());
+        }
+
+        if let Some(last) = rows_batch.last() {
+            self.last_path = Some(last.relative_path.clone());
+        }
+        self.buffer.extend(rows_batch);
+        Ok(())
+    }
+
+    pub fn next_entry(&mut self) -> Result<Option<MirrorEntry>> {
+        self.fill_buffer()?;
+        Ok(self.buffer.pop_front())
+    }
+}
+
+impl MirrorStateStore {
+    pub async fn load(path: PathBuf) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+
+        let connection = Connection::open(&path)?;
+        let store = Self {
+            db_path: path,
+            connection: Arc::new(Mutex::new(connection)),
+        };
+        store.init_schema().await?;
+        Ok(store)
+    }
+
+    /// Opens a streaming cursor over mirrored entries ordered by `relative_path`.
+    ///
+    /// This avoids loading all rows into memory and is intended for very large
+    /// shares. Each call to `next_entry()` fetches rows in fixed-size batches.
+    pub fn mirrored_entries_cursor(
+        &self,
+        share_id: &str,
+        batch_size: usize,
+    ) -> Result<MirrorEntryCursor> {
+        MirrorEntryCursor::new(&self.db_path, share_id.to_string(), batch_size)
+    }
+
+    pub async fn upsert_entry(
+        &self,
+        share_id: &str,
+        relative_path: &str,
+        path_kind: PathKind,
+        content_hash: Option<&str>,
+        last_seen_revision: Option<&str>,
+    ) -> Result<()> {
+        let connection = self.connection.lock().await;
+        connection.execute(
+            "
+            INSERT INTO mirror_entries (
+                share_id, relative_path, path_kind, content_hash, last_seen_revision
+            ) VALUES (?1, ?2, ?3, ?4, ?5)
+            ON CONFLICT(share_id, relative_path) DO UPDATE SET
+                path_kind = excluded.path_kind,
+                content_hash = excluded.content_hash,
+                last_seen_revision = excluded.last_seen_revision,
+                updated_at = CURRENT_TIMESTAMP
+            ",
+            params![
+                share_id,
+                relative_path,
+                path_kind.as_str(),
+                content_hash,
+                last_seen_revision,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub async fn get_entry(
+        &self,
+        share_id: &str,
+        relative_path: &str,
+    ) -> Result<Option<MirrorEntry>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
+            FROM mirror_entries
+            WHERE share_id = ?1 AND relative_path = ?2
+            ",
+        )?;
+
+        let entry = statement
+            .query_row(params![share_id, relative_path], |row| {
+                Ok(MirrorEntry {
+                    share_id: row.get(0)?,
+                    relative_path: row.get(1)?,
+                    path_kind: PathKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
+                    content_hash: row.get(3)?,
+                    last_seen_revision: row.get(4)?,
+                })
+            })
+            .optional()?;
+
+        Ok(entry)
+    }
+
+    pub async fn record_conflict(
+        &self,
+        share_id: &str,
+        relative_path: &str,
+        kind: ConflictKind,
+        details: &str,
+    ) -> Result<()> {
+        let connection = self.connection.lock().await;
+        connection.execute(
+            "
+            INSERT INTO sync_conflicts (share_id, relative_path, kind, details, active)
+            VALUES (?1, ?2, ?3, ?4, 1)
+            ON CONFLICT(share_id, relative_path, kind) DO UPDATE SET
+                details = excluded.details,
+                active = 1,
+                updated_at = CURRENT_TIMESTAMP
+            ",
+            params![share_id, relative_path, kind.as_str(), details],
+        )?;
+        Ok(())
+    }
+
+    pub async fn clear_conflict(
+        &self,
+        share_id: &str,
+        relative_path: &str,
+        kind: ConflictKind,
+    ) -> Result<()> {
+        let connection = self.connection.lock().await;
+        connection.execute(
+            "
+            UPDATE sync_conflicts
+            SET active = 0, updated_at = CURRENT_TIMESTAMP
+            WHERE share_id = ?1 AND relative_path = ?2 AND kind = ?3
+            ",
+            params![share_id, relative_path, kind.as_str()],
+        )?;
+        Ok(())
+    }
+
+    pub async fn list_active_conflicts(&self, share_id: &str) -> Result<Vec<SyncConflict>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT share_id, relative_path, kind, details
+            FROM sync_conflicts
+            WHERE share_id = ?1 AND active = 1
+            ORDER BY relative_path ASC
+            ",
+        )?;
+
+        let rows = statement.query_map(params![share_id], |row| {
+            Ok(SyncConflict {
+                share_id: row.get(0)?,
+                relative_path: row.get(1)?,
+                kind: ConflictKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
+                details: row.get(3)?,
+            })
+        })?;
+
+        let mut conflicts = Vec::new();
+        for row in rows {
+            conflicts.push(row?);
+        }
+        Ok(conflicts)
+    }
+
+    /// Returns all `Mirrored` entries for a share, sorted ascending by `relative_path`.
+    ///
+    /// Pass the resulting iterator to [`reconcile_sorted`] for O(1)-per-step reconciliation.
+    /// For very large shares (millions of files) this still loads all metadata into memory;
+    /// a future streaming cursor would avoid that allocation entirely.
+    pub async fn list_mirrored_entries_sorted(&self, share_id: &str) -> Result<Vec<MirrorEntry>> {
+        let connection = self.connection.lock().await;
+        let mut stmt = connection.prepare(
+            "SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
+             FROM mirror_entries
+             WHERE share_id = ?1 AND path_kind = 'mirrored'
+             ORDER BY relative_path ASC",
+        )?;
+        let rows = stmt.query_map(params![share_id], |row| {
+            Ok(MirrorEntry {
+                share_id: row.get(0)?,
+                relative_path: row.get(1)?,
+                path_kind: PathKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
+                content_hash: row.get(3)?,
+                last_seen_revision: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// Returns the relative paths of all `LocalExtra` entries for a share.
+    ///
+    /// Use the result to build a `HashSet` to pass into the reconciler.
+    pub async fn list_local_extra_paths(&self, share_id: &str) -> Result<Vec<String>> {
+        let connection = self.connection.lock().await;
+        let mut stmt = connection.prepare(
+            "SELECT relative_path FROM mirror_entries
+             WHERE share_id = ?1 AND path_kind = 'local_extra'
+             ORDER BY relative_path ASC",
+        )?;
+        let rows = stmt.query_map(params![share_id], |row| row.get(0))?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    async fn init_schema(&self) -> Result<()> {
+        let connection = self.connection.lock().await;
+        connection.execute_batch(
+            "
+            PRAGMA journal_mode = WAL;
+
+            CREATE TABLE IF NOT EXISTS mirror_entries (
+                share_id TEXT NOT NULL,
+                relative_path TEXT NOT NULL,
+                path_kind TEXT NOT NULL,
+                content_hash TEXT,
+                last_seen_revision TEXT,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (share_id, relative_path)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_mirror_entries_share_kind_path
+            ON mirror_entries(share_id, path_kind, relative_path);
+
+            CREATE TABLE IF NOT EXISTS sync_conflicts (
+                share_id TEXT NOT NULL,
+                relative_path TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                details TEXT NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (share_id, relative_path, kind)
+            );
+            ",
+        )?;
+        Ok(())
+    }
+}
+
+fn to_sql_err(err: anyhow::Error) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(
+        0,
+        rusqlite::types::Type::Text,
+        Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            err.to_string(),
+        )),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn persists_entries_and_conflicts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+
+        let store = MirrorStateStore::load(path.clone()).await.expect("load store");
+        store
+            .upsert_entry(
+                "share-1",
+                "photos/a.jpg",
+                PathKind::Mirrored,
+                Some("hash-a"),
+                Some("rev-1"),
+            )
+            .await
+            .expect("upsert entry");
+        store
+            .record_conflict(
+                "share-1",
+                "photos/asd.qwe",
+                ConflictKind::IncomingSharedPathBlocked,
+                "local-only file blocks incoming shared path",
+            )
+            .await
+            .expect("record conflict");
+
+        let reloaded = MirrorStateStore::load(path).await.expect("reload store");
+        let entry = reloaded
+            .get_entry("share-1", "photos/a.jpg")
+            .await
+            .expect("get entry")
+            .expect("entry exists");
+        assert_eq!(entry.path_kind, PathKind::Mirrored);
+        assert_eq!(entry.content_hash.as_deref(), Some("hash-a"));
+
+        let conflicts = reloaded
+            .list_active_conflicts("share-1")
+            .await
+            .expect("list conflicts");
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(
+            conflicts[0].kind,
+            ConflictKind::IncomingSharedPathBlocked
+        );
+    }
+
+    #[tokio::test]
+    async fn clear_conflict_marks_it_inactive() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+
+        let store = MirrorStateStore::load(path).await.expect("load store");
+        store
+            .record_conflict(
+                "share-1",
+                "photos/asd.qwe",
+                ConflictKind::IncomingSharedPathBlocked,
+                "blocked",
+            )
+            .await
+            .expect("record conflict");
+        store
+            .clear_conflict(
+                "share-1",
+                "photos/asd.qwe",
+                ConflictKind::IncomingSharedPathBlocked,
+            )
+            .await
+            .expect("clear conflict");
+
+        let conflicts = store
+            .list_active_conflicts("share-1")
+            .await
+            .expect("list conflicts");
+        assert!(conflicts.is_empty());
+    }
+
+    #[tokio::test]
+    async fn mirrored_entries_cursor_streams_sorted_entries_only() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+
+        let store = MirrorStateStore::load(path).await.expect("load store");
+        store
+            .upsert_entry(
+                "share-1",
+                "zeta.jpg",
+                PathKind::Mirrored,
+                Some("hash-z"),
+                Some("rev-z"),
+            )
+            .await
+            .expect("upsert zeta");
+        store
+            .upsert_entry(
+                "share-1",
+                "alpha.jpg",
+                PathKind::Mirrored,
+                Some("hash-a"),
+                Some("rev-a"),
+            )
+            .await
+            .expect("upsert alpha");
+        store
+            .upsert_entry(
+                "share-1",
+                "local-only.txt",
+                PathKind::LocalExtra,
+                None,
+                None,
+            )
+            .await
+            .expect("upsert local extra");
+
+        let mut cursor = store
+            .mirrored_entries_cursor("share-1", 1)
+            .expect("cursor");
+
+        let first = cursor.next_entry().expect("next first").expect("row 1");
+        let second = cursor.next_entry().expect("next second").expect("row 2");
+        let third = cursor.next_entry().expect("next third");
+
+        assert_eq!(first.relative_path, "alpha.jpg");
+        assert_eq!(second.relative_path, "zeta.jpg");
+        assert!(third.is_none(), "cursor should be exhausted after two mirrored rows");
+    }
+}

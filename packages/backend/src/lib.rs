@@ -1,5 +1,7 @@
 pub mod auth;
+pub mod mirror_state;
 pub mod permissions;
+pub mod reconciler;
 pub mod trusted_peers;
 pub mod watcher;
 
@@ -20,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use trusted_peers::TrustedPeersStore;
 
 use auth::AuthHook;
+use mirror_state::MirrorStateStore;
 use permissions::PermissionStore;
 use watcher::WatcherManager;
 
@@ -34,6 +37,7 @@ pub struct AppState {
     pub blobs: BlobsStore,
     pub watchers: WatcherManager,
     pub auth: AuthHook,
+    pub mirror_state: Arc<MirrorStateStore>,
     pub trusted_peers: Arc<TrustedPeersStore>,
     pub permissions: Arc<PermissionStore>,
 }
@@ -91,6 +95,9 @@ pub async fn create_app_with_state(
     let trusted_peers = Arc::new(
         TrustedPeersStore::load(data_dir.join("trusted_peers.json")).await?,
     );
+    let mirror_state = Arc::new(
+        MirrorStateStore::load(data_dir.join("mirror_state.sqlite3")).await?,
+    );
 
     let permissions =
         Arc::new(PermissionStore::load(data_dir.join("permissions.json")).await?);
@@ -140,6 +147,7 @@ pub async fn create_app_with_state(
         blobs: blobs_store,
         watchers: watcher_manager.clone(),
         auth: auth_hook,
+        mirror_state,
         trusted_peers,
         permissions,
     });
