@@ -22,17 +22,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Read pnpm Version From packageManager
+        id: pnpm-version
+        run: |
+          version=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' package.json)
+          if [ -z "$version" ]; then
+            echo "Could not parse pnpm version from package.json packageManager field"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ steps.pnpm-version.outputs.version }}
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
 
-      - name: Setup pnpm From packageManager
-        run: |
-          corepack enable
-          corepack install
-          pnpm --version
+      - name: Verify pnpm
+        run: pnpm --version
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
