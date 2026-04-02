@@ -36,13 +36,8 @@ struct DrainHandler;
 
 impl ProtocolHandler for DrainHandler {
     async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
-        loop {
-            match conn.accept_uni().await {
-                Ok(mut recv) => {
-                    let _ = recv.read_to_end(65_536).await;
-                }
-                Err(_) => break,
-            }
+        while let Ok(mut recv) = conn.accept_uni().await {
+            let _ = recv.read_to_end(65_536).await;
         }
         Ok(())
     }
