@@ -8,10 +8,8 @@
 				"kind": "build",
 				"isDefault": true
 			},
-			"problemMatcher": [
-				"$tsc"
-			],
-			"label": "npm: build",
+			"problemMatcher": ["$tsc"],
+			"label": "npm: build"
 		}
 	]
 }

@@ -1,12 +1,12 @@
 {
-  "extends": "@tsconfig/node24/tsconfig.json",
-  "compilerOptions": {
-    // To TypeScript runnable in Node.js with --experimental-transform-types
-    "erasableSyntaxOnly": true,
-    "rewriteRelativeImportExtensions": true,
-    "verbatimModuleSyntax": true,
+	"extends": "@tsconfig/node24/tsconfig.json",
+	"compilerOptions": {
+		// To TypeScript runnable in Node.js with --experimental-transform-types
+		"erasableSyntaxOnly": true,
+		"rewriteRelativeImportExtensions": true,
+		"verbatimModuleSyntax": true,
 
-    // other options
-    "forceConsistentCasingInFileNames": true,
-  }
+		// other options
+		"forceConsistentCasingInFileNames": true
+	}
 }

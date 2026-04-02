@@ -1,5 +1,4 @@
 #!/bin/sh
-. "$(dirname "$0")/_/husky.sh"
 . "$(dirname "$0")/lib/run.sh"
 
 run_step "Rust clippy" cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings || {

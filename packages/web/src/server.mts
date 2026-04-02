@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
 // Load environment file based on NODE_ENV
-const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env.local';
+const envFile = process.env.NODE_ENV === "test" ? ".env.test" : ".env.local";
 if (!process.env.WEB_PORT) {
 	dotenv.config({ path: path.resolve(process.cwd(), envFile) });
 }
@@ -52,7 +52,10 @@ async function main() {
 				const response = await fetch(backendUrl, {
 					method: req.method,
 					headers: req.headers as HeadersInit,
-					body: req.method !== "GET" && req.method !== "HEAD" ? await getRequestBody(req) : undefined,
+					body:
+						req.method !== "GET" && req.method !== "HEAD"
+							? await getRequestBody(req)
+							: undefined,
 				});
 				const headers: Record<string, string> = {};
 				response.headers.forEach((value, key) => {
@@ -113,12 +116,12 @@ async function main() {
 
 function getRequestBody(req: http.IncomingMessage): Promise<string> {
 	return new Promise((resolve, reject) => {
-		let body = '';
-		req.on('data', (chunk) => {
+		let body = "";
+		req.on("data", (chunk) => {
 			body += chunk;
 		});
-		req.on('end', () => resolve(body));
-		req.on('error', reject);
+		req.on("end", () => resolve(body));
+		req.on("error", reject);
 	});
 }
 

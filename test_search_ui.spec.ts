@@ -243,22 +243,25 @@ test("join via ticket between two peers", async ({ page, context }) => {
 			data: { ticket },
 		},
 	);
-	const joinJson = (await joinRes.json()) as any;
+	const joinJson = (await joinRes.json()) as { id?: string } | null;
 	if (!joinRes.ok()) {
 		throw new Error(`Join failed: ${JSON.stringify(joinJson)}`);
 	}
-	if (joinJson?.id !== shareId) {
+	if (!joinJson || joinJson.id !== shareId) {
 		throw new Error(
 			`Join returned unexpected id: ${joinJson?.id ?? "missing"}`,
 		);
 	}
 	async function peer2HasShareId() {
-		const res = await peer2.request.get(
-			"http://localhost:3002/api/sharesList",
-		);
-		const shares = (await res.json()) as any;
+		const res = await peer2.request.get("http://localhost:3002/api/sharesList");
+		const shares = (await res.json()) as unknown;
 		if (!Array.isArray(shares)) return false;
-		return shares.some((s) => s?.id === shareId);
+		return shares.some((s) => {
+			if (typeof s !== "object" || s === null) {
+				return false;
+			}
+			return (s as { id?: string }).id === shareId;
+		});
 	}
 	await expect
 		.poll(async () => ((await peer2HasShareId()) ? "joined" : "pending"), {

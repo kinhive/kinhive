@@ -1,12 +1,12 @@
 {
-    "recommendations": [
-        "ripple-ts.ripple-ts-vscode-plugin",
-        "biomejs.biome",
-        "bradlc.vscode-tailwindcss",
-        "github.vscode-github-actions",
-        "Upstash.context7-mcp",
-        "ms-playwright.playwright",
-        "github.copilot-chat",
-        "bierner.markdown-mermaid"
-    ]
+	"recommendations": [
+		"ripple-ts.ripple-ts-vscode-plugin",
+		"biomejs.biome",
+		"bradlc.vscode-tailwindcss",
+		"github.vscode-github-actions",
+		"Upstash.context7-mcp",
+		"ms-playwright.playwright",
+		"github.copilot-chat",
+		"bierner.markdown-mermaid"
+	]
 }
