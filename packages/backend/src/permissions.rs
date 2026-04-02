@@ -50,12 +50,7 @@ impl PermissionStore {
     }
 
     /// Record that a peer joined a share with a specific capability.
-    pub async fn grant(
-        &self,
-        peer_id: EndpointId,
-        share_id: NamespaceId,
-        capability: Capability,
-    ) {
+    pub async fn grant(&self, peer_id: EndpointId, share_id: NamespaceId, capability: Capability) {
         let mut perms = self.permissions.write().await;
         perms
             .entry(peer_id)
@@ -67,12 +62,8 @@ impl PermissionStore {
     }
 
     /// Record one capability grant for each peer in `peer_ids` for the same share.
-    pub async fn grant_many<I>(
-        &self,
-        peer_ids: I,
-        share_id: NamespaceId,
-        capability: Capability,
-    ) where
+    pub async fn grant_many<I>(&self, peer_ids: I, share_id: NamespaceId, capability: Capability)
+    where
         I: IntoIterator<Item = EndpointId>,
     {
         let mut perms = self.permissions.write().await;
@@ -127,10 +118,13 @@ impl PermissionStore {
                 let share_id = NamespaceId::from_str(&share_id_str).with_context(|| {
                     format!("invalid share id in permissions file: {share_id_str}")
                 })?;
-                peer_shares.insert(share_id, match cap {
-                    CapabilityFile::Read => Capability::Read,
-                    CapabilityFile::Write => Capability::Write,
-                });
+                peer_shares.insert(
+                    share_id,
+                    match cap {
+                        CapabilityFile::Read => Capability::Read,
+                        CapabilityFile::Write => Capability::Write,
+                    },
+                );
             }
 
             out.insert(peer_id, peer_shares);
@@ -187,27 +181,17 @@ mod tests {
         let path = dir.path().join("permissions.json");
         let share = make_share_id(11);
 
-        let store = PermissionStore::load(path.clone()).await.expect("load store");
+        let store = PermissionStore::load(path.clone())
+            .await
+            .expect("load store");
         store.grant(peer(1), share, Capability::Write).await;
         store.grant(peer(2), share, Capability::Read).await;
 
         let reloaded = PermissionStore::load(path).await.expect("reload store");
 
-        assert!(
-            reloaded
-                .can_access(peer(1), share, Capability::Write)
-                .await
-        );
-        assert!(
-            reloaded
-                .can_access(peer(2), share, Capability::Read)
-                .await
-        );
-        assert!(
-            !reloaded
-                .can_access(peer(2), share, Capability::Write)
-                .await
-        );
+        assert!(reloaded.can_access(peer(1), share, Capability::Write).await);
+        assert!(reloaded.can_access(peer(2), share, Capability::Read).await);
+        assert!(!reloaded.can_access(peer(2), share, Capability::Write).await);
     }
 
     #[tokio::test]
@@ -216,7 +200,9 @@ mod tests {
         let path = dir.path().join("permissions.json");
         let share = make_share_id(22);
 
-        let store = PermissionStore::load(path.clone()).await.expect("load store");
+        let store = PermissionStore::load(path.clone())
+            .await
+            .expect("load store");
         store
             .grant_many([peer(3), peer(4), peer(5)], share, Capability::Read)
             .await;

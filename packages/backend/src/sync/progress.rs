@@ -15,7 +15,7 @@ use iroh_docs::NamespaceId;
 use tokio::{
     sync::Mutex,
     task::JoinHandle,
-    time::{interval, MissedTickBehavior},
+    time::{MissedTickBehavior, interval},
 };
 
 /// Snapshot of a single share's sync progress at a point in time.
@@ -146,6 +146,12 @@ impl ReadSyncManager {
         let mut ticker = interval(Duration::from_secs(3));
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         ticker
+    }
+}
+
+impl Default for ReadSyncManager {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

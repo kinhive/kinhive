@@ -16,12 +16,12 @@
 use std::time::Duration;
 
 use backend_rs::auth::AuthHook;
+use iroh::endpoint::Connection;
 use iroh::{
     Endpoint,
     endpoint::VarInt,
     protocol::{AcceptError, ProtocolHandler, Router},
 };
-use iroh::endpoint::Connection;
 
 /// Synthetic ALPN used only for these tests.  It IS in the hook's managed
 /// list so the whitelist is actually enforced.
@@ -58,14 +58,9 @@ struct TestServer {
 impl TestServer {
     /// Spin up a local iroh server with the given `AuthHook`.
     async fn start(auth: AuthHook) -> anyhow::Result<Self> {
-        let ep = Endpoint::empty_builder()
-            .hooks(auth.clone())
-            .bind()
-            .await?;
+        let ep = Endpoint::empty_builder().hooks(auth.clone()).bind().await?;
 
-        let router = Router::builder(ep)
-            .accept(TEST_ALPN, DrainHandler)
-            .spawn();
+        let router = Router::builder(ep).accept(TEST_ALPN, DrainHandler).spawn();
 
         Ok(Self { router, auth })
     }
@@ -134,10 +129,7 @@ async fn strict_mode_rejects_unknown_peer() -> anyhow::Result<()> {
     let client = make_client().await?;
 
     let accepted = try_connect(&client, server.addr()).await;
-    assert!(
-        !accepted,
-        "strict mode should reject an unwhitelisted peer"
-    );
+    assert!(!accepted, "strict mode should reject an unwhitelisted peer");
 
     client.close().await;
     server.shutdown().await
@@ -210,10 +202,7 @@ async fn unmanaged_alpn_always_passes_through() -> anyhow::Result<()> {
     // Server manages TEST_ALPN only.  We register OTHER_ALPN as a handler so
     // the TLS handshake succeeds.
     let auth = AuthHook::with_managed_alpns(true, &[TEST_ALPN]);
-    let ep = Endpoint::empty_builder()
-        .hooks(auth)
-        .bind()
-        .await?;
+    let ep = Endpoint::empty_builder().hooks(auth).bind().await?;
     let router = Router::builder(ep)
         .accept(TEST_ALPN, DrainHandler)
         .accept(OTHER_ALPN, DrainHandler)

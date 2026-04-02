@@ -52,11 +52,7 @@ pub async fn json_body(resp: Response) -> Result<serde_json::Value> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-pub async fn wait_until<F, Fut>(
-    timeout: Duration,
-    step: Duration,
-    mut check: F,
-) -> Result<()>
+pub async fn wait_until<F, Fut>(timeout: Duration, step: Duration, mut check: F) -> Result<()>
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<bool>>,

@@ -1,1 +1,13 @@
-pnpm exec lint-staged
+#!/bin/sh
+. "$(dirname "$0")/_/husky.sh"
+. "$(dirname "$0")/lib/run.sh"
+
+run_step "lint-staged" pnpm exec lint-staged || {
+	echo "[husky] Hint: run 'pnpm exec lint-staged' locally and stage changes."
+	exit 1
+}
+
+run_step "Rust fmt check" cargo fmt --manifest-path packages/backend/Cargo.toml --all --check || {
+	echo "[husky] Hint: run 'cargo fmt --manifest-path packages/backend/Cargo.toml --all'."
+	exit 1
+}

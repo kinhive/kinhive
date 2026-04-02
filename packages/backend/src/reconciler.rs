@@ -176,7 +176,10 @@ pub struct ReconciliationInput {
 /// See the module-level docs for the sorted-input precondition.
 ///
 /// Construct via [`reconcile_sorted`].
-pub struct SortMergeReconciler<T: Iterator<Item = MirrorEntry>, M: Iterator<Item = IncomingManifestEntry>> {
+pub struct SortMergeReconciler<
+    T: Iterator<Item = MirrorEntry>,
+    M: Iterator<Item = IncomingManifestEntry>,
+> {
     tracked: std::iter::Peekable<T>,
     manifest: std::iter::Peekable<M>,
     local_extras: HashSet<String>,
@@ -185,7 +188,7 @@ pub struct SortMergeReconciler<T: Iterator<Item = MirrorEntry>, M: Iterator<Item
     // Rename detection buffers: hash → list of pending paths/revisions.
     // Using Vec per hash handles the (rare but valid) case of multiple files
     // sharing the same content hash — each delete/create still gets matched.
-    pending_deletes: HashMap<String, Vec<String>>,           // hash → [from_path]
+    pending_deletes: HashMap<String, Vec<String>>, // hash → [from_path]
     pending_creates: HashMap<String, Vec<(String, String)>>, // hash → [(to_path, revision)]
     pending_total: usize, // total entries across both buffers (for limit check)
     deferred: VecDeque<ReconciliationEvent>,
@@ -220,31 +223,32 @@ where
     /// (owner removed or renamed the file).
     fn push_delete(&mut self, path: String, content_hash: Option<String>) {
         if !self.config.detect_renames {
-            self.deferred.push_back(ReconciliationEvent::Action(
-                ReconciliationAction::Delete { relative_path: path },
-            ));
+            self.deferred
+                .push_back(ReconciliationEvent::Action(ReconciliationAction::Delete {
+                    relative_path: path,
+                }));
             return;
         }
 
         if let Some(hash) = content_hash {
             // Check whether a pending Create arrived first (create < delete in sort order,
             // e.g. renaming "omega.jpg" → "alpha.jpg").
-            if let Some(creates) = self.pending_creates.get_mut(&hash) {
-                if let Some((to_path, revision)) = creates.pop() {
-                    self.pending_total -= 1;
-                    if creates.is_empty() {
-                        self.pending_creates.remove(&hash);
-                    }
-                    self.deferred.push_back(ReconciliationEvent::Action(
-                        ReconciliationAction::Rename {
-                            from_path: path,
-                            to_path,
-                            content_hash: hash,
-                            last_seen_revision: revision,
-                        },
-                    ));
-                    return;
+            if let Some(creates) = self.pending_creates.get_mut(&hash)
+                && let Some((to_path, revision)) = creates.pop()
+            {
+                self.pending_total -= 1;
+                if creates.is_empty() {
+                    self.pending_creates.remove(&hash);
                 }
+                self.deferred.push_back(ReconciliationEvent::Action(
+                    ReconciliationAction::Rename {
+                        from_path: path,
+                        to_path,
+                        content_hash: hash,
+                        last_seen_revision: revision,
+                    },
+                ));
+                return;
             }
 
             // Buffer for potential match with a later Create, if space permits.
@@ -256,9 +260,10 @@ where
         }
 
         // No hash, or buffer full → emit plain Delete immediately.
-        self.deferred.push_back(ReconciliationEvent::Action(
-            ReconciliationAction::Delete { relative_path: path },
-        ));
+        self.deferred
+            .push_back(ReconciliationEvent::Action(ReconciliationAction::Delete {
+                relative_path: path,
+            }));
     }
 
     /// Called when a manifest path has no matching tracked entry
@@ -267,44 +272,43 @@ where
         // Local-extra conflicts are never buffered for rename detection —
         // they must surface as errors immediately.
         if self.local_extras.contains(&path) {
-            self.deferred.push_back(ReconciliationEvent::Conflict(SyncConflict {
-                share_id: self.share_id.clone(),
-                relative_path: path.clone(),
-                kind: ConflictKind::IncomingSharedPathBlocked,
-                details: format!("Local-only file blocks incoming shared path: {}", path),
-            }));
+            self.deferred
+                .push_back(ReconciliationEvent::Conflict(SyncConflict {
+                    share_id: self.share_id.clone(),
+                    relative_path: path.clone(),
+                    kind: ConflictKind::IncomingSharedPathBlocked,
+                    details: format!("Local-only file blocks incoming shared path: {}", path),
+                }));
             return;
         }
 
         if !self.config.detect_renames {
-            self.deferred.push_back(ReconciliationEvent::Action(
-                ReconciliationAction::Create {
+            self.deferred
+                .push_back(ReconciliationEvent::Action(ReconciliationAction::Create {
                     relative_path: path,
                     content_hash: hash,
                     last_seen_revision: revision,
-                },
-            ));
+                }));
             return;
         }
 
         // Check whether a pending Delete arrived first (delete < create in sort order,
         // e.g. renaming "delta.jpg" → "zeta.jpg").
-        if let Some(deletes) = self.pending_deletes.get_mut(&hash) {
-            if let Some(from_path) = deletes.pop() {
-                self.pending_total -= 1;
-                if deletes.is_empty() {
-                    self.pending_deletes.remove(&hash);
-                }
-                self.deferred.push_back(ReconciliationEvent::Action(
-                    ReconciliationAction::Rename {
-                        from_path,
-                        to_path: path,
-                        content_hash: hash,
-                        last_seen_revision: revision,
-                    },
-                ));
-                return;
+        if let Some(deletes) = self.pending_deletes.get_mut(&hash)
+            && let Some(from_path) = deletes.pop()
+        {
+            self.pending_total -= 1;
+            if deletes.is_empty() {
+                self.pending_deletes.remove(&hash);
             }
+            self.deferred
+                .push_back(ReconciliationEvent::Action(ReconciliationAction::Rename {
+                    from_path,
+                    to_path: path,
+                    content_hash: hash,
+                    last_seen_revision: revision,
+                }));
+            return;
         }
 
         // Buffer for potential match with a later Delete, if space permits.
@@ -318,13 +322,12 @@ where
         }
 
         // Buffer full → emit plain Create immediately.
-        self.deferred.push_back(ReconciliationEvent::Action(
-            ReconciliationAction::Create {
+        self.deferred
+            .push_back(ReconciliationEvent::Action(ReconciliationAction::Create {
                 relative_path: path,
                 content_hash: hash,
                 last_seen_revision: revision,
-            },
-        ));
+            }));
     }
 
     /// Drains rename buffers after both iterators are exhausted.
@@ -333,7 +336,9 @@ where
         for (_, paths) in self.pending_deletes.drain() {
             for path in paths {
                 self.deferred.push_back(ReconciliationEvent::Action(
-                    ReconciliationAction::Delete { relative_path: path },
+                    ReconciliationAction::Delete {
+                        relative_path: path,
+                    },
                 ));
             }
         }
@@ -479,10 +484,8 @@ pub fn plan_reconciliation_with_config(
     // sort_unstable_by is O(n log n) with no extra allocation beyond the existing
     // Vec capacity — suitable for the in-memory path up to ~50 k entries.
     // For multi-million-entry datasets use `reconcile_sorted` with SQL ORDER BY.
-    current_tracked_entries
-        .sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path));
-    incoming_manifest
-        .sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path));
+    current_tracked_entries.sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path));
+    incoming_manifest.sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path));
 
     let local_extras: HashSet<String> = known_local_extras.into_iter().collect();
 
@@ -613,7 +616,10 @@ mod tests {
         let plan = plan_reconciliation(input);
         assert_eq!(plan.actions.len(), 0);
         assert_eq!(plan.new_conflicts.len(), 1);
-        assert_eq!(plan.new_conflicts[0].kind, ConflictKind::IncomingSharedPathBlocked);
+        assert_eq!(
+            plan.new_conflicts[0].kind,
+            ConflictKind::IncomingSharedPathBlocked
+        );
         assert_eq!(plan.new_conflicts[0].relative_path, "asd.qwe");
     }
 
@@ -630,7 +636,11 @@ mod tests {
         assert_eq!(plan.actions.len(), 1);
         assert_eq!(plan.new_conflicts.len(), 0);
         match &plan.actions[0] {
-            ReconciliationAction::Create { relative_path, content_hash, last_seen_revision } => {
+            ReconciliationAction::Create {
+                relative_path,
+                content_hash,
+                last_seen_revision,
+            } => {
                 assert_eq!(relative_path, "file1.txt");
                 assert_eq!(content_hash, "hash_file1");
                 assert_eq!(last_seen_revision, "rev1");
@@ -644,7 +654,10 @@ mod tests {
         let input = ReconciliationInput {
             share_id: "share1".to_string(),
             current_tracked_entries: vec![make_tracked_entry(
-                "share1", "file1.txt", Some("hash_old"), Some("rev1"),
+                "share1",
+                "file1.txt",
+                Some("hash_old"),
+                Some("rev1"),
             )],
             incoming_manifest: vec![make_manifest_entry("file1.txt", "hash_new", "rev2")],
             known_local_extras: vec![],
@@ -672,7 +685,10 @@ mod tests {
         let input = ReconciliationInput {
             share_id: "share1".to_string(),
             current_tracked_entries: vec![make_tracked_entry(
-                "share1", "file1.txt", Some("hash_same"), Some("rev1"),
+                "share1",
+                "file1.txt",
+                Some("hash_same"),
+                Some("rev1"),
             )],
             incoming_manifest: vec![make_manifest_entry("file1.txt", "hash_same", "rev1")],
             known_local_extras: vec![],
@@ -687,7 +703,10 @@ mod tests {
         let input = ReconciliationInput {
             share_id: "share1".to_string(),
             current_tracked_entries: vec![make_tracked_entry(
-                "share1", "file1.txt", Some("hash_old"), Some("rev1"),
+                "share1",
+                "file1.txt",
+                Some("hash_old"),
+                Some("rev1"),
             )],
             incoming_manifest: vec![],
             known_local_extras: vec![],
@@ -695,7 +714,9 @@ mod tests {
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
         assert_eq!(plan.actions.len(), 1);
         match &plan.actions[0] {
-            ReconciliationAction::Delete { relative_path } => assert_eq!(relative_path, "file1.txt"),
+            ReconciliationAction::Delete { relative_path } => {
+                assert_eq!(relative_path, "file1.txt")
+            }
             _ => panic!("expected Delete"),
         }
     }
@@ -712,7 +733,9 @@ mod tests {
         assert_eq!(plan.actions.len(), 1);
         assert_eq!(plan.new_conflicts.len(), 0);
         match &plan.actions[0] {
-            ReconciliationAction::Create { relative_path, .. } => assert_eq!(relative_path, "shared.txt"),
+            ReconciliationAction::Create { relative_path, .. } => {
+                assert_eq!(relative_path, "shared.txt")
+            }
             _ => panic!("expected Create for shared.txt"),
         }
     }
@@ -760,7 +783,10 @@ mod tests {
         let input = ReconciliationInput {
             share_id: "s1".to_string(),
             current_tracked_entries: vec![make_tracked_entry(
-                "s1", "delta.jpg", Some("hash_x"), Some("rev1"),
+                "s1",
+                "delta.jpg",
+                Some("hash_x"),
+                Some("rev1"),
             )],
             incoming_manifest: vec![make_manifest_entry("zeta.jpg", "hash_x", "rev2")],
             known_local_extras: vec![],
@@ -768,7 +794,12 @@ mod tests {
         let plan = plan_reconciliation(input); // default config has detect_renames=true
         assert_eq!(plan.actions.len(), 1, "should collapse to one Rename");
         match &plan.actions[0] {
-            ReconciliationAction::Rename { from_path, to_path, content_hash, last_seen_revision } => {
+            ReconciliationAction::Rename {
+                from_path,
+                to_path,
+                content_hash,
+                last_seen_revision,
+            } => {
                 assert_eq!(from_path, "delta.jpg");
                 assert_eq!(to_path, "zeta.jpg");
                 assert_eq!(content_hash, "hash_x");
@@ -784,7 +815,10 @@ mod tests {
         let input = ReconciliationInput {
             share_id: "s1".to_string(),
             current_tracked_entries: vec![make_tracked_entry(
-                "s1", "omega.jpg", Some("hash_y"), Some("rev3"),
+                "s1",
+                "omega.jpg",
+                Some("hash_y"),
+                Some("rev3"),
             )],
             incoming_manifest: vec![make_manifest_entry("alpha.jpg", "hash_y", "rev4")],
             known_local_extras: vec![],
@@ -792,7 +826,9 @@ mod tests {
         let plan = plan_reconciliation(input);
         assert_eq!(plan.actions.len(), 1, "should collapse to one Rename");
         match &plan.actions[0] {
-            ReconciliationAction::Rename { from_path, to_path, .. } => {
+            ReconciliationAction::Rename {
+                from_path, to_path, ..
+            } => {
                 assert_eq!(from_path, "omega.jpg");
                 assert_eq!(to_path, "alpha.jpg");
             }
@@ -806,7 +842,10 @@ mod tests {
         let input = ReconciliationInput {
             share_id: "s1".to_string(),
             current_tracked_entries: vec![make_tracked_entry(
-                "s1", "delta.jpg", Some("hash_x"), Some("rev1"),
+                "s1",
+                "delta.jpg",
+                Some("hash_x"),
+                Some("rev1"),
             )],
             incoming_manifest: vec![make_manifest_entry("zeta.jpg", "hash_x", "rev2")],
             known_local_extras: vec![],
@@ -825,7 +864,10 @@ mod tests {
     #[test]
     fn rename_buffer_overflow_preserves_all_paths() {
         // limit = 1 but two rename pairs → at least one pair falls back to Delete+Create
-        let config = ReconcilerConfig { detect_renames: true, rename_buffer_limit: 1 };
+        let config = ReconcilerConfig {
+            detect_renames: true,
+            rename_buffer_limit: 1,
+        };
         let input = ReconciliationInput {
             share_id: "s1".to_string(),
             current_tracked_entries: vec![
@@ -840,15 +882,20 @@ mod tests {
         };
         let plan = plan_reconciliation_with_config(input, config);
 
-        let paths: std::collections::HashSet<_> = plan.actions.iter().flat_map(|a| match a {
-            ReconciliationAction::Rename { from_path, to_path, .. } =>
-                vec![from_path.as_str(), to_path.as_str()],
-            ReconciliationAction::Delete { relative_path }
-            | ReconciliationAction::Create { relative_path, .. } =>
-                vec![relative_path.as_str()],
-            ReconciliationAction::Update { relative_path, .. } =>
-                vec![relative_path.as_str()],
-        }).collect();
+        let paths: std::collections::HashSet<_> = plan
+            .actions
+            .iter()
+            .flat_map(|a| match a {
+                ReconciliationAction::Rename {
+                    from_path, to_path, ..
+                } => vec![from_path.as_str(), to_path.as_str()],
+                ReconciliationAction::Delete { relative_path }
+                | ReconciliationAction::Create { relative_path, .. } => {
+                    vec![relative_path.as_str()]
+                }
+                ReconciliationAction::Update { relative_path, .. } => vec![relative_path.as_str()],
+            })
+            .collect();
 
         assert!(paths.contains("a1.jpg"));
         assert!(paths.contains("b1.jpg"));

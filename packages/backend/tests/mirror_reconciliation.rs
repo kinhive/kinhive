@@ -5,8 +5,10 @@
 //! - Reader local extras that block incoming shared paths
 //! - Proper conflict detection and recording
 
-use backend_rs::reconciler::{plan_reconciliation, IncomingManifestEntry, ReconciliationAction, ReconciliationInput};
 use backend_rs::mirror_state::{ConflictKind, MirrorEntry, PathKind};
+use backend_rs::reconciler::{
+    IncomingManifestEntry, ReconciliationAction, ReconciliationInput, plan_reconciliation,
+};
 
 // ── Mirror Reconciliation Integration Tests ───────────────────────────────────
 
@@ -14,17 +16,15 @@ use backend_rs::mirror_state::{ConflictKind, MirrorEntry, PathKind};
 fn reconciler_handles_owner_adds_new_file() {
     // Scenario: Owner adds a new file, Bob doesn't have it yet
     // Expected: Reconciler plans a Create action
-    
+
     let input = ReconciliationInput {
         share_id: "alice_share".to_string(),
         current_tracked_entries: vec![],
-        incoming_manifest: vec![
-            IncomingManifestEntry {
-                relative_path: "photos/vacation.jpg".to_string(),
-                content_hash: "hash_vacation_v1".to_string(),
-                last_seen_revision: "alice_rev_1".to_string(),
-            },
-        ],
+        incoming_manifest: vec![IncomingManifestEntry {
+            relative_path: "photos/vacation.jpg".to_string(),
+            content_hash: "hash_vacation_v1".to_string(),
+            last_seen_revision: "alice_rev_1".to_string(),
+        }],
         known_local_extras: vec![],
     };
 
@@ -166,13 +166,11 @@ fn reconciler_preserves_reader_local_extras() {
     let input = ReconciliationInput {
         share_id: "alice_share".to_string(),
         current_tracked_entries: vec![],
-        incoming_manifest: vec![
-            IncomingManifestEntry {
-                relative_path: "shared_photo.jpg".to_string(),
-                content_hash: "hash_photo".to_string(),
-                last_seen_revision: "rev_1".to_string(),
-            },
-        ],
+        incoming_manifest: vec![IncomingManifestEntry {
+            relative_path: "shared_photo.jpg".to_string(),
+            content_hash: "hash_photo".to_string(),
+            last_seen_revision: "rev_1".to_string(),
+        }],
         known_local_extras: vec![
             "bob_ideas.txt".to_string(),
             "bob_drafts/sketch.jpg".to_string(),
@@ -270,7 +268,11 @@ fn reconciler_handles_complex_multifile_scenario() {
         3,
         "should have: 1 update, 1 delete, 1 create for new unblocked file"
     );
-    assert_eq!(plan.new_conflicts.len(), 1, "should have 1 conflict for blocked file");
+    assert_eq!(
+        plan.new_conflicts.len(),
+        1,
+        "should have 1 conflict for blocked file"
+    );
 
     // Verify the conflict
     assert_eq!(
@@ -303,7 +305,10 @@ fn reconciler_handles_complex_multifile_scenario() {
             ReconciliationAction::Create { relative_path, .. }
             | ReconciliationAction::Update { relative_path, .. }
             | ReconciliationAction::Delete { relative_path }
-            | ReconciliationAction::Rename { to_path: relative_path, .. } => relative_path,
+            | ReconciliationAction::Rename {
+                to_path: relative_path,
+                ..
+            } => relative_path,
         };
         path == "bob_personal_notes.txt"
     });
@@ -316,7 +321,7 @@ fn reconciler_handles_complex_multifile_scenario() {
 #[test]
 fn reconciler_multiple_collisions() {
     // Edge case: Bob has multiple local-only files that collide with multiple incoming files
-    
+
     let input = ReconciliationInput {
         share_id: "alice_share".to_string(),
         current_tracked_entries: vec![],
@@ -337,16 +342,17 @@ fn reconciler_multiple_collisions() {
                 last_seen_revision: "rev_1".to_string(),
             },
         ],
-        known_local_extras: vec![
-            "config.json".to_string(),
-            "settings.toml".to_string(),
-        ],
+        known_local_extras: vec!["config.json".to_string(), "settings.toml".to_string()],
     };
 
     let plan = plan_reconciliation(input);
 
     // Should have 1 Create (data/shared.csv is not blocked) and 2 Conflicts
-    assert_eq!(plan.actions.len(), 1, "should have one unblocked Create action");
+    assert_eq!(
+        plan.actions.len(),
+        1,
+        "should have one unblocked Create action"
+    );
     assert_eq!(plan.new_conflicts.len(), 2, "should have two conflicts");
 
     // Verify Create is for unblocked file
@@ -358,7 +364,8 @@ fn reconciler_multiple_collisions() {
     }
 
     // Verify conflicts are for blocked files
-    let conflicted_paths: Vec<_> = plan.new_conflicts
+    let conflicted_paths: Vec<_> = plan
+        .new_conflicts
         .iter()
         .map(|c| c.relative_path.as_str())
         .collect();

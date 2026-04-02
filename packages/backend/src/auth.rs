@@ -67,9 +67,13 @@ impl AuthHook {
             .map(|v| !v.is_empty() && v != "0")
             .unwrap_or(false);
         if strict {
-            println!("[auth] Strict mode enabled – only whitelisted peers may connect via iroh protocols.");
+            println!(
+                "[auth] Strict mode enabled – only whitelisted peers may connect via iroh protocols."
+            );
         } else {
-            println!("[auth] Open mode – all peers accepted (set kinhive_STRICT_AUTH=1 to enable strict mode).");
+            println!(
+                "[auth] Open mode – all peers accepted (set kinhive_STRICT_AUTH=1 to enable strict mode)."
+            );
         }
         Self::new(strict)
     }
@@ -84,7 +88,10 @@ impl AuthHook {
 
     /// Return the number of whitelisted peers.
     pub fn peer_count(&self) -> usize {
-        self.whitelist.read().expect("auth whitelist poisoned").len()
+        self.whitelist
+            .read()
+            .expect("auth whitelist poisoned")
+            .len()
     }
 
     /// Return whether a given peer is whitelisted.
@@ -101,10 +108,7 @@ impl AuthHook {
 }
 
 impl EndpointHooks for AuthHook {
-    async fn after_handshake(
-        &self,
-        conn: &ConnectionInfo,
-    ) -> AfterHandshakeOutcome {
+    async fn after_handshake(&self, conn: &ConnectionInfo) -> AfterHandshakeOutcome {
         let alpn = conn.alpn();
 
         // Only enforce for managed ALPNs; pass others through.

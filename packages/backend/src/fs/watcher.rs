@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use anyhow::Result;
 use bytes::Bytes;
-use iroh_docs::{api::DocsApi, NamespaceId};
+use iroh_docs::{NamespaceId, api::DocsApi};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 use tokio::time::{Duration, interval};
@@ -135,8 +135,12 @@ async fn scan(
 
             // Store file content blob
             let file_key = format!("file:{}", rel_path);
-            doc.set_bytes(author, Bytes::from(file_key.into_bytes()), Bytes::from(content))
-                .await?;
+            doc.set_bytes(
+                author,
+                Bytes::from(file_key.into_bytes()),
+                Bytes::from(content),
+            )
+            .await?;
 
             // Store JSON metadata alongside
             let meta_key = format!("meta:file:{}", rel_path);

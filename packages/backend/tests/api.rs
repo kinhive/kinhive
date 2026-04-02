@@ -26,8 +26,7 @@ where
     Fut: Future<Output = anyhow::Result<()>>,
 {
     let dir = tempdir()?;
-    let (router, handles) =
-        create_app(dir.path().to_path_buf(), AuthHook::new(false)).await?;
+    let (router, handles) = create_app(dir.path().to_path_buf(), AuthHook::new(false)).await?;
     let result = f(router, dir).await;
     handles.close().await;
     result
@@ -67,7 +66,11 @@ async fn json_body(resp: axum::response::Response) -> anyhow::Result<serde_json:
 async fn node_info_returns_200_with_node_id() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let resp = app
-            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nodeInfo")
+                    .body(Body::empty())?,
+            )
             .await?;
 
         assert_eq!(resp.status(), StatusCode::OK);
@@ -86,12 +89,22 @@ async fn node_info_returns_200_with_node_id() -> anyhow::Result<()> {
 async fn node_info_includes_whitelisted_peers_count() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let resp = app
-            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nodeInfo")
+                    .body(Body::empty())?,
+            )
             .await?;
 
         let json = json_body(resp).await?;
-        assert_eq!(json["whitelistedPeers"], 0, "fresh node should have 0 whitelisted peers");
-        assert_eq!(json["activeWatchers"], 0, "fresh node should have 0 active watchers");
+        assert_eq!(
+            json["whitelistedPeers"], 0,
+            "fresh node should have 0 whitelisted peers"
+        );
+        assert_eq!(
+            json["activeWatchers"], 0,
+            "fresh node should have 0 active watchers"
+        );
         Ok(())
     })
     .await
@@ -101,14 +114,21 @@ async fn node_info_includes_whitelisted_peers_count() -> anyhow::Result<()> {
 async fn node_info_node_addr_has_expected_shape() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let resp = app
-            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nodeInfo")
+                    .body(Body::empty())?,
+            )
             .await?;
 
         let json = json_body(resp).await?;
         let addr = &json["nodeAddr"];
         assert!(addr["nodeId"].is_string());
         // relayUrl may be null (no relay in our test setup), that's acceptable.
-        assert!(addr["addresses"].is_array(), "nodeAddr.addresses should be an array");
+        assert!(
+            addr["addresses"].is_array(),
+            "nodeAddr.addresses should be an array"
+        );
         Ok(())
     })
     .await
@@ -118,29 +138,36 @@ async fn node_info_node_addr_has_expected_shape() -> anyhow::Result<()> {
 async fn node_info_node_id_has_valid_format() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let resp = app
-            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nodeInfo")
+                    .body(Body::empty())?,
+            )
             .await?;
 
         let json = json_body(resp).await?;
         let node_id = json["nodeId"].as_str().unwrap();
-        
+
         // Ed25519 public key: 64 hex chars (32 bytes * 2)
         assert_eq!(
             node_id.len(),
             64,
             "nodeId should be 64 hex characters (Ed25519 public key)"
         );
-        
+
         // All chars should be hex
         assert!(
             node_id.chars().all(|c| c.is_ascii_hexdigit()),
             "nodeId should be valid hex"
         );
-        
+
         // nodeAddr.nodeId should match root nodeId
         let addr_node_id = json["nodeAddr"]["nodeId"].as_str().unwrap();
-        assert_eq!(addr_node_id, node_id, "nodeId should be consistent across response");
-        
+        assert_eq!(
+            addr_node_id, node_id,
+            "nodeId should be consistent across response"
+        );
+
         Ok(())
     })
     .await
@@ -150,19 +177,23 @@ async fn node_info_node_id_has_valid_format() -> anyhow::Result<()> {
 async fn node_info_addresses_are_valid_sockets() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let resp = app
-            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nodeInfo")
+                    .body(Body::empty())?,
+            )
             .await?;
 
         let json = json_body(resp).await?;
         let addresses = json["nodeAddr"]["addresses"]
             .as_array()
             .expect("addresses must be an array");
-        
+
         assert!(
             !addresses.is_empty(),
             "node should have at least one address"
         );
-        
+
         for addr in addresses {
             let addr_str = addr.as_str().expect("each address should be a string");
             // Parse as socket address to validate format (e.g., "127.0.0.1:12345")
@@ -173,7 +204,7 @@ async fn node_info_addresses_are_valid_sockets() -> anyhow::Result<()> {
                 addr_str
             );
         }
-        
+
         Ok(())
     })
     .await
@@ -184,26 +215,38 @@ async fn node_info_is_consistent_across_calls() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let resp1 = app
             .clone()
-            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nodeInfo")
+                    .body(Body::empty())?,
+            )
             .await?;
         let json1 = json_body(resp1).await?;
-        
+
         let resp2 = app
-            .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nodeInfo")
+                    .body(Body::empty())?,
+            )
             .await?;
         let json2 = json_body(resp2).await?;
-        
+
         // Node ID should not change
         assert_eq!(
             json1["nodeId"], json2["nodeId"],
             "nodeId should be consistent across calls"
         );
-        
+
         // Addresses should not change (or at least contain same addresses)
         let addrs1 = json1["nodeAddr"]["addresses"].as_array().unwrap();
         let addrs2 = json2["nodeAddr"]["addresses"].as_array().unwrap();
-        assert_eq!(addrs1.len(), addrs2.len(), "address count should be consistent");
-        
+        assert_eq!(
+            addrs1.len(),
+            addrs2.len(),
+            "address count should be consistent"
+        );
+
         Ok(())
     })
     .await
@@ -215,7 +258,11 @@ async fn node_info_is_consistent_across_calls() -> anyhow::Result<()> {
 async fn shares_list_empty_on_fresh_node() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let resp = app
-            .oneshot(Request::builder().uri("/api/sharesList").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/sharesList")
+                    .body(Body::empty())?,
+            )
             .await?;
 
         assert_eq!(resp.status(), StatusCode::OK);
@@ -232,7 +279,10 @@ async fn shares_list_empty_on_fresh_node() -> anyhow::Result<()> {
 async fn share_create_returns_share_with_correct_fields() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let resp = app
-            .oneshot(post_json("/api/shareCreate", r#"{"name":"My Test Share","rootPath":null}"#)?)
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"My Test Share","rootPath":null}"#,
+            )?)
             .await?;
 
         assert_eq!(resp.status(), StatusCode::OK);
@@ -240,7 +290,10 @@ async fn share_create_returns_share_with_correct_fields() -> anyhow::Result<()> 
         assert!(json["id"].is_string(), "share.id should be a string");
         assert_eq!(json["name"], "My Test Share");
         assert_eq!(json["capability"], "Write");
-        assert!(json["createdAt"].is_string(), "share.createdAt should be set");
+        assert!(
+            json["createdAt"].is_string(),
+            "share.createdAt should be set"
+        );
         Ok(())
     })
     .await
@@ -251,14 +304,21 @@ async fn share_create_then_list_returns_it() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let create_resp = app
             .clone()
-            .oneshot(post_json("/api/shareCreate", r#"{"name":"Listed Share","rootPath":null}"#)?)
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Listed Share","rootPath":null}"#,
+            )?)
             .await?;
         assert_eq!(create_resp.status(), StatusCode::OK);
         let created = json_body(create_resp).await?;
         let created_id = created["id"].as_str().unwrap().to_owned();
 
         let list_resp = app
-            .oneshot(Request::builder().uri("/api/sharesList").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/sharesList")
+                    .body(Body::empty())?,
+            )
             .await?;
         assert_eq!(list_resp.status(), StatusCode::OK);
         let list = json_body(list_resp).await?;
@@ -276,12 +336,19 @@ async fn share_create_multiple_shares() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         for i in 0..3usize {
             let body = format!(r#"{{"name":"Share {}","rootPath":null}}"#, i);
-            let resp = app.clone().oneshot(post_json("/api/shareCreate", body)?).await?;
+            let resp = app
+                .clone()
+                .oneshot(post_json("/api/shareCreate", body)?)
+                .await?;
             assert_eq!(resp.status(), StatusCode::OK);
         }
 
         let list_resp = app
-            .oneshot(Request::builder().uri("/api/sharesList").body(Body::empty())?)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/sharesList")
+                    .body(Body::empty())?,
+            )
             .await?;
         let list = json_body(list_resp).await?;
         assert_eq!(list.as_array().unwrap().len(), 3);
@@ -297,7 +364,10 @@ async fn share_ticket_returns_ticket_string() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let create_resp = app
             .clone()
-            .oneshot(post_json("/api/shareCreate", r#"{"name":"Ticket Test","rootPath":null}"#)?)
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Ticket Test","rootPath":null}"#,
+            )?)
             .await?;
         let created = json_body(create_resp).await?;
         let share_id = created["id"].as_str().unwrap().to_owned();
@@ -314,7 +384,10 @@ async fn share_ticket_returns_ticket_string() -> anyhow::Result<()> {
         let ticket_str = ticket_json["ticket"].as_str().unwrap();
         assert!(!ticket_str.is_empty(), "ticket string should be non-empty");
         // iroh tickets begin with a known prefix; just check it's a reasonable string.
-        assert!(ticket_str.len() > 20, "ticket should be a substantial base-32/58 string");
+        assert!(
+            ticket_str.len() > 20,
+            "ticket should be a substantial base-32/58 string"
+        );
         Ok(())
     })
     .await
@@ -325,7 +398,10 @@ async fn share_ticket_write_does_not_require_peer_id() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let create_resp = app
             .clone()
-            .oneshot(post_json("/api/shareCreate", r#"{"name":"Write Ticket Test","rootPath":null}"#)?)
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Write Ticket Test","rootPath":null}"#,
+            )?)
             .await?;
         let created = json_body(create_resp).await?;
         let share_id = created["id"].as_str().unwrap().to_owned();
@@ -340,7 +416,10 @@ async fn share_ticket_write_does_not_require_peer_id() -> anyhow::Result<()> {
         assert_eq!(ticket_resp.status(), StatusCode::OK);
         let ticket_json = json_body(ticket_resp).await?;
         let ticket_str = ticket_json["ticket"].as_str().unwrap();
-        assert!(!ticket_str.is_empty(), "write ticket string should be non-empty");
+        assert!(
+            !ticket_str.is_empty(),
+            "write ticket string should be non-empty"
+        );
 
         let ticket = iroh_docs::DocTicket::from_str(ticket_str)?;
         assert!(
@@ -409,7 +488,11 @@ async fn startup_restores_persisted_trusted_peers() -> anyhow::Result<()> {
 
     let (app, handles) = create_app(dir.path().to_path_buf(), AuthHook::new(true)).await?;
     let node_info_resp = app
-        .oneshot(Request::builder().uri("/api/nodeInfo").body(Body::empty())?)
+        .oneshot(
+            Request::builder()
+                .uri("/api/nodeInfo")
+                .body(Body::empty())?,
+        )
         .await?;
     assert_eq!(node_info_resp.status(), StatusCode::OK);
 
@@ -528,7 +611,8 @@ async fn write_joined_share_allows_runtime_writes() -> anyhow::Result<()> {
 }
 
 #[tokio::test]
-async fn read_join_with_root_path_starts_background_sync_and_reports_progress() -> anyhow::Result<()> {
+async fn read_join_with_root_path_starts_background_sync_and_reports_progress() -> anyhow::Result<()>
+{
     with_app_state(|owner_app, owner_state, _owner_dir| async move {
         with_app_state(|joiner_app, _joiner_state, joiner_dir| async move {
             // Create and seed the share first so ticket snapshot includes file entries.
@@ -542,9 +626,14 @@ async fn read_join_with_root_path_starts_background_sync_and_reports_progress() 
 
             // Ensure owner doc can read the entry before issuing ticket/join.
             let seeded = doc
-                .get_one(iroh_docs::store::Query::single_latest_per_key().key_exact("file:hello.txt"))
+                .get_one(
+                    iroh_docs::store::Query::single_latest_per_key().key_exact("file:hello.txt"),
+                )
                 .await?;
-            assert!(seeded.is_some(), "owner should observe seeded file entry before join");
+            assert!(
+                seeded.is_some(),
+                "owner should observe seeded file entry before join"
+            );
 
             let ticket_resp = owner_app
                 .oneshot(post_json(
@@ -591,9 +680,15 @@ async fn read_join_with_root_path_starts_background_sync_and_reports_progress() 
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             }
-            assert!(observed_progress, "sync progress endpoint should report state for joined read share");
+            assert!(
+                observed_progress,
+                "sync progress endpoint should report state for joined read share"
+            );
 
-            assert!(tokio::fs::try_exists(&mirror_root).await?, "mirror root should exist");
+            assert!(
+                tokio::fs::try_exists(&mirror_root).await?,
+                "mirror root should exist"
+            );
 
             let progress_resp = joiner_app
                 .clone()

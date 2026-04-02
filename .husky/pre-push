@@ -1,4 +1,13 @@
 #!/bin/sh
 . "$(dirname "$0")/_/husky.sh"
+. "$(dirname "$0")/lib/run.sh"
 
-pnpm test:backend
+run_step "Rust clippy" cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings || {
+	echo "[husky] Hint: fix lints or run clippy locally before push."
+	exit 1
+}
+
+run_step_with_timeout 900 "Backend tests" pnpm test:backend || {
+	echo "[husky] Hint: run 'pnpm test:backend' and inspect failures."
+	exit 1
+}

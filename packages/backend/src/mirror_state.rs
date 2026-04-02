@@ -125,15 +125,17 @@ impl MirrorEntryCursor {
                 LIMIT ?3
                 ",
             )?;
-            let rows = statement.query_map(params![self.share_id, last_path, self.batch_size], |row| {
-                Ok(MirrorEntry {
-                    share_id: row.get(0)?,
-                    relative_path: row.get(1)?,
-                    path_kind: PathKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
-                    content_hash: row.get(3)?,
-                    last_seen_revision: row.get(4)?,
-                })
-            })?;
+            let rows =
+                statement.query_map(params![self.share_id, last_path, self.batch_size], |row| {
+                    Ok(MirrorEntry {
+                        share_id: row.get(0)?,
+                        relative_path: row.get(1)?,
+                        path_kind: PathKind::from_str(&row.get::<_, String>(2)?)
+                            .map_err(to_sql_err)?,
+                        content_hash: row.get(3)?,
+                        last_seen_revision: row.get(4)?,
+                    })
+                })?;
             for row in rows {
                 rows_batch.push(row?);
             }
@@ -499,7 +501,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("mirror_state.sqlite3");
 
-        let store = MirrorStateStore::load(path.clone()).await.expect("load store");
+        let store = MirrorStateStore::load(path.clone())
+            .await
+            .expect("load store");
         store
             .upsert_entry(
                 "share-1",
@@ -534,10 +538,7 @@ mod tests {
             .await
             .expect("list conflicts");
         assert_eq!(conflicts.len(), 1);
-        assert_eq!(
-            conflicts[0].kind,
-            ConflictKind::IncomingSharedPathBlocked
-        );
+        assert_eq!(conflicts[0].kind, ConflictKind::IncomingSharedPathBlocked);
     }
 
     #[tokio::test]
@@ -608,9 +609,7 @@ mod tests {
             .await
             .expect("upsert local extra");
 
-        let mut cursor = store
-            .mirrored_entries_cursor("share-1", 1)
-            .expect("cursor");
+        let mut cursor = store.mirrored_entries_cursor("share-1", 1).expect("cursor");
 
         let first = cursor.next_entry().expect("next first").expect("row 1");
         let second = cursor.next_entry().expect("next second").expect("row 2");
@@ -618,7 +617,10 @@ mod tests {
 
         assert_eq!(first.relative_path, "alpha.jpg");
         assert_eq!(second.relative_path, "zeta.jpg");
-        assert!(third.is_none(), "cursor should be exhausted after two mirrored rows");
+        assert!(
+            third.is_none(),
+            "cursor should be exhausted after two mirrored rows"
+        );
     }
 
     #[tokio::test]

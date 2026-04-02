@@ -24,7 +24,9 @@ pub enum FsApplyResultKind {
         last_seen_revision: Option<String>,
     },
     DeleteSuccess,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 impl FsApplyResultKind {

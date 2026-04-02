@@ -16,7 +16,7 @@ use axum::{
 };
 use futures_util::StreamExt;
 use iroh::{Endpoint, endpoint::presets, protocol::Router as IrohRouter};
-use iroh_blobs::{BlobsProtocol, ALPN as BLOBS_ALPN, api::Store as BlobsStore, store::fs::FsStore};
+use iroh_blobs::{ALPN as BLOBS_ALPN, BlobsProtocol, api::Store as BlobsStore, store::fs::FsStore};
 use iroh_docs::{ALPN as DOCS_ALPN, api::DocsApi, protocol::Docs, store::Query};
 use iroh_gossip::{ALPN as GOSSIP_ALPN, net::Gossip};
 use serde::{Deserialize, Serialize};
@@ -26,8 +26,8 @@ use auth::AuthHook;
 use fs::WatcherManager;
 use mirror_state::{MirrorStateStore, PathKind};
 use permissions::PermissionStore;
-use sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 use reconciler::{IncomingManifestEntry, ReconcilerConfig};
+use sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -98,15 +98,12 @@ pub async fn create_app_with_state(
         .await?;
 
     let docs_api = Arc::new(docs.api().clone());
-    let trusted_peers = Arc::new(
-        TrustedPeersStore::load(data_dir.join("trusted_peers.json")).await?,
-    );
-    let mirror_state = Arc::new(
-        MirrorStateStore::load(data_dir.join("mirror_state.sqlite3")).await?,
-    );
+    let trusted_peers =
+        Arc::new(TrustedPeersStore::load(data_dir.join("trusted_peers.json")).await?);
+    let mirror_state =
+        Arc::new(MirrorStateStore::load(data_dir.join("mirror_state.sqlite3")).await?);
 
-    let permissions =
-        Arc::new(PermissionStore::load(data_dir.join("permissions.json")).await?);
+    let permissions = Arc::new(PermissionStore::load(data_dir.join("permissions.json")).await?);
     let read_sync = Arc::new(ReadSyncManager::new());
 
     // Restore trusted peers discovered from prior ticket joins.
@@ -137,13 +134,11 @@ pub async fn create_app_with_state(
             }
             if let Some(root_path) =
                 read_meta(&docs_api, &blobs_store, &doc_id, "meta:rootPath").await
-            {
-                if let Err(e) = watcher_manager
+                && let Err(e) = watcher_manager
                     .start_watcher(doc_id, PathBuf::from(root_path))
                     .await
-                {
-                    eprintln!("Failed to restore watcher for {}: {}", doc_id, e);
-                }
+            {
+                eprintln!("Failed to restore watcher for {}: {}", doc_id, e);
             }
         }
     }
@@ -165,10 +160,14 @@ pub async fn create_app_with_state(
         for cfg in configs {
             match iroh_docs::NamespaceId::from_str(&cfg.share_id) {
                 Ok(doc_id) => {
-                    start_read_sync_background(state.clone(), doc_id, PathBuf::from(cfg.root_path)).await;
+                    start_read_sync_background(state.clone(), doc_id, PathBuf::from(cfg.root_path))
+                        .await;
                 }
                 Err(err) => {
-                    eprintln!("[read-sync] Skipping invalid persisted share id '{}': {}", cfg.share_id, err);
+                    eprintln!(
+                        "[read-sync] Skipping invalid persisted share id '{}': {}",
+                        cfg.share_id, err
+                    );
                 }
             }
         }
@@ -199,9 +198,7 @@ pub async fn run() -> anyhow::Result<()> {
     use tokio::net::TcpListener;
 
     let workspace_root = std::env::current_dir()?;
-    let _ = dotenvy::from_filename(
-        workspace_root.join("packages/backend/.env.local"),
-    );
+    let _ = dotenvy::from_filename(workspace_root.join("packages/backend/.env.local"));
 
     let data_dir = match std::env::var("IROH_DATA_DIR") {
         Ok(val) => {
@@ -328,10 +325,8 @@ async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
     if let Ok(mut stream) = state.docs.list().await {
         while let Some(Ok((doc_id, capability))) = stream.next().await {
             let name = read_doc_string_key(&state, &doc_id, "meta:name").await;
-            let created_at =
-                read_doc_string_key(&state, &doc_id, "meta:createdAt").await;
-            let root_path =
-                read_doc_string_key(&state, &doc_id, "meta:rootPath").await;
+            let created_at = read_doc_string_key(&state, &doc_id, "meta:createdAt").await;
+            let root_path = read_doc_string_key(&state, &doc_id, "meta:rootPath").await;
 
             let capability_str = match capability {
                 iroh_docs::CapabilityKind::Write => "Write".to_string(),
@@ -355,12 +350,16 @@ async fn share_sync_progress(
     State(state): State<Arc<AppState>>,
     axum::extract::Query(query): axum::extract::Query<ShareSyncProgressQuery>,
 ) -> Result<Json<ShareSyncProgressResponse>, (StatusCode, Json<serde_json::Value>)> {
-    let progress = state.read_sync.get_progress(&query.share_id).await.ok_or_else(|| {
-        (
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "progress not found" })),
-        )
-    })?;
+    let progress = state
+        .read_sync
+        .get_progress(&query.share_id)
+        .await
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "progress not found" })),
+            )
+        })?;
 
     Ok(Json(ShareSyncProgressResponse {
         share_id: progress.share_id,
@@ -391,13 +390,9 @@ async fn share_create(
     doc.set_bytes(author_id, "meta:name", input.name.as_bytes().to_vec())
         .await
         .unwrap();
-    doc.set_bytes(
-        author_id,
-        "meta:createdAt",
-        created_at.as_bytes().to_vec(),
-    )
-    .await
-    .unwrap();
+    doc.set_bytes(author_id, "meta:createdAt", created_at.as_bytes().to_vec())
+        .await
+        .unwrap();
 
     if let Some(ref path) = input.root_path {
         doc.set_bytes(author_id, "meta:rootPath", path.as_bytes().to_vec())
@@ -520,8 +515,7 @@ async fn share_join(
         eprintln!("[shareJoin] Failed to persist trusted peers: {}", err);
     }
 
-    let ticket_peer_ids: Vec<iroh::EndpointId> =
-        ticket.nodes.iter().map(|n| n.id).collect();
+    let ticket_peer_ids: Vec<iroh::EndpointId> = ticket.nodes.iter().map(|n| n.id).collect();
 
     let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))
         .await
@@ -585,7 +579,10 @@ async fn share_join(
             if let Err(err) = sync_read_mirror_once(&state, doc.id(), PathBuf::from(path)).await {
                 state
                     .read_sync
-                    .set_error(&doc.id().to_string(), format!("initial sync failed: {}", err))
+                    .set_error(
+                        &doc.id().to_string(),
+                        format!("initial sync failed: {}", err),
+                    )
                     .await;
             }
             start_read_sync_background(state.clone(), doc.id(), PathBuf::from(path)).await;
@@ -668,7 +665,7 @@ async fn sync_read_mirror_once(
         let query = Query::single_latest_per_key().key_prefix("file:");
         let stream = match tokio::time::timeout(Duration::from_secs(2), doc.get_many(query)).await {
             Ok(Ok(stream)) => stream,
-            Ok(Err(err)) => return Err(err.into()),
+            Ok(Err(err)) => return Err(err),
             Err(_) => {
                 if attempt == 49 {
                     break;
@@ -739,23 +736,22 @@ async fn sync_read_mirror_once(
             "applying-plan",
             0,
             Some(plan.actions.len() as u64),
-            format!("Applying {} planned filesystem operations", plan.actions.len()),
+            format!(
+                "Applying {} planned filesystem operations",
+                plan.actions.len()
+            ),
         )
         .await;
 
     let mut apply_batch = Vec::with_capacity(plan.actions.len());
     for action in plan.actions {
         let bytes = match &action {
-            reconciler::ReconciliationAction::Create {
-                content_hash, ..
-            }
+            reconciler::ReconciliationAction::Create { content_hash, .. }
             | reconciler::ReconciliationAction::Update {
                 new_content_hash: content_hash,
                 ..
             }
-            | reconciler::ReconciliationAction::Rename {
-                content_hash, ..
-            } => {
+            | reconciler::ReconciliationAction::Rename { content_hash, .. } => {
                 let hash = iroh_blobs::Hash::from_str(content_hash)?;
                 Some(state.blobs.get_bytes(hash).await?)
             }
@@ -781,13 +777,19 @@ async fn sync_read_mirror_once(
                 content_hash,
                 last_seen_revision,
             } => {
-                if let Some(hash) = content_hash {
-                    if let Some(rev) = last_seen_revision {
-                        state
-                            .mirror_state
-                            .upsert_entry(&share_id, &result.relative_path, path_kind, Some(&hash), Some(&rev))
-                            .await?;
-                    }
+                if let Some(hash) = content_hash
+                    && let Some(rev) = last_seen_revision
+                {
+                    state
+                        .mirror_state
+                        .upsert_entry(
+                            &share_id,
+                            &result.relative_path,
+                            path_kind,
+                            Some(&hash),
+                            Some(&rev),
+                        )
+                        .await?;
                 }
             }
             FsApplyResultKind::DeleteSuccess => {
@@ -874,7 +876,9 @@ async fn start_read_sync_background(
             let mut ticker = sync::ReadSyncManager::sync_interval();
             loop {
                 ticker.tick().await;
-                if let Err(err) = sync_read_mirror_once(&task_state, doc_id, root_path.clone()).await {
+                if let Err(err) =
+                    sync_read_mirror_once(&task_state, doc_id, root_path.clone()).await
+                {
                     task_state
                         .read_sync
                         .set_error(&share_id, format!("sync failed: {}", err))
