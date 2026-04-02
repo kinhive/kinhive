@@ -2,6 +2,27 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
+			"label": "dev:backend",
+			"type": "shell",
+			"command": "pnpm dev:backend",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "dev:web",
+			"type": "shell",
+			"command": "pnpm dev:web",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "dev:all",
+			"type": "shell",
+			"command": "pnpm dev:all",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
 			"type": "npm",
 			"script": "build",
 			"group": {
