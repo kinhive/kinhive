@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js-quality-build:
+    name: JS Quality And Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Setup pnpm From packageManager
+        run: |
+          corepack enable
+          corepack install
+          pnpm --version
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Biome Check
+        run: pnpm lint:biome
+
+      - name: Build Web
+        run: pnpm build:web
+
+  rust-quality-test:
+    name: Rust Quality And Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust Fmt Check
+        run: cargo fmt --manifest-path packages/backend/Cargo.toml --all --check
+
+      - name: Rust Clippy
+        run: cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
+
+      - name: Backend Tests
+        run: cargo test --manifest-path packages/backend/Cargo.toml
