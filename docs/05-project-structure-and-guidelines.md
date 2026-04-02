@@ -28,7 +28,7 @@ kinhive/
 - Put actionable technical TODOs in [todos](../todos/).
 - Use one file per topic, with clear rationale and acceptance criteria.
 - Prefer filename pattern:
-  - `<topic>-<action>.md` (for example: `notify-integration.md`, `memfs-testable-io.md`)
+  - `<topic>-<action>.md` (for example: `notify-integration.md`, `sync-eta-progress.md`)
 
 ### 2. Docs placement
 - Put durable architecture/process documentation in [docs](./).
@@ -49,7 +49,7 @@ kinhive/
 - Add targeted unit tests when logic has many branches or failure paths.
 - For filesystem-heavy logic:
   - Keep real FS integration tests
-  - Add in-memory FS tests (planned via `memfs`) where deterministic behavior helps.
+  - Add tempfs-backed tests (`tempfile::TempDir`) for deterministic behavior with real FS semantics.
 
 ## Project Goals
 

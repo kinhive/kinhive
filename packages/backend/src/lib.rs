@@ -26,7 +26,7 @@ use auth::AuthHook;
 use fs::WatcherManager;
 use mirror_state::{MirrorStateStore, PathKind};
 use permissions::PermissionStore;
-use sync::ReadSyncManager;
+use sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 use reconciler::{IncomingManifestEntry, ReconcilerConfig};
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -743,13 +743,6 @@ async fn sync_read_mirror_once(
         )
         .await;
 
-    // Pre-fetch all needed bytes asynchronously before blocking apply
-    #[derive(Debug, Clone)]
-    struct FsApplyWork {
-        action: reconciler::ReconciliationAction,
-        bytes: Option<bytes::Bytes>,
-    }
-
     let mut apply_batch = Vec::with_capacity(plan.actions.len());
     for action in plan.actions {
         let bytes = match &action {
@@ -771,166 +764,9 @@ async fn sync_read_mirror_once(
         apply_batch.push(FsApplyWork { action, bytes });
     }
 
-    // Apply all filesystem operations in a single blocking call
-    #[derive(Debug)]
-    struct FsApplyResult {
-        relative_path: String,
-        kind: FsApplyResultKind,
-    }
-
-    #[derive(Debug)]
-    enum FsApplyResultKind {
-        /// Operation succeeded; includes metadata to persist
-        Success {
-            path_kind: PathKind,
-            content_hash: Option<String>,
-            last_seen_revision: Option<String>,
-        },
-        /// Operation succeeded for Delete
-        DeleteSuccess,
-        /// Operation failed; includes error message and which path was affected
-        Error { message: String },
-    }
-
     let apply_results = tokio::task::spawn_blocking({
         let root_path = root_path.clone();
-        move || {
-            let mut results = Vec::new();
-            for work in apply_batch {
-                match work.action {
-                    reconciler::ReconciliationAction::Create {
-                        relative_path,
-                        content_hash,
-                        last_seen_revision,
-                    } => {
-                        let full_path = root_path.join(&relative_path);
-                        if let Some(parent) = full_path.parent() {
-                            let _ = std::fs::create_dir_all(parent);
-                        }
-                        match std::fs::write(&full_path, work.bytes.unwrap_or_default()) {
-                            Ok(()) => {
-                                results.push(FsApplyResult {
-                                    relative_path,
-                                    kind: FsApplyResultKind::Success {
-                                        path_kind: PathKind::Mirrored,
-                                        content_hash: Some(content_hash),
-                                        last_seen_revision: Some(last_seen_revision),
-                                    },
-                                });
-                            }
-                            Err(err) => {
-                                results.push(FsApplyResult {
-                                    relative_path,
-                                    kind: FsApplyResultKind::Error {
-                                        message: format!("write failed: {}", err),
-                                    },
-                                });
-                            }
-                        }
-                    }
-                    reconciler::ReconciliationAction::Update {
-                        relative_path,
-                        new_content_hash: content_hash,
-                        last_seen_revision,
-                        ..
-                    } => {
-                        let full_path = root_path.join(&relative_path);
-                        if let Some(parent) = full_path.parent() {
-                            let _ = std::fs::create_dir_all(parent);
-                        }
-                        match std::fs::write(&full_path, work.bytes.unwrap_or_default()) {
-                            Ok(()) => {
-                                results.push(FsApplyResult {
-                                    relative_path,
-                                    kind: FsApplyResultKind::Success {
-                                        path_kind: PathKind::Mirrored,
-                                        content_hash: Some(content_hash),
-                                        last_seen_revision: Some(last_seen_revision),
-                                    },
-                                });
-                            }
-                            Err(err) => {
-                                results.push(FsApplyResult {
-                                    relative_path,
-                                    kind: FsApplyResultKind::Error {
-                                        message: format!("write failed: {}", err),
-                                    },
-                                });
-                            }
-                        }
-                    }
-                    reconciler::ReconciliationAction::Delete { relative_path } => {
-                        let full_path = root_path.join(&relative_path);
-                        match std::fs::remove_file(&full_path) {
-                            Ok(()) => {
-                                results.push(FsApplyResult {
-                                    relative_path,
-                                    kind: FsApplyResultKind::DeleteSuccess,
-                                });
-                            }
-                            Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
-                                results.push(FsApplyResult {
-                                    relative_path,
-                                    kind: FsApplyResultKind::Error {
-                                        message: format!("delete failed: {}", err),
-                                    },
-                                });
-                            }
-                            Err(_) => {
-                                // NotFound is not an error; the file is already gone
-                                results.push(FsApplyResult {
-                                    relative_path,
-                                    kind: FsApplyResultKind::DeleteSuccess,
-                                });
-                            }
-                        }
-                    }
-                    reconciler::ReconciliationAction::Rename {
-                        from_path,
-                        to_path,
-                        content_hash,
-                        last_seen_revision,
-                    } => {
-                        let from_full = root_path.join(&from_path);
-                        let to_full = root_path.join(&to_path);
-                        if let Some(parent) = to_full.parent() {
-                            let _ = std::fs::create_dir_all(parent);
-                        }
-                        if std::fs::rename(&from_full, &to_full).is_ok() {
-                            results.push(FsApplyResult {
-                                relative_path: to_path,
-                                kind: FsApplyResultKind::Success {
-                                    path_kind: PathKind::Mirrored,
-                                    content_hash: Some(content_hash),
-                                    last_seen_revision: Some(last_seen_revision),
-                                },
-                            });
-                        } else {
-                            // Fallback: write file to destination and delete source
-                            if let Ok(()) = std::fs::write(&to_full, work.bytes.unwrap_or_default()) {
-                                let _ = std::fs::remove_file(&from_full);
-                                results.push(FsApplyResult {
-                                    relative_path: to_path,
-                                    kind: FsApplyResultKind::Success {
-                                        path_kind: PathKind::Mirrored,
-                                        content_hash: Some(content_hash),
-                                        last_seen_revision: Some(last_seen_revision),
-                                    },
-                                });
-                            } else {
-                                results.push(FsApplyResult {
-                                    relative_path: to_path,
-                                    kind: FsApplyResultKind::Error {
-                                        message: "rename failed and fallback write also failed".to_string(),
-                                    },
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-            results
-        }
+        move || sync::apply_batch(&root_path, apply_batch)
     })
     .await?;
 

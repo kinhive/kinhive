@@ -25,6 +25,8 @@
 //! - `sync/apply.rs`: Extract filesystem apply logic (FsApplyWork, FsApplyResult)
 //! - This module continues to serve as the public API and type definitions.
 
+pub mod apply;
 pub mod progress;
 
+pub use apply::{FsApplyResultKind, FsApplyWork, apply_batch};
 pub use progress::{ProgressThrottle, ReadSyncManager, SyncProgress};
