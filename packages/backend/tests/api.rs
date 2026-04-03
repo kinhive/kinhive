@@ -26,7 +26,7 @@ where
     Fut: Future<Output = anyhow::Result<()>>,
 {
     let dir = tempdir()?;
-    let (router, handles) = create_app(dir.path().to_path_buf(), AuthHook::new(false)).await?;
+    let (router, handles) = create_app(dir.path().to_path_buf(), AuthHook::new()).await?;
     let result = f(router, dir).await;
     handles.close().await;
     result
@@ -39,7 +39,7 @@ where
 {
     let dir = tempdir()?;
     let (router, handles, state) =
-        create_app_with_state(dir.path().to_path_buf(), AuthHook::new(false)).await?;
+        create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
     let result = f(router, state, dir).await;
     handles.close().await;
     result
@@ -486,7 +486,7 @@ async fn startup_restores_persisted_trusted_peers() -> anyhow::Result<()> {
     });
     tokio::fs::write(&trusted_path, serde_json::to_vec_pretty(&payload)?).await?;
 
-    let (app, handles) = create_app(dir.path().to_path_buf(), AuthHook::new(true)).await?;
+    let (app, handles) = create_app(dir.path().to_path_buf(), AuthHook::new()).await?;
     let node_info_resp = app
         .oneshot(
             Request::builder()

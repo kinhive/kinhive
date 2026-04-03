@@ -80,7 +80,6 @@ This is a monorepo using **pnpm** workspaces and Turbo.
   ```
   BACKEND_STATS_PORT=46815
   IROH_DATA_DIR=.data/iroh
-  kinhive_STRICT_AUTH=0
   ```
 - Web: `packages/web/.env.local`
   ```

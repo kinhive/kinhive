@@ -116,15 +116,15 @@ async fn try_connect(client: &Endpoint, server_addr: iroh::EndpointAddr) -> bool
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-/// In strict mode, a peer NOT on the whitelist must be rejected.
+/// An unknown peer must be rejected.
 #[tokio::test]
-async fn strict_mode_rejects_unknown_peer() -> anyhow::Result<()> {
-    let auth = AuthHook::with_managed_alpns(true, &[TEST_ALPN]);
+async fn rejects_unknown_peer() -> anyhow::Result<()> {
+    let auth = AuthHook::with_managed_alpns(&[TEST_ALPN]);
     let server = TestServer::start(auth).await?;
     let client = make_client().await?;
 
     let accepted = try_connect(&client, server.addr()).await;
-    assert!(!accepted, "strict mode should reject an unwhitelisted peer");
+    assert!(!accepted, "unknown peer must be rejected");
 
     client.close().await;
     server.shutdown().await
@@ -132,8 +132,8 @@ async fn strict_mode_rejects_unknown_peer() -> anyhow::Result<()> {
 
 /// After `allow()`, the same peer must be accepted.
 #[tokio::test]
-async fn strict_mode_accepts_whitelisted_peer() -> anyhow::Result<()> {
-    let auth = AuthHook::with_managed_alpns(true, &[TEST_ALPN]);
+async fn accepts_whitelisted_peer() -> anyhow::Result<()> {
+    let auth = AuthHook::with_managed_alpns(&[TEST_ALPN]);
     let server = TestServer::start(auth).await?;
     let client = make_client().await?;
     let client_id = client.id();
@@ -148,26 +148,11 @@ async fn strict_mode_accepts_whitelisted_peer() -> anyhow::Result<()> {
     server.shutdown().await
 }
 
-/// In open mode, every peer is accepted regardless of the whitelist.
-#[tokio::test]
-async fn open_mode_accepts_all_peers() -> anyhow::Result<()> {
-    let auth = AuthHook::with_managed_alpns(false, &[TEST_ALPN]); // strict=false
-    let server = TestServer::start(auth).await?;
-    let client = make_client().await?;
-
-    // No whitelist entry – but open mode so it must still succeed.
-    let accepted = try_connect(&client, server.addr()).await;
-    assert!(accepted, "open mode should accept any peer");
-
-    client.close().await;
-    server.shutdown().await
-}
-
 /// Whitelisting through one clone must also be seen through another clone
 /// (they share the backing `Arc`).
 #[tokio::test]
 async fn whitelist_change_visible_across_clones() -> anyhow::Result<()> {
-    let auth1 = AuthHook::with_managed_alpns(true, &[TEST_ALPN]);
+    let auth1 = AuthHook::with_managed_alpns(&[TEST_ALPN]);
     let auth2 = auth1.clone(); // shared Arc
     let server = TestServer::start(auth1).await?;
     let client = make_client().await?;
@@ -196,7 +181,7 @@ async fn unmanaged_alpn_always_passes_through() -> anyhow::Result<()> {
 
     // Server manages TEST_ALPN only.  We register OTHER_ALPN as a handler so
     // the TLS handshake succeeds.
-    let auth = AuthHook::with_managed_alpns(true, &[TEST_ALPN]);
+    let auth = AuthHook::with_managed_alpns(&[TEST_ALPN]);
     let ep = Endpoint::empty_builder().hooks(auth).bind().await?;
     let router = Router::builder(ep)
         .accept(TEST_ALPN, DrainHandler)

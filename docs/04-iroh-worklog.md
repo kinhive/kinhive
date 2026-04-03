@@ -37,9 +37,8 @@ iroh-gossip  = "0.96.0"
 ## Auth / Whitelist
 
 - `AuthHook` wraps an `Arc<RwLock<HashSet<EndpointId>>>` whitelist.
-- **Open mode** (default): all peers accepted on managed ALPNs.
-- **Strict mode** (`kinhive_STRICT_AUTH=1`): unknown peers rejected on managed ALPNs.
-- Whitelist additions happen through ticket join flow (`shareJoin`) by consuming `ticket.nodes`.
+- Unknown peers are **always rejected** on managed ALPNs — there is no open mode.
+- Whitelist additions happen through the ticket join flow (`shareJoin`) by consuming `ticket.nodes`.
 
 ## Sync Model
 
@@ -77,4 +76,4 @@ pnpm test:backend  # cargo test --manifest-path packages/backend/Cargo.toml
 ## Remaining Follow-ups
 
 - Optional: add explicit rejection for malformed/empty `ticket.nodes` before import.
-- Optional: persist trusted peers derived from accepted tickets to reduce strict-mode restart friction.
+- Optional: persist trusted peers derived from accepted tickets so they survive restarts.

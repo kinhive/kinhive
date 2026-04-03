@@ -18,7 +18,7 @@ impl TestNode {
     pub async fn start() -> Result<Self> {
         let data_dir = tempdir()?;
         let (app, handles, state) =
-            create_app_with_state(data_dir.path().to_path_buf(), AuthHook::new(false)).await?;
+            create_app_with_state(data_dir.path().to_path_buf(), AuthHook::new()).await?;
 
         Ok(Self {
             app,

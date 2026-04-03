@@ -212,7 +212,8 @@ pub async fn run() -> anyhow::Result<()> {
         Err(_) => workspace_root.join(".data/iroh"),
     };
 
-    let auth_hook = AuthHook::from_env();
+    let auth_hook = AuthHook::new();
+    println!("[auth] Whitelist enforcement active – peers must be admitted via ticket join.");
     let (app, handles) = create_app(data_dir, auth_hook).await?;
 
     let port = std::env::var("BACKEND_STATS_PORT")

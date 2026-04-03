@@ -4,11 +4,9 @@
 //! layer. This is defence-in-depth on top of iroh-docs' internal ticket
 //! validation.
 //!
-//! # Modes
-//!
-//! * **Open mode** (default) – all peers are accepted and logged.
-//! * **Strict mode** (`kinhive_STRICT_AUTH=1`) – only explicitly whitelisted
-//!   node IDs are accepted on managed ALPNs.
+//! Unknown peers are always rejected on managed ALPNs. The only way to admit
+//! a peer is via [`AuthHook::allow`], which is called automatically during the
+//! ticket-join flow.
 //!
 //! # Populating the whitelist
 //!
@@ -36,46 +34,25 @@ const IROH_ALPNS: &[&[u8]] = &[DOCS_ALPN, BLOBS_ALPN, GOSSIP_ALPN];
 #[derive(Clone, Debug)]
 pub struct AuthHook {
     whitelist: Arc<RwLock<HashSet<EndpointId>>>,
-    /// When `true`, connections from unknown peers on managed ALPNs are rejected.
-    pub strict: bool,
     /// ALPNs that this hook enforces (others are always accepted).
     managed_alpns: Arc<Vec<Vec<u8>>>,
 }
 
 impl AuthHook {
     /// Create a hook that manages the default iroh sub-protocol ALPNs.
-    pub fn new(strict: bool) -> Self {
-        Self::with_managed_alpns(strict, IROH_ALPNS)
+    pub fn new() -> Self {
+        Self::with_managed_alpns(IROH_ALPNS)
     }
 
     /// Create a hook with a custom set of managed ALPNs.
     ///
     /// Useful for testing with a synthetic ALPN without the full iroh protocol
     /// stack.
-    pub fn with_managed_alpns(strict: bool, alpns: &[&[u8]]) -> Self {
+    pub fn with_managed_alpns(alpns: &[&[u8]]) -> Self {
         Self {
             whitelist: Arc::new(RwLock::new(HashSet::new())),
-            strict,
             managed_alpns: Arc::new(alpns.iter().map(|a| a.to_vec()).collect()),
         }
-    }
-
-    /// Convenience constructor that reads `kinhive_STRICT_AUTH` from the
-    /// environment. Any non-empty, non-zero value enables strict mode.
-    pub fn from_env() -> Self {
-        let strict = std::env::var("kinhive_STRICT_AUTH")
-            .map(|v| !v.is_empty() && v != "0")
-            .unwrap_or(false);
-        if strict {
-            println!(
-                "[auth] Strict mode enabled – only whitelisted peers may connect via iroh protocols."
-            );
-        } else {
-            println!(
-                "[auth] Open mode – all peers accepted (set kinhive_STRICT_AUTH=1 to enable strict mode)."
-            );
-        }
-        Self::new(strict)
     }
 
     /// Add a peer's [`EndpointId`] to the whitelist.
@@ -119,29 +96,20 @@ impl EndpointHooks for AuthHook {
         let remote_id = conn.remote_id();
         let alpn_str = String::from_utf8_lossy(alpn);
 
-        let accepted = if self.strict {
-            let ok = self.is_allowed(&remote_id);
-            if ok {
-                println!(
-                    "[auth] Accepted iroh connection from {} on {}",
-                    remote_id, alpn_str
-                );
-            } else {
-                println!(
-                    "[auth] REJECTED iroh connection from unknown peer {} on {}",
-                    remote_id, alpn_str
-                );
-            }
-            ok
-        } else {
+        let ok = self.is_allowed(&remote_id);
+        if ok {
             println!(
-                "[auth] Accepted iroh connection from {} on {} (open mode)",
+                "[auth] Accepted iroh connection from {} on {}",
                 remote_id, alpn_str
             );
-            true
-        };
+        } else {
+            println!(
+                "[auth] REJECTED iroh connection from unknown peer {} on {}",
+                remote_id, alpn_str
+            );
+        }
 
-        if accepted {
+        if ok {
             AfterHandshakeOutcome::accept()
         } else {
             AfterHandshakeOutcome::Reject {
@@ -165,13 +133,13 @@ mod tests {
 
     #[test]
     fn starts_empty() {
-        let hook = AuthHook::new(true);
+        let hook = AuthHook::new();
         assert_eq!(hook.peer_count(), 0);
     }
 
     #[test]
     fn allow_adds_peer() {
-        let hook = AuthHook::new(true);
+        let hook = AuthHook::new();
         let id = make_id(1);
 
         assert!(!hook.is_allowed(&id));
@@ -182,7 +150,7 @@ mod tests {
 
     #[test]
     fn allow_is_idempotent() {
-        let hook = AuthHook::new(true);
+        let hook = AuthHook::new();
         let id = make_id(2);
 
         hook.allow(id);
@@ -192,7 +160,7 @@ mod tests {
 
     #[test]
     fn multiple_peers_tracked_independently() {
-        let hook = AuthHook::new(true);
+        let hook = AuthHook::new();
         let a = make_id(3);
         let b = make_id(4);
         let c = make_id(5);
@@ -208,7 +176,7 @@ mod tests {
 
     #[test]
     fn clone_shares_whitelist() {
-        let hook = AuthHook::new(true);
+        let hook = AuthHook::new();
         let hook2 = hook.clone();
         let id = make_id(6);
 
@@ -224,7 +192,7 @@ mod tests {
     #[test]
     fn manages_alpn_matches_configured() {
         const TEST_ALPN: &[u8] = b"/test/1";
-        let hook = AuthHook::with_managed_alpns(true, &[TEST_ALPN]);
+        let hook = AuthHook::with_managed_alpns(&[TEST_ALPN]);
 
         assert!(hook.manages_alpn(TEST_ALPN));
         assert!(!hook.manages_alpn(b"/other/1"));
@@ -232,20 +200,10 @@ mod tests {
 
     #[test]
     fn default_hook_manages_iroh_alpns() {
-        let hook = AuthHook::new(true);
+        let hook = AuthHook::new();
         assert!(hook.manages_alpn(DOCS_ALPN));
         assert!(hook.manages_alpn(BLOBS_ALPN));
         assert!(hook.manages_alpn(GOSSIP_ALPN));
         assert!(!hook.manages_alpn(b"/custom/alpn/1"));
-    }
-
-    // ── Mode detection ────────────────────────────────────────────────────────
-
-    #[test]
-    fn open_mode_flag() {
-        let open = AuthHook::new(false);
-        let strict = AuthHook::new(true);
-        assert!(!open.strict);
-        assert!(strict.strict);
     }
 }
