@@ -84,6 +84,12 @@ impl AuthHook {
     }
 }
 
+impl Default for AuthHook {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl EndpointHooks for AuthHook {
     async fn after_handshake(&self, conn: &ConnectionInfo) -> AfterHandshakeOutcome {
         let alpn = conn.alpn();
