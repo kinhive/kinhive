@@ -1,0 +1,52 @@
+# ── Build stage ──────────────────────────────────────────────────────────────
+FROM node:24-slim AS builder
+
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+
+RUN corepack enable
+
+WORKDIR /app
+
+# Copy workspace manifests
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/web/package.json packages/web/
+
+# Install dependencies (frozen for reproducibility)
+RUN pnpm install --frozen-lockfile
+
+# Copy source and build static assets
+COPY packages/web packages/web
+COPY tsconfig.base.json turbo.json ./
+RUN pnpm build:web
+
+# ── Runtime stage ─────────────────────────────────────────────────────────────
+FROM node:24-slim AS runtime
+
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+
+RUN corepack enable
+
+WORKDIR /app
+
+# Copy workspace manifests for production install
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/web/package.json packages/web/
+
+# Install production dependencies only
+RUN pnpm install --frozen-lockfile --prod
+
+# Copy compiled server and built frontend assets
+COPY --from=builder /app/packages/web/dist packages/web/dist
+COPY --from=builder /app/packages/web/public packages/web/public
+
+ENV WEB_PORT=3000
+ENV BACKEND_STATS_PORT=46815
+ENV BACKEND_STATS_HOST=backend
+
+EXPOSE 3000
+
+WORKDIR /app/packages/web
+
+CMD ["node", "dist/server.js"]
