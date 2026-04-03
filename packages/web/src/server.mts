@@ -36,7 +36,8 @@ function loadEnv() {
 async function main() {
 	const { webPort, backendStatsPort } = loadEnv();
 
-	const backendStatsUrl = `http://localhost:${backendStatsPort}`;
+	const backendStatsHost = process.env.BACKEND_STATS_HOST || "localhost";
+	const backendStatsUrl = `http://${backendStatsHost}:${backendStatsPort}`;
 
 	// Wrap to serve static files
 	const publicDir = path.join(
