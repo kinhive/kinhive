@@ -44,6 +44,15 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
     }
   }
 
+  async function refreshShareSilent() {
+    try {
+      const shares = await trpcClient.sharesList.query();
+      @share = shares.find((s) => s.id === shareId) ?? null;
+    } catch (e) {
+      @error = (e as Error).message;
+    }
+  }
+
   async function pollSyncProgress() {
     try {
       const progress = await trpcClient.shareSyncProgress.query(shareId);
@@ -77,7 +86,7 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
     loadShare();
     pollSyncProgress();
     const id = setInterval(() => {
-      loadShare();
+      refreshShareSilent();
       const p = @syncProgress;
       if (!p || !TERMINAL_PHASES.has(p.phase)) {
         pollSyncProgress();
