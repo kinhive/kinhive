@@ -97,7 +97,7 @@ The `DocTicket` is internally signed / capability-bound. An attacker who interce
 
 ## Currently Implemented: `after_handshake` Whitelist
 
-`auth.rs` installs an `EndpointHooks` implementation. After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh-gossip), the remote peer's `EndpointId` is checked against an in-memory whitelist. Unknown peers are rejected in **strict mode** (`kinhive_STRICT_AUTH=1`).
+`auth.rs` installs an `EndpointHooks` implementation. After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh-gossip), the remote peer's `EndpointId` is checked against an in-memory whitelist. Unknown peers are **always rejected** — the only way to admit a peer is via the ticket-join flow (`shareJoin`).
 
 ```
 Bob                                   Alice

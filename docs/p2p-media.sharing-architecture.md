@@ -156,8 +156,8 @@ Untrusted peer attempts connection:
 3. If node ID not on whitelist: connection rejected (iroh closes ALPN-level)
 4. If valid: connection established, iroh-docs/blobs sync proceeds normally
 
-**Current implementation**: after_handshake whitelist (auth.rs, kinhive_STRICT_AUTH=1) with persistent trusted peer store
-**Active direction**: Keep authorization and capabilities ticket-based (peers extracted from `DocTicket`, persisted for strict-mode restarts)
+**Current implementation**: after_handshake whitelist (auth.rs) — unknown peers always rejected; peers admitted exclusively via ticket-join (`shareJoin` extracts node IDs from `DocTicket` and adds them to the whitelist)
+**Active direction**: Keep authorization and capabilities ticket-based; persist trusted peers so they survive restarts
 ```
 
 ---

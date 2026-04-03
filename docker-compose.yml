@@ -6,7 +6,6 @@ services:
     environment:
       BACKEND_STATS_PORT: "46815"
       IROH_DATA_DIR: /data/iroh
-      kinhive_STRICT_AUTH: "0"
     volumes:
       # Internal Iroh sync state (blob cache, doc metadata, peer state) — kept in a
       # named volume so it survives restarts without cluttering the host directory.

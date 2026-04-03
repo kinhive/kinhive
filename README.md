@@ -144,7 +144,6 @@ All endpoints served on `BACKEND_STATS_PORT` (default: 46815):
 ```bash
 BACKEND_STATS_PORT=46815         # HTTP port for API endpoints
 IROH_DATA_DIR=.data/iroh         # Where Iroh persists node state
-kinhive_STRICT_AUTH=0             # Require peer on allowlist? (0=open, 1=strict)
 ```
 
 ### Web
