@@ -1,6 +1,27 @@
 import { track, effect } from 'ripple';
 import { trpcClient } from '../api.ts';
+import type { SyncProgress } from '../api.ts';
 import type { ShareItem, ShareCapability } from '../types.ts';
+
+const TERMINAL_PHASES = new Set(['completed', 'error']);
+
+function phaseLabel(phase: string): string {
+  switch (phase) {
+    case 'discovering-local-state': return 'Scanning local files…';
+    case 'fetching-manifest': return 'Fetching file list from peer…';
+    case 'applying-plan': return 'Applying changes…';
+    case 'completed': return 'Sync complete';
+    case 'error': return 'Sync error';
+    default: return phase;
+  }
+}
+
+function progressPct(p: SyncProgress): number | null {
+  if (p.total_items != null && p.total_items > 0) {
+    return Math.round((p.processed_items / p.total_items) * 100);
+  }
+  return null;
+}
 
 export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: () => void }) {
   let share = track<ShareItem | null>(null);
@@ -8,6 +29,7 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
   let error = track<string | null>(null);
   let ticket = track<string>('');
   let copiedTicket = track(false);
+  let syncProgress = track<SyncProgress | null>(null);
 
   async function loadShare() {
     @loading = true;
@@ -19,6 +41,15 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
       @error = (e as Error).message;
     } finally {
       @loading = false;
+    }
+  }
+
+  async function pollSyncProgress() {
+    try {
+      const progress = await trpcClient.shareSyncProgress.query(shareId);
+      @syncProgress = progress;
+    } catch {
+      // Ignore; endpoint returns null / 404 when no sync has run yet
     }
   }
 
@@ -44,13 +75,22 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
 
   effect(() => {
     loadShare();
+    pollSyncProgress();
+    const id = setInterval(() => {
+      loadShare();
+      const p = @syncProgress;
+      if (!p || !TERMINAL_PHASES.has(p.phase)) {
+        pollSyncProgress();
+      }
+    }, 2000);
+    return () => clearInterval(id);
   });
 
   <div class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" onclick={onClose}>
     <div class="bg-[#0a0a0a] border border-white/10 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl" onclick={(e) => e.stopPropagation()}>
       <div class="flex items-center justify-between p-6 border-b border-white/10">
         <h2 class="text-xl font-bold text-white">{@share?.name || 'Share details'}</h2>
-        <button 
+        <button
           class="text-zinc-400 hover:text-white transition p-2 hover:bg-white/10 rounded"
           onclick={onClose}
         >
@@ -78,7 +118,42 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
                   {@share.capability}
                 </div>
               </div>
+              if (@share.rootPath) {
+                <div class="col-span-2">
+                  <div class="text-zinc-500 mb-1">{'Local directory'}</div>
+                  <div class="font-mono text-xs text-zinc-400">{@share.rootPath}</div>
+                </div>
+              }
             </div>
+
+            // ── Sync progress ─────────────────────────────────────────────
+            if (@syncProgress) {
+              <div class={`border rounded-xl p-4 space-y-2 text-sm ${@syncProgress.is_error ? 'border-red-500/20 bg-red-500/5' : @syncProgress.phase === 'completed' ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-white/10 bg-black/20'}`}>
+                <div class="flex items-center justify-between gap-4">
+                  <span class={`font-medium ${@syncProgress.is_error ? 'text-red-300' : @syncProgress.phase === 'completed' ? 'text-emerald-300' : 'text-zinc-300'}`}>
+                    {phaseLabel(@syncProgress.phase)}
+                  </span>
+                  if (@syncProgress.total_items != null) {
+                    <span class="text-zinc-500 text-xs tabular-nums">
+                      {@syncProgress.processed_items}{'/'}{@syncProgress.total_items}
+                    </span>
+                  } else if (@syncProgress.processed_items > 0) {
+                    <span class="text-zinc-500 text-xs tabular-nums">{@syncProgress.processed_items}{' items'}</span>
+                  }
+                </div>
+                if (progressPct(@syncProgress) != null) {
+                  <div class="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
+                    <div
+                      class={`h-full rounded-full transition-all ${@syncProgress.is_error ? 'bg-red-500' : @syncProgress.phase === 'completed' ? 'bg-emerald-500' : 'bg-blue-500'}`}
+                      style={`width: ${progressPct(@syncProgress)}%`}
+                    ></div>
+                  </div>
+                }
+                if (@syncProgress.message) {
+                  <div class="text-zinc-500 text-xs">{@syncProgress.message}</div>
+                }
+              </div>
+            }
 
             <div>
               <div class="text-zinc-400 mb-3 font-semibold">{'Tickets'}</div>

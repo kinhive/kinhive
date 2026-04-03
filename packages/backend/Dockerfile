@@ -1,6 +1,6 @@
 # ── Build stage ──────────────────────────────────────────────────────────────
 # Rust channel is pinned in rust-toolchain.toml at the repo root
-FROM rust:stable-slim AS builder
+FROM rust:slim AS builder
 
 WORKDIR /app
 

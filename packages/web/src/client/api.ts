@@ -16,6 +16,15 @@ export interface NodeInfo {
 	activeWatchers: number;
 }
 
+export interface SyncProgress {
+	share_id: string;
+	phase: string;
+	processed_items: number;
+	total_items: number | null;
+	message: string;
+	is_error: boolean;
+}
+
 async function rpcFetch(endpoint: string, method: string, input?: unknown) {
 	const isQuery = method === "GET";
 	let url = `/api/${endpoint}`;
@@ -53,8 +62,15 @@ export const trpcClient = {
 			rpcFetch("shareTicket", "POST", input) as Promise<{ ticket: string }>,
 	},
 	shareJoin: {
-		mutate: (input: { ticket: string }) =>
+		mutate: (input: { ticket: string; rootPath?: string }) =>
 			rpcFetch("shareJoin", "POST", input) as Promise<Share>,
+	},
+	shareSyncProgress: {
+		query: (shareId: string) =>
+			rpcFetch(
+				`shareSyncProgress?shareId=${encodeURIComponent(shareId)}`,
+				"GET",
+			) as Promise<SyncProgress | null>,
 	},
 };
 

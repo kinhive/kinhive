@@ -8,14 +8,17 @@ import './tailwind.css';
 export component App() {
   const { lastError, shares, createShare, joinShare } = useShares();
   let createName = track('');
+  let createRootPath = track('');
   let joinTicket = track('');
+  let joinRootPath = track('');
 
   async function onCreate() {
     const name = @createName.trim();
     if (!name) return;
     try {
-      await createShare(name);
+      await createShare(name, @createRootPath.trim() || undefined);
       @createName = '';
+      @createRootPath = '';
     } catch {
       // Error is surfaced via lastError
     }
@@ -25,8 +28,9 @@ export component App() {
     const ticket = @joinTicket.trim();
     if (!ticket) return;
     try {
-      await joinShare(ticket);
+      await joinShare(ticket, @joinRootPath.trim() || undefined);
       @joinTicket = '';
+      @joinRootPath = '';
     } catch {
       // Error is surfaced via lastError
     }
@@ -35,7 +39,9 @@ export component App() {
   <div>
     <Header
       createName={createName}
+      createRootPath={createRootPath}
       joinTicket={joinTicket}
+      joinRootPath={joinRootPath}
       onCreate={onCreate}
       onJoin={onJoin}
     />

@@ -17,9 +17,9 @@ export function useShares() {
     }
   }
 
-  async function createShare(name: string) {
+  async function createShare(name: string, rootPath?: string) {
     try {
-      const created = await trpcClient.shareCreate.mutate({ name });
+      const created = await trpcClient.shareCreate.mutate({ name, rootPath: rootPath || undefined });
       await refreshShares();
       return created;
     } catch (e) {
@@ -29,9 +29,9 @@ export function useShares() {
     }
   }
 
-  async function joinShare(ticket: string) {
+  async function joinShare(ticket: string, rootPath?: string) {
     try {
-      const joined = await trpcClient.shareJoin.mutate({ ticket });
+      const joined = await trpcClient.shareJoin.mutate({ ticket, rootPath: rootPath || undefined });
       await refreshShares();
       return joined;
     } catch (e) {
