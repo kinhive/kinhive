@@ -10,12 +10,6 @@ services:
     volumes:
       - iroh-data:/data/iroh
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:46815/api/nodeInfo"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
 
   web:
     build:
@@ -28,8 +22,7 @@ services:
       BACKEND_STATS_PORT: "46815"
       BACKEND_STATS_HOST: backend
     depends_on:
-      backend:
-        condition: service_healthy
+      - backend
     restart: unless-stopped
 
 volumes:

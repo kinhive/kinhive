@@ -1,5 +1,7 @@
 # ── Build stage ──────────────────────────────────────────────────────────────
-FROM node:24-slim AS builder
+# Node version is pinned in .nvmrc at the repo root; pass --build-arg NODE_VERSION=$(cat .nvmrc)
+ARG NODE_VERSION=24
+FROM node:${NODE_VERSION}-slim AS builder
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -21,7 +23,8 @@ COPY tsconfig.base.json turbo.json ./
 RUN pnpm build:web
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
-FROM node:24-slim AS runtime
+ARG NODE_VERSION=24
+FROM node:${NODE_VERSION}-slim AS runtime
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
