@@ -15,6 +15,10 @@
 		"lint": "turbo run lint",
 		"lint:biome": "biome check .",
 		"build:watch": "turbo run build --watch",
+		"test:frontend:unit": "pnpm --filter @kinhive/web test:unit",
+		"test:frontend:integration": "pnpm --filter @kinhive/web test:integration",
+		"test:frontend:functional": "pnpm exec playwright test",
+		"test:frontend": "pnpm test:frontend:unit && pnpm test:frontend:integration && pnpm test:frontend:functional",
 		"test:e2e": "pnpm build && pnpm exec playwright test",
 		"test:backend": "cargo test --manifest-path packages/backend/Cargo.toml",
 		"prepare": "husky install"

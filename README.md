@@ -324,7 +324,7 @@ pnpm turbo run lint
 ```
 
 ## Tailwind CSS Setup (Web)
-- Tailwind v4 is configured via Vite’s `css.postcss` with `@tailwindcss/postcss` and `autoprefixer` in `packages/web/vite.config.ts`.
+- Tailwind v4 is configured via Vite’s `css.postcss` with `@tailwindcss/postcss` and `autoprefixer` in `packages/web/vite.config.mts`.
 - Tailwind styles are loaded from `packages/web/src/client/tailwind.css` using `@tailwind base; @tailwind components; @tailwind utilities;`.
 - Content scanning includes `.ripple` files via `packages/web/tailwind.config.ts`.
 

@@ -1,0 +1,136 @@
+import fs from "node:fs/promises";
+import http, { type Server } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createWebServer } from "./server.mts";
+
+let backendServer: Server | null = null;
+let webServer: Server | null = null;
+let backendBaseUrl = "";
+let webBaseUrl = "";
+let tempPublicDir = "";
+
+async function startServer(server: Server): Promise<string> {
+	await new Promise<void>((resolve) => {
+		server.listen(0, "127.0.0.1", () => resolve());
+	});
+	const address = server.address();
+	if (!address || typeof address === "string") {
+		throw new Error("Server did not expose a TCP address");
+	}
+	return `http://127.0.0.1:${address.port}`;
+}
+
+async function stopServer(server: Server | null) {
+	if (!server) return;
+	await new Promise<void>((resolve, reject) => {
+		server.close((err) => {
+			if (err) reject(err);
+			else resolve();
+		});
+	});
+}
+
+beforeEach(async () => {
+	tempPublicDir = await fs.mkdtemp(path.join(os.tmpdir(), "web-public-"));
+	await fs.writeFile(
+		path.join(tempPublicDir, "index.html"),
+		"<html><body><h1>Test Index</h1></body></html>",
+	);
+	await fs.writeFile(path.join(tempPublicDir, "app.js"), "console.log('ok')");
+
+	backendServer = http.createServer(async (req, res) => {
+		if (req.url === "/api/echo" && req.method === "POST") {
+			const chunks: Buffer[] = [];
+			for await (const chunk of req) {
+				chunks.push(Buffer.from(chunk));
+			}
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(
+				JSON.stringify({
+					method: req.method,
+					headers: req.headers,
+					body: Buffer.concat(chunks).toString("utf8"),
+				}),
+			);
+			return;
+		}
+
+		if (req.url === "/api/upstream-error") {
+			res.writeHead(500, { "content-type": "text/plain" });
+			res.end("upstream failed");
+			return;
+		}
+
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ ok: true, path: req.url }));
+	});
+	backendBaseUrl = await startServer(backendServer);
+
+	webServer = createWebServer(backendBaseUrl, tempPublicDir);
+	webBaseUrl = await startServer(webServer);
+});
+
+afterEach(async () => {
+	await stopServer(webServer);
+	await stopServer(backendServer);
+	webServer = null;
+	backendServer = null;
+	if (tempPublicDir) {
+		await fs.rm(tempPublicDir, { recursive: true, force: true });
+	}
+});
+
+describe("web server", () => {
+	it("serves index at root", async () => {
+		const res = await fetch(`${webBaseUrl}/`);
+		const html = await res.text();
+
+		expect(res.status).toBe(200);
+		expect(html).toContain("Test Index");
+	});
+
+	it("serves static assets from public dir", async () => {
+		const res = await fetch(`${webBaseUrl}/app.js`);
+		const body = await res.text();
+
+		expect(res.status).toBe(200);
+		expect(res.headers.get("content-type")).toContain("application/javascript");
+		expect(body).toContain("console.log");
+	});
+
+	it("proxies API requests including body and method", async () => {
+		const res = await fetch(`${webBaseUrl}/api/echo`, {
+			method: "POST",
+			headers: { "x-test-header": "hello", "content-type": "application/json" },
+			body: JSON.stringify({ a: 1 }),
+		});
+		const payload = (await res.json()) as {
+			method: string;
+			headers: Record<string, string | undefined>;
+			body: string;
+		};
+
+		expect(res.status).toBe(200);
+		expect(payload.method).toBe("POST");
+		expect(payload.headers["x-test-header"]).toBe("hello");
+		expect(payload.body).toBe(JSON.stringify({ a: 1 }));
+	});
+
+	it("passes through upstream status and body", async () => {
+		const res = await fetch(`${webBaseUrl}/api/upstream-error`);
+		const text = await res.text();
+
+		expect(res.status).toBe(500);
+		expect(text).toContain("upstream failed");
+	});
+
+	it("returns 404 for unknown routes", async () => {
+		const res = await fetch(`${webBaseUrl}/missing.txt`);
+		const text = await res.text();
+
+		expect(res.status).toBe(404);
+		expect(text).toContain("Not found");
+	});
+});

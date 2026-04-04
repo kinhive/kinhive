@@ -1,7 +1,7 @@
 {
 	"extends": "@tsconfig/node24/tsconfig.json",
 	"compilerOptions": {
-		// To TypeScript runnable in Node.js with --experimental-transform-types
+		// Keep runtime-compatible TS syntax for direct execution in Node.js tooling
 		"erasableSyntaxOnly": true,
 		"rewriteRelativeImportExtensions": true,
 		"verbatimModuleSyntax": true,

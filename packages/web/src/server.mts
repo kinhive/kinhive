@@ -33,19 +33,12 @@ function loadEnv() {
 	return { webPort, backendStatsPort };
 }
 
-async function main() {
-	const { webPort, backendStatsPort } = loadEnv();
+function defaultPublicDir() {
+	return path.join(path.dirname(fileURLToPath(import.meta.url)), "../public");
+}
 
-	const backendStatsHost = process.env.BACKEND_STATS_HOST || "localhost";
-	const backendStatsUrl = `http://${backendStatsHost}:${backendStatsPort}`;
-
-	// Wrap to serve static files
-	const publicDir = path.join(
-		path.dirname(fileURLToPath(import.meta.url)),
-		"../public",
-	);
-
-	const server = http.createServer(async (req, res) => {
+export function createWebServer(backendStatsUrl: string, publicDir = defaultPublicDir()) {
+	return http.createServer(async (req, res) => {
 		// Proxy API requests to backend
 		if (req.url && /^\/api(?:\/|$)/.test(req.url)) {
 			const backendUrl = `${backendStatsUrl}${req.url}`;
@@ -109,13 +102,28 @@ async function main() {
 		res.end("Not found");
 	});
 
+}
+
+export function startWebServerFromEnv() {
+	const { webPort, backendStatsPort } = loadEnv();
+	const backendStatsHost = process.env.BACKEND_STATS_HOST || "localhost";
+	const backendStatsUrl = `http://${backendStatsHost}:${backendStatsPort}`;
+	const server = createWebServer(backendStatsUrl);
+
 	server.listen(webPort, () => {
 		console.log(`Web server listening on http://localhost:${webPort}`);
 		console.log(`Proxying /api to backend at ${backendStatsUrl}`);
 	});
+
+	return server;
 }
 
-function getRequestBody(req: http.IncomingMessage): Promise<string> {
+function isMainModule() {
+	if (!process.argv[1]) return false;
+	return path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+}
+
+export function getRequestBody(req: http.IncomingMessage): Promise<string> {
 	return new Promise((resolve, reject) => {
 		let body = "";
 		req.on("data", (chunk) => {
@@ -126,7 +134,11 @@ function getRequestBody(req: http.IncomingMessage): Promise<string> {
 	});
 }
 
-main().catch((err) => {
-	console.error(err);
-	process.exit(1);
-});
+if (isMainModule()) {
+	try {
+		startWebServerFromEnv();
+	} catch (err) {
+		console.error(err);
+		process.exit(1);
+	}
+}

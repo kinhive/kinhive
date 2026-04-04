@@ -21,6 +21,7 @@ use iroh_docs::{ALPN as DOCS_ALPN, api::DocsApi, protocol::Docs, store::Query};
 use iroh_gossip::{ALPN as GOSSIP_ALPN, net::Gossip};
 use serde::{Deserialize, Serialize};
 use trusted_peers::TrustedPeersStore;
+use utoipa::{OpenApi, ToSchema};
 
 use auth::AuthHook;
 use fs::WatcherManager;
@@ -53,6 +54,34 @@ pub struct ServerHandles {
     pub read_sync: Arc<ReadSyncManager>,
     iroh_router: IrohRouter,
 }
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        openapi_json,
+        node_info,
+        shares_list,
+        share_create,
+        share_ticket,
+        share_join,
+        share_sync_progress
+    ),
+    components(schemas(
+        NodeAddrResponse,
+        NodeInfoResponse,
+        Share,
+        ShareCreateInput,
+        ShareTicketInput,
+        ShareJoinInput,
+        ShareSyncProgressResponse,
+        TicketResponse,
+        ErrorResponse
+    )),
+    tags(
+        (name = "api", description = "Kinhive backend HTTP API")
+    )
+)]
+struct ApiDoc;
 
 impl ServerHandles {
     pub async fn close(self) {
@@ -185,6 +214,7 @@ pub async fn create_app_from_endpoint(
     }
 
     let app = Router::new()
+        .route("/api/openapi.json", get(openapi_json))
         .route("/api/nodeInfo", get(node_info))
         .route("/api/sharesList", get(shares_list))
         .route("/api/shareCreate", post(share_create))
@@ -251,7 +281,52 @@ pub async fn run() -> anyhow::Result<()> {
 
 // ── Handlers ─────────────────────────────────────────────────────────────────
 
-async fn node_info(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+#[derive(Serialize, ToSchema)]
+pub struct NodeAddrResponse {
+    #[serde(rename = "nodeId")]
+    pub node_id: String,
+    #[serde(rename = "relayUrl")]
+    pub relay_url: Option<String>,
+    pub addresses: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct NodeInfoResponse {
+    #[serde(rename = "nodeId")]
+    pub node_id: String,
+    #[serde(rename = "nodeAddr")]
+    pub node_addr: NodeAddrResponse,
+    #[serde(rename = "activeWatchers")]
+    pub active_watchers: usize,
+    #[serde(rename = "whitelistedPeers")]
+    pub whitelisted_peers: usize,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ErrorResponse {
+    error: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct TicketResponse {
+    ticket: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/openapi.json",
+    responses((status = 200, description = "OpenAPI schema", body = serde_json::Value))
+)]
+async fn openapi_json() -> Json<serde_json::Value> {
+    Json(serde_json::to_value(ApiDoc::openapi()).unwrap_or_else(|_| serde_json::json!({})))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/nodeInfo",
+    responses((status = 200, description = "Node information", body = NodeInfoResponse))
+)]
+async fn node_info(State(state): State<Arc<AppState>>) -> Json<NodeInfoResponse> {
     let node_id = state.endpoint.id().to_string();
     let endpoint_addr = state.endpoint.addr();
     let relay_url = endpoint_addr.relay_urls().next().map(|u| u.to_string());
@@ -259,16 +334,16 @@ async fn node_info(State(state): State<Arc<AppState>>) -> Json<serde_json::Value
     let active_watchers = state.watchers.active_watcher_count().await;
     let whitelisted_peers = state.auth.peer_count();
 
-    Json(serde_json::json!({
-        "nodeId": node_id,
-        "nodeAddr": {
-            "nodeId": node_id,
-            "relayUrl": relay_url,
-            "addresses": addresses
+    Json(NodeInfoResponse {
+        node_id: node_id.clone(),
+        node_addr: NodeAddrResponse {
+            node_id,
+            relay_url,
+            addresses,
         },
-        "activeWatchers": active_watchers,
-        "whitelistedPeers": whitelisted_peers
-    }))
+        active_watchers,
+        whitelisted_peers,
+    })
 }
 
 /// Low-level metadata helper (used at startup before AppState is built).
@@ -297,7 +372,7 @@ async fn read_doc_string_key(
 
 // ── Shared types ─────────────────────────────────────────────────────────────
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub struct Share {
     pub id: String,
     pub name: Option<String>,
@@ -308,13 +383,13 @@ pub struct Share {
     pub capability: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 struct ShareSyncProgressQuery {
     #[serde(rename = "shareId")]
     share_id: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 struct ShareSyncProgressResponse {
     #[serde(rename = "shareId")]
     share_id: String,
@@ -332,6 +407,11 @@ struct ShareSyncProgressResponse {
 
 // ── Handler implementations ──────────────────────────────────────────────────
 
+#[utoipa::path(
+    get,
+    path = "/api/sharesList",
+    responses((status = 200, description = "List all shares", body = [Share]))
+)]
 async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
     let mut shares = Vec::new();
 
@@ -359,6 +439,15 @@ async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
     Json(shares)
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/shareSyncProgress",
+    params(("shareId" = String, Query, description = "Share id to fetch sync progress for")),
+    responses(
+        (status = 200, description = "Sync progress for share", body = ShareSyncProgressResponse),
+        (status = 404, description = "No sync progress found", body = ErrorResponse)
+    )
+)]
 async fn share_sync_progress(
     State(state): State<Arc<AppState>>,
     axum::extract::Query(query): axum::extract::Query<ShareSyncProgressQuery>,
@@ -385,13 +474,19 @@ async fn share_sync_progress(
     }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 struct ShareCreateInput {
     name: String,
     #[serde(rename = "rootPath")]
     root_path: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/shareCreate",
+    request_body = ShareCreateInput,
+    responses((status = 200, description = "Created share", body = Share))
+)]
 async fn share_create(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareCreateInput>,
@@ -429,17 +524,27 @@ async fn share_create(
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 struct ShareTicketInput {
     #[serde(rename = "docId")]
     doc_id: String,
     mode: String,
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/shareTicket",
+    request_body = ShareTicketInput,
+    responses(
+        (status = 200, description = "Generated share ticket", body = TicketResponse),
+        (status = 400, description = "Bad request", body = ErrorResponse),
+        (status = 500, description = "Failed to generate ticket", body = ErrorResponse)
+    )
+)]
 async fn share_ticket(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareTicketInput>,
-) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<TicketResponse>, (StatusCode, Json<serde_json::Value>)> {
     use std::str::FromStr;
     let doc_id = iroh_docs::NamespaceId::from_str(&input.doc_id).map_err(|_| {
         (
@@ -481,16 +586,28 @@ async fn share_ticket(
             )
         })?;
 
-    Ok(Json(serde_json::json!({ "ticket": ticket.to_string() })))
+    Ok(Json(TicketResponse {
+        ticket: ticket.to_string(),
+    }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 struct ShareJoinInput {
     ticket: String,
     #[serde(rename = "rootPath")]
     root_path: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/shareJoin",
+    request_body = ShareJoinInput,
+    responses(
+        (status = 200, description = "Joined share", body = Share),
+        (status = 400, description = "Bad request", body = ErrorResponse),
+        (status = 408, description = "Join timed out", body = ErrorResponse)
+    )
+)]
 async fn share_join(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareJoinInput>,

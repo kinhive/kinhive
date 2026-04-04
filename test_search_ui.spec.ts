@@ -270,3 +270,42 @@ test("join via ticket between two peers", async ({ page, context }) => {
 		})
 		.toBe("joined");
 });
+
+test("shows frontend error banner when shares list fails", async ({ page }) => {
+	await page.route("**/api/sharesList", async (route) => {
+		await route.fulfill({
+			status: 500,
+			contentType: "text/plain",
+			body: "forced shares list failure",
+		});
+	});
+
+	await page.goto("/");
+	await expect(page).toHaveTitle(/Kinhive/);
+	await expect(page.getByText(/API Error:/)).toBeVisible();
+	await expect(page.getByText(/forced shares list failure/)).toBeVisible();
+});
+
+test("opens and closes share details modal", async ({ page }) => {
+	await page.goto("/");
+	await expect(page).toHaveTitle(/Kinhive/);
+
+	await page.waitForFunction(
+		() => {
+			const pageText = document.body.textContent || "";
+			return pageText.includes("No shares yet") || pageText.includes("Details");
+		},
+		{ timeout: 10000 },
+	);
+
+	const shareName = `Modal Share ${Date.now()}`;
+	await page.locator('input[placeholder="New share name..."]').fill(shareName);
+	await page.getByRole("button", { name: "Create" }).click();
+	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
+
+	await page.getByRole("button", { name: "Details" }).first().click();
+	await expect(page.getByText("Share ID")).toBeVisible();
+
+	await page.locator("button", { hasText: "✕" }).first().click();
+	await expect(page.getByText("Share ID")).not.toBeVisible();
+});
