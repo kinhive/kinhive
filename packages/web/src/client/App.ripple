@@ -1,16 +1,119 @@
-import { track } from 'ripple';
+import { track, effect } from 'ripple';
 import { useShares } from './hooks/useShares.ripple';
-import { Header } from './components/Header.ripple';
 import { ErrorDisplay } from './components/ErrorDisplay.ripple';
 import { ShareList } from './components/ShareList.ripple';
+import { trpcClient } from './api.ts';
+import type { NodeInfo } from './api.ts';
+import type { MountInfo } from './api.ts';
+import type { IssuedTicket, JoinedTicket } from './api.ts';
+import type { PeerSession } from './api.ts';
 import './tailwind.css';
+
+type WorkspaceTab = 'overview' | 'shares' | 'tickets' | 'peers' | 'mounts';
+
+function normalizePath(path: string): string {
+  if (!path) return '/';
+  return path.length > 1 ? path.replace(/\/$/, '') : path;
+}
+
+function resolveMountForPath(path: string, mounts: MountInfo[]): MountInfo | null {
+  const normalizedPath = normalizePath(path);
+  let selected: MountInfo | null = null;
+
+  for (const mount of mounts) {
+    const mountPath = normalizePath(mount.target);
+    const isMatch = normalizedPath === mountPath || normalizedPath.startsWith(`${mountPath}/`);
+    if (!isMatch) continue;
+
+    if (!selected || mountPath.length > normalizePath(selected.target).length) {
+      selected = mount;
+    }
+  }
+
+  return selected;
+}
 
 export component App() {
   const { lastError, shares, createShare, joinShare } = useShares();
+  let activeTab = track<WorkspaceTab>('overview');
+
+  let nodeInfo = track<NodeInfo | null>(null);
+  let nodeInfoError = track<string | null>(null);
+
+  let mounts = track<MountInfo[]>([]);
+  let mountsLoading = track(true);
+  let mountsError = track<string | null>(null);
+
+  let peers = track<PeerSession[]>([]);
+  let peersLoading = track(true);
+  let peersError = track<string | null>(null);
+
   let createName = track('');
   let createRootPath = track('');
+
+  let joinModalOpen = track(false);
   let joinTicket = track('');
   let joinRootPath = track('');
+  let joinBusy = track(false);
+  let joinValidationError = track<string | null>(null);
+
+  let issueShareId = track('');
+  let issueMode = track<'Read' | 'Write'>('Read');
+  let issueExpiresAt = track('');
+  let issueBusy = track(false);
+  let issueError = track<string | null>(null);
+
+  let issuedTickets = track<IssuedTicket[]>([]);
+  let joinedTickets = track<JoinedTicket[]>([]);
+  let ticketsError = track<string | null>(null);
+
+  async function refreshNodeInfo() {
+    try {
+      const info = await trpcClient.nodeInfo.query();
+      @nodeInfo = info;
+      @nodeInfoError = null;
+    } catch (e) {
+      @nodeInfoError = (e as Error).message;
+    }
+  }
+
+  async function refreshMounts() {
+    try {
+      const data = await trpcClient.mountsList.query();
+      @mounts = data;
+      @mountsError = null;
+    } catch (e) {
+      @mountsError = (e as Error).message;
+    } finally {
+      @mountsLoading = false;
+    }
+  }
+
+  async function refreshTickets() {
+    try {
+      const [issued, joined] = await Promise.all([
+        trpcClient.issuedTickets.query(),
+        trpcClient.joinedTickets.query(),
+      ]);
+      @issuedTickets = issued;
+      @joinedTickets = joined;
+      @ticketsError = null;
+    } catch (e) {
+      @ticketsError = (e as Error).message;
+    }
+  }
+
+  async function refreshPeers() {
+    try {
+      const data = await trpcClient.peersList.query();
+      @peers = data;
+      @peersError = null;
+    } catch (e) {
+      @peersError = (e as Error).message;
+    } finally {
+      @peersLoading = false;
+    }
+  }
 
   async function onCreate() {
     const name = @createName.trim();
@@ -27,32 +130,383 @@ export component App() {
   async function onJoin() {
     const ticket = @joinTicket.trim();
     if (!ticket) return;
+
+    if (@joinRootPath.trim()) {
+      const joinMount = resolveMountForPath(@joinRootPath.trim(), @mounts);
+      if (joinMount?.isReadOnly) {
+        @joinValidationError = `Cannot sync into read-only mount ${joinMount.target}. Choose a writable destination.`;
+        return;
+      }
+    }
+
+    @joinValidationError = null;
+    @joinBusy = true;
     try {
       await joinShare(ticket, @joinRootPath.trim() || undefined);
+      await refreshTickets();
       @joinTicket = '';
       @joinRootPath = '';
+      @joinModalOpen = false;
+      @activeTab = 'tickets';
     } catch {
       // Error is surfaced via lastError
+    } finally {
+      @joinBusy = false;
     }
   }
 
-  <div>
-    <Header
-      createName={createName}
-      createRootPath={createRootPath}
-      joinTicket={joinTicket}
-      joinRootPath={joinRootPath}
-      onCreate={onCreate}
-      onJoin={onJoin}
-    />
-    <main class="max-w-7xl mx-auto p-6 flex flex-col gap-6">
-      if (lastError && @lastError && @lastError !== 'null') {
-        <ErrorDisplay error={@lastError} />
-      }
-      <ShareList 
-        shares={shares}
-        lastError={lastError}
-      />
+  async function onIssueTicket() {
+    if (!@issueShareId || @issueBusy) return;
+
+    const selectedShare = @shares.find((s) => s.id === @issueShareId) ?? null;
+    const selectedMount = selectedShare?.rootPath
+      ? resolveMountForPath(selectedShare.rootPath, @mounts)
+      : null;
+
+    if (@issueMode === 'Write' && selectedMount?.isReadOnly) {
+      @issueError = `Cannot issue Write ticket: ${selectedShare?.rootPath} is on read-only mount ${selectedMount.target}.`;
+      return;
+    }
+
+    @issueError = null;
+    @issueBusy = true;
+    try {
+      const expiresAt = @issueExpiresAt ? new Date(@issueExpiresAt).toISOString() : undefined;
+      await trpcClient.shareTicket.mutate({ docId: @issueShareId, mode: @issueMode, expiresAt });
+      await refreshTickets();
+      @activeTab = 'tickets';
+    } finally {
+      @issueBusy = false;
+    }
+  }
+
+  async function revokeIssuedTicket(id: string) {
+    try {
+      await trpcClient.ticketRevoke.mutate({ id });
+      await refreshTickets();
+    } catch (e) {
+      @ticketsError = (e as Error).message;
+    }
+  }
+
+  effect(() => {
+    refreshNodeInfo();
+    refreshMounts();
+    refreshTickets();
+    refreshPeers();
+    const id = setInterval(refreshNodeInfo, 8000);
+    const mountsId = setInterval(refreshMounts, 15000);
+    const ticketsId = setInterval(refreshTickets, 8000);
+    const peersId = setInterval(refreshPeers, 8000);
+    return () => {
+      clearInterval(id);
+      clearInterval(mountsId);
+      clearInterval(ticketsId);
+      clearInterval(peersId);
+    };
+  });
+
+  <div class="min-h-screen">
+    <header class="app-header px-5 py-4 md:px-8 md:py-5">
+      <div class="max-w-[1400px] mx-auto flex items-center justify-between gap-4">
+        <div>
+          <p class="text-xs uppercase tracking-[0.2em] text-[#1d4f4f]">{'kinhive Local Node'}</p>
+          <h1 class="text-2xl font-semibold text-[#142229]">{'Filesharing Control Plane'}</h1>
+        </div>
+        <div class="flex items-center gap-2">
+          <button class="action-secondary" onclick={() => { @activeTab = 'shares'; }}>
+            {'New Share'}
+          </button>
+          <button class="action-primary" onclick={() => { @joinModalOpen = true; }}>
+            {'Join Ticket'}
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-[1400px] mx-auto p-4 md:p-8 grid grid-cols-1 xl:grid-cols-[220px_1fr_320px] gap-4 md:gap-6">
+      <aside class="panel p-3">
+        <p class="px-3 py-2 text-xs uppercase tracking-[0.2em] text-[#397070]">{'Workspace'}</p>
+        <div class="space-y-1">
+          <button class={`nav-item ${@activeTab === 'overview' ? 'nav-item-active' : ''}`} onclick={() => { @activeTab = 'overview'; }}>{'Overview'}</button>
+          <button class={`nav-item ${@activeTab === 'shares' ? 'nav-item-active' : ''}`} onclick={() => { @activeTab = 'shares'; }}>{'Shares'}</button>
+          <button class={`nav-item ${@activeTab === 'tickets' ? 'nav-item-active' : ''}`} onclick={() => { @activeTab = 'tickets'; }}>{'Tickets'}</button>
+          <button class={`nav-item ${@activeTab === 'peers' ? 'nav-item-active' : ''}`} onclick={() => { @activeTab = 'peers'; }}>{'Peers'}</button>
+          <button class={`nav-item ${@activeTab === 'mounts' ? 'nav-item-active' : ''}`} onclick={() => { @activeTab = 'mounts'; }}>{'Mounts'}</button>
+        </div>
+      </aside>
+
+      <section class="space-y-4">
+        if (lastError && @lastError && @lastError !== 'null') {
+          <ErrorDisplay error={@lastError} />
+        }
+
+        if (@activeTab === 'overview') {
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="metric-card">
+              <div class="metric-label">{'Shares'}</div>
+              <div class="metric-value">{@shares.length}</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">{'Issued Tickets (pending)'}</div>
+              <div class="metric-value">{@issuedTickets.filter((t) => t.status === 'pending').length}</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">{'Joined Tickets'}</div>
+              <div class="metric-value">{@joinedTickets.length}</div>
+            </div>
+          </div>
+
+          <div class="panel p-5 space-y-3">
+            <h2 class="text-lg font-semibold text-[#17303a]">{'Node Health'}</h2>
+            if (@nodeInfo) {
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-[#2f4a55]">
+                <div>
+                  <div class="field-label">{'Node Id'}</div>
+                  <div class="font-mono text-xs break-all">{@nodeInfo.nodeId}</div>
+                </div>
+                <div>
+                  <div class="field-label">{'Relay'}</div>
+                  <div>{@nodeInfo.nodeAddr.relayUrl || 'Direct only'}</div>
+                </div>
+                <div>
+                  <div class="field-label">{'Known Addresses'}</div>
+                  <div>{@nodeInfo.nodeAddr.addresses?.length || 0}</div>
+                </div>
+                <div>
+                  <div class="field-label">{'Active Watchers'}</div>
+                  <div>{@nodeInfo.activeWatchers}</div>
+                </div>
+              </div>
+            } else if (@nodeInfoError) {
+              <p class="text-sm text-rose-700">{@nodeInfoError}</p>
+            } else {
+              <p class="text-sm text-[#44616a]">{'Fetching node status...'}</p>
+            }
+          </div>
+        }
+
+        if (@activeTab === 'shares') {
+          <div class="panel p-5 space-y-4">
+            <h2 class="text-lg font-semibold text-[#17303a]">{'Create Owned Share'}</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label class="space-y-1">
+                <span class="field-label">{'Share Name'}</span>
+                <input class="field-input" type="text" value={@createName} oninput={(e) => { @createName = (e.target as HTMLInputElement).value; }} placeholder="Project docs" />
+              </label>
+              <label class="space-y-1">
+                <span class="field-label">{'Local Directory (optional)'}</span>
+                <input class="field-input" type="text" value={@createRootPath} oninput={(e) => { @createRootPath = (e.target as HTMLInputElement).value; }} placeholder="/data/shared/docs" />
+              </label>
+            </div>
+            <button class="action-primary" onclick={onCreate}>{'Create Share'}</button>
+          </div>
+
+          <div class="panel p-5 space-y-4">
+            <h2 class="text-lg font-semibold text-[#17303a]">{'Issue Ticket (v1)'}</h2>
+            <p class="text-sm text-[#44616a]">{'Tickets are moving to single-use + expiration by default in the new model.'}</p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label class="space-y-1">
+                <span class="field-label">{'Share'}</span>
+                <select class="field-input" value={@issueShareId} onchange={(e) => { @issueShareId = (e.target as HTMLSelectElement).value; }}>
+                  <option value="">{'Select share'}</option>
+                  for (const s of @shares; key s.id) {
+                    <option value={s.id}>{s.name || s.id}</option>
+                  }
+                </select>
+              </label>
+              <label class="space-y-1">
+                <span class="field-label">{'Capability'}</span>
+                <select class="field-input" value={@issueMode} onchange={(e) => { @issueMode = (e.target as HTMLSelectElement).value as 'Read' | 'Write'; }}>
+                  <option value="Read">{'Read'}</option>
+                  <option value="Write">{'Write'}</option>
+                </select>
+              </label>
+              <label class="space-y-1">
+                <span class="field-label">{'Expires At (planned)'}</span>
+                <input class="field-input" type="datetime-local" value={@issueExpiresAt} oninput={(e) => { @issueExpiresAt = (e.target as HTMLInputElement).value; }} />
+              </label>
+            </div>
+            if (@issueError) {
+              <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
+                {@issueError}
+              </div>
+            }
+            <button class="action-secondary" onclick={onIssueTicket} disabled={@issueBusy || !@issueShareId}>
+              if (@issueBusy) { {'Issuing...'} } else { {'Issue Ticket'} }
+            </button>
+          </div>
+
+          <ShareList shares={shares} lastError={lastError} />
+        }
+
+        if (@activeTab === 'tickets') {
+          <div class="panel p-5 space-y-4">
+            <h2 class="text-lg font-semibold text-[#17303a]">{'Issued Tickets'}</h2>
+            if (@ticketsError) {
+              <p class="text-sm text-rose-700">{@ticketsError}</p>
+            }
+            if (@issuedTickets.length === 0) {
+              <p class="text-sm text-[#44616a]">{'No issued tickets yet.'}</p>
+            } else {
+              <div class="space-y-2">
+                for (const t of @issuedTickets; key t.id) {
+                  <div class="ticket-row">
+                    <div class="min-w-0">
+                      <p class="text-sm font-medium text-[#16343a]">{t.mode}{' ticket · '}{t.status}</p>
+                      <p class="text-xs font-mono text-[#44616a] truncate">{t.ticket}</p>
+                    </div>
+                    <button class="action-danger" onclick={() => { revokeIssuedTicket(t.id); }} disabled={t.status !== 'pending'}>
+                      {'Revoke'}
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="panel p-5 space-y-4">
+            <h2 class="text-lg font-semibold text-[#17303a]">{'Joined Tickets'}</h2>
+            if (@joinedTickets.length === 0) {
+              <p class="text-sm text-[#44616a]">{'No joined tickets yet.'}</p>
+            } else {
+              <div class="space-y-2">
+                for (const t of @joinedTickets; key t.id) {
+                  <div class="ticket-row">
+                    <div>
+                      <p class="text-sm font-medium text-[#16343a]">{'Share '}{t.shareId}</p>
+                      <p class="text-xs text-[#44616a]">{'Destination: '}{t.rootPath || 'none provided'}</p>
+                    </div>
+                    <p class="text-xs text-[#44616a]">{new Date(t.joinedAt).toLocaleString()}</p>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        if (@activeTab === 'peers') {
+          <div class="panel p-5 space-y-3">
+            <h2 class="text-lg font-semibold text-[#17303a]">{'Peer Sessions'}</h2>
+            if (@peersLoading) {
+              <p class="text-sm text-[#44616a]">{'Loading peer sessions...'}</p>
+            } else if (@peersError) {
+              <p class="text-sm text-rose-700">{@peersError}</p>
+            } else if (@peers.length === 0) {
+              <p class="text-sm text-[#44616a]">{'No peer sessions discovered yet.'}</p>
+            } else {
+              <div class="space-y-2">
+                for (const peer of @peers; key peer.peerId) {
+                  <div class="ticket-row">
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold text-[#16343a] font-mono truncate">{peer.peerId}</p>
+                      <p class="text-xs text-[#44616a]">{'Path: '}{peer.connectionPath}{' · Sync: '}{peer.syncState}</p>
+                    </div>
+                    <span class="text-xs text-[#44616a]">{peer.shareCount}{' shares'}</span>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        if (@activeTab === 'mounts') {
+          <div class="panel p-5 space-y-3">
+            <h2 class="text-lg font-semibold text-[#17303a]">{'Mounted Storage'}</h2>
+            if (@mountsLoading) {
+              <p class="text-sm text-[#44616a]">{'Inspecting mounts...'}</p>
+            } else if (@mountsError) {
+              <p class="text-sm text-rose-700">{@mountsError}</p>
+            } else if (@mounts.length === 0) {
+              <p class="text-sm text-[#44616a]">{'No mount metadata detected.'}</p>
+            } else {
+              <div class="space-y-2">
+                for (const mount of @mounts; key `${mount.source}-${mount.target}`) {
+                  <div class="ticket-row">
+                    <div>
+                      <p class="text-sm font-semibold text-[#16343a]">{mount.target}</p>
+                      <p class="text-xs text-[#44616a]">{mount.source}{' · '}{mount.fsType}</p>
+                    </div>
+                    <span class={`px-2 py-1 rounded text-xs font-semibold ${mount.isReadOnly ? 'bg-[#fff2f2] text-[#8f2f2f] border border-[#ddb3b3]' : 'bg-[#e8f6ef] text-[#1c6f42] border border-[#b2d7c2]'}`}>
+                      {mount.isReadOnly ? 'RO' : 'RW'}
+                    </span>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </section>
+
+      <aside class="panel p-4 space-y-3">
+        <h2 class="text-sm uppercase tracking-[0.15em] text-[#397070]">{'Activity Stream'}</h2>
+        <div class="activity-item">
+          <p class="activity-title">{'Ticket policy migration'}</p>
+          <p class="activity-copy">{'Single-use and expiry defaults are staged in progress.'}</p>
+        </div>
+        <div class="activity-item">
+          <p class="activity-title">{'Mount-awareness'}</p>
+          <p class="activity-copy">{'RO/RW enforcement UI is blocked on new backend mount metadata.'}</p>
+        </div>
+      </aside>
     </main>
+
+    if (@joinModalOpen) {
+      <div class="fixed inset-0 bg-[#0c1e26]/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onclick={() => { @joinModalOpen = false; }}>
+        <div class="w-full max-w-2xl panel p-5 md:p-6" onclick={(e) => e.stopPropagation()}>
+          <div class="flex items-start justify-between gap-3 mb-4">
+            <div>
+              <p class="text-xs uppercase tracking-[0.2em] text-[#397070]">{'Join Flow'}</p>
+              <h2 class="text-xl font-semibold text-[#17303a]">{'Join Ticket'}</h2>
+            </div>
+            <button class="action-secondary" onclick={() => { @joinModalOpen = false; }}>{'Close'}</button>
+          </div>
+
+          <div class="space-y-4">
+            <label class="space-y-1 block">
+              <span class="field-label">{'Ticket'}</span>
+              <textarea
+                class="field-input min-h-28"
+                value={@joinTicket}
+                oninput={(e) => { @joinTicket = (e.target as HTMLTextAreaElement).value; }}
+                placeholder="Paste one-time ticket"
+              ></textarea>
+            </label>
+
+            <label class="space-y-1 block">
+              <span class="field-label">{'Destination directory'}</span>
+              <input
+                class="field-input"
+                type="text"
+                value={@joinRootPath}
+                oninput={(e) => {
+                  @joinRootPath = (e.target as HTMLInputElement).value;
+                  @joinValidationError = null;
+                }}
+                placeholder="/data/sync/peer-content"
+              />
+            </label>
+
+            if (@joinValidationError) {
+              <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
+                {@joinValidationError}
+              </div>
+            }
+
+            <div class="rounded-xl border border-[#b7d2d7] bg-[#f6fbfb] p-3 text-sm text-[#345560]">
+              <p class="font-semibold text-[#16343a]">{'Ticket Details (preview stage)'}</p>
+              <p>{'Backend ticket-introspection endpoint is planned; this modal is now the dedicated place for capability and expiration preview.'}</p>
+            </div>
+
+            <div class="flex justify-end gap-2">
+              <button class="action-secondary" onclick={() => { @joinModalOpen = false; }}>{'Cancel'}</button>
+              <button class="action-primary" onclick={onJoin} disabled={@joinBusy || !@joinTicket.trim()}>
+                if (@joinBusy) { {'Joining...'} } else { {'Join Share'} }
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
   </div>
 }

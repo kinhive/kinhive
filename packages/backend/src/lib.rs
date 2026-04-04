@@ -6,7 +6,14 @@ pub mod reconciler;
 pub mod sync;
 pub mod trusted_peers;
 
-use std::{path::PathBuf, str::FromStr, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+    str::FromStr,
+    sync::Arc,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 
 use axum::{
     Json, Router,
@@ -31,6 +38,82 @@ use reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
+static TICKET_SEQ: AtomicU64 = AtomicU64::new(1);
+const EXCLUDED_MOUNT_TARGET_PREFIXES: [&str; 3] = ["/dev", "/proc", "/sys"];
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "lowercase")]
+enum TicketStatus {
+    Pending,
+    Claimed,
+    Expired,
+    Revoked,
+}
+
+#[derive(Serialize, Clone, ToSchema)]
+struct IssuedTicketRecord {
+    id: String,
+    #[serde(rename = "shareId")]
+    share_id: String,
+    mode: String,
+    ticket: String,
+    status: TicketStatus,
+    #[serde(rename = "createdAt")]
+    created_at: String,
+    #[serde(rename = "expiresAt")]
+    expires_at: Option<String>,
+    #[serde(rename = "oneTime")]
+    one_time: bool,
+}
+
+#[derive(Serialize, Clone, ToSchema)]
+struct JoinedTicketRecord {
+    id: String,
+    #[serde(rename = "shareId")]
+    share_id: String,
+    ticket: String,
+    #[serde(rename = "joinedAt")]
+    joined_at: String,
+    #[serde(rename = "rootPath")]
+    root_path: Option<String>,
+    #[serde(rename = "issuedTicketId")]
+    issued_ticket_id: Option<String>,
+}
+
+#[derive(Default)]
+struct TicketStore {
+    issued: Vec<IssuedTicketRecord>,
+    joined: Vec<JoinedTicketRecord>,
+}
+
+impl TicketStore {
+    fn expire_due_and_cleanup(&mut self) {
+        let now = chrono::Utc::now();
+        for t in &mut self.issued {
+            if t.status != TicketStatus::Pending {
+                continue;
+            }
+            let Some(expires_at) = &t.expires_at else {
+                continue;
+            };
+            if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(expires_at)
+                && dt.with_timezone(&chrono::Utc) <= now
+            {
+                t.status = TicketStatus::Expired;
+            }
+        }
+
+        // Drop expired one-time tickets that were never claimed.
+        let referenced_ticket_ids: HashSet<String> = self
+            .joined
+            .iter()
+            .filter_map(|j| j.issued_ticket_id.clone())
+            .collect();
+
+        self.issued
+            .retain(|t| t.status != TicketStatus::Expired || referenced_ticket_ids.contains(&t.id));
+    }
+}
 
 // ── Shared application state ─────────────────────────────────────────────────
 
@@ -45,6 +128,7 @@ pub struct AppState {
     pub read_sync: Arc<ReadSyncManager>,
     pub trusted_peers: Arc<TrustedPeersStore>,
     pub permissions: Arc<PermissionStore>,
+    ticket_store: Arc<tokio::sync::Mutex<TicketStore>>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -60,7 +144,12 @@ pub struct ServerHandles {
     paths(
         openapi_json,
         node_info,
+        mounts_list,
+        peers_list,
         shares_list,
+        issued_tickets_list,
+        joined_tickets_list,
+        ticket_revoke,
         share_create,
         share_ticket,
         share_join,
@@ -69,6 +158,11 @@ pub struct ServerHandles {
     components(schemas(
         NodeAddrResponse,
         NodeInfoResponse,
+        MountInfoResponse,
+        PeerSessionResponse,
+        IssuedTicketRecord,
+        JoinedTicketRecord,
+        TicketRevokeInput,
         Share,
         ShareCreateInput,
         ShareTicketInput,
@@ -193,6 +287,7 @@ pub async fn create_app_from_endpoint(
         read_sync: read_sync.clone(),
         trusted_peers,
         permissions,
+        ticket_store: Arc::new(tokio::sync::Mutex::new(TicketStore::default())),
     });
 
     // Restore background read-mirror sync workers.
@@ -216,7 +311,12 @@ pub async fn create_app_from_endpoint(
     let app = Router::new()
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/nodeInfo", get(node_info))
+        .route("/api/mounts", get(mounts_list))
+        .route("/api/peers", get(peers_list))
         .route("/api/sharesList", get(shares_list))
+        .route("/api/tickets/issued", get(issued_tickets_list))
+        .route("/api/tickets/joined", get(joined_tickets_list))
+        .route("/api/tickets/revoke", post(ticket_revoke))
         .route("/api/shareCreate", post(share_create))
         .route("/api/shareTicket", post(share_ticket))
         .route("/api/shareJoin", post(share_join))
@@ -309,7 +409,37 @@ struct ErrorResponse {
 
 #[derive(Serialize, ToSchema)]
 struct TicketResponse {
+    id: String,
     ticket: String,
+    status: TicketStatus,
+    #[serde(rename = "createdAt")]
+    created_at: String,
+    #[serde(rename = "expiresAt")]
+    expires_at: Option<String>,
+    #[serde(rename = "oneTime")]
+    one_time: bool,
+}
+
+#[derive(Serialize, ToSchema, Clone)]
+struct MountInfoResponse {
+    source: String,
+    target: String,
+    #[serde(rename = "fsType")]
+    fs_type: String,
+    #[serde(rename = "isReadOnly")]
+    is_read_only: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+struct PeerSessionResponse {
+    #[serde(rename = "peerId")]
+    peer_id: String,
+    #[serde(rename = "shareCount")]
+    share_count: usize,
+    #[serde(rename = "connectionPath")]
+    connection_path: String,
+    #[serde(rename = "syncState")]
+    sync_state: String,
 }
 
 #[utoipa::path(
@@ -344,6 +474,156 @@ async fn node_info(State(state): State<Arc<AppState>>) -> Json<NodeInfoResponse>
         active_watchers,
         whitelisted_peers,
     })
+}
+
+fn load_mounts() -> anyhow::Result<Vec<MountInfoResponse>> {
+    let mut mounts = Vec::new();
+    let raw = std::fs::read_to_string("/proc/self/mounts")?;
+
+    for line in raw.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(source) = parts.next() else {
+            continue;
+        };
+        let Some(target) = parts.next() else {
+            continue;
+        };
+        let Some(fs_type) = parts.next() else {
+            continue;
+        };
+        let Some(options) = parts.next() else {
+            continue;
+        };
+
+        if EXCLUDED_MOUNT_TARGET_PREFIXES
+            .iter()
+            .any(|prefix| target == *prefix || target.starts_with(&format!("{prefix}/")))
+        {
+            continue;
+        }
+
+        let is_read_only = options.split(',').any(|opt| opt == "ro");
+        mounts.push(MountInfoResponse {
+            source: source.to_string(),
+            target: target.to_string(),
+            fs_type: fs_type.to_string(),
+            is_read_only,
+        });
+    }
+
+    mounts.sort_by(|a, b| a.target.cmp(&b.target));
+    mounts.dedup_by(|a, b| a.target == b.target && a.source == b.source && a.fs_type == b.fs_type);
+
+    Ok(mounts)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/mounts",
+    responses(
+        (status = 200, description = "Mounted filesystems visible to this process", body = [MountInfoResponse]),
+        (status = 500, description = "Failed to inspect mounts", body = ErrorResponse)
+    )
+)]
+async fn mounts_list() -> Result<Json<Vec<MountInfoResponse>>, (StatusCode, Json<serde_json::Value>)>
+{
+    let mounts = load_mounts().map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("failed to inspect mounts: {e}") })),
+        )
+    })?;
+
+    Ok(Json(mounts))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/peers",
+    responses((status = 200, description = "Known peers and current session metadata", body = [PeerSessionResponse]))
+)]
+async fn peers_list(State(state): State<Arc<AppState>>) -> Json<Vec<PeerSessionResponse>> {
+    let share_counts = state.permissions.peer_share_counts().await;
+    let mut peers: Vec<PeerSessionResponse> = state
+        .trusted_peers
+        .ids()
+        .await
+        .into_iter()
+        .map(|peer_id| PeerSessionResponse {
+            share_count: *share_counts.get(&peer_id).unwrap_or(&0),
+            peer_id,
+            connection_path: "unknown".to_string(),
+            sync_state: "idle".to_string(),
+        })
+        .collect();
+
+    peers.sort_by(|a, b| a.peer_id.cmp(&b.peer_id));
+    Json(peers)
+}
+
+fn next_ticket_id() -> String {
+    let seq = TICKET_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("ticket-{}", seq)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/tickets/issued",
+    responses((status = 200, description = "List issued tickets", body = [IssuedTicketRecord]))
+)]
+async fn issued_tickets_list(State(state): State<Arc<AppState>>) -> Json<Vec<IssuedTicketRecord>> {
+    let mut store = state.ticket_store.lock().await;
+    store.expire_due_and_cleanup();
+    Json(store.issued.clone())
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/tickets/joined",
+    responses((status = 200, description = "List joined tickets", body = [JoinedTicketRecord]))
+)]
+async fn joined_tickets_list(State(state): State<Arc<AppState>>) -> Json<Vec<JoinedTicketRecord>> {
+    let store = state.ticket_store.lock().await;
+    Json(store.joined.clone())
+}
+
+#[derive(Deserialize, ToSchema)]
+struct TicketRevokeInput {
+    id: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/tickets/revoke",
+    request_body = TicketRevokeInput,
+    responses(
+        (status = 200, description = "Revoked or current ticket state", body = IssuedTicketRecord),
+        (status = 404, description = "Ticket not found", body = ErrorResponse)
+    )
+)]
+async fn ticket_revoke(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<TicketRevokeInput>,
+) -> Result<Json<IssuedTicketRecord>, (StatusCode, Json<serde_json::Value>)> {
+    let mut store = state.ticket_store.lock().await;
+    store.expire_due_and_cleanup();
+
+    let ticket = store
+        .issued
+        .iter_mut()
+        .find(|record| record.id == input.id)
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "ticket not found" })),
+            )
+        })?;
+
+    if ticket.status == TicketStatus::Pending {
+        ticket.status = TicketStatus::Revoked;
+    }
+
+    Ok(Json(ticket.clone()))
 }
 
 /// Low-level metadata helper (used at startup before AppState is built).
@@ -529,6 +809,8 @@ struct ShareTicketInput {
     #[serde(rename = "docId")]
     doc_id: String,
     mode: String,
+    #[serde(rename = "expiresAt")]
+    expires_at: Option<String>,
 }
 
 #[utoipa::path(
@@ -586,8 +868,35 @@ async fn share_ticket(
             )
         })?;
 
+    let ticket_id = next_ticket_id();
+    let created_at = chrono::Utc::now().to_rfc3339();
+    let ticket_str = ticket.to_string();
+
+    {
+        let mut store = state.ticket_store.lock().await;
+        store.expire_due_and_cleanup();
+        store.issued.insert(
+            0,
+            IssuedTicketRecord {
+                id: ticket_id.clone(),
+                share_id: input.doc_id.clone(),
+                mode: input.mode.clone(),
+                ticket: ticket_str.clone(),
+                status: TicketStatus::Pending,
+                created_at: created_at.clone(),
+                expires_at: input.expires_at.clone(),
+                one_time: true,
+            },
+        );
+    }
+
     Ok(Json(TicketResponse {
-        ticket: ticket.to_string(),
+        id: ticket_id,
+        ticket: ticket_str,
+        status: TicketStatus::Pending,
+        created_at,
+        expires_at: input.expires_at,
+        one_time: true,
     }))
 }
 
@@ -613,6 +922,25 @@ async fn share_join(
     Json(input): Json<ShareJoinInput>,
 ) -> Result<Json<Share>, (StatusCode, Json<serde_json::Value>)> {
     use std::str::FromStr;
+    let raw_ticket = input.ticket.clone();
+
+    let consumed_local_ticket_id = {
+        let mut store = state.ticket_store.lock().await;
+        store.expire_due_and_cleanup();
+        if let Some(record) = store.issued.iter_mut().find(|t| t.ticket == raw_ticket) {
+            if record.status != TicketStatus::Pending {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({ "error": "ticket unavailable" })),
+                ));
+            }
+            record.status = TicketStatus::Claimed;
+            Some(record.id.clone())
+        } else {
+            None
+        }
+    };
+
     let ticket = iroh_docs::DocTicket::from_str(&input.ticket).map_err(|_| {
         (
             StatusCode::BAD_REQUEST,
@@ -709,6 +1037,21 @@ async fn share_join(
             // runs right away so progress is visible without blocking this HTTP response.
             start_read_sync_background(state.clone(), doc.id(), PathBuf::from(path)).await;
         }
+    }
+
+    {
+        let mut store = state.ticket_store.lock().await;
+        store.joined.insert(
+            0,
+            JoinedTicketRecord {
+                id: next_ticket_id(),
+                share_id: doc.id().to_string(),
+                ticket: raw_ticket,
+                joined_at: chrono::Utc::now().to_rfc3339(),
+                root_path: root_path.clone(),
+                issued_ticket_id: consumed_local_ticket_id,
+            },
+        );
     }
 
     Ok(Json(Share {

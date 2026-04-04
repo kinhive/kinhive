@@ -25,6 +25,42 @@ export interface SyncProgress {
 	is_error: boolean;
 }
 
+export interface MountInfo {
+	source: string;
+	target: string;
+	fsType: string;
+	isReadOnly: boolean;
+}
+
+export type TicketStatus = "pending" | "claimed" | "expired" | "revoked";
+
+export interface IssuedTicket {
+	id: string;
+	shareId: string;
+	mode: "Read" | "Write";
+	ticket: string;
+	status: TicketStatus;
+	createdAt: string;
+	expiresAt: string | null;
+	oneTime: boolean;
+}
+
+export interface JoinedTicket {
+	id: string;
+	shareId: string;
+	ticket: string;
+	joinedAt: string;
+	rootPath: string | null;
+	issuedTicketId: string | null;
+}
+
+export interface PeerSession {
+	peerId: string;
+	shareCount: number;
+	connectionPath: string;
+	syncState: string;
+}
+
 async function rpcFetch(endpoint: string, method: string, input?: unknown) {
 	const isQuery = method === "GET";
 	let url = `/api/${endpoint}`;
@@ -58,8 +94,19 @@ export const trpcClient = {
 			rpcFetch("shareCreate", "POST", input) as Promise<Share>,
 	},
 	shareTicket: {
-		mutate: (input: { docId: string; mode: "Read" | "Write" }) =>
-			rpcFetch("shareTicket", "POST", input) as Promise<{ ticket: string }>,
+		mutate: (input: {
+			docId: string;
+			mode: "Read" | "Write";
+			expiresAt?: string;
+		}) =>
+			rpcFetch("shareTicket", "POST", input) as Promise<{
+				id: string;
+				ticket: string;
+				status: TicketStatus;
+				createdAt: string;
+				expiresAt: string | null;
+				oneTime: boolean;
+			}>,
 	},
 	shareJoin: {
 		mutate: (input: { ticket: string; rootPath?: string }) =>
@@ -71,6 +118,22 @@ export const trpcClient = {
 				`shareSyncProgress?shareId=${encodeURIComponent(shareId)}`,
 				"GET",
 			) as Promise<SyncProgress | null>,
+	},
+	mountsList: {
+		query: () => rpcFetch("mounts", "GET") as Promise<MountInfo[]>,
+	},
+	issuedTickets: {
+		query: () => rpcFetch("tickets/issued", "GET") as Promise<IssuedTicket[]>,
+	},
+	joinedTickets: {
+		query: () => rpcFetch("tickets/joined", "GET") as Promise<JoinedTicket[]>,
+	},
+	ticketRevoke: {
+		mutate: (input: { id: string }) =>
+			rpcFetch("tickets/revoke", "POST", input) as Promise<IssuedTicket>,
+	},
+	peersList: {
+		query: () => rpcFetch("peers", "GET") as Promise<PeerSession[]>,
 	},
 };
 

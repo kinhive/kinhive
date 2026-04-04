@@ -104,6 +104,15 @@ impl PermissionStore {
         }
     }
 
+    /// Return a snapshot mapping peer_id string -> number of granted shares.
+    pub async fn peer_share_counts(&self) -> HashMap<String, usize> {
+        let perms = self.permissions.read().await;
+        perms
+            .iter()
+            .map(|(peer, shares)| (peer.to_string(), shares.len()))
+            .collect()
+    }
+
     fn decode_permissions(
         file: PermissionsFile,
     ) -> anyhow::Result<HashMap<EndpointId, HashMap<NamespaceId, Capability>>> {

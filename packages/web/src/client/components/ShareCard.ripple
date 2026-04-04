@@ -3,35 +3,37 @@ import type { ShareItem } from '../types.ts';
 export component ShareCard({ share, onViewDetails }: { share: ShareItem; onViewDetails: () => void }) {
 
   <div 
-    class="group relative bg-linear-to-b from-white/8 to-transparent p-1 rounded-2xl transition-all duration-300 hover:shadow-[0_0_40px_-10px_rgba(59,130,246,0.3)] cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+    class="group rounded-2xl border border-[#bdd5d8] bg-[#f9fcfc] p-4 transition-all duration-200 hover:shadow-[0_12px_24px_rgba(16,71,82,0.12)] cursor-pointer"
     onclick={onViewDetails}
   >
-    <div class="absolute inset-0 bg-linear-to-r from-blue-500/10 to-purple-500/10 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-    <div class="relative bg-[#0a0a0a] p-4 rounded-2xl h-full border border-white/5 group-hover:border-blue-500/30 transition-all flex flex-col md:flex-row gap-6 items-center">
-      
+    <div class="flex flex-col md:flex-row gap-4 items-start md:items-center">
       <div class="flex-1 min-w-0 w-full">
-        <div class="flex items-center gap-3 mb-2">
+        <div class="flex items-center gap-3 mb-1.5">
           <h3 
-            class="text-lg font-bold text-white leading-snug truncate group-hover:text-blue-300 transition-colors" 
+            class="text-lg font-semibold text-[#16343a] leading-snug truncate" 
             title={share.name || share.id}
           >
             {share.name || 'Unnamed Share'}
           </h3>
           <div class="flex gap-2 shrink-0">
-            <span class={`px-2 py-0.5 rounded text-[10px] font-bold border ${share.capability === 'Write' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-white/5 text-zinc-300 border-white/10'}`}>
+            <span class={`px-2 py-0.5 rounded text-[10px] font-bold border ${share.capability === 'Write' ? 'bg-[#dcf3e5] text-[#1c6f42] border-[#9bcdb0]' : 'bg-[#eef7f7] text-[#345560] border-[#bdd5d8]'}`}>
               {share.capability === 'Write' ? 'WRITE' : 'READ'}
             </span>
           </div>
         </div>
         
-        <div class="flex items-center gap-2 text-xs font-mono text-blue-200/40 mb-3">
+        <div class="flex items-center gap-2 text-xs font-mono text-[#4a6a73] mb-2">
           <span class="truncate">{share.id}</span>
         </div>
+
+        if (share.rootPath) {
+          <p class="text-xs text-[#44616a] truncate">{'Root: '}{share.rootPath}</p>
+        }
       </div>
 
       <div class="flex gap-2 w-full md:w-auto shrink-0">
         <button 
-          class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide shadow-lg shadow-blue-900/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+          class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-[#9ebfc4] bg-[#eef7f7] text-[#17303a] text-xs font-semibold"
           onclick={(e) => { e.stopPropagation(); onViewDetails(); }}
         >
           {'Details'}

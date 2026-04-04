@@ -273,6 +273,156 @@ async fn shares_list_empty_on_fresh_node() -> anyhow::Result<()> {
     .await
 }
 
+// ── GET /api/mounts ──────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn mounts_list_returns_array() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(Request::builder().uri("/api/mounts").body(Body::empty())?)
+            .await?;
+
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = json_body(resp).await?;
+        assert!(json.is_array(), "mounts response should be an array");
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn mounts_list_items_have_expected_fields() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(Request::builder().uri("/api/mounts").body(Body::empty())?)
+            .await?;
+
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = json_body(resp).await?;
+        let mounts = json.as_array().expect("mounts response should be an array");
+
+        if let Some(item) = mounts.first() {
+            assert!(item["source"].is_string());
+            assert!(item["target"].is_string());
+            assert!(item["fsType"].is_string());
+            assert!(item["isReadOnly"].is_boolean());
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn mounts_list_excludes_system_targets() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(Request::builder().uri("/api/mounts").body(Body::empty())?)
+            .await?;
+
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = json_body(resp).await?;
+        let mounts = json.as_array().expect("mounts response should be an array");
+
+        for item in mounts {
+            let target = item["target"]
+                .as_str()
+                .expect("mount target should be a string");
+            assert!(
+                !(target == "/dev" || target.starts_with("/dev/")),
+                "system target /dev should be excluded"
+            );
+            assert!(
+                !(target == "/proc" || target.starts_with("/proc/")),
+                "system target /proc should be excluded"
+            );
+            assert!(
+                !(target == "/sys" || target.starts_with("/sys/")),
+                "system target /sys should be excluded"
+            );
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+// ── GET /api/peers ───────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn peers_list_returns_array() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(Request::builder().uri("/api/peers").body(Body::empty())?)
+            .await?;
+
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = json_body(resp).await?;
+        assert!(json.is_array(), "peers response should be an array");
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn peers_list_includes_joined_peer() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, _joiner_state, _joiner_dir| async move {
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Peers List","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            let ticket_resp = owner_app
+                .oneshot(post_json(
+                    "/api/shareTicket",
+                    format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(ticket_resp.status(), StatusCode::OK);
+            let ticket_json = json_body(ticket_resp).await?;
+            let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+
+            let join_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareJoin",
+                    serde_json::json!({ "ticket": ticket }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+
+            let peers_resp = joiner_app
+                .oneshot(Request::builder().uri("/api/peers").body(Body::empty())?)
+                .await?;
+            assert_eq!(peers_resp.status(), StatusCode::OK);
+            let peers = json_body(peers_resp).await?;
+            let items = peers.as_array().expect("peers should be an array");
+            assert!(
+                !items.is_empty(),
+                "joining with a ticket should register at least one known peer"
+            );
+
+            let has_share_count = items
+                .iter()
+                .any(|p| p["shareCount"].as_u64().unwrap_or_default() >= 1);
+            assert!(
+                has_share_count,
+                "expected at least one peer with granted share count"
+            );
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
 // ── POST /api/shareCreate ─────────────────────────────────────────────────────
 
 #[tokio::test]
@@ -358,6 +508,238 @@ async fn share_create_multiple_shares() -> anyhow::Result<()> {
 }
 
 // ── POST /api/shareTicket ─────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn issued_tickets_list_includes_new_ticket() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Issued Ticket List","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let ticket_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(ticket_resp.status(), StatusCode::OK);
+
+        let issued_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(issued_resp.status(), StatusCode::OK);
+        let issued = json_body(issued_resp).await?;
+        let items = issued
+            .as_array()
+            .expect("issued tickets should be an array");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["shareId"], share_id);
+        assert_eq!(items[0]["status"], "pending");
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn revoke_ticket_marks_ticket_revoked() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Revoke Ticket","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let ticket_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        let ticket = json_body(ticket_resp).await?;
+        let ticket_id = ticket["id"].as_str().unwrap();
+
+        let revoke_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/revoke",
+                serde_json::json!({ "id": ticket_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(revoke_resp.status(), StatusCode::OK);
+        let revoked = json_body(revoke_resp).await?;
+        assert_eq!(revoked["status"], "revoked");
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn joined_tickets_list_records_successful_join() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, _joiner_state, _joiner_dir| async move {
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Join Ledger","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            let ticket_resp = owner_app
+                .oneshot(post_json(
+                    "/api/shareTicket",
+                    format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+                )?)
+                .await?;
+            let ticket_json = json_body(ticket_resp).await?;
+            let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+
+            let join_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareJoin",
+                    serde_json::json!({ "ticket": ticket }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+
+            let joined_resp = joiner_app
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/tickets/joined")
+                        .body(Body::empty())?,
+                )
+                .await?;
+            assert_eq!(joined_resp.status(), StatusCode::OK);
+            let joined = json_body(joined_resp).await?;
+            let items = joined
+                .as_array()
+                .expect("joined tickets should be an array");
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0]["shareId"], share_id);
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
+#[tokio::test]
+async fn issued_ticket_with_past_expiry_is_cleaned_up() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Expired Ticket","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(
+                    r#"{{"docId":"{}","mode":"Read","expiresAt":"2001-01-01T00:00:00Z"}}"#,
+                    share_id
+                ),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+
+        let issued_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(issued_resp.status(), StatusCode::OK);
+        let issued = json_body(issued_resp).await?;
+        let items = issued
+            .as_array()
+            .expect("issued tickets should be an array");
+        assert!(
+            items.is_empty(),
+            "expired unclaimed tickets should be removed"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn share_join_rejects_locally_revoked_ticket() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Revoked Join Guard","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+        let ticket_id = issued["id"].as_str().unwrap();
+        let ticket_value = issued["ticket"].as_str().unwrap().to_string();
+
+        let revoke_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/revoke",
+                serde_json::json!({ "id": ticket_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(revoke_resp.status(), StatusCode::OK);
+
+        let join_resp = app
+            .oneshot(post_json(
+                "/api/shareJoin",
+                serde_json::json!({ "ticket": ticket_value }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+        let body = json_body(join_resp).await?;
+        assert_eq!(body["error"], "ticket unavailable");
+
+        Ok(())
+    })
+    .await
+}
 
 #[tokio::test]
 async fn share_ticket_returns_ticket_string() -> anyhow::Result<()> {

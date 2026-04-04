@@ -157,8 +157,9 @@ test.afterAll(async () => {
 test("create share and generate ticket", async ({ page }) => {
 	await page.goto("/");
 	await expect(page).toHaveTitle(/Kinhive/);
+	await page.getByRole("button", { name: "Shares" }).click();
 
-	const createInput = page.locator('input[placeholder="New share name..."]');
+	const createInput = page.locator('input[placeholder="Project docs"]');
 	await expect(createInput).toBeVisible();
 
 	// Wait for initial shares load to complete (either empty state or an existing share)
@@ -172,9 +173,9 @@ test("create share and generate ticket", async ({ page }) => {
 
 	const shareName = `Test Share ${Date.now()}`;
 	await createInput.fill(shareName);
-	await page.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("button", { name: "Create Share" }).click();
 
-	await expect(page.locator(`text=${shareName}`)).toBeVisible();
+	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
 	await page.getByRole("button", { name: "Details" }).first().click();
 
 	await page.getByRole("button", { name: "Generate Read Ticket" }).click();
@@ -189,6 +190,7 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	test.setTimeout(60_000);
 	await page.goto("/");
 	await expect(page).toHaveTitle(/Kinhive/);
+	await page.getByRole("button", { name: "Shares" }).click();
 
 	// Wait for initial shares load to complete (either empty state or an existing share)
 	await page.waitForFunction(
@@ -200,8 +202,8 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	);
 
 	const shareName = `Join Ticket Share ${Date.now()}`;
-	await page.locator('input[placeholder="New share name..."]').fill(shareName);
-	await page.getByRole("button", { name: "Create" }).click();
+	await page.locator('input[placeholder="Project docs"]').fill(shareName);
+	await page.getByRole("button", { name: "Create Share" }).click();
 	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
 
 	// Open details so we can capture the share id and generate a ticket.
@@ -229,6 +231,7 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	const peer2 = await context.newPage();
 	await peer2.goto("http://localhost:3002/");
 	await expect(peer2).toHaveTitle(/Kinhive/);
+	await peer2.getByRole("button", { name: "Shares" }).click();
 	await peer2.waitForFunction(
 		() => {
 			const pageText = document.body.textContent || "";
@@ -289,6 +292,7 @@ test("shows frontend error banner when shares list fails", async ({ page }) => {
 test("opens and closes share details modal", async ({ page }) => {
 	await page.goto("/");
 	await expect(page).toHaveTitle(/Kinhive/);
+	await page.getByRole("button", { name: "Shares" }).click();
 
 	await page.waitForFunction(
 		() => {
@@ -299,8 +303,8 @@ test("opens and closes share details modal", async ({ page }) => {
 	);
 
 	const shareName = `Modal Share ${Date.now()}`;
-	await page.locator('input[placeholder="New share name..."]').fill(shareName);
-	await page.getByRole("button", { name: "Create" }).click();
+	await page.locator('input[placeholder="Project docs"]').fill(shareName);
+	await page.getByRole("button", { name: "Create Share" }).click();
 	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
 
 	await page.getByRole("button", { name: "Details" }).first().click();
@@ -308,4 +312,187 @@ test("opens and closes share details modal", async ({ page }) => {
 
 	await page.locator("button", { hasText: "✕" }).first().click();
 	await expect(page.getByText("Share ID")).not.toBeVisible();
+});
+
+test("switches workspace tabs and renders each pane", async ({ page }) => {
+	await page.goto("/");
+	await expect(page).toHaveTitle(/Kinhive/);
+
+	await page.getByRole("button", { name: "Overview" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Node Health" }),
+	).toBeVisible();
+
+	await page.getByRole("button", { name: "Tickets" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Issued Tickets" }),
+	).toBeVisible();
+
+	await page.getByRole("button", { name: "Peers" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Peer Sessions" }),
+	).toBeVisible();
+
+	await page.getByRole("button", { name: "Mounts" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Mounted Storage" }),
+	).toBeVisible();
+});
+
+test("opens and closes join-ticket modal", async ({ page }) => {
+	await page.goto("/");
+	await expect(page).toHaveTitle(/Kinhive/);
+
+	await page.getByRole("button", { name: "Join Ticket" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Join Ticket" }),
+	).toBeVisible();
+	await expect(page.getByPlaceholder("Paste one-time ticket")).toBeVisible();
+	await expect(page.getByPlaceholder("/data/sync/peer-content")).toBeVisible();
+
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Join Ticket" }),
+	).not.toBeVisible();
+});
+
+test("renders mount inventory from mounts API", async ({ page }) => {
+	const mockedRwTarget = "/__pw_mount_rw";
+	const mockedRoTarget = "/__pw_mount_ro";
+
+	await page.route("**/api/mounts", async (route) => {
+		await route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify([
+				{
+					source: "/dev/vdb1",
+					target: mockedRwTarget,
+					fsType: "ext4",
+					isReadOnly: false,
+				},
+				{
+					source: "/dev/vdc1",
+					target: mockedRoTarget,
+					fsType: "ext4",
+					isReadOnly: true,
+				},
+			]),
+		});
+	});
+
+	const mountsResponse = page.waitForResponse(
+		(resp) => resp.url().includes("/api/mounts") && resp.status() === 200,
+	);
+	await page.goto("/");
+	await mountsResponse;
+	await page.getByRole("button", { name: "Mounts" }).click();
+
+	await expect(page.getByText(mockedRwTarget)).toBeVisible();
+	await expect(page.getByText(mockedRoTarget)).toBeVisible();
+
+	const rwRow = page.locator(".ticket-row", { hasText: mockedRwTarget });
+	const roRow = page.locator(".ticket-row", { hasText: mockedRoTarget });
+	await expect(rwRow.getByText("RW", { exact: true })).toBeVisible();
+	await expect(roRow.getByText("RO", { exact: true })).toBeVisible();
+});
+
+test("blocks write ticket issuance for share on read-only mount", async ({
+	page,
+}) => {
+	const mockedRoTarget = "/__pw_mount_ro";
+
+	await page.route("**/api/mounts", async (route) => {
+		await route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify([
+				{
+					source: "/dev/vdc1",
+					target: mockedRoTarget,
+					fsType: "ext4",
+					isReadOnly: true,
+				},
+			]),
+		});
+	});
+
+	const mountsResponse = page.waitForResponse(
+		(resp) => resp.url().includes("/api/mounts") && resp.status() === 200,
+	);
+	await page.goto("/");
+	await mountsResponse;
+	await page.getByRole("button", { name: "Shares" }).click();
+
+	const shareName = `RO Mount Share ${Date.now()}`;
+	await page.locator('input[placeholder="Project docs"]').fill(shareName);
+	await page
+		.locator('input[placeholder="/data/shared/docs"]')
+		.fill(`${mockedRoTarget}/docs`);
+	await page.getByRole("button", { name: "Create Share" }).click();
+	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
+
+	const selects = page.locator("select");
+	await selects.nth(0).selectOption({ label: shareName });
+	await selects.nth(1).selectOption("Write");
+	await page.getByRole("button", { name: "Issue Ticket" }).click();
+
+	await expect(page.getByText(/Cannot issue Write ticket:/)).toBeVisible();
+});
+
+test("blocks join when destination is on read-only mount", async ({ page }) => {
+	const mockedRoTarget = "/__pw_mount_ro";
+
+	await page.route("**/api/mounts", async (route) => {
+		await route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify([
+				{
+					source: "/dev/vdc1",
+					target: mockedRoTarget,
+					fsType: "ext4",
+					isReadOnly: true,
+				},
+			]),
+		});
+	});
+
+	await page.goto("/");
+	await page.getByRole("button", { name: "Join Ticket" }).click();
+	await page
+		.getByPlaceholder("Paste one-time ticket")
+		.fill("fake-ticket-value");
+	await page
+		.getByPlaceholder("/data/sync/peer-content")
+		.fill(`${mockedRoTarget}/sync-target`);
+	await page.getByRole("button", { name: "Join Share" }).click();
+
+	await expect(
+		page.getByText(/Cannot sync into read-only mount/),
+	).toBeVisible();
+});
+
+test("renders peer sessions from peers API", async ({ page }) => {
+	await page.route("**/api/peers", async (route) => {
+		await route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify([
+				{
+					peerId:
+						"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
+					shareCount: 2,
+					connectionPath: "unknown",
+					syncState: "idle",
+				},
+			]),
+		});
+	});
+
+	await page.goto("/");
+	await page.getByRole("button", { name: "Peers" }).click();
+
+	await expect(page.getByText(/Path: unknown · Sync: idle/)).toBeVisible();
+	await expect(page.getByText("2 shares")).toBeVisible();
 });

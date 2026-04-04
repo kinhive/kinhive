@@ -59,6 +59,74 @@ describe("trpcClient rpc fetch layer", () => {
 		expect(url).toBe("/api/shareSyncProgress?shareId=share%2Fwith%20spaces");
 	});
 
+	it("sends GET request for mounts list", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => [],
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await trpcClient.mountsList.query();
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/mounts",
+			expect.objectContaining({ method: "GET" }),
+		);
+	});
+
+	it("sends GET request for issued tickets", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => [],
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await trpcClient.issuedTickets.query();
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/tickets/issued",
+			expect.objectContaining({ method: "GET" }),
+		);
+	});
+
+	it("sends POST request for ticket revoke", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({ id: "ticket-1", status: "revoked" }),
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await trpcClient.ticketRevoke.mutate({ id: "ticket-1" });
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/tickets/revoke",
+			expect.objectContaining({
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ id: "ticket-1" }),
+			}),
+		);
+	});
+
+	it("sends GET request for peers list", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => [],
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await trpcClient.peersList.query();
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/peers",
+			expect.objectContaining({ method: "GET" }),
+		);
+	});
+
 	it("throws helpful error on non-2xx responses", async () => {
 		const fetchMock = vi.fn().mockResolvedValue({
 			ok: false,
