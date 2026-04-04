@@ -1,46 +1,39 @@
-# TODO: Migrate to `notify` crate for OS-native filesystem watching
+# Migrate to notify Crate for OS-Native Filesystem Watching
 
-## Current approach
-- **File**: `packages/backend/src/watcher.rs`
-- **Method**: Polling with `walkdir::WalkDir` every 2 seconds
-- **Performance**: Full filesystem tree scan per interval
-- **Latency**: ~2s delay before detecting changes
+## Context
+- Current watcher behavior relies on polling scans with `walkdir::WalkDir` on a fixed interval.
+- Goals: reduce detection latency, remove idle scan overhead, and improve scalability for larger trees.
+- Existing sync-facing API shape should remain stable while implementation moves to OS-native events.
 
-## Why migrate
-1. **Latency**: Reduce from ~2s to ~100ms with event-driven detection
-2. **Efficiency**: CPU-free when idle (OS events only on change)
-3. **Scalability**: Handle 1000+ file trees without scan tax
-4. **OS native**: Use inotify (Linux), FSEvents (macOS), ReadDirectoryChangesW (Windows)
+## Phase 1: Setup
+- [ ] Add `notify = "6.1"` under backend dependencies.
+- [ ] Add `packages/backend/src/fs/notify_adapter.rs`.
+- [ ] Implement `NotifyFileWatcher` around `notify::Watcher`.
+- [ ] Add backpressure/debouncing to coalesce rapid write bursts.
 
-## Implementation plan
+## Phase 2: Integration
+- [ ] Update watcher integration in `packages/backend/src/fs/watcher.rs`.
+- [ ] Replace polling loop with recursive `notify::Watcher::watch()` subscriptions.
+- [ ] Feed normalized change events into existing iroh docs sync flow.
+- [ ] Keep `WatcherManager` public API backward-compatible.
 
-### Phase 1: Setup (1-2 hours)
-- [ ] Add `notify = "6.1"` to `Cargo.toml` under `[dependencies]`
-- [ ] Create `packages/backend/src/fs/notify_adapter.rs`
-- [ ] Implement `NotifyFileWatcher` wrapping `notify::Watcher`
-- [ ] Add backpressure/debouncing to coalesce rapid events
+## Phase 3: Testing
+- [ ] Add unit tests for debounce/coalescing behavior.
+- [ ] Add integration test covering create/modify/delete detection within 500ms target.
+- [ ] Verify no user-visible behavior regression relative to prior polling path.
 
-### Phase 2: Integration (2-3 hours)
-- [ ] Update `packages/backend/src/fs/watcher.rs` (post-modularization)
-- [ ] Replace `walkdir` loop with `notify::Watcher::watch()`
-- [ ] Feed detected changes into existing `iroh docs` sync flow
-- [ ] Keep same `WatcherManager` public API for backward compatibility
+## Decisions and Constraints
+- Debounce target: 500ms.
+- Recursive watch on share root.
+- On watcher setup failure, fall back to polling for graceful degradation.
+- Work depends on backend modularization boundaries (`sync/` and `fs/`) remaining intact.
 
-### Phase 3: Testing (1-2 hours)
-- [ ] Unit test debouncing logic (rapid file writes coalesced)
-- [ ] Integration test: create/modify/delete files detected within 500ms
-- [ ] Verify no behavior change vs polling implementation
-
-## Key decisions
-- **Debouncing**: Use 500ms delay to coalesce rapid editor writes
-- **Recursion**: Watch root recursively; recursive globs not needed
-- **Errors**: On watch setup fail, fall back to polling (graceful degradation)
-
-## Blocked by
-- Modularization Phase 1 (`sync/` + `fs/` modules must exist)
-- No other blockers
-
-## Resources
+## References
 - https://docs.rs/notify/
 - https://github.com/notify-rs/notify/blob/main/examples/debounce.rs
-- Previous observation: `test_search_ui.spec.ts` shouldn't be affected (server-side only)
+
+## Acceptance Criteria
+- [ ] Filesystem changes are detected by event stream without full-tree periodic scans.
+- [ ] Idle CPU usage is reduced compared to polling baseline.
+- [ ] Tests verify coalescing behavior and detection latency expectations.
+- [ ] Public `WatcherManager` interface remains compatible.

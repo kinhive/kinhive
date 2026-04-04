@@ -1,0 +1,38 @@
+---
+description: "Use when working on Rust backend modules, API handlers, sync/reconciliation logic, SQLite persistence, or backend integration tests. Covers boundaries for fs, sync, reconciler, and mirror_state plus test strategy."
+name: "Backend Guidelines"
+applyTo: "packages/backend/**"
+---
+# Backend Guidelines
+
+## Boundaries
+
+- Keep sync lifecycle and progress orchestration in src/sync.
+- Keep filesystem access and watcher behavior in src/fs.
+- Keep diff/reconciliation logic in src/reconciler.rs.
+- Keep SQLite persistence and cursor paging in src/mirror_state.rs.
+- Avoid cross-cutting refactors that blur these ownership lines.
+
+## Testing Strategy
+
+- Prefer integration-style tests with real filesystem semantics via TempDir.
+- Add or update tests in packages/backend/tests when behavior crosses modules.
+- Keep tests resilient to timing and peer uncertainty; avoid brittle sleeps where practical.
+
+## Sync Reliability
+
+- Preserve resumable, idempotent behavior for sync operations.
+- Handle partial failures per file and continue processing where safe.
+- Treat disconnects and slow peers as normal operating conditions.
+
+## API and Compatibility
+
+- Preserve existing endpoint behavior unless intentionally changing contracts.
+- If API behavior changes, update tests and relevant docs.
+
+## References
+
+- Root guidelines: .github/copilot-instructions.md
+- Backend architecture: packages/backend/README.md
+- Contributor conventions: docs/05-project-structure-and-guidelines.md
+- Security model: docs/03-connection-security.md

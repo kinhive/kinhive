@@ -27,8 +27,12 @@ kinhive/
 ### 1. TODO placement
 - Put actionable technical TODOs in [todos](../todos/).
 - Use one file per topic, with clear rationale and acceptance criteria.
+- Use markdown checklists (`- [ ]`) and keep progress updated during implementation.
+- For multi-step work, organize tasks into explicit phases.
+- When all checklist items are complete, remove the todo file from [todos](../todos/) instead of leaving stale completed plans.
 - Prefer filename pattern:
   - `<topic>-<action>.md` (for example: `notify-integration.md`, `sync-eta-progress.md`)
+- For the canonical template and workflow details, see [todos/README.md](../todos/README.md).
 
 ### 2. Docs placement
 - Put durable architecture/process documentation in [docs](./).
