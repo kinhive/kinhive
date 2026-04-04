@@ -17,14 +17,17 @@
 		"build:watch": "turbo run build --watch",
 		"test:frontend:unit": "pnpm --filter @kinhive/web test:unit",
 		"test:frontend:integration": "pnpm --filter @kinhive/web test:integration",
-		"test:frontend:functional": "pnpm exec playwright test",
-		"test:frontend": "pnpm test:frontend:unit && pnpm test:frontend:integration && pnpm test:frontend:functional",
+		"test:frontend:functional": "pnpm test:e2e:quick",
+		"test:frontend": "pnpm --filter @kinhive/web test",
+		"test:e2e:quick": "pnpm exec playwright test",
 		"test:e2e": "pnpm build && pnpm exec playwright test",
 		"test:backend": "cargo test --manifest-path packages/backend/Cargo.toml",
+		"test:all": "pnpm test:backend && pnpm test:frontend",
+		"test:ci": "pnpm lint:biome && pnpm test:backend && pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
 		"prepare": "husky install"
 	},
 	"lint-staged": {
-		"*.{js,jsx,ts,tsx,json,css}": [
+		"*.{js,jsx,ts,tsx,mjs,mts,cjs,cts,json,css}": [
 			"biome check --write"
 		]
 	},

@@ -47,11 +47,13 @@ beforeEach(async () => {
 				chunks.push(Buffer.from(chunk));
 			}
 			res.writeHead(200, { "content-type": "application/json" });
-			res.end(JSON.stringify({
-				method: req.method,
-				headers: req.headers,
-				body: Buffer.concat(chunks).toString("utf8"),
-			}));
+			res.end(
+				JSON.stringify({
+					method: req.method,
+					headers: req.headers,
+					body: Buffer.concat(chunks).toString("utf8"),
+				}),
+			);
 			return;
 		}
 
@@ -94,9 +96,7 @@ describe("web server", () => {
 		const body = await res.text();
 
 		expect(res.status).toBe(200);
-		expect(res.headers.get("content-type")).toContain(
-			"application/javascript",
-		);
+		expect(res.headers.get("content-type")).toContain("application/javascript");
 		expect(body).toContain("console.log");
 	});
 

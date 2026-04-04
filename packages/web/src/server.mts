@@ -37,7 +37,10 @@ function defaultPublicDir() {
 	return path.join(path.dirname(fileURLToPath(import.meta.url)), "../public");
 }
 
-export function createWebServer(backendStatsUrl: string, publicDir = defaultPublicDir()) {
+export function createWebServer(
+	backendStatsUrl: string,
+	publicDir = defaultPublicDir(),
+) {
 	return http.createServer(async (req, res) => {
 		// Proxy API requests to backend
 		if (req.url && /^\/api(?:\/|$)/.test(req.url)) {
@@ -101,7 +104,6 @@ export function createWebServer(backendStatsUrl: string, publicDir = defaultPubl
 		res.writeHead(404);
 		res.end("Not found");
 	});
-
 }
 
 export function startWebServerFromEnv() {

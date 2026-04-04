@@ -9,7 +9,8 @@
 		"lint": "biome check .",
 		"test:unit": "vitest --config vitest.config.mts run src/client/**/*.test.ts",
 		"test:integration": "vitest --config vitest.config.mts run src/server.test.mts",
-		"test": "pnpm test:unit && pnpm test:integration"
+		"test:functional": "pnpm --dir ../.. test:frontend:functional",
+		"test": "pnpm test:unit && pnpm test:integration && pnpm test:functional"
 	},
 	"dependencies": {
 		"dotenv": "^17.4.0",
