@@ -1,6 +1,7 @@
 import { track, effect } from 'ripple';
 import { trpcClient } from '../api.ts';
 import type { ShareItem } from '../types.ts';
+import { startPolling } from '../utils/polling.ts';
 
 export function useShares() {
   let shares = track<ShareItem[]>([]);
@@ -42,9 +43,7 @@ export function useShares() {
   }
 
   effect(() => {
-    refreshShares();
-    const id = setInterval(refreshShares, 5000);
-    return () => clearInterval(id);
+    return startPolling(refreshShares, 5000);
   });
 
   return {

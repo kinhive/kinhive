@@ -7,9 +7,25 @@ import type { NodeInfo } from './api.ts';
 import type { MountInfo } from './api.ts';
 import type { IssuedTicket, JoinedTicket } from './api.ts';
 import type { PeerSession } from './api.ts';
+import type { ActivityEvent } from './api.ts';
+import { startPolling } from './utils/polling.ts';
+import { pathPicker } from './utils/pathPicker.ts';
+import { isCommandPaletteShortcut, onGlobalKeydown } from './utils/platform.ts';
 import './tailwind.css';
 
 type WorkspaceTab = 'overview' | 'shares' | 'tickets' | 'peers' | 'mounts';
+
+type CommandAction = {
+  label: string;
+  run: () => void;
+};
+
+function titleCase(value: string): string {
+  return value
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
 
 function normalizePath(path: string): string {
   if (!path) return '/';
@@ -48,6 +64,9 @@ export component App() {
   let peersLoading = track(true);
   let peersError = track<string | null>(null);
 
+  let activity = track<ActivityEvent[]>([]);
+  let activityError = track<string | null>(null);
+
   let createName = track('');
   let createRootPath = track('');
 
@@ -56,6 +75,9 @@ export component App() {
   let joinRootPath = track('');
   let joinBusy = track(false);
   let joinValidationError = track<string | null>(null);
+
+  let commandPaletteOpen = track(false);
+  let commandFilter = track('');
 
   let issueShareId = track('');
   let issueMode = track<'Read' | 'Write'>('Read');
@@ -66,6 +88,15 @@ export component App() {
   let issuedTickets = track<IssuedTicket[]>([]);
   let joinedTickets = track<JoinedTicket[]>([]);
   let ticketsError = track<string | null>(null);
+
+  const commandActions: CommandAction[] = [
+    { label: 'Go to Overview', run: () => { @activeTab = 'overview'; } },
+    { label: 'Go to Shares', run: () => { @activeTab = 'shares'; } },
+    { label: 'Go to Tickets', run: () => { @activeTab = 'tickets'; } },
+    { label: 'Go to Peers', run: () => { @activeTab = 'peers'; } },
+    { label: 'Go to Mounts', run: () => { @activeTab = 'mounts'; } },
+    { label: 'Open Join Ticket Modal', run: () => { @joinModalOpen = true; } },
+  ];
 
   async function refreshNodeInfo() {
     try {
@@ -113,6 +144,37 @@ export component App() {
     } finally {
       @peersLoading = false;
     }
+  }
+
+  async function refreshActivity() {
+    try {
+      const data = await trpcClient.activityList.query();
+      @activity = data;
+      @activityError = null;
+    } catch (e) {
+      @activityError = (e as Error).message;
+    }
+  }
+
+  async function pickCreatePath() {
+    const selected = await pathPicker.pickPath(@createRootPath);
+    if (selected) {
+      @createRootPath = selected;
+    }
+  }
+
+  async function pickJoinPath() {
+    const selected = await pathPicker.pickPath(@joinRootPath);
+    if (selected) {
+      @joinRootPath = selected;
+      @joinValidationError = null;
+    }
+  }
+
+  function runCommand(action: CommandAction) {
+    action.run();
+    @commandPaletteOpen = false;
+    @commandFilter = '';
   }
 
   async function revokePeer(peerId: string) {
@@ -199,20 +261,29 @@ export component App() {
   }
 
   effect(() => {
-    refreshNodeInfo();
-    refreshMounts();
-    refreshTickets();
-    refreshPeers();
-    const id = setInterval(refreshNodeInfo, 8000);
-    const mountsId = setInterval(refreshMounts, 15000);
-    const ticketsId = setInterval(refreshTickets, 8000);
-    const peersId = setInterval(refreshPeers, 8000);
+    const stopNodePolling = startPolling(refreshNodeInfo, 8000);
+    const stopMountPolling = startPolling(refreshMounts, 15000);
+    const stopTicketPolling = startPolling(refreshTickets, 8000);
+    const stopPeerPolling = startPolling(refreshPeers, 8000);
+    const stopActivityPolling = startPolling(refreshActivity, 5000);
     return () => {
-      clearInterval(id);
-      clearInterval(mountsId);
-      clearInterval(ticketsId);
-      clearInterval(peersId);
+      stopNodePolling();
+      stopMountPolling();
+      stopTicketPolling();
+      stopPeerPolling();
+      stopActivityPolling();
     };
+  });
+
+  effect(() => {
+    return onGlobalKeydown((event) => {
+      if (!isCommandPaletteShortcut(event)) return;
+      event.preventDefault();
+      @commandPaletteOpen = !@commandPaletteOpen;
+      if (!@commandPaletteOpen) {
+        @commandFilter = '';
+      }
+    });
   });
 
   <div class="min-h-screen">
@@ -305,7 +376,12 @@ export component App() {
               </label>
               <label class="space-y-1">
                 <span class="field-label">{'Local Directory (optional)'}</span>
-                <input class="field-input" type="text" value={@createRootPath} oninput={(e) => { @createRootPath = (e.target as HTMLInputElement).value; }} placeholder="/data/shared/docs" />
+                <div class="flex items-center gap-2">
+                  <input class="field-input" type="text" value={@createRootPath} oninput={(e) => { @createRootPath = (e.target as HTMLInputElement).value; }} placeholder="/data/shared/docs" />
+                  <button class="action-secondary" onclick={pickCreatePath}>
+                    {'Browse'}
+                  </button>
+                </div>
               </label>
             </div>
             <button class="action-primary" onclick={onCreate}>{'Create Share'}</button>
@@ -409,7 +485,11 @@ export component App() {
                   <div class="ticket-row">
                     <div class="min-w-0">
                       <p class="text-sm font-semibold text-[#16343a] font-mono truncate">{peer.peerId}</p>
-                      <p class="text-xs text-[#44616a]">{'Path: '}{peer.connectionPath}{' · Sync: '}{peer.syncState}</p>
+                      <p class="text-xs text-[#44616a]">
+                        {'Path: '}{titleCase(peer.connectionPath)}
+                        {' · Direction: '}{titleCase(peer.transferDirection)}
+                        {' · Sync: '}{titleCase(peer.syncState)}
+                      </p>
                     </div>
                     <div class="flex items-center gap-3">
                       <span class="text-xs text-[#44616a]">{peer.shareCount}{' shares'}</span>
@@ -454,16 +534,40 @@ export component App() {
 
       <aside class="panel p-4 space-y-3">
         <h2 class="text-sm uppercase tracking-[0.15em] text-[#397070]">{'Activity Stream'}</h2>
-        <div class="activity-item">
-          <p class="activity-title">{'Ticket policy migration'}</p>
-          <p class="activity-copy">{'Single-use and expiry defaults are staged in progress.'}</p>
-        </div>
-        <div class="activity-item">
-          <p class="activity-title">{'Mount-awareness'}</p>
-          <p class="activity-copy">{'RO/RW enforcement UI is blocked on new backend mount metadata.'}</p>
-        </div>
+        if (@activityError) {
+          <p class="text-sm text-rose-700">{@activityError}</p>
+        } else if (@activity.length === 0) {
+          <p class="text-sm text-[#44616a]">{'No lifecycle events yet.'}</p>
+        } else {
+          for (const event of @activity.slice(0, 8); key event.id) {
+            <div class="activity-item">
+              <p class="activity-title">{titleCase(event.kind)}</p>
+              <p class="activity-copy">{event.message}</p>
+              <p class="text-[11px] text-[#5f7a84] mt-1">{new Date(event.createdAt).toLocaleTimeString()}</p>
+            </div>
+          }
+        }
       </aside>
     </main>
+
+    if (@commandPaletteOpen) {
+      <div class="fixed inset-0 bg-[#0c1e26]/50 backdrop-blur-sm z-50 flex items-start justify-center pt-24 px-4" onclick={() => { @commandPaletteOpen = false; @commandFilter = ''; }}>
+        <div class="w-full max-w-xl panel p-4" onclick={(e) => e.stopPropagation()}>
+          <input
+            class="field-input"
+            type="text"
+            value={@commandFilter}
+            oninput={(e) => { @commandFilter = (e.target as HTMLInputElement).value; }}
+            placeholder="Type a command..."
+          />
+          <div class="mt-3 space-y-2 max-h-72 overflow-y-auto">
+            for (const action of commandActions.filter((a) => a.label.toLowerCase().includes(@commandFilter.toLowerCase())); key action.label) {
+              <button class="ticket-row w-full text-left" onclick={() => runCommand(action)}>{action.label}</button>
+            }
+          </div>
+        </div>
+      </div>
+    }
 
     if (@joinModalOpen) {
       <div class="fixed inset-0 bg-[#0c1e26]/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onclick={() => { @joinModalOpen = false; }}>
@@ -489,16 +593,21 @@ export component App() {
 
             <label class="space-y-1 block">
               <span class="field-label">{'Destination directory'}</span>
-              <input
-                class="field-input"
-                type="text"
-                value={@joinRootPath}
-                oninput={(e) => {
-                  @joinRootPath = (e.target as HTMLInputElement).value;
-                  @joinValidationError = null;
-                }}
-                placeholder="/data/sync/peer-content"
-              />
+              <div class="flex items-center gap-2">
+                <input
+                  class="field-input"
+                  type="text"
+                  value={@joinRootPath}
+                  oninput={(e) => {
+                    @joinRootPath = (e.target as HTMLInputElement).value;
+                    @joinValidationError = null;
+                  }}
+                  placeholder="/data/sync/peer-content"
+                />
+                <button class="action-secondary" onclick={pickJoinPath}>
+                  {'Browse'}
+                </button>
+              </div>
             </label>
 
             if (@joinValidationError) {

@@ -485,15 +485,24 @@ test("renders peer sessions from peers API", async ({ page }) => {
 					shareCount: 2,
 					connectionPath: "unknown",
 					syncState: "idle",
+					transferDirection: "download",
 				},
 			]),
 		});
 	});
 
+	const peersResponse = page.waitForResponse(
+		(resp) => resp.url().includes("/api/peers") && resp.status() === 200,
+	);
 	await page.goto("/");
+	await peersResponse;
 	await page.getByRole("button", { name: "Peers" }).click();
 
-	await expect(page.getByText(/Path: unknown · Sync: idle/)).toBeVisible();
+	await expect(
+		page.getByText(
+			"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
+		),
+	).toBeVisible();
 	await expect(page.getByText("2 shares")).toBeVisible();
 });
 
@@ -520,6 +529,7 @@ test("revokes peer from peers tab", async ({ page }) => {
 					shareCount: 1,
 					connectionPath: "unknown",
 					syncState: "idle",
+					transferDirection: "download",
 				},
 			]),
 		});
@@ -571,6 +581,7 @@ test("shows and revokes peers in share details", async ({ page }) => {
 					capability: "Read",
 					connectionPath: "unknown",
 					syncState: "idle",
+					transferDirection: "upload",
 				},
 			]),
 		});

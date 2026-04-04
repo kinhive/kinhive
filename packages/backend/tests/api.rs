@@ -415,10 +415,57 @@ async fn peers_list_includes_joined_peer() -> anyhow::Result<()> {
                 has_share_count,
                 "expected at least one peer with granted share count"
             );
+            assert!(
+                items[0]["connectionPath"].is_string(),
+                "peers should include a typed connectionPath"
+            );
+            assert!(
+                items[0]["syncState"].is_string(),
+                "peers should include syncState"
+            );
+            assert!(
+                items[0]["transferDirection"].is_string(),
+                "peers should include transferDirection"
+            );
 
             Ok(())
         })
         .await
+    })
+    .await
+}
+
+#[tokio::test]
+async fn activity_list_includes_share_create_event() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Activity Share","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(create_resp.status(), StatusCode::OK);
+
+        let activity_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/activity")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(activity_resp.status(), StatusCode::OK);
+
+        let activity_json = json_body(activity_resp).await?;
+        let items = activity_json
+            .as_array()
+            .expect("activity should be an array");
+        assert!(
+            !items.is_empty(),
+            "activity should include at least one event"
+        );
+        assert_eq!(items[0]["kind"], "share_created");
+        Ok(())
     })
     .await
 }

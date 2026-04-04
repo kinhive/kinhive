@@ -54,18 +54,46 @@ export interface JoinedTicket {
 	issuedTicketId: string | null;
 }
 
+export type ConnectionPath = "unknown" | "direct" | "relay";
+export type PeerSyncState = "idle" | "syncing" | "completed" | "error";
+export type TransferDirection =
+	| "idle"
+	| "upload"
+	| "download"
+	| "bidirectional";
+export type PeerCapability = "Read" | "Write";
+
 export interface PeerSession {
 	peerId: string;
 	shareCount: number;
-	connectionPath: string;
-	syncState: string;
+	connectionPath: ConnectionPath;
+	syncState: PeerSyncState;
+	transferDirection: TransferDirection;
 }
 
 export interface SharePeer {
 	peerId: string;
-	capability: "Read" | "Write";
-	connectionPath: string;
-	syncState: string;
+	capability: PeerCapability;
+	connectionPath: ConnectionPath;
+	syncState: PeerSyncState;
+	transferDirection: TransferDirection;
+}
+
+export type ActivityKind =
+	| "share_created"
+	| "ticket_issued"
+	| "ticket_revoked"
+	| "share_joined"
+	| "peer_revoked";
+
+export interface ActivityEvent {
+	id: string;
+	kind: ActivityKind;
+	message: string;
+	createdAt: string;
+	shareId: string | null;
+	peerId: string | null;
+	ticketId: string | null;
 }
 
 export interface PeerRevokeResult {
@@ -133,6 +161,9 @@ export const trpcClient = {
 	},
 	mountsList: {
 		query: () => rpcFetch("mounts", "GET") as Promise<MountInfo[]>,
+	},
+	activityList: {
+		query: () => rpcFetch("activity", "GET") as Promise<ActivityEvent[]>,
 	},
 	issuedTickets: {
 		query: () => rpcFetch("tickets/issued", "GET") as Promise<IssuedTicket[]>,

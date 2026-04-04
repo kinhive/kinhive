@@ -75,6 +75,22 @@ describe("trpcClient rpc fetch layer", () => {
 		);
 	});
 
+	it("sends GET request for activity list", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => [],
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await trpcClient.activityList.query();
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/activity",
+			expect.objectContaining({ method: "GET" }),
+		);
+	});
+
 	it("sends GET request for issued tickets", async () => {
 		const fetchMock = vi.fn().mockResolvedValue({
 			ok: true,

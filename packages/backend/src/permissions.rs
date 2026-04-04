@@ -123,6 +123,21 @@ impl PermissionStore {
             .collect()
     }
 
+    /// Return mapping peer_id string -> [(share_id string, capability)].
+    pub async fn peer_share_capabilities(&self) -> HashMap<String, Vec<(String, Capability)>> {
+        let perms = self.permissions.read().await;
+        perms
+            .iter()
+            .map(|(peer, shares)| {
+                let entries = shares
+                    .iter()
+                    .map(|(share_id, cap)| (share_id.to_string(), *cap))
+                    .collect();
+                (peer.to_string(), entries)
+            })
+            .collect()
+    }
+
     /// Return peers that currently have grants for a specific share.
     pub async fn peers_for_share(&self, share_id: NamespaceId) -> Vec<(String, Capability)> {
         let perms = self.permissions.read().await;

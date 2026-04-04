@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod fs;
 pub mod mirror_state;
+pub mod peer_api;
 pub mod permissions;
 pub mod reconciler;
 pub mod sync;
@@ -33,12 +34,18 @@ use utoipa::{OpenApi, ToSchema};
 use auth::AuthHook;
 use fs::WatcherManager;
 use mirror_state::{MirrorStateStore, PathKind};
+use peer_api::{
+    PeerRevokeInput, PeerRevokeResponse, PeerSessionResponse, ShareCapability, SharePeerResponse,
+    peer_revoke, peers_list, share_peers,
+};
 use permissions::PermissionStore;
 use reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
 static TICKET_SEQ: AtomicU64 = AtomicU64::new(1);
+static ACTIVITY_SEQ: AtomicU64 = AtomicU64::new(1);
+const MAX_ACTIVITY_EVENTS: usize = 200;
 const EXCLUDED_MOUNT_TARGET_PREFIXES: [&str; 3] = ["/dev", "/proc", "/sys"];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, ToSchema)]
@@ -86,6 +93,45 @@ struct TicketStore {
     joined: Vec<JoinedTicketRecord>,
 }
 
+#[derive(Serialize, ToSchema, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityEventKind {
+    ShareCreated,
+    TicketIssued,
+    TicketRevoked,
+    ShareJoined,
+    PeerRevoked,
+}
+
+#[derive(Serialize, ToSchema, Clone)]
+pub struct ActivityEvent {
+    id: String,
+    kind: ActivityEventKind,
+    message: String,
+    #[serde(rename = "createdAt")]
+    created_at: String,
+    #[serde(rename = "shareId")]
+    share_id: Option<String>,
+    #[serde(rename = "peerId")]
+    peer_id: Option<String>,
+    #[serde(rename = "ticketId")]
+    ticket_id: Option<String>,
+}
+
+#[derive(Default)]
+struct ActivityStore {
+    events: Vec<ActivityEvent>,
+}
+
+impl ActivityStore {
+    fn push(&mut self, event: ActivityEvent) {
+        self.events.insert(0, event);
+        if self.events.len() > MAX_ACTIVITY_EVENTS {
+            self.events.truncate(MAX_ACTIVITY_EVENTS);
+        }
+    }
+}
+
 impl TicketStore {
     fn expire_due_and_cleanup(&mut self) {
         let now = chrono::Utc::now();
@@ -129,6 +175,7 @@ pub struct AppState {
     pub trusted_peers: Arc<TrustedPeersStore>,
     pub permissions: Arc<PermissionStore>,
     ticket_store: Arc<tokio::sync::Mutex<TicketStore>>,
+    activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -145,9 +192,10 @@ pub struct ServerHandles {
         openapi_json,
         node_info,
         mounts_list,
-        peers_list,
-        peer_revoke,
-        share_peers,
+        activity_list,
+        peer_api::peers_list,
+        peer_api::peer_revoke,
+        peer_api::share_peers,
         shares_list,
         issued_tickets_list,
         joined_tickets_list,
@@ -161,9 +209,12 @@ pub struct ServerHandles {
         NodeAddrResponse,
         NodeInfoResponse,
         MountInfoResponse,
+        ActivityEvent,
+        ActivityEventKind,
         PeerSessionResponse,
         PeerRevokeInput,
         PeerRevokeResponse,
+        ShareCapability,
         SharePeerResponse,
         IssuedTicketRecord,
         JoinedTicketRecord,
@@ -181,6 +232,28 @@ pub struct ServerHandles {
     )
 )]
 struct ApiDoc;
+
+impl AppState {
+    pub async fn record_activity(
+        &self,
+        kind: ActivityEventKind,
+        message: String,
+        share_id: Option<String>,
+        peer_id: Option<String>,
+        ticket_id: Option<String>,
+    ) {
+        let mut store = self.activity_store.lock().await;
+        store.push(ActivityEvent {
+            id: next_activity_id(),
+            kind,
+            message,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            share_id,
+            peer_id,
+            ticket_id,
+        });
+    }
+}
 
 impl ServerHandles {
     pub async fn close(self) {
@@ -293,6 +366,7 @@ pub async fn create_app_from_endpoint(
         trusted_peers,
         permissions,
         ticket_store: Arc::new(tokio::sync::Mutex::new(TicketStore::default())),
+        activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::default())),
     });
 
     // Restore background read-mirror sync workers.
@@ -317,6 +391,7 @@ pub async fn create_app_from_endpoint(
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/nodeInfo", get(node_info))
         .route("/api/mounts", get(mounts_list))
+        .route("/api/activity", get(activity_list))
         .route("/api/peers", get(peers_list))
         .route("/api/peers/revoke", post(peer_revoke))
         .route("/api/sharePeers", get(share_peers))
@@ -437,48 +512,6 @@ struct MountInfoResponse {
     is_read_only: bool,
 }
 
-#[derive(Serialize, ToSchema)]
-struct PeerSessionResponse {
-    #[serde(rename = "peerId")]
-    peer_id: String,
-    #[serde(rename = "shareCount")]
-    share_count: usize,
-    #[serde(rename = "connectionPath")]
-    connection_path: String,
-    #[serde(rename = "syncState")]
-    sync_state: String,
-}
-
-#[derive(Serialize, ToSchema)]
-struct SharePeerResponse {
-    #[serde(rename = "peerId")]
-    peer_id: String,
-    capability: String,
-    #[serde(rename = "connectionPath")]
-    connection_path: String,
-    #[serde(rename = "syncState")]
-    sync_state: String,
-}
-
-#[derive(Deserialize, ToSchema)]
-struct SharePeersQuery {
-    #[serde(rename = "shareId")]
-    share_id: String,
-}
-
-#[derive(Deserialize, ToSchema)]
-struct PeerRevokeInput {
-    #[serde(rename = "peerId")]
-    peer_id: String,
-}
-
-#[derive(Serialize, ToSchema)]
-struct PeerRevokeResponse {
-    #[serde(rename = "peerId")]
-    peer_id: String,
-    revoked: bool,
-}
-
 #[utoipa::path(
     get,
     path = "/api/openapi.json",
@@ -574,108 +607,24 @@ async fn mounts_list() -> Result<Json<Vec<MountInfoResponse>>, (StatusCode, Json
     Ok(Json(mounts))
 }
 
-#[utoipa::path(
-    get,
-    path = "/api/peers",
-    responses((status = 200, description = "Known peers and current session metadata", body = [PeerSessionResponse]))
-)]
-async fn peers_list(State(state): State<Arc<AppState>>) -> Json<Vec<PeerSessionResponse>> {
-    let share_counts = state.permissions.peer_share_counts().await;
-    let mut peers: Vec<PeerSessionResponse> = state
-        .trusted_peers
-        .ids()
-        .await
-        .into_iter()
-        .map(|peer_id| PeerSessionResponse {
-            share_count: *share_counts.get(&peer_id).unwrap_or(&0),
-            peer_id,
-            connection_path: "unknown".to_string(),
-            sync_state: "idle".to_string(),
-        })
-        .collect();
-
-    peers.sort_by(|a, b| a.peer_id.cmp(&b.peer_id));
-    Json(peers)
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/peers/revoke",
-    request_body = PeerRevokeInput,
-    responses(
-        (status = 200, description = "Revoked peer and removed grants", body = PeerRevokeResponse),
-        (status = 400, description = "Invalid peer id", body = ErrorResponse)
-    )
-)]
-async fn peer_revoke(
-    State(state): State<Arc<AppState>>,
-    Json(input): Json<PeerRevokeInput>,
-) -> Result<Json<PeerRevokeResponse>, (StatusCode, Json<serde_json::Value>)> {
-    let peer_id = iroh::EndpointId::from_str(&input.peer_id).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "invalid peer id" })),
-        )
-    })?;
-
-    let removed_trusted = state.trusted_peers.remove(peer_id).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("failed to revoke trusted peer: {e}") })),
-        )
-    })?;
-    let removed_permissions = state.permissions.revoke_peer(peer_id).await;
-    let removed_auth = state.auth.revoke(peer_id);
-
-    Ok(Json(PeerRevokeResponse {
-        peer_id: input.peer_id,
-        revoked: removed_trusted || removed_permissions || removed_auth,
-    }))
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/sharePeers",
-    params(("shareId" = String, Query, description = "Share id to list granted peers for")),
-    responses(
-        (status = 200, description = "Peers with access grants for the share", body = [SharePeerResponse]),
-        (status = 400, description = "Invalid share id", body = ErrorResponse)
-    )
-)]
-async fn share_peers(
-    State(state): State<Arc<AppState>>,
-    axum::extract::Query(query): axum::extract::Query<SharePeersQuery>,
-) -> Result<Json<Vec<SharePeerResponse>>, (StatusCode, Json<serde_json::Value>)> {
-    let share_id = iroh_docs::NamespaceId::from_str(&query.share_id).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "invalid share id" })),
-        )
-    })?;
-
-    let mut peers: Vec<SharePeerResponse> = state
-        .permissions
-        .peers_for_share(share_id)
-        .await
-        .into_iter()
-        .map(|(peer_id, capability)| SharePeerResponse {
-            peer_id,
-            capability: match capability {
-                permissions::Capability::Read => "Read".to_string(),
-                permissions::Capability::Write => "Write".to_string(),
-            },
-            connection_path: "unknown".to_string(),
-            sync_state: "idle".to_string(),
-        })
-        .collect();
-
-    peers.sort_by(|a, b| a.peer_id.cmp(&b.peer_id));
-    Ok(Json(peers))
-}
-
 fn next_ticket_id() -> String {
     let seq = TICKET_SEQ.fetch_add(1, Ordering::Relaxed);
     format!("ticket-{}", seq)
+}
+
+fn next_activity_id() -> String {
+    let seq = ACTIVITY_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("activity-{}", seq)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/activity",
+    responses((status = 200, description = "Recent lifecycle activity", body = [ActivityEvent]))
+)]
+async fn activity_list(State(state): State<Arc<AppState>>) -> Json<Vec<ActivityEvent>> {
+    let store = state.activity_store.lock().await;
+    Json(store.events.clone())
 }
 
 #[utoipa::path(
@@ -734,8 +683,22 @@ async fn ticket_revoke(
     if ticket.status == TicketStatus::Pending {
         ticket.status = TicketStatus::Revoked;
     }
+    let ticket_snapshot = ticket.clone();
+    drop(store);
 
-    Ok(Json(ticket.clone()))
+    if ticket_snapshot.status == TicketStatus::Revoked {
+        state
+            .record_activity(
+                ActivityEventKind::TicketRevoked,
+                format!("Revoked ticket {}", ticket_snapshot.id),
+                Some(ticket_snapshot.share_id.clone()),
+                None,
+                Some(ticket_snapshot.id.clone()),
+            )
+            .await;
+    }
+
+    Ok(Json(ticket_snapshot))
 }
 
 /// Low-level metadata helper (used at startup before AppState is built).
@@ -907,13 +870,25 @@ async fn share_create(
         }
     }
 
-    Json(Share {
+    let created = Share {
         id: doc.id().to_string(),
         name: Some(input.name),
         created_at: Some(created_at),
         root_path: input.root_path,
         capability: "Write".to_string(),
-    })
+    };
+
+    state
+        .record_activity(
+            ActivityEventKind::ShareCreated,
+            format!("Created share {}", created.id),
+            Some(created.id.clone()),
+            None,
+            None,
+        )
+        .await;
+
+    Json(created)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1002,14 +977,26 @@ async fn share_ticket(
         );
     }
 
-    Ok(Json(TicketResponse {
+    let response = TicketResponse {
         id: ticket_id,
         ticket: ticket_str,
         status: TicketStatus::Pending,
         created_at,
         expires_at: input.expires_at,
         one_time: true,
-    }))
+    };
+
+    state
+        .record_activity(
+            ActivityEventKind::TicketIssued,
+            format!("Issued {} ticket for share {}", input.mode, input.doc_id),
+            Some(input.doc_id),
+            None,
+            Some(response.id.clone()),
+        )
+        .await;
+
+    Ok(Json(response))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1151,12 +1138,14 @@ async fn share_join(
         }
     }
 
+    let joined_id;
     {
         let mut store = state.ticket_store.lock().await;
+        joined_id = next_ticket_id();
         store.joined.insert(
             0,
             JoinedTicketRecord {
-                id: next_ticket_id(),
+                id: joined_id.clone(),
                 share_id: doc.id().to_string(),
                 ticket: raw_ticket,
                 joined_at: chrono::Utc::now().to_rfc3339(),
@@ -1165,6 +1154,16 @@ async fn share_join(
             },
         );
     }
+
+    state
+        .record_activity(
+            ActivityEventKind::ShareJoined,
+            format!("Joined share {}", doc.id()),
+            Some(doc.id().to_string()),
+            None,
+            Some(joined_id),
+        )
+        .await;
 
     Ok(Json(Share {
         id: doc.id().to_string(),

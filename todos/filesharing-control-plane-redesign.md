@@ -32,14 +32,14 @@
 ## Phase 4: Peer and Transfer Observability
 - [x] Add per-share peer list endpoint with direct/relay path, last seen, and transfer state.
 - [x] Add per-peer controls (disconnect/revoke scope) with confirmation UX.
-- [ ] Show transfer direction and active sync state (up/down/idle/error).
-- [ ] Add activity stream for share/ticket/peer lifecycle events.
+- [x] Show transfer direction and active sync state (up/down/idle/error).
+- [x] Add activity stream for share/ticket/peer lifecycle events.
 - [x] Add tests for peer status rendering and revoke behavior.
 
 ## Phase 5: Desktop-Native Readiness
-- [ ] Introduce path-picker abstraction for browser and future native runtimes.
-- [ ] Add keyboard-forward command palette for key actions.
-- [ ] Isolate OS-dependent APIs behind adapters for future Tauri/Electron migration.
+- [x] Introduce path-picker abstraction for browser and future native runtimes.
+- [x] Add keyboard-forward command palette for key actions.
+- [x] Isolate OS-dependent APIs behind adapters for future Tauri/Electron migration.
 - [ ] Document desktop packaging assumptions and security model updates.
 
 ## Acceptance Criteria
@@ -47,5 +47,5 @@
 - [ ] Joining via ticket is performed through a dedicated modal with destination selection and validation.
 - [ ] Ticket lifecycle behaviors (single-use, expiry, revoke) are represented in API + UI.
 - [ ] Mount capability constraints are enforced for write operations.
-- [ ] Peer connectivity and transfer state are visible per share.
+- [x] Peer connectivity and transfer state are visible per share.
 - [ ] Tests and docs are updated for all delivered phases.
