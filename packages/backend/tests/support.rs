@@ -1,8 +1,8 @@
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
 use axum::{Router, body::Body, response::Response};
-use backend_rs::{AppState, ServerHandles, auth::AuthHook, create_app_with_state};
+use backend_rs::{AppState, ServerHandles, auth::AuthHook, create_app_from_endpoint};
 use http::Request;
 use http_body_util::BodyExt;
 use tempfile::{TempDir, tempdir};
@@ -17,9 +17,16 @@ pub struct TestNode {
 impl TestNode {
     pub async fn start() -> Result<Self> {
         let data_dir = tempdir()?;
+        let auth_hook = AuthHook::new();
+        // Relay disabled: both test nodes are on loopback so direct QUIC works,
+        // and skipping relay registration avoids external-network round trips.
+        let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::N0)
+            .relay_mode(iroh::RelayMode::Disabled)
+            .hooks(auth_hook.clone())
+            .bind()
+            .await?;
         let (app, handles, state) =
-            create_app_with_state(data_dir.path().to_path_buf(), AuthHook::new()).await?;
-
+            create_app_from_endpoint(data_dir.path().to_path_buf(), auth_hook, endpoint).await?;
         Ok(Self {
             app,
             state,
@@ -28,7 +35,7 @@ impl TestNode {
         })
     }
 
-    pub fn path(&self) -> &Path {
+    pub fn path(&self) -> &std::path::Path {
         self.data_dir.path()
     }
 

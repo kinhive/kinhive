@@ -1,0 +1,425 @@
+//! End-to-end integration tests for the two-peer sync flow.
+//!
+//! Each test uses **two real Iroh nodes** (in-process, different temp dirs)
+//! communicating over local QUIC.  HTTP API calls are made via Tower's
+//! in-process `oneshot` helper — no TCP listener is needed.
+//!
+//! Cleanup is automatic: `tempfile::TempDir` deletes its directory on drop and
+//! `TestNode::close()` shuts down the Iroh endpoint.
+//!
+//! # Auth / whitelist in tests
+//!
+//! The whitelist is enforced at the QUIC layer: Alice rejects incoming
+//! connections from unknown peers.  In the production ticket-join flow Bob
+//! whitelists Alice (extracted from the ticket), **but Alice never learns
+//! Bob's ID**, so Alice would reject Bob's sync connection.
+//!
+//! Tests that exercise actual Iroh QUIC sync therefore call
+//! `cross_whitelist(&node_a, &node_b)` to simulate mutual trust. The one-way
+//! auth gap is a known production limitation; a proper fix requires iroh-docs
+//! sync events to propagate Bob's ID back to Alice on first successful sync.
+//!
+//! # CI notes
+//! - No Docker, no external services, no open ports required.
+//! - Tests are `#[tokio::test]` and are fully parallel-safe (each pair of nodes
+//!   uses unique temp dirs and unique Iroh keypairs).
+//! - A generous per-test timeout (`#[tokio::test(flavor = "multi_thread")]`) is
+//!   used because real QUIC handshakes can take a moment in resource-limited CI.
+
+mod support;
+
+use std::time::Duration;
+
+use axum::body::Body;
+use http::{Request, StatusCode};
+use support::{TestNode, json_body, post_json, wait_until};
+use tower::ServiceExt;
+
+// ─── helpers ─────────────────────────────────────────────────────────────────
+
+/// Mutually whitelist two nodes so their QUIC connections are accepted.
+/// Required for tests that exercise real Iroh QUIC sync (see module docs).
+fn cross_whitelist(a: &TestNode, b: &TestNode) {
+    a.state.auth.allow(b.state.endpoint.id());
+    b.state.auth.allow(a.state.endpoint.id());
+}
+
+// ─── helpers ─────────────────────────────────────────────────────────────────
+
+/// Call GET /api/sharesList on `node` and return parsed JSON array.
+async fn list_shares(node: &TestNode) -> anyhow::Result<serde_json::Value> {
+    let resp = node
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/sharesList")
+                .body(Body::empty())?,
+        )
+        .await?;
+    json_body(resp).await
+}
+
+/// Call POST /api/shareCreate and return parsed JSON.
+async fn create_share(
+    node: &TestNode,
+    name: &str,
+    root_path: Option<&str>,
+) -> anyhow::Result<serde_json::Value> {
+    let body = serde_json::json!({ "name": name, "rootPath": root_path }).to_string();
+    let resp = node
+        .app
+        .clone()
+        .oneshot(post_json("/api/shareCreate", body)?)
+        .await?;
+    json_body(resp).await
+}
+
+/// Call POST /api/shareTicket and return the ticket string.
+async fn generate_ticket(node: &TestNode, doc_id: &str, mode: &str) -> anyhow::Result<String> {
+    let body = serde_json::json!({ "docId": doc_id, "mode": mode }).to_string();
+    let resp = node
+        .app
+        .clone()
+        .oneshot(post_json("/api/shareTicket", body)?)
+        .await?;
+    let json = json_body(resp).await?;
+    Ok(json["ticket"].as_str().unwrap().to_owned())
+}
+
+/// Call POST /api/shareJoin and return status + body JSON.
+async fn join_share_raw(
+    node: &TestNode,
+    ticket: &str,
+    root_path: Option<&str>,
+) -> anyhow::Result<(StatusCode, serde_json::Value)> {
+    let body = serde_json::json!({ "ticket": ticket, "rootPath": root_path }).to_string();
+    let resp = node
+        .app
+        .clone()
+        .oneshot(post_json("/api/shareJoin", body)?)
+        .await?;
+    let status = resp.status();
+    let json = json_body(resp).await?;
+    Ok((status, json))
+}
+
+async fn get_sync_progress(
+    node: &TestNode,
+    share_id: &str,
+) -> anyhow::Result<Option<serde_json::Value>> {
+    let resp = node
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/shareSyncProgress?shareId={}",
+                    share_id.replace('/', "%2F")
+                ))
+                .body(Body::empty())?,
+        )
+        .await?;
+    if resp.status() == StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    Ok(Some(json_body(resp).await?))
+}
+
+// ─── tests ───────────────────────────────────────────────────────────────────
+
+/// Basic create → ticket → join flow: node B receives the share and it appears
+/// in its shares list with Read capability.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_nodes_join_share_appears_in_list() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let share = create_share(&node_a, "e2e-basic", None).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+
+    let (status, joined) = join_share_raw(&node_b, &ticket, None).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "join should succeed; resp: {}",
+        joined
+    );
+    assert_eq!(joined["capability"], "Read");
+
+    // Share should appear in B's list
+    let list = list_shares(&node_b).await?;
+    let items = list.as_array().unwrap();
+    assert!(
+        items.iter().any(|s| s["id"] == joined["id"]),
+        "joined share should appear in node B's list"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// shareJoin must return promptly even when the share has no files yet (empty
+/// manifest).  Regression test for the inline `sync_read_mirror_once` hang.
+#[tokio::test(flavor = "multi_thread")]
+async fn join_empty_share_returns_within_timeout() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    // Create a share with a rootPath (triggers the read-mirror path on join)
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(&node_a, "e2e-empty", Some(root_a.path().to_str().unwrap())).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+
+    let root_b = tempfile::tempdir()?;
+
+    // Join must complete within 3 seconds — previously it blocked for ~10s
+    let result = tokio::time::timeout(Duration::from_secs(3), async {
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await
+    })
+    .await;
+
+    assert!(
+        result.is_ok(),
+        "shareJoin should return within 3 seconds for an empty share"
+    );
+    let (status, _) = result.unwrap()?;
+    assert_eq!(status, StatusCode::OK);
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// A file written to node A's rootPath is eventually mirrored to node B's
+/// rootPath after joining with a Read ticket.
+#[tokio::test(flavor = "multi_thread")]
+async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(
+        &node_a,
+        "e2e-filesync",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    // Write a file into A's watched directory
+    let test_file = root_a.path().join("hello.txt");
+    tokio::fs::write(&test_file, b"hello from peer A").await?;
+
+    // Wait for the watcher to pick up the file and push it into the Iroh doc
+    // (watcher polls every 2s)
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+
+    // Mutually whitelist so Alice accepts Bob's incoming QUIC sync connection.
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let root_b_path = root_b.path().to_path_buf();
+
+    let (status, _) =
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    assert_eq!(status, StatusCode::OK, "join should succeed");
+
+    // Poll for the file to appear under B's rootPath (up to 30s)
+    let expected = root_b_path.join("hello.txt");
+    wait_until(Duration::from_secs(30), Duration::from_secs(1), || {
+        let expected = expected.clone();
+        async move { Ok(expected.exists()) }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("hello.txt did not appear in B's rootPath within 30s"))?;
+
+    let content = tokio::fs::read(&expected).await?;
+    assert_eq!(content, b"hello from peer A", "file content should match");
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// Joining with a Write ticket starts a watcher on node B (active watcher count
+/// increments when rootPath is plumbed through the ticket's embedded meta:rootPath).
+/// Without a stored rootPath on the doc this just verifies the share appears with
+/// Write capability — the watcher only starts when rootPath is present.
+#[tokio::test(flavor = "multi_thread")]
+async fn write_ticket_join_returns_write_capability() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let share = create_share(&node_a, "e2e-write", None).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let ticket = generate_ticket(&node_a, share_id, "Write").await?;
+    let (status, joined) = join_share_raw(&node_b, &ticket, None).await?;
+
+    assert_eq!(status, StatusCode::OK, "write ticket join should succeed");
+    assert_eq!(
+        joined["capability"], "Write",
+        "joined share should carry Write capability"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// After joining with a rootPath, the sync progress endpoint should eventually
+/// return a entry for the share (not 404).
+#[tokio::test(flavor = "multi_thread")]
+async fn sync_progress_tracked_after_join() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(
+        &node_a,
+        "e2e-progress",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+
+    let root_b = tempfile::tempdir()?;
+    let (status, joined) =
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let joined_id = joined["id"].as_str().unwrap().to_owned();
+
+    // Poll until progress is available (background sync may not have started yet)
+    wait_until(Duration::from_secs(15), Duration::from_millis(500), || {
+        let node_b = &node_b;
+        let joined_id = joined_id.clone();
+        async move { Ok(get_sync_progress(node_b, &joined_id).await?.is_some()) }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("sync progress never appeared for joined share"))?;
+
+    let progress = get_sync_progress(&node_b, &joined_id).await?.unwrap();
+    assert!(
+        progress["phase"].is_string(),
+        "progress should have a phase string"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// A share joined with a Read ticket and rootPath eventually reaches the
+/// "completed" phase in its sync progress.
+#[tokio::test(flavor = "multi_thread")]
+async fn sync_reaches_completed_phase() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    // Put one file on A so the manifest is non-empty
+    tokio::fs::write(root_a.path().join("data.txt"), b"content").await?;
+
+    let share = create_share(
+        &node_a,
+        "e2e-complete",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    // Give watcher time to ingest the file before generating the ticket
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+
+    // Mutually whitelist so Alice accepts Bob's incoming QUIC sync connection.
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let (status, joined) =
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let joined_id = joined["id"].as_str().unwrap().to_owned();
+
+    // Wait for "completed" phase (up to 60s — Iroh doc sync may take a moment)
+    wait_until(Duration::from_secs(60), Duration::from_secs(1), || {
+        let node_b = &node_b;
+        let joined_id = joined_id.clone();
+        async move {
+            let progress = get_sync_progress(node_b, &joined_id).await?;
+            Ok(progress.map(|p| p["phase"] == "completed").unwrap_or(false))
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("sync never reached 'completed' phase"))?;
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// Multiple files written by the owner all appear on the reader.
+#[tokio::test(flavor = "multi_thread")]
+async fn multiple_files_sync_to_reader() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    for i in 0..5 {
+        tokio::fs::write(
+            root_a.path().join(format!("file{i}.txt")),
+            format!("content {i}"),
+        )
+        .await?;
+    }
+
+    let share = create_share(&node_a, "e2e-multi", Some(root_a.path().to_str().unwrap())).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+
+    // Mutually whitelist so Alice accepts Bob's incoming QUIC sync connection.
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let root_b_path = root_b.path().to_path_buf();
+
+    let (status, _) =
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    assert_eq!(status, StatusCode::OK);
+
+    // Wait for all 5 files to appear in B's rootPath
+    wait_until(Duration::from_secs(60), Duration::from_secs(1), || {
+        let root_b_path = root_b_path.clone();
+        async move {
+            let mut count = 0u8;
+            for i in 0..5 {
+                if root_b_path.join(format!("file{i}.txt")).exists() {
+                    count += 1;
+                }
+            }
+            Ok(count == 5)
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("not all 5 files appeared in B's rootPath within 60s"))?;
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}

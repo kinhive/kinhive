@@ -15,7 +15,7 @@ use axum::{
     routing::{get, post},
 };
 use futures_util::StreamExt;
-use iroh::{Endpoint, endpoint::presets, protocol::Router as IrohRouter};
+use iroh::{Endpoint, RelayMode, endpoint::presets, protocol::Router as IrohRouter};
 use iroh_blobs::{ALPN as BLOBS_ALPN, BlobsProtocol, api::Store as BlobsStore, store::fs::FsStore};
 use iroh_docs::{ALPN as DOCS_ALPN, api::DocsApi, protocol::Docs, store::Query};
 use iroh_gossip::{ALPN as GOSSIP_ALPN, net::Gossip};
@@ -51,12 +51,14 @@ pub struct ServerHandles {
     pub endpoint: Endpoint,
     pub watchers: WatcherManager,
     pub read_sync: Arc<ReadSyncManager>,
+    iroh_router: IrohRouter,
 }
 
 impl ServerHandles {
     pub async fn close(self) {
         self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
+        let _ = self.iroh_router.shutdown().await;
         self.endpoint.close().await;
     }
 }
@@ -79,14 +81,23 @@ pub async fn create_app_with_state(
     data_dir: PathBuf,
     auth_hook: AuthHook,
 ) -> anyhow::Result<(Router, ServerHandles, Arc<AppState>)> {
-    std::fs::create_dir_all(&data_dir)?;
-    std::fs::create_dir_all(data_dir.join("blobs"))?;
-    std::fs::create_dir_all(data_dir.join("docs"))?;
-
     let endpoint = Endpoint::builder(presets::N0)
         .hooks(auth_hook.clone())
         .bind()
         .await?;
+    create_app_from_endpoint(data_dir, auth_hook, endpoint).await
+}
+
+/// Like [`create_app_with_state`] but accepts a pre-built [`Endpoint`].
+/// Useful in tests to control relay mode, key pairs, etc.
+pub async fn create_app_from_endpoint(
+    data_dir: PathBuf,
+    auth_hook: AuthHook,
+    endpoint: Endpoint,
+) -> anyhow::Result<(Router, ServerHandles, Arc<AppState>)> {
+    std::fs::create_dir_all(&data_dir)?;
+    std::fs::create_dir_all(data_dir.join("blobs"))?;
+    std::fs::create_dir_all(data_dir.join("docs"))?;
 
     let fs_store = FsStore::load(data_dir.join("blobs")).await?;
     let blobs_store: BlobsStore = fs_store.into();
@@ -119,7 +130,7 @@ pub async fn create_app_with_state(
 
     // Register all iroh sub-protocols so the router can route incoming QUIC
     // connections by ALPN.
-    let _iroh_router = IrohRouter::builder(endpoint.clone())
+    let iroh_router = IrohRouter::builder(endpoint.clone())
         .accept(BLOBS_ALPN, Arc::new(BlobsProtocol::new(&blobs_store, None)))
         .accept(GOSSIP_ALPN, Arc::new(gossip.clone()))
         .accept(DOCS_ALPN, Arc::new(docs.clone()))
@@ -188,6 +199,7 @@ pub async fn create_app_with_state(
             endpoint,
             watchers: watcher_manager,
             read_sync,
+            iroh_router,
         },
         state,
     ))
@@ -576,16 +588,8 @@ async fn share_join(
                 eprintln!("[shareJoin] Failed to persist read mirror root: {}", err);
             }
 
-            // Run one immediate sync for fast first-use UX, then continue in background.
-            if let Err(err) = sync_read_mirror_once(&state, doc.id(), PathBuf::from(path)).await {
-                state
-                    .read_sync
-                    .set_error(
-                        &doc.id().to_string(),
-                        format!("initial sync failed: {}", err),
-                    )
-                    .await;
-            }
+            // Kick off the background sync loop immediately; the first iteration
+            // runs right away so progress is visible without blocking this HTTP response.
             start_read_sync_background(state.clone(), doc.id(), PathBuf::from(path)).await;
         }
     }
