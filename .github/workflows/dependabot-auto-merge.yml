@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Merge Labeled Dependabot PR After CI
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const prs = context.payload.workflow_run.pull_requests || [];
