@@ -8,3 +8,8 @@ run_step "lint-staged" pnpm exec lint-staged || {
 
 run_step "Rust fmt" cargo fmt --manifest-path packages/backend/Cargo.toml --all && \
 	git diff --name-only | grep -E '\.rs$' | xargs -r git add
+
+run_step "Rust clippy" cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings || {
+	echo "[husky] Hint: fix lints before committing, or run 'cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings' locally."
+	exit 1
+}

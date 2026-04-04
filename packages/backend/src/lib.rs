@@ -15,7 +15,7 @@ use axum::{
     routing::{get, post},
 };
 use futures_util::StreamExt;
-use iroh::{Endpoint, RelayMode, endpoint::presets, protocol::Router as IrohRouter};
+use iroh::{Endpoint, endpoint::presets, protocol::Router as IrohRouter};
 use iroh_blobs::{ALPN as BLOBS_ALPN, BlobsProtocol, api::Store as BlobsStore, store::fs::FsStore};
 use iroh_docs::{ALPN as DOCS_ALPN, api::DocsApi, protocol::Docs, store::Query};
 use iroh_gossip::{ALPN as GOSSIP_ALPN, net::Gossip};

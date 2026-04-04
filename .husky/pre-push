@@ -1,7 +1,0 @@
-#!/bin/sh
-. "$(dirname "$0")/lib/run.sh"
-
-run_step "Rust clippy" cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings || {
-	echo "[husky] Hint: fix lints or run clippy locally before push."
-	exit 1
-}
