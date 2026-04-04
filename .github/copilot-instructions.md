@@ -38,6 +38,8 @@ E2E behavior to preserve:
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
 - `.ripple` files are not Biome-formatted; keep formatting consistent with nearby TypeScript style.
 - For complex tasks, maintain phase-based checklist files in `todos/` and remove them once fully complete (see `todos/README.md`).
+- After completing any task that edits files, include a short "Refactor Suggestions" section in the final response with concrete follow-up improvements for the touched areas.
+- When edits are large (multi-file, major UI/API reshape, or behavioral changes), include prioritized refactor suggestions and testing hardening suggestions by default.
 
 ## Pitfalls
 

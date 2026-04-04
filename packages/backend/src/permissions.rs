@@ -80,6 +80,16 @@ impl PermissionStore {
         }
     }
 
+    /// Remove all recorded grants for a peer.
+    pub async fn revoke_peer(&self, peer_id: EndpointId) -> bool {
+        let mut perms = self.permissions.write().await;
+        let removed = perms.remove(&peer_id).is_some();
+        if removed && let Err(err) = self.persist_locked(&perms).await {
+            eprintln!("[permissions] Failed to persist permissions: {}", err);
+        }
+        removed
+    }
+
     /// Check if a peer has at least the specified capability for a share.
     pub async fn can_access(
         &self,
@@ -110,6 +120,19 @@ impl PermissionStore {
         perms
             .iter()
             .map(|(peer, shares)| (peer.to_string(), shares.len()))
+            .collect()
+    }
+
+    /// Return peers that currently have grants for a specific share.
+    pub async fn peers_for_share(&self, share_id: NamespaceId) -> Vec<(String, Capability)> {
+        let perms = self.permissions.read().await;
+        perms
+            .iter()
+            .filter_map(|(peer_id, shares)| {
+                shares
+                    .get(&share_id)
+                    .map(|capability| (peer_id.to_string(), *capability))
+            })
             .collect()
     }
 

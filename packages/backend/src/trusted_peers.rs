@@ -58,6 +58,15 @@ impl TrustedPeersStore {
         Ok(changed)
     }
 
+    pub async fn remove(&self, id: EndpointId) -> anyhow::Result<bool> {
+        let mut peers = self.peers.lock().await;
+        let removed = peers.remove(&id.to_string());
+        if removed {
+            self.persist_locked(&peers).await?;
+        }
+        Ok(removed)
+    }
+
     async fn persist_locked(&self, peers: &HashSet<String>) -> anyhow::Result<()> {
         let mut values: Vec<String> = peers.iter().cloned().collect();
         values.sort_unstable();

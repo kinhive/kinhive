@@ -127,6 +127,40 @@ describe("trpcClient rpc fetch layer", () => {
 		);
 	});
 
+	it("sends POST request for peer revoke", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({ peerId: "peer-1", revoked: true }),
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await trpcClient.peerRevoke.mutate({ peerId: "peer-1" });
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/peers/revoke",
+			expect.objectContaining({
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ peerId: "peer-1" }),
+			}),
+		);
+	});
+
+	it("URL-encodes share id for share peers query", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => [],
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await trpcClient.sharePeers.query("share/with spaces");
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe("/api/sharePeers?shareId=share%2Fwith%20spaces");
+	});
+
 	it("throws helpful error on non-2xx responses", async () => {
 		const fetchMock = vi.fn().mockResolvedValue({
 			ok: false,

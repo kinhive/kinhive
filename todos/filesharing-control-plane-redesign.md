@@ -30,11 +30,11 @@
 - [x] Add backend and frontend tests for one-time and expiration semantics.
 
 ## Phase 4: Peer and Transfer Observability
-- [ ] Add per-share peer list endpoint with direct/relay path, last seen, and transfer state.
-- [ ] Add per-peer controls (disconnect/revoke scope) with confirmation UX.
+- [x] Add per-share peer list endpoint with direct/relay path, last seen, and transfer state.
+- [x] Add per-peer controls (disconnect/revoke scope) with confirmation UX.
 - [ ] Show transfer direction and active sync state (up/down/idle/error).
 - [ ] Add activity stream for share/ticket/peer lifecycle events.
-- [ ] Add tests for peer status rendering and revoke behavior.
+- [x] Add tests for peer status rendering and revoke behavior.
 
 ## Phase 5: Desktop-Native Readiness
 - [ ] Introduce path-picker abstraction for browser and future native runtimes.

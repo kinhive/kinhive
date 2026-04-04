@@ -496,3 +496,111 @@ test("renders peer sessions from peers API", async ({ page }) => {
 	await expect(page.getByText(/Path: unknown · Sync: idle/)).toBeVisible();
 	await expect(page.getByText("2 shares")).toBeVisible();
 });
+
+test("revokes peer from peers tab", async ({ page }) => {
+	let peerRevoked = false;
+
+	await page.route("**/api/peers", async (route) => {
+		if (peerRevoked) {
+			await route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify([]),
+			});
+			return;
+		}
+
+		await route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify([
+				{
+					peerId:
+						"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
+					shareCount: 1,
+					connectionPath: "unknown",
+					syncState: "idle",
+				},
+			]),
+		});
+	});
+
+	await page.route("**/api/peers/revoke", async (route) => {
+		peerRevoked = true;
+		await route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify({
+				peerId:
+					"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
+				revoked: true,
+			}),
+		});
+	});
+
+	await page.goto("/");
+	await page.getByRole("button", { name: "Peers" }).click();
+	await expect(page.getByText("1 shares")).toBeVisible();
+
+	await page.getByRole("button", { name: "Revoke Peer" }).click();
+	await expect(
+		page.getByText("No peer sessions discovered yet."),
+	).toBeVisible();
+});
+
+test("shows and revokes peers in share details", async ({ page }) => {
+	let peerRevoked = false;
+
+	await page.route("**/api/sharePeers**", async (route) => {
+		if (peerRevoked) {
+			await route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify([]),
+			});
+			return;
+		}
+
+		await route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify([
+				{
+					peerId:
+						"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
+					capability: "Read",
+					connectionPath: "unknown",
+					syncState: "idle",
+				},
+			]),
+		});
+	});
+
+	await page.route("**/api/peers/revoke", async (route) => {
+		peerRevoked = true;
+		await route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify({
+				peerId:
+					"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
+				revoked: true,
+			}),
+		});
+	});
+
+	await page.goto("/");
+	await page.getByRole("button", { name: "Shares" }).click();
+
+	const shareName = `Share Peer Detail ${Date.now()}`;
+	await page.locator('input[placeholder="Project docs"]').fill(shareName);
+	await page.getByRole("button", { name: "Create Share" }).click();
+	await page.getByRole("button", { name: "Details" }).first().click();
+
+	await expect(page.getByText("Connected peers")).toBeVisible();
+	await expect(page.getByText(/Read · unknown · idle/)).toBeVisible();
+	await page.getByRole("button", { name: "Revoke" }).first().click();
+	await expect(
+		page.getByText("No peers observed for this share."),
+	).toBeVisible();
+});

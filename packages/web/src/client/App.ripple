@@ -115,6 +115,15 @@ export component App() {
     }
   }
 
+  async function revokePeer(peerId: string) {
+    try {
+      await trpcClient.peerRevoke.mutate({ peerId });
+      await refreshPeers();
+    } catch (e) {
+      @peersError = (e as Error).message;
+    }
+  }
+
   async function onCreate() {
     const name = @createName.trim();
     if (!name) return;
@@ -402,7 +411,12 @@ export component App() {
                       <p class="text-sm font-semibold text-[#16343a] font-mono truncate">{peer.peerId}</p>
                       <p class="text-xs text-[#44616a]">{'Path: '}{peer.connectionPath}{' · Sync: '}{peer.syncState}</p>
                     </div>
-                    <span class="text-xs text-[#44616a]">{peer.shareCount}{' shares'}</span>
+                    <div class="flex items-center gap-3">
+                      <span class="text-xs text-[#44616a]">{peer.shareCount}{' shares'}</span>
+                      <button class="action-danger" onclick={() => { revokePeer(peer.peerId); }}>
+                        {'Revoke Peer'}
+                      </button>
+                    </div>
                   </div>
                 }
               </div>

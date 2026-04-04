@@ -146,6 +146,8 @@ pub struct ServerHandles {
         node_info,
         mounts_list,
         peers_list,
+        peer_revoke,
+        share_peers,
         shares_list,
         issued_tickets_list,
         joined_tickets_list,
@@ -160,6 +162,9 @@ pub struct ServerHandles {
         NodeInfoResponse,
         MountInfoResponse,
         PeerSessionResponse,
+        PeerRevokeInput,
+        PeerRevokeResponse,
+        SharePeerResponse,
         IssuedTicketRecord,
         JoinedTicketRecord,
         TicketRevokeInput,
@@ -313,6 +318,8 @@ pub async fn create_app_from_endpoint(
         .route("/api/nodeInfo", get(node_info))
         .route("/api/mounts", get(mounts_list))
         .route("/api/peers", get(peers_list))
+        .route("/api/peers/revoke", post(peer_revoke))
+        .route("/api/sharePeers", get(share_peers))
         .route("/api/sharesList", get(shares_list))
         .route("/api/tickets/issued", get(issued_tickets_list))
         .route("/api/tickets/joined", get(joined_tickets_list))
@@ -442,6 +449,36 @@ struct PeerSessionResponse {
     sync_state: String,
 }
 
+#[derive(Serialize, ToSchema)]
+struct SharePeerResponse {
+    #[serde(rename = "peerId")]
+    peer_id: String,
+    capability: String,
+    #[serde(rename = "connectionPath")]
+    connection_path: String,
+    #[serde(rename = "syncState")]
+    sync_state: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+struct SharePeersQuery {
+    #[serde(rename = "shareId")]
+    share_id: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+struct PeerRevokeInput {
+    #[serde(rename = "peerId")]
+    peer_id: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct PeerRevokeResponse {
+    #[serde(rename = "peerId")]
+    peer_id: String,
+    revoked: bool,
+}
+
 #[utoipa::path(
     get,
     path = "/api/openapi.json",
@@ -559,6 +596,81 @@ async fn peers_list(State(state): State<Arc<AppState>>) -> Json<Vec<PeerSessionR
 
     peers.sort_by(|a, b| a.peer_id.cmp(&b.peer_id));
     Json(peers)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/peers/revoke",
+    request_body = PeerRevokeInput,
+    responses(
+        (status = 200, description = "Revoked peer and removed grants", body = PeerRevokeResponse),
+        (status = 400, description = "Invalid peer id", body = ErrorResponse)
+    )
+)]
+async fn peer_revoke(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<PeerRevokeInput>,
+) -> Result<Json<PeerRevokeResponse>, (StatusCode, Json<serde_json::Value>)> {
+    let peer_id = iroh::EndpointId::from_str(&input.peer_id).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "invalid peer id" })),
+        )
+    })?;
+
+    let removed_trusted = state.trusted_peers.remove(peer_id).await.map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("failed to revoke trusted peer: {e}") })),
+        )
+    })?;
+    let removed_permissions = state.permissions.revoke_peer(peer_id).await;
+    let removed_auth = state.auth.revoke(peer_id);
+
+    Ok(Json(PeerRevokeResponse {
+        peer_id: input.peer_id,
+        revoked: removed_trusted || removed_permissions || removed_auth,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/sharePeers",
+    params(("shareId" = String, Query, description = "Share id to list granted peers for")),
+    responses(
+        (status = 200, description = "Peers with access grants for the share", body = [SharePeerResponse]),
+        (status = 400, description = "Invalid share id", body = ErrorResponse)
+    )
+)]
+async fn share_peers(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(query): axum::extract::Query<SharePeersQuery>,
+) -> Result<Json<Vec<SharePeerResponse>>, (StatusCode, Json<serde_json::Value>)> {
+    let share_id = iroh_docs::NamespaceId::from_str(&query.share_id).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "invalid share id" })),
+        )
+    })?;
+
+    let mut peers: Vec<SharePeerResponse> = state
+        .permissions
+        .peers_for_share(share_id)
+        .await
+        .into_iter()
+        .map(|(peer_id, capability)| SharePeerResponse {
+            peer_id,
+            capability: match capability {
+                permissions::Capability::Read => "Read".to_string(),
+                permissions::Capability::Write => "Write".to_string(),
+            },
+            connection_path: "unknown".to_string(),
+            sync_state: "idle".to_string(),
+        })
+        .collect();
+
+    peers.sort_by(|a, b| a.peer_id.cmp(&b.peer_id));
+    Ok(Json(peers))
 }
 
 fn next_ticket_id() -> String {

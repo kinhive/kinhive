@@ -63,6 +63,12 @@ impl AuthHook {
         }
     }
 
+    /// Remove a peer's [`EndpointId`] from the whitelist.
+    pub fn revoke(&self, id: EndpointId) -> bool {
+        let mut set = self.whitelist.write().expect("auth whitelist poisoned");
+        set.remove(&id)
+    }
+
     /// Return the number of whitelisted peers.
     pub fn peer_count(&self) -> usize {
         self.whitelist

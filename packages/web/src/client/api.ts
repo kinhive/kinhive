@@ -61,6 +61,18 @@ export interface PeerSession {
 	syncState: string;
 }
 
+export interface SharePeer {
+	peerId: string;
+	capability: "Read" | "Write";
+	connectionPath: string;
+	syncState: string;
+}
+
+export interface PeerRevokeResult {
+	peerId: string;
+	revoked: boolean;
+}
+
 async function rpcFetch(endpoint: string, method: string, input?: unknown) {
 	const isQuery = method === "GET";
 	let url = `/api/${endpoint}`;
@@ -134,6 +146,17 @@ export const trpcClient = {
 	},
 	peersList: {
 		query: () => rpcFetch("peers", "GET") as Promise<PeerSession[]>,
+	},
+	peerRevoke: {
+		mutate: (input: { peerId: string }) =>
+			rpcFetch("peers/revoke", "POST", input) as Promise<PeerRevokeResult>,
+	},
+	sharePeers: {
+		query: (shareId: string) =>
+			rpcFetch(
+				`sharePeers?shareId=${encodeURIComponent(shareId)}`,
+				"GET",
+			) as Promise<SharePeer[]>,
 	},
 };
 

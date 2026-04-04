@@ -1,6 +1,7 @@
 import { track, effect } from 'ripple';
 import { trpcClient } from '../api.ts';
 import type { SyncProgress } from '../api.ts';
+import type { SharePeer } from '../api.ts';
 import type { ShareItem, ShareCapability } from '../types.ts';
 
 const TERMINAL_PHASES = new Set(['completed', 'error']);
@@ -30,6 +31,15 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
   let ticket = track<string>('');
   let copiedTicket = track(false);
   let syncProgress = track<SyncProgress | null>(null);
+  let peers = track<SharePeer[]>([]);
+
+  async function loadPeers() {
+    try {
+      @peers = await trpcClient.sharePeers.query(shareId);
+    } catch {
+      @peers = [];
+    }
+  }
 
   async function loadShare() {
     @loading = true;
@@ -62,6 +72,15 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
     }
   }
 
+  async function revokePeer(peerId: string) {
+    try {
+      await trpcClient.peerRevoke.mutate({ peerId });
+      await loadPeers();
+    } catch (e) {
+      @error = (e as Error).message;
+    }
+  }
+
   async function generateTicket(mode: ShareCapability) {
     try {
       const res = await trpcClient.shareTicket.mutate({ docId: shareId, mode });
@@ -84,9 +103,11 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
 
   effect(() => {
     loadShare();
+    loadPeers();
     pollSyncProgress();
     const id = setInterval(() => {
       refreshShareSilent();
+      loadPeers();
       const p = @syncProgress;
       if (!p || !TERMINAL_PHASES.has(p.phase)) {
         pollSyncProgress();
@@ -163,6 +184,30 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
                 }
               </div>
             }
+
+            <div>
+              <div class="text-zinc-400 mb-3 font-semibold">{'Connected peers'}</div>
+              <div class="bg-black/40 border border-white/5 rounded-xl p-4 space-y-2">
+                if (@peers.length === 0) {
+                  <p class="text-sm text-zinc-500">{'No peers observed for this share.'}</p>
+                } else {
+                  for (const peer of @peers; key peer.peerId) {
+                    <div class="flex items-center justify-between gap-3 border border-white/10 rounded-lg p-3">
+                      <div class="min-w-0">
+                        <p class="text-xs font-mono text-zinc-300 truncate">{peer.peerId}</p>
+                        <p class="text-xs text-zinc-500">{peer.capability}{' · '}{peer.connectionPath}{' · '}{peer.syncState}</p>
+                      </div>
+                      <button
+                        class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-200 hover:bg-red-500/20 text-xs font-semibold transition"
+                        onclick={() => revokePeer(peer.peerId)}
+                      >
+                        {'Revoke'}
+                      </button>
+                    </div>
+                  }
+                }
+              </div>
+            </div>
 
             <div>
               <div class="text-zinc-400 mb-3 font-semibold">{'Tickets'}</div>
