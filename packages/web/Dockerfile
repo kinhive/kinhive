@@ -38,7 +38,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/web/package.json packages/web/
 
 # Install production dependencies only
-RUN pnpm install --frozen-lockfile --prod
+# --ignore-scripts prevents the root `prepare` lifecycle hook (husky install)
+# from running, which would fail because husky is a devDependency.
+RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
 # Copy compiled server and built frontend assets
 COPY --from=builder /app/packages/web/dist packages/web/dist
