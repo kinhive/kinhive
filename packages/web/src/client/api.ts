@@ -152,6 +152,10 @@ export const trpcClient = {
 		mutate: (input: { ticket: string; rootPath?: string }) =>
 			rpcFetch("shareJoin", "POST", input) as Promise<Share>,
 	},
+	shareRemove: {
+		mutate: (input: { shareId: string }) =>
+			rpcFetch("shareRemove", "POST", input) as Promise<void>,
+	},
 	shareSyncProgress: {
 		query: (shareId: string) =>
 			rpcFetch(

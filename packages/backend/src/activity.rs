@@ -17,6 +17,7 @@ pub enum ActivityEventKind {
     TicketIssued,
     TicketRevoked,
     ShareJoined,
+    ShareRemoved,
     PeerRevoked,
 }
 

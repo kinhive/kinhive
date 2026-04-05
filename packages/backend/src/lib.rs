@@ -168,6 +168,7 @@ pub struct ServerHandles {
         validate_path,
         share_ticket,
         share_join,
+        share_remove,
         share_sync_progress
     ),
     components(schemas(
@@ -190,6 +191,7 @@ pub struct ServerHandles {
         ValidatePathResponse,
         ShareTicketInput,
         ShareJoinInput,
+        ShareRemoveInput,
         ShareSyncProgressResponse,
         TicketResponse,
         ErrorResponse
@@ -370,6 +372,7 @@ pub async fn create_app_from_endpoint(
         .route("/api/validatePath", post(validate_path))
         .route("/api/shareTicket", post(share_ticket))
         .route("/api/shareJoin", post(share_join))
+        .route("/api/shareRemove", post(share_remove))
         .route("/api/shareSyncProgress", get(share_sync_progress))
         .with_state(state.clone());
 
@@ -977,6 +980,12 @@ struct ValidatePathResponse {
     reason: Option<String>,
 }
 
+#[derive(Deserialize, ToSchema)]
+struct ShareRemoveInput {
+    #[serde(rename = "shareId")]
+    share_id: String,
+}
+
 #[utoipa::path(
     post,
     path = "/api/shareJoin",
@@ -1192,6 +1201,76 @@ async fn validate_path(
             reason: Some(err.to_string()),
         })),
     }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/shareRemove",
+    request_body = ShareRemoveInput,
+    responses(
+        (status = 200, description = "Share removed successfully", body = serde_json::Value),
+        (status = 404, description = "Share not found", body = ErrorResponse)
+    )
+)]
+async fn share_remove(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<ShareRemoveInput>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    use std::str::FromStr;
+
+    // Parse the share ID as a namespace ID
+    let share_id = iroh_docs::NamespaceId::from_str(&input.share_id).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "invalid share id" })),
+        )
+    })?;
+
+    // Verify the share exists by trying to open it
+    let _doc = state
+        .docs
+        .open(share_id)
+        .await
+        .map_err(|e| {
+            eprintln!("[shareRemove] Failed to open doc: {}", e);
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "share not found" })),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "share not found" })),
+            )
+        })?;
+
+    // Revoke all issued tickets for this share
+    {
+        let mut store = state.ticket_store.lock().await;
+        store.expire_due_and_cleanup();
+        for ticket in &mut store.issued {
+            if ticket.share_id == input.share_id && ticket.status == TicketStatus::Pending {
+                ticket.status = TicketStatus::Revoked;
+            }
+        }
+    }
+
+    // Stop the watcher for this share
+    state.watchers.stop_watcher(&share_id).await;
+
+    // Record activity event
+    state
+        .record_activity(
+            ActivityEventKind::ShareRemoved,
+            format!("Removed share {}", input.share_id),
+            Some(input.share_id),
+            None,
+            None,
+        )
+        .await;
+
+    Ok(Json(serde_json::json!({})))
 }
 
 async fn sync_read_mirror_once(

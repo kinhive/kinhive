@@ -42,6 +42,17 @@ export function useShares() {
     }
   }
 
+  async function removeShare(shareId: string) {
+    try {
+      await trpcClient.shareRemove.mutate({ shareId });
+      await refreshShares();
+    } catch (e) {
+      console.error('Failed to remove share', e);
+      @lastError = (e as Error).message;
+      throw e;
+    }
+  }
+
   effect(() => {
     return startPolling(refreshShares, 5000);
   });
@@ -52,5 +63,6 @@ export function useShares() {
     refreshShares,
     createShare,
     joinShare,
+    removeShare,
   };
 }

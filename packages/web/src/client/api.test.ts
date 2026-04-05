@@ -189,4 +189,24 @@ describe("trpcClient rpc fetch layer", () => {
 			trpcClient.shareJoin.mutate({ ticket: "bad-ticket" }),
 		).rejects.toThrow("API Error: Bad Request invalid payload");
 	});
+
+	it("sends POST request for share remove", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({}),
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await trpcClient.shareRemove.mutate({ shareId: "share-1" });
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/shareRemove",
+			expect.objectContaining({
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ shareId: "share-1" }),
+			}),
+		);
+	});
 });

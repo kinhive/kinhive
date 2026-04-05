@@ -1343,3 +1343,121 @@ async fn read_join_with_root_path_starts_background_sync_and_reports_progress() 
     })
     .await
 }
+
+// ── POST /api/shareRemove ────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn remove_share_returns_200_on_success() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Share to Remove","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let remove_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareRemove",
+                serde_json::json!({ "shareId": share_id }).to_string(),
+            )?)
+            .await?;
+
+        assert_eq!(remove_resp.status(), StatusCode::OK);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn remove_share_revokes_pending_tickets() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Share with Tickets","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Issue a ticket
+        let ticket_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        let ticket = json_body(ticket_resp).await?;
+        assert_eq!(ticket["status"], "pending");
+
+        // Remove the share
+        let remove_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareRemove",
+                serde_json::json!({ "shareId": share_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(remove_resp.status(), StatusCode::OK);
+
+        // Check that the ticket is now revoked
+        let issued_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let issued = json_body(issued_resp).await?;
+        let tickets = issued
+            .as_array()
+            .expect("issued tickets should be an array");
+        assert_eq!(tickets.len(), 1);
+        assert_eq!(tickets[0]["status"], "revoked");
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn remove_nonexistent_share_returns_404() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let remove_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareRemove",
+                r#"{"shareId":"0000000000000000000000000000000000000000000000000000000000000000"}"#,
+            )?)
+            .await?;
+
+        assert_eq!(remove_resp.status(), StatusCode::NOT_FOUND);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn remove_share_with_invalid_id_returns_400() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let remove_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareRemove",
+                r#"{"shareId":"invalid-id"}"#,
+            )?)
+            .await?;
+
+        assert_eq!(remove_resp.status(), StatusCode::BAD_REQUEST);
+        Ok(())
+    })
+    .await
+}
