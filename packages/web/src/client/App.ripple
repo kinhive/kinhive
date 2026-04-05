@@ -3,6 +3,9 @@ import { useShares } from './hooks/useShares.ripple';
 import { ErrorDisplay } from './components/ErrorDisplay.ripple';
 import { ShareList } from './components/ShareList.ripple';
 import { ShareDetails } from './components/ShareDetails.ripple';
+import { CreateShareForm } from './components/CreateShareForm.ripple';
+import { JoinShareForm } from './components/JoinShareForm.ripple';
+import { IssueTicketForm } from './components/IssueTicketForm.ripple';
 import { trpcClient } from './api.ts';
 import type { NodeInfo } from './api.ts';
 import type { MountInfo } from './api.ts';
@@ -10,6 +13,7 @@ import type { IssuedTicket, JoinedTicket } from './api.ts';
 import type { PeerSession } from './api.ts';
 import type { ActivityEvent } from './api.ts';
 import { startPolling } from './utils/polling.ts';
+import { getMountsWithCache, invalidateMountCache } from './utils/mountCache.ts';
 import { pathPicker } from './utils/pathPicker.ts';
 import { isCommandPaletteShortcut, onGlobalKeydown } from './utils/platform.ts';
 import { formatTelemetryLabel } from './utils/telemetry.ts';
@@ -62,25 +66,11 @@ export component App() {
   let activity = track<ActivityEvent[]>([]);
   let activityError = track<string | null>(null);
 
-  let createName = track('');
-  let createRootPath = track('');
-  let createValidationError = track<string | null>(null);
   let selectedShareId = track<string | null>(null);
-
   let joinModalOpen = track(false);
-  let joinTicket = track('');
-  let joinRootPath = track('');
-  let joinBusy = track(false);
-  let joinValidationError = track<string | null>(null);
 
   let commandPaletteOpen = track(false);
   let commandFilter = track('');
-
-  let issueShareId = track('');
-  let issueMode = track<'Read' | 'Write'>('Read');
-  let issueExpiresAt = track('');
-  let issueBusy = track(false);
-  let issueError = track<string | null>(null);
 
   let issuedTickets = track<IssuedTicket[]>([]);
   let joinedTickets = track<JoinedTicket[]>([]);
@@ -111,7 +101,7 @@ export component App() {
 
   async function fetchMountsSnapshot() {
     try {
-      const data = await trpcClient.mountsList.query();
+      const data = await getMountsWithCache();
       @mounts = data;
       @mountsError = null;
       return data;
@@ -190,86 +180,24 @@ export component App() {
     }
   }
 
-  async function onCreate() {
-    const name = @createName.trim();
-    if (!name) return;
-
-    const mountsSnapshot = await fetchMountsSnapshot();
-
-    if (@createRootPath.trim()) {
-      const createMount = resolveMountForPath(@createRootPath.trim(), mountsSnapshot);
-      if (createMount?.isReadOnly) {
-        @createValidationError = `Cannot share from read-only mount ${createMount.target}. Choose a writable source directory.`;
-        return;
-      }
-    }
-
-    @createValidationError = null;
-    try {
-      await createShare(name, @createRootPath.trim() || undefined);
-      @createName = '';
-      @createRootPath = '';
-      @createValidationError = null;
-    } catch {
-      // Error is surfaced via lastError
-    }
+  async function onCreate(name: string, rootPath?: string) {
+    await createShare(name, rootPath);
+    // Cache may be stale if new share has different mount characteristics
+    invalidateMountCache();
   }
 
-  async function onJoin() {
-    const ticket = @joinTicket.trim();
-    if (!ticket) return;
-
-    const mountsSnapshot = await fetchMountsSnapshot();
-
-    if (@joinRootPath.trim()) {
-      const joinMount = resolveMountForPath(@joinRootPath.trim(), mountsSnapshot);
-      if (joinMount?.isReadOnly) {
-        @joinValidationError = `Cannot sync into read-only mount ${joinMount.target}. Choose a writable destination.`;
-        return;
-      }
-    }
-
-    @joinValidationError = null;
-    @joinBusy = true;
-    try {
-      await joinShare(ticket, @joinRootPath.trim() || undefined);
-      await refreshTickets();
-      @joinTicket = '';
-      @joinRootPath = '';
-      @joinModalOpen = false;
-      @activeTab = 'tickets';
-    } catch {
-      // Error is surfaced via lastError
-    } finally {
-      @joinBusy = false;
-    }
+  async function onJoin(ticket: string, rootPath?: string) {
+    await joinShare(ticket, rootPath);
+    // Invalidate cache since filesystem state may have changed
+    invalidateMountCache();
+    await refreshTickets();
+    @activeTab = 'tickets';
   }
 
-  async function onIssueTicket() {
-    if (!@issueShareId || @issueBusy) return;
-
-    const mountsSnapshot = await fetchMountsSnapshot();
-
-    const selectedShare = @shares.find((s) => s.id === @issueShareId) ?? null;
-    const selectedMount = selectedShare?.rootPath
-      ? resolveMountForPath(selectedShare.rootPath, mountsSnapshot)
-      : null;
-
-    if (@issueMode === 'Write' && selectedMount?.isReadOnly) {
-      @issueError = `Cannot issue Write ticket: ${selectedShare?.rootPath} is on read-only mount ${selectedMount.target}.`;
-      return;
-    }
-
-    @issueError = null;
-    @issueBusy = true;
-    try {
-      const expiresAt = @issueExpiresAt ? new Date(@issueExpiresAt).toISOString() : undefined;
-      await trpcClient.shareTicket.mutate({ docId: @issueShareId, mode: @issueMode, expiresAt });
-      await refreshTickets();
-      @activeTab = 'tickets';
-    } finally {
-      @issueBusy = false;
-    }
+  async function onIssueTicket(shareId: string, mode: 'Read' | 'Write', expiresAt?: string) {
+    await trpcClient.shareTicket.mutate({ docId: shareId, mode, expiresAt });
+    await refreshTickets();
+    @activeTab = 'tickets';
   }
 
   async function revokeIssuedTicket(id: string) {
@@ -388,64 +316,18 @@ export component App() {
         }
 
         if (@activeTab === 'shares') {
-          <div class="panel p-5 space-y-4">
-            <h2 class="text-lg font-semibold text-[#17303a]">{'Create Owned Share'}</h2>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <label class="space-y-1">
-                <span class="field-label">{'Share Name'}</span>
-                <input class="field-input" type="text" value={@createName} oninput={(e) => { @createName = (e.target as HTMLInputElement).value; }} placeholder="Project docs" />
-              </label>
-              <label class="space-y-1">
-                <span class="field-label">{'Local Directory (optional)'}</span>
-                <div class="flex items-center gap-2">
-                  <input class="field-input" type="text" value={@createRootPath} oninput={(e) => { @createRootPath = (e.target as HTMLInputElement).value; @createValidationError = null; }} placeholder="/data/shared/docs" />
-                  <button class="action-secondary" onclick={pickCreatePath}>
-                    {'Browse'}
-                  </button>
-                </div>
-              </label>
-            </div>
-            if (@createValidationError) {
-              <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
-                {@createValidationError}
-              </div>
-            }
-            <button class="action-primary" onclick={onCreate}>{'Create Share'}</button>
-          </div>
+          <div class="space-y-4">
+            <CreateShareForm
+              mounts={@mounts}
+              onCreateShare={onCreate}
+              onPickPath={pickCreatePath}
+            />
 
-          <div class="panel p-5 space-y-4">
-            <h2 class="text-lg font-semibold text-[#17303a]">{'Issue Ticket (v1)'}</h2>
-            <p class="text-sm text-[#44616a]">{'Tickets are moving to single-use + expiration by default in the new model.'}</p>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <label class="space-y-1">
-                <span class="field-label">{'Share'}</span>
-                <select class="field-input" value={@issueShareId} onchange={(e) => { @issueShareId = (e.target as HTMLSelectElement).value; }}>
-                  <option value="">{'Select share'}</option>
-                  for (const s of @shares; key s.id) {
-                    <option value={s.id}>{s.name || s.id}</option>
-                  }
-                </select>
-              </label>
-              <label class="space-y-1">
-                <span class="field-label">{'Capability'}</span>
-                <select class="field-input" value={@issueMode} onchange={(e) => { @issueMode = (e.target as HTMLSelectElement).value as 'Read' | 'Write'; }}>
-                  <option value="Read">{'Read'}</option>
-                  <option value="Write">{'Write'}</option>
-                </select>
-              </label>
-              <label class="space-y-1">
-                <span class="field-label">{'Expires At (planned)'}</span>
-                <input class="field-input" type="datetime-local" value={@issueExpiresAt} oninput={(e) => { @issueExpiresAt = (e.target as HTMLInputElement).value; }} />
-              </label>
-            </div>
-            if (@issueError) {
-              <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
-                {@issueError}
-              </div>
-            }
-            <button class="action-secondary" onclick={onIssueTicket} disabled={@issueBusy || !@issueShareId}>
-              if (@issueBusy) { {'Issuing...'} } else { {'Issue Ticket'} }
-            </button>
+            <IssueTicketForm
+              shares={@shares}
+              mounts={@mounts}
+              onIssueTicket={onIssueTicket}
+            />
           </div>
 
           <ShareList
@@ -599,68 +481,13 @@ export component App() {
       </div>
     }
 
-    if (@joinModalOpen) {
-      <div class="fixed inset-0 bg-[#0c1e26]/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onclick={() => { @joinModalOpen = false; }}>
-        <div class="w-full max-w-2xl panel p-5 md:p-6" onclick={(e) => e.stopPropagation()}>
-          <div class="flex items-start justify-between gap-3 mb-4">
-            <div>
-              <p class="text-xs uppercase tracking-[0.2em] text-[#397070]">{'Join Flow'}</p>
-              <h2 class="text-xl font-semibold text-[#17303a]">{'Join Ticket'}</h2>
-            </div>
-            <button class="action-secondary" onclick={() => { @joinModalOpen = false; }}>{'Close'}</button>
-          </div>
-
-          <div class="space-y-4">
-            <label class="space-y-1 block">
-              <span class="field-label">{'Ticket'}</span>
-              <textarea
-                class="field-input min-h-28"
-                value={@joinTicket}
-                oninput={(e) => { @joinTicket = (e.target as HTMLTextAreaElement).value; }}
-                placeholder="Paste one-time ticket"
-              ></textarea>
-            </label>
-
-            <label class="space-y-1 block">
-              <span class="field-label">{'Destination directory'}</span>
-              <div class="flex items-center gap-2">
-                <input
-                  class="field-input"
-                  type="text"
-                  value={@joinRootPath}
-                  oninput={(e) => {
-                    @joinRootPath = (e.target as HTMLInputElement).value;
-                    @joinValidationError = null;
-                  }}
-                  placeholder="/data/sync/peer-content"
-                />
-                <button class="action-secondary" onclick={pickJoinPath}>
-                  {'Browse'}
-                </button>
-              </div>
-            </label>
-
-            if (@joinValidationError) {
-              <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
-                {@joinValidationError}
-              </div>
-            }
-
-            <div class="rounded-xl border border-[#b7d2d7] bg-[#f6fbfb] p-3 text-sm text-[#345560]">
-              <p class="font-semibold text-[#16343a]">{'Ticket Details (preview stage)'}</p>
-              <p>{'Backend ticket-introspection endpoint is planned; this modal is now the dedicated place for capability and expiration preview.'}</p>
-            </div>
-
-            <div class="flex justify-end gap-2">
-              <button class="action-secondary" onclick={() => { @joinModalOpen = false; }}>{'Cancel'}</button>
-              <button class="action-primary" onclick={onJoin} disabled={@joinBusy || !@joinTicket.trim()}>
-                if (@joinBusy) { {'Joining...'} } else { {'Join Share'} }
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    }
+    <JoinShareForm
+      isOpen={@joinModalOpen}
+      mounts={@mounts}
+      onClose={() => { @joinModalOpen = false; }}
+      onJoinShare={onJoin}
+      onPickPath={pickJoinPath}
+    />
 
     if (@selectedShareId) {
       <ShareDetails

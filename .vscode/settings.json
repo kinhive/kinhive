@@ -53,6 +53,7 @@
 			"approve": true,
 			"matchCommandLine": true
 		},
-		"timeout": true
+		"timeout": true,
+		"jobs": true
 	}
 }

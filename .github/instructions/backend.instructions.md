@@ -33,6 +33,7 @@ applyTo: "packages/backend/**"
 ## References
 
 - Root guidelines: .github/copilot-instructions.md
+- Canonical formatting/linting policy: .github/instructions/agent-formatting.md
 - Backend architecture: packages/backend/README.md
 - Contributor conventions: docs/05-project-structure-and-guidelines.md
 - Security model: docs/03-connection-security.md

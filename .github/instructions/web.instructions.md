@@ -30,6 +30,7 @@ applyTo: "packages/web/**"
 ## References
 
 - Root guidelines: .github/copilot-instructions.md
+- Canonical formatting/linting policy: .github/instructions/agent-formatting.md
 - Quick start and commands: README.md
 - Project structure and conventions: docs/05-project-structure-and-guidelines.md
 - OpenAPI discovery workflow: docs/06-openapi-frontend-discovery.md

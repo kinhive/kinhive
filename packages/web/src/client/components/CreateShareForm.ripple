@@ -1,0 +1,94 @@
+import { track } from 'ripple';
+import type { MountInfo } from '../api.ts';
+import { isPathReadOnly, getReadOnlyMountError } from '../utils/mountUtils.ts';
+
+type Props = {
+  mounts: MountInfo[];
+  isLoading?: boolean;
+  onCreateShare: (name: string, rootPath?: string) => Promise<void>;
+  onPickPath?: () => Promise<string | undefined>;
+};
+
+export component CreateShareForm(props: Props) {
+  let name = track('');
+  let rootPath = track('');
+  let validationError = track<string | null>(null);
+  let isBusy = track(false);
+
+  async function handleCreate() {
+    const trimmedName = @name.trim();
+    if (!trimmedName) return;
+
+    const trimmedPath = @rootPath.trim();
+    if (trimmedPath) {
+      const error = getReadOnlyMountError(trimmedPath, props.mounts, 'source');
+      if (error) {
+        @validationError = error;
+        return;
+      }
+    }
+
+    @validationError = null;
+    @isBusy = true;
+    try {
+      await props.onCreateShare(trimmedName, trimmedPath || undefined);
+      @name = '';
+      @rootPath = '';
+      @validationError = null;
+    } catch (e) {
+      // Error handling is done by parent
+    } finally {
+      @isBusy = false;
+    }
+  }
+
+  async function pickPath() {
+    if (!props.onPickPath) return;
+    const selectedPath = await props.onPickPath();
+    if (selectedPath) {
+      @rootPath = selectedPath;
+      @validationError = null;
+    }
+  }
+
+  <div class="panel p-5 space-y-4">
+    <h2 class="text-lg font-semibold text-[#17303a]">{'Create Owned Share'}</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <label class="space-y-1">
+        <span class="field-label">{'Share Name'}</span>
+        <input 
+          class="field-input" 
+          type="text" 
+          value={@name} 
+          oninput={(e) => { @name = (e.target as HTMLInputElement).value; }} 
+          placeholder="Project docs"
+          disabled={@isBusy}
+        />
+      </label>
+      <label class="space-y-1">
+        <span class="field-label">{'Local Directory (optional)'}</span>
+        <div class="flex items-center gap-2">
+          <input 
+            class="field-input" 
+            type="text" 
+            value={@rootPath} 
+            oninput={(e) => { @rootPath = (e.target as HTMLInputElement).value; @validationError = null; }} 
+            placeholder="/data/shared/docs"
+            disabled={@isBusy}
+          />
+          <button class="action-secondary" onclick={pickPath} disabled={@isBusy || !props.onPickPath}>
+            {'Browse'}
+          </button>
+        </div>
+      </label>
+    </div>
+    if (@validationError) {
+      <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
+        {@validationError}
+      </div>
+    }
+    <button class="action-primary" onclick={handleCreate} disabled={@isBusy || !@name.trim()}>
+      if (@isBusy) { {'Creating...'} } else { {'Create Share'} }
+    </button>
+  </div>
+}

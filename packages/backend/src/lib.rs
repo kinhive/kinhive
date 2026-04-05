@@ -49,7 +49,6 @@ use reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
-static TICKET_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -140,6 +139,7 @@ pub struct AppState {
     pub permissions: Arc<PermissionStore>,
     ticket_store: Arc<tokio::sync::Mutex<TicketStore>>,
     pub(crate) activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
+    ticket_seq: Arc<AtomicU64>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -165,6 +165,7 @@ pub struct ServerHandles {
         joined_tickets_list,
         ticket_revoke,
         share_create,
+        validate_path,
         share_ticket,
         share_join,
         share_sync_progress
@@ -185,6 +186,8 @@ pub struct ServerHandles {
         TicketRevokeInput,
         Share,
         ShareCreateInput,
+        ValidatePathInput,
+        ValidatePathResponse,
         ShareTicketInput,
         ShareJoinInput,
         ShareSyncProgressResponse,
@@ -330,6 +333,7 @@ pub async fn create_app_from_endpoint(
         permissions,
         ticket_store: Arc::new(tokio::sync::Mutex::new(TicketStore::default())),
         activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::default())),
+        ticket_seq: Arc::new(AtomicU64::new(1)),
     });
 
     // Restore background read-mirror sync workers.
@@ -363,6 +367,7 @@ pub async fn create_app_from_endpoint(
         .route("/api/tickets/joined", get(joined_tickets_list))
         .route("/api/tickets/revoke", post(ticket_revoke))
         .route("/api/shareCreate", post(share_create))
+        .route("/api/validatePath", post(validate_path))
         .route("/api/shareTicket", post(share_ticket))
         .route("/api/shareJoin", post(share_join))
         .route("/api/shareSyncProgress", get(share_sync_progress))
@@ -541,8 +546,8 @@ async fn mounts_list() -> Result<Json<Vec<MountInfoResponse>>, (StatusCode, Json
     Ok(Json(mounts))
 }
 
-fn next_ticket_id() -> String {
-    let seq = TICKET_SEQ.fetch_add(1, Ordering::Relaxed);
+fn next_ticket_id(state: &AppState) -> String {
+    let seq = state.ticket_seq.fetch_add(1, Ordering::Relaxed);
     format!("ticket-{}", seq)
 }
 
@@ -888,7 +893,7 @@ async fn share_ticket(
             )
         })?;
 
-    let ticket_id = next_ticket_id();
+    let ticket_id = next_ticket_id(&state);
     let created_at = chrono::Utc::now().to_rfc3339();
     let ticket_str = ticket.to_string();
 
@@ -937,6 +942,19 @@ struct ShareJoinInput {
     ticket: String,
     #[serde(rename = "rootPath")]
     root_path: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+struct ValidatePathInput {
+    purpose: String,
+    #[serde(rename = "rootPath")]
+    root_path: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ValidatePathResponse {
+    valid: bool,
+    reason: Option<String>,
 }
 
 #[utoipa::path(
@@ -1088,7 +1106,7 @@ async fn share_join(
     let joined_id;
     {
         let mut store = state.ticket_store.lock().await;
-        joined_id = next_ticket_id();
+        joined_id = next_ticket_id(&state);
         store.joined.insert(
             0,
             JoinedTicketRecord {
@@ -1119,6 +1137,41 @@ async fn share_join(
         root_path,
         capability: capability.to_string(),
     }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/validatePath",
+    request_body = ValidatePathInput,
+    responses(
+        (status = 200, description = "Path validation result", body = ValidatePathResponse),
+        (status = 400, description = "Bad request", body = ErrorResponse)
+    )
+)]
+async fn validate_path(
+    Json(input): Json<ValidatePathInput>,
+) -> Result<Json<ValidatePathResponse>, (StatusCode, Json<serde_json::Value>)> {
+    let purpose = match input.purpose.as_str() {
+        "source" => RootPathPurpose::ShareSource,
+        "target" => RootPathPurpose::DownloadTarget,
+        _ => {
+            return Ok(Json(ValidatePathResponse {
+                valid: false,
+                reason: Some("Invalid purpose".to_string()),
+            }));
+        }
+    };
+
+    match validate_root_path(PathBuf::from(&input.root_path).as_path(), purpose) {
+        Ok(_) => Ok(Json(ValidatePathResponse {
+            valid: true,
+            reason: None,
+        })),
+        Err(err) => Ok(Json(ValidatePathResponse {
+            valid: false,
+            reason: Some(err.to_string()),
+        })),
+    }
 }
 
 async fn sync_read_mirror_once(

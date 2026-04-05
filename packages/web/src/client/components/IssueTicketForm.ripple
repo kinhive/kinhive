@@ -1,0 +1,101 @@
+import { track } from 'ripple';
+import type { Share, MountInfo } from '../api.ts';
+import { resolveMountForPath } from '../utils/mountUtils.ts';
+
+type Props = {
+  shares: Share[];
+  mounts: MountInfo[];
+  onIssueTicket: (shareId: string, mode: 'Read' | 'Write', expiresAt?: string) => Promise<void>;
+};
+
+export component IssueTicketForm(props: Props) {
+  let shareId = track('');
+  let mode = track<'Read' | 'Write'>('Read');
+  let expiresAt = track('');
+  let error = track<string | null>(null);
+  let isBusy = track(false);
+
+  async function handleIssueTicket() {
+    if (!@shareId || @isBusy) return;
+
+    const selectedShare = props.shares.find((s) => s.id === @shareId) ?? null;
+    const selectedMount = selectedShare?.root_path
+      ? resolveMountForPath(selectedShare.root_path, props.mounts)
+      : null;
+
+    if (@mode === 'Write' && selectedMount?.isReadOnly) {
+      @error = `Cannot issue Write ticket: ${selectedShare?.root_path} is on read-only mount ${selectedMount.target}.`;
+      return;
+    }
+
+    @error = null;
+    @isBusy = true;
+    try {
+      const expiresAtValue = @expiresAt ? new Date(@expiresAt).toISOString() : undefined;
+      await props.onIssueTicket(@shareId, @mode, expiresAtValue);
+      @shareId = '';
+      @mode = 'Read';
+      @expiresAt = '';
+      @error = null;
+    } catch {
+      // Error handling done by parent
+    } finally {
+      @isBusy = false;
+    }
+  }
+
+  <div class="panel p-5 space-y-4">
+    <h2 class="text-lg font-semibold text-[#17303a]">{'Issue Ticket (v1)'}</h2>
+    <p class="text-sm text-[#44616a]">{'Tickets are moving to single-use + expiration by default in the new model.'}</p>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <label class="space-y-1">
+        <span class="field-label">{'Share'}</span>
+        <select 
+          class="field-input" 
+          value={@shareId} 
+          onchange={(e) => { @shareId = (e.target as HTMLSelectElement).value; }}
+          disabled={@isBusy}
+        >
+          <option value="">{'Select share'}</option>
+          for (const s of props.shares; key s.id) {
+            <option value={s.id}>{s.name || s.id}</option>
+          }
+        </select>
+      </label>
+      <label class="space-y-1">
+        <span class="field-label">{'Capability'}</span>
+        <select 
+          class="field-input" 
+          value={@mode} 
+          onchange={(e) => { @mode = (e.target as HTMLSelectElement).value as 'Read' | 'Write'; }}
+          disabled={@isBusy}
+        >
+          <option value="Read">{'Read'}</option>
+          <option value="Write">{'Write'}</option>
+        </select>
+      </label>
+      <label class="space-y-1">
+        <span class="field-label">{'Expires At (planned)'}</span>
+        <input 
+          class="field-input" 
+          type="datetime-local" 
+          value={@expiresAt} 
+          oninput={(e) => { @expiresAt = (e.target as HTMLInputElement).value; }}
+          disabled={@isBusy}
+        />
+      </label>
+    </div>
+    if (@error) {
+      <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
+        {@error}
+      </div>
+    }
+    <button 
+      class="action-secondary" 
+      onclick={handleIssueTicket} 
+      disabled={@isBusy || !@shareId}
+    >
+      if (@isBusy) { {'Issuing...'} } else { {'Issue Ticket'} }
+    </button>
+  </div>
+}

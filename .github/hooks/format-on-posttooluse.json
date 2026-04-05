@@ -1,0 +1,12 @@
+{
+	"hooks": {
+		"PostToolUse": [
+			{
+				"type": "command",
+				"command": "./scripts/hooks/posttooluse-format-gate.sh",
+				"cwd": ".",
+				"timeout": 900
+			}
+		]
+	}
+}
