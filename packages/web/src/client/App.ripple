@@ -2,6 +2,7 @@ import { track, effect } from 'ripple';
 import { useShares } from './hooks/useShares.ripple';
 import { ErrorDisplay } from './components/ErrorDisplay.ripple';
 import { ShareList } from './components/ShareList.ripple';
+import { ShareDetails } from './components/ShareDetails.ripple';
 import { trpcClient } from './api.ts';
 import type { NodeInfo } from './api.ts';
 import type { MountInfo } from './api.ts';
@@ -11,6 +12,7 @@ import type { ActivityEvent } from './api.ts';
 import { startPolling } from './utils/polling.ts';
 import { pathPicker } from './utils/pathPicker.ts';
 import { isCommandPaletteShortcut, onGlobalKeydown } from './utils/platform.ts';
+import { formatTelemetryLabel } from './utils/telemetry.ts';
 import './tailwind.css';
 
 type WorkspaceTab = 'overview' | 'shares' | 'tickets' | 'peers' | 'mounts';
@@ -19,13 +21,6 @@ type CommandAction = {
   label: string;
   run: () => void;
 };
-
-function titleCase(value: string): string {
-  return value
-    .split('_')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
 
 function normalizePath(path: string): string {
   if (!path) return '/';
@@ -69,6 +64,8 @@ export component App() {
 
   let createName = track('');
   let createRootPath = track('');
+  let createValidationError = track<string | null>(null);
+  let selectedShareId = track<string | null>(null);
 
   let joinModalOpen = track(false);
   let joinTicket = track('');
@@ -109,12 +106,18 @@ export component App() {
   }
 
   async function refreshMounts() {
+    await fetchMountsSnapshot();
+  }
+
+  async function fetchMountsSnapshot() {
     try {
       const data = await trpcClient.mountsList.query();
       @mounts = data;
       @mountsError = null;
+      return data;
     } catch (e) {
       @mountsError = (e as Error).message;
+      return @mounts;
     } finally {
       @mountsLoading = false;
     }
@@ -160,6 +163,7 @@ export component App() {
     const selected = await pathPicker.pickPath(@createRootPath);
     if (selected) {
       @createRootPath = selected;
+      @createValidationError = null;
     }
   }
 
@@ -189,10 +193,23 @@ export component App() {
   async function onCreate() {
     const name = @createName.trim();
     if (!name) return;
+
+    const mountsSnapshot = await fetchMountsSnapshot();
+
+    if (@createRootPath.trim()) {
+      const createMount = resolveMountForPath(@createRootPath.trim(), mountsSnapshot);
+      if (createMount?.isReadOnly) {
+        @createValidationError = `Cannot share from read-only mount ${createMount.target}. Choose a writable source directory.`;
+        return;
+      }
+    }
+
+    @createValidationError = null;
     try {
       await createShare(name, @createRootPath.trim() || undefined);
       @createName = '';
       @createRootPath = '';
+      @createValidationError = null;
     } catch {
       // Error is surfaced via lastError
     }
@@ -202,8 +219,10 @@ export component App() {
     const ticket = @joinTicket.trim();
     if (!ticket) return;
 
+    const mountsSnapshot = await fetchMountsSnapshot();
+
     if (@joinRootPath.trim()) {
-      const joinMount = resolveMountForPath(@joinRootPath.trim(), @mounts);
+      const joinMount = resolveMountForPath(@joinRootPath.trim(), mountsSnapshot);
       if (joinMount?.isReadOnly) {
         @joinValidationError = `Cannot sync into read-only mount ${joinMount.target}. Choose a writable destination.`;
         return;
@@ -229,9 +248,11 @@ export component App() {
   async function onIssueTicket() {
     if (!@issueShareId || @issueBusy) return;
 
+    const mountsSnapshot = await fetchMountsSnapshot();
+
     const selectedShare = @shares.find((s) => s.id === @issueShareId) ?? null;
     const selectedMount = selectedShare?.rootPath
-      ? resolveMountForPath(selectedShare.rootPath, @mounts)
+      ? resolveMountForPath(selectedShare.rootPath, mountsSnapshot)
       : null;
 
     if (@issueMode === 'Write' && selectedMount?.isReadOnly) {
@@ -377,13 +398,18 @@ export component App() {
               <label class="space-y-1">
                 <span class="field-label">{'Local Directory (optional)'}</span>
                 <div class="flex items-center gap-2">
-                  <input class="field-input" type="text" value={@createRootPath} oninput={(e) => { @createRootPath = (e.target as HTMLInputElement).value; }} placeholder="/data/shared/docs" />
+                  <input class="field-input" type="text" value={@createRootPath} oninput={(e) => { @createRootPath = (e.target as HTMLInputElement).value; @createValidationError = null; }} placeholder="/data/shared/docs" />
                   <button class="action-secondary" onclick={pickCreatePath}>
                     {'Browse'}
                   </button>
                 </div>
               </label>
             </div>
+            if (@createValidationError) {
+              <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
+                {@createValidationError}
+              </div>
+            }
             <button class="action-primary" onclick={onCreate}>{'Create Share'}</button>
           </div>
 
@@ -422,7 +448,11 @@ export component App() {
             </button>
           </div>
 
-          <ShareList shares={shares} lastError={lastError} />
+          <ShareList
+            shares={shares}
+            lastError={lastError}
+            onSelectShare={(shareId) => { @selectedShareId = shareId; }}
+          />
         }
 
         if (@activeTab === 'tickets') {
@@ -486,9 +516,9 @@ export component App() {
                     <div class="min-w-0">
                       <p class="text-sm font-semibold text-[#16343a] font-mono truncate">{peer.peerId}</p>
                       <p class="text-xs text-[#44616a]">
-                        {'Path: '}{titleCase(peer.connectionPath)}
-                        {' · Direction: '}{titleCase(peer.transferDirection)}
-                        {' · Sync: '}{titleCase(peer.syncState)}
+                        {'Path: '}{formatTelemetryLabel(peer.connectionPath)}
+                        {' · Direction: '}{formatTelemetryLabel(peer.transferDirection)}
+                        {' · Sync: '}{formatTelemetryLabel(peer.syncState)}
                       </p>
                     </div>
                     <div class="flex items-center gap-3">
@@ -541,7 +571,7 @@ export component App() {
         } else {
           for (const event of @activity.slice(0, 8); key event.id) {
             <div class="activity-item">
-              <p class="activity-title">{titleCase(event.kind)}</p>
+              <p class="activity-title">{formatTelemetryLabel(event.kind)}</p>
               <p class="activity-copy">{event.message}</p>
               <p class="text-[11px] text-[#5f7a84] mt-1">{new Date(event.createdAt).toLocaleTimeString()}</p>
             </div>
@@ -630,6 +660,13 @@ export component App() {
           </div>
         </div>
       </div>
+    }
+
+    if (@selectedShareId) {
+      <ShareDetails
+        shareId={@selectedShareId}
+        onClose={() => { @selectedShareId = null; }}
+      />
     }
   </div>
 }

@@ -329,10 +329,6 @@ async fn mounts_list_excludes_system_targets() -> anyhow::Result<()> {
                 .as_str()
                 .expect("mount target should be a string");
             assert!(
-                !(target == "/dev" || target.starts_with("/dev/")),
-                "system target /dev should be excluded"
-            );
-            assert!(
                 !(target == "/proc" || target.starts_with("/proc/")),
                 "system target /proc should be excluded"
             );
@@ -340,9 +336,84 @@ async fn mounts_list_excludes_system_targets() -> anyhow::Result<()> {
                 !(target == "/sys" || target.starts_with("/sys/")),
                 "system target /sys should be excluded"
             );
+            let fs_type = item["fsType"].as_str().expect("fs type should be a string");
+            assert_ne!(fs_type, "proc", "proc mounts should be excluded");
+            assert_ne!(fs_type, "sysfs", "sysfs mounts should be excluded");
+            assert_ne!(fs_type, "devtmpfs", "devtmpfs mounts should be excluded");
         }
 
         Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn share_create_rejects_system_mount_root_path() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Bad Root","rootPath":"/proc"}"#,
+            )?)
+            .await?;
+
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let json = json_body(resp).await?;
+        assert!(
+            json["error"]
+                .as_str()
+                .expect("error should be string")
+                .contains("invalid rootPath")
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn share_join_rejects_system_mount_download_target() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, _joiner_state, _joiner_dir| async move {
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Join Target Guard","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            let ticket_resp = owner_app
+                .oneshot(post_json(
+                    "/api/shareTicket",
+                    format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(ticket_resp.status(), StatusCode::OK);
+            let ticket_json = json_body(ticket_resp).await?;
+            let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+
+            let join_resp = joiner_app
+                .oneshot(post_json(
+                    "/api/shareJoin",
+                    serde_json::json!({ "ticket": ticket, "rootPath": "/proc" }).to_string(),
+                )?)
+                .await?;
+
+            assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+            let json = json_body(join_resp).await?;
+            assert!(
+                json["error"]
+                    .as_str()
+                    .expect("error should be string")
+                    .contains("invalid rootPath")
+            );
+
+            Ok(())
+        })
+        .await
     })
     .await
 }

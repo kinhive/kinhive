@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod auth;
 pub mod fs;
 pub mod mirror_state;
@@ -31,8 +32,13 @@ use serde::{Deserialize, Serialize};
 use trusted_peers::TrustedPeersStore;
 use utoipa::{OpenApi, ToSchema};
 
+use activity::{
+    ActivityEvent, ActivityEventKind, ActivityStore, activity_list, build_activity_event,
+};
 use auth::AuthHook;
-use fs::WatcherManager;
+use fs::{
+    MountDescriptor, RootPathPurpose, WatcherManager, load_mount_descriptors, validate_root_path,
+};
 use mirror_state::{MirrorStateStore, PathKind};
 use peer_api::{
     PeerRevokeInput, PeerRevokeResponse, PeerSessionResponse, ShareCapability, SharePeerResponse,
@@ -44,9 +50,6 @@ use sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
 static TICKET_SEQ: AtomicU64 = AtomicU64::new(1);
-static ACTIVITY_SEQ: AtomicU64 = AtomicU64::new(1);
-const MAX_ACTIVITY_EVENTS: usize = 200;
-const EXCLUDED_MOUNT_TARGET_PREFIXES: [&str; 3] = ["/dev", "/proc", "/sys"];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -93,45 +96,6 @@ struct TicketStore {
     joined: Vec<JoinedTicketRecord>,
 }
 
-#[derive(Serialize, ToSchema, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub enum ActivityEventKind {
-    ShareCreated,
-    TicketIssued,
-    TicketRevoked,
-    ShareJoined,
-    PeerRevoked,
-}
-
-#[derive(Serialize, ToSchema, Clone)]
-pub struct ActivityEvent {
-    id: String,
-    kind: ActivityEventKind,
-    message: String,
-    #[serde(rename = "createdAt")]
-    created_at: String,
-    #[serde(rename = "shareId")]
-    share_id: Option<String>,
-    #[serde(rename = "peerId")]
-    peer_id: Option<String>,
-    #[serde(rename = "ticketId")]
-    ticket_id: Option<String>,
-}
-
-#[derive(Default)]
-struct ActivityStore {
-    events: Vec<ActivityEvent>,
-}
-
-impl ActivityStore {
-    fn push(&mut self, event: ActivityEvent) {
-        self.events.insert(0, event);
-        if self.events.len() > MAX_ACTIVITY_EVENTS {
-            self.events.truncate(MAX_ACTIVITY_EVENTS);
-        }
-    }
-}
-
 impl TicketStore {
     fn expire_due_and_cleanup(&mut self) {
         let now = chrono::Utc::now();
@@ -175,7 +139,7 @@ pub struct AppState {
     pub trusted_peers: Arc<TrustedPeersStore>,
     pub permissions: Arc<PermissionStore>,
     ticket_store: Arc<tokio::sync::Mutex<TicketStore>>,
-    activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
+    pub(crate) activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -192,7 +156,7 @@ pub struct ServerHandles {
         openapi_json,
         node_info,
         mounts_list,
-        activity_list,
+        activity::activity_list,
         peer_api::peers_list,
         peer_api::peer_revoke,
         peer_api::share_peers,
@@ -243,15 +207,14 @@ impl AppState {
         ticket_id: Option<String>,
     ) {
         let mut store = self.activity_store.lock().await;
-        store.push(ActivityEvent {
-            id: next_activity_id(),
-            kind,
-            message,
-            created_at: chrono::Utc::now().to_rfc3339(),
-            share_id,
-            peer_id,
-            ticket_id,
-        });
+        store.push(build_activity_event(
+            kind, message, share_id, peer_id, ticket_id,
+        ));
+    }
+
+    pub async fn activity_events(&self) -> Vec<ActivityEvent> {
+        let store = self.activity_store.lock().await;
+        store.list()
     }
 }
 
@@ -547,44 +510,15 @@ async fn node_info(State(state): State<Arc<AppState>>) -> Json<NodeInfoResponse>
 }
 
 fn load_mounts() -> anyhow::Result<Vec<MountInfoResponse>> {
-    let mut mounts = Vec::new();
-    let raw = std::fs::read_to_string("/proc/self/mounts")?;
-
-    for line in raw.lines() {
-        let mut parts = line.split_whitespace();
-        let Some(source) = parts.next() else {
-            continue;
-        };
-        let Some(target) = parts.next() else {
-            continue;
-        };
-        let Some(fs_type) = parts.next() else {
-            continue;
-        };
-        let Some(options) = parts.next() else {
-            continue;
-        };
-
-        if EXCLUDED_MOUNT_TARGET_PREFIXES
-            .iter()
-            .any(|prefix| target == *prefix || target.starts_with(&format!("{prefix}/")))
-        {
-            continue;
-        }
-
-        let is_read_only = options.split(',').any(|opt| opt == "ro");
-        mounts.push(MountInfoResponse {
-            source: source.to_string(),
-            target: target.to_string(),
-            fs_type: fs_type.to_string(),
-            is_read_only,
-        });
-    }
-
-    mounts.sort_by(|a, b| a.target.cmp(&b.target));
-    mounts.dedup_by(|a, b| a.target == b.target && a.source == b.source && a.fs_type == b.fs_type);
-
-    Ok(mounts)
+    Ok(load_mount_descriptors()?
+        .into_iter()
+        .map(|mount: MountDescriptor| MountInfoResponse {
+            source: mount.source,
+            target: mount.target,
+            fs_type: mount.fs_type,
+            is_read_only: mount.is_read_only,
+        })
+        .collect())
 }
 
 #[utoipa::path(
@@ -610,21 +544,6 @@ async fn mounts_list() -> Result<Json<Vec<MountInfoResponse>>, (StatusCode, Json
 fn next_ticket_id() -> String {
     let seq = TICKET_SEQ.fetch_add(1, Ordering::Relaxed);
     format!("ticket-{}", seq)
-}
-
-fn next_activity_id() -> String {
-    let seq = ACTIVITY_SEQ.fetch_add(1, Ordering::Relaxed);
-    format!("activity-{}", seq)
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/activity",
-    responses((status = 200, description = "Recent lifecycle activity", body = [ActivityEvent]))
-)]
-async fn activity_list(State(state): State<Arc<AppState>>) -> Json<Vec<ActivityEvent>> {
-    let store = state.activity_store.lock().await;
-    Json(store.events.clone())
 }
 
 #[utoipa::path(
@@ -840,12 +759,26 @@ struct ShareCreateInput {
     post,
     path = "/api/shareCreate",
     request_body = ShareCreateInput,
-    responses((status = 200, description = "Created share", body = Share))
+    responses(
+        (status = 200, description = "Created share", body = Share),
+        (status = 400, description = "Bad request", body = ErrorResponse)
+    )
 )]
 async fn share_create(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareCreateInput>,
-) -> Json<Share> {
+) -> Result<Json<Share>, (StatusCode, Json<serde_json::Value>)> {
+    if let Some(ref path) = input.root_path {
+        validate_root_path(PathBuf::from(path).as_path(), RootPathPurpose::ShareSource).map_err(
+            |err| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({ "error": format!("invalid rootPath: {err}") })),
+                )
+            },
+        )?;
+    }
+
     let doc = state.docs.create().await.unwrap();
     let author_id = state.docs.author_default().await.unwrap();
     let created_at = chrono::Utc::now().to_rfc3339();
@@ -888,7 +821,7 @@ async fn share_create(
         )
         .await;
 
-    Json(created)
+    Ok(Json(created))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1113,6 +1046,20 @@ async fn share_join(
     } else {
         input.root_path.clone()
     };
+
+    if let Some(ref path) = root_path {
+        let purpose = if capability == "Write" {
+            RootPathPurpose::ShareSource
+        } else {
+            RootPathPurpose::DownloadTarget
+        };
+        validate_root_path(PathBuf::from(path).as_path(), purpose).map_err(|err| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": format!("invalid rootPath: {err}") })),
+            )
+        })?;
+    }
 
     if let Some(ref path) = root_path {
         if capability == "Write" {

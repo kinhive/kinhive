@@ -87,6 +87,10 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
   }
 
   effect(() => {
+    loadShare();
+    loadPeers();
+    pollSyncProgress();
+
     return startPolling(() => {
       refreshShareSilent();
       loadPeers();
@@ -116,20 +120,20 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
           <div class="bg-red-500/10 border border-red-500/20 text-red-200 p-4 rounded-xl">
             <span class="text-xl">{'⚠️'}</span> {@error}
           </div>
-        } else if (@share) {
+        } else {
           <div class="space-y-6">
             <div class="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <div class="text-zinc-500 mb-1">{'Share ID'}</div>
-                <div class="font-mono text-xs text-zinc-300 break-all">{@share.id}</div>
+                <div class="font-mono text-xs text-zinc-300 break-all">{@share?.id || shareId}</div>
               </div>
               <div>
                 <div class="text-zinc-500 mb-1">{'Capability'}</div>
-                <div class={`font-bold ${@share.capability === 'Write' ? 'text-emerald-400' : 'text-zinc-300'}`}>
-                  {@share.capability}
+                <div class={`font-bold ${@share?.capability === 'Write' ? 'text-emerald-400' : 'text-zinc-300'}`}>
+                  {@share?.capability || 'Read'}
                 </div>
               </div>
-              if (@share.rootPath) {
+              if (@share?.rootPath) {
                 <div class="col-span-2">
                   <div class="text-zinc-500 mb-1">{'Local directory'}</div>
                   <div class="font-mono text-xs text-zinc-400">{@share.rootPath}</div>
@@ -151,7 +155,7 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
                   >
                     {'Generate Read Ticket'}
                   </button>
-                  if (@share.capability === 'Write') {
+                  if (@share?.capability === 'Write') {
                     <button
                       class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide shadow-lg shadow-blue-900/20 transition-all"
                       onclick={() => generateTicket('Write')}

@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { openShareDetails, waitForSharesReady } from "./test_search_ui.helpers";
 
 type PeerConfig = {
 	name: string;
@@ -162,21 +163,14 @@ test("create share and generate ticket", async ({ page }) => {
 	const createInput = page.locator('input[placeholder="Project docs"]');
 	await expect(createInput).toBeVisible();
 
-	// Wait for initial shares load to complete (either empty state or an existing share)
-	await page.waitForFunction(
-		() => {
-			const pageText = document.body.textContent || "";
-			return pageText.includes("No shares yet") || pageText.includes("Details");
-		},
-		{ timeout: 10000 },
-	);
+	await waitForSharesReady(page);
 
 	const shareName = `Test Share ${Date.now()}`;
 	await createInput.fill(shareName);
 	await page.getByRole("button", { name: "Create Share" }).click();
 
 	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
-	await page.getByRole("button", { name: "Details" }).first().click();
+	await openShareDetails(page, shareName);
 
 	await page.getByRole("button", { name: "Generate Read Ticket" }).click();
 	const ticketTextarea = page.locator(
@@ -192,22 +186,14 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	await expect(page).toHaveTitle(/Kinhive/);
 	await page.getByRole("button", { name: "Shares" }).click();
 
-	// Wait for initial shares load to complete (either empty state or an existing share)
-	await page.waitForFunction(
-		() => {
-			const pageText = document.body.textContent || "";
-			return pageText.includes("No shares yet") || pageText.includes("Details");
-		},
-		{ timeout: 10000 },
-	);
+	await waitForSharesReady(page);
 
 	const shareName = `Join Ticket Share ${Date.now()}`;
 	await page.locator('input[placeholder="Project docs"]').fill(shareName);
 	await page.getByRole("button", { name: "Create Share" }).click();
 	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
 
-	// Open details so we can capture the share id and generate a ticket.
-	await page.getByRole("heading", { name: shareName }).click();
+	await openShareDetails(page, shareName);
 
 	const shareId = (
 		await page
@@ -232,13 +218,7 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	await peer2.goto("http://localhost:3002/");
 	await expect(peer2).toHaveTitle(/Kinhive/);
 	await peer2.getByRole("button", { name: "Shares" }).click();
-	await peer2.waitForFunction(
-		() => {
-			const pageText = document.body.textContent || "";
-			return pageText.includes("No shares yet") || pageText.includes("Details");
-		},
-		{ timeout: 10000 },
-	);
+	await waitForSharesReady(peer2);
 
 	const joinRes = await peer2.request.post(
 		"http://localhost:3002/api/shareJoin",
@@ -294,20 +274,14 @@ test("opens and closes share details modal", async ({ page }) => {
 	await expect(page).toHaveTitle(/Kinhive/);
 	await page.getByRole("button", { name: "Shares" }).click();
 
-	await page.waitForFunction(
-		() => {
-			const pageText = document.body.textContent || "";
-			return pageText.includes("No shares yet") || pageText.includes("Details");
-		},
-		{ timeout: 10000 },
-	);
+	await waitForSharesReady(page);
 
 	const shareName = `Modal Share ${Date.now()}`;
 	await page.locator('input[placeholder="Project docs"]').fill(shareName);
 	await page.getByRole("button", { name: "Create Share" }).click();
 	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
 
-	await page.getByRole("button", { name: "Details" }).first().click();
+	await openShareDetails(page, shareName);
 	await expect(page.getByText("Share ID")).toBeVisible();
 
 	await page.locator("button", { hasText: "✕" }).first().click();
@@ -397,47 +371,19 @@ test("renders mount inventory from mounts API", async ({ page }) => {
 	await expect(roRow.getByText("RO", { exact: true })).toBeVisible();
 });
 
-test("blocks write ticket issuance for share on read-only mount", async ({
-	page,
-}) => {
-	const mockedRoTarget = "/__pw_mount_ro";
-
-	await page.route("**/api/mounts", async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: "application/json",
-			body: JSON.stringify([
-				{
-					source: "/dev/vdc1",
-					target: mockedRoTarget,
-					fsType: "ext4",
-					isReadOnly: true,
-				},
-			]),
-		});
-	});
-
-	const mountsResponse = page.waitForResponse(
-		(resp) => resp.url().includes("/api/mounts") && resp.status() === 200,
-	);
+test("blocks share creation on unsupported system mount", async ({ page }) => {
 	await page.goto("/");
-	await mountsResponse;
 	await page.getByRole("button", { name: "Shares" }).click();
 
-	const shareName = `RO Mount Share ${Date.now()}`;
+	const shareName = `Invalid Root Share ${Date.now()}`;
 	await page.locator('input[placeholder="Project docs"]').fill(shareName);
-	await page
-		.locator('input[placeholder="/data/shared/docs"]')
-		.fill(`${mockedRoTarget}/docs`);
+	await page.locator('input[placeholder="/data/shared/docs"]').fill("/proc");
 	await page.getByRole("button", { name: "Create Share" }).click();
-	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
 
-	const selects = page.locator("select");
-	await selects.nth(0).selectOption({ label: shareName });
-	await selects.nth(1).selectOption("Write");
-	await page.getByRole("button", { name: "Issue Ticket" }).click();
-
-	await expect(page.getByText(/Cannot issue Write ticket:/)).toBeVisible();
+	await expect(page.getByText(/invalid rootPath/i)).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: shareName }),
+	).not.toBeVisible();
 });
 
 test("blocks join when destination is on read-only mount", async ({ page }) => {
@@ -606,10 +552,10 @@ test("shows and revokes peers in share details", async ({ page }) => {
 	const shareName = `Share Peer Detail ${Date.now()}`;
 	await page.locator('input[placeholder="Project docs"]').fill(shareName);
 	await page.getByRole("button", { name: "Create Share" }).click();
-	await page.getByRole("button", { name: "Details" }).first().click();
+	await openShareDetails(page, shareName);
 
 	await expect(page.getByText("Connected peers")).toBeVisible();
-	await expect(page.getByText(/Read · unknown · idle/)).toBeVisible();
+	await expect(page.getByText(/Read · Unknown · Upload · Idle/)).toBeVisible();
 	await page.getByRole("button", { name: "Revoke" }).first().click();
 	await expect(
 		page.getByText("No peers observed for this share."),

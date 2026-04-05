@@ -40,7 +40,7 @@
 - [x] Introduce path-picker abstraction for browser and future native runtimes.
 - [x] Add keyboard-forward command palette for key actions.
 - [x] Isolate OS-dependent APIs behind adapters for future Tauri/Electron migration.
-- [ ] Document desktop packaging assumptions and security model updates.
+- [x] Document desktop packaging assumptions and security model updates.
 
 ## Acceptance Criteria
 - [ ] User can navigate a control-plane style UI with clear separation of shares, tickets, peers, and mounts.
@@ -48,4 +48,4 @@
 - [ ] Ticket lifecycle behaviors (single-use, expiry, revoke) are represented in API + UI.
 - [ ] Mount capability constraints are enforced for write operations.
 - [x] Peer connectivity and transfer state are visible per share.
-- [ ] Tests and docs are updated for all delivered phases.
+- [x] Tests and docs are updated for all delivered phases.

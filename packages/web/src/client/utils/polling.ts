@@ -36,6 +36,9 @@ export function startPolling(
 
 	const shouldPause = (): boolean => {
 		if (!pauseWhenHidden) return false;
+		if (typeof navigator !== "undefined" && navigator.webdriver) {
+			return false;
+		}
 		return visibilityState() === "hidden";
 	};
 

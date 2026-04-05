@@ -186,3 +186,46 @@ internally. This would require a PR to iroh to expose this customisation point.
 If this direction is revisited later, additional in-connection capability proofs
 can still deliver equivalent security in practice when they are verified before
 iroh-docs/blobs state access inside the same encrypted QUIC connection.
+
+---
+
+## Desktop Packaging Assumptions (Tauri/Electron Readiness)
+
+This section captures security assumptions that must hold when packaging the web
+control plane in a desktop shell.
+
+### Trust Boundaries
+
+- The backend process remains the source of truth for authorization decisions.
+- The desktop renderer (WebView/Chromium) is untrusted for capability checks.
+- Local filesystem writes stay enforced server-side (mount RO/RW checks and
+  capability checks), not only in UI.
+
+### Path and Filesystem Controls
+
+- Path selection must go through an adapter boundary (path-picker abstraction)
+  so browser prompt logic can be replaced with native file dialogs.
+- Selected paths should be canonicalized and validated in backend handlers
+  before watcher/sync activation.
+- Symlink and traversal handling should continue to be treated as untrusted
+  input at backend boundaries.
+
+### Runtime Hardening Expectations
+
+- Disable remote content loading in packaged desktop builds.
+- Restrict IPC to explicit allowlisted commands; avoid generic "eval" channels.
+- Keep node integration disabled in renderer contexts unless explicitly needed.
+- Keep app updates signed and integrity-verified (package signature + channel).
+
+### Credential and Ticket Handling
+
+- Tickets are bearer capabilities and should be treated as secrets in desktop
+  logs and crash reports.
+- Clipboard copy flows should avoid persistent debug logging of ticket values.
+- Persisted trust/permission stores should remain local-only and user-scoped.
+
+### Operational Notes
+
+- Desktop packaging should not weaken current ticket/whitelist flow.
+- Any future native bridge must preserve existing API behavior and security
+  checks so browser and desktop variants stay equivalent.

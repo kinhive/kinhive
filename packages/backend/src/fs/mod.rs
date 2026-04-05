@@ -12,6 +12,10 @@
 //! See migrate TODO: https://github.com/[repo]/todos/notify-integration.md
 //! for plans to replace polling with OS-native events.
 
+pub mod validation;
 pub mod watcher;
 
+pub use validation::{
+    MountDescriptor, RootPathPurpose, load_mount_descriptors, validate_root_path,
+};
 pub use watcher::WatcherManager;

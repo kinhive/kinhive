@@ -19,40 +19,38 @@ function progressPct(p: SyncProgress): number | null {
 }
 
 export component ShareSyncStatus({ progress }: { progress: SyncProgress | null }) {
-  if (!progress) {
-    return;
-  }
+  if (progress) {
+    const pct = progressPct(progress);
+    const stateClass = progress.is_error
+      ? 'border-red-500/20 bg-red-500/5'
+      : progress.phase === 'completed'
+        ? 'border-emerald-500/20 bg-emerald-500/5'
+        : 'border-white/10 bg-black/20';
 
-  const pct = progressPct(progress);
-  const stateClass = progress.is_error
-    ? 'border-red-500/20 bg-red-500/5'
-    : progress.phase === 'completed'
-      ? 'border-emerald-500/20 bg-emerald-500/5'
-      : 'border-white/10 bg-black/20';
-
-  <div class={`border rounded-xl p-4 space-y-2 text-sm ${stateClass}`}>
-    <div class="flex items-center justify-between gap-4">
-      <span class={`font-medium ${progress.is_error ? 'text-red-300' : progress.phase === 'completed' ? 'text-emerald-300' : 'text-zinc-300'}`}>
-        {phaseLabel(progress.phase)}
-      </span>
-      if (progress.total_items != null) {
-        <span class="text-zinc-500 text-xs tabular-nums">
-          {progress.processed_items}{'/'}{progress.total_items}
+    <div class={`border rounded-xl p-4 space-y-2 text-sm ${stateClass}`}>
+      <div class="flex items-center justify-between gap-4">
+        <span class={`font-medium ${progress.is_error ? 'text-red-300' : progress.phase === 'completed' ? 'text-emerald-300' : 'text-zinc-300'}`}>
+          {phaseLabel(progress.phase)}
         </span>
-      } else if (progress.processed_items > 0) {
-        <span class="text-zinc-500 text-xs tabular-nums">{progress.processed_items}{' items'}</span>
+        if (progress.total_items != null) {
+          <span class="text-zinc-500 text-xs tabular-nums">
+            {progress.processed_items}{'/'}{progress.total_items}
+          </span>
+        } else if (progress.processed_items > 0) {
+          <span class="text-zinc-500 text-xs tabular-nums">{progress.processed_items}{' items'}</span>
+        }
+      </div>
+      if (pct != null) {
+        <div class="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
+          <div
+            class={`h-full rounded-full transition-all ${progress.is_error ? 'bg-red-500' : progress.phase === 'completed' ? 'bg-emerald-500' : 'bg-blue-500'}`}
+            style={`width: ${pct}%`}
+          ></div>
+        </div>
+      }
+      if (progress.message) {
+        <div class="text-zinc-500 text-xs">{progress.message}</div>
       }
     </div>
-    if (pct != null) {
-      <div class="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
-        <div
-          class={`h-full rounded-full transition-all ${progress.is_error ? 'bg-red-500' : progress.phase === 'completed' ? 'bg-emerald-500' : 'bg-blue-500'}`}
-          style={`width: ${pct}%`}
-        ></div>
-      </div>
-    }
-    if (progress.message) {
-      <div class="text-zinc-500 text-xs">{progress.message}</div>
-    }
-  </div>
+  }
 }
