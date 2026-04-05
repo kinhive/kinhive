@@ -1,7 +1,16 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { openShareDetails, waitForSharesReady } from "./test_search_ui.helpers";
+import {
+	createShareViaModal,
+	ensureCleanDir,
+	joinShareViaModal,
+	makeTestDir,
+	openShareDetails,
+	waitForFile,
+	waitForSharesReady,
+} from "./test_search_ui.helpers";
 
 type PeerConfig = {
 	name: string;
@@ -72,29 +81,42 @@ const peers: PeerConfig[] = [
 	},
 ];
 
+const testDataRoot = path.resolve(".data/playwright-e2e");
+const uniqueTestDir = (name: string) => makeTestDir(testDataRoot, name);
+
+// Use the pre-built release binary when available (pnpm run test:e2e always
+// builds first).  Falls back to `cargo run` for direct `playwright test` usage.
+const BACKEND_RELEASE_BIN = path.resolve("target/release/backend-rs");
+async function resolveBackendCommand(): Promise<[string, string[]]> {
+	try {
+		await fs.access(BACKEND_RELEASE_BIN);
+		return [BACKEND_RELEASE_BIN, []];
+	} catch {
+		return ["cargo", ["run", "--manifest-path", "packages/backend/Cargo.toml"]];
+	}
+}
+
 let peerChildren: ChildProcess[] = [];
 
 test.beforeAll(async () => {
 	await fs.mkdir(".data", { recursive: true });
+	await fs.mkdir(testDataRoot, { recursive: true });
 
 	// Ensure deterministic state per run.
 	await Promise.all(
 		peers.map((p) => fs.rm(p.irohDataDir, { recursive: true, force: true })),
 	);
 
+	const [backendBin, backendArgs] = await resolveBackendCommand();
+
 	try {
 		for (const p of peers) {
 			peerChildren.push(
-				spawnDetached(
-					"cargo",
-					["run", "--manifest-path", "packages/backend/Cargo.toml"],
-					".",
-					{
-						NODE_ENV: "test",
-						BACKEND_STATS_PORT: String(p.backendPort),
-						IROH_DATA_DIR: p.irohDataDir,
-					},
-				),
+				spawnDetached(backendBin, backendArgs, ".", {
+					NODE_ENV: "test",
+					BACKEND_STATS_PORT: String(p.backendPort),
+					IROH_DATA_DIR: p.irohDataDir,
+				}),
 			);
 			peerChildren.push(
 				spawnDetached(
@@ -160,16 +182,12 @@ test("create share and generate ticket", async ({ page }) => {
 	await expect(page).toHaveTitle(/Kinhive/);
 	await page.getByRole("button", { name: "Shares" }).click();
 
-	const createInput = page.locator('input[placeholder="Project docs"]');
-	await expect(createInput).toBeVisible();
-
 	await waitForSharesReady(page);
 
 	const shareName = `Test Share ${Date.now()}`;
-	await createInput.fill(shareName);
-	await page.getByRole("button", { name: "Create Share" }).click();
-
-	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
+	const shareRoot = uniqueTestDir("create-share");
+	await ensureCleanDir(shareRoot);
+	await createShareViaModal(page, shareName, shareRoot);
 	await openShareDetails(page, shareName);
 
 	await page.getByRole("button", { name: "Generate Read Ticket" }).click();
@@ -189,9 +207,9 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	await waitForSharesReady(page);
 
 	const shareName = `Join Ticket Share ${Date.now()}`;
-	await page.locator('input[placeholder="Project docs"]').fill(shareName);
-	await page.getByRole("button", { name: "Create Share" }).click();
-	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
+	const shareRoot = uniqueTestDir("join-owner");
+	await ensureCleanDir(shareRoot);
+	await createShareViaModal(page, shareName, shareRoot);
 
 	await openShareDetails(page, shareName);
 
@@ -254,6 +272,56 @@ test("join via ticket between two peers", async ({ page, context }) => {
 		.toBe("joined");
 });
 
+test("syncs a file from peer one into peer two", async ({ page, context }) => {
+	test.setTimeout(90_000);
+
+	const ownerRoot = uniqueTestDir("sync-owner");
+	const readerRoot = uniqueTestDir("sync-reader");
+	await ensureCleanDir(ownerRoot);
+	await ensureCleanDir(readerRoot);
+
+	await page.goto("/");
+	await expect(page).toHaveTitle(/Kinhive/);
+	await page.getByRole("button", { name: "Shares" }).click();
+	await waitForSharesReady(page);
+
+	const shareName = `Sync Share ${Date.now()}`;
+	await createShareViaModal(page, shareName, ownerRoot);
+
+	const relativeFilePath = "nested/hello.txt";
+	const ownerFilePath = path.join(ownerRoot, relativeFilePath);
+	const readerFilePath = path.join(readerRoot, relativeFilePath);
+	await fs.mkdir(path.dirname(ownerFilePath), { recursive: true });
+	await fs.writeFile(ownerFilePath, "hello from peer one", "utf8");
+
+	// The backend watcher polls, so give it a short window to ingest the new file.
+	await sleep(3_500);
+
+	await openShareDetails(page, shareName);
+	await page.getByRole("button", { name: "Generate Read Ticket" }).click();
+	const ticketTextarea = page.locator(
+		'textarea[placeholder="Ticket will appear here..."]',
+	);
+	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30_000 });
+	const ticket = await ticketTextarea.inputValue();
+
+	const peer2 = await context.newPage();
+	await peer2.goto("http://localhost:3002/");
+	await expect(peer2).toHaveTitle(/Kinhive/);
+	await joinShareViaModal(peer2, ticket, readerRoot);
+	await expect(
+		peer2.getByRole("heading", { name: "Joined Tickets" }),
+	).toBeVisible();
+
+	await waitForFile(readerFilePath, 30_000);
+	await expect
+		.poll(() => fs.readFile(readerFilePath, "utf8"), {
+			timeout: 5_000,
+		})
+		.toBe("hello from peer one");
+	await peer2.close();
+});
+
 test("shows frontend error banner when shares list fails", async ({ page }) => {
 	await page.route("**/api/sharesList", async (route) => {
 		await route.fulfill({
@@ -277,9 +345,9 @@ test("opens and closes share details modal", async ({ page }) => {
 	await waitForSharesReady(page);
 
 	const shareName = `Modal Share ${Date.now()}`;
-	await page.locator('input[placeholder="Project docs"]').fill(shareName);
-	await page.getByRole("button", { name: "Create Share" }).click();
-	await expect(page.getByRole("heading", { name: shareName })).toBeVisible();
+	const shareRoot = uniqueTestDir("details-share");
+	await ensureCleanDir(shareRoot);
+	await createShareViaModal(page, shareName, shareRoot);
 
 	await openShareDetails(page, shareName);
 	await expect(page.getByText("Share ID")).toBeVisible();
@@ -376,8 +444,9 @@ test("blocks share creation on unsupported system mount", async ({ page }) => {
 	await page.getByRole("button", { name: "Shares" }).click();
 
 	const shareName = `Invalid Root Share ${Date.now()}`;
-	await page.locator('input[placeholder="Project docs"]').fill(shareName);
-	await page.locator('input[placeholder="/data/shared/docs"]').fill("/proc");
+	await page.getByRole("button", { name: "New Share" }).click();
+	await page.getByLabel("Share Name").fill(shareName);
+	await page.getByLabel("Local Directory (required)").fill("/proc");
 	await page.getByRole("button", { name: "Create Share" }).click();
 
 	await expect(page.getByText(/invalid rootPath/i)).toBeVisible();
@@ -548,10 +617,12 @@ test("shows and revokes peers in share details", async ({ page }) => {
 
 	await page.goto("/");
 	await page.getByRole("button", { name: "Shares" }).click();
+	await waitForSharesReady(page);
 
 	const shareName = `Share Peer Detail ${Date.now()}`;
-	await page.locator('input[placeholder="Project docs"]').fill(shareName);
-	await page.getByRole("button", { name: "Create Share" }).click();
+	const shareRoot = uniqueTestDir("share-peers");
+	await ensureCleanDir(shareRoot);
+	await createShareViaModal(page, shareName, shareRoot);
 	await openShareDetails(page, shareName);
 
 	await expect(page.getByText("Connected peers")).toBeVisible();

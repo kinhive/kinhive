@@ -35,7 +35,7 @@ use utoipa::{OpenApi, ToSchema};
 use activity::{
     ActivityEvent, ActivityEventKind, ActivityStore, activity_list, build_activity_event,
 };
-use auth::AuthHook;
+use auth::{AuthHook, AuthMode};
 use fs::{
     MountDescriptor, RootPathPurpose, WatcherManager, load_mount_descriptors, validate_root_path,
 };
@@ -404,8 +404,28 @@ pub async fn run() -> anyhow::Result<()> {
         Err(_) => workspace_root.join(".data/iroh"),
     };
 
-    let auth_hook = AuthHook::new();
-    println!("[auth] Whitelist enforcement active – peers must be admitted via ticket join.");
+    // IROH_PEER_WHITELIST=strict enables the post-handshake whitelist.
+    // Default is open because the ticket-join flow only populates one side of
+    // the whitelist, which would block the owner from accepting the joiner's
+    // reverse sync connection. iroh-docs' own capability validation is the
+    // real security boundary.
+    let auth_mode = match std::env::var("IROH_PEER_WHITELIST") {
+        Ok(value) if value.eq_ignore_ascii_case("strict") => AuthMode::Strict,
+        _ => AuthMode::Open,
+    };
+    let auth_hook = AuthHook::with_mode(auth_mode);
+    match auth_mode {
+        AuthMode::Open => {
+            println!(
+                "[auth] Open mode – iroh peer connections accepted; capability validation handled by iroh-docs."
+            );
+        }
+        AuthMode::Strict => {
+            println!(
+                "[auth] Strict mode – peers must be admitted via ticket join (IROH_PEER_WHITELIST=strict)."
+            );
+        }
+    }
     let (app, handles) = create_app(data_dir, auth_hook).await?;
 
     let port = std::env::var("BACKEND_STATS_PORT")

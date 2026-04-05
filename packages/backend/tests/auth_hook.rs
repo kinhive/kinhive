@@ -15,7 +15,7 @@
 
 use std::time::Duration;
 
-use backend_rs::auth::AuthHook;
+use backend_rs::auth::{AuthHook, AuthMode};
 use iroh::endpoint::Connection;
 use iroh::{
     Endpoint,
@@ -168,6 +168,20 @@ async fn whitelist_change_visible_across_clones() -> anyhow::Result<()> {
         accepted,
         "clone sharing: allow() on one handle is visible to endpoint hook"
     );
+
+    client.close().await;
+    server.shutdown().await
+}
+
+/// Open mode should accept peers even when the whitelist is empty.
+#[tokio::test]
+async fn open_mode_accepts_unknown_peer() -> anyhow::Result<()> {
+    let auth = AuthHook::with_mode_and_managed_alpns(AuthMode::Open, &[TEST_ALPN]);
+    let server = TestServer::start(auth).await?;
+    let client = make_client().await?;
+
+    let accepted = try_connect(&client, server.addr()).await;
+    assert!(accepted, "open mode should accept unknown peers");
 
     client.close().await;
     server.shutdown().await

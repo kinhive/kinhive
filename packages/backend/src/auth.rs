@@ -1,12 +1,21 @@
 //! Connection authentication hook for the Iroh endpoint.
 //!
-//! Implements [`EndpointHooks`] to provide a peer whitelist at the network
-//! layer. This is defence-in-depth on top of iroh-docs' internal ticket
+//! Implements [`EndpointHooks`] to provide an optional peer whitelist at the
+//! network layer as defence-in-depth on top of iroh-docs' own capability
 //! validation.
 //!
-//! Unknown peers are always rejected on managed ALPNs. The only way to admit
-//! a peer is via [`AuthHook::allow`], which is called automatically during the
-//! ticket-join flow.
+//! # Modes
+//!
+//! * [`AuthMode::Open`] (default) — all peers that complete the TLS handshake
+//!   are accepted.  Access control is fully delegated to iroh-docs' internal
+//!   ticket/capability validation, which is the real security boundary.
+//!
+//! * [`AuthMode::Strict`] — only explicitly whitelisted peers are accepted on
+//!   the managed Iroh ALPNs.  Useful for closed networks where both sides are
+//!   pre-configured.  **Note:** the ticket-join flow only whitelists the ticket
+//!   issuer's node ID, not the joiner's, so the owner's node will reject the
+//!   joiner's reverse sync connection unless you manually populate both sides.
+//!   Enable with `IROH_PEER_WHITELIST=strict`.
 //!
 //! # Populating the whitelist
 //!
@@ -28,20 +37,38 @@ use iroh_gossip::ALPN as GOSSIP_ALPN;
 /// Default set of ALPNs whose connections are subject to whitelist enforcement.
 const IROH_ALPNS: &[&[u8]] = &[DOCS_ALPN, BLOBS_ALPN, GOSSIP_ALPN];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthMode {
+    Strict,
+    Open,
+}
+
 /// Shared whitelist + hook handle.
 ///
 /// Cheaply cloneable – all clones share the same underlying whitelist.
 #[derive(Clone, Debug)]
 pub struct AuthHook {
     whitelist: Arc<RwLock<HashSet<EndpointId>>>,
+    mode: AuthMode,
     /// ALPNs that this hook enforces (others are always accepted).
     managed_alpns: Arc<Vec<Vec<u8>>>,
 }
 
 impl AuthHook {
     /// Create a hook that manages the default iroh sub-protocol ALPNs.
+    /// Uses [`AuthMode::Open`]: all peers that complete the TLS handshake are
+    /// accepted, with access control delegated to iroh-docs' capability layer.
     pub fn new() -> Self {
-        Self::with_managed_alpns(IROH_ALPNS)
+        Self::with_mode(AuthMode::Open)
+    }
+
+    /// Create a hook that allows all peers on managed ALPNs.
+    pub fn open() -> Self {
+        Self::with_mode(AuthMode::Open)
+    }
+
+    pub fn with_mode(mode: AuthMode) -> Self {
+        Self::with_mode_and_managed_alpns(mode, IROH_ALPNS)
     }
 
     /// Create a hook with a custom set of managed ALPNs.
@@ -49,10 +76,19 @@ impl AuthHook {
     /// Useful for testing with a synthetic ALPN without the full iroh protocol
     /// stack.
     pub fn with_managed_alpns(alpns: &[&[u8]]) -> Self {
+        Self::with_mode_and_managed_alpns(AuthMode::Strict, alpns)
+    }
+
+    pub fn with_mode_and_managed_alpns(mode: AuthMode, alpns: &[&[u8]]) -> Self {
         Self {
             whitelist: Arc::new(RwLock::new(HashSet::new())),
+            mode,
             managed_alpns: Arc::new(alpns.iter().map(|a| a.to_vec()).collect()),
         }
+    }
+
+    pub fn mode(&self) -> AuthMode {
+        self.mode
     }
 
     /// Add a peer's [`EndpointId`] to the whitelist.
@@ -107,6 +143,14 @@ impl EndpointHooks for AuthHook {
 
         let remote_id = conn.remote_id();
         let alpn_str = String::from_utf8_lossy(alpn);
+
+        if self.mode == AuthMode::Open {
+            println!(
+                "[auth] Accepted iroh connection from {} on {} (open mode)",
+                remote_id, alpn_str
+            );
+            return AfterHandshakeOutcome::accept();
+        }
 
         let ok = self.is_allowed(&remote_id);
         if ok {
