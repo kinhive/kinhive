@@ -249,6 +249,56 @@ async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A transient zero-byte file in the owner's watched directory should not
+/// block syncing subsequent non-empty content.
+#[tokio::test(flavor = "multi_thread")]
+async fn zero_byte_placeholder_does_not_block_sync() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(
+        &node_a,
+        "e2e-zero-byte-placeholder",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    // Simulate editor behavior: create an empty file first, then write content.
+    let placeholder = root_a.path().join("draft.txt");
+    tokio::fs::write(&placeholder, b"").await?;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    tokio::fs::write(&placeholder, b"ready").await?;
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let root_b_path = root_b.path().to_path_buf();
+    let (status, _) =
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    assert_eq!(status, StatusCode::OK, "join should succeed");
+
+    let expected = root_b_path.join("draft.txt");
+    wait_until(Duration::from_secs(30), Duration::from_secs(1), || {
+        let expected = expected.clone();
+        async move { Ok(expected.exists()) }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("draft.txt did not appear in reader root within 30s"))?;
+
+    let content = tokio::fs::read(&expected).await?;
+    assert_eq!(
+        content, b"ready",
+        "file content should match final owner write"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
 /// Joining with a Write ticket starts a watcher on node B (active watcher count
 /// increments when rootPath is plumbed through the ticket's embedded meta:rootPath).
 /// Without a stored rootPath on the doc this just verifies the share appears with

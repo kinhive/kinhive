@@ -1305,6 +1305,9 @@ async fn sync_read_mirror_once(
             Ok(p) => p.to_string_lossy().replace('\\', "/"),
             Err(_) => continue,
         };
+        if rel_path.is_empty() {
+            continue;
+        }
         if state
             .mirror_state
             .get_entry(&share_id, &rel_path)
@@ -1371,6 +1374,9 @@ async fn sync_read_mirror_once(
                 continue;
             }
             let rel_path = key[5..].to_string();
+            if rel_path.is_empty() {
+                continue;
+            }
             incoming_manifest.push(IncomingManifestEntry {
                 relative_path: rel_path,
                 content_hash: entry.content_hash().to_string(),

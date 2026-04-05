@@ -15,6 +15,15 @@ struct FileState {
     mtime: SystemTime,
 }
 
+fn normalize_relative_path(full_path: &Path, root_path: &Path) -> Option<String> {
+    let rel = full_path.strip_prefix(root_path).ok()?;
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    if rel.is_empty() {
+        return None;
+    }
+    Some(rel)
+}
+
 /// Manages per-doc filesystem watchers.
 ///
 /// Spawns one background polling task per document to detect filesystem changes
@@ -111,9 +120,8 @@ async fn scan(
         }
 
         let full_path = entry.path();
-        let rel_path = match full_path.strip_prefix(root_path) {
-            Ok(p) => p.to_string_lossy().replace('\\', "/"),
-            Err(_) => continue,
+        let Some(rel_path) = normalize_relative_path(full_path, root_path) else {
+            continue;
         };
 
         current_files.insert(rel_path.clone());
@@ -131,16 +139,29 @@ async fn scan(
         };
 
         if needs_sync {
+            // iroh-docs rejects empty values as entries; skip until file has content.
+            if size == 0 {
+                continue;
+            }
+
             let content = tokio::fs::read(full_path).await?;
 
             // Store file content blob
             let file_key = format!("file:{}", rel_path);
-            doc.set_bytes(
-                author,
-                Bytes::from(file_key.into_bytes()),
-                Bytes::from(content),
-            )
-            .await?;
+            if let Err(err) = doc
+                .set_bytes(
+                    author,
+                    Bytes::from(file_key.into_bytes()),
+                    Bytes::from(content),
+                )
+                .await
+            {
+                eprintln!(
+                    "[WatcherManager] Failed to set content for {}: {}",
+                    rel_path, err
+                );
+                continue;
+            }
 
             // Store JSON metadata alongside
             let meta_key = format!("meta:file:{}", rel_path);
@@ -149,12 +170,20 @@ async fn scan(
                 .unwrap_or_default()
                 .as_millis() as u64;
             let metadata = serde_json::json!({ "size": size, "mtimeMs": mtime_ms }).to_string();
-            doc.set_bytes(
-                author,
-                Bytes::from(meta_key.into_bytes()),
-                Bytes::from(metadata.into_bytes()),
-            )
-            .await?;
+            if let Err(err) = doc
+                .set_bytes(
+                    author,
+                    Bytes::from(meta_key.into_bytes()),
+                    Bytes::from(metadata.into_bytes()),
+                )
+                .await
+            {
+                eprintln!(
+                    "[WatcherManager] Failed to set metadata for {}: {}",
+                    rel_path, err
+                );
+                continue;
+            }
 
             file_states.insert(rel_path, FileState { size, mtime });
         }
@@ -170,8 +199,18 @@ async fn scan(
     for rel_path in removed {
         let file_key = format!("file:{}", rel_path);
         let meta_key = format!("meta:file:{}", rel_path);
-        doc.del(author, Bytes::from(file_key.into_bytes())).await?;
-        doc.del(author, Bytes::from(meta_key.into_bytes())).await?;
+        if let Err(err) = doc.del(author, Bytes::from(file_key.into_bytes())).await {
+            eprintln!(
+                "[WatcherManager] Failed to delete content key for {}: {}",
+                rel_path, err
+            );
+        }
+        if let Err(err) = doc.del(author, Bytes::from(meta_key.into_bytes())).await {
+            eprintln!(
+                "[WatcherManager] Failed to delete metadata key for {}: {}",
+                rel_path, err
+            );
+        }
         file_states.remove(&rel_path);
         println!("[WatcherManager] Removed file from doc: {}", rel_path);
     }
