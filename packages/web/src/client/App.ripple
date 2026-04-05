@@ -49,7 +49,7 @@ function resolveMountForPath(path: string, mounts: MountInfo[]): MountInfo | nul
 }
 
 export component App() {
-  const { lastError, shares, createShare, joinShare } = useShares();
+  const { lastError, shares, createShare, joinShare, refreshShares } = useShares();
   let activeTab = track<WorkspaceTab>('overview');
 
   let nodeInfo = track<NodeInfo | null>(null);
@@ -493,6 +493,7 @@ export component App() {
       <ShareDetails
         shareId={@selectedShareId}
         onClose={() => { @selectedShareId = null; }}
+        onShareRemoved={() => { @selectedShareId = null; refreshShares(); }}
       />
     }
   </div>
