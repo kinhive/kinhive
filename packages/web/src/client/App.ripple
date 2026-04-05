@@ -67,6 +67,7 @@ export component App() {
   let activityError = track<string | null>(null);
 
   let selectedShareId = track<string | null>(null);
+  let createModalOpen = track(false);
   let joinModalOpen = track(false);
 
   let commandPaletteOpen = track(false);
@@ -82,6 +83,7 @@ export component App() {
     { label: 'Go to Tickets', run: () => { @activeTab = 'tickets'; } },
     { label: 'Go to Peers', run: () => { @activeTab = 'peers'; } },
     { label: 'Go to Mounts', run: () => { @activeTab = 'mounts'; } },
+    { label: 'Open New Share Modal', run: () => { @createModalOpen = true; } },
     { label: 'Open Join Ticket Modal', run: () => { @joinModalOpen = true; } },
   ];
 
@@ -149,20 +151,14 @@ export component App() {
     }
   }
 
-  async function pickCreatePath() {
-    const selected = await pathPicker.pickPath(@createRootPath);
-    if (selected) {
-      @createRootPath = selected;
-      @createValidationError = null;
-    }
+  async function pickCreatePath(): Promise<string | undefined> {
+    const selected = await pathPicker.pickPath();
+    return selected ?? undefined;
   }
 
-  async function pickJoinPath() {
-    const selected = await pathPicker.pickPath(@joinRootPath);
-    if (selected) {
-      @joinRootPath = selected;
-      @joinValidationError = null;
-    }
+  async function pickJoinPath(): Promise<string | undefined> {
+    const selected = await pathPicker.pickPath();
+    return selected ?? undefined;
   }
 
   function runCommand(action: CommandAction) {
@@ -184,6 +180,8 @@ export component App() {
     await createShare(name, rootPath);
     // Cache may be stale if new share has different mount characteristics
     invalidateMountCache();
+    @createModalOpen = false;
+    @activeTab = 'shares';
   }
 
   async function onJoin(ticket: string, rootPath?: string) {
@@ -243,7 +241,7 @@ export component App() {
           <h1 class="text-2xl font-semibold text-[#142229]">{'Filesharing Control Plane'}</h1>
         </div>
         <div class="flex items-center gap-2">
-          <button class="action-secondary" onclick={() => { @activeTab = 'shares'; }}>
+          <button class="action-secondary" onclick={() => { @createModalOpen = true; }}>
             {'New Share'}
           </button>
           <button class="action-primary" onclick={() => { @joinModalOpen = true; }}>
@@ -253,8 +251,8 @@ export component App() {
       </div>
     </header>
 
-    <main class="max-w-[1400px] mx-auto p-4 md:p-8 grid grid-cols-1 xl:grid-cols-[220px_1fr_320px] gap-4 md:gap-6">
-      <aside class="panel p-3">
+    <main class="max-w-[1400px] mx-auto p-4 md:p-8 grid grid-cols-1 xl:grid-cols-[220px_1fr_320px] gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)] xl:items-start">
+      <aside class="panel p-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto">
         <p class="px-3 py-2 text-xs uppercase tracking-[0.2em] text-[#397070]">{'Workspace'}</p>
         <div class="space-y-1">
           <button class={`nav-item ${@activeTab === 'overview' ? 'nav-item-active' : ''}`} onclick={() => { @activeTab = 'overview'; }}>{'Overview'}</button>
@@ -317,12 +315,6 @@ export component App() {
 
         if (@activeTab === 'shares') {
           <div class="space-y-4">
-            <CreateShareForm
-              mounts={@mounts}
-              onCreateShare={onCreate}
-              onPickPath={pickCreatePath}
-            />
-
             <IssueTicketForm
               shares={@shares}
               mounts={@mounts}
@@ -444,7 +436,7 @@ export component App() {
         }
       </section>
 
-      <aside class="panel p-4 space-y-3">
+      <aside class="panel p-4 space-y-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto">
         <h2 class="text-sm uppercase tracking-[0.15em] text-[#397070]">{'Activity Stream'}</h2>
         if (@activityError) {
           <p class="text-sm text-rose-700">{@activityError}</p>
@@ -454,13 +446,21 @@ export component App() {
           for (const event of @activity.slice(0, 8); key event.id) {
             <div class="activity-item">
               <p class="activity-title">{formatTelemetryLabel(event.kind)}</p>
-              <p class="activity-copy">{event.message}</p>
+              <p class="activity-copy break-all">{event.message}</p>
               <p class="text-[11px] text-[#5f7a84] mt-1">{new Date(event.createdAt).toLocaleTimeString()}</p>
             </div>
           }
         }
       </aside>
     </main>
+
+    <CreateShareForm
+      isOpen={@createModalOpen}
+      mounts={@mounts}
+      onClose={() => { @createModalOpen = false; }}
+      onCreateShare={onCreate}
+      onPickPath={pickCreatePath}
+    />
 
     if (@commandPaletteOpen) {
       <div class="fixed inset-0 bg-[#0c1e26]/50 backdrop-blur-sm z-50 flex items-start justify-center pt-24 px-4" onclick={() => { @commandPaletteOpen = false; @commandFilter = ''; }}>

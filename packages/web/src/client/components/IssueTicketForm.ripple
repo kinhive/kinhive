@@ -8,10 +8,15 @@ type Props = {
   onIssueTicket: (shareId: string, mode: 'Read' | 'Write', expiresAt?: string) => Promise<void>;
 };
 
+function toDateTimeLocalValue(date: Date): string {
+  const offsetMs = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
 export component IssueTicketForm(props: Props) {
   let shareId = track('');
   let mode = track<'Read' | 'Write'>('Read');
-  let expiresAt = track('');
+  let expiresAt = track(toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000)));
   let error = track<string | null>(null);
   let isBusy = track(false);
 
@@ -35,7 +40,7 @@ export component IssueTicketForm(props: Props) {
       await props.onIssueTicket(@shareId, @mode, expiresAtValue);
       @shareId = '';
       @mode = 'Read';
-      @expiresAt = '';
+      @expiresAt = toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000));
       @error = null;
     } catch {
       // Error handling done by parent
@@ -79,6 +84,7 @@ export component IssueTicketForm(props: Props) {
         <input 
           class="field-input" 
           type="datetime-local" 
+          step="60"
           value={@expiresAt} 
           oninput={(e) => { @expiresAt = (e.target as HTMLInputElement).value; }}
           disabled={@isBusy}
