@@ -1,6 +1,12 @@
 {
 	"name": "Node.js & TypeScript",
 	"image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
+	"mounts": [
+		"source=${localEnv:HOME}/.cache/ms-playwright,target=/ms-playwright,type=bind"
+	],
+	"remoteEnv": {
+		"PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright"
+	},
 
 	"features": {
 		"ghcr.io/devcontainers/features/node": "lts",
@@ -9,7 +15,7 @@
 		"ghcr.io/devcontainers/features/github-cli:1": {}
 		// TODO rigrep, ast-grep?
 	},
-	"postCreateCommand": "sudo apt-get update && sudo apt-get install -y cmake clang libssl-dev pkg-config && npm install -g pnpm@10.23.0 && pnpm install && pnpm exec husky install && pnpm dlx playwright install chromium --with-deps",
+	"postCreateCommand": "sudo apt-get update && sudo apt-get install -y cmake clang libssl-dev pkg-config && npm install -g pnpm@10.23.0 && pnpm install && pnpm exec husky install && pnpm dlx playwright install chromium --with-deps && pnpm dlx @playwright/mcp@latest --version",
 	"customizations": {
 		"vscode": {
 			"extensions": [
