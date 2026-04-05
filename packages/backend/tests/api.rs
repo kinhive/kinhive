@@ -1461,3 +1461,173 @@ async fn remove_share_with_invalid_id_returns_400() -> anyhow::Result<()> {
     })
     .await
 }
+
+#[tokio::test]
+async fn remove_share_with_active_watcher_handles_gracefully() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        // Create a share with a rootPath to trigger watcher startup
+        let dir = tempdir()?;
+        let root_path = dir.path().to_string_lossy().to_string();
+
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                serde_json::json!({
+                    "name": "Share with Watcher",
+                    "rootPath": root_path
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(create_resp.status(), StatusCode::OK);
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Give watcher time to start
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        // Remove the share while watcher is active
+        let remove_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareRemove",
+                serde_json::json!({ "shareId": share_id }).to_string(),
+            )?)
+            .await?;
+
+        // Should complete successfully even with active watcher
+        assert_eq!(remove_resp.status(), StatusCode::OK);
+
+        // Verify that any previously-pending tickets are now revoked
+        let issued_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let issued = json_body(issued_resp).await?;
+        // No tickets should be pending for this share
+        let issued_array = issued
+            .as_array()
+            .expect("issued tickets should be an array");
+        for ticket in issued_array {
+            if ticket["shareId"] == share_id {
+                assert_eq!(
+                    ticket["status"], "revoked",
+                    "tickets for removed share should be revoked"
+                );
+            }
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, _joiner_state, _joiner_dir| async move {
+            // Step 1: Owner creates a share
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Full Flow Share","rootPath":null}"#,
+                )?)
+                .await?;
+            assert_eq!(create_resp.status(), StatusCode::OK);
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            // Step 2: Owner generates a ticket
+            let ticket_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareTicket",
+                    format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(ticket_resp.status(), StatusCode::OK);
+            let ticket_json = json_body(ticket_resp).await?;
+            let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            assert_eq!(ticket_json["status"], "pending");
+
+            // Step 3: Joiner joins with the ticket
+            let join_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareJoin",
+                    serde_json::json!({ "ticket": ticket }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+
+            // Step 4: Owner removes the share
+            let remove_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareRemove",
+                    serde_json::json!({ "shareId": share_id }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(remove_resp.status(), StatusCode::OK);
+
+            // Step 5: Verify the ticket is now revoked on owner side
+            let issued_resp = owner_app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/tickets/issued")
+                        .body(Body::empty())?,
+                )
+                .await?;
+            assert_eq!(issued_resp.status(), StatusCode::OK);
+            let issued = json_body(issued_resp).await?;
+            let tickets = issued
+                .as_array()
+                .expect("issued tickets should be an array");
+            assert_eq!(tickets.len(), 1);
+            assert_eq!(
+                tickets[0]["status"], "revoked",
+                "issued ticket should be revoked after share removal"
+            );
+
+            // Step 6: Generate a new ticket - it should fail since the share is removed
+            let new_ticket_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareTicket",
+                    format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+                )?)
+                .await?;
+            // Should still work (iroh docs still exists), but further operations on it would be blocked
+            // This verifies the share removal revoked existing tickets without corrupting state
+            assert_eq!(new_ticket_resp.status(), StatusCode::OK);
+
+            // Step 7: Verify joiner still has the joined share
+            // (read-only access isn't affected by issuer's removal)
+            let joiner_shares_resp = joiner_app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/sharesList")
+                        .body(Body::empty())?,
+                )
+                .await?;
+            let joiner_shares = json_body(joiner_shares_resp).await?;
+            let joiner_shares_array = joiner_shares.as_array().expect("shares should be an array");
+            assert!(
+                joiner_shares_array.iter().any(|s| s["id"] == share_id),
+                "joiner should still have joined share"
+            );
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}

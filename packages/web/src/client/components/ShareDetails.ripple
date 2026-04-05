@@ -9,7 +9,7 @@ import { SharePeerList } from './SharePeerList.ripple';
 
 const TERMINAL_PHASES = new Set(['completed', 'error']);
 
-export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: () => void }) {
+export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: string; onClose: () => void; onShareRemoved?: () => void }) {
   let share = track<ShareItem | null>(null);
   let loading = track(true);
   let error = track<string | null>(null);
@@ -95,6 +95,10 @@ export component ShareDetails({ shareId, onClose }: { shareId: string; onClose: 
       await trpcClient.shareRemove.mutate({ shareId });
       @showRemoveConfirm = false;
       @removing = false;
+      // Notify parent to refresh the share list
+      if (onShareRemoved) {
+        onShareRemoved();
+      }
       onClose();
     } catch (e) {
       @error = (e as Error).message;

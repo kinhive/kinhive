@@ -1,6 +1,7 @@
 import { track } from 'ripple';
 import type { MountInfo } from '../api.ts';
 import { getReadOnlyMountError } from '../utils/mountUtils.ts';
+import { MountQuickSelect } from './MountQuickSelect.ripple';
 
 type Props = {
   isOpen: boolean;
@@ -95,6 +96,8 @@ export component JoinShareForm(props: Props) {
               </button>
             </div>
           </label>
+
+          <MountQuickSelect mounts={props.mounts} onSelectPath={(path) => { @rootPath = path; @validationError = null; }} />
 
           if (@validationError) {
             <div class="rounded-xl border border-[#ddb3b3] bg-[#fff2f2] p-3 text-sm text-[#8f2f2f]">
