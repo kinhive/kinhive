@@ -1,7 +1,7 @@
 #!/bin/bash
 # Post-session code formatter hook
 # Run this after editing files during development to ensure all code matches project standards
-# Usage: ./scripts/format-changes.sh [--check-only] [--backend] [--frontend] [--all] [--changed-only] [--no-clippy]
+# Usage: ./scripts/format-changes.sh [--check-only] [--backend] [--frontend] [--all] [--changed-only] [--staged-only] [--no-clippy]
 
 set -e
 
@@ -11,10 +11,15 @@ FORMAT_BACKEND=1
 FORMAT_FRONTEND=1
 CHANGED_ONLY=0
 RUN_CLIPPY=1
+CHANGE_SCOPE="working-tree"
 
 has_changes_matching() {
   local pattern="$1"
-  git status --porcelain | awk '{print $2}' | grep -E "$pattern" >/dev/null 2>&1
+  if [ "$CHANGE_SCOPE" = "staged" ]; then
+    git diff --name-only --cached | grep -E "$pattern" >/dev/null 2>&1
+  else
+    git status --porcelain | awk '{print $2}' | grep -E "$pattern" >/dev/null 2>&1
+  fi
 }
 
 # Parse arguments
@@ -39,6 +44,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --changed-only)
       CHANGED_ONLY=1
+      shift
+      ;;
+    --staged-only)
+      CHANGED_ONLY=1
+      CHANGE_SCOPE="staged"
       shift
       ;;
     --no-clippy)
@@ -74,7 +84,7 @@ if [ $CHANGED_ONLY -eq 1 ]; then
   fi
 
   if [ $FORMAT_FRONTEND -eq 0 ] && [ $FORMAT_BACKEND -eq 0 ]; then
-    echo "No relevant changed files detected; skipping formatter/linter checks."
+    echo "No relevant changed files detected in ${CHANGE_SCOPE}; skipping formatter/linter checks."
     exit 0
   fi
 fi
