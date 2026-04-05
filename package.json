@@ -2,7 +2,7 @@
 	"name": "kinhive",
 	"private": true,
 	"type": "module",
-	"packageManager": "pnpm@10.23.0",
+	"packageManager": "pnpm@10.33.0",
 	"scripts": {
 		"build:web": "turbo run build --filter=@kinhive/web",
 		"build": "pnpm build:web && pnpm build:backend",
