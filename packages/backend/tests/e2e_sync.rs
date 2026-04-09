@@ -28,12 +28,50 @@
 
 mod support;
 
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
 use support::{TestNode, json_body, post_json, wait_until};
 use tower::ServiceExt;
+
+fn watcher_env_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+struct EnvOverrideGuard {
+    saved: Vec<(String, Option<String>)>,
+}
+
+impl EnvOverrideGuard {
+    fn set(vars: &[(&str, &str)]) -> Self {
+        let mut saved = Vec::with_capacity(vars.len());
+        for (k, v) in vars {
+            saved.push(((*k).to_string(), std::env::var(k).ok()));
+            unsafe {
+                std::env::set_var(k, v);
+            }
+        }
+        Self { saved }
+    }
+}
+
+impl Drop for EnvOverrideGuard {
+    fn drop(&mut self) {
+        for (k, old) in self.saved.drain(..) {
+            match old {
+                Some(v) => unsafe {
+                    std::env::set_var(&k, v);
+                },
+                None => unsafe {
+                    std::env::remove_var(&k);
+                },
+            }
+        }
+    }
+}
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -305,6 +343,83 @@ async fn same_size_update_syncs_via_mtime_detection() -> anyhow::Result<()> {
     })
     .await
     .map_err(|_| anyhow::anyhow!("same-size mtime update did not sync within 30s"))?;
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// Polling fallback must not produce false removals when a wide directory is
+/// truncated in cache and then scanned repeatedly without filesystem changes.
+#[tokio::test(flavor = "current_thread")]
+async fn polling_wide_directory_does_not_false_remove_files() -> anyhow::Result<()> {
+    let _env_lock = watcher_env_lock()
+        .lock()
+        .expect("watcher env lock poisoned");
+    let _env = EnvOverrideGuard::set(&[
+        ("WATCHER_FORCE_POLLING", "true"),
+        ("WATCHER_POLL_MIN_SECS", "1"),
+        ("WATCHER_POLL_MAX_SECS", "1"),
+        ("WATCHER_CACHE_MAX_FILES_PER_DIR", "2"),
+        ("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR", "64"),
+    ]);
+
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(
+        &node_a,
+        "e2e-poll-wide-dir-no-false-remove",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    // Create a wide directory that exceeds cache limits to force truncation.
+    let file_count = 10_usize;
+    for i in 0..file_count {
+        let path = root_a.path().join(format!("f{i:02}.txt"));
+        tokio::fs::write(path, format!("payload-{i}").into_bytes()).await?;
+    }
+
+    // Allow owner polling scans to ingest all files before join.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let root_b_path = root_b.path().to_path_buf();
+    let (status, _) =
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    assert_eq!(status, StatusCode::OK);
+
+    // First convergence: all files appear on the reader.
+    wait_until(Duration::from_secs(45), Duration::from_secs(1), || {
+        let root_b_path = root_b_path.clone();
+        async move {
+            for i in 0..file_count {
+                if !root_b_path.join(format!("f{i:02}.txt")).exists() {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("wide-directory initial sync did not converge in time"))?;
+
+    // Let several additional polling scans run with no changes.
+    tokio::time::sleep(Duration::from_secs(4)).await;
+
+    // No false removals: all files remain present with expected content.
+    for i in 0..file_count {
+        let path = root_b_path.join(format!("f{i:02}.txt"));
+        assert!(path.exists(), "{} should still exist", path.display());
+        let bytes = tokio::fs::read(path).await?;
+        assert_eq!(bytes, format!("payload-{i}").into_bytes());
+    }
 
     node_a.close().await;
     node_b.close().await;

@@ -320,11 +320,19 @@ impl WatcherManager {
 
         let docs = self.docs.clone();
 
-        let handles = match notify_adapter::start_debounced_watcher(
-            root_path.clone(),
-            cfg.debounce_ms,
-            cfg.debounce_max_events,
-        ) {
+        let notify_result = if cfg.force_polling {
+            Err(anyhow::anyhow!(
+                "forced polling via WATCHER_FORCE_POLLING=true"
+            ))
+        } else {
+            notify_adapter::start_debounced_watcher(
+                root_path.clone(),
+                cfg.debounce_ms,
+                cfg.debounce_max_events,
+            )
+        };
+
+        let handles = match notify_result {
             Ok((mut event_rx, debounce_handle)) => {
                 let docs_for_task = docs.clone();
                 let root = root_path.clone();
@@ -409,6 +417,13 @@ impl WatcherManager {
                                 } else {
                                     next_poll_delay(next_delay, &poll_cfg)
                                 };
+                                watcher_log!(
+                                    doc_id,
+                                    "scan_duration_ms={} changed_entries={} next_interval_ms={}",
+                                    elapsed.as_millis(),
+                                    outcome.changed_entries,
+                                    next_delay.as_millis()
+                                );
                             }
                             Err(e) => {
                                 watcher_log!(doc_id, "scan error: {e}");
@@ -749,6 +764,7 @@ mod tests {
             cache_max_path_bytes_per_dir: max_bytes,
             phase2_parallelism: 8,
             linux_nice_level: 10,
+            force_polling: false,
         }
     }
 

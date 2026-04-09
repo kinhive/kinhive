@@ -313,7 +313,14 @@ pub fn start_debounced_watcher(
                         Some(Ok(event)) => {
                             state.process_event(event);
                             if state.len() >= max_pending_changes {
-                                for change in state.flush_all() {
+                                let changes = state.flush_all();
+                                if !changes.is_empty() {
+                                    eprintln!(
+                                        "[NotifyAdapter] debounce_flush_reason=max_pending event_count={}",
+                                        changes.len()
+                                    );
+                                }
+                                for change in changes {
                                     if debounced_tx.send(change).await.is_err() {
                                         return;
                                     }
@@ -328,7 +335,14 @@ pub fn start_debounced_watcher(
                 }
 
                 _ = tokio::time::sleep(wait) => {
-                    for change in state.flush_ready() {
+                    let changes = state.flush_ready();
+                    if !changes.is_empty() {
+                        eprintln!(
+                            "[NotifyAdapter] debounce_flush_reason=deadline event_count={}",
+                            changes.len()
+                        );
+                    }
+                    for change in changes {
                         if debounced_tx.send(change).await.is_err() {
                             return;
                         }

@@ -12,6 +12,11 @@ use tokio::time::Duration;
 /// Loaded from the process environment with compile-time defaults.
 /// All settings are clamped to safe ranges at construction time.
 ///
+/// Decision (2026-04): keep environment-variable configuration for now.
+/// The watcher has a small, operationally-tuned setting surface and env-based
+/// overrides keep test/dev/CI workflows simple. Revisit `watcher.toml` if the
+/// setting set grows materially or requires per-share granularity.
+///
 /// ## Recommended values
 ///
 /// | Variable | Default | Range | Rationale |
@@ -25,6 +30,7 @@ use tokio::time::Duration;
 /// | `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` | 524288 | 131072–2097152 | Bounds memory for very wide directories |
 /// | `WATCHER_PHASE2_PARALLELISM` | 8 | 4–16 (max 32) | 8 suits HDD/NFS; 16 is safe on a fast local SSD |
 /// | `WATCHER_LINUX_NICE_LEVEL` | 10 | 5–15 | Keeps polling below interactive workload priority |
+/// | `WATCHER_FORCE_POLLING` | false | true/false | Test and debugging override that skips notify and always uses polling |
 ///
 /// ## Cache capacity estimate
 ///
@@ -43,6 +49,7 @@ pub struct WatcherRuntimeConfig {
     pub cache_max_path_bytes_per_dir: usize,
     pub phase2_parallelism: usize,
     pub linux_nice_level: i32,
+    pub force_polling: bool,
 }
 
 impl WatcherRuntimeConfig {
@@ -63,6 +70,7 @@ impl WatcherRuntimeConfig {
             env_parse("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR").unwrap_or(512 * 1024_usize);
         let phase2_parallelism = env_parse("WATCHER_PHASE2_PARALLELISM").unwrap_or(8_usize);
         let linux_nice_level = env_parse("WATCHER_LINUX_NICE_LEVEL").unwrap_or(10_i32);
+        let force_polling = env_parse("WATCHER_FORCE_POLLING").unwrap_or(false);
 
         Self {
             debounce_ms,
@@ -74,6 +82,7 @@ impl WatcherRuntimeConfig {
             cache_max_path_bytes_per_dir: cache_max_path_bytes_per_dir.max(4096),
             phase2_parallelism: phase2_parallelism.clamp(1, 32),
             linux_nice_level,
+            force_polling,
         }
     }
 }
@@ -128,6 +137,7 @@ mod tests {
                 ("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR", "524288"),
                 ("WATCHER_PHASE2_PARALLELISM", "8"),
                 ("WATCHER_LINUX_NICE_LEVEL", "10"),
+                ("WATCHER_FORCE_POLLING", "false"),
             ],
             || {
                 let cfg = WatcherRuntimeConfig::from_env();
@@ -140,6 +150,7 @@ mod tests {
                 assert_eq!(cfg.cache_max_path_bytes_per_dir, 524_288);
                 assert_eq!(cfg.phase2_parallelism, 8);
                 assert_eq!(cfg.linux_nice_level, 10);
+                assert!(!cfg.force_polling);
             },
         );
     }
@@ -157,6 +168,7 @@ mod tests {
                 ("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR", "1"),
                 ("WATCHER_PHASE2_PARALLELISM", "999"),
                 ("WATCHER_LINUX_NICE_LEVEL", "42"),
+                ("WATCHER_FORCE_POLLING", "true"),
             ],
             || {
                 let cfg = WatcherRuntimeConfig::from_env();
@@ -169,6 +181,7 @@ mod tests {
                 assert_eq!(cfg.cache_max_path_bytes_per_dir, 4096);
                 assert_eq!(cfg.phase2_parallelism, 32);
                 assert_eq!(cfg.linux_nice_level, 42);
+                assert!(cfg.force_polling);
             },
         );
     }
