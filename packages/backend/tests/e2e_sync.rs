@@ -249,27 +249,96 @@ async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A transient zero-byte file in the owner's watched directory should not
-/// block syncing subsequent non-empty content.
+/// Validates mtime-sensitive update detection with same-size content changes.
+///
+/// We intentionally rewrite `same-size.txt` from `"AA"` to `"BB"` so file
+/// size stays constant and update detection must rely on mtime.  This is a
+/// practical cross-platform check for NTFS/ext4/APFS-style filesystems.
 #[tokio::test(flavor = "multi_thread")]
-async fn zero_byte_placeholder_does_not_block_sync() -> anyhow::Result<()> {
+async fn same_size_update_syncs_via_mtime_detection() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
     let node_b = TestNode::start().await?;
 
     let root_a = tempfile::tempdir()?;
     let share = create_share(
         &node_a,
-        "e2e-zero-byte-placeholder",
+        "e2e-mtime-same-size",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
     let share_id = share["id"].as_str().unwrap();
 
-    // Simulate editor behavior: create an empty file first, then write content.
-    let placeholder = root_a.path().join("draft.txt");
-    tokio::fs::write(&placeholder, b"").await?;
+    let owner_file = root_a.path().join("same-size.txt");
+    tokio::fs::write(&owner_file, b"AA").await?;
     tokio::time::sleep(Duration::from_secs(3)).await;
-    tokio::fs::write(&placeholder, b"ready").await?;
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let root_b_path = root_b.path().to_path_buf();
+    let (status, _) =
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let expected = root_b_path.join("same-size.txt");
+    wait_until(Duration::from_secs(30), Duration::from_secs(1), || {
+        let expected = expected.clone();
+        async move {
+            let bytes = tokio::fs::read(&expected).await.unwrap_or_default();
+            Ok(bytes == b"AA")
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("initial same-size.txt content did not sync within 30s"))?;
+
+    // Keep size unchanged but change content to force mtime-based detection.
+    tokio::fs::write(&owner_file, b"BB").await?;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    wait_until(Duration::from_secs(30), Duration::from_secs(1), || {
+        let expected = expected.clone();
+        async move {
+            let bytes = tokio::fs::read(&expected).await.unwrap_or_default();
+            Ok(bytes == b"BB")
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("same-size mtime update did not sync within 30s"))?;
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// A genuine 0-byte file written to the owner's watched directory is synced to
+/// the reader as an empty file.  Also verifies that when the file is later
+/// updated with content, the updated content is synced correctly.
+///
+/// Previously 0-byte files were silently skipped because iroh-docs rejects
+/// empty blobs.  The watcher now stores a 1-byte null sentinel; the reader
+/// uses the companion `meta:file:` size field to reconstruct the true empty
+/// file.
+#[tokio::test(flavor = "multi_thread")]
+async fn zero_byte_file_syncs_to_reader() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(
+        &node_a,
+        "e2e-zero-byte-sync",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    // Write a genuine 0-byte file.
+    let empty_file = root_a.path().join("empty.txt");
+    tokio::fs::write(&empty_file, b"").await?;
+
+    // Wait for the watcher to ingest: notify mode ≈ 500 ms debounce; polling fallback ≈ 2 s.
+    tokio::time::sleep(Duration::from_secs(3)).await;
 
     let ticket = generate_ticket(&node_a, share_id, "Read").await?;
     cross_whitelist(&node_a, &node_b);
@@ -280,19 +349,84 @@ async fn zero_byte_placeholder_does_not_block_sync() -> anyhow::Result<()> {
         join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
     assert_eq!(status, StatusCode::OK, "join should succeed");
 
-    let expected = root_b_path.join("draft.txt");
+    // Phase 1: 0-byte file arrives at reader as an empty file.
+    let expected = root_b_path.join("empty.txt");
     wait_until(Duration::from_secs(30), Duration::from_secs(1), || {
         let expected = expected.clone();
         async move { Ok(expected.exists()) }
     })
     .await
-    .map_err(|_| anyhow::anyhow!("draft.txt did not appear in reader root within 30s"))?;
+    .map_err(|_| anyhow::anyhow!("empty.txt did not appear in reader root within 30s"))?;
 
     let content = tokio::fs::read(&expected).await?;
-    assert_eq!(
-        content, b"ready",
-        "file content should match final owner write"
-    );
+    assert_eq!(content.len(), 0, "synced file must be 0 bytes");
+
+    // Phase 2: owner writes content; update syncs to reader.
+    tokio::fs::write(&empty_file, b"now has content").await?;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    wait_until(Duration::from_secs(30), Duration::from_secs(1), || {
+        let expected = expected.clone();
+        async move {
+            let bytes = tokio::fs::read(&expected).await.unwrap_or_default();
+            Ok(bytes == b"now has content")
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("updated content did not sync to reader within 30s"))?;
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// Mix of 0-byte and non-empty files in the same share all sync correctly.
+#[tokio::test(flavor = "multi_thread")]
+async fn zero_byte_and_nonempty_files_sync_together() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(
+        &node_a,
+        "e2e-zero-byte-mixed",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    tokio::fs::write(root_a.path().join("zero.txt"), b"").await?;
+    tokio::fs::write(root_a.path().join("also_zero.txt"), b"").await?;
+    tokio::fs::write(root_a.path().join("nonempty.txt"), b"hello").await?;
+
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let root_b_path = root_b.path().to_path_buf();
+    let (status, _) =
+        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    assert_eq!(status, StatusCode::OK);
+
+    wait_until(Duration::from_secs(30), Duration::from_secs(1), || {
+        let root_b_path = root_b_path.clone();
+        async move {
+            let zero = tokio::fs::read(root_b_path.join("zero.txt"))
+                .await
+                .unwrap_or(vec![0xff]);
+            let also_zero = tokio::fs::read(root_b_path.join("also_zero.txt"))
+                .await
+                .unwrap_or(vec![0xff]);
+            let nonempty = tokio::fs::read(root_b_path.join("nonempty.txt"))
+                .await
+                .unwrap_or_default();
+            Ok(zero.is_empty() && also_zero.is_empty() && nonempty == b"hello")
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("not all files (including 0-byte) appeared within 30s"))?;
 
     node_a.close().await;
     node_b.close().await;

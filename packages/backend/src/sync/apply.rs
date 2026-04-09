@@ -74,6 +74,18 @@ pub fn apply_batch(root_path: &Path, apply_batch: Vec<FsApplyWork>) -> Vec<FsApp
     apply_batch_with_fs(&fs, root_path, apply_batch)
 }
 
+/// Apply a reconciliation batch to `root_path`.
+///
+/// Each action is applied to the real filesystem via `fs`:
+///
+/// - **Create / Update**: `create_dir_all` is called on the parent directory
+///   before writing, so deeply-nested paths are always reachable.
+/// - **Rename**: `create_dir_all` is called on the destination parent.  If the
+///   OS rename fails (cross-device or missing source), the action falls back to
+///   a write + delete.
+/// - **Delete**: a `NotFound` result is treated as success (idempotent).
+///
+/// Results are returned in the same order as the input, one per action.
 pub fn apply_batch_with_fs<F: FileSystem>(
     fs: &F,
     root_path: &Path,

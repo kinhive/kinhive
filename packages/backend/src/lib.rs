@@ -9,7 +9,7 @@ pub mod sync;
 pub mod trusted_peers;
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     str::FromStr,
     sync::Arc,
@@ -23,6 +23,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
+use bytes::Bytes;
 use futures_util::StreamExt;
 use iroh::{Endpoint, endpoint::presets, protocol::Router as IrohRouter};
 use iroh_blobs::{ALPN as BLOBS_ALPN, BlobsProtocol, api::Store as BlobsStore, store::fs::FsStore};
@@ -670,6 +671,43 @@ async fn read_doc_string_key(
     key: &str,
 ) -> Option<String> {
     read_meta(&state.docs, &state.blobs, doc_id, key).await
+}
+
+/// Fetch a map from relative file path to its true byte size as recorded in
+/// the `meta:file:` document entries.
+///
+/// This is needed to correctly reconstruct 0-byte files on the reader side.
+/// The watcher stores a 1-byte null sentinel (`\x00`) in the `file:` doc key
+/// instead of an empty blob (iroh-docs rejects truly empty blobs).  The
+/// `"size"` field in the companion `meta:file:` entry carries the truthful
+/// file size, so the reader can write an empty file when size is 0.
+///
+/// # Known limitation
+///
+/// A genuine 1-byte file whose sole content byte is `\x00` appears identical
+/// to a 0-byte sentinel at the wire level.  The `"size"` field disambiguates
+/// on the reader side, so the file is still written correctly.  A future wire
+/// format revision (e.g. a content-type flag or a length-prefix) could
+/// eliminate the ambiguity entirely.
+async fn fetch_meta_sizes(doc: &iroh_docs::api::Doc, blobs: &BlobsStore) -> HashMap<String, u64> {
+    let mut sizes: HashMap<String, u64> = HashMap::new();
+    let meta_query = Query::single_latest_per_key().key_prefix("meta:file:");
+    let Ok(stream) = doc.get_many(meta_query).await else {
+        return sizes;
+    };
+    tokio::pin!(stream);
+    while let Some(Ok(entry)) = stream.next().await {
+        let key = String::from_utf8_lossy(entry.key()).to_string();
+        if let Some(rel) = key.strip_prefix("meta:file:")
+            && !rel.is_empty()
+            && let Ok(raw) = blobs.get_bytes(entry.content_hash()).await
+            && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw)
+            && let Some(sz) = val["size"].as_u64()
+        {
+            sizes.insert(rel.to_owned(), sz);
+        }
+    }
+    sizes
 }
 
 // ── Shared types ─────────────────────────────────────────────────────────────
@@ -1410,6 +1448,12 @@ async fn sync_read_mirror_once(
         ReconcilerConfig::default(),
     )?;
 
+    // Build a map of true file sizes from meta:file: entries.  This is used
+    // to detect 0-byte files, which the watcher encodes with a 1-byte null
+    // sentinel blob; see `fetch_meta_sizes` and `ingest_file` in fs/watcher.rs
+    // for the full encoding contract and its known limitation.
+    let meta_sizes = fetch_meta_sizes(&doc, &state.blobs).await;
+
     state
         .read_sync
         .set_progress(
@@ -1426,6 +1470,18 @@ async fn sync_read_mirror_once(
 
     let mut apply_batch = Vec::with_capacity(plan.actions.len());
     for action in plan.actions {
+        // Extract the target relative path for this action so we can consult meta_sizes.
+        let action_rel: Option<&str> = match &action {
+            reconciler::ReconciliationAction::Create { relative_path, .. } => {
+                Some(relative_path.as_str())
+            }
+            reconciler::ReconciliationAction::Update { relative_path, .. } => {
+                Some(relative_path.as_str())
+            }
+            reconciler::ReconciliationAction::Rename { to_path, .. } => Some(to_path.as_str()),
+            reconciler::ReconciliationAction::Delete { .. } => None,
+        };
+
         let bytes = match &action {
             reconciler::ReconciliationAction::Create { content_hash, .. }
             | reconciler::ReconciliationAction::Update {
@@ -1433,8 +1489,14 @@ async fn sync_read_mirror_once(
                 ..
             }
             | reconciler::ReconciliationAction::Rename { content_hash, .. } => {
-                let hash = iroh_blobs::Hash::from_str(content_hash)?;
-                Some(state.blobs.get_bytes(hash).await?)
+                // If meta records size 0, the owner stored a 1-byte null sentinel;
+                // produce an empty byte slice so the reader writes a 0-byte file.
+                if action_rel.and_then(|r| meta_sizes.get(r)).copied() == Some(0) {
+                    Some(Bytes::new())
+                } else {
+                    let hash = iroh_blobs::Hash::from_str(content_hash)?;
+                    Some(state.blobs.get_bytes(hash).await?)
+                }
             }
             reconciler::ReconciliationAction::Delete { .. } => None,
         };

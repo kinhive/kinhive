@@ -1,17 +1,17 @@
 //! Filesystem operations and filesystem watching.
 //!
 //! This module manages:
-//! - Polling-based filesystem watchers for changes (WatcherManager)
-//! - Future: OS-native watching via `notify` crate
+//! - OS-native filesystem watching via the `notify` crate (primary)
+//! - Polling-based fallback via `walkdir::WalkDir`
 //!
 //! ## Architecture
 //!
-//! The WatcherManager spawns one background task per document, which polls the
-//! filesystem on a 2-second interval and syncs changes into Iroh documents.
-//!
-//! See migrate TODO: https://github.com/[repo]/todos/notify-integration.md
-//! for plans to replace polling with OS-native events.
+//! [`WatcherManager`] spawns one background task per document.  It first tries
+//! an OS-native watcher ([`notify_adapter`]) with a 500 ms debounce window.
+//! If the OS watcher cannot be initialised (e.g. inotify limit reached),
+//! it falls back to polling every 2 seconds.
 
+pub mod notify_adapter;
 pub mod validation;
 pub mod watcher;
 

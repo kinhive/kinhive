@@ -194,6 +194,32 @@ cargo fmt --manifest-path packages/backend/Cargo.toml
 cargo clippy --manifest-path packages/backend/Cargo.toml
 ```
 
+### Resilient Test Hook Workflow
+
+For resilient local validation after larger edits, use a non-blocking Git hook
+that runs quick checks first and then full backend tests.
+
+Recommended hook policy:
+- `pre-commit`: run fast checks only (`cargo test -p backend-rs --lib`, formatting/lint)
+- `pre-push`: run full backend tests (`cargo test -p backend-rs`)
+
+This keeps edit loops fast while still protecting shared branches.
+
+### Suggested Test Tiers
+
+Split backend checks into tiers so expensive network tests are not run on every
+small change:
+
+- `Tier 0 (very fast)`: pure unit tests under `packages/backend/src/**` (no real FS/network)
+- `Tier 1 (fast)`: integration API tests with in-process HTTP app (`packages/backend/tests/api.rs`)
+- `Tier 2 (medium)`: real filesystem behavior tests (`packages/backend/tests/mirror_reconciliation.rs` and focused fs tests)
+- `Tier 3 (slowest)`: full two-node Iroh connectivity and sync flow (`packages/backend/tests/e2e_sync.rs`)
+
+Typical local cadence:
+1. Run Tier 0 while iterating.
+2. Run Tier 1+2 before commit.
+3. Run Tier 3 before push or merge.
+
 ### Code organization conventions
 
 - **Backend tests**: `packages/backend/tests/*.rs` (integration) + `src/*.rs` (unit)

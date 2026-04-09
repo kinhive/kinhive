@@ -1,19 +1,159 @@
 use std::collections::{HashMap, HashSet};
+use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use anyhow::Result;
 use bytes::Bytes;
+use futures_util::stream::{self, StreamExt};
 use iroh_docs::{NamespaceId, api::DocsApi};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
-use tokio::time::{Duration, interval};
+use tokio::time::{Duration, Instant};
+
+use super::notify_adapter;
+
+// ── per-file state ────────────────────────────────────────────────────────────
 
 struct FileState {
     size: u64,
     mtime: SystemTime,
 }
+
+// ── per-directory cache (polling path only) ───────────────────────────────────
+
+/// State cached for one directory between polling iterations.
+///
+/// Caching this avoids `read_dir` calls on directories whose mtime has not
+/// changed since the last scan.  When the mtime matches the cached value we
+/// know no direct children were created, deleted, or renamed — so we can skip
+/// `read_dir` entirely and just push known sub-directories onto the traversal
+/// stack.  File *modifications* do not alter directory mtime (POSIX), so they
+/// are detected separately via a per-file stat pass (Phase 2 of
+/// [`incremental_scan`]).
+struct CachedDir {
+    /// Directory mtime at the time children were last enumerated.
+    mtime: SystemTime,
+    /// Absolute paths of direct subdirectories from the last `read_dir`.
+    child_dirs: Vec<PathBuf>,
+    /// Relative paths (from share root) of direct file children from the last
+    /// `read_dir`.  Stored so they can be added to `current_files` without
+    /// re-reading the directory on unchanged ticks.
+    direct_files: Vec<String>,
+    /// Sum of bytes for all file-path strings in `direct_files`.
+    direct_files_bytes: usize,
+    /// True if the directory exceeded cache limits and entries were pruned.
+    /// Truncated cache entries are never used for mtime short-circuiting.
+    is_truncated: bool,
+}
+
+macro_rules! watcher_log {
+    ($doc_id:expr, $($arg:tt)*) => {
+        eprintln!("[WatcherManager][doc={}] {}", $doc_id, format_args!($($arg)*));
+    };
+}
+
+macro_rules! watcher_log_global {
+    ($($arg:tt)*) => {
+        eprintln!("[WatcherManager] {}", format_args!($($arg)*));
+    };
+}
+
+/// Runtime settings for watcher behavior.
+///
+/// Recommended values and rationale:
+/// - `debounce_ms = 500`: coalesces editor burst writes without making updates
+///   feel delayed.
+/// - `debounce_max_events = 100`: flushes quickly during large write bursts.
+/// - `poll_min_interval = 2s`, `poll_max_interval = 30s`, exponential backoff
+///   factor 2: responsive on activity, low idle CPU on quiet trees.
+/// - `cache_max_files_per_dir = 5000` and `cache_max_path_bytes_per_dir = 512 KiB`:
+///   bounded memory for very wide directories.
+/// - `phase2_parallelism = 8`: conservative default that avoids I/O storms on
+///   shared disks; increase to 16 only on fast local SSDs.
+///
+/// Cache sizing guidance:
+/// - At 512 KiB path budget per cached directory, a 256 MiB memory budget can
+///   hold about 512 "worst-case" cached directories before allocator overhead.
+/// - Typical directories are much smaller, so real cache capacity is usually
+///   higher than this lower-bound estimate.
+#[derive(Clone)]
+struct WatcherRuntimeConfig {
+    debounce_ms: u64,
+    debounce_max_events: usize,
+    poll_min_interval: Duration,
+    poll_max_interval: Duration,
+    poll_backoff_factor: u32,
+    cache_max_files_per_dir: usize,
+    cache_max_path_bytes_per_dir: usize,
+    phase2_parallelism: usize,
+    linux_nice_level: i32,
+}
+
+impl WatcherRuntimeConfig {
+    fn from_env() -> Self {
+        fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
+            env::var(key).ok()?.parse::<T>().ok()
+        }
+
+        let debounce_ms = env_parse("WATCHER_DEBOUNCE_TIME_MS").unwrap_or(500);
+        let debounce_max_events = env_parse("WATCHER_DEBOUNCE_MAX_EVENTS").unwrap_or(100);
+        let poll_min_secs = env_parse("WATCHER_POLL_MIN_SECS").unwrap_or(2_u64);
+        let poll_max_secs = env_parse("WATCHER_POLL_MAX_SECS").unwrap_or(30_u64);
+        let poll_backoff_factor = env_parse("WATCHER_POLL_BACKOFF_FACTOR").unwrap_or(2_u32);
+        let cache_max_files_per_dir = env_parse("WATCHER_CACHE_MAX_FILES_PER_DIR").unwrap_or(5000);
+        let cache_max_path_bytes_per_dir =
+            env_parse("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR").unwrap_or(512 * 1024);
+        let phase2_parallelism = env_parse("WATCHER_PHASE2_PARALLELISM").unwrap_or(8_usize);
+        let linux_nice_level = env_parse("WATCHER_LINUX_NICE_LEVEL").unwrap_or(10_i32);
+
+        Self {
+            debounce_ms,
+            debounce_max_events: debounce_max_events.max(1),
+            poll_min_interval: Duration::from_secs(poll_min_secs.max(1)),
+            poll_max_interval: Duration::from_secs(poll_max_secs.max(poll_min_secs.max(1))),
+            poll_backoff_factor: poll_backoff_factor.max(2),
+            cache_max_files_per_dir: cache_max_files_per_dir.max(1),
+            cache_max_path_bytes_per_dir: cache_max_path_bytes_per_dir.max(4096),
+            phase2_parallelism: phase2_parallelism.clamp(1, 32),
+            linux_nice_level,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ScanOutcome {
+    changed_entries: usize,
+}
+
+fn next_poll_delay(current: Duration, cfg: &WatcherRuntimeConfig) -> Duration {
+    let factor = cfg.poll_backoff_factor as f64;
+    let scaled = Duration::from_secs_f64((current.as_secs_f64() * factor).max(1.0));
+    scaled.min(cfg.poll_max_interval)
+}
+
+fn set_low_priority_for_polling(doc_id: NamespaceId, nice_level: i32) {
+    #[cfg(target_os = "linux")]
+    {
+        // Best-effort process niceness reduction for background polling work.
+        let rc = unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, nice_level) };
+        if rc != 0 {
+            watcher_log!(
+                doc_id,
+                "unable to set low-priority niceness: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (doc_id, nice_level);
+    }
+}
+
+// ── utilities ─────────────────────────────────────────────────────────────────
 
 fn normalize_relative_path(full_path: &Path, root_path: &Path) -> Option<String> {
     let rel = full_path.strip_prefix(root_path).ok()?;
@@ -24,17 +164,159 @@ fn normalize_relative_path(full_path: &Path, root_path: &Path) -> Option<String>
     Some(rel)
 }
 
+async fn open_doc(docs: &DocsApi, doc_id: NamespaceId) -> Result<iroh_docs::api::Doc> {
+    docs.open(doc_id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("Doc {} not found", doc_id))
+}
+
+// ── document write helpers ────────────────────────────────────────────────────
+
+/// Write a file's content and metadata into the Iroh document.
+///
+/// ## 0-byte files
+///
+/// iroh-docs rejects empty blobs (`InsertError::EntryIsEmpty`).  For 0-byte
+/// files we store a 1-byte null sentinel (`\x00`) in the `file:` entry so
+/// the key exists in the document and can be discovered by syncing peers.
+/// The companion `meta:file:` entry records the truthful `"size": 0` so
+/// reading peers can write an empty file rather than a 1-byte one.
+///
+/// ### Known limitation
+///
+/// A genuine 1-byte file whose sole content byte is `\x00` is
+/// indistinguishable from a 0-byte sentinel at the protocol level.  The
+/// `"size"` field in `meta:file:` breaks the tie on the reader side, so such
+/// a file is still downloaded correctly.  A future encoding revision (e.g. a
+/// length-prefix or content-type field) could eliminate the ambiguity.
+async fn ingest_file(
+    doc: &iroh_docs::api::Doc,
+    author: iroh_docs::AuthorId,
+    rel_path: &str,
+    full_path: &Path,
+    size: u64,
+    mtime: SystemTime,
+    file_states: &mut HashMap<String, FileState>,
+) -> Result<()> {
+    let raw = match tokio::fs::read(full_path).await {
+        Ok(r) => r,
+        Err(e) => {
+            watcher_log_global!("failed to read {}: {e}", full_path.display());
+            return Ok(());
+        }
+    };
+
+    let content = if raw.is_empty() {
+        Bytes::from_static(b"\x00")
+    } else {
+        Bytes::from(raw)
+    };
+
+    let file_key = format!("file:{}", rel_path);
+    if let Err(err) = doc
+        .set_bytes(author, Bytes::from(file_key.into_bytes()), content)
+        .await
+    {
+        watcher_log_global!("failed to set content for {rel_path}: {err}");
+        return Ok(());
+    }
+
+    let mtime_ms = mtime
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let metadata = serde_json::json!({ "size": size, "mtimeMs": mtime_ms }).to_string();
+    let meta_key = format!("meta:file:{}", rel_path);
+    if let Err(err) = doc
+        .set_bytes(
+            author,
+            Bytes::from(meta_key.into_bytes()),
+            Bytes::from(metadata.into_bytes()),
+        )
+        .await
+    {
+        watcher_log_global!("failed to set metadata for {rel_path}: {err}");
+        return Ok(());
+    }
+
+    file_states.insert(rel_path.to_string(), FileState { size, mtime });
+    Ok(())
+}
+
+/// Delete a file's `file:` and `meta:file:` entries from the Iroh document.
+/// No-ops if `rel_path` is not currently tracked in `file_states`.
+async fn remove_from_doc(
+    doc: &iroh_docs::api::Doc,
+    author: iroh_docs::AuthorId,
+    rel_path: &str,
+    file_states: &mut HashMap<String, FileState>,
+) -> Result<()> {
+    if !file_states.contains_key(rel_path) {
+        return Ok(());
+    }
+    let file_key = format!("file:{}", rel_path);
+    let meta_key = format!("meta:file:{}", rel_path);
+    if let Err(err) = doc.del(author, Bytes::from(file_key.into_bytes())).await {
+        watcher_log_global!("failed to delete content key for {rel_path}: {err}");
+    }
+    if let Err(err) = doc.del(author, Bytes::from(meta_key.into_bytes())).await {
+        watcher_log_global!("failed to delete metadata key for {rel_path}: {err}");
+    }
+    file_states.remove(rel_path);
+    watcher_log_global!("removed file from doc: {}", rel_path);
+    Ok(())
+}
+
+/// Check `full_path` against the filesystem and either ingest or remove it.
+///
+/// Used by the notify event-driven path to handle a single debounced change.
+async fn ingest_single_path(
+    doc: &iroh_docs::api::Doc,
+    author: iroh_docs::AuthorId,
+    root_path: &Path,
+    full_path: &Path,
+    file_states: &mut HashMap<String, FileState>,
+) -> Result<()> {
+    let Some(rel_path) = normalize_relative_path(full_path, root_path) else {
+        return Ok(());
+    };
+    match tokio::fs::metadata(full_path).await {
+        Ok(meta) if meta.is_file() => {
+            let size = meta.len();
+            let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            if let Some(state) = file_states.get(&rel_path)
+                && state.size == size
+                && state.mtime == mtime
+            {
+                return Ok(()); // unchanged
+            }
+            ingest_file(doc, author, &rel_path, full_path, size, mtime, file_states).await
+        }
+        // File gone, not a plain file, or unreadable — remove it from the doc.
+        _ => remove_from_doc(doc, author, &rel_path, file_states).await,
+    }
+}
+
+// ── WatcherManager ────────────────────────────────────────────────────────────
+
 /// Manages per-doc filesystem watchers.
 ///
-/// Spawns one background polling task per document to detect filesystem changes
-/// and sync them into the Iroh document store.
+/// Uses OS-native watching via the `notify` crate (primary, 500 ms debounce)
+/// with an incremental polling fallback for environments where OS events are
+/// unavailable.
 ///
-/// **Current approach**: Polls with `walkdir::WalkDir` every 2 seconds.
-/// **Future**: Replace with OS-native watching (inotify, FSEvents, etc.) via `notify` crate.
+/// # 0-byte files
+///
+/// A 0-byte file is stored in the Iroh document with a 1-byte null-byte
+/// sentinel value (`\x00`) in its `file:` entry paired with truthful
+/// `"size": 0` metadata in `meta:file:`.  Reading peers reconstruct the
+/// empty file by checking `meta:file:` size before writing blob content.
+///
+/// See [`ingest_file`] for the known limitation around 1-byte `\x00` files.
 #[derive(Clone)]
 pub struct WatcherManager {
     docs: Arc<DocsApi>,
-    watchers: Arc<Mutex<HashMap<NamespaceId, JoinHandle<()>>>>,
+    watchers: Arc<Mutex<HashMap<NamespaceId, Vec<JoinHandle<()>>>>>,
 }
 
 impl WatcherManager {
@@ -45,48 +327,146 @@ impl WatcherManager {
         }
     }
 
-    /// Start a background polling watcher for `doc_id` at `root_path`.
-    /// No-ops if a watcher for `doc_id` is already running.
+    /// Start a watcher for `doc_id` rooted at `root_path`.
+    ///
+    /// Prefers OS-native events; falls back to incremental polling if notify
+    /// setup fails.  No-ops if a watcher for `doc_id` is already running.
     pub async fn start_watcher(&self, doc_id: NamespaceId, root_path: PathBuf) -> Result<()> {
         let mut watchers = self.watchers.lock().await;
         if watchers.contains_key(&doc_id) {
             return Ok(());
         }
 
+        let cfg = WatcherRuntimeConfig::from_env();
         tokio::fs::create_dir_all(&root_path).await?;
 
         let docs = self.docs.clone();
-        let handle = tokio::spawn(async move {
-            let mut file_states: HashMap<String, FileState> = HashMap::new();
-            let mut ticker = interval(Duration::from_secs(2));
-            loop {
-                ticker.tick().await;
-                if let Err(e) = scan(&docs, doc_id, &root_path, &mut file_states).await {
-                    eprintln!("[WatcherManager] Scan error for {}: {}", doc_id, e);
-                }
-            }
-        });
 
-        watchers.insert(doc_id, handle);
-        println!("[WatcherManager] Started watcher for {}", doc_id);
+        let handles = match notify_adapter::start_debounced_watcher(
+            root_path.clone(),
+            cfg.debounce_ms,
+            cfg.debounce_max_events,
+        ) {
+            Ok((mut event_rx, debounce_handle)) => {
+                let docs_for_task = docs.clone();
+                let root = root_path.clone();
+
+                let ingest_handle = tokio::spawn(async move {
+                    let mut file_states: HashMap<String, FileState> = HashMap::new();
+
+                    // Initial full scan so the doc is current before event-driven mode.
+                    if let Err(e) = full_scan(&docs_for_task, doc_id, &root, &mut file_states).await
+                    {
+                        watcher_log!(doc_id, "initial scan error: {e}");
+                    }
+
+                    let Ok(doc) = open_doc(&docs_for_task, doc_id).await else {
+                        return;
+                    };
+                    let Ok(author) = docs_for_task.author_default().await else {
+                        return;
+                    };
+
+                    while let Some(change) = event_rx.recv().await {
+                        if matches!(change.kind, notify_adapter::FileChangeKind::Moved)
+                            && let Some(from_path) = change.moved_from.as_deref()
+                            && let Some(rel_from) = normalize_relative_path(from_path, &root)
+                        {
+                            // Best-effort early cleanup for move/rename operations.
+                            let _ =
+                                remove_from_doc(&doc, author, &rel_from, &mut file_states).await;
+                        }
+
+                        if let Err(e) =
+                            ingest_single_path(&doc, author, &root, &change.path, &mut file_states)
+                                .await
+                        {
+                            watcher_log!(doc_id, "ingest error for {:?}: {e}", change.path);
+                        }
+                    }
+                });
+
+                watcher_log!(doc_id, "started notify watcher");
+                vec![debounce_handle, ingest_handle]
+            }
+
+            Err(notify_err) => {
+                watcher_log!(
+                    doc_id,
+                    "notify unavailable; falling back to incremental polling: {notify_err}"
+                );
+                let poll_cfg = cfg.clone();
+                let polling_handle = tokio::spawn(async move {
+                    set_low_priority_for_polling(doc_id, poll_cfg.linux_nice_level);
+                    let mut file_states: HashMap<String, FileState> = HashMap::new();
+                    let mut dir_cache: HashMap<PathBuf, CachedDir> = HashMap::new();
+                    let mut next_delay = poll_cfg.poll_min_interval;
+                    loop {
+                        tokio::time::sleep(next_delay).await;
+
+                        let scan_started = Instant::now();
+                        let scan_result = incremental_scan(
+                            &docs,
+                            doc_id,
+                            &root_path,
+                            &mut file_states,
+                            &mut dir_cache,
+                            &poll_cfg,
+                        )
+                        .await;
+                        let elapsed = scan_started.elapsed();
+                        if elapsed > next_delay {
+                            watcher_log!(
+                                doc_id,
+                                "warning: polling scan took {:?}, exceeding current interval {:?}; scans remain serialized",
+                                elapsed,
+                                next_delay
+                            );
+                        }
+
+                        match scan_result {
+                            Ok(outcome) => {
+                                next_delay = if outcome.changed_entries > 0 {
+                                    poll_cfg.poll_min_interval
+                                } else {
+                                    next_poll_delay(next_delay, &poll_cfg)
+                                };
+                            }
+                            Err(e) => {
+                                watcher_log!(doc_id, "scan error: {e}");
+                                next_delay = poll_cfg.poll_min_interval;
+                            }
+                        }
+                    }
+                });
+                watcher_log!(doc_id, "started polling watcher");
+                vec![polling_handle]
+            }
+        };
+
+        watchers.insert(doc_id, handles);
         Ok(())
     }
 
     /// Abort the watcher for `doc_id`.
     pub async fn stop_watcher(&self, doc_id: &NamespaceId) {
         let mut watchers = self.watchers.lock().await;
-        if let Some(handle) = watchers.remove(doc_id) {
-            handle.abort();
-            println!("[WatcherManager] Stopped watcher for {}", doc_id);
+        if let Some(handles) = watchers.remove(doc_id) {
+            for handle in handles {
+                handle.abort();
+            }
+            watcher_log!(*doc_id, "stopped watcher");
         }
     }
 
     /// Abort all active watchers.
     pub async fn stop_all(&self) {
         let mut watchers = self.watchers.lock().await;
-        for (id, handle) in watchers.drain() {
-            handle.abort();
-            println!("[WatcherManager] Stopped watcher for {}", id);
+        for (id, handles) in watchers.drain() {
+            for handle in handles {
+                handle.abort();
+            }
+            watcher_log!(id, "stopped watcher");
         }
     }
 
@@ -95,21 +475,22 @@ impl WatcherManager {
     }
 }
 
-/// Scan `root_path` and sync changes into the Iroh doc.
-async fn scan(
+// ── scan implementations ──────────────────────────────────────────────────────
+
+/// Walk the entire tree once with `walkdir` and sync all changes.
+///
+/// Used for the initial sweep in the notify path where no `dir_cache` exists
+/// yet and a full baseline scan is needed before event-driven updates begin.
+async fn full_scan(
     docs: &DocsApi,
     doc_id: NamespaceId,
     root_path: &Path,
     file_states: &mut HashMap<String, FileState>,
 ) -> Result<()> {
-    let doc = match docs.open(doc_id).await? {
-        Some(doc) => doc,
-        None => return Err(anyhow::anyhow!("Doc {} not found", doc_id)),
-    };
+    let doc = open_doc(docs, doc_id).await?;
     let author = docs.author_default().await?;
     let mut current_files: HashSet<String> = HashSet::new();
 
-    // Recursively walk the directory via walkdir (synchronous iterator; fine for 2-second polling).
     for entry in walkdir::WalkDir::new(root_path)
         .follow_links(false)
         .into_iter()
@@ -139,57 +520,10 @@ async fn scan(
         };
 
         if needs_sync {
-            // iroh-docs rejects empty values as entries; skip until file has content.
-            if size == 0 {
-                continue;
-            }
-
-            let content = tokio::fs::read(full_path).await?;
-
-            // Store file content blob
-            let file_key = format!("file:{}", rel_path);
-            if let Err(err) = doc
-                .set_bytes(
-                    author,
-                    Bytes::from(file_key.into_bytes()),
-                    Bytes::from(content),
-                )
-                .await
-            {
-                eprintln!(
-                    "[WatcherManager] Failed to set content for {}: {}",
-                    rel_path, err
-                );
-                continue;
-            }
-
-            // Store JSON metadata alongside
-            let meta_key = format!("meta:file:{}", rel_path);
-            let mtime_ms = mtime
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis() as u64;
-            let metadata = serde_json::json!({ "size": size, "mtimeMs": mtime_ms }).to_string();
-            if let Err(err) = doc
-                .set_bytes(
-                    author,
-                    Bytes::from(meta_key.into_bytes()),
-                    Bytes::from(metadata.into_bytes()),
-                )
-                .await
-            {
-                eprintln!(
-                    "[WatcherManager] Failed to set metadata for {}: {}",
-                    rel_path, err
-                );
-                continue;
-            }
-
-            file_states.insert(rel_path, FileState { size, mtime });
+            ingest_file(&doc, author, &rel_path, full_path, size, mtime, file_states).await?;
         }
     }
 
-    // Remove entries for files that no longer exist locally
     let removed: Vec<String> = file_states
         .keys()
         .filter(|k| !current_files.contains(*k))
@@ -197,23 +531,244 @@ async fn scan(
         .collect();
 
     for rel_path in removed {
-        let file_key = format!("file:{}", rel_path);
-        let meta_key = format!("meta:file:{}", rel_path);
-        if let Err(err) = doc.del(author, Bytes::from(file_key.into_bytes())).await {
-            eprintln!(
-                "[WatcherManager] Failed to delete content key for {}: {}",
-                rel_path, err
-            );
-        }
-        if let Err(err) = doc.del(author, Bytes::from(meta_key.into_bytes())).await {
-            eprintln!(
-                "[WatcherManager] Failed to delete metadata key for {}: {}",
-                rel_path, err
-            );
-        }
-        file_states.remove(&rel_path);
-        println!("[WatcherManager] Removed file from doc: {}", rel_path);
+        remove_from_doc(&doc, author, &rel_path, file_states).await?;
     }
 
     Ok(())
+}
+
+/// Incrementally scan `root_path` using per-directory mtime caching.
+///
+/// On each call only directories whose mtime changed since the last call have
+/// their children re-read via `read_dir`.  This keeps the polling cost
+/// proportional to **what changed** rather than the full tree size.
+///
+/// ## Two-phase approach
+///
+/// - **Phase 1 — structural scan**: BFS over directories.  An unchanged dir
+///   (mtime matches `dir_cache`) is *not* `read_dir`'d; its cached file list
+///   is added to `current_files` and its cached sub-directory paths are pushed
+///   onto the traversal stack.  A changed dir calls `read_dir`, processes
+///   children, and updates the cache.
+///
+/// - **Phase 2 — modification check**: File content changes do **not** alter
+///   the containing directory's mtime (POSIX semantics).  After the structural
+///   scan, every tracked file still believed to be present is stat'd to detect
+///   size/mtime changes and re-ingested if needed.
+///
+/// ## Cross-platform notes
+///
+/// - Linux/macOS/APFS/ext4: directory mtime semantics are reliable for child
+///   create/delete/rename detection.
+/// - Windows/NTFS: mtime semantics are also suitable, but timestamp granularity
+///   can vary by backing storage and virtualization layers.
+/// - FAT/exFAT or network filesystems may have coarse timestamp precision; in
+///   those cases this algorithm still remains correct because size checks and
+///   periodic polling continue to detect updates, potentially with extra scans.
+///
+/// ## Complexity (per tick)
+///
+/// | Scenario              | Dominant cost                                  |
+/// |-----------------------|------------------------------------------------|
+/// | Fully static tree     | O(D) dir-stat + O(F) file-stat                 |
+/// | k dirs changed        | O(D) dir-stat + O(k·c) `read_dir` (c=children)|
+/// | First call (no cache) | O(D) dir-stat + O(D·c) `read_dir` (full scan) |
+///
+/// D = total directory count, F = tracked file count.
+async fn incremental_scan(
+    docs: &DocsApi,
+    doc_id: NamespaceId,
+    root_path: &Path,
+    file_states: &mut HashMap<String, FileState>,
+    dir_cache: &mut HashMap<PathBuf, CachedDir>,
+    cfg: &WatcherRuntimeConfig,
+) -> Result<ScanOutcome> {
+    let doc = open_doc(docs, doc_id).await?;
+    let author = docs.author_default().await?;
+    let mut current_files: HashSet<String> = HashSet::new();
+    let mut visited_dirs: HashSet<PathBuf> = HashSet::new();
+    let mut changed_entries = 0_usize;
+    let mut cache_limit_warned = false;
+
+    // ── Phase 1: structural scan ─────────────────────────────────────────────
+    let mut dir_stack: Vec<PathBuf> = vec![root_path.to_path_buf()];
+
+    while let Some(dir) = dir_stack.pop() {
+        visited_dirs.insert(dir.clone());
+
+        let dir_mtime = match tokio::fs::metadata(&dir).await {
+            Ok(m) => m.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+            Err(_) => {
+                // Directory has disappeared; evict from cache.
+                dir_cache.remove(&dir);
+                continue;
+            }
+        };
+
+        if let Some(cached) = dir_cache.get(&dir)
+            && cached.mtime == dir_mtime
+            && !cached.is_truncated
+            && cached.direct_files_bytes <= cfg.cache_max_path_bytes_per_dir
+        {
+            // No direct children added or deleted — skip read_dir.
+            current_files.extend(cached.direct_files.iter().cloned());
+            for sub in &cached.child_dirs {
+                dir_stack.push(sub.clone());
+            }
+            continue;
+        }
+
+        // Directory changed or first visit: enumerate children.
+        let mut rd = match tokio::fs::read_dir(&dir).await {
+            Ok(rd) => rd,
+            Err(e) => {
+                watcher_log!(doc_id, "read_dir {}: {e}", dir.display());
+                dir_cache.remove(&dir);
+                continue;
+            }
+        };
+
+        let mut child_dirs: Vec<PathBuf> = Vec::new();
+        let mut direct_files: Vec<String> = Vec::new();
+        let mut direct_files_bytes = 0_usize;
+
+        while let Ok(Some(entry)) = rd.next_entry().await {
+            let child_path = entry.path();
+            let meta = match entry.metadata().await {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+
+            if meta.is_dir() {
+                child_dirs.push(child_path.clone());
+                dir_stack.push(child_path);
+            } else if meta.is_file() {
+                let Some(rel_path) = normalize_relative_path(&child_path, root_path) else {
+                    continue;
+                };
+                let size = meta.len();
+                let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+
+                direct_files.push(rel_path.clone());
+                direct_files_bytes += rel_path.len();
+                current_files.insert(rel_path.clone());
+
+                let needs_sync = match file_states.get(&rel_path) {
+                    Some(s) => s.size != size || s.mtime != mtime,
+                    None => true,
+                };
+                if needs_sync {
+                    ingest_file(
+                        &doc,
+                        author,
+                        &rel_path,
+                        &child_path,
+                        size,
+                        mtime,
+                        file_states,
+                    )
+                    .await?;
+                    changed_entries += 1;
+                }
+            }
+        }
+
+        let mut is_truncated = false;
+        if direct_files.len() > cfg.cache_max_files_per_dir
+            || direct_files_bytes > cfg.cache_max_path_bytes_per_dir
+        {
+            let mut prune_count = 0_usize;
+            while direct_files.len() - prune_count > cfg.cache_max_files_per_dir
+                || direct_files_bytes > cfg.cache_max_path_bytes_per_dir
+            {
+                if prune_count >= direct_files.len() {
+                    break;
+                }
+                direct_files_bytes =
+                    direct_files_bytes.saturating_sub(direct_files[prune_count].len());
+                prune_count += 1;
+            }
+
+            if prune_count > 0 {
+                direct_files.drain(0..prune_count);
+                is_truncated = true;
+                if !cache_limit_warned {
+                    watcher_log!(
+                        doc_id,
+                        "cache limit reached; some directories are too wide for full direct-file caching"
+                    );
+                    cache_limit_warned = true;
+                }
+            }
+        }
+
+        dir_cache.insert(
+            dir,
+            CachedDir {
+                mtime: dir_mtime,
+                child_dirs,
+                direct_files,
+                direct_files_bytes,
+                is_truncated,
+            },
+        );
+    }
+
+    // Evict cache entries for directories that were unreachable this scan
+    // (i.e. deleted directories whose parent was re-read and no longer lists them).
+    dir_cache.retain(|p, _| visited_dirs.contains(p));
+
+    // ── Phase 2: modification check ──────────────────────────────────────────
+    // Directory mtime is unchanged when only a file's *content* changes.  Stat
+    // every file still believed to exist to catch content-only modifications.
+    let phase2_paths: Vec<String> = current_files.iter().cloned().collect();
+    let phase2_meta = stream::iter(phase2_paths.into_iter().map(|rel_path| {
+        let full_path = root_path.join(&rel_path);
+        async move {
+            let meta = tokio::fs::metadata(&full_path).await.ok()?;
+            Some((
+                rel_path,
+                full_path,
+                meta.len(),
+                meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+            ))
+        }
+    }))
+    .buffer_unordered(cfg.phase2_parallelism)
+    .filter_map(async move |item| item)
+    .collect::<Vec<_>>()
+    .await;
+
+    for (rel_path, full_path, size, mtime) in phase2_meta {
+        let Some(state) = file_states.get(rel_path.as_str()) else {
+            continue;
+        };
+        if state.size != size || state.mtime != mtime {
+            ingest_file(
+                &doc,
+                author,
+                &rel_path,
+                &full_path,
+                size,
+                mtime,
+                file_states,
+            )
+            .await?;
+            changed_entries += 1;
+        }
+    }
+
+    // ── Remove files no longer present ───────────────────────────────────────
+    let removed: Vec<String> = file_states
+        .keys()
+        .filter(|k| !current_files.contains(*k))
+        .cloned()
+        .collect();
+
+    for rel_path in removed {
+        remove_from_doc(&doc, author, &rel_path, file_states).await?;
+        changed_entries += 1;
+    }
+
+    Ok(ScanOutcome { changed_entries })
 }
