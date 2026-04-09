@@ -226,7 +226,11 @@ impl DebounceState {
 
     /// Drain and return all events whose deadline has passed.
     pub fn flush_ready(&mut self) -> Vec<FileChange> {
-        let now = Instant::now();
+        self.flush_ready_at(Instant::now())
+    }
+
+    /// Drain and return all events whose deadline has passed at `now`.
+    pub fn flush_ready_at(&mut self, now: Instant) -> Vec<FileChange> {
         let ready: Vec<PathBuf> = self
             .pending
             .iter()
@@ -462,5 +466,25 @@ mod tests {
         assert_eq!(all[0].path, b);
         assert!(matches!(all[0].kind, FileChangeKind::Moved));
         assert_eq!(all[0].moved_from, Some(a));
+    }
+
+    #[test]
+    fn flush_ready_at_allows_deadline_tests_without_sleep() {
+        let mut state = DebounceState::new(Duration::from_secs(60));
+        let p = PathBuf::from("/share/delayed.txt");
+
+        state.process_event(make_event(
+            EventKind::Modify(ModifyKind::Any),
+            vec![p.clone()],
+        ));
+
+        // Before deadline: nothing flushes.
+        assert!(state.flush_ready_at(Instant::now()).is_empty());
+
+        // After deadline: the pending item flushes without sleeping.
+        let flushed = state.flush_ready_at(Instant::now() + Duration::from_secs(61));
+        assert_eq!(flushed.len(), 1);
+        assert_eq!(flushed[0].path, p);
+        assert!(matches!(flushed[0].kind, FileChangeKind::Modified));
     }
 }

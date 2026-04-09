@@ -635,7 +635,10 @@ async fn incremental_scan(
             }
 
             if prune_count > 0 {
-                direct_files.drain(0..prune_count);
+                // Truncated entries never take the mtime short-circuit path,
+                // so retaining partial direct-file strings provides no reuse.
+                direct_files.clear();
+                direct_files_bytes = 0;
                 is_truncated = true;
                 if !cache_limit_warned {
                     watcher_log!(

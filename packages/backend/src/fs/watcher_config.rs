@@ -77,3 +77,99 @@ impl WatcherRuntimeConfig {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::WatcherRuntimeConfig;
+    use std::sync::{Mutex, OnceLock};
+    use tokio::time::Duration;
+
+    fn env_lock() -> &'static Mutex<()> {
+        static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        ENV_LOCK.get_or_init(|| Mutex::new(()))
+    }
+
+    fn with_env_overrides(vars: &[(&str, &str)], f: impl FnOnce()) {
+        let _guard = env_lock().lock().expect("env lock poisoned");
+
+        let mut saved: Vec<(String, Option<String>)> = Vec::new();
+        for (k, v) in vars {
+            saved.push(((*k).to_string(), std::env::var(k).ok()));
+            unsafe {
+                std::env::set_var(k, v);
+            }
+        }
+
+        f();
+
+        for (k, old) in saved {
+            match old {
+                Some(v) => unsafe {
+                    std::env::set_var(&k, v);
+                },
+                None => unsafe {
+                    std::env::remove_var(&k);
+                },
+            }
+        }
+    }
+
+    #[test]
+    fn from_env_uses_documented_defaults() {
+        // Keep this test stable by setting all inputs explicitly.
+        with_env_overrides(
+            &[
+                ("WATCHER_DEBOUNCE_TIME_MS", "500"),
+                ("WATCHER_DEBOUNCE_MAX_EVENTS", "100"),
+                ("WATCHER_POLL_MIN_SECS", "2"),
+                ("WATCHER_POLL_MAX_SECS", "30"),
+                ("WATCHER_POLL_BACKOFF_FACTOR", "2"),
+                ("WATCHER_CACHE_MAX_FILES_PER_DIR", "5000"),
+                ("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR", "524288"),
+                ("WATCHER_PHASE2_PARALLELISM", "8"),
+                ("WATCHER_LINUX_NICE_LEVEL", "10"),
+            ],
+            || {
+                let cfg = WatcherRuntimeConfig::from_env();
+                assert_eq!(cfg.debounce_ms, 500);
+                assert_eq!(cfg.debounce_max_events, 100);
+                assert_eq!(cfg.poll_min_interval, Duration::from_secs(2));
+                assert_eq!(cfg.poll_max_interval, Duration::from_secs(30));
+                assert_eq!(cfg.poll_backoff_factor, 2);
+                assert_eq!(cfg.cache_max_files_per_dir, 5000);
+                assert_eq!(cfg.cache_max_path_bytes_per_dir, 524_288);
+                assert_eq!(cfg.phase2_parallelism, 8);
+                assert_eq!(cfg.linux_nice_level, 10);
+            },
+        );
+    }
+
+    #[test]
+    fn from_env_clamps_invalid_values() {
+        with_env_overrides(
+            &[
+                ("WATCHER_DEBOUNCE_TIME_MS", "1"),
+                ("WATCHER_DEBOUNCE_MAX_EVENTS", "0"),
+                ("WATCHER_POLL_MIN_SECS", "0"),
+                ("WATCHER_POLL_MAX_SECS", "0"),
+                ("WATCHER_POLL_BACKOFF_FACTOR", "1"),
+                ("WATCHER_CACHE_MAX_FILES_PER_DIR", "0"),
+                ("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR", "1"),
+                ("WATCHER_PHASE2_PARALLELISM", "999"),
+                ("WATCHER_LINUX_NICE_LEVEL", "42"),
+            ],
+            || {
+                let cfg = WatcherRuntimeConfig::from_env();
+                assert_eq!(cfg.debounce_ms, 1);
+                assert_eq!(cfg.debounce_max_events, 1);
+                assert_eq!(cfg.poll_min_interval, Duration::from_secs(1));
+                assert_eq!(cfg.poll_max_interval, Duration::from_secs(1));
+                assert_eq!(cfg.poll_backoff_factor, 2);
+                assert_eq!(cfg.cache_max_files_per_dir, 1);
+                assert_eq!(cfg.cache_max_path_bytes_per_dir, 4096);
+                assert_eq!(cfg.phase2_parallelism, 32);
+                assert_eq!(cfg.linux_nice_level, 42);
+            },
+        );
+    }
+}
