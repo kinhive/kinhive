@@ -43,8 +43,15 @@ struct CachedDir {
     direct_files: Vec<String>,
     /// Sum of bytes for all file-path strings in `direct_files`.
     direct_files_bytes: usize,
-    /// True if the directory exceeded cache limits and entries were pruned.
-    /// Truncated cache entries are never used for mtime short-circuiting.
+    /// True if `direct_files` was pruned to fit within cache limits.
+    ///
+    /// When a directory has more entries than the configured size limits allow,
+    /// the oldest path strings are dropped from `direct_files` before the
+    /// entry is stored.  Because the cached list is then incomplete, the mtime
+    /// short-circuit must be skipped on the next scan: even if the directory
+    /// mtime is unchanged we must call `read_dir` again to rebuild the full
+    /// file list, preventing the omitted paths from appearing as false removals
+    /// in the Iroh doc.
     is_truncated: bool,
 }
 

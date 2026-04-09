@@ -201,9 +201,8 @@ that runs quick checks first and then full backend tests.
 
 Recommended hook policy:
 - `pre-commit`: run fast checks only (`cargo test -p backend-rs --lib`, formatting/lint)
-- `pre-push`: run full backend tests (`cargo test -p backend-rs`)
 
-This keeps edit loops fast while still protecting shared branches.
+Which tiers to run for pre-push, PR, or CI is left to individual or team preference.
 
 ### Suggested Test Tiers
 
@@ -215,10 +214,7 @@ small change:
 - `Tier 2 (medium)`: real filesystem behavior tests (`packages/backend/tests/mirror_reconciliation.rs` and focused fs tests)
 - `Tier 3 (slowest)`: full two-node Iroh connectivity and sync flow (`packages/backend/tests/e2e_sync.rs`)
 
-Typical local cadence:
-1. Run Tier 0 while iterating.
-2. Run Tier 1+2 before commit.
-3. Run Tier 3 before push or merge.
+Tier choice for pre-push or CI (Tier 1, 2, or 3) is not mandated here.
 
 ### Code organization conventions
 
