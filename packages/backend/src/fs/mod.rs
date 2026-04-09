@@ -14,6 +14,7 @@
 pub mod notify_adapter;
 pub mod validation;
 pub mod watcher;
+pub mod watcher_config;
 
 pub use validation::{
     MountDescriptor, RootPathPurpose, load_mount_descriptors, validate_root_path,

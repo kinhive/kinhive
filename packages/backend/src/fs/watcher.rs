@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -13,6 +12,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{Duration, Instant};
 
 use super::notify_adapter;
+use super::watcher_config::WatcherRuntimeConfig;
 
 // ── per-file state ────────────────────────────────────────────────────────────
 
@@ -58,68 +58,6 @@ macro_rules! watcher_log_global {
     ($($arg:tt)*) => {
         eprintln!("[WatcherManager] {}", format_args!($($arg)*));
     };
-}
-
-/// Runtime settings for watcher behavior.
-///
-/// Recommended values and rationale:
-/// - `debounce_ms = 500`: coalesces editor burst writes without making updates
-///   feel delayed.
-/// - `debounce_max_events = 100`: flushes quickly during large write bursts.
-/// - `poll_min_interval = 2s`, `poll_max_interval = 30s`, exponential backoff
-///   factor 2: responsive on activity, low idle CPU on quiet trees.
-/// - `cache_max_files_per_dir = 5000` and `cache_max_path_bytes_per_dir = 512 KiB`:
-///   bounded memory for very wide directories.
-/// - `phase2_parallelism = 8`: conservative default that avoids I/O storms on
-///   shared disks; increase to 16 only on fast local SSDs.
-///
-/// Cache sizing guidance:
-/// - At 512 KiB path budget per cached directory, a 256 MiB memory budget can
-///   hold about 512 "worst-case" cached directories before allocator overhead.
-/// - Typical directories are much smaller, so real cache capacity is usually
-///   higher than this lower-bound estimate.
-#[derive(Clone)]
-struct WatcherRuntimeConfig {
-    debounce_ms: u64,
-    debounce_max_events: usize,
-    poll_min_interval: Duration,
-    poll_max_interval: Duration,
-    poll_backoff_factor: u32,
-    cache_max_files_per_dir: usize,
-    cache_max_path_bytes_per_dir: usize,
-    phase2_parallelism: usize,
-    linux_nice_level: i32,
-}
-
-impl WatcherRuntimeConfig {
-    fn from_env() -> Self {
-        fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
-            env::var(key).ok()?.parse::<T>().ok()
-        }
-
-        let debounce_ms = env_parse("WATCHER_DEBOUNCE_TIME_MS").unwrap_or(500);
-        let debounce_max_events = env_parse("WATCHER_DEBOUNCE_MAX_EVENTS").unwrap_or(100);
-        let poll_min_secs = env_parse("WATCHER_POLL_MIN_SECS").unwrap_or(2_u64);
-        let poll_max_secs = env_parse("WATCHER_POLL_MAX_SECS").unwrap_or(30_u64);
-        let poll_backoff_factor = env_parse("WATCHER_POLL_BACKOFF_FACTOR").unwrap_or(2_u32);
-        let cache_max_files_per_dir = env_parse("WATCHER_CACHE_MAX_FILES_PER_DIR").unwrap_or(5000);
-        let cache_max_path_bytes_per_dir =
-            env_parse("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR").unwrap_or(512 * 1024);
-        let phase2_parallelism = env_parse("WATCHER_PHASE2_PARALLELISM").unwrap_or(8_usize);
-        let linux_nice_level = env_parse("WATCHER_LINUX_NICE_LEVEL").unwrap_or(10_i32);
-
-        Self {
-            debounce_ms,
-            debounce_max_events: debounce_max_events.max(1),
-            poll_min_interval: Duration::from_secs(poll_min_secs.max(1)),
-            poll_max_interval: Duration::from_secs(poll_max_secs.max(poll_min_secs.max(1))),
-            poll_backoff_factor: poll_backoff_factor.max(2),
-            cache_max_files_per_dir: cache_max_files_per_dir.max(1),
-            cache_max_path_bytes_per_dir: cache_max_path_bytes_per_dir.max(4096),
-            phase2_parallelism: phase2_parallelism.clamp(1, 32),
-            linux_nice_level,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
