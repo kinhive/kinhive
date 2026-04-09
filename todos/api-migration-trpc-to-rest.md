@@ -21,22 +21,54 @@ Current endpoints using tRPC:
 - `peersList.query()` → `GET /api/peersList`
 - `activityList.query()` → `GET /api/activityList`
 
+## Audit Notes (2026-04-09)
+
+Current frontend API usage is already HTTP-based, but exposed through a `trpcClient` abstraction in `packages/web/src/client/api.ts`.
+
+Verified frontend method-to-route mapping:
+- `nodeInfo.query()` -> `GET /api/nodeInfo`
+- `sharesList.query()` -> `GET /api/sharesList`
+- `shareCreate.mutate()` -> `POST /api/shareCreate`
+- `shareJoin.mutate()` -> `POST /api/shareJoin`
+- `shareRemove.mutate()` -> `POST /api/shareRemove`
+- `shareSyncProgress.query(shareId)` -> `GET /api/shareSyncProgress?shareId=...`
+- `activityList.query()` -> `GET /api/activity`
+- `issuedTickets.query()` -> `GET /api/tickets/issued`
+- `joinedTickets.query()` -> `GET /api/tickets/joined`
+- `ticketRevoke.mutate()` -> `POST /api/tickets/revoke`
+- `peersList.query()` -> `GET /api/peers`
+- `peerRevoke.mutate()` -> `POST /api/peers/revoke`
+- `sharePeers.query(shareId)` -> `GET /api/sharePeers?shareId=...`
+
+Verified backend route registrations are currently in `packages/backend/src/lib.rs` and include `GET /api/openapi.json` plus the legacy camelCase-style endpoints above.
+
+Frontend migration progress started:
+- Added REST client module: `packages/web/src/client/api-rest.ts`
+- Migrated first hook to REST client: `packages/web/src/client/hooks/useShares.ripple`
+- Added unit tests for REST client request behavior: `packages/web/src/client/api-rest.test.ts`
+
+No-deprecation cutover decision:
+- Frontend migrated directly to REST client without a parallel tRPC deprecation phase.
+- Removed tRPC client implementation from `packages/web/src/client/api.ts`.
+- Updated all remaining frontend call sites (`App.ripple`, `ShareDetails.ripple`, `mountCache.ts`) to use `apiRestClient`.
+- Updated API unit tests to validate REST client behavior (`api.test.ts`, `api-rest.test.ts`).
+
 Note: Backend already has OpenAPI integration via `utoipa` crate. See `/packages/backend/README.md` for schema registration details.
 
 ## Phase 1: Define OpenAPI Migration Plan
 
-- [ ] Audit existing tRPC endpoints and map them to REST HTTP methods/paths
+- [x] Audit existing tRPC endpoints and map them to REST HTTP methods/paths
 - [ ] Document OpenAPI response schemas for all endpoints
-- [ ] Plan frontend changes: replace tRPC client with fetch-based REST client
-- [ ] Identify deprecation timeline: run both tRPC and REST in parallel until frontend migration complete
+- [x] Plan frontend changes: replace tRPC client with fetch-based REST client
+- [x] Identify deprecation timeline: no parallel phase, direct cutover to REST client
 
 ## Phase 2: Migrate Frontend API Client
 
-- [ ] Create REST API client in `/packages/web/src/client/api-rest.ts`
-- [ ] Migrate `useShares.ripple` to use REST endpoints
-- [ ] Migrate all other hooks to use REST endpoints
-- [ ] Remove tRPC client initialization
-- [ ] Update API tests to verify REST endpoints
+- [x] Create REST API client in `/packages/web/src/client/api-rest.ts`
+- [x] Migrate `useShares.ripple` to use REST endpoints
+- [x] Migrate all other hooks to use REST endpoints
+- [x] Remove tRPC client initialization
+- [x] Update API tests to verify REST endpoints
 
 ## Phase 3: Verify & Deprecate tRPC
 
@@ -47,7 +79,7 @@ Note: Backend already has OpenAPI integration via `utoipa` crate. See `/packages
 
 ## Acceptance Criteria
 
-- [ ] All frontend API calls use REST endpoints (no tRPC calls remain)
+- [x] All frontend API calls use REST endpoints (no tRPC calls remain)
 - [ ] OpenAPI docs available at `GET /openapi.json`
 - [ ] Swagger UI available at `/api/docs` (if desired)
 - [ ] All E2E tests pass with REST-based client

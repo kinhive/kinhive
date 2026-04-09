@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { trpcClient } from "./api.ts";
+import { apiRestClient } from "./api-rest.ts";
 
-describe("trpcClient rpc fetch layer", () => {
+describe("apiRestClient fetch layer", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 	});
@@ -13,7 +13,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.nodeInfo.query();
+		await apiRestClient.getNodeInfo();
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -29,7 +29,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.shareCreate.mutate({
+		await apiRestClient.createShare({
 			name: "Test share",
 			rootPath: "/tmp/share",
 		});
@@ -52,7 +52,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.shareSyncProgress.query("share/with spaces");
+		await apiRestClient.getShareSyncProgress("share/with spaces");
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -66,7 +66,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.mountsList.query();
+		await apiRestClient.listMounts();
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -82,7 +82,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.activityList.query();
+		await apiRestClient.listActivity();
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -98,7 +98,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.issuedTickets.query();
+		await apiRestClient.listIssuedTickets();
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -114,7 +114,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.ticketRevoke.mutate({ id: "ticket-1" });
+		await apiRestClient.revokeTicket({ id: "ticket-1" });
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -134,7 +134,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.peersList.query();
+		await apiRestClient.listPeers();
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -150,7 +150,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.peerRevoke.mutate({ peerId: "peer-1" });
+		await apiRestClient.revokePeer({ peerId: "peer-1" });
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -170,7 +170,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.sharePeers.query("share/with spaces");
+		await apiRestClient.listSharePeers("share/with spaces");
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -186,7 +186,7 @@ describe("trpcClient rpc fetch layer", () => {
 		vi.stubGlobal("fetch", fetchMock);
 
 		await expect(
-			trpcClient.shareJoin.mutate({ ticket: "bad-ticket" }),
+			apiRestClient.joinShare({ ticket: "bad-ticket" }),
 		).rejects.toThrow("API Error: Bad Request invalid payload");
 	});
 
@@ -197,7 +197,7 @@ describe("trpcClient rpc fetch layer", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await trpcClient.shareRemove.mutate({ shareId: "share-1" });
+		await apiRestClient.removeShare({ shareId: "share-1" });
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(

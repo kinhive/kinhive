@@ -1,5 +1,5 @@
 import type { MountInfo } from "../api.ts";
-import { trpcClient } from "../api.ts";
+import { apiRestClient } from "../api-rest.ts";
 import { resolveMountForPath } from "./mountUtils.ts";
 
 const CACHE_STALE_TIME = 30000; // 30 seconds
@@ -26,8 +26,8 @@ export async function getMountsWithCache(): Promise<MountInfo[]> {
 		// Revalidate in background without blocking
 		if (!isRefreshing) {
 			isRefreshing = true;
-			trpcClient.mountsList
-				.query()
+			apiRestClient
+				.listMounts()
 				.then((mounts) => {
 					globalCache = {
 						mounts,
@@ -49,7 +49,7 @@ export async function getMountsWithCache(): Promise<MountInfo[]> {
 	// No cache, must fetch
 	isRefreshing = true;
 	try {
-		const mounts = await trpcClient.mountsList.query();
+		const mounts = await apiRestClient.listMounts();
 		globalCache = {
 			mounts,
 			fetchedAt: Date.now(),

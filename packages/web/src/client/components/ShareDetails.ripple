@@ -1,5 +1,5 @@
 import { track, effect } from 'ripple';
-import { trpcClient } from '../api.ts';
+import { apiRestClient } from '../api-rest.ts';
 import type { SyncProgress } from '../api.ts';
 import type { SharePeer } from '../api.ts';
 import type { ShareItem, ShareCapability } from '../types.ts';
@@ -22,7 +22,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
 
   async function loadPeers() {
     try {
-      @peers = await trpcClient.sharePeers.query(shareId);
+      @peers = await apiRestClient.listSharePeers(shareId);
     } catch {
       @peers = [];
     }
@@ -32,7 +32,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
     @loading = true;
     @error = null;
     try {
-      const shares = await trpcClient.sharesList.query();
+      const shares = await apiRestClient.listShares();
       @share = shares.find((s) => s.id === shareId) ?? null;
     } catch (e) {
       @error = (e as Error).message;
@@ -43,7 +43,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
 
   async function refreshShareSilent() {
     try {
-      const shares = await trpcClient.sharesList.query();
+      const shares = await apiRestClient.listShares();
       @share = shares.find((s) => s.id === shareId) ?? null;
     } catch (e) {
       @error = (e as Error).message;
@@ -52,7 +52,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
 
   async function pollSyncProgress() {
     try {
-      const progress = await trpcClient.shareSyncProgress.query(shareId);
+      const progress = await apiRestClient.getShareSyncProgress(shareId);
       @syncProgress = progress;
     } catch {
       // Ignore; endpoint returns null / 404 when no sync has run yet
@@ -61,7 +61,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
 
   async function revokePeer(peerId: string) {
     try {
-      await trpcClient.peerRevoke.mutate({ peerId });
+      await apiRestClient.revokePeer({ peerId });
       await loadPeers();
     } catch (e) {
       @error = (e as Error).message;
@@ -70,7 +70,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
 
   async function generateTicket(mode: ShareCapability) {
     try {
-      const res = await trpcClient.shareTicket.mutate({ docId: shareId, mode });
+      const res = await apiRestClient.issueShareTicket({ docId: shareId, mode });
       @ticket = res.ticket;
     } catch (e) {
       @error = (e as Error).message;
@@ -92,7 +92,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
     @removing = true;
     @error = null;
     try {
-      await trpcClient.shareRemove.mutate({ shareId });
+      await apiRestClient.removeShare({ shareId });
       @showRemoveConfirm = false;
       @removing = false;
       // Notify parent to refresh the share list
