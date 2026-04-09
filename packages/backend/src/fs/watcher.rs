@@ -98,6 +98,39 @@ fn set_low_priority_for_polling(doc_id: NamespaceId, nice_level: i32) {
     }
 }
 
+fn apply_direct_file_cache_limits(
+    direct_files: &mut Vec<String>,
+    direct_files_bytes: &mut usize,
+    cfg: &WatcherRuntimeConfig,
+) -> bool {
+    if direct_files.len() <= cfg.cache_max_files_per_dir
+        && *direct_files_bytes <= cfg.cache_max_path_bytes_per_dir
+    {
+        return false;
+    }
+
+    let mut prune_count = 0_usize;
+    while direct_files.len() - prune_count > cfg.cache_max_files_per_dir
+        || *direct_files_bytes > cfg.cache_max_path_bytes_per_dir
+    {
+        if prune_count >= direct_files.len() {
+            break;
+        }
+        *direct_files_bytes = direct_files_bytes.saturating_sub(direct_files[prune_count].len());
+        prune_count += 1;
+    }
+
+    if prune_count > 0 {
+        // Truncated entries never take the mtime short-circuit path,
+        // so retaining partial direct-file strings provides no reuse.
+        direct_files.clear();
+        *direct_files_bytes = 0;
+        return true;
+    }
+
+    false
+}
+
 // ── utilities ─────────────────────────────────────────────────────────────────
 
 fn normalize_relative_path(full_path: &Path, root_path: &Path) -> Option<String> {
@@ -618,36 +651,14 @@ async fn incremental_scan(
             }
         }
 
-        let mut is_truncated = false;
-        if direct_files.len() > cfg.cache_max_files_per_dir
-            || direct_files_bytes > cfg.cache_max_path_bytes_per_dir
-        {
-            let mut prune_count = 0_usize;
-            while direct_files.len() - prune_count > cfg.cache_max_files_per_dir
-                || direct_files_bytes > cfg.cache_max_path_bytes_per_dir
-            {
-                if prune_count >= direct_files.len() {
-                    break;
-                }
-                direct_files_bytes =
-                    direct_files_bytes.saturating_sub(direct_files[prune_count].len());
-                prune_count += 1;
-            }
-
-            if prune_count > 0 {
-                // Truncated entries never take the mtime short-circuit path,
-                // so retaining partial direct-file strings provides no reuse.
-                direct_files.clear();
-                direct_files_bytes = 0;
-                is_truncated = true;
-                if !cache_limit_warned {
-                    watcher_log!(
-                        doc_id,
-                        "cache limit reached; some directories are too wide for full direct-file caching"
-                    );
-                    cache_limit_warned = true;
-                }
-            }
+        let is_truncated =
+            apply_direct_file_cache_limits(&mut direct_files, &mut direct_files_bytes, cfg);
+        if is_truncated && !cache_limit_warned {
+            watcher_log!(
+                doc_id,
+                "cache limit reached; some directories are too wide for full direct-file caching"
+            );
+            cache_limit_warned = true;
         }
 
         dir_cache.insert(
@@ -719,4 +730,59 @@ async fn incremental_scan(
     }
 
     Ok(ScanOutcome { changed_entries })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WatcherRuntimeConfig;
+    use super::apply_direct_file_cache_limits;
+    use tokio::time::Duration;
+
+    fn test_cfg(max_files: usize, max_bytes: usize) -> WatcherRuntimeConfig {
+        WatcherRuntimeConfig {
+            debounce_ms: 500,
+            debounce_max_events: 100,
+            poll_min_interval: Duration::from_secs(2),
+            poll_max_interval: Duration::from_secs(30),
+            poll_backoff_factor: 2,
+            cache_max_files_per_dir: max_files,
+            cache_max_path_bytes_per_dir: max_bytes,
+            phase2_parallelism: 8,
+            linux_nice_level: 10,
+        }
+    }
+
+    #[test]
+    fn cache_limit_truncation_clears_direct_files_payload() {
+        let cfg = test_cfg(2, 1024);
+        let mut direct_files = vec![
+            "a.txt".to_string(),
+            "b.txt".to_string(),
+            "c.txt".to_string(),
+        ];
+        let mut direct_files_bytes = direct_files.iter().map(|p| p.len()).sum::<usize>();
+
+        let is_truncated =
+            apply_direct_file_cache_limits(&mut direct_files, &mut direct_files_bytes, &cfg);
+
+        assert!(is_truncated);
+        assert!(direct_files.is_empty());
+        assert_eq!(direct_files_bytes, 0);
+    }
+
+    #[test]
+    fn cache_limit_not_reached_keeps_direct_files_payload() {
+        let cfg = test_cfg(10, 1024);
+        let mut direct_files = vec!["a.txt".to_string(), "b.txt".to_string()];
+        let original = direct_files.clone();
+        let mut direct_files_bytes = direct_files.iter().map(|p| p.len()).sum::<usize>();
+        let original_bytes = direct_files_bytes;
+
+        let is_truncated =
+            apply_direct_file_cache_limits(&mut direct_files, &mut direct_files_bytes, &cfg);
+
+        assert!(!is_truncated);
+        assert_eq!(direct_files, original);
+        assert_eq!(direct_files_bytes, original_bytes);
+    }
 }
