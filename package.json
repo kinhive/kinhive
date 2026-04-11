@@ -21,6 +21,7 @@
 		"test:frontend:functional": "pnpm test:e2e:quick",
 		"test:frontend": "pnpm --filter @kinhive/web test",
 		"test:e2e:quick": "pnpm exec playwright test",
+		"test:e2e:compose": "pnpm exec playwright test test_search_ui.compose.spec.ts",
 		"test:e2e": "pnpm build && pnpm exec playwright test",
 		"test:backend": "cargo test --manifest-path packages/backend/Cargo.toml",
 		"test:all": "pnpm test:backend && pnpm test:frontend",

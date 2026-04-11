@@ -35,6 +35,7 @@ FROM gcr.io/distroless/cc-debian12 AS runtime
 WORKDIR /app
 
 COPY --from=builder /app/target/release/backend-rs /usr/local/bin/backend-rs
+COPY --from=builder /app/target/release/health-probe /usr/local/bin/health-probe
 
 # Declare the Iroh data mount-point so Docker creates it on first run
 VOLUME ["/data/iroh"]

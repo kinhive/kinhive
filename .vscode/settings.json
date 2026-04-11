@@ -55,6 +55,7 @@
 		},
 		"timeout": true,
 		"jobs": true,
-		"setopt": true
+		"setopt": true,
+		"docker compose": true
 	}
 }

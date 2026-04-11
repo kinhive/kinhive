@@ -28,6 +28,10 @@ tracing = "0.1.44"
 utoipa = { version = "5.4.0", features = ["axum_extras"] }
 walkdir = "2.5.0"
 
+[[bin]]
+name = "health-probe"
+path = "src/bin/health-probe.rs"
+
 [dev-dependencies]
 http = "1"
 http-body-util = "0.1"

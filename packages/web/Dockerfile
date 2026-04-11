@@ -54,4 +54,4 @@ EXPOSE 3000
 
 WORKDIR /app/packages/web
 
-CMD ["node", "dist/server.js"]
+CMD ["node", "dist/server.mjs"]
