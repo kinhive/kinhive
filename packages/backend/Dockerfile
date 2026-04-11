@@ -15,9 +15,10 @@ COPY Cargo.toml Cargo.lock ./
 COPY packages/backend/Cargo.toml packages/backend/Cargo.toml
 
 # Create a dummy source file so cargo can cache dependencies
-RUN mkdir -p packages/backend/src \
+RUN mkdir -p packages/backend/src/bin \
     && echo 'fn main() {}' > packages/backend/src/main.rs \
-    && echo 'pub fn dummy() {}' > packages/backend/src/lib.rs
+    && echo 'pub fn dummy() {}' > packages/backend/src/lib.rs \
+    && echo 'fn main() {}' > packages/backend/src/bin/health-probe.rs
 
 RUN cargo build --release --manifest-path packages/backend/Cargo.toml \
     && rm -rf packages/backend/src

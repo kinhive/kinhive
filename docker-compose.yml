@@ -20,6 +20,7 @@
 services:
   # Peer 1 Backend ────────────────────────────────────────────────────────
   peer-1-backend:
+    image: ${BACKEND_IMAGE:-kinhive-backend}
     build:
       context: .
       dockerfile: packages/backend/Dockerfile
@@ -32,7 +33,7 @@ services:
       - "46815:46815"
     volumes:
       - peer-1-data:/data
-      - ${LOCAL_WORKSPACE_FOLDER:-.}/peer-1-shared:/shared
+      - ${PEER1_SHARED_DIR:-${LOCAL_WORKSPACE_FOLDER:-.}/.data/compose-e2e/peer-1-shared}:/shared
     networks:
       kinhive-network:
         aliases:
@@ -47,6 +48,7 @@ services:
 
   # Peer 2 Backend ────────────────────────────────────────────────────────
   peer-2-backend:
+    image: ${BACKEND_IMAGE:-kinhive-backend}
     build:
       context: .
       dockerfile: packages/backend/Dockerfile
@@ -59,7 +61,7 @@ services:
       - "46817:46817"
     volumes:
       - peer-2-data:/data
-      - ${LOCAL_WORKSPACE_FOLDER:-.}/peer-2-sync:/sync
+      - ${PEER2_SYNC_DIR:-${LOCAL_WORKSPACE_FOLDER:-.}/.data/compose-e2e/peer-2-sync}:/sync
     networks:
       kinhive-network:
         aliases:
@@ -74,6 +76,7 @@ services:
 
   # Peer 1 Web Frontend ───────────────────────────────────────────────────
   peer-1-web:
+    image: ${WEB_IMAGE:-kinhive-web}
     build:
       context: .
       dockerfile: packages/web/Dockerfile
@@ -107,6 +110,7 @@ services:
 
   # Peer 2 Web Frontend ───────────────────────────────────────────────────
   peer-2-web:
+    image: ${WEB_IMAGE:-kinhive-web}
     build:
       context: .
       dockerfile: packages/web/Dockerfile

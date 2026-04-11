@@ -1,69 +1,67 @@
 /// <reference types="node" />
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
 	createShareViaModal,
 	joinShareViaModal,
 	openShareDetails,
+	waitForFile,
 	waitForSharesReady,
 } from "./test_search_ui.helpers";
 
+// ── Service URLs ──────────────────────────────────────────────────────────────
+// Override via COMPOSE_PEER1_URL / COMPOSE_PEER2_URL (see compose-e2e.env).
+// Default to compose DNS names so the spec works when Playwright is attached
+// to the kinhive-network (devcontainer); in CI Playwright runs on the host and
+// these vars should be set to http://localhost:3000 / http://localhost:3002.
 const peer1Web = process.env.COMPOSE_PEER1_URL ?? "http://peer-1-web:3000";
 const peer2Web = process.env.COMPOSE_PEER2_URL ?? "http://peer-2-web:3002";
 
-const execFileAsync = promisify(execFile);
+// ── Bind-mount roots (host side) ─────────────────────────────────────────────────
+// docker-compose.yml mounts:
+//   ${PEER1_SHARED_DIR:-...}/peer-1-shared  →  /shared  (peer-1-backend)
+//   ${PEER2_SYNC_DIR:-...}/peer-2-sync      →  /sync    (peer-2-backend)
+// Override via PEER1_SHARED_DIR / PEER2_SYNC_DIR env vars (see compose-e2e.env).
+// Playwright writes/reads these directly; no docker exec needed.
+const peer1SharedRoot = path.resolve(
+	process.env.PEER1_SHARED_DIR ?? ".data/compose-e2e/peer-1-shared",
+);
+const peer2SyncRoot = path.resolve(
+	process.env.PEER2_SYNC_DIR ?? ".data/compose-e2e/peer-2-sync",
+);
+
+test.beforeAll(async () => {
+	await fs.mkdir(peer1SharedRoot, { recursive: true });
+	await fs.mkdir(peer2SyncRoot, { recursive: true });
+});
+
+test.afterAll(async () => {
+	// Best-effort cleanup. Files written by the backend container (running as
+	// root) may be root-owned; the CI `sudo rm -rf` step handles those.
+	// Remove only the CONTENTS of each bind-mount root, never the root
+	// directories themselves.  The compose stack holds the root's inode open via
+	// bind-mount; deleting and re-creating the root would give the host a new
+	// inode while the container keeps pointing to the old (empty) one.
+	// The CI "Clean Up Compose Test Data" step removes everything with
+	// `sudo rm -rf` only after `docker compose down`, so no mounts are active.
+	const removeContents = async (dir: string): Promise<void> => {
+		const entries = await fs.readdir(dir).catch(() => []);
+		await Promise.all(
+			entries.map((e) =>
+				fs
+					.rm(path.join(dir, e), { recursive: true, force: true })
+					.catch(() => {}),
+			),
+		);
+	};
+	await removeContents(peer1SharedRoot);
+	await removeContents(peer2SyncRoot);
+});
 
 async function sleep(ms: number) {
 	await new Promise((r) => setTimeout(r, ms));
 }
-
-async function runInBackendContainer(container: string, shellCommand: string) {
-	const { stdout } = await execFileAsync("docker", [
-		"exec",
-		container,
-		"/bin/busybox",
-		"sh",
-		"-c",
-		shellCommand,
-	]);
-	return stdout;
-}
-
-async function waitForSyncedFile(
-	container: string,
-	filePath: string,
-	expectedText: string,
-	timeoutMs: number,
-) {
-	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
-		try {
-			const content = await runInBackendContainer(
-				container,
-				`/bin/busybox cat ${JSON.stringify(filePath)}`,
-			);
-			if (content.trim() === expectedText) {
-				return;
-			}
-		} catch {
-			// File not present yet; continue polling.
-		}
-		await sleep(500);
-	}
-	throw new Error(`Timed out waiting for synced file ${filePath}`);
-}
-
-test.beforeAll(async () => {
-	await runInBackendContainer(
-		"kinhive-peer-1-backend",
-		"/bin/busybox rm -rf /shared/* && /bin/busybox mkdir -p /shared",
-	);
-	await runInBackendContainer(
-		"kinhive-peer-2-backend",
-		"/bin/busybox rm -rf /sync/* && /bin/busybox mkdir -p /sync",
-	);
-});
 
 test("compose: create share and generate ticket", async ({ page }) => {
 	await page.goto(peer1Web);
@@ -71,11 +69,9 @@ test("compose: create share and generate ticket", async ({ page }) => {
 	await page.getByRole("button", { name: "Shares" }).click();
 	await waitForSharesReady(page);
 
+	// Create the share directory on the host; the container sees it as /shared/<slug>.
 	const shareSlug = `compose-ticket-${Date.now()}`;
-	await runInBackendContainer(
-		"kinhive-peer-1-backend",
-		`/bin/busybox mkdir -p /shared/${shareSlug}`,
-	);
+	await fs.mkdir(path.join(peer1SharedRoot, shareSlug), { recursive: true });
 
 	await createShareViaModal(
 		page,
@@ -99,14 +95,11 @@ test("compose: syncs a file from peer one into peer two", async ({
 	test.setTimeout(120_000);
 
 	const shareSlug = `compose-sync-${Date.now()}`;
-	await runInBackendContainer(
-		"kinhive-peer-1-backend",
-		`/bin/busybox mkdir -p /shared/${shareSlug}`,
-	);
-	await runInBackendContainer(
-		"kinhive-peer-2-backend",
-		`/bin/busybox mkdir -p /sync/${shareSlug}`,
-	);
+	const ownerDir = path.join(peer1SharedRoot, shareSlug);
+	// Pre-create sync root so the backend has a writable destination.
+	const readerDir = path.join(peer2SyncRoot, shareSlug);
+	await fs.mkdir(ownerDir, { recursive: true });
+	await fs.mkdir(readerDir, { recursive: true });
 
 	await page.goto(peer1Web);
 	await expect(page).toHaveTitle(/Kinhive/);
@@ -116,13 +109,12 @@ test("compose: syncs a file from peer one into peer two", async ({
 	const shareName = `Compose Sync ${Date.now()}`;
 	await createShareViaModal(page, shareName, `/shared/${shareSlug}`);
 
+	// Write the source file on the host side; the container sees it under /shared.
 	const relativeFilePath = "nested/hello.txt";
-	const ownerFilePath = `/shared/${shareSlug}/${relativeFilePath}`;
-	const readerFilePath = `/sync/${shareSlug}/${relativeFilePath}`;
-	await runInBackendContainer(
-		"kinhive-peer-1-backend",
-		`/bin/busybox mkdir -p /shared/${shareSlug}/nested && /bin/busybox sh -c 'printf %s ${JSON.stringify("hello from compose peer one")} > ${JSON.stringify(ownerFilePath)}'`,
-	);
+	const ownerFilePath = path.join(ownerDir, relativeFilePath);
+	const readerFilePath = path.join(readerDir, relativeFilePath);
+	await fs.mkdir(path.dirname(ownerFilePath), { recursive: true });
+	await fs.writeFile(ownerFilePath, "hello from compose peer one", "utf8");
 
 	// Backend watcher polls for file changes; allow one polling cycle.
 	await sleep(3_500);
@@ -141,12 +133,11 @@ test("compose: syncs a file from peer one into peer two", async ({
 	await peer2.getByRole("button", { name: "Shares" }).click();
 	await waitForSharesReady(peer2);
 
+	// The container syncs into /sync/<slug> which maps to peer-2-sync/<slug> on host.
 	await joinShareViaModal(peer2, ticket, `/sync/${shareSlug}`);
-	await waitForSyncedFile(
-		"kinhive-peer-2-backend",
-		readerFilePath,
-		"hello from compose peer one",
-		45_000,
-	);
+	await waitForFile(readerFilePath, 45_000);
+	await expect
+		.poll(() => fs.readFile(readerFilePath, "utf8"), { timeout: 10_000 })
+		.toBe("hello from compose peer one");
 	await peer2.close();
 });
