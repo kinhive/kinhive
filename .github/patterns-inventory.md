@@ -2,6 +2,8 @@
 
 Living, open-ended list of implementation patterns observed in this codebase.
 
+Back to project overview: [README.md](../README.md).
+
 ## Scope
 - Do not limit entries to any predefined taxonomy.
 - Record any recurring implementation pattern that is materially present in code.

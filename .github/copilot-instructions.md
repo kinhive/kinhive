@@ -45,6 +45,10 @@ E2E behavior to preserve:
 - Proactively propose updates, additions, or removals for README and other docs when behavior, APIs, or workflows change.
 - Be aware of available Superpowers skills and use them when relevant and available in the environment.
 
+## PR Checklist Additions
+
+- If a change introduces or institutionalizes a new recurring implementation pattern, update `.github/patterns-inventory.md` in the same PR.
+
 ## Pitfalls
 
 - Do not wait for `pnpm dev:*` commands to terminate; they are long-running servers.

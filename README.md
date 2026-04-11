@@ -321,6 +321,14 @@ See [todos/](todos/) directory:
 - **Iroh docs**: https://iroh.computer/
 - **Ripple framework**: https://ripple-lang.dev/
 
+## Docs Index
+
+- **Contributor instructions**: [.github/copilot-instructions.md](.github/copilot-instructions.md)
+- **Patterns inventory**: [.github/patterns-inventory.md](.github/patterns-inventory.md)
+- **Project structure and guidelines**: [docs/05-project-structure-and-guidelines.md](docs/05-project-structure-and-guidelines.md)
+- **OpenAPI frontend discovery**: [docs/06-openapi-frontend-discovery.md](docs/06-openapi-frontend-discovery.md)
+- **Security model**: [docs/03-connection-security.md](docs/03-connection-security.md)
+
 ## License
 
 [To be determined]
