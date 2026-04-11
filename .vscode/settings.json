@@ -54,6 +54,7 @@
 			"matchCommandLine": true
 		},
 		"timeout": true,
-		"jobs": true
+		"jobs": true,
+		"setopt": true
 	}
 }

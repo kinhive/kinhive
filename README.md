@@ -39,6 +39,24 @@ cd packages/backend && cargo test
 pnpm build
 ```
 
+### Multi-peer testing with Docker Compose
+
+To test peer-to-peer synchronization between two isolated peers:
+
+```bash
+# Start two peers with separate backends and web UIs
+docker compose up --build
+
+# Access UIs:
+#   Peer 1: http://localhost:3000
+#   Peer 2: http://localhost:3002
+
+# Stop all services
+docker compose down -v
+```
+
+If you run this from inside the devcontainer, `LOCAL_WORKSPACE_FOLDER` is injected automatically so the bind mounts resolve against the host workspace instead of the container path.
+
 ## Project Structure
 
 ```

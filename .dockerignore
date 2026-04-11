@@ -1,5 +1,6 @@
 target/
 node_modules/
+**/node_modules/
 dist/
 .data/
 data/
@@ -7,6 +8,7 @@ data/
 .github/
 .husky/
 .vscode/
+.idea/
 .devcontainer/
 .turbo/
 .pnpm-store/
@@ -16,3 +18,14 @@ playwright-report/
 **/.env
 **/.env.local
 **/.env.test
+*.log
+.cache/
+coverage/
+**/*.swp
+**/*.swo
+*~
+.DS_Store
+Thumbs.db
+pnpm-lock.yaml
+Cargo.lock
+*.tmp

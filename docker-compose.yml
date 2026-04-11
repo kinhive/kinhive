@@ -1,33 +1,142 @@
+version: '3.9'
+
+# Multi-peer Docker Compose configuration for testing peer-to-peer sync
+# ──────────────────────────────────────────────────────────────────────────
+# This setup creates two isolated Iroh peers that can communicate via the
+# kinhive-network bridge. Each peer has its own backend and web UI.
+#
+# Usage:
+#   docker compose up --build              # Start all services
+#   docker compose down -v                 # Stop and clean volumes
+#
+# Access:
+#   Peer 1: http://localhost:3000  (backend API: http://localhost:46815)
+#   Peer 2: http://localhost:3002  (backend API: http://localhost:46817)
+#
+# Testing:
+#   1. Create share on Peer 1 (UI at :3000)
+#   2. Generate ticket from Peer 1
+#   3. Join from Peer 2 UI (:3002) with ticket
+#   4. Files should sync via direct QUIC connection
+
 services:
-  backend:
+  # Peer 1 Backend ────────────────────────────────────────────────────────
+  peer-1-backend:
     build:
       context: .
       dockerfile: packages/backend/Dockerfile
+    container_name: kinhive-peer-1-backend
     environment:
       BACKEND_STATS_PORT: "46815"
-      IROH_DATA_DIR: /data/iroh
+      IROH_DATA_DIR: /data/iroh-peer1
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "46815:46815"
     volumes:
-      # Internal Iroh sync state (blob cache, doc metadata, peer state) — kept in a
-      # named volume so it survives restarts without cluttering the host directory.
-      - iroh-data:/data/iroh
-      # User data — bind-mounted from the host so files are directly accessible and
-      # portable. Point share rootPaths to subdirectories of /data/kinhive.
-      - ./data:/data/kinhive
-    restart: unless-stopped
+      - peer-1-data:/data
+      - ${LOCAL_WORKSPACE_FOLDER:-.}/peer-1-shared:/shared
+    networks:
+      kinhive-network:
+        aliases:
+          - peer-1
+          - peer-1-backend
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:46815/api/nodeInfo"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
-  web:
+  # Peer 2 Backend ────────────────────────────────────────────────────────
+  peer-2-backend:
+    build:
+      context: .
+      dockerfile: packages/backend/Dockerfile
+    container_name: kinhive-peer-2-backend
+    environment:
+      BACKEND_STATS_PORT: "46817"
+      IROH_DATA_DIR: /data/iroh-peer2
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "46817:46817"
+    volumes:
+      - peer-2-data:/data
+      - ${LOCAL_WORKSPACE_FOLDER:-.}/peer-2-sync:/sync
+    networks:
+      kinhive-network:
+        aliases:
+          - peer-2
+          - peer-2-backend
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:46817/api/nodeInfo"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # Peer 1 Web Frontend ───────────────────────────────────────────────────
+  peer-1-web:
     build:
       context: .
       dockerfile: packages/web/Dockerfile
-    ports:
-      - "3000:3000"
+      args:
+        NODE_VERSION: "24"
+    container_name: kinhive-peer-1-web
     environment:
       WEB_PORT: "3000"
       BACKEND_STATS_PORT: "46815"
-      BACKEND_STATS_HOST: backend
+      # Points to the backend container within the network
+      BACKEND_STATS_HOST: "peer-1-backend"
+    ports:
+      - "3000:3000"
+    networks:
+      - kinhive-network
     depends_on:
-      - backend
-    restart: unless-stopped
+      peer-1-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # Peer 2 Web Frontend ───────────────────────────────────────────────────
+  peer-2-web:
+    build:
+      context: .
+      dockerfile: packages/web/Dockerfile
+      args:
+        NODE_VERSION: "24"
+    container_name: kinhive-peer-2-web
+    environment:
+      WEB_PORT: "3002"
+      BACKEND_STATS_PORT: "46817"
+      # Points to the backend container within the network
+      BACKEND_STATS_HOST: "peer-2-backend"
+    ports:
+      - "3002:3002"
+    networks:
+      - kinhive-network
+    depends_on:
+      peer-2-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3002/"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+networks:
+  kinhive-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
 
 volumes:
-  iroh-data:
+  peer-1-data:
+    driver: local
+  peer-2-data:
+    driver: local
