@@ -1,21 +1,44 @@
 {
 	"name": "Node.js & TypeScript",
-	"image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
+	"build": {
+		"dockerfile": "Dockerfile"
+	},
+	// Persistent volumes accelerate rebuilds and improve dev experience.
+	// Note: volumes are often created as root; postStart script handles ownership transfer to vscode user (1000:1000).
 	"mounts": [
-		"source=${localEnv:HOME}/.cache/ms-playwright,target=/ms-playwright,type=bind"
+		"source=${localEnv:HOME}/.cache/ms-playwright,target=/ms-playwright,type=bind",
+		// Workspace node_modules: persisted across rebuilds for quick pnpm linking on resume
+		"source=kinhive-node-modules,target=${containerWorkspaceFolder}/node_modules,type=volume",
+		// pnpm store: drastically speeds package resolution on rebuild with local v10 cache
+		"source=kinhive-pnpm-store,target=${containerWorkspaceFolder}/.pnpm-store,type=volume",
+		// Turbo cache: accelerates repeated build and watch tasks on rebuild
+		"source=kinhive-turbo-cache,target=${containerWorkspaceFolder}/.turbo,type=volume",
+		// Shell history: persisted across rebuilds for debugging continuity
+		"source=kinhive-shell-history,target=/commandhistory,type=volume",
+		// Cargo registry and git caches: major speedup for Rust test/build loops
+		"source=kinhive-cargo-registry,target=/usr/local/cargo/registry,type=volume",
+		"source=kinhive-cargo-git,target=/usr/local/cargo/git,type=volume",
+		// X11 socket mount: enables headed Playwright browser mode when DISPLAY is available (CachyOS host)
+		"source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
 	],
 	"remoteEnv": {
-		"PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright"
+		"PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
+		"HISTFILE": "/commandhistory/.zsh_history",
+		"HISTSIZE": "50000",
+		"SAVEHIST": "50000",
+		"DISPLAY": "${localEnv:DISPLAY}"
 	},
 
 	"features": {
-		"ghcr.io/devcontainers/features/node": "lts",
+		"ghcr.io/devcontainers/features/copilot-cli:1": {
+			"version": "latest"
+		},
 		"ghcr.io/devcontainers/features/rust:1": "latest",
 		"ghcr.io/devcontainers-extra/features/ripgrep": {},
 		"ghcr.io/devcontainers/features/github-cli:1": {}
-		// TODO rigrep, ast-grep?
 	},
-	"postCreateCommand": "sudo apt-get update && sudo apt-get install -y cmake clang libssl-dev pkg-config && npm install -g pnpm@10.33.0 && pnpm install && pnpm exec husky install && pnpm dlx playwright install chromium --with-deps && pnpm dlx @playwright/mcp@latest --version",
+	"postCreateCommand": "bash .devcontainer/post-create.sh",
+	"postStartCommand": "bash .devcontainer/post-start.sh",
 	"customizations": {
 		"vscode": {
 			"extensions": [
@@ -27,20 +50,16 @@
 				"ms-playwright.playwright",
 				"GitHub.copilot-chat",
 				"bierner.markdown-mermaid",
-				"rust-lang.rust-analyzer"
+				"rust-lang.rust-analyzer",
+				"Continue.continue"
 			],
 			"mcp": {
 				"servers": {
 					"playwright": {
-						"command": "pnpm",
+						"command": "bash",
 						"args": [
-							"dlx",
-							"@playwright/mcp@latest",
-							"--browser",
-							"chromium",
-							"--headless",
-							"--no-sandbox",
-							"--isolated"
+							"-lc",
+							"if [ -n \"$DISPLAY\" ] && [ -S /tmp/.X11-unix/X0 ]; then exec pnpm dlx @playwright/mcp@latest --browser chromium --no-sandbox --isolated; else exec pnpm dlx @playwright/mcp@latest --browser chromium --headless --no-sandbox --isolated; fi"
 						]
 					}
 				}

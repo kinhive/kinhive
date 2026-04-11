@@ -1,0 +1,252 @@
+# Testing Strategy
+
+Kinhive uses a tiered testing approach to balance coverage with execution time. This document outlines the strategy and how to run each tier locally and in CI.
+
+## Test Tiers
+
+### Tier 0: Unit (Very Fast, ~10–30s)
+
+Pure functions with no I/O or external dependencies. Run before every commit.
+
+**Backend:**
+```bash
+cargo test -p backend-rs --lib
+```
+
+Files: `packages/backend/src/**/*.rs` (functions with `#[test]`)
+
+**Frontend:**
+```bash
+pnpm --filter @kinhive/web test:unit
+```
+
+Files: `packages/web/src/**/*.test.ts` (vitest unit tests)
+
+### Tier 1: Integration API (Fast, ~1–2m)
+
+Backend integration tests with in-process HTTP server; no Iroh P2P or real sync. Validates endpoints and error handling.
+
+```bash
+cargo test --manifest-path packages/backend/Cargo.toml --test api
+```
+
+Files: `packages/backend/tests/api.rs`
+
+Use for:
+- Share creation/joining logic
+- API error responses
+- Permission validation
+- Quick turnaround after endpoint changes
+
+### Tier 2: Reconciliation & Filesystem (Medium, ~2–5m)
+
+Real filesystem-based tests with TempDir. Validates diff/reconciliation logic and file operations without P2P.
+
+```bash
+cargo test --manifest-path packages/backend/Cargo.toml --test mirror_reconciliation
+```
+
+Files: `packages/backend/tests/mirror_reconciliation.rs`
+
+Use for:
+- Rename detection
+- Collision handling
+- Sync progress tracking
+- Filesystem semantics
+
+### Tier 3: End-to-End (Slowest, ~5–15m)
+
+Full two-node Iroh sync with real P2P network and browser UI (Playwright). Tests complete workflows.
+
+**Backend + P2P:**
+```bash
+cargo test --manifest-path packages/backend/Cargo.toml --test e2e_sync
+```
+
+Files: `packages/backend/tests/e2e_sync.rs`
+
+**UI + Browser:**
+```bash
+pnpm test:e2e
+```
+
+Files: `test_search_ui.spec.ts`
+
+Use for:
+- Full sync workflows (create → publish → join → sync)
+- UI interactions (sharing, progress display)
+- Browser functionality
+- Critical regressions
+
+## Running Tests Locally
+
+### Recommended Pre-Push Flow
+
+```bash
+# Fast sanity check (2–3m)
+ pnpm lint:biome && \
+  cargo test -p backend-rs --lib && \
+  pnpm --filter @kinhive/web test:unit && \
+  cargo test --manifest-path packages/backend/Cargo.toml --test api && \
+  pnpm test:e2e:quick
+
+# Or use this all-in-one command
+pnpm test:ci
+```
+
+### Per-Component Testing
+
+**Only backend changes:**
+```bash
+cargo test --manifest-path packages/backend/Cargo.toml
+```
+
+**Only web changes:**
+```bash
+pnpm --filter @kinhive/web test
+```
+
+**Specific test file:**
+```bash
+# Backend
+cargo test --manifest-path packages/backend/Cargo.toml e2e_sync --test e2e_sync
+
+# Frontend
+pnpm --filter @kinhive/web test:unit -- handleClick  # vitest pattern matching
+```
+
+## CI/CD Pipeline
+
+The `.github/workflows/` (if exists) or `pnpm test:ci` command orchestrates:
+
+1. **Lint** (`pnpm lint:biome`) — Biome formatting/linting
+2. **Backend Tier 0** (`cargo test -p backend-rs --lib`)
+3. **Frontend Tier 0** (`pnpm --filter @kinhive/web test:unit`)
+4. **Backend Tier 1** (`cargo test --manifest-path packages/backend/Cargo.toml --test api`)
+5. **Backend Tier 2** (`cargo test --manifest-path packages/backend/Cargo.toml --test mirror_reconciliation`)
+6. **Frontend Integration** (`pnpm --filter @kinhive/web test:integration`)
+7. **E2E** (`pnpm test:e2e`)
+
+Total CI time: ~10–20 minutes.
+
+## Port Isolation
+
+E2E tests and multi-peer dev instances use isolated ports to avoid conflicts:
+
+| Context | WEB_PORT | BACKEND_STATS_PORT | IROH_DATA_DIR |
+|---------|----------|-------------------|---------------|
+| Local dev | 3000 | 46815 | `.data/iroh` |
+| Test runner | 3001 | 46816 | `.data/iroh-test` |
+| Peer 1 | 3000 | 46815 | `.data/iroh-peer1` |
+| Peer 2 | 3002 | 46817 | `.data/iroh-peer2` |
+
+**Important**: Do not mix dev and test ports. The Playwright config does NOT use `webServer` block—test orchestration is responsibility of `test_search_ui.spec.ts`.
+
+## Adding New Tests
+
+### Backend Integration Test
+
+```rust
+#[tokio::test]
+async fn test_share_join_creates_mirror() {
+    let app = setup_test_app().await;
+    
+    // Create share
+    let created = app.create_share(some_path).await.unwrap();
+    
+    // Join share
+    let joined = app.join_share(created.id, other_path).await.unwrap();
+    assert!(joined.is_subscribed);
+}
+```
+
+Place in: `packages/backend/tests/api.rs` or `mirror_reconciliation.rs`
+
+Run: `cargo test --manifest-path packages/backend/Cargo.toml --test api -- test_share_join_creates_mirror`
+
+### Frontend Unit Test
+
+```typescript
+import { describe, it, expect } from 'vitest';
+import { render } from '@testing-library/svelte';
+import ShareCard from '../ShareCard.ripple';
+
+describe('ShareCard', () => {
+  it('displays share name', () => {
+    const { getByText } = render(ShareCard, {
+      props: { share: { id: '1', name: 'My Share' } }
+    });
+    expect(getByText('My Share')).toBeTruthy();
+  });
+});
+```
+
+Place in: `packages/web/src/components/ShareCard.test.ts`
+
+Run: `pnpm --filter @kinhive/web test:unit`
+
+### E2E Scenario
+
+```typescript
+test('user can share and sync files', async ({ page }) => {
+  await page.goto('http://localhost:3001');
+  
+  // Create share
+  await page.click('button:has-text("Create Share")');
+  await page.fill('input[placeholder="Path"]', '/tmp/share');
+  await page.click('button:has-text("Confirm")');
+  
+  // Assert share created
+  await expect(page).toContainText('My Share');
+});
+```
+
+Place in: `test_search_ui.spec.ts`
+
+Run: `pnpm test:e2e`
+
+## Performance Tips
+
+- **Tier 0 first**: Always run unit tests before integration
+- **Fail fast**: Stop on first error during development (`cargo test --fail-fast`)
+- **Parallel**: Tests run in parallel by default (Cargo/vitest)
+- **Selective**: Don't run E2E for typo fixes—run Tier 0 instead
+- **Watch mode**: `cargo watch -x test` or `pnpm vitest watch` for rapid feedback
+
+## Debugging Failed Tests
+
+### Backend Test Failure
+
+```bash
+# Run with debug logging
+RUST_LOG=debug cargo test --manifest-path packages/backend/Cargo.toml --test api -- --nocapture
+
+# Run single test, print backtrace
+RUST_BACKTRACE=1 cargo test --manifest-path packages/backend/Cargo.toml --test api test_name
+```
+
+### Frontend Test Failure
+
+```bash
+# Run with more verbose output
+pnpm --filter @kinhive/web test:unit --reporter=verbose
+
+# Run single test
+pnpm --filter @kinhive/web test:unit -- ComponentName
+```
+
+### E2E Test Failure
+
+```bash
+# Run with headed browser (see what's happening)
+HEADED=1 pnpm test:e2e
+
+# Generate trace for debugging
+pnpm test:e2e -- --trace on
+```
+
+## References
+
+- Main testing flow: [README.md](../README.md#run-tests)
+- Backend module guidelines: [packages/backend/README.md](../packages/backend/README.md)
+- TDD workflow: Use Superpowers `test-driven-development` skill when implementing features
