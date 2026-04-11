@@ -50,8 +50,7 @@
 				"ms-playwright.playwright",
 				"GitHub.copilot-chat",
 				"bierner.markdown-mermaid",
-				"rust-lang.rust-analyzer",
-				"Continue.continue"
+				"rust-lang.rust-analyzer"
 			],
 			"mcp": {
 				"servers": {

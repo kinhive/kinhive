@@ -40,6 +40,10 @@ E2E behavior to preserve:
 - For complex tasks, maintain phase-based checklist files in `todos/` and remove them once fully complete (see `todos/README.md`).
 - After completing any task that edits files, include a short "Refactor Suggestions" section in the final response with concrete follow-up improvements for the touched areas.
 - When edits are large (multi-file, major UI/API reshape, or behavioral changes), include prioritized refactor suggestions and testing hardening suggestions by default.
+- In final reports, include both what changed and why it was chosen.
+- For complex choices, include rejected alternatives briefly.
+- Proactively propose updates, additions, or removals for README and other docs when behavior, APIs, or workflows change.
+- Be aware of available Superpowers skills and use them when relevant and available in the environment.
 
 ## Pitfalls
 

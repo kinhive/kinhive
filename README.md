@@ -69,6 +69,8 @@ kinhive/
 └── README.md                 # ↳ This file
 ```
 
+Pattern reference for contributors: [.github/patterns-inventory.md](.github/patterns-inventory.md).
+
 ## Key Features
 
 ### Write-owned shares (Publisher)

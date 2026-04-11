@@ -26,15 +26,20 @@
 //! - A generous per-test timeout (`#[tokio::test(flavor = "multi_thread")]`) is
 //!   used because real QUIC handshakes can take a moment in resource-limited CI.
 
+mod common;
 mod support;
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use axum::body::Body;
-use http::{Request, StatusCode};
-use support::{TestNode, json_body, post_json, wait_until};
-use tower::ServiceExt;
+use http::StatusCode;
+use support::{TestNode, wait_until};
+
+use common::peer_auth::cross_whitelist;
+use common::share_list_query::list_shares;
+use common::share_ticket_flow::{create_share, join_share_raw};
+use common::sync_progress_query::get_sync_progress;
+use common::ticket_string_helper::generate_ticket;
 
 fn watcher_env_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
@@ -71,97 +76,6 @@ impl Drop for EnvOverrideGuard {
             }
         }
     }
-}
-
-// ─── helpers ─────────────────────────────────────────────────────────────────
-
-/// Mutually whitelist two nodes so their QUIC connections are accepted.
-/// Required for tests that exercise real Iroh QUIC sync (see module docs).
-fn cross_whitelist(a: &TestNode, b: &TestNode) {
-    a.state.auth.allow(b.state.endpoint.id());
-    b.state.auth.allow(a.state.endpoint.id());
-}
-
-// ─── helpers ─────────────────────────────────────────────────────────────────
-
-/// Call GET /api/sharesList on `node` and return parsed JSON array.
-async fn list_shares(node: &TestNode) -> anyhow::Result<serde_json::Value> {
-    let resp = node
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/sharesList")
-                .body(Body::empty())?,
-        )
-        .await?;
-    json_body(resp).await
-}
-
-/// Call POST /api/shareCreate and return parsed JSON.
-async fn create_share(
-    node: &TestNode,
-    name: &str,
-    root_path: Option<&str>,
-) -> anyhow::Result<serde_json::Value> {
-    let body = serde_json::json!({ "name": name, "rootPath": root_path }).to_string();
-    let resp = node
-        .app
-        .clone()
-        .oneshot(post_json("/api/shareCreate", body)?)
-        .await?;
-    json_body(resp).await
-}
-
-/// Call POST /api/shareTicket and return the ticket string.
-async fn generate_ticket(node: &TestNode, doc_id: &str, mode: &str) -> anyhow::Result<String> {
-    let body = serde_json::json!({ "docId": doc_id, "mode": mode }).to_string();
-    let resp = node
-        .app
-        .clone()
-        .oneshot(post_json("/api/shareTicket", body)?)
-        .await?;
-    let json = json_body(resp).await?;
-    Ok(json["ticket"].as_str().unwrap().to_owned())
-}
-
-/// Call POST /api/shareJoin and return status + body JSON.
-async fn join_share_raw(
-    node: &TestNode,
-    ticket: &str,
-    root_path: Option<&str>,
-) -> anyhow::Result<(StatusCode, serde_json::Value)> {
-    let body = serde_json::json!({ "ticket": ticket, "rootPath": root_path }).to_string();
-    let resp = node
-        .app
-        .clone()
-        .oneshot(post_json("/api/shareJoin", body)?)
-        .await?;
-    let status = resp.status();
-    let json = json_body(resp).await?;
-    Ok((status, json))
-}
-
-async fn get_sync_progress(
-    node: &TestNode,
-    share_id: &str,
-) -> anyhow::Result<Option<serde_json::Value>> {
-    let resp = node
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(format!(
-                    "/api/shareSyncProgress?shareId={}",
-                    share_id.replace('/', "%2F")
-                ))
-                .body(Body::empty())?,
-        )
-        .await?;
-    if resp.status() == StatusCode::NOT_FOUND {
-        return Ok(None);
-    }
-    Ok(Some(json_body(resp).await?))
 }
 
 // ─── tests ───────────────────────────────────────────────────────────────────

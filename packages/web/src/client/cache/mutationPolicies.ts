@@ -7,6 +7,7 @@ import type {
 	Share,
 	ShareCreateInput,
 	ShareJoinInput,
+	SharePeer,
 	ShareRemoveInput,
 	TicketRevokeInput,
 } from "../api-contracts.ts";
@@ -14,6 +15,7 @@ import { apiRestClient } from "../api-rest.ts";
 import {
 	combineRollbacks,
 	invalidateQueryKeys,
+	patchMatchingQueriesData,
 	patchQueryData,
 	type Rollback,
 } from "./cacheUtils.ts";
@@ -131,6 +133,7 @@ export const mutationPolicyMap: MutationPolicyMap = {
 			queryKeys.peers(),
 			queryKeys.activity(),
 			queryKeys.shares(),
+			["shares", "peers"],
 		],
 	},
 };
@@ -195,9 +198,15 @@ function optimisticRevokeTicket(input: TicketRevokeInput): Rollback {
 }
 
 function optimisticRevokePeer(peerId: string): Rollback {
-	return patchQueryData<PeerSession[]>(queryKeys.peers(), (prev = []) =>
-		prev.filter((peer) => peer.peerId !== peerId),
+	const rollbackPeerList = patchQueryData<PeerSession[]>(
+		queryKeys.peers(),
+		(prev = []) => prev.filter((peer) => peer.peerId !== peerId),
 	);
+	const rollbackSharePeers = patchMatchingQueriesData<SharePeer[]>(
+		["shares", "peers"],
+		(prev = []) => prev.filter((peer) => peer.peerId !== peerId),
+	);
+	return combineRollbacks(rollbackSharePeers, rollbackPeerList);
 }
 
 async function runMutation<TInput, TResult>(args: {

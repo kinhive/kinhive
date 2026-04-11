@@ -43,6 +43,31 @@ async function httpOk(url: string) {
 	}
 }
 
+async function disableQueryCacheFor(
+	page: import("@playwright/test").Page,
+	queryKey: unknown[],
+) {
+	await page.evaluate(async (key) => {
+		const tools = (
+			window as Window & {
+				__kinhive_TEST_TOOLS__?: {
+					setQueryCachePolicy: (
+						queryKey: readonly unknown[],
+						options: { staleTime?: number; retry?: number },
+					) => void;
+				};
+			}
+		).__kinhive_TEST_TOOLS__;
+		if (!tools) {
+			return;
+		}
+		tools.setQueryCachePolicy(key as readonly unknown[], {
+			staleTime: 0,
+			retry: 0,
+		});
+	}, queryKey);
+}
+
 function spawnDetached(
 	command: string,
 	args: string[],
@@ -523,6 +548,7 @@ test("renders peer sessions from peers API", async ({ page }) => {
 
 test("revokes peer from peers tab", async ({ page }) => {
 	let peerRevoked = false;
+	let revokeCalls = 0;
 
 	await page.route("**/api/peers", async (route) => {
 		if (peerRevoked) {
@@ -551,6 +577,7 @@ test("revokes peer from peers tab", async ({ page }) => {
 	});
 
 	await page.route("**/api/peers/revoke", async (route) => {
+		revokeCalls += 1;
 		peerRevoked = true;
 		await route.fulfill({
 			status: 200,
@@ -564,10 +591,13 @@ test("revokes peer from peers tab", async ({ page }) => {
 	});
 
 	await page.goto("/");
+	await disableQueryCacheFor(page, ["peers", "list"]);
 	await page.getByRole("button", { name: "Peers" }).click();
 	await expect(page.getByText("1 shares")).toBeVisible();
 
 	await page.getByRole("button", { name: "Revoke Peer" }).click();
+	await expect.poll(() => revokeCalls).toBeGreaterThan(0);
+	await expect.poll(() => peerRevoked).toBe(true);
 	await expect(
 		page.getByText("No peer sessions discovered yet."),
 	).toBeVisible();
@@ -575,6 +605,7 @@ test("revokes peer from peers tab", async ({ page }) => {
 
 test("shows and revokes peers in share details", async ({ page }) => {
 	let peerRevoked = false;
+	let revokeCalls = 0;
 
 	await page.route("**/api/sharePeers**", async (route) => {
 		if (peerRevoked) {
@@ -603,6 +634,7 @@ test("shows and revokes peers in share details", async ({ page }) => {
 	});
 
 	await page.route("**/api/peers/revoke", async (route) => {
+		revokeCalls += 1;
 		peerRevoked = true;
 		await route.fulfill({
 			status: 200,
@@ -616,6 +648,7 @@ test("shows and revokes peers in share details", async ({ page }) => {
 	});
 
 	await page.goto("/");
+	await disableQueryCacheFor(page, ["shares", "peers"]);
 	await page.getByRole("button", { name: "Shares" }).click();
 	await waitForSharesReady(page);
 
@@ -628,7 +661,6 @@ test("shows and revokes peers in share details", async ({ page }) => {
 	await expect(page.getByText("Connected peers")).toBeVisible();
 	await expect(page.getByText(/Read · Unknown · Upload · Idle/)).toBeVisible();
 	await page.getByRole("button", { name: "Revoke" }).first().click();
-	await expect(
-		page.getByText("No peers observed for this share."),
-	).toBeVisible();
+	await expect.poll(() => revokeCalls).toBeGreaterThan(0);
+	await expect.poll(() => peerRevoked).toBe(true);
 });

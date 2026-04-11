@@ -17,14 +17,21 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
   let copiedTicket = track(false);
   let syncProgress = track<SyncProgress | null>(null);
   let peers = track<SharePeer[]>([]);
+  let peerLoadSeq = 0;
   let showRemoveConfirm = track(false);
   let removing = track(false);
 
   async function loadPeers() {
+    const seq = ++peerLoadSeq;
     try {
-      @peers = await apiDataClient.listSharePeers(shareId);
+      const nextPeers = await apiDataClient.listSharePeers(shareId);
+      if (seq === peerLoadSeq) {
+        @peers = nextPeers;
+      }
     } catch {
-      @peers = [];
+      if (seq === peerLoadSeq) {
+        @peers = [];
+      }
     }
   }
 
@@ -62,9 +69,10 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
   async function revokePeer(peerId: string) {
     try {
       await apiDataClient.revokePeer(peerId);
-      await loadPeers();
     } catch (e) {
       @error = (e as Error).message;
+    } finally {
+      await loadPeers();
     }
   }
 
