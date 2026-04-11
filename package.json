@@ -12,6 +12,7 @@
 		"dev:all": "concurrently -n backend,web -c cyan,green \"pnpm dev:backend\" \"pnpm dev:web\"",
 		"dev:peer1": "WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh-peer1 pnpm dev:all",
 		"dev:peer2": "WEB_PORT=3002 BACKEND_STATS_PORT=46817 IROH_DATA_DIR=.data/iroh-peer2 pnpm dev:all",
+		"generate:openapi:web": "pnpm --filter @kinhive/web generate:openapi",
 		"lint": "turbo run lint",
 		"lint:biome": "biome check .",
 		"build:watch": "turbo run build --watch",
@@ -40,6 +41,7 @@
 		"concurrently": "^9.2.1",
 		"husky": "^9.1.7",
 		"lint-staged": "^16.4.0",
+		"openapi-typescript": "^7.13.0",
 		"turbo": "^2.9.3",
 		"typescript": "^6.0.2"
 	}

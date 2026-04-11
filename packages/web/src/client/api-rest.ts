@@ -4,12 +4,18 @@ import type {
 	JoinedTicket,
 	MountInfo,
 	NodeInfo,
+	PeerRevokeInput,
 	PeerRevokeResult,
 	PeerSession,
 	Share,
+	ShareCreateInput,
+	ShareJoinInput,
 	SharePeer,
+	ShareRemoveInput,
+	ShareTicketInput,
+	ShareTicketOutput,
 	SyncProgress,
-	TicketStatus,
+	TicketRevokeInput,
 } from "./api.ts";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -27,46 +33,31 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 	return res.json() as Promise<T>;
 }
 
-export interface ShareCreateInput {
-	name: string;
-	rootPath?: string;
-}
-
-export interface ShareJoinInput {
-	ticket: string;
-	rootPath?: string;
-}
-
-export interface ShareTicketInput {
-	docId: string;
-	mode: "Read" | "Write";
-	expiresAt?: string;
-}
-
-export interface ShareTicketOutput {
-	id: string;
-	ticket: string;
-	status: TicketStatus;
-	createdAt: string;
-	expiresAt: string | null;
-	oneTime: boolean;
-}
+export type {
+	PeerRevokeInput,
+	ShareCreateInput,
+	ShareJoinInput,
+	ShareRemoveInput,
+	ShareTicketInput,
+	ShareTicketOutput,
+	TicketRevokeInput,
+};
 
 export interface ApiRestClient {
 	getNodeInfo(): Promise<NodeInfo>;
 	listShares(): Promise<Share[]>;
 	createShare(input: ShareCreateInput): Promise<Share>;
 	joinShare(input: ShareJoinInput): Promise<Share>;
-	removeShare(input: { shareId: string }): Promise<void>;
+	removeShare(input: ShareRemoveInput): Promise<void>;
 	issueShareTicket(input: ShareTicketInput): Promise<ShareTicketOutput>;
 	getShareSyncProgress(shareId: string): Promise<SyncProgress | null>;
 	listMounts(): Promise<MountInfo[]>;
 	listActivity(): Promise<ActivityEvent[]>;
 	listIssuedTickets(): Promise<IssuedTicket[]>;
 	listJoinedTickets(): Promise<JoinedTicket[]>;
-	revokeTicket(input: { id: string }): Promise<IssuedTicket>;
+	revokeTicket(input: TicketRevokeInput): Promise<IssuedTicket>;
 	listPeers(): Promise<PeerSession[]>;
-	revokePeer(input: { peerId: string }): Promise<PeerRevokeResult>;
+	revokePeer(input: PeerRevokeInput): Promise<PeerRevokeResult>;
 	listSharePeers(shareId: string): Promise<SharePeer[]>;
 }
 

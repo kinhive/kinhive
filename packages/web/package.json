@@ -6,6 +6,7 @@
 	"scripts": {
 		"build": "tsc -p tsconfig.json && vite build",
 		"dev": "node --experimental-transform-types src/server.mts",
+		"generate:openapi": "openapi-typescript ${OPENAPI_URL:-http://localhost:46815/api/openapi.json} -o src/client/generated/openapi.d.ts",
 		"lint": "biome check .",
 		"test:unit": "vitest --config vitest.config.mts run src/client/**/*.test.ts",
 		"test:integration": "vitest --config vitest.config.mts run src/server.test.mts",
@@ -13,6 +14,7 @@
 		"test": "pnpm test:unit && pnpm test:integration && pnpm test:functional"
 	},
 	"dependencies": {
+		"@tanstack/query-core": "^5.98.0",
 		"dotenv": "^17.4.0",
 		"ripple": "^0.3.3",
 		"vite-plugin-ripple": "^0.2.152",

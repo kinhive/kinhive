@@ -6,7 +6,7 @@ import { ShareDetails } from './components/ShareDetails.ripple';
 import { CreateShareForm } from './components/CreateShareForm.ripple';
 import { JoinShareForm } from './components/JoinShareForm.ripple';
 import { IssueTicketForm } from './components/IssueTicketForm.ripple';
-import { apiRestClient } from './api-rest.ts';
+import { apiDataClient } from './api-data.ts';
 import type { NodeInfo } from './api.ts';
 import type { MountInfo } from './api.ts';
 import type { IssuedTicket, JoinedTicket } from './api.ts';
@@ -89,7 +89,7 @@ export component App() {
 
   async function refreshNodeInfo() {
     try {
-      const info = await apiRestClient.getNodeInfo();
+      const info = await apiDataClient.getNodeInfo();
       @nodeInfo = info;
       @nodeInfoError = null;
     } catch (e) {
@@ -118,8 +118,8 @@ export component App() {
   async function refreshTickets() {
     try {
       const [issued, joined] = await Promise.all([
-        apiRestClient.listIssuedTickets(),
-        apiRestClient.listJoinedTickets(),
+        apiDataClient.listIssuedTickets(),
+        apiDataClient.listJoinedTickets(),
       ]);
       @issuedTickets = issued;
       @joinedTickets = joined;
@@ -131,7 +131,7 @@ export component App() {
 
   async function refreshPeers() {
     try {
-      const data = await apiRestClient.listPeers();
+      const data = await apiDataClient.listPeers();
       @peers = data;
       @peersError = null;
     } catch (e) {
@@ -143,7 +143,7 @@ export component App() {
 
   async function refreshActivity() {
     try {
-      const data = await apiRestClient.listActivity();
+      const data = await apiDataClient.listActivity();
       @activity = data;
       @activityError = null;
     } catch (e) {
@@ -169,7 +169,7 @@ export component App() {
 
   async function revokePeer(peerId: string) {
     try {
-      await apiRestClient.revokePeer({ peerId });
+      await apiDataClient.revokePeer(peerId);
       await refreshPeers();
     } catch (e) {
       @peersError = (e as Error).message;
@@ -193,14 +193,14 @@ export component App() {
   }
 
   async function onIssueTicket(shareId: string, mode: 'Read' | 'Write', expiresAt?: string) {
-    await apiRestClient.issueShareTicket({ docId: shareId, mode, expiresAt });
+    await apiDataClient.issueShareTicket({ docId: shareId, mode, expiresAt });
     await refreshTickets();
     @activeTab = 'tickets';
   }
 
   async function revokeIssuedTicket(id: string) {
     try {
-      await apiRestClient.revokeTicket({ id });
+      await apiDataClient.revokeTicket({ id });
       await refreshTickets();
     } catch (e) {
       @ticketsError = (e as Error).message;

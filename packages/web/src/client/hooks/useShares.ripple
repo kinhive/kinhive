@@ -1,5 +1,5 @@
 import { track, effect } from 'ripple';
-import { apiRestClient } from '../api-rest.ts';
+import { apiDataClient } from '../api-data.ts';
 import type { ShareItem } from '../types.ts';
 import { startPolling } from '../utils/polling.ts';
 
@@ -9,7 +9,7 @@ export function useShares() {
 
   async function refreshShares() {
     try {
-      const data = await apiRestClient.listShares();
+      const data = await apiDataClient.listShares();
       @shares = data;
       @lastError = null;
     } catch (e) {
@@ -20,7 +20,7 @@ export function useShares() {
 
   async function createShare(name: string, rootPath?: string) {
     try {
-      const created = await apiRestClient.createShare({ name, rootPath: rootPath || undefined });
+      const created = await apiDataClient.createShare({ name, rootPath: rootPath || undefined });
       await refreshShares();
       return created;
     } catch (e) {
@@ -32,7 +32,7 @@ export function useShares() {
 
   async function joinShare(ticket: string, rootPath?: string) {
     try {
-      const joined = await apiRestClient.joinShare({ ticket, rootPath: rootPath || undefined });
+      const joined = await apiDataClient.joinShare({ ticket, rootPath: rootPath || undefined });
       await refreshShares();
       return joined;
     } catch (e) {
@@ -44,7 +44,7 @@ export function useShares() {
 
   async function removeShare(shareId: string) {
     try {
-      await apiRestClient.removeShare({ shareId });
+      await apiDataClient.removeShare({ shareId });
       await refreshShares();
     } catch (e) {
       console.error('Failed to remove share', e);

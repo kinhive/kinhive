@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiRestClient } from "./api-rest.ts";
+import {
+	mockErrorResponse,
+	mockJsonResponse,
+} from "./testUtils/fetchHarness.ts";
 
 describe("apiRestClient fetch layer", () => {
 	afterEach(() => {
@@ -7,11 +11,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends GET request for query endpoints", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => ({ nodeId: "abc" }),
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse({ nodeId: "abc" });
 
 		await apiRestClient.getNodeInfo();
 
@@ -23,11 +23,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends POST request with serialized body for mutations", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => ({ id: "s1" }),
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse({ id: "s1" });
 
 		await apiRestClient.createShare({
 			name: "Test share",
@@ -46,11 +42,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("URL-encodes share id for sync progress query", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => null,
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse(null);
 
 		await apiRestClient.getShareSyncProgress("share/with spaces");
 
@@ -60,11 +52,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends GET request for mounts list", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => [],
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse([]);
 
 		await apiRestClient.listMounts();
 
@@ -76,11 +64,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends GET request for activity list", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => [],
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse([]);
 
 		await apiRestClient.listActivity();
 
@@ -92,11 +76,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends GET request for issued tickets", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => [],
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse([]);
 
 		await apiRestClient.listIssuedTickets();
 
@@ -108,11 +88,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends POST request for ticket revoke", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => ({ id: "ticket-1", status: "revoked" }),
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse({ id: "ticket-1", status: "revoked" });
 
 		await apiRestClient.revokeTicket({ id: "ticket-1" });
 
@@ -128,11 +104,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends GET request for peers list", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => [],
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse([]);
 
 		await apiRestClient.listPeers();
 
@@ -144,11 +116,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends POST request for peer revoke", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => ({ peerId: "peer-1", revoked: true }),
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse({ peerId: "peer-1", revoked: true });
 
 		await apiRestClient.revokePeer({ peerId: "peer-1" });
 
@@ -164,11 +132,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("URL-encodes share id for share peers query", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => [],
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse([]);
 
 		await apiRestClient.listSharePeers("share/with spaces");
 
@@ -178,12 +142,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("throws helpful error on non-2xx responses", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: false,
-			statusText: "Bad Request",
-			text: async () => "invalid payload",
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		mockErrorResponse();
 
 		await expect(
 			apiRestClient.joinShare({ ticket: "bad-ticket" }),
@@ -191,11 +150,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends POST request for share remove", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => ({}),
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse({});
 
 		await apiRestClient.removeShare({ shareId: "share-1" });
 

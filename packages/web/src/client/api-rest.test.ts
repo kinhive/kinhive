@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiRestClient } from "./api-rest.ts";
+import {
+	mockErrorResponse,
+	mockJsonResponse,
+} from "./testUtils/fetchHarness.ts";
 
 describe("apiRestClient", () => {
 	afterEach(() => {
@@ -7,11 +11,7 @@ describe("apiRestClient", () => {
 	});
 
 	it("sends GET request for listShares", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => [],
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse([]);
 
 		await apiRestClient.listShares();
 
@@ -23,11 +23,7 @@ describe("apiRestClient", () => {
 	});
 
 	it("sends POST with payload for createShare", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => ({ id: "share-1" }),
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse({ id: "share-1" });
 
 		await apiRestClient.createShare({
 			name: "Test",
@@ -46,11 +42,7 @@ describe("apiRestClient", () => {
 	});
 
 	it("URL-encodes share id for share sync progress", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			json: async () => null,
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		const fetchMock = mockJsonResponse(null);
 
 		await apiRestClient.getShareSyncProgress("share/with spaces");
 
@@ -60,12 +52,7 @@ describe("apiRestClient", () => {
 	});
 
 	it("throws helpful error for non-2xx response", async () => {
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: false,
-			statusText: "Bad Request",
-			text: async () => "invalid payload",
-		});
-		vi.stubGlobal("fetch", fetchMock);
+		mockErrorResponse();
 
 		await expect(
 			apiRestClient.joinShare({ ticket: "bad-ticket" }),
