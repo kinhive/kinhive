@@ -4,7 +4,7 @@ import { apiQueryClient } from "./cache/queryClient.ts";
 
 declare global {
 	interface Window {
-		__kinhive_TEST_TOOLS__?: {
+		__KINHIVE_TEST_TOOLS__?: {
 			setQueryCachePolicy: (
 				queryKey: readonly unknown[],
 				options: { staleTime?: number; retry?: number },
@@ -13,7 +13,7 @@ declare global {
 	}
 }
 
-window.__kinhive_TEST_TOOLS__ = {
+window.__KINHIVE_TEST_TOOLS__ = {
 	setQueryCachePolicy: (queryKey, options) => {
 		apiQueryClient.setQueryDefaults(queryKey, options);
 	},

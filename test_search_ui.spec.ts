@@ -51,14 +51,14 @@ async function disableQueryCacheFor(
 	await page.evaluate(async (key) => {
 		const tools = (
 			window as Window & {
-				__kinhive_TEST_TOOLS__?: {
+				__KINHIVE_TEST_TOOLS__?: {
 					setQueryCachePolicy: (
 						queryKey: readonly unknown[],
 						options: { staleTime?: number; retry?: number },
 					) => void;
 				};
 			}
-		).__kinhive_TEST_TOOLS__;
+		).__KINHIVE_TEST_TOOLS__;
 		if (!tools) {
 			return;
 		}

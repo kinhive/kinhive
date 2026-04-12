@@ -25,7 +25,7 @@
 		"test:e2e": "pnpm build && pnpm exec playwright test",
 		"test:backend": "cargo test --manifest-path packages/backend/Cargo.toml",
 		"test:all": "pnpm test:backend && pnpm test:frontend",
-		"test:ci": "pnpm lint:biome && pnpm test:backend && pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
+		"test:ci": "pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
 		"prepare": "husky install"
 	},
 	"lint-staged": {

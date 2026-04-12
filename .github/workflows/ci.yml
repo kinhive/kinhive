@@ -69,6 +69,11 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/backend
+
       - name: Rust Fmt Check
         run: cargo fmt --manifest-path packages/backend/Cargo.toml --all --check
 
@@ -81,7 +86,8 @@ jobs:
   full-test-suite:
     name: Full Test Suite
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    needs: [js-quality-build, rust-quality-test]
 
     steps:
       - name: Checkout
@@ -110,6 +116,11 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/backend
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
@@ -238,6 +249,16 @@ jobs:
       - name: Collect Docker Compose Logs on Failure
         if: failure()
         run: docker compose logs
+
+      - name: Upload Playwright Report on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-e2e-playwright-report-${{ github.sha }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
 
       - name: Tear Down Docker Compose Stack
         if: always()

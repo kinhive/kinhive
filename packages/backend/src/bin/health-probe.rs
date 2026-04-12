@@ -1,18 +1,21 @@
 /// Minimal TCP health probe for use inside distroless container images.
 ///
-/// Reads BACKEND_STATS_PORT from the environment (default 46815) and attempts
-/// a TCP connection to 127.0.0.1:<port>.  Exits 0 on success, 1 on failure.
+/// Reads HEALTH_PROBE_HOST (default 127.0.0.1) and BACKEND_STATS_PORT
+/// (default 46815) from the environment and attempts a TCP connection.
+/// Exits 0 on success, 1 on failure.
 /// Deliberately uses only std — no crate dependencies.
 use std::net::TcpStream;
 use std::time::Duration;
 
 fn main() {
+    let host = std::env::var("HEALTH_PROBE_HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+
     let port: u16 = std::env::var("BACKEND_STATS_PORT")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(46815);
 
-    let addr = format!("127.0.0.1:{port}");
+    let addr = format!("{host}:{port}");
     let timeout = Duration::from_secs(2);
 
     let ok =

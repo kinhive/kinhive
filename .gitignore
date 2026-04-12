@@ -10,7 +10,7 @@ playwright-report/
 # Iroh data dir
 .data/
 
-# Docker Compose user data (bind-mounted to /data/kinhive)
+# Docker Compose user data
 data/
 
 target/

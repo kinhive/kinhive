@@ -46,7 +46,7 @@ services:
       retries: 3
       start_period: 10s
 
-  # Peer 2 Backend ────────────────────────────────────────────────────────
+  # Peer 2 Backend ────────────────────────────────────────────────────────────────────
   peer-2-backend:
     image: ${BACKEND_IMAGE:-kinhive-backend}
     build:

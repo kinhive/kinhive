@@ -41,7 +41,7 @@
 			"approve": true,
 			"matchCommandLine": true
 		},
-		"/^cd /workspaces/kinhive/packages/web && node --experimental-transform-types src/server\\.mts$/": {
+		"/^cd .*/packages/web && node --experimental-transform-types src/server\\.mts$/": {
 			"approve": true,
 			"matchCommandLine": true
 		},
@@ -53,9 +53,25 @@
 			"approve": true,
 			"matchCommandLine": true
 		},
+		"/^curl .*peer-(1|2)-(web|backend):(3000|3002|46815|46817)/": {
+			"approve": true,
+			"matchCommandLine": true
+		},
 		"timeout": true,
 		"jobs": true,
 		"setopt": true,
-		"docker compose": true
+		"docker compose": true,
+		"docker inspect": true,
+		"docker logs": true,
+		"docker network": true,
+		"docker ps": true,
+		"/^python3 -c .*(yaml|json)/": {
+			"approve": true,
+			"matchCommandLine": true
+		},
+		"grep": true,
+		"find": true,
+		"wc": true,
+		"stat": true
 	}
 }

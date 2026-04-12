@@ -237,7 +237,7 @@ export component App() {
     <header class="app-header px-5 py-4 md:px-8 md:py-5">
       <div class="max-w-[1400px] mx-auto flex items-center justify-between gap-4">
         <div>
-          <p class="text-xs uppercase tracking-[0.2em] text-[#1d4f4f]">{'kinhive Local Node'}</p>
+          <p class="text-xs uppercase tracking-[0.2em] text-[#1d4f4f]">{'Kinhive Local Node'}</p>
           <h1 class="text-2xl font-semibold text-[#142229]">{'Filesharing Control Plane'}</h1>
         </div>
         <div class="flex items-center gap-2">
