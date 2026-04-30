@@ -38,3 +38,6 @@ export type ShareTicketInput = Omit<Schemas["ShareTicketInput"], "mode"> & {
 export type ShareTicketOutput = Schemas["TicketResponse"];
 export type TicketRevokeInput = Schemas["TicketRevokeInput"];
 export type PeerRevokeInput = Schemas["PeerRevokeInput"];
+export type PeerGrantUpdateInput = Schemas["PeerGrantUpdateInput"];
+export type PeerGrantResponse = Schemas["PeerGrantResponse"];
+export type PeerShareRevokeInput = Schemas["PeerShareRevokeInput"];

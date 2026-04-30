@@ -34,6 +34,8 @@ use iroh_blobs::ALPN as BLOBS_ALPN;
 use iroh_docs::ALPN as DOCS_ALPN;
 use iroh_gossip::ALPN as GOSSIP_ALPN;
 
+use crate::ticket_store::SqliteTicketStore;
+
 /// Default set of ALPNs whose connections are subject to whitelist enforcement.
 const IROH_ALPNS: &[&[u8]] = &[DOCS_ALPN, BLOBS_ALPN, GOSSIP_ALPN];
 
@@ -52,6 +54,8 @@ pub struct AuthHook {
     mode: AuthMode,
     /// ALPNs that this hook enforces (others are always accepted).
     managed_alpns: Arc<Vec<Vec<u8>>>,
+    /// Optional grant store for defence-in-depth grant checking in Strict mode.
+    grant_store: Arc<RwLock<Option<Arc<SqliteTicketStore>>>>,
 }
 
 impl AuthHook {
@@ -84,11 +88,21 @@ impl AuthHook {
             whitelist: Arc::new(RwLock::new(HashSet::new())),
             mode,
             managed_alpns: Arc::new(alpns.iter().map(|a| a.to_vec()).collect()),
+            grant_store: Arc::new(RwLock::new(None)),
         }
     }
 
     pub fn mode(&self) -> AuthMode {
         self.mode
+    }
+
+    /// Attach a grant store for defence-in-depth grant checking in Strict mode.
+    ///
+    /// When set, peers that pass the whitelist check are additionally verified
+    /// to have at least one active grant.
+    pub fn set_grant_store(&self, store: Arc<SqliteTicketStore>) {
+        let mut gs = self.grant_store.write().expect("auth grant_store poisoned");
+        *gs = Some(store);
     }
 
     /// Add a peer's [`EndpointId`] to the whitelist.
@@ -153,26 +167,47 @@ impl EndpointHooks for AuthHook {
         }
 
         let ok = self.is_allowed(&remote_id);
-        if ok {
-            println!(
-                "[auth] Accepted iroh connection from {} on {}",
-                remote_id, alpn_str
-            );
-        } else {
+        if !ok {
             println!(
                 "[auth] REJECTED iroh connection from unknown peer {} on {}",
                 remote_id, alpn_str
             );
-        }
-
-        if ok {
-            AfterHandshakeOutcome::accept()
-        } else {
-            AfterHandshakeOutcome::Reject {
+            return AfterHandshakeOutcome::Reject {
                 error_code: VarInt::from_u32(403),
                 reason: b"peer not whitelisted".to_vec(),
+            };
+        }
+
+        // Defence-in-depth: when a grant store is attached, verify the peer
+        // still has at least one active grant.
+        let store = self
+            .grant_store
+            .read()
+            .expect("auth grant_store poisoned")
+            .clone();
+        if let Some(store) = store {
+            let node_id = remote_id.to_string();
+            let has_grant = store
+                .list_grants_for_node(&node_id)
+                .await
+                .unwrap_or_default();
+            if has_grant.is_empty() {
+                println!(
+                    "[auth] REJECTED peer {} on {} — no active grants",
+                    remote_id, alpn_str
+                );
+                return AfterHandshakeOutcome::Reject {
+                    error_code: VarInt::from_u32(403),
+                    reason: b"no active grants".to_vec(),
+                };
             }
         }
+
+        println!(
+            "[auth] Accepted iroh connection from {} on {}",
+            remote_id, alpn_str
+        );
+        AfterHandshakeOutcome::accept()
     }
 }
 

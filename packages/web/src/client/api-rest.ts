@@ -4,9 +4,12 @@ import type {
 	JoinedTicket,
 	MountInfo,
 	NodeInfo,
+	PeerGrantResponse,
+	PeerGrantUpdateInput,
 	PeerRevokeInput,
 	PeerRevokeResult,
 	PeerSession,
+	PeerShareRevokeInput,
 	Share,
 	ShareCreateInput,
 	ShareJoinInput,
@@ -35,7 +38,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export type {
+	PeerGrantUpdateInput,
 	PeerRevokeInput,
+	PeerShareRevokeInput,
 	ShareCreateInput,
 	ShareJoinInput,
 	ShareRemoveInput,
@@ -63,6 +68,8 @@ export interface ApiRestClient {
 	): Promise<IssuedTicket>;
 	listPeers(): Promise<PeerSession[]>;
 	revokePeer(input: PeerRevokeInput): Promise<PeerRevokeResult>;
+	updatePeerGrant(input: PeerGrantUpdateInput): Promise<PeerGrantResponse>;
+	revokeSharePeer(input: PeerShareRevokeInput): Promise<PeerRevokeResult>;
 	listSharePeers(shareId: string): Promise<SharePeer[]>;
 }
 
@@ -114,6 +121,16 @@ export const apiRestClient: ApiRestClient = {
 	listPeers: () => request<PeerSession[]>("peers", { method: "GET" }),
 	revokePeer: (input) =>
 		request<PeerRevokeResult>("peers/revoke", {
+			method: "POST",
+			body: JSON.stringify(input),
+		}),
+	updatePeerGrant: (input) =>
+		request<PeerGrantResponse>("peers/grant", {
+			method: "POST",
+			body: JSON.stringify(input),
+		}),
+	revokeSharePeer: (input) =>
+		request<PeerRevokeResult>("peers/revokeShare", {
 			method: "POST",
 			body: JSON.stringify(input),
 		}),

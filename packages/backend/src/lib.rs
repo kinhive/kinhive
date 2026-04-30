@@ -339,6 +339,11 @@ pub async fn create_app_from_endpoint(
     let policy_engine = Arc::new(TicketPolicyEngine::new().map_err(|e| anyhow::anyhow!(e))?);
     let ticket_seq_start = ticket_store.next_seq().await.unwrap_or(1);
 
+    // Attach grant store for defence-in-depth checking in Strict mode.
+    if auth_hook.mode() == AuthMode::Strict {
+        auth_hook.set_grant_store(ticket_store.clone());
+    }
+
     // Restore trusted peers discovered from prior ticket joins.
     for raw_id in trusted_peers.ids().await {
         match iroh::EndpointId::from_str(&raw_id) {

@@ -68,7 +68,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
 
   async function revokePeer(peerId: string) {
     try {
-      await apiDataClient.revokePeer(peerId);
+      await apiDataClient.revokeSharePeer(peerId, shareId);
     } catch (e) {
       @error = (e as Error).message;
     } finally {

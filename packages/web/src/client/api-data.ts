@@ -22,6 +22,7 @@ import {
 	joinShareWithPolicy,
 	removeShareWithPolicy,
 	revokePeerWithPolicy,
+	revokeSharePeerWithPolicy,
 	revokeTicketWithPolicy,
 } from "./cache/mutationPolicies.ts";
 import { apiQueryClient } from "./cache/queryClient.ts";
@@ -82,6 +83,8 @@ export const apiDataClient = {
 	removeShare: (input: ShareRemoveInput) => removeShareWithPolicy(input),
 	revokeTicket: (input: TicketRevokeInput) => revokeTicketWithPolicy(input),
 	revokePeer: (peerId: string) => revokePeerWithPolicy(peerId),
+	revokeSharePeer: (peerId: string, shareId: string) =>
+		revokeSharePeerWithPolicy({ peerId, shareId }),
 	issueShareTicket: async (
 		input: ShareTicketInput,
 	): Promise<ShareTicketOutput> => {

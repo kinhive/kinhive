@@ -17,6 +17,7 @@ use crate::ticket_store::SqliteTicketStore;
 /// App-layer capability for a peer on a specific share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum GrantCapability {
     Read,
     Write,

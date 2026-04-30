@@ -4,6 +4,7 @@ import type {
 	JoinedTicket,
 	PeerRevokeResult,
 	PeerSession,
+	PeerShareRevokeInput,
 	Share,
 	ShareCreateInput,
 	ShareJoinInput,
@@ -27,7 +28,8 @@ type MutationName =
 	| "joinShare"
 	| "removeShare"
 	| "ticketRevoke"
-	| "peerRevoke";
+	| "peerRevoke"
+	| "peerShareRevoke";
 
 export type MutationMetadata = {
 	hints: readonly string[];
@@ -135,6 +137,21 @@ export const mutationPolicyMap: MutationPolicyMap = {
 			queryKeys.shares(),
 			["shares", "peers"],
 		],
+	},
+	peerShareRevoke: {
+		metadata: {
+			hints: ["peers", "activity", "shares"],
+			highRisk: false,
+			manualOverride: false,
+		},
+		resolveInvalidateKeys: ({ variables }) => {
+			const input = variables as PeerShareRevokeInput;
+			return [
+				queryKeys.peers(),
+				queryKeys.activity(),
+				queryKeys.sharePeers(input.shareId),
+			];
+		},
 	},
 };
 
@@ -276,6 +293,16 @@ export function revokePeerWithPolicy(
 		variables: peerId,
 		execute: (variables) => apiRestClient.revokePeer({ peerId: variables }),
 		optimistic: optimisticRevokePeer,
+	});
+}
+
+export function revokeSharePeerWithPolicy(
+	input: PeerShareRevokeInput,
+): Promise<PeerRevokeResult> {
+	return runMutation({
+		name: "peerShareRevoke",
+		variables: input,
+		execute: (variables) => apiRestClient.revokeSharePeer(variables),
 	});
 }
 
