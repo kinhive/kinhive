@@ -1,6 +1,8 @@
 use std::str::FromStr;
 
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{Json, extract::State};
+
+use crate::error::AppError;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -215,20 +217,15 @@ pub async fn peers_list(
 pub async fn peer_revoke(
     State(state): State<std::sync::Arc<AppState>>,
     Json(input): Json<PeerRevokeInput>,
-) -> Result<Json<PeerRevokeResponse>, (StatusCode, Json<serde_json::Value>)> {
-    let peer_id = iroh::EndpointId::from_str(&input.peer_id).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "invalid peer id" })),
-        )
-    })?;
+) -> Result<Json<PeerRevokeResponse>, AppError> {
+    let peer_id = iroh::EndpointId::from_str(&input.peer_id)
+        .map_err(|_| AppError::bad_request("invalid peer id"))?;
 
-    let removed_trusted = state.trusted_peers.remove(peer_id).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("failed to revoke trusted peer: {e}") })),
-        )
-    })?;
+    let removed_trusted = state
+        .trusted_peers
+        .remove(peer_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to revoke trusted peer: {e}")))?;
     let removed_grants = state
         .ticket_store
         .revoke_peer_grants(&input.peer_id)
@@ -267,14 +264,10 @@ pub async fn peer_revoke(
 pub async fn share_peers(
     State(state): State<std::sync::Arc<AppState>>,
     axum::extract::Query(query): axum::extract::Query<SharePeersQuery>,
-) -> Result<Json<Vec<SharePeerResponse>>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<Vec<SharePeerResponse>>, AppError> {
     // Validate share_id format.
-    let _share_id = iroh_docs::NamespaceId::from_str(&query.share_id).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "invalid share id" })),
-        )
-    })?;
+    let _share_id = iroh_docs::NamespaceId::from_str(&query.share_id)
+        .map_err(|_| AppError::bad_request("invalid share id"))?;
 
     let share_progress = state.read_sync.get_progress(&query.share_id).await;
     let sync_state = match share_progress {
@@ -359,7 +352,7 @@ pub struct PeerShareRevokeInput {
 pub async fn peer_grant_update(
     State(state): State<std::sync::Arc<AppState>>,
     Json(input): Json<PeerGrantUpdateInput>,
-) -> Result<Json<PeerGrantResponse>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<PeerGrantResponse>, AppError> {
     let cap = match input.capability {
         ShareCapability::Read => GrantCapability::Read,
         ShareCapability::Write => GrantCapability::Write,
@@ -369,18 +362,8 @@ pub async fn peer_grant_update(
         .ticket_store
         .update_grant_capability(&input.peer_id, &input.share_id, cap)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": format!("grant update failed: {e}") })),
-            )
-        })?
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "no grant found for this peer and share" })),
-            )
-        })?;
+        .map_err(|e| AppError::internal(format!("grant update failed: {e}")))?
+        .ok_or_else(|| AppError::not_found("no grant found for this peer and share"))?;
 
     Ok(Json(PeerGrantResponse {
         peer_id: updated.node_id,
@@ -405,17 +388,12 @@ pub async fn peer_grant_update(
 pub async fn peer_share_revoke(
     State(state): State<std::sync::Arc<AppState>>,
     Json(input): Json<PeerShareRevokeInput>,
-) -> Result<Json<PeerRevokeResponse>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<PeerRevokeResponse>, AppError> {
     let removed = state
         .ticket_store
         .revoke_peer_share_grant(&input.peer_id, &input.share_id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": format!("revoke failed: {e}") })),
-            )
-        })?;
+        .map_err(|e| AppError::internal(format!("revoke failed: {e}")))?;
 
     // If the peer has no remaining grants on any share, also drop them from
     // the QUIC whitelist so the transport layer rejects future connections in

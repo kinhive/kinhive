@@ -2,6 +2,7 @@ pub mod activity;
 pub mod auth;
 pub mod entitlement_claim;
 pub mod entitlement_store;
+pub mod error;
 pub mod fs;
 pub mod mirror_state;
 pub mod peer_api;
@@ -24,10 +25,11 @@ use std::{
 use axum::{
     Json, Router,
     extract::State,
-    http::StatusCode,
     routing::{get, post},
 };
 use bytes::Bytes;
+
+use crate::error::AppError;
 use futures_util::StreamExt;
 use iroh::{Endpoint, endpoint::presets, protocol::Router as IrohRouter};
 use iroh_blobs::{ALPN as BLOBS_ALPN, BlobsProtocol, api::Store as BlobsStore, store::fs::FsStore};
@@ -649,14 +651,9 @@ fn load_mounts() -> anyhow::Result<Vec<MountInfoResponse>> {
         (status = 500, description = "Failed to inspect mounts", body = ErrorResponse)
     )
 )]
-async fn mounts_list() -> Result<Json<Vec<MountInfoResponse>>, (StatusCode, Json<serde_json::Value>)>
-{
-    let mounts = load_mounts().map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("failed to inspect mounts: {e}") })),
-        )
-    })?;
+async fn mounts_list() -> Result<Json<Vec<MountInfoResponse>>, AppError> {
+    let mounts =
+        load_mounts().map_err(|e| AppError::internal(format!("failed to inspect mounts: {e}")))?;
 
     Ok(Json(mounts))
 }
@@ -673,13 +670,12 @@ fn next_ticket_id(state: &AppState) -> String {
 )]
 async fn issued_tickets_list(
     State(state): State<Arc<AppState>>,
-) -> Result<Json<Vec<IssuedTicketRecord>>, (StatusCode, Json<serde_json::Value>)> {
-    let tickets = state.ticket_store.list_issued().await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("failed to list tickets: {e}") })),
-        )
-    })?;
+) -> Result<Json<Vec<IssuedTicketRecord>>, AppError> {
+    let tickets = state
+        .ticket_store
+        .list_issued()
+        .await
+        .map_err(|e| AppError::internal(format!("failed to list tickets: {e}")))?;
     Ok(Json(
         tickets.into_iter().map(IssuedTicketRecord::from).collect(),
     ))
@@ -692,13 +688,12 @@ async fn issued_tickets_list(
 )]
 async fn joined_tickets_list(
     State(state): State<Arc<AppState>>,
-) -> Result<Json<Vec<JoinedTicketRecord>>, (StatusCode, Json<serde_json::Value>)> {
-    let tickets = state.ticket_store.list_joined().await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": format!("failed to list tickets: {e}") })),
-        )
-    })?;
+) -> Result<Json<Vec<JoinedTicketRecord>>, AppError> {
+    let tickets = state
+        .ticket_store
+        .list_joined()
+        .await
+        .map_err(|e| AppError::internal(format!("failed to list tickets: {e}")))?;
     Ok(Json(
         tickets.into_iter().map(JoinedTicketRecord::from).collect(),
     ))
@@ -721,23 +716,13 @@ struct TicketRevokeInput {
 async fn ticket_revoke(
     State(state): State<Arc<AppState>>,
     Json(input): Json<TicketRevokeInput>,
-) -> Result<Json<IssuedTicketRecord>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<IssuedTicketRecord>, AppError> {
     let ticket = state
         .ticket_store
         .get_issued_by_id(&input.id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": format!("store error: {e}") })),
-            )
-        })?
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "ticket not found" })),
-            )
-        })?;
+        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     if ticket.status == TicketStatus::Pending {
         // Generate Cedar forbid policy and persist revocation
@@ -752,12 +737,7 @@ async fn ticket_revoke(
             .ticket_store
             .update_status(&input.id, &TicketStatus::Revoked)
             .await
-            .map_err(|e| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(serde_json::json!({ "error": format!("store error: {e}") })),
-                )
-            })?;
+            .map_err(|e| AppError::internal(format!("store error: {e}")))?;
         state
             .ticket_store
             .update_cedar_policy(&input.id, &new_cedar)
@@ -787,18 +767,8 @@ async fn ticket_revoke(
         .ticket_store
         .get_issued_by_id(&input.id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": format!("store error: {e}") })),
-            )
-        })?
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "ticket not found" })),
-            )
-        })?;
+        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     Ok(Json(IssuedTicketRecord::from(updated)))
 }
@@ -822,29 +792,16 @@ struct TicketConstraintUpdateInput {
 async fn ticket_update_constraints(
     State(state): State<Arc<AppState>>,
     Json(input): Json<TicketConstraintUpdateInput>,
-) -> Result<Json<IssuedTicketRecord>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<IssuedTicketRecord>, AppError> {
     let ticket = state
         .ticket_store
         .get_issued_by_id(&input.id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": format!("store error: {e}") })),
-            )
-        })?
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "ticket not found" })),
-            )
-        })?;
+        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     if ticket.status != TicketStatus::Pending {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "can only update pending tickets" })),
-        ));
+        return Err(AppError::bad_request("can only update pending tickets"));
     }
 
     // Regenerate Cedar policy with new constraints
@@ -862,18 +819,8 @@ async fn ticket_update_constraints(
         .ticket_store
         .update_constraints(&input.id, &input.constraints, Some(&new_cedar))
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": format!("store error: {e}") })),
-            )
-        })?
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "ticket not found after update" })),
-            )
-        })?;
+        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .ok_or_else(|| AppError::not_found("ticket not found after update"))?;
 
     Ok(Json(IssuedTicketRecord::from(updated)))
 }
@@ -898,7 +845,7 @@ struct EntitlementRevokeInput {
 async fn entitlement_revoke(
     State(state): State<Arc<AppState>>,
     Json(input): Json<EntitlementRevokeInput>,
-) -> Result<Json<EntitlementRecord>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<EntitlementRecord>, AppError> {
     state
         .ticket_store
         .revoke_entitlement(&input.entitlement_id)
@@ -906,15 +853,9 @@ async fn entitlement_revoke(
         .map_err(|e| {
             let msg = e.to_string();
             if msg.contains("not found") {
-                (
-                    StatusCode::NOT_FOUND,
-                    Json(serde_json::json!({ "error": "entitlement not found" })),
-                )
+                AppError::not_found("entitlement not found")
             } else {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(serde_json::json!({ "error": format!("store error: {e}") })),
-                )
+                AppError::internal(format!("store error: {e}"))
             }
         })?;
 
@@ -922,18 +863,8 @@ async fn entitlement_revoke(
         .ticket_store
         .get_entitlement_by_id(&input.entitlement_id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": format!("store error: {e}") })),
-            )
-        })?
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "entitlement not found" })),
-            )
-        })?;
+        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .ok_or_else(|| AppError::not_found("entitlement not found"))?;
 
     Ok(Json(EntitlementRecord::from(updated)))
 }
@@ -956,7 +887,7 @@ struct EntitlementListQuery {
 async fn entitlements_list(
     State(state): State<Arc<AppState>>,
     axum::extract::Query(query): axum::extract::Query<EntitlementListQuery>,
-) -> Result<Json<Vec<EntitlementRecord>>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<Vec<EntitlementRecord>>, AppError> {
     // Expire due entitlements before listing
     state.ticket_store.expire_due_entitlements().await.ok();
 
@@ -964,12 +895,7 @@ async fn entitlements_list(
         .ticket_store
         .list_entitlements_for_ticket(&query.ticket_id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": format!("store error: {e}") })),
-            )
-        })?;
+        .map_err(|e| AppError::internal(format!("store error: {e}")))?;
 
     Ok(Json(
         ents.into_iter().map(EntitlementRecord::from).collect(),
@@ -1118,17 +1044,12 @@ async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
 async fn share_sync_progress(
     State(state): State<Arc<AppState>>,
     axum::extract::Query(query): axum::extract::Query<ShareSyncProgressQuery>,
-) -> Result<Json<ShareSyncProgressResponse>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<ShareSyncProgressResponse>, AppError> {
     let progress = state
         .read_sync
         .get_progress(&query.share_id)
         .await
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "progress not found" })),
-            )
-        })?;
+        .ok_or_else(|| AppError::not_found("progress not found"))?;
 
     Ok(Json(ShareSyncProgressResponse {
         share_id: progress.share_id,
@@ -1160,16 +1081,10 @@ struct ShareCreateInput {
 async fn share_create(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareCreateInput>,
-) -> Result<Json<Share>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<Share>, AppError> {
     if let Some(ref path) = input.root_path {
-        validate_root_path(PathBuf::from(path).as_path(), RootPathPurpose::ShareSource).map_err(
-            |err| {
-                (
-                    StatusCode::BAD_REQUEST,
-                    Json(serde_json::json!({ "error": format!("invalid rootPath: {err}") })),
-                )
-            },
-        )?;
+        validate_root_path(PathBuf::from(path).as_path(), RootPathPurpose::ShareSource)
+            .map_err(|err| AppError::bad_request(format!("invalid rootPath: {err}")))?;
     }
 
     let doc = state.docs.create().await.unwrap();
@@ -1247,28 +1162,16 @@ fn default_entitlement_count() -> u32 {
 async fn share_ticket(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareTicketInput>,
-) -> Result<Json<TicketResponse>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<TicketResponse>, AppError> {
     use std::str::FromStr;
-    let doc_id = iroh_docs::NamespaceId::from_str(&input.doc_id).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "invalid share id" })),
-        )
-    })?;
+    let doc_id = iroh_docs::NamespaceId::from_str(&input.doc_id)
+        .map_err(|_| AppError::bad_request("invalid share id"))?;
 
     let doc = state.docs.open(doc_id).await.map_err(|e| {
         eprintln!("[shareTicket] Failed to open doc: {}", e);
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "share not found" })),
-        )
+        AppError::bad_request("share not found")
     })?;
-    let doc = doc.ok_or_else(|| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "share not found" })),
-        )
-    })?;
+    let doc = doc.ok_or_else(|| AppError::bad_request("share not found"))?;
 
     let mode = match input.mode.as_str() {
         "Write" => iroh_docs::api::protocol::ShareMode::Write,
@@ -1283,10 +1186,7 @@ async fn share_ticket(
         .await
         .map_err(|e| {
             eprintln!("[shareTicket] Failed to generate ticket: {}", e);
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": "failed to generate ticket" })),
-            )
+            AppError::internal("failed to generate ticket")
         })?;
 
     let ticket_id = next_ticket_id(&state);
@@ -1329,18 +1229,10 @@ async fn share_ticket(
             if e.to_string()
                 .contains("UNIQUE constraint failed: issued_tickets.ticket")
             {
-                return (
-                    StatusCode::CONFLICT,
-                    Json(
-                        serde_json::json!({ "error": "ticket token already issued; please retry" }),
-                    ),
-                );
+                return AppError::conflict("ticket token already issued; please retry");
             }
             eprintln!("[shareTicket] Failed to persist ticket: {}", e);
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": "failed to store ticket" })),
-            )
+            AppError::internal("failed to store ticket")
         })?;
 
     // Create entitlement records for this ticket.
@@ -1378,10 +1270,7 @@ async fn share_ticket(
             .await
             .map_err(|e| {
                 eprintln!("[shareTicket] Failed to create entitlement: {}", e);
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(serde_json::json!({ "error": "failed to create entitlement" })),
-                )
+                AppError::internal("failed to create entitlement")
             })?;
         entitlement_records.push(EntitlementRecord::from(ent));
     }
@@ -1454,7 +1343,7 @@ struct ShareRemoveInput {
 async fn share_join(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareJoinInput>,
-) -> Result<Json<Share>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<Share>, AppError> {
     use std::str::FromStr;
     let raw_ticket = input.ticket.clone();
 
@@ -1479,10 +1368,7 @@ async fn share_join(
             if matches!(record.status, TicketStatus::Revoked | TicketStatus::Expired)
                 || (record.status == TicketStatus::Claimed && !already_bound)
             {
-                return Err((
-                    StatusCode::BAD_REQUEST,
-                    Json(serde_json::json!({ "error": "ticket unavailable" })),
-                ));
+                return Err(AppError::bad_request("ticket unavailable"));
             }
 
             // Evaluate Cedar policy
@@ -1505,12 +1391,10 @@ async fn share_join(
                     &ctx,
                 );
                 if !decision.allowed {
-                    return Err((
-                        StatusCode::FORBIDDEN,
-                        Json(
-                            serde_json::json!({ "error": format!("policy denied: {}", decision.reason) }),
-                        ),
-                    ));
+                    return Err(AppError::forbidden(format!(
+                        "policy denied: {}",
+                        decision.reason
+                    )));
                 }
             }
 
@@ -1528,10 +1412,7 @@ async fn share_join(
     let entitlement_to_claim = if consumed_local_ticket.is_some() {
         // Entitlement is required for locally-issued tickets.
         if input.entitlement_id.is_empty() {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "entitlementId is required" })),
-            ));
+            return Err(AppError::bad_request("entitlementId is required"));
         }
 
         let ent_id = &input.entitlement_id;
@@ -1542,17 +1423,9 @@ async fn share_join(
             .await
             .map_err(|e| {
                 eprintln!("[shareJoin] entitlement lookup error: {e}");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(serde_json::json!({ "error": "entitlement lookup failed" })),
-                )
+                AppError::internal("entitlement lookup failed")
             })?
-            .ok_or_else(|| {
-                (
-                    StatusCode::BAD_REQUEST,
-                    Json(serde_json::json!({ "error": "entitlement not found" })),
-                )
-            })?;
+            .ok_or_else(|| AppError::bad_request("entitlement not found"))?;
 
         // Verify the entitlement belongs to the ticket being joined.
         // Without this check, an attacker could present a valid entitlement
@@ -1560,26 +1433,19 @@ async fn share_join(
         if let Some((ref record, _, _)) = consumed_local_ticket
             && ent.issued_ticket_id != record.id
         {
-            return Err((
-                StatusCode::FORBIDDEN,
-                Json(serde_json::json!({ "error": "entitlement does not belong to this ticket" })),
+            return Err(AppError::forbidden(
+                "entitlement does not belong to this ticket",
             ));
         }
 
         // Status gate
         if matches!(ent.status, TicketStatus::Revoked | TicketStatus::Expired) {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "entitlement unavailable" })),
-            ));
+            return Err(AppError::bad_request("entitlement unavailable"));
         }
         if ent.status == TicketStatus::Claimed {
             // Allow re-join only if bound to the same node
             if ent.grantee_node_id.as_deref() != Some(&requester_node_id) {
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    Json(serde_json::json!({ "error": "entitlement claimed by another node" })),
-                ));
+                return Err(AppError::forbidden("entitlement claimed by another node"));
             }
         }
 
@@ -1587,10 +1453,7 @@ async fn share_join(
         if let Some(ref bound) = ent.grantee_node_id
             && *bound != requester_node_id
         {
-            return Err((
-                StatusCode::FORBIDDEN,
-                Json(serde_json::json!({ "error": "entitlement bound to a different node" })),
-            ));
+            return Err(AppError::forbidden("entitlement bound to a different node"));
         }
 
         // Cedar policy evaluation for entitlement
@@ -1610,12 +1473,10 @@ async fn share_join(
                 &ctx,
             );
             if !decision.allowed {
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    Json(
-                        serde_json::json!({ "error": format!("entitlement policy denied: {}", decision.reason) }),
-                    ),
-                ));
+                return Err(AppError::forbidden(format!(
+                    "entitlement policy denied: {}",
+                    decision.reason
+                )));
             }
         }
 
@@ -1624,18 +1485,11 @@ async fn share_join(
         None
     };
 
-    let ticket = iroh_docs::DocTicket::from_str(&input.ticket).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "invalid ticket" })),
-        )
-    })?;
+    let ticket = iroh_docs::DocTicket::from_str(&input.ticket)
+        .map_err(|_| AppError::bad_request("invalid ticket"))?;
 
     if ticket.nodes.is_empty() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "ticket contains no nodes" })),
-        ));
+        return Err(AppError::bad_request("ticket contains no nodes"));
     }
 
     // ── Foreign-ticket entitlement enforcement ──────────────────────────
@@ -1652,10 +1506,7 @@ async fn share_join(
     // pure transport errors fall through to the next node.
     if consumed_local_ticket.is_none() {
         if input.entitlement_id.is_empty() {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "entitlementId is required" })),
-            ));
+            return Err(AppError::bad_request("entitlementId is required"));
         }
         let mut last_err: Option<String> = None;
         let mut accepted = false;
@@ -1674,16 +1525,11 @@ async fn share_join(
                         break;
                     } else {
                         // Explicit denial from this owner — surface the reason.
-                        return Err((
-                            StatusCode::FORBIDDEN,
-                            Json(serde_json::json!({
-                                "error": format!(
-                                    "entitlement claim denied by {}: {}",
-                                    node.id,
-                                    resp.error.unwrap_or_else(|| "denied".into())
-                                ),
-                            })),
-                        ));
+                        return Err(AppError::forbidden(format!(
+                            "entitlement claim denied by {}: {}",
+                            node.id,
+                            resp.error.unwrap_or_else(|| "denied".into())
+                        )));
                     }
                 }
                 Err(e) => {
@@ -1693,15 +1539,10 @@ async fn share_join(
             }
         }
         if !accepted {
-            return Err((
-                StatusCode::FORBIDDEN,
-                Json(serde_json::json!({
-                    "error": format!(
-                        "could not claim entitlement against any ticket node: {}",
-                        last_err.unwrap_or_else(|| "unknown".into())
-                    ),
-                })),
-            ));
+            return Err(AppError::forbidden(format!(
+                "could not claim entitlement against any ticket node: {}",
+                last_err.unwrap_or_else(|| "unknown".into())
+            )));
         }
     }
 
@@ -1728,20 +1569,10 @@ async fn share_join(
 
     let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))
         .await
-        .map_err(|_| {
-            (
-                StatusCode::REQUEST_TIMEOUT,
-                Json(serde_json::json!({
-                    "error": "share join timed out"
-                })),
-            )
-        })?
+        .map_err(|_| AppError::timeout("share join timed out"))?
         .map_err(|e| {
             eprintln!("[shareJoin] Failed to import ticket: {}", e);
-            (
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "failed to import ticket" })),
-            )
+            AppError::bad_request("failed to import ticket")
         })?;
 
     if let Err(err) = doc.start_sync(ticket_nodes).await {
@@ -1781,12 +1612,8 @@ async fn share_join(
         } else {
             RootPathPurpose::DownloadTarget
         };
-        validate_root_path(PathBuf::from(path).as_path(), purpose).map_err(|err| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": format!("invalid rootPath: {err}") })),
-            )
-        })?;
+        validate_root_path(PathBuf::from(path).as_path(), purpose)
+            .map_err(|err| AppError::bad_request(format!("invalid rootPath: {err}")))?;
     }
 
     if let Some(ref path) = root_path {
@@ -1905,7 +1732,7 @@ async fn share_join(
 )]
 async fn validate_path(
     Json(input): Json<ValidatePathInput>,
-) -> Result<Json<ValidatePathResponse>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<ValidatePathResponse>, AppError> {
     let purpose = match input.purpose.as_str() {
         "source" => RootPathPurpose::ShareSource,
         "target" => RootPathPurpose::DownloadTarget,
@@ -1941,16 +1768,12 @@ async fn validate_path(
 async fn share_remove(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareRemoveInput>,
-) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<serde_json::Value>, AppError> {
     use std::str::FromStr;
 
     // Parse the share ID as a namespace ID
-    let share_id = iroh_docs::NamespaceId::from_str(&input.share_id).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "invalid share id" })),
-        )
-    })?;
+    let share_id = iroh_docs::NamespaceId::from_str(&input.share_id)
+        .map_err(|_| AppError::bad_request("invalid share id"))?;
 
     // Verify the share exists by trying to open it
     let _doc = state
@@ -1959,17 +1782,9 @@ async fn share_remove(
         .await
         .map_err(|e| {
             eprintln!("[shareRemove] Failed to open doc: {}", e);
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "share not found" })),
-            )
+            AppError::not_found("share not found")
         })?
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "share not found" })),
-            )
-        })?;
+        .ok_or_else(|| AppError::not_found("share not found"))?;
 
     // Revoke all issued tickets for this share and cascade to entitlements
     if let Ok(tickets) = state.ticket_store.list_issued().await {
