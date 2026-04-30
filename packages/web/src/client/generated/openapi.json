@@ -196,6 +196,42 @@
 				}
 			}
 		},
+		"/api/peers/grant": {
+			"post": {
+				"tags": ["peer_api"],
+				"operationId": "peer_grant_update",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PeerGrantUpdateInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Grant updated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PeerGrantResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No existing grant for this peer+share",
+						"content": {
+							"application/json": {
+								"schema": {}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/peers/revoke": {
 			"post": {
 				"tags": ["peer_api"],
@@ -213,6 +249,42 @@
 				"responses": {
 					"200": {
 						"description": "Revoked peer and removed grants",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PeerRevokeResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid peer id",
+						"content": {
+							"application/json": {
+								"schema": {}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/peers/revokeShare": {
+			"post": {
+				"tags": ["peer_api"],
+				"operationId": "peer_share_revoke",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PeerShareRevokeInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Grant revoked for share",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -914,6 +986,39 @@
 					}
 				}
 			},
+			"PeerGrantResponse": {
+				"type": "object",
+				"required": ["peerId", "shareId", "capability", "updatedAt"],
+				"properties": {
+					"capability": {
+						"$ref": "#/components/schemas/ShareCapability"
+					},
+					"peerId": {
+						"type": "string"
+					},
+					"shareId": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				}
+			},
+			"PeerGrantUpdateInput": {
+				"type": "object",
+				"required": ["peerId", "shareId", "capability"],
+				"properties": {
+					"capability": {
+						"$ref": "#/components/schemas/ShareCapability"
+					},
+					"peerId": {
+						"type": "string"
+					},
+					"shareId": {
+						"type": "string"
+					}
+				}
+			},
 			"PeerRevokeInput": {
 				"type": "object",
 				"required": ["peerId"],
@@ -963,6 +1068,18 @@
 					}
 				}
 			},
+			"PeerShareRevokeInput": {
+				"type": "object",
+				"required": ["peerId", "shareId"],
+				"properties": {
+					"peerId": {
+						"type": "string"
+					},
+					"shareId": {
+						"type": "string"
+					}
+				}
+			},
 			"Share": {
 				"type": "object",
 				"required": ["id", "capability"],
@@ -1002,11 +1119,11 @@
 			},
 			"ShareJoinInput": {
 				"type": "object",
-				"required": ["ticket"],
+				"required": ["ticket", "entitlementId"],
 				"properties": {
 					"entitlementId": {
-						"type": ["string", "null"],
-						"description": "Entitlement ID to claim during join. Required when the issuer has\nentitlement-based authorization enabled."
+						"type": "string",
+						"description": "Entitlement ID to claim during join. Required when joining a\nlocally-issued ticket; ignored for foreign tickets."
 					},
 					"rootPath": {
 						"type": ["string", "null"]

@@ -116,6 +116,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/peers/grant": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations["peer_grant_update"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/peers/revoke": {
 		parameters: {
 			query?: never;
@@ -126,6 +142,22 @@ export interface paths {
 		get?: never;
 		put?: never;
 		post: operations["peer_revoke"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/peers/revokeShare": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations["peer_share_revoke"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -406,6 +438,17 @@ export interface components {
 			nodeId: string;
 			whitelistedPeers: number;
 		};
+		PeerGrantResponse: {
+			capability: components["schemas"]["ShareCapability"];
+			peerId: string;
+			shareId: string;
+			updatedAt: string;
+		};
+		PeerGrantUpdateInput: {
+			capability: components["schemas"]["ShareCapability"];
+			peerId: string;
+			shareId: string;
+		};
 		PeerRevokeInput: {
 			peerId: string;
 		};
@@ -419,6 +462,10 @@ export interface components {
 			shareCount: number;
 			syncState: components["schemas"]["SyncState"];
 			transferDirection: components["schemas"]["TransferDirection"];
+		};
+		PeerShareRevokeInput: {
+			peerId: string;
+			shareId: string;
 		};
 		Share: {
 			capability: string;
@@ -435,10 +482,10 @@ export interface components {
 		};
 		ShareJoinInput: {
 			/**
-			 * @description Entitlement ID to claim during join. Required when the issuer has
-			 *     entitlement-based authorization enabled.
+			 * @description Entitlement ID to claim during join. Required when joining a
+			 *     locally-issued ticket; ignored for foreign tickets.
 			 */
-			entitlementId?: string | null;
+			entitlementId: string;
 			rootPath?: string | null;
 			ticket: string;
 		};
@@ -721,6 +768,39 @@ export interface operations {
 			};
 		};
 	};
+	peer_grant_update: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PeerGrantUpdateInput"];
+			};
+		};
+		responses: {
+			/** @description Grant updated */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PeerGrantResponse"];
+				};
+			};
+			/** @description No existing grant for this peer+share */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+		};
+	};
 	peer_revoke: {
 		parameters: {
 			query?: never;
@@ -735,6 +815,39 @@ export interface operations {
 		};
 		responses: {
 			/** @description Revoked peer and removed grants */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PeerRevokeResponse"];
+				};
+			};
+			/** @description Invalid peer id */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+		};
+	};
+	peer_share_revoke: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PeerShareRevokeInput"];
+			};
+		};
+		responses: {
+			/** @description Grant revoked for share */
 			200: {
 				headers: {
 					[name: string]: unknown;
