@@ -76,6 +76,16 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
     }
   }
 
+  async function changePeerCapability(peerId: string, capability: 'Read' | 'Write') {
+    try {
+      await apiDataClient.updatePeerGrant({ peerId, shareId, capability });
+    } catch (e) {
+      @error = (e as Error).message;
+    } finally {
+      await loadPeers();
+    }
+  }
+
   async function generateTicket(mode: ShareCapability) {
     try {
       const res = await apiDataClient.issueShareTicket({ docId: shareId, mode });
@@ -171,7 +181,7 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
 
             <ShareSyncStatus progress={@syncProgress} />
 
-            <SharePeerList peers={@peers} onRevoke={revokePeer} />
+            <SharePeerList peers={@peers} onRevoke={revokePeer} onCapabilityChange={changePeerCapability} />
 
             <div>
               <div class="text-zinc-400 mb-3 font-semibold">{'Tickets'}</div>

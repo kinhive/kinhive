@@ -417,6 +417,23 @@ pub async fn peer_share_revoke(
             )
         })?;
 
+    // If the peer has no remaining grants on any share, also drop them from
+    // the QUIC whitelist so the transport layer rejects future connections in
+    // Strict mode (defence-in-depth: the AuthHook grant_store check is
+    // already in place but explicit revocation makes intent observable).
+    if removed {
+        let remaining = state
+            .ticket_store
+            .list_grants_for_node(&input.peer_id)
+            .await
+            .unwrap_or_default();
+        if remaining.is_empty()
+            && let Ok(id) = iroh::EndpointId::from_str(&input.peer_id)
+        {
+            state.auth.revoke(id);
+        }
+    }
+
     Ok(Json(PeerRevokeResponse {
         peer_id: input.peer_id,
         revoked: removed,

@@ -2,6 +2,8 @@ import type {
 	ActivityEvent,
 	IssuedTicket,
 	JoinedTicket,
+	PeerGrantResponse,
+	PeerGrantUpdateInput,
 	PeerRevokeResult,
 	PeerSession,
 	PeerShareRevokeInput,
@@ -29,7 +31,8 @@ type MutationName =
 	| "removeShare"
 	| "ticketRevoke"
 	| "peerRevoke"
-	| "peerShareRevoke";
+	| "peerShareRevoke"
+	| "peerGrantUpdate";
 
 export type MutationMetadata = {
 	hints: readonly string[];
@@ -151,6 +154,17 @@ export const mutationPolicyMap: MutationPolicyMap = {
 				queryKeys.activity(),
 				queryKeys.sharePeers(input.shareId),
 			];
+		},
+	},
+	peerGrantUpdate: {
+		metadata: {
+			hints: ["peers", "shares"],
+			highRisk: false,
+			manualOverride: false,
+		},
+		resolveInvalidateKeys: ({ variables }) => {
+			const input = variables as PeerGrantUpdateInput;
+			return [queryKeys.peers(), queryKeys.sharePeers(input.shareId)];
 		},
 	},
 };
@@ -303,6 +317,16 @@ export function revokeSharePeerWithPolicy(
 		name: "peerShareRevoke",
 		variables: input,
 		execute: (variables) => apiRestClient.revokeSharePeer(variables),
+	});
+}
+
+export function updatePeerGrantWithPolicy(
+	input: PeerGrantUpdateInput,
+): Promise<PeerGrantResponse> {
+	return runMutation({
+		name: "peerGrantUpdate",
+		variables: input,
+		execute: (variables) => apiRestClient.updatePeerGrant(variables),
 	});
 }
 

@@ -123,7 +123,11 @@ describe("mutation policies", () => {
 		);
 
 		await expect(
-			joinShareWithPolicy({ ticket: "tok", rootPath: "/tmp" }),
+			joinShareWithPolicy({
+				ticket: "tok",
+				entitlementId: "ent",
+				rootPath: "/tmp",
+			}),
 		).rejects.toThrow("join failed");
 
 		expect(

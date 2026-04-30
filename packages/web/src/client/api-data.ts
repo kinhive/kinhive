@@ -9,6 +9,7 @@ import type {
 	SyncProgress,
 } from "./api.ts";
 import type {
+	PeerGrantUpdateInput,
 	ShareCreateInput,
 	ShareJoinInput,
 	ShareRemoveInput,
@@ -24,6 +25,7 @@ import {
 	revokePeerWithPolicy,
 	revokeSharePeerWithPolicy,
 	revokeTicketWithPolicy,
+	updatePeerGrantWithPolicy,
 } from "./cache/mutationPolicies.ts";
 import { apiQueryClient } from "./cache/queryClient.ts";
 import { queryKeys } from "./cache/queryKeys.ts";
@@ -85,6 +87,8 @@ export const apiDataClient = {
 	revokePeer: (peerId: string) => revokePeerWithPolicy(peerId),
 	revokeSharePeer: (peerId: string, shareId: string) =>
 		revokeSharePeerWithPolicy({ peerId, shareId }),
+	updatePeerGrant: (input: PeerGrantUpdateInput) =>
+		updatePeerGrantWithPolicy(input),
 	issueShareTicket: async (
 		input: ShareTicketInput,
 	): Promise<ShareTicketOutput> => {
