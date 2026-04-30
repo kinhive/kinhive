@@ -1,6 +1,5 @@
 import type { MountInfo } from "../api.ts";
 import { apiRestClient } from "../api-rest.ts";
-import { resolveMountForPath } from "./mountUtils.ts";
 
 const CACHE_STALE_TIME = 30000; // 30 seconds
 
@@ -73,13 +72,4 @@ export function invalidateMountCache(): void {
 
 export function clearMountCache(): void {
 	globalCache = null;
-}
-
-/**
- * Check if a path resolves to a read-only mount.
- * Useful for validation before share creation or join.
- */
-export function isPathReadOnly(path: string, mounts: MountInfo[]): boolean {
-	const mount = resolveMountForPath(path, mounts);
-	return mount?.isReadOnly ?? false;
 }

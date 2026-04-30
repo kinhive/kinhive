@@ -26,28 +26,6 @@ type CommandAction = {
   run: () => void;
 };
 
-function normalizePath(path: string): string {
-  if (!path) return '/';
-  return path.length > 1 ? path.replace(/\/$/, '') : path;
-}
-
-function resolveMountForPath(path: string, mounts: MountInfo[]): MountInfo | null {
-  const normalizedPath = normalizePath(path);
-  let selected: MountInfo | null = null;
-
-  for (const mount of mounts) {
-    const mountPath = normalizePath(mount.target);
-    const isMatch = normalizedPath === mountPath || normalizedPath.startsWith(`${mountPath}/`);
-    if (!isMatch) continue;
-
-    if (!selected || mountPath.length > normalizePath(selected.target).length) {
-      selected = mount;
-    }
-  }
-
-  return selected;
-}
-
 export component App() {
   const { lastError, shares, createShare, joinShare, refreshShares } = useShares();
   let activeTab = track<WorkspaceTab>('overview');
