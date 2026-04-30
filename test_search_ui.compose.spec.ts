@@ -9,7 +9,7 @@ import {
 	openShareDetails,
 	waitForFile,
 	waitForSharesReady,
-} from "./test_search_ui.helpers";
+} from "./test_search_ui.helpers.ts";
 
 // ── Service URLs ──────────────────────────────────────────────────────────────
 // Override via COMPOSE_PEER1_URL / COMPOSE_PEER2_URL (see compose-e2e.env).

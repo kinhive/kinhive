@@ -8,13 +8,17 @@
 #   docker compose down -v                 # Stop and clean volumes
 #
 # Access:
-#   Peer 1: http://localhost:${PEER1_WEB_PORT:-3000}  (backend API: http://localhost:46815)
-#   Peer 2: http://localhost:${PEER2_WEB_PORT:-3002}  (backend API: http://localhost:46817)
+#   Peer 1: http://localhost:${PEER1_WEB_PORT:-13000}  (backend API: http://localhost:${PEER1_BACKEND_PORT:-13815})
+#   Peer 2: http://localhost:${PEER2_WEB_PORT:-13002}  (backend API: http://localhost:${PEER2_BACKEND_PORT:-13817})
+#
+# Defaults intentionally avoid the dev/local-E2E port ranges (3000-3002,
+# 46815-46817) so docker-compose can run alongside `pnpm dev:*` and
+# `pnpm test:e2e` without host port collisions.
 #
 # Testing:
-#   1. Create share on Peer 1 (UI at :3000)
+#   1. Create share on Peer 1 (UI at :13000)
 #   2. Generate ticket from Peer 1
-#   3. Join from Peer 2 UI (:3002) with ticket
+#   3. Join from Peer 2 UI (:13002) with ticket
 #   4. Files should sync via direct QUIC connection
 
 services:
@@ -30,7 +34,7 @@ services:
       IROH_DATA_DIR: /data/iroh-peer1
       RUST_LOG: ${RUST_LOG:-info}
     ports:
-      - "46815:46815"
+      - "${PEER1_BACKEND_PORT:-13815}:46815"
     volumes:
       - peer-1-data:/data
       - ${PEER1_SHARED_DIR:-${LOCAL_WORKSPACE_FOLDER:-.}/.data/compose-e2e/peer-1-shared}:/shared
@@ -58,7 +62,7 @@ services:
       IROH_DATA_DIR: /data/iroh-peer2
       RUST_LOG: ${RUST_LOG:-info}
     ports:
-      - "46817:46817"
+      - "${PEER2_BACKEND_PORT:-13817}:46817"
     volumes:
       - peer-2-data:/data
       - ${PEER2_SYNC_DIR:-${LOCAL_WORKSPACE_FOLDER:-.}/.data/compose-e2e/peer-2-sync}:/sync
@@ -89,7 +93,7 @@ services:
       # Points to the backend container within the network
       BACKEND_STATS_HOST: "peer-1-backend"
     ports:
-      - "${PEER1_WEB_PORT:-3000}:3000"
+      - "${PEER1_WEB_PORT:-13000}:3000"
     networks:
       - kinhive-network
     depends_on:
@@ -123,7 +127,7 @@ services:
       # Points to the backend container within the network
       BACKEND_STATS_HOST: "peer-2-backend"
     ports:
-      - "${PEER2_WEB_PORT:-3002}:3002"
+      - "${PEER2_WEB_PORT:-13002}:3002"
     networks:
       - kinhive-network
     depends_on:

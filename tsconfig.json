@@ -2,11 +2,12 @@
 	"extends": "./tsconfig.base.json",
 	"include": [
 		"test_search_ui.spec.ts",
+		"test_search_ui.compose.spec.ts",
 		"test_search_ui.helpers.ts",
 		"playwright.config.ts"
 	],
 	"compilerOptions": {
-		"lib": ["ES2024"],
+		"lib": ["ES2024", "DOM"],
 		"types": ["node", "@playwright/test"],
 		"skipLibCheck": true
 	}

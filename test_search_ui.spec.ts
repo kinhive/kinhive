@@ -12,7 +12,7 @@ import {
 	openShareDetails,
 	waitForFile,
 	waitForSharesReady,
-} from "./test_search_ui.helpers";
+} from "./test_search_ui.helpers.ts";
 
 type PeerConfig = {
 	name: string;
