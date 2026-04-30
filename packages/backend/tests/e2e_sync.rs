@@ -715,3 +715,242 @@ async fn multiple_files_sync_to_reader() -> anyhow::Result<()> {
     node_b.close().await;
     Ok(())
 }
+
+// ── Foreign-ticket entitlement enforcement ──────────────────────────────────
+
+/// Joining a foreign ticket with a wrong entitlement id should be rejected by
+/// the owner via the entitlement-claim protocol.
+#[tokio::test(flavor = "multi_thread")]
+async fn foreign_ticket_join_rejects_unknown_entitlement() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let share = create_share(&node_a, "e2e-ent-unknown", None).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let GeneratedTicket { ticket, .. } = generate_ticket(&node_a, share_id, "Read").await?;
+    cross_whitelist(&node_a, &node_b);
+
+    let (status, body) = join_share_raw(
+        &node_b,
+        &ticket,
+        "00000000-0000-0000-0000-000000000000",
+        None,
+    )
+    .await?;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "join with bogus entitlement should be denied; body = {body}"
+    );
+    assert!(
+        body["error"].as_str().unwrap_or("").contains("entitlement"),
+        "denial reason should mention entitlement; body = {body}"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// Joining a foreign ticket with an entitlement that belongs to a *different*
+/// ticket on the same owner must be denied.
+#[tokio::test(flavor = "multi_thread")]
+async fn foreign_ticket_join_rejects_entitlement_from_other_ticket() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    // Use two distinct shares so the second ticket string differs from the
+    // first; iroh deterministically returns the same ticket bytes for the
+    // same (doc, node, mode), which collides on a single share.
+    let share_one = create_share(&node_a, "e2e-ent-cross-1", None).await?;
+    let share_one_id = share_one["id"].as_str().unwrap();
+    let share_two = create_share(&node_a, "e2e-ent-cross-2", None).await?;
+    let share_two_id = share_two["id"].as_str().unwrap();
+
+    let GeneratedTicket {
+        ticket: ticket_one, ..
+    } = generate_ticket(&node_a, share_one_id, "Read").await?;
+    let GeneratedTicket {
+        entitlement_id: ent_two,
+        ..
+    } = generate_ticket(&node_a, share_two_id, "Read").await?;
+    cross_whitelist(&node_a, &node_b);
+
+    let (status, body) = join_share_raw(&node_b, &ticket_one, &ent_two, None).await?;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "join with cross-ticket entitlement should be denied; body = {body}"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// Joining a foreign ticket with a revoked entitlement must be denied.
+#[tokio::test(flavor = "multi_thread")]
+async fn foreign_ticket_join_rejects_revoked_entitlement() -> anyhow::Result<()> {
+    use tower::ServiceExt;
+
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let share = create_share(&node_a, "e2e-ent-revoked", None).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let GeneratedTicket {
+        ticket,
+        entitlement_id: ent_id,
+    } = generate_ticket(&node_a, share_id, "Read").await?;
+    cross_whitelist(&node_a, &node_b);
+
+    let revoke_resp = node_a
+        .app
+        .clone()
+        .oneshot(crate::support::post_json(
+            "/api/entitlements/revoke",
+            serde_json::json!({ "entitlementId": ent_id }).to_string(),
+        )?)
+        .await?;
+    assert_eq!(revoke_resp.status(), StatusCode::OK);
+
+    let (status, body) = join_share_raw(&node_b, &ticket, &ent_id, None).await?;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "join with revoked entitlement must be denied; body = {body}"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+// ── Multi-entitlement-per-ticket use cases ──────────────────────────────────
+//
+// Why multiple entitlements per ticket exist:
+//   A single ticket string is the *transport* artefact (carries just the
+//   doc id + node addr + capability seal).  Each entitlement is the *grant*
+//   bound atomically to one consumer node id.  Issuing a ticket with N
+//   entitlements means: "give the same logical share to up to N distinct
+//   peers, each binding tracked independently for revoke/audit/policy".
+//   Use cases:
+//     • Onboarding a small workgroup with one OOB ticket distribution.
+//     • Issuing N "single-use" device admissions; each device claims its
+//       own entitlement, leaving the others untouched.
+//     • Differentiated revocation: revoke one device without invalidating
+//       the others or having to re-issue the ticket.
+
+/// Two distinct nodes can each claim a separate entitlement from the same
+/// ticket and both end up with the share.
+#[tokio::test(flavor = "multi_thread")]
+async fn multi_entitlement_ticket_two_distinct_joiners() -> anyhow::Result<()> {
+    use tower::ServiceExt;
+
+    let node_owner = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let node_c = TestNode::start().await?;
+
+    let share = create_share(&node_owner, "e2e-multi-ent", None).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let resp = node_owner
+        .app
+        .clone()
+        .oneshot(crate::support::post_json(
+            "/api/shareTicket",
+            serde_json::json!({
+                "docId": share_id,
+                "mode": "Read",
+                "entitlementCount": 2,
+            })
+            .to_string(),
+        )?)
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = crate::support::json_body(resp).await?;
+    let ticket = json["ticket"].as_str().unwrap().to_string();
+    let ents = json["entitlements"].as_array().unwrap();
+    assert_eq!(
+        ents.len(),
+        2,
+        "shareTicket should return 2 entitlements; got {json}"
+    );
+    let ent_b = ents[0]["entitlementId"].as_str().unwrap().to_string();
+    let ent_c = ents[1]["entitlementId"].as_str().unwrap().to_string();
+    assert_ne!(ent_b, ent_c, "entitlement ids must be distinct");
+
+    cross_whitelist(&node_owner, &node_b);
+    cross_whitelist(&node_owner, &node_c);
+
+    let (status_b, body_b) = join_share_raw(&node_b, &ticket, &ent_b, None).await?;
+    assert_eq!(
+        status_b,
+        StatusCode::OK,
+        "B should join with its own entitlement; body = {body_b}"
+    );
+
+    let (status_c, body_c) = join_share_raw(&node_c, &ticket, &ent_c, None).await?;
+    assert_eq!(
+        status_c,
+        StatusCode::OK,
+        "C should join with its own entitlement; body = {body_c}"
+    );
+
+    node_owner.close().await;
+    node_b.close().await;
+    node_c.close().await;
+    Ok(())
+}
+
+/// An entitlement that has already been claimed by another node must not be
+/// re-claimable by a different node, even when the ticket itself is shared.
+#[tokio::test(flavor = "multi_thread")]
+async fn multi_entitlement_ticket_prevents_reuse_by_other_node() -> anyhow::Result<()> {
+    use tower::ServiceExt;
+
+    let node_owner = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let node_c = TestNode::start().await?;
+
+    let share = create_share(&node_owner, "e2e-multi-ent-reuse", None).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let resp = node_owner
+        .app
+        .clone()
+        .oneshot(crate::support::post_json(
+            "/api/shareTicket",
+            serde_json::json!({
+                "docId": share_id,
+                "mode": "Read",
+                "entitlementCount": 2,
+            })
+            .to_string(),
+        )?)
+        .await?;
+    let json = crate::support::json_body(resp).await?;
+    let ticket = json["ticket"].as_str().unwrap().to_string();
+    let ents = json["entitlements"].as_array().unwrap();
+    let ent_first = ents[0]["entitlementId"].as_str().unwrap().to_string();
+
+    cross_whitelist(&node_owner, &node_b);
+    cross_whitelist(&node_owner, &node_c);
+
+    let (status_b, _) = join_share_raw(&node_b, &ticket, &ent_first, None).await?;
+    assert_eq!(status_b, StatusCode::OK);
+
+    let (status_c, body_c) = join_share_raw(&node_c, &ticket, &ent_first, None).await?;
+    assert_eq!(
+        status_c,
+        StatusCode::FORBIDDEN,
+        "second node must not be able to reuse a claimed entitlement; body = {body_c}"
+    );
+
+    node_owner.close().await;
+    node_b.close().await;
+    node_c.close().await;
+    Ok(())
+}

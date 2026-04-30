@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod auth;
+pub mod entitlement_claim;
 pub mod entitlement_store;
 pub mod fs;
 pub mod mirror_state;
@@ -340,9 +341,8 @@ pub async fn create_app_from_endpoint(
     let ticket_seq_start = ticket_store.next_seq().await.unwrap_or(1);
 
     // Attach grant store for defence-in-depth checking in Strict mode.
-    if auth_hook.mode() == AuthMode::Strict {
-        auth_hook.set_grant_store(ticket_store.clone());
-    }
+    // Setting unconditionally is safe: Open mode never consults the store.
+    auth_hook.set_grant_store(ticket_store.clone());
 
     // Restore trusted peers discovered from prior ticket joins.
     for raw_id in trusted_peers.ids().await {
@@ -357,10 +357,18 @@ pub async fn create_app_from_endpoint(
 
     // Register all iroh sub-protocols so the router can route incoming QUIC
     // connections by ALPN.
+    let entitlement_handler = Arc::new(entitlement_claim::EntitlementClaimHandler::new(
+        ticket_store.clone(),
+        auth_hook.clone(),
+    ));
     let iroh_router = IrohRouter::builder(endpoint.clone())
         .accept(BLOBS_ALPN, Arc::new(BlobsProtocol::new(&blobs_store, None)))
         .accept(GOSSIP_ALPN, Arc::new(gossip.clone()))
         .accept(DOCS_ALPN, Arc::new(docs.clone()))
+        .accept(
+            entitlement_claim::ENTITLEMENT_CLAIM_ALPN,
+            entitlement_handler,
+        )
         .spawn();
 
     // Re-start file watchers for any shares that already had a rootPath.
@@ -1628,6 +1636,73 @@ async fn share_join(
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": "ticket contains no nodes" })),
         ));
+    }
+
+    // ── Foreign-ticket entitlement enforcement ──────────────────────────
+    // Local tickets are already validated above against this node's own
+    // entitlement store.  For foreign tickets, perform a network-level claim
+    // against the issuing owner so that:
+    //   • the owner verifies and binds the entitlement to this node,
+    //   • the owner records a per-share peer grant,
+    //   • the owner whitelists this peer so the reverse iroh-docs sync
+    //     connection is admitted in Strict mode.
+    //
+    // We try each node in the ticket sequentially (typical tickets contain a
+    // single owner node).  Any explicit owner-side denial aborts the join;
+    // pure transport errors fall through to the next node.
+    if consumed_local_ticket.is_none() {
+        if input.entitlement_id.is_empty() {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "entitlementId is required" })),
+            ));
+        }
+        let mut last_err: Option<String> = None;
+        let mut accepted = false;
+        for node in &ticket.nodes {
+            match entitlement_claim::claim_entitlement_remote(
+                &state.endpoint,
+                node.clone(),
+                &input.ticket,
+                &input.entitlement_id,
+            )
+            .await
+            {
+                Ok(resp) => {
+                    if resp.ok {
+                        accepted = true;
+                        break;
+                    } else {
+                        // Explicit denial from this owner — surface the reason.
+                        return Err((
+                            StatusCode::FORBIDDEN,
+                            Json(serde_json::json!({
+                                "error": format!(
+                                    "entitlement claim denied by {}: {}",
+                                    node.id,
+                                    resp.error.unwrap_or_else(|| "denied".into())
+                                ),
+                            })),
+                        ));
+                    }
+                }
+                Err(e) => {
+                    last_err = Some(format!("{e:#}"));
+                    continue;
+                }
+            }
+        }
+        if !accepted {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({
+                    "error": format!(
+                        "could not claim entitlement against any ticket node: {}",
+                        last_err.unwrap_or_else(|| "unknown".into())
+                    ),
+                })),
+            ));
+        }
     }
 
     let ticket_nodes = ticket.nodes.clone();
