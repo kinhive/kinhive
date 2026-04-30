@@ -20,9 +20,10 @@ pub async fn create_share(
 pub async fn join_share_raw(
     node: &TestNode,
     ticket: &str,
+    entitlement_id: &str,
     root_path: Option<&str>,
 ) -> anyhow::Result<(StatusCode, serde_json::Value)> {
-    let body = serde_json::json!({ "ticket": ticket, "rootPath": root_path }).to_string();
+    let body = serde_json::json!({ "ticket": ticket, "entitlementId": entitlement_id, "rootPath": root_path }).to_string();
     let resp = node
         .app
         .clone()

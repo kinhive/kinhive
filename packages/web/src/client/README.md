@@ -57,7 +57,7 @@ export const App = () => {
 ## Generated Types
 
 - **`generated/`** — Auto-generated OpenAPI types from backend schema
-- Run `pnpm generate:openapi:web` to regenerate after backend API changes
+- Run `pnpm generate:openapi` to regenerate after backend API changes
 - Do not edit generated files directly; regenerate instead
 
 ## Testing

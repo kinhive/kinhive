@@ -1,0 +1,1315 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "backend-rs",
+		"description": "",
+		"license": {
+			"name": ""
+		},
+		"version": "0.1.0"
+	},
+	"paths": {
+		"/api/activity": {
+			"get": {
+				"tags": ["activity"],
+				"operationId": "activity_list",
+				"responses": {
+					"200": {
+						"description": "Recent lifecycle activity",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/ActivityEvent"
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/entitlements": {
+			"get": {
+				"tags": [],
+				"operationId": "entitlements_list",
+				"parameters": [
+					{
+						"name": "ticketId",
+						"in": "query",
+						"description": "Ticket ID to list entitlements for",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Entitlements for ticket",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/EntitlementRecord"
+									}
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Store error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/entitlements/revoke": {
+			"post": {
+				"tags": [],
+				"operationId": "entitlement_revoke",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EntitlementRevokeInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Revoked entitlement",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/EntitlementRecord"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Entitlement not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/mounts": {
+			"get": {
+				"tags": [],
+				"operationId": "mounts_list",
+				"responses": {
+					"200": {
+						"description": "Mounted filesystems visible to this process",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/MountInfoResponse"
+									}
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Failed to inspect mounts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/nodeInfo": {
+			"get": {
+				"tags": [],
+				"operationId": "node_info",
+				"responses": {
+					"200": {
+						"description": "Node information",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/NodeInfoResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/openapi.json": {
+			"get": {
+				"tags": [],
+				"operationId": "openapi_json",
+				"responses": {
+					"200": {
+						"description": "OpenAPI schema",
+						"content": {
+							"application/json": {
+								"schema": {}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/peers": {
+			"get": {
+				"tags": ["peer_api"],
+				"operationId": "peers_list",
+				"responses": {
+					"200": {
+						"description": "Known peers and current session metadata",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/PeerSessionResponse"
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/peers/revoke": {
+			"post": {
+				"tags": ["peer_api"],
+				"operationId": "peer_revoke",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PeerRevokeInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Revoked peer and removed grants",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PeerRevokeResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid peer id",
+						"content": {
+							"application/json": {
+								"schema": {}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/shareCreate": {
+			"post": {
+				"tags": [],
+				"operationId": "share_create",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShareCreateInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Created share",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Share"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Bad request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/shareJoin": {
+			"post": {
+				"tags": [],
+				"operationId": "share_join",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShareJoinInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Joined share",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Share"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Bad request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"408": {
+						"description": "Join timed out",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/sharePeers": {
+			"get": {
+				"tags": ["peer_api"],
+				"operationId": "share_peers",
+				"parameters": [
+					{
+						"name": "shareId",
+						"in": "query",
+						"description": "Share id to list granted peers for",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Peers with access grants for the share",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/SharePeerResponse"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid share id",
+						"content": {
+							"application/json": {
+								"schema": {}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/shareRemove": {
+			"post": {
+				"tags": [],
+				"operationId": "share_remove",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShareRemoveInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Share removed successfully",
+						"content": {
+							"application/json": {
+								"schema": {}
+							}
+						}
+					},
+					"404": {
+						"description": "Share not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/shareSyncProgress": {
+			"get": {
+				"tags": [],
+				"operationId": "share_sync_progress",
+				"parameters": [
+					{
+						"name": "shareId",
+						"in": "query",
+						"description": "Share id to fetch sync progress for",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Sync progress for share",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShareSyncProgressResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No sync progress found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/shareTicket": {
+			"post": {
+				"tags": [],
+				"operationId": "share_ticket",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShareTicketInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Generated share ticket",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TicketResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Bad request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Failed to generate ticket",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/sharesList": {
+			"get": {
+				"tags": [],
+				"operationId": "shares_list",
+				"responses": {
+					"200": {
+						"description": "List all shares",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Share"
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/tickets/constraints": {
+			"post": {
+				"tags": [],
+				"operationId": "ticket_update_constraints",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TicketConstraintUpdateInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated ticket",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IssuedTicketRecord"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Ticket not pending",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Ticket not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/tickets/issued": {
+			"get": {
+				"tags": [],
+				"operationId": "issued_tickets_list",
+				"responses": {
+					"200": {
+						"description": "List issued tickets",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/IssuedTicketRecord"
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/tickets/joined": {
+			"get": {
+				"tags": [],
+				"operationId": "joined_tickets_list",
+				"responses": {
+					"200": {
+						"description": "List joined tickets",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/JoinedTicketRecord"
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/tickets/revoke": {
+			"post": {
+				"tags": [],
+				"operationId": "ticket_revoke",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TicketRevokeInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Revoked or current ticket state",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IssuedTicketRecord"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Ticket not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/validatePath": {
+			"post": {
+				"tags": [],
+				"operationId": "validate_path",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ValidatePathInput"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Path validation result",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ValidatePathResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Bad request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"schemas": {
+			"ActivityEvent": {
+				"type": "object",
+				"required": ["id", "kind", "message", "createdAt"],
+				"properties": {
+					"createdAt": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/ActivityEventKind"
+					},
+					"message": {
+						"type": "string"
+					},
+					"peerId": {
+						"type": ["string", "null"]
+					},
+					"shareId": {
+						"type": ["string", "null"]
+					},
+					"ticketId": {
+						"type": ["string", "null"]
+					}
+				}
+			},
+			"ActivityEventKind": {
+				"type": "string",
+				"enum": [
+					"share_created",
+					"ticket_issued",
+					"ticket_revoked",
+					"share_joined",
+					"share_removed",
+					"peer_revoked"
+				]
+			},
+			"ConnectionPath": {
+				"type": "string",
+				"enum": ["unknown", "direct", "relay"]
+			},
+			"EntitlementListQuery": {
+				"type": "object",
+				"required": ["ticketId"],
+				"properties": {
+					"ticketId": {
+						"type": "string"
+					}
+				}
+			},
+			"EntitlementRecord": {
+				"type": "object",
+				"required": [
+					"entitlementId",
+					"issuedTicketId",
+					"status",
+					"maxUses",
+					"useCount",
+					"createdAt"
+				],
+				"properties": {
+					"createdAt": {
+						"type": "string"
+					},
+					"entitlementId": {
+						"type": "string"
+					},
+					"expiresAt": {
+						"type": ["string", "null"]
+					},
+					"granteeNodeId": {
+						"type": ["string", "null"]
+					},
+					"issuedTicketId": {
+						"type": "string"
+					},
+					"maxUses": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0
+					},
+					"status": {
+						"$ref": "#/components/schemas/TicketStatus"
+					},
+					"useCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0
+					}
+				}
+			},
+			"EntitlementRevokeInput": {
+				"type": "object",
+				"required": ["entitlementId"],
+				"properties": {
+					"entitlementId": {
+						"type": "string"
+					}
+				}
+			},
+			"ErrorResponse": {
+				"type": "object",
+				"required": ["error"],
+				"properties": {
+					"error": {
+						"type": "string"
+					}
+				}
+			},
+			"IssuedTicketRecord": {
+				"type": "object",
+				"required": [
+					"id",
+					"shareId",
+					"mode",
+					"ticket",
+					"status",
+					"createdAt",
+					"useCount",
+					"constraints",
+					"constraintsLabel"
+				],
+				"properties": {
+					"constraints": {
+						"$ref": "#/components/schemas/Vec"
+					},
+					"constraintsLabel": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"expiresAt": {
+						"type": ["string", "null"]
+					},
+					"id": {
+						"type": "string"
+					},
+					"mode": {
+						"type": "string"
+					},
+					"shareId": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/TicketStatus"
+					},
+					"ticket": {
+						"type": "string"
+					},
+					"useCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0
+					}
+				}
+			},
+			"JoinedTicketRecord": {
+				"type": "object",
+				"required": ["id", "shareId", "ticket", "joinedAt"],
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"issuedTicketId": {
+						"type": ["string", "null"]
+					},
+					"joinedAt": {
+						"type": "string"
+					},
+					"rootPath": {
+						"type": ["string", "null"]
+					},
+					"shareId": {
+						"type": "string"
+					},
+					"ticket": {
+						"type": "string"
+					}
+				}
+			},
+			"MountInfoResponse": {
+				"type": "object",
+				"required": ["source", "target", "fsType", "isReadOnly"],
+				"properties": {
+					"fsType": {
+						"type": "string"
+					},
+					"isReadOnly": {
+						"type": "boolean"
+					},
+					"source": {
+						"type": "string"
+					},
+					"target": {
+						"type": "string"
+					}
+				}
+			},
+			"NodeAddrResponse": {
+				"type": "object",
+				"required": ["nodeId", "addresses"],
+				"properties": {
+					"addresses": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"nodeId": {
+						"type": "string"
+					},
+					"relayUrl": {
+						"type": ["string", "null"]
+					}
+				}
+			},
+			"NodeInfoResponse": {
+				"type": "object",
+				"required": [
+					"nodeId",
+					"nodeAddr",
+					"activeWatchers",
+					"whitelistedPeers"
+				],
+				"properties": {
+					"activeWatchers": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"nodeAddr": {
+						"$ref": "#/components/schemas/NodeAddrResponse"
+					},
+					"nodeId": {
+						"type": "string"
+					},
+					"whitelistedPeers": {
+						"type": "integer",
+						"minimum": 0
+					}
+				}
+			},
+			"PeerRevokeInput": {
+				"type": "object",
+				"required": ["peerId"],
+				"properties": {
+					"peerId": {
+						"type": "string"
+					}
+				}
+			},
+			"PeerRevokeResponse": {
+				"type": "object",
+				"required": ["peerId", "revoked"],
+				"properties": {
+					"peerId": {
+						"type": "string"
+					},
+					"revoked": {
+						"type": "boolean"
+					}
+				}
+			},
+			"PeerSessionResponse": {
+				"type": "object",
+				"required": [
+					"peerId",
+					"shareCount",
+					"connectionPath",
+					"syncState",
+					"transferDirection"
+				],
+				"properties": {
+					"connectionPath": {
+						"$ref": "#/components/schemas/ConnectionPath"
+					},
+					"peerId": {
+						"type": "string"
+					},
+					"shareCount": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"syncState": {
+						"$ref": "#/components/schemas/SyncState"
+					},
+					"transferDirection": {
+						"$ref": "#/components/schemas/TransferDirection"
+					}
+				}
+			},
+			"Share": {
+				"type": "object",
+				"required": ["id", "capability"],
+				"properties": {
+					"capability": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": ["string", "null"]
+					},
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": ["string", "null"]
+					},
+					"rootPath": {
+						"type": ["string", "null"]
+					}
+				}
+			},
+			"ShareCapability": {
+				"type": "string",
+				"enum": ["Read", "Write"]
+			},
+			"ShareCreateInput": {
+				"type": "object",
+				"required": ["name"],
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"rootPath": {
+						"type": ["string", "null"]
+					}
+				}
+			},
+			"ShareJoinInput": {
+				"type": "object",
+				"required": ["ticket"],
+				"properties": {
+					"entitlementId": {
+						"type": ["string", "null"],
+						"description": "Entitlement ID to claim during join. Required when the issuer has\nentitlement-based authorization enabled."
+					},
+					"rootPath": {
+						"type": ["string", "null"]
+					},
+					"ticket": {
+						"type": "string"
+					}
+				}
+			},
+			"SharePeerResponse": {
+				"type": "object",
+				"required": [
+					"peerId",
+					"capability",
+					"connectionPath",
+					"syncState",
+					"transferDirection"
+				],
+				"properties": {
+					"capability": {
+						"$ref": "#/components/schemas/ShareCapability"
+					},
+					"connectionPath": {
+						"$ref": "#/components/schemas/ConnectionPath"
+					},
+					"peerId": {
+						"type": "string"
+					},
+					"syncState": {
+						"$ref": "#/components/schemas/SyncState"
+					},
+					"transferDirection": {
+						"$ref": "#/components/schemas/TransferDirection"
+					}
+				}
+			},
+			"ShareRemoveInput": {
+				"type": "object",
+				"required": ["shareId"],
+				"properties": {
+					"shareId": {
+						"type": "string"
+					}
+				}
+			},
+			"ShareSyncProgressResponse": {
+				"type": "object",
+				"required": [
+					"shareId",
+					"phase",
+					"processedItems",
+					"updatedAt",
+					"message",
+					"isError"
+				],
+				"properties": {
+					"isError": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"phase": {
+						"type": "string"
+					},
+					"processedItems": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0
+					},
+					"shareId": {
+						"type": "string"
+					},
+					"totalItems": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"minimum": 0
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				}
+			},
+			"ShareTicketInput": {
+				"type": "object",
+				"required": ["docId", "mode"],
+				"properties": {
+					"constraints": {
+						"oneOf": [
+							{
+								"type": "null"
+							},
+							{
+								"$ref": "#/components/schemas/Vec"
+							}
+						]
+					},
+					"docId": {
+						"type": "string"
+					},
+					"entitlementCount": {
+						"type": "integer",
+						"format": "int32",
+						"description": "Number of entitlements to create (default 1).",
+						"minimum": 0
+					},
+					"expiresAt": {
+						"type": ["string", "null"]
+					},
+					"mode": {
+						"type": "string"
+					}
+				}
+			},
+			"SyncState": {
+				"type": "string",
+				"enum": ["idle", "syncing", "completed", "error"]
+			},
+			"TicketConstraint": {
+				"oneOf": [
+					{
+						"type": "object",
+						"description": "Ticket may be used at most `max` times.  `max: 1` yields single-use.",
+						"required": ["max", "type"],
+						"properties": {
+							"max": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0
+							},
+							"type": {
+								"type": "string",
+								"enum": ["max_uses"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"description": "Ticket is valid for `duration_secs` seconds after creation.",
+						"required": ["durationSecs", "type"],
+						"properties": {
+							"durationSecs": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0
+							},
+							"type": {
+								"type": "string",
+								"enum": ["expires_after"]
+							}
+						}
+					}
+				],
+				"description": "A single constraint that governs ticket usage."
+			},
+			"TicketConstraintUpdateInput": {
+				"type": "object",
+				"required": ["id", "constraints"],
+				"properties": {
+					"constraints": {
+						"$ref": "#/components/schemas/Vec"
+					},
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"TicketResponse": {
+				"type": "object",
+				"required": [
+					"id",
+					"ticket",
+					"status",
+					"createdAt",
+					"useCount",
+					"constraints",
+					"constraintsLabel",
+					"entitlements"
+				],
+				"properties": {
+					"constraints": {
+						"$ref": "#/components/schemas/Vec"
+					},
+					"constraintsLabel": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"entitlements": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/EntitlementRecord"
+						}
+					},
+					"expiresAt": {
+						"type": ["string", "null"]
+					},
+					"id": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/TicketStatus"
+					},
+					"ticket": {
+						"type": "string"
+					},
+					"useCount": {
+						"type": "integer",
+						"format": "int64",
+						"minimum": 0
+					}
+				}
+			},
+			"TicketRevokeInput": {
+				"type": "object",
+				"required": ["id"],
+				"properties": {
+					"id": {
+						"type": "string"
+					}
+				}
+			},
+			"TicketStatus": {
+				"type": "string",
+				"description": "Lifecycle status of an issued ticket.",
+				"enum": ["pending", "claimed", "expired", "revoked"]
+			},
+			"TransferDirection": {
+				"type": "string",
+				"enum": ["idle", "upload", "download", "bidirectional"]
+			},
+			"ValidatePathInput": {
+				"type": "object",
+				"required": ["purpose", "rootPath"],
+				"properties": {
+					"purpose": {
+						"type": "string"
+					},
+					"rootPath": {
+						"type": "string"
+					}
+				}
+			},
+			"ValidatePathResponse": {
+				"type": "object",
+				"required": ["valid"],
+				"properties": {
+					"reason": {
+						"type": ["string", "null"]
+					},
+					"valid": {
+						"type": "boolean"
+					}
+				}
+			},
+			"Vec": {
+				"type": "array",
+				"items": {
+					"oneOf": [
+						{
+							"type": "object",
+							"description": "Ticket may be used at most `max` times.  `max: 1` yields single-use.",
+							"required": ["max", "type"],
+							"properties": {
+								"max": {
+									"type": "integer",
+									"format": "int64",
+									"minimum": 0
+								},
+								"type": {
+									"type": "string",
+									"enum": ["max_uses"]
+								}
+							}
+						},
+						{
+							"type": "object",
+							"description": "Ticket is valid for `duration_secs` seconds after creation.",
+							"required": ["durationSecs", "type"],
+							"properties": {
+								"durationSecs": {
+									"type": "integer",
+									"format": "int64",
+									"minimum": 0
+								},
+								"type": {
+									"type": "string",
+									"enum": ["expires_after"]
+								}
+							}
+						}
+					],
+					"description": "A single constraint that governs ticket usage."
+				}
+			}
+		}
+	},
+	"tags": [
+		{
+			"name": "api",
+			"description": "Kinhive backend HTTP API"
+		}
+	],
+	"$schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07"
+}

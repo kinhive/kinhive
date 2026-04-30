@@ -1,15 +1,18 @@
 pub mod activity;
 pub mod auth;
+pub mod entitlement_store;
 pub mod fs;
 pub mod mirror_state;
 pub mod peer_api;
-pub mod permissions;
+pub mod peer_grant_store;
 pub mod reconciler;
 pub mod sync;
+pub mod ticket_policy;
+pub mod ticket_store;
 pub mod trusted_peers;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::PathBuf,
     str::FromStr,
     sync::Arc,
@@ -37,28 +40,27 @@ use activity::{
     ActivityEvent, ActivityEventKind, ActivityStore, activity_list, build_activity_event,
 };
 use auth::{AuthHook, AuthMode};
+use entitlement_store::StoredEntitlement;
 use fs::{
     MountDescriptor, RootPathPurpose, WatcherManager, load_mount_descriptors, validate_root_path,
 };
 use mirror_state::{MirrorStateStore, PathKind};
 use peer_api::{
-    PeerRevokeInput, PeerRevokeResponse, PeerSessionResponse, ShareCapability, SharePeerResponse,
-    peer_revoke, peers_list, share_peers,
+    PeerGrantResponse, PeerGrantUpdateInput, PeerRevokeInput, PeerRevokeResponse,
+    PeerSessionResponse, PeerShareRevokeInput, ShareCapability, SharePeerResponse,
+    peer_grant_update, peer_revoke, peer_share_revoke, peers_list, share_peers,
 };
-use permissions::PermissionStore;
 use reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
+use ticket_policy::{
+    TicketConstraint, TicketConstraints, TicketPolicyEngine, TicketStatus,
+    constraints_display_label, default_constraints,
+};
+use ticket_store::{SqliteTicketStore, StoredIssuedTicket, StoredJoinedTicket};
 
 const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, ToSchema)]
-#[serde(rename_all = "lowercase")]
-enum TicketStatus {
-    Pending,
-    Claimed,
-    Expired,
-    Revoked,
-}
+// ── API response types ───────────────────────────────────────────────────────
 
 #[derive(Serialize, Clone, ToSchema)]
 struct IssuedTicketRecord {
@@ -72,8 +74,11 @@ struct IssuedTicketRecord {
     created_at: String,
     #[serde(rename = "expiresAt")]
     expires_at: Option<String>,
-    #[serde(rename = "oneTime")]
-    one_time: bool,
+    #[serde(rename = "useCount")]
+    use_count: u64,
+    constraints: TicketConstraints,
+    #[serde(rename = "constraintsLabel")]
+    constraints_label: String,
 }
 
 #[derive(Serialize, Clone, ToSchema)]
@@ -90,38 +95,68 @@ struct JoinedTicketRecord {
     issued_ticket_id: Option<String>,
 }
 
-#[derive(Default)]
-struct TicketStore {
-    issued: Vec<IssuedTicketRecord>,
-    joined: Vec<JoinedTicketRecord>,
+impl From<StoredIssuedTicket> for IssuedTicketRecord {
+    fn from(t: StoredIssuedTicket) -> Self {
+        let label = constraints_display_label(&t.constraints);
+        Self {
+            id: t.id,
+            share_id: t.share_id,
+            mode: t.mode,
+            ticket: t.ticket,
+            status: t.status,
+            created_at: t.created_at,
+            expires_at: t.expires_at,
+            use_count: t.use_count,
+            constraints: t.constraints,
+            constraints_label: label,
+        }
+    }
 }
 
-impl TicketStore {
-    fn expire_due_and_cleanup(&mut self) {
-        let now = chrono::Utc::now();
-        for t in &mut self.issued {
-            if t.status != TicketStatus::Pending {
-                continue;
-            }
-            let Some(expires_at) = &t.expires_at else {
-                continue;
-            };
-            if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(expires_at)
-                && dt.with_timezone(&chrono::Utc) <= now
-            {
-                t.status = TicketStatus::Expired;
-            }
+impl From<StoredJoinedTicket> for JoinedTicketRecord {
+    fn from(t: StoredJoinedTicket) -> Self {
+        Self {
+            id: t.id,
+            share_id: t.share_id,
+            ticket: t.ticket,
+            joined_at: t.joined_at,
+            root_path: t.root_path,
+            issued_ticket_id: t.issued_ticket_id,
         }
+    }
+}
 
-        // Drop expired one-time tickets that were never claimed.
-        let referenced_ticket_ids: HashSet<String> = self
-            .joined
-            .iter()
-            .filter_map(|j| j.issued_ticket_id.clone())
-            .collect();
+#[derive(Serialize, Clone, ToSchema)]
+struct EntitlementRecord {
+    #[serde(rename = "entitlementId")]
+    entitlement_id: String,
+    #[serde(rename = "issuedTicketId")]
+    issued_ticket_id: String,
+    #[serde(rename = "granteeNodeId")]
+    grantee_node_id: Option<String>,
+    status: TicketStatus,
+    #[serde(rename = "maxUses")]
+    max_uses: u64,
+    #[serde(rename = "useCount")]
+    use_count: u64,
+    #[serde(rename = "expiresAt")]
+    expires_at: Option<String>,
+    #[serde(rename = "createdAt")]
+    created_at: String,
+}
 
-        self.issued
-            .retain(|t| t.status != TicketStatus::Expired || referenced_ticket_ids.contains(&t.id));
+impl From<StoredEntitlement> for EntitlementRecord {
+    fn from(e: StoredEntitlement) -> Self {
+        Self {
+            entitlement_id: e.entitlement_id,
+            issued_ticket_id: e.issued_ticket_id,
+            grantee_node_id: e.grantee_node_id,
+            status: e.status,
+            max_uses: e.max_uses,
+            use_count: e.use_count,
+            expires_at: e.expires_at,
+            created_at: e.created_at,
+        }
     }
 }
 
@@ -137,8 +172,8 @@ pub struct AppState {
     pub mirror_state: Arc<MirrorStateStore>,
     pub read_sync: Arc<ReadSyncManager>,
     pub trusted_peers: Arc<TrustedPeersStore>,
-    pub permissions: Arc<PermissionStore>,
-    ticket_store: Arc<tokio::sync::Mutex<TicketStore>>,
+    pub ticket_store: Arc<SqliteTicketStore>,
+    pub policy_engine: Arc<TicketPolicyEngine>,
     pub(crate) activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
     ticket_seq: Arc<AtomicU64>,
 }
@@ -161,10 +196,15 @@ pub struct ServerHandles {
         peer_api::peers_list,
         peer_api::peer_revoke,
         peer_api::share_peers,
+        peer_api::peer_grant_update,
+        peer_api::peer_share_revoke,
         shares_list,
         issued_tickets_list,
         joined_tickets_list,
         ticket_revoke,
+        ticket_update_constraints,
+        entitlements_list,
+        entitlement_revoke,
         share_create,
         validate_path,
         share_ticket,
@@ -181,11 +221,18 @@ pub struct ServerHandles {
         PeerSessionResponse,
         PeerRevokeInput,
         PeerRevokeResponse,
+        PeerGrantUpdateInput,
+        PeerGrantResponse,
+        PeerShareRevokeInput,
         ShareCapability,
         SharePeerResponse,
         IssuedTicketRecord,
         JoinedTicketRecord,
         TicketRevokeInput,
+        TicketConstraintUpdateInput,
+        EntitlementRecord,
+        EntitlementRevokeInput,
+        EntitlementListQuery,
         Share,
         ShareCreateInput,
         ValidatePathInput,
@@ -195,6 +242,8 @@ pub struct ServerHandles {
         ShareRemoveInput,
         ShareSyncProgressResponse,
         TicketResponse,
+        TicketConstraint,
+        TicketStatus,
         ErrorResponse
     )),
     tags(
@@ -284,8 +333,11 @@ pub async fn create_app_from_endpoint(
     let mirror_state =
         Arc::new(MirrorStateStore::load(data_dir.join("mirror_state.sqlite3")).await?);
 
-    let permissions = Arc::new(PermissionStore::load(data_dir.join("permissions.json")).await?);
     let read_sync = Arc::new(ReadSyncManager::new());
+
+    let ticket_store = Arc::new(SqliteTicketStore::load(data_dir.join("tickets.sqlite3")).await?);
+    let policy_engine = Arc::new(TicketPolicyEngine::new().map_err(|e| anyhow::anyhow!(e))?);
+    let ticket_seq_start = ticket_store.next_seq().await.unwrap_or(1);
 
     // Restore trusted peers discovered from prior ticket joins.
     for raw_id in trusted_peers.ids().await {
@@ -333,10 +385,10 @@ pub async fn create_app_from_endpoint(
         mirror_state,
         read_sync: read_sync.clone(),
         trusted_peers,
-        permissions,
-        ticket_store: Arc::new(tokio::sync::Mutex::new(TicketStore::default())),
+        ticket_store,
+        policy_engine,
         activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::default())),
-        ticket_seq: Arc::new(AtomicU64::new(1)),
+        ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
     });
 
     // Restore background read-mirror sync workers.
@@ -364,11 +416,16 @@ pub async fn create_app_from_endpoint(
         .route("/api/activity", get(activity_list))
         .route("/api/peers", get(peers_list))
         .route("/api/peers/revoke", post(peer_revoke))
+        .route("/api/peers/grant", post(peer_grant_update))
+        .route("/api/peers/revokeShare", post(peer_share_revoke))
         .route("/api/sharePeers", get(share_peers))
         .route("/api/sharesList", get(shares_list))
         .route("/api/tickets/issued", get(issued_tickets_list))
         .route("/api/tickets/joined", get(joined_tickets_list))
         .route("/api/tickets/revoke", post(ticket_revoke))
+        .route("/api/tickets/constraints", post(ticket_update_constraints))
+        .route("/api/entitlements", get(entitlements_list))
+        .route("/api/entitlements/revoke", post(entitlement_revoke))
         .route("/api/shareCreate", post(share_create))
         .route("/api/validatePath", post(validate_path))
         .route("/api/shareTicket", post(share_ticket))
@@ -490,8 +547,12 @@ struct TicketResponse {
     created_at: String,
     #[serde(rename = "expiresAt")]
     expires_at: Option<String>,
-    #[serde(rename = "oneTime")]
-    one_time: bool,
+    #[serde(rename = "useCount")]
+    use_count: u64,
+    constraints: TicketConstraints,
+    #[serde(rename = "constraintsLabel")]
+    constraints_label: String,
+    entitlements: Vec<EntitlementRecord>,
 }
 
 #[derive(Serialize, ToSchema, Clone)]
@@ -510,7 +571,24 @@ struct MountInfoResponse {
     responses((status = 200, description = "OpenAPI schema", body = serde_json::Value))
 )]
 async fn openapi_json() -> Json<serde_json::Value> {
-    Json(serde_json::to_value(ApiDoc::openapi()).unwrap_or_else(|_| serde_json::json!({})))
+    Json(openapi_json_value())
+}
+
+pub fn openapi_json_value() -> serde_json::Value {
+    let mut value =
+        serde_json::to_value(ApiDoc::openapi()).unwrap_or_else(|_| serde_json::json!({}));
+    if let Some(obj) = value.as_object_mut() {
+        obj.entry("$schema".to_string()).or_insert_with(|| {
+            serde_json::Value::String(
+                "https://spec.openapis.org/oas/3.1/schema/2022-10-07".to_string(),
+            )
+        });
+    }
+    value
+}
+
+pub fn openapi_json_pretty() -> anyhow::Result<String> {
+    Ok(serde_json::to_string_pretty(&openapi_json_value())?)
 }
 
 #[utoipa::path(
@@ -580,10 +658,18 @@ fn next_ticket_id(state: &AppState) -> String {
     path = "/api/tickets/issued",
     responses((status = 200, description = "List issued tickets", body = [IssuedTicketRecord]))
 )]
-async fn issued_tickets_list(State(state): State<Arc<AppState>>) -> Json<Vec<IssuedTicketRecord>> {
-    let mut store = state.ticket_store.lock().await;
-    store.expire_due_and_cleanup();
-    Json(store.issued.clone())
+async fn issued_tickets_list(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<IssuedTicketRecord>>, (StatusCode, Json<serde_json::Value>)> {
+    let tickets = state.ticket_store.list_issued().await.map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("failed to list tickets: {e}") })),
+        )
+    })?;
+    Ok(Json(
+        tickets.into_iter().map(IssuedTicketRecord::from).collect(),
+    ))
 }
 
 #[utoipa::path(
@@ -591,9 +677,18 @@ async fn issued_tickets_list(State(state): State<Arc<AppState>>) -> Json<Vec<Iss
     path = "/api/tickets/joined",
     responses((status = 200, description = "List joined tickets", body = [JoinedTicketRecord]))
 )]
-async fn joined_tickets_list(State(state): State<Arc<AppState>>) -> Json<Vec<JoinedTicketRecord>> {
-    let store = state.ticket_store.lock().await;
-    Json(store.joined.clone())
+async fn joined_tickets_list(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<JoinedTicketRecord>>, (StatusCode, Json<serde_json::Value>)> {
+    let tickets = state.ticket_store.list_joined().await.map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("failed to list tickets: {e}") })),
+        )
+    })?;
+    Ok(Json(
+        tickets.into_iter().map(JoinedTicketRecord::from).collect(),
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -614,13 +709,16 @@ async fn ticket_revoke(
     State(state): State<Arc<AppState>>,
     Json(input): Json<TicketRevokeInput>,
 ) -> Result<Json<IssuedTicketRecord>, (StatusCode, Json<serde_json::Value>)> {
-    let mut store = state.ticket_store.lock().await;
-    store.expire_due_and_cleanup();
-
-    let ticket = store
-        .issued
-        .iter_mut()
-        .find(|record| record.id == input.id)
+    let ticket = state
+        .ticket_store
+        .get_issued_by_id(&input.id)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": format!("store error: {e}") })),
+            )
+        })?
         .ok_or_else(|| {
             (
                 StatusCode::NOT_FOUND,
@@ -629,24 +727,240 @@ async fn ticket_revoke(
         })?;
 
     if ticket.status == TicketStatus::Pending {
-        ticket.status = TicketStatus::Revoked;
-    }
-    let ticket_snapshot = ticket.clone();
-    drop(store);
+        // Generate Cedar forbid policy and persist revocation
+        let forbid_policy =
+            TicketPolicyEngine::generate_forbid_policy(&ticket.id, &ticket.share_id);
+        let new_cedar = if let Some(existing) = &ticket.cedar_policy {
+            format!("{existing}\n{forbid_policy}")
+        } else {
+            forbid_policy
+        };
+        state
+            .ticket_store
+            .update_status(&input.id, &TicketStatus::Revoked)
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({ "error": format!("store error: {e}") })),
+                )
+            })?;
+        state
+            .ticket_store
+            .update_cedar_policy(&input.id, &new_cedar)
+            .await
+            .ok();
 
-    if ticket_snapshot.status == TicketStatus::Revoked {
         state
             .record_activity(
                 ActivityEventKind::TicketRevoked,
-                format!("Revoked ticket {}", ticket_snapshot.id),
-                Some(ticket_snapshot.share_id.clone()),
+                format!("Revoked ticket {}", input.id),
+                Some(ticket.share_id.clone()),
                 None,
-                Some(ticket_snapshot.id.clone()),
+                Some(input.id.clone()),
             )
             .await;
+
+        // Cascade: revoke all pending entitlements for this ticket.
+        state
+            .ticket_store
+            .revoke_all_entitlements_for_ticket(&input.id)
+            .await
+            .ok();
     }
 
-    Ok(Json(ticket_snapshot))
+    // Re-read to return updated state
+    let updated = state
+        .ticket_store
+        .get_issued_by_id(&input.id)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": format!("store error: {e}") })),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "ticket not found" })),
+            )
+        })?;
+
+    Ok(Json(IssuedTicketRecord::from(updated)))
+}
+
+#[derive(Deserialize, ToSchema)]
+struct TicketConstraintUpdateInput {
+    id: String,
+    constraints: TicketConstraints,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/tickets/constraints",
+    request_body = TicketConstraintUpdateInput,
+    responses(
+        (status = 200, description = "Updated ticket", body = IssuedTicketRecord),
+        (status = 400, description = "Ticket not pending", body = ErrorResponse),
+        (status = 404, description = "Ticket not found", body = ErrorResponse)
+    )
+)]
+async fn ticket_update_constraints(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<TicketConstraintUpdateInput>,
+) -> Result<Json<IssuedTicketRecord>, (StatusCode, Json<serde_json::Value>)> {
+    let ticket = state
+        .ticket_store
+        .get_issued_by_id(&input.id)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": format!("store error: {e}") })),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "ticket not found" })),
+            )
+        })?;
+
+    if ticket.status != TicketStatus::Pending {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "can only update pending tickets" })),
+        ));
+    }
+
+    // Regenerate Cedar policy with new constraints
+    let created_ts = chrono::DateTime::parse_from_rfc3339(&ticket.created_at)
+        .map(|dt| dt.timestamp())
+        .unwrap_or(0);
+    let new_cedar = TicketPolicyEngine::generate_permit_policy(
+        &ticket.id,
+        &ticket.share_id,
+        &input.constraints,
+        created_ts,
+    );
+
+    let updated = state
+        .ticket_store
+        .update_constraints(&input.id, &input.constraints, Some(&new_cedar))
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": format!("store error: {e}") })),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "ticket not found after update" })),
+            )
+        })?;
+
+    Ok(Json(IssuedTicketRecord::from(updated)))
+}
+
+// ── Entitlement endpoints ────────────────────────────────────────────────────
+
+#[derive(Deserialize, ToSchema)]
+struct EntitlementRevokeInput {
+    #[serde(rename = "entitlementId")]
+    entitlement_id: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/entitlements/revoke",
+    request_body = EntitlementRevokeInput,
+    responses(
+        (status = 200, description = "Revoked entitlement", body = EntitlementRecord),
+        (status = 404, description = "Entitlement not found", body = ErrorResponse)
+    )
+)]
+async fn entitlement_revoke(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<EntitlementRevokeInput>,
+) -> Result<Json<EntitlementRecord>, (StatusCode, Json<serde_json::Value>)> {
+    state
+        .ticket_store
+        .revoke_entitlement(&input.entitlement_id)
+        .await
+        .map_err(|e| {
+            let msg = e.to_string();
+            if msg.contains("not found") {
+                (
+                    StatusCode::NOT_FOUND,
+                    Json(serde_json::json!({ "error": "entitlement not found" })),
+                )
+            } else {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({ "error": format!("store error: {e}") })),
+                )
+            }
+        })?;
+
+    let updated = state
+        .ticket_store
+        .get_entitlement_by_id(&input.entitlement_id)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": format!("store error: {e}") })),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "entitlement not found" })),
+            )
+        })?;
+
+    Ok(Json(EntitlementRecord::from(updated)))
+}
+
+#[derive(Deserialize, ToSchema)]
+struct EntitlementListQuery {
+    #[serde(rename = "ticketId")]
+    ticket_id: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/entitlements",
+    params(("ticketId" = String, Query, description = "Ticket ID to list entitlements for")),
+    responses(
+        (status = 200, description = "Entitlements for ticket", body = [EntitlementRecord]),
+        (status = 500, description = "Store error", body = ErrorResponse)
+    )
+)]
+async fn entitlements_list(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(query): axum::extract::Query<EntitlementListQuery>,
+) -> Result<Json<Vec<EntitlementRecord>>, (StatusCode, Json<serde_json::Value>)> {
+    // Expire due entitlements before listing
+    state.ticket_store.expire_due_entitlements().await.ok();
+
+    let ents = state
+        .ticket_store
+        .list_entitlements_for_ticket(&query.ticket_id)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": format!("store error: {e}") })),
+            )
+        })?;
+
+    Ok(Json(
+        ents.into_iter().map(EntitlementRecord::from).collect(),
+    ))
 }
 
 /// Low-level metadata helper (used at startup before AppState is built).
@@ -897,6 +1211,14 @@ struct ShareTicketInput {
     mode: String,
     #[serde(rename = "expiresAt")]
     expires_at: Option<String>,
+    constraints: Option<TicketConstraints>,
+    /// Number of entitlements to create (default 1).
+    #[serde(rename = "entitlementCount", default = "default_entitlement_count")]
+    entitlement_count: u32,
+}
+
+fn default_entitlement_count() -> u32 {
+    1
 }
 
 #[utoipa::path(
@@ -957,23 +1279,98 @@ async fn share_ticket(
     let ticket_id = next_ticket_id(&state);
     let created_at = chrono::Utc::now().to_rfc3339();
     let ticket_str = ticket.to_string();
+    let constraints = input.constraints.unwrap_or_else(default_constraints);
 
-    {
-        let mut store = state.ticket_store.lock().await;
-        store.expire_due_and_cleanup();
-        store.issued.insert(
-            0,
-            IssuedTicketRecord {
-                id: ticket_id.clone(),
-                share_id: input.doc_id.clone(),
-                mode: input.mode.clone(),
-                ticket: ticket_str.clone(),
-                status: TicketStatus::Pending,
-                created_at: created_at.clone(),
-                expires_at: input.expires_at.clone(),
-                one_time: true,
-            },
+    // Generate Cedar policy from constraints
+    let created_ts = chrono::DateTime::parse_from_rfc3339(&created_at)
+        .map(|dt| dt.timestamp())
+        .unwrap_or(0);
+    let cedar_policy = TicketPolicyEngine::generate_permit_policy(
+        &ticket_id,
+        &input.doc_id,
+        &constraints,
+        created_ts,
+    );
+    let constraints_label = constraints_display_label(&constraints);
+
+    let stored = StoredIssuedTicket {
+        id: ticket_id.clone(),
+        share_id: input.doc_id.clone(),
+        mode: input.mode.clone(),
+        ticket: ticket_str.clone(),
+        status: TicketStatus::Pending,
+        created_at: created_at.clone(),
+        expires_at: input.expires_at.clone(),
+        use_count: 0,
+        constraints: constraints.clone(),
+        cedar_policy: Some(cedar_policy),
+    };
+
+    state
+        .ticket_store
+        .insert_issued(&stored)
+        .await
+        .map_err(|e| {
+            // Detect unique-constraint violation on the ticket column — iroh can
+            // return identical ticket strings for the same doc+node combination.
+            if e.to_string()
+                .contains("UNIQUE constraint failed: issued_tickets.ticket")
+            {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(
+                        serde_json::json!({ "error": "ticket token already issued; please retry" }),
+                    ),
+                );
+            }
+            eprintln!("[shareTicket] Failed to persist ticket: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": "failed to store ticket" })),
+            )
+        })?;
+
+    // Create entitlement records for this ticket.
+    let count = input.entitlement_count.max(1);
+    let mut entitlement_records: Vec<EntitlementRecord> = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let ent_id = uuid::Uuid::new_v4().to_string();
+        let ent_cedar = TicketPolicyEngine::generate_entitlement_permit_policy(
+            &ent_id,
+            &input.doc_id,
+            &constraints,
+            created_ts,
         );
+        let ent = StoredEntitlement {
+            entitlement_id: ent_id,
+            issued_ticket_id: ticket_id.clone(),
+            grantee_node_id: None,
+            status: TicketStatus::Pending,
+            max_uses: constraints
+                .iter()
+                .find_map(|c| match c {
+                    TicketConstraint::MaxUses { max } => Some(*max),
+                    #[allow(unreachable_patterns)]
+                    _ => None,
+                })
+                .unwrap_or(1),
+            use_count: 0,
+            expires_at: input.expires_at.clone(),
+            created_at: created_at.clone(),
+            cedar_policy: Some(ent_cedar),
+        };
+        state
+            .ticket_store
+            .insert_entitlement(&ent)
+            .await
+            .map_err(|e| {
+                eprintln!("[shareTicket] Failed to create entitlement: {}", e);
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({ "error": "failed to create entitlement" })),
+                )
+            })?;
+        entitlement_records.push(EntitlementRecord::from(ent));
     }
 
     let response = TicketResponse {
@@ -982,7 +1379,10 @@ async fn share_ticket(
         status: TicketStatus::Pending,
         created_at,
         expires_at: input.expires_at,
-        one_time: true,
+        use_count: 0,
+        constraints,
+        constraints_label,
+        entitlements: entitlement_records,
     };
 
     state
@@ -1003,6 +1403,10 @@ struct ShareJoinInput {
     ticket: String,
     #[serde(rename = "rootPath")]
     root_path: Option<String>,
+    /// Entitlement ID to claim during join. Required when joining a
+    /// locally-issued ticket; ignored for foreign tickets.
+    #[serde(rename = "entitlementId")]
+    entitlement_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1041,21 +1445,170 @@ async fn share_join(
     use std::str::FromStr;
     let raw_ticket = input.ticket.clone();
 
-    let consumed_local_ticket_id = {
-        let mut store = state.ticket_store.lock().await;
-        store.expire_due_and_cleanup();
-        if let Some(record) = store.issued.iter_mut().find(|t| t.ticket == raw_ticket) {
-            if record.status != TicketStatus::Pending {
+    // Look up the ticket locally and evaluate Cedar policy if issued locally.
+    // We only consume (bind consumer/increment use count/mark claimed) after successful join.
+    let consumed_local_ticket = {
+        let local_record = state
+            .ticket_store
+            .get_issued_by_ticket_string(&raw_ticket)
+            .await
+            .ok()
+            .flatten();
+
+        if let Some(record) = local_record {
+            let consumer_peer_id = state.endpoint.id().to_string();
+            let already_bound = state
+                .ticket_store
+                .is_consumer_bound(&record.id, &consumer_peer_id)
+                .await
+                .unwrap_or(false);
+
+            if matches!(record.status, TicketStatus::Revoked | TicketStatus::Expired)
+                || (record.status == TicketStatus::Claimed && !already_bound)
+            {
                 return Err((
                     StatusCode::BAD_REQUEST,
                     Json(serde_json::json!({ "error": "ticket unavailable" })),
                 ));
             }
-            record.status = TicketStatus::Claimed;
-            Some(record.id.clone())
+
+            // Evaluate Cedar policy
+            if let Some(ref cedar_text) = record.cedar_policy {
+                let now_ts = chrono::Utc::now().timestamp();
+                let consumer_count = state
+                    .ticket_store
+                    .get_consumer_count(&record.id)
+                    .await
+                    .unwrap_or(record.use_count);
+                let ctx = ticket_policy::JoinContext {
+                    current_timestamp: now_ts,
+                    // Bound consumers can re-join without consuming additional uses.
+                    use_count: if already_bound { 0 } else { consumer_count },
+                };
+                let decision = state.policy_engine.evaluate_join(
+                    &record.id,
+                    &record.share_id,
+                    cedar_text,
+                    &ctx,
+                );
+                if !decision.allowed {
+                    return Err((
+                        StatusCode::FORBIDDEN,
+                        Json(
+                            serde_json::json!({ "error": format!("policy denied: {}", decision.reason) }),
+                        ),
+                    ));
+                }
+            }
+
+            Some((record, already_bound, consumer_peer_id))
         } else {
             None
         }
+    };
+
+    // ── Entitlement validation ───────────────────────────────────────────
+    // When an entitlement ID is supplied, validate it before proceeding with
+    // the Iroh import.  The requester's identity comes from this node's own
+    // endpoint ID (self-join) — in production P2P the issuer would use the
+    // connection-level nodeId, but locally both sides are the same process.
+    let entitlement_to_claim = if consumed_local_ticket.is_some() {
+        // Entitlement is required for locally-issued tickets.
+        if input.entitlement_id.is_empty() {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "entitlementId is required" })),
+            ));
+        }
+
+        let ent_id = &input.entitlement_id;
+        let requester_node_id = state.endpoint.id().to_string();
+        let ent = state
+            .ticket_store
+            .get_entitlement_by_id(ent_id)
+            .await
+            .map_err(|e| {
+                eprintln!("[shareJoin] entitlement lookup error: {e}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({ "error": "entitlement lookup failed" })),
+                )
+            })?
+            .ok_or_else(|| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({ "error": "entitlement not found" })),
+                )
+            })?;
+
+        // Verify the entitlement belongs to the ticket being joined.
+        // Without this check, an attacker could present a valid entitlement
+        // from ticket T1 when joining with ticket T2.
+        if let Some((ref record, _, _)) = consumed_local_ticket
+            && ent.issued_ticket_id != record.id
+        {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({ "error": "entitlement does not belong to this ticket" })),
+            ));
+        }
+
+        // Status gate
+        if matches!(ent.status, TicketStatus::Revoked | TicketStatus::Expired) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "entitlement unavailable" })),
+            ));
+        }
+        if ent.status == TicketStatus::Claimed {
+            // Allow re-join only if bound to the same node
+            if ent.grantee_node_id.as_deref() != Some(&requester_node_id) {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    Json(serde_json::json!({ "error": "entitlement claimed by another node" })),
+                ));
+            }
+        }
+
+        // Grantee binding check
+        if let Some(ref bound) = ent.grantee_node_id
+            && *bound != requester_node_id
+        {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({ "error": "entitlement bound to a different node" })),
+            ));
+        }
+
+        // Cedar policy evaluation for entitlement
+        if let Some(ref cedar_text) = ent.cedar_policy {
+            let now_ts = chrono::Utc::now().timestamp();
+            let ctx = ticket_policy::JoinContext {
+                current_timestamp: now_ts,
+                use_count: ent.use_count,
+            };
+            let decision = state.policy_engine.evaluate_entitlement_join(
+                &ent.entitlement_id,
+                &consumed_local_ticket
+                    .as_ref()
+                    .map(|(r, _, _)| r.share_id.clone())
+                    .unwrap_or_default(),
+                cedar_text,
+                &ctx,
+            );
+            if !decision.allowed {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    Json(
+                        serde_json::json!({ "error": format!("entitlement policy denied: {}", decision.reason) }),
+                    ),
+                ));
+            }
+        }
+
+        Some((ent, requester_node_id))
+    } else {
+        None
     };
 
     let ticket = iroh_docs::DocTicket::from_str(&input.ticket).map_err(|_| {
@@ -1090,7 +1643,8 @@ async fn share_join(
         eprintln!("[shareJoin] Failed to persist trusted peers: {}", err);
     }
 
-    let ticket_peer_ids: Vec<iroh::EndpointId> = ticket.nodes.iter().map(|n| n.id).collect();
+    let ticket_peer_id_strings: Vec<String> =
+        ticket.nodes.iter().map(|n| n.id.to_string()).collect();
 
     let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))
         .await
@@ -1116,15 +1670,24 @@ async fn share_join(
 
     // Record granted capability for every node listed in the accepted ticket.
     // This avoids trusting caller-supplied peer identity in the HTTP payload.
-    let cap = if capability == "Write" {
-        permissions::Capability::Write
+    let grant_cap = if capability == "Write" {
+        peer_grant_store::GrantCapability::Write
     } else {
-        permissions::Capability::Read
+        peer_grant_store::GrantCapability::Read
     };
-    state
-        .permissions
-        .grant_many(ticket_peer_ids, doc.id(), cap)
-        .await;
+    let ent_id_ref = entitlement_to_claim
+        .as_ref()
+        .map(|(ent, _)| ent.entitlement_id.as_str());
+    let share_id_str = doc.id().to_string();
+    for peer_id in &ticket_peer_id_strings {
+        if let Err(e) = state
+            .ticket_store
+            .upsert_peer_grant(peer_id, &share_id_str, grant_cap, ent_id_ref)
+            .await
+        {
+            eprintln!("[shareJoin] Failed to record peer grant: {e}");
+        }
+    }
 
     let root_path = if capability == "Write" {
         read_doc_string_key(&state, &doc.id(), "meta:rootPath").await
@@ -1170,22 +1733,67 @@ async fn share_join(
         }
     }
 
-    let joined_id;
+    // Consume the local ticket only after a successful join.
+    let consumed_local_ticket_id =
+        if let Some((record, already_bound, consumer_peer_id)) = &consumed_local_ticket {
+            if !already_bound {
+                let newly_bound = state
+                    .ticket_store
+                    .bind_consumer(&record.id, consumer_peer_id)
+                    .await
+                    .unwrap_or(false);
+                if newly_bound {
+                    let new_count = state
+                        .ticket_store
+                        .increment_use_count(&record.id)
+                        .await
+                        .unwrap_or(record.use_count + 1);
+
+                    let max_uses = record.constraints.iter().find_map(|c| match c {
+                        TicketConstraint::MaxUses { max } => Some(*max),
+                        #[allow(unreachable_patterns)]
+                        _ => None,
+                    });
+
+                    if let Some(max) = max_uses
+                        && new_count >= max
+                    {
+                        state
+                            .ticket_store
+                            .update_status(&record.id, &TicketStatus::Claimed)
+                            .await
+                            .ok();
+                    }
+                }
+            }
+            Some(record.id.clone())
+        } else {
+            None
+        };
+
+    // Claim entitlement after successful join.
+    if let Some((ent, requester_node_id)) = &entitlement_to_claim
+        && let Err(e) = state
+            .ticket_store
+            .claim_entitlement(&ent.entitlement_id, requester_node_id)
+            .await
     {
-        let mut store = state.ticket_store.lock().await;
-        joined_id = next_ticket_id(&state);
-        store.joined.insert(
-            0,
-            JoinedTicketRecord {
-                id: joined_id.clone(),
-                share_id: doc.id().to_string(),
-                ticket: raw_ticket,
-                joined_at: chrono::Utc::now().to_rfc3339(),
-                root_path: root_path.clone(),
-                issued_ticket_id: consumed_local_ticket_id,
-            },
+        eprintln!(
+            "[shareJoin] Failed to claim entitlement {}: {}",
+            ent.entitlement_id, e
         );
     }
+
+    let joined_id = next_ticket_id(&state);
+    let joined_record = StoredJoinedTicket {
+        id: joined_id.clone(),
+        share_id: doc.id().to_string(),
+        ticket: raw_ticket,
+        joined_at: chrono::Utc::now().to_rfc3339(),
+        root_path: root_path.clone(),
+        issued_ticket_id: consumed_local_ticket_id,
+    };
+    state.ticket_store.insert_joined(&joined_record).await.ok();
 
     state
         .record_activity(
@@ -1283,16 +1891,23 @@ async fn share_remove(
             )
         })?;
 
-    // Revoke all issued tickets for this share
-    {
-        let mut store = state.ticket_store.lock().await;
-        store.expire_due_and_cleanup();
-        for ticket in &mut store.issued {
-            if ticket.share_id == input.share_id && ticket.status == TicketStatus::Pending {
-                ticket.status = TicketStatus::Revoked;
+    // Revoke all issued tickets for this share and cascade to entitlements
+    if let Ok(tickets) = state.ticket_store.list_issued().await {
+        for t in &tickets {
+            if t.share_id == input.share_id && t.status == TicketStatus::Pending {
+                state
+                    .ticket_store
+                    .revoke_all_entitlements_for_ticket(&t.id)
+                    .await
+                    .ok();
             }
         }
     }
+    state
+        .ticket_store
+        .revoke_all_for_share(&input.share_id)
+        .await
+        .ok();
 
     // Stop the watcher for this share
     state.watchers.stop_watcher(&share_id).await;

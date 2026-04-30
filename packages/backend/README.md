@@ -31,18 +31,105 @@ The backend is organized into specialized modules, each with clear responsibilit
 | **`auth`** | Endpoint authentication hooks | `src/auth.rs` |
 | **`permissions`** | Peer permission grants | `src/permissions.rs` |
 | **`trusted_peers`** | Persisted peer allowlist | `src/trusted_peers.rs` |
+| **`ticket_policy`** | Cedar Policy authorization engine for ticket/entitlement constraints | `src/ticket_policy.rs` |
+| **`ticket_store`** | SQLite persistence for issued/joined tickets with migration framework | `src/ticket_store.rs` |
+| **`entitlement_store`** | Entitlement CRUD extending `SqliteTicketStore` (claim, revoke, expiry) | `src/entitlement_store.rs` |
 
 ### HTTP API
 
-All endpoints are implemented directly in `src/lib.rs`. See function documentation for each handler:
+All endpoints are implemented in `src/lib.rs`. The full machine-readable spec is served at `/api/openapi.json`.
 
-- `POST /api/shares` — Create new share
-- `GET /api/shares` — List shares
-- `POST /api/shares/:id/join` — Join an existing share (subscribe)
-- `POST /api/shares/:id/write` — Write file to shared doc
+**Shares**
+- `POST /api/shareCreate` — Create new share
+- `GET /api/sharesList` — List shares
+- `POST /api/shareJoin` — Join an existing share via ticket
+- `POST /api/shareRemove` — Remove a share
 - `GET /api/shareSyncProgress?shareId=<id>` — Poll read-only sync progress
-- `GET /api/node-info` — Get node identity and stats
-- `GET /api/trusted-peers` — List whitelisted peers
+
+**Tickets**
+- `POST /api/shareTicket` — Issue a new ticket (with optional constraints)
+- `GET /api/tickets/issued` — List issued tickets (runs expiry cleanup first)
+- `GET /api/tickets/joined` — List joined tickets
+- `POST /api/tickets/revoke` — Revoke a pending ticket (injects Cedar forbid policy)
+- `POST /api/tickets/constraints` — Live-update constraints on a pending ticket
+
+**Entitlements**
+- `GET /api/entitlements?ticketId=<id>` — List entitlements for an issued ticket
+- `POST /api/entitlements/revoke` — Revoke a specific entitlement by ID
+
+**Node / Peers**
+- `GET /api/nodeInfo` — Node identity, relay URL, addresses
+- `GET /api/peers` — Known peers and session metadata
+- `POST /api/peers/revoke` — Remove peer trust + permission grants
+- `GET /api/sharePeers?shareId=<id>` — Peers with grants on a specific share
+
+**Utility**
+- `POST /api/validatePath` — Check a filesystem path for a given purpose
+- `GET /api/mounts` — Mounted filesystem info
+- `GET /api/activity` — Recent lifecycle activity events
+
+### Ticket Policy (Cedar)
+
+Tickets are authorized using [Cedar Policy](https://www.cedarpolicy.com/) (`cedar-policy` crate v4.9+):
+
+**Schema** — `packages/backend/cedar/schema.cedarschema.json`  
+The `Kinhive` namespace defines `Ticket`, `Entitlement`, `Share`, and `Action::Join`. The schema is embedded at compile time via `include_str!`. Both `Ticket` and `Entitlement` can be used as principals in Cedar policies.
+
+**Constraints model** — All ticket behaviour is expressed through the `TicketConstraint` enum (`#[non_exhaustive]`):
+
+| Constraint | Effect |
+|---|---|
+| `MaxUses { max: 1 }` | Single-use (default), denied once `use_count >= 1` |
+| `MaxUses { max: N }` | Limited to N joins |
+| *(no MaxUses)* | Unlimited reuse |
+| `ExpiresAfter { durationSecs }` | Denied once current time exceeds `created_at + duration` |
+
+Future constraint types (IP allowlist, geo-restriction, pull-only) are added to the enum and evaluated by extending `generate_permit_policy()`. Old app instances ignore unknown variants silently (`#[allow(unreachable_patterns)]`).
+
+**Policy lifecycle:**
+1. **Issue** → `generate_permit_policy()` produces Cedar text stored in `issued_tickets.cedar_policy`; `generate_entitlement_permit_policy()` produces per-entitlement Cedar text stored in `entitlements.cedar_policy`
+2. **Join** → ticket-level `evaluate_join()` runs first; if an `entitlementId` is provided, `evaluate_entitlement_join()` runs second (both must pass)
+3. **Revoke** → `generate_forbid_policy()` / `generate_entitlement_forbid_policy()` appended to stored policy (Cedar's deny-overrides-permit semantics)
+4. **Update constraints** → `POST /api/tickets/constraints` regenerates and replaces the ticket-level Cedar policy
+
+```mermaid
+flowchart TD
+  A[shareJoin request with ticket + entitlementId] --> B{ticket issued locally?}
+  B -- no --> C[Skip ticket-level Cedar check]
+  B -- yes --> D[Evaluate ticket Cedar policy]
+  D --> E{ticket policy allow?}
+  E -- no --> F[Reject join — 403]
+  E -- yes --> G{entitlementId provided?}
+  C --> G
+  G -- no --> H[Proceed with Iroh ticket import]
+  G -- yes --> I{entitlement status valid?}
+  I -- no → revoked/expired --> F
+  I -- yes --> J{grantee_node_id bound?}
+  J -- yes, different node --> F
+  J -- yes, same node --> K[Evaluate entitlement Cedar policy]
+  J -- no → first claim --> K
+  K --> L{entitlement policy allow?}
+  L -- no --> F
+  L -- yes --> H
+  H --> M[Import ticket + start sync]
+  M --> N[Bind consumer + claim entitlement]
+  N --> O{max uses reached?}
+  O -- yes --> P[Mark ticket/entitlement claimed]
+  O -- no --> Q[Keep pending]
+  P --> R[Join succeeds]
+  Q --> R
+```
+
+**DB migrations** — `ticket_store.rs` auto-discovers SQL migration files from `packages/backend/src/sql/migrations/` on startup, executing them in ascending version order. No manifest required.
+
+**Adding a migration:**
+1. Create `src/sql/migrations/<NNNN>_<short_name>.sql` (e.g. `0002_add_root_path_index.sql`).  The leading digits (`NNNN`) are the version number; use the next unused prefix.
+2. Write the SQL (prefer `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and `ALTER TABLE ADD COLUMN` for additive safety).
+3. Run the migration tests locally: `pnpm test:backend:migrations`.
+
+- No two SQL files may share the same numeric prefix — a duplicate causes an immediate startup error.
+- All migration filenames must be `<leading_digits>_<anything>.sql`.
+- Migrations run once and are never replayed; they are tracked in the `schema_migrations` table.
 
 ## Synchronization Flow
 
@@ -105,6 +192,12 @@ User polls /api/shareSyncProgress (show to UI)
 - **Trusted peers**: `TrustedPeersStore` in JSON (`trusted_peers.json`)
 
 - **Permissions**: `PermissionStore` in JSON (`permissions.json`)
+
+- **Tickets**: `SqliteTicketStore` in SQLite (`tickets.sqlite3`)
+  - `issued_tickets` — issued ticket records with Cedar policy, constraints, use counts
+  - `joined_tickets` — records of shares joined via ticket
+  - `schema_migrations` — applied migration tracking (created by migration 0000)
+  - Migrations are auto-discovered from `src/sql/migrations/*.sql` (see [Ticket Policy](#ticket-policy-cedar))
 
 ## Key Algorithms
 

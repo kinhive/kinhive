@@ -20,6 +20,38 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/entitlements": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations["entitlements_list"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/entitlements/revoke": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations["entitlement_revoke"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/mounts": {
 		parameters: {
 			query?: never;
@@ -212,6 +244,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/tickets/constraints": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations["ticket_update_constraints"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/tickets/issued": {
 		parameters: {
 			query?: never;
@@ -299,18 +347,39 @@ export interface components {
 			| "peer_revoked";
 		/** @enum {string} */
 		ConnectionPath: "unknown" | "direct" | "relay";
+		EntitlementListQuery: {
+			ticketId: string;
+		};
+		EntitlementRecord: {
+			createdAt: string;
+			entitlementId: string;
+			expiresAt?: string | null;
+			granteeNodeId?: string | null;
+			issuedTicketId: string;
+			/** Format: int64 */
+			maxUses: number;
+			status: components["schemas"]["TicketStatus"];
+			/** Format: int64 */
+			useCount: number;
+		};
+		EntitlementRevokeInput: {
+			entitlementId: string;
+		};
 		ErrorResponse: {
 			error: string;
 		};
 		IssuedTicketRecord: {
+			constraints: components["schemas"]["Vec"];
+			constraintsLabel: string;
 			createdAt: string;
 			expiresAt?: string | null;
 			id: string;
 			mode: string;
-			oneTime: boolean;
 			shareId: string;
 			status: components["schemas"]["TicketStatus"];
 			ticket: string;
+			/** Format: int64 */
+			useCount: number;
 		};
 		JoinedTicketRecord: {
 			id: string;
@@ -365,6 +434,11 @@ export interface components {
 			rootPath?: string | null;
 		};
 		ShareJoinInput: {
+			/**
+			 * @description Entitlement ID to claim during join. Required when the issuer has
+			 *     entitlement-based authorization enabled.
+			 */
+			entitlementId?: string | null;
 			rootPath?: string | null;
 			ticket: string;
 		};
@@ -390,24 +464,55 @@ export interface components {
 			updatedAt: string;
 		};
 		ShareTicketInput: {
+			constraints?: null | components["schemas"]["Vec"];
 			docId: string;
+			/**
+			 * Format: int32
+			 * @description Number of entitlements to create (default 1).
+			 */
+			entitlementCount?: number;
 			expiresAt?: string | null;
 			mode: string;
 		};
 		/** @enum {string} */
 		SyncState: "idle" | "syncing" | "completed" | "error";
+		/** @description A single constraint that governs ticket usage. */
+		TicketConstraint:
+			| {
+					/** Format: int64 */
+					max: number;
+					/** @enum {string} */
+					type: "max_uses";
+			  }
+			| {
+					/** Format: int64 */
+					durationSecs: number;
+					/** @enum {string} */
+					type: "expires_after";
+			  };
+		TicketConstraintUpdateInput: {
+			constraints: components["schemas"]["Vec"];
+			id: string;
+		};
 		TicketResponse: {
+			constraints: components["schemas"]["Vec"];
+			constraintsLabel: string;
 			createdAt: string;
+			entitlements: components["schemas"]["EntitlementRecord"][];
 			expiresAt?: string | null;
 			id: string;
-			oneTime: boolean;
 			status: components["schemas"]["TicketStatus"];
 			ticket: string;
+			/** Format: int64 */
+			useCount: number;
 		};
 		TicketRevokeInput: {
 			id: string;
 		};
-		/** @enum {string} */
+		/**
+		 * @description Lifecycle status of an issued ticket.
+		 * @enum {string}
+		 */
 		TicketStatus: "pending" | "claimed" | "expired" | "revoked";
 		/** @enum {string} */
 		TransferDirection: "idle" | "upload" | "download" | "bidirectional";
@@ -419,6 +524,20 @@ export interface components {
 			reason?: string | null;
 			valid: boolean;
 		};
+		Vec: (
+			| {
+					/** Format: int64 */
+					max: number;
+					/** @enum {string} */
+					type: "max_uses";
+			  }
+			| {
+					/** Format: int64 */
+					durationSecs: number;
+					/** @enum {string} */
+					type: "expires_after";
+			  }
+		)[];
 	};
 	responses: never;
 	parameters: never;
@@ -444,6 +563,71 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ActivityEvent"][];
+				};
+			};
+		};
+	};
+	entitlements_list: {
+		parameters: {
+			query: {
+				/** @description Ticket ID to list entitlements for */
+				ticketId: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Entitlements for ticket */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["EntitlementRecord"][];
+				};
+			};
+			/** @description Store error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ErrorResponse"];
+				};
+			};
+		};
+	};
+	entitlement_revoke: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["EntitlementRevokeInput"];
+			};
+		};
+		responses: {
+			/** @description Revoked entitlement */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["EntitlementRecord"];
+				};
+			};
+			/** @description Entitlement not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ErrorResponse"];
 				};
 			};
 		};
@@ -800,6 +984,48 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Share"][];
+				};
+			};
+		};
+	};
+	ticket_update_constraints: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["TicketConstraintUpdateInput"];
+			};
+		};
+		responses: {
+			/** @description Updated ticket */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["IssuedTicketRecord"];
+				};
+			};
+			/** @description Ticket not pending */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ErrorResponse"];
+				};
+			};
+			/** @description Ticket not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ErrorResponse"];
 				};
 			};
 		};

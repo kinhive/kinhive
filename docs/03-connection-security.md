@@ -1,7 +1,8 @@
 # Part 3: Connection Security
 
 > **Status:** Implemented for current scope. The `EndpointHooks` whitelist (`auth.rs`) is live.
-> Authorization and capability flow remains ticket-based (`DocTicket` + `shareJoin`).
+> Authorization uses a two-layer model: Iroh tickets for transport bootstrap,
+> entitlements for per-node authorization with Cedar policy evaluation.
 
 ---
 
@@ -32,7 +33,7 @@ An iroh `DocTicket` is **not** addressed to a specific peer. It contains:
 - A `NamespaceCapability` — read-only or read-write access to the document
 - Alice's node's public key (embedded in the address)
 
-Any holder of the ticket can join the document. The ticket is the capability. When `shareJoin` is called with a ticket, the imported peer node IDs are added to the whitelist — this is how the current auth flow works.
+Any holder of the ticket can join the document. The ticket provides transport-level access. When `shareJoin` is called with a ticket (and an `entitlementId`), the imported peer node IDs are added to the whitelist and the entitlement is claimed — see [Entitlement Model](#entitlement-model-authorization-layer) below.
 
 ```
 Out-of-band delivery (Signal, QR code, etc.)
@@ -42,10 +43,12 @@ Contents of DocTicket:
   alice_node_addr: (NodeId + relay URLs)
   namespace_capability: NamespaceCapability::Read(secret_key)
 
-Bob calls shareJoin(ticket):
-  1. Iroh imports the namespace capability (grants doc access internally)
-  2. ticket.nodes → extracted node IDs → added to in-memory whitelist
-  3. Bob connects to Alice; Alice's after_handshake sees Bob is whitelisted ✅
+Bob calls shareJoin(ticket, entitlementId):
+  1. Entitlement validated + Cedar policy evaluated (authorization)
+  2. Iroh imports the namespace capability (grants doc access internally)
+  3. ticket.nodes → extracted node IDs → added to in-memory whitelist
+  4. Entitlement binds to Bob's nodeId (first-claim binding)
+  5. Bob connects to Alice; Alice's after_handshake sees Bob is whitelisted ✅
 ```
 
 Tickets are not automatically stored anywhere — the application is responsible for persisting them.
@@ -53,6 +56,138 @@ Tickets are not automatically stored anywhere — the application is responsible
 Capability invitation semantics and capability-type evolution are documented in
 [Part 1: Content Sharing](./01-content-sharing.md) to keep capability policy in
 one place.
+
+## Entitlement Model (Authorization Layer)
+
+Iroh `DocTicket`s are deterministic — the same document + same node always
+produce an identical ticket string. This makes them unsuitable as unique
+authorization identifiers. The **entitlement model** separates transport
+bootstrapping (Iroh ticket) from authorization (per-node grants).
+
+### How It Works
+
+When a share owner issues a ticket (`POST /api/shareTicket`), one or more
+**entitlements** are created alongside it. Each entitlement:
+
+- Has a unique random UUID (`entitlement_id`).
+- Is linked to an `issued_ticket_id` (FK with ON DELETE CASCADE).
+- Starts with `status = "pending"` and `grantee_node_id = NULL`.
+- Can be configured with `max_uses`, `expires_at`, and a per-entitlement
+  Cedar policy for fine-grained authorization.
+
+```
+Owner issues ticket with entitlementCount=2:
+
+  issued_ticket (id=T1, ticket="iroh-doc-xxx…")
+      ├── entitlement (id=E1, status=pending, grantee=NULL)
+      └── entitlement (id=E2, status=pending, grantee=NULL)
+```
+
+### Claim Flow
+
+When a joiner calls `POST /api/shareJoin`, the request includes an
+`entitlementId`. The backend:
+
+1. Validates the entitlement exists, is pending, and not expired/revoked.
+2. If `grantee_node_id` is NULL, atomically binds it to the joiner's `nodeId`
+   (first-claim binding).
+3. If `grantee_node_id` is already set, it must match the requester — otherwise
+   the join is rejected.
+4. Evaluates the entitlement's Cedar policy (principal = `Entitlement::"{id}"`).
+5. On success, increments `use_count` and transitions status if max reached.
+
+```
+Bob joins with entitlement E1:
+
+  Before: entitlement E1 (status=pending, grantee=NULL)
+  After:  entitlement E1 (status=claimed, grantee=Bob's nodeId)
+
+Carol tries E1: ❌ rejected (grantee bound to Bob)
+Carol uses E2:  ✅ E2 binds to Carol's nodeId
+```
+
+### Security Properties
+
+| Property | Guarantee |
+|----------|-----------|
+| Node binding | Entitlement binds to exactly one `nodeId` on first claim |
+| Replay resistance | Same `nodeId` can rejoin (within `max_uses`); different `nodeId` cannot reuse |
+| Independent revocation | Each entitlement can be revoked individually via `POST /api/entitlements/revoke` |
+| Cascade revocation | Revoking or deleting a ticket cascades to all its entitlements |
+| Transport independence | Raw Iroh ticket duplication is harmless — authorization requires a valid entitlement |
+| Cedar policy scoping | Each entitlement carries its own Cedar policy, evaluated per-join |
+| Ticket binding | Entitlement is verified to belong to the ticket being joined (cross-ticket reuse blocked) |
+
+### Identical Tickets and Security
+
+Iroh tickets are **not deterministic** — they embed the issuer's current relay
+address and direct addresses, which can change between calls. However, if
+network conditions are stable, `doc.share(mode, RelayAndAddresses)` *can*
+produce the same ticket string for the same document.
+
+**Why this is safe:**
+
+1. **Ticket string uniqueness is enforced in storage.** The `issued_tickets`
+   table has a `UNIQUE` constraint on the `ticket` column. If `shareTicket` is
+   called twice for the same doc and the Iroh library returns the same string,
+   the second insert returns `409 CONFLICT` — no duplicate ticket row is
+   created.
+
+2. **Authorization is entitlement-based, not ticket-based.** Even if two peers
+   share the same raw Iroh ticket string, each must present a distinct
+   `entitlementId` during `shareJoin`. Entitlements are:
+   - Generated with random UUIDs (non-guessable).
+   - Each bound to exactly one `nodeId` on first claim.
+   - Individually revocable.
+
+3. **Entitlement–ticket binding is validated.** The `share_join` handler verifies
+   that the presented `entitlementId` belongs to the `issued_ticket_id`
+   corresponding to the ticket string. Presenting an entitlement from ticket T1
+   when joining with ticket T2 returns `403 FORBIDDEN`.
+
+4. **Cedar policy scopes to both entitlement and share.** Each entitlement's
+   Cedar policy uses `principal == Entitlement::"{uuid}"` and
+   `resource == Share::"{share_id}"`. Even if a policy were somehow reused, it
+   would only authorize access to the specific share it was issued for.
+
+```
+Scenario: Alice issues two invites for the same share.
+
+  shareTicket(docId=D1, mode=Read, entitlementCount=1) → T1 + E1
+  shareTicket(docId=D1, mode=Read, entitlementCount=1) → 409 CONFLICT
+    (same ticket string, Iroh is deterministic in this case)
+
+  Instead, Alice issues one ticket with multiple entitlements:
+  shareTicket(docId=D1, mode=Read, entitlementCount=2) → T1 + [E1, E2]
+
+  Bob joins with (T1, E1)  → E1 binds to Bob's nodeId  ✅
+  Carol joins with (T1, E2) → E2 binds to Carol's nodeId ✅
+  Dave joins with (T1, E1)  → E1 already bound to Bob   ❌
+  Dave joins with (T1, E2)  → E2 already bound to Carol  ❌
+  Dave forges (T1, E_fake)  → entitlement not found      ❌
+```
+
+**Threat model summary:**
+
+| Threat | Mitigation |
+|--------|-----------|
+| Peer replays the same ticket | Must present a valid, unclaimed entitlement |
+| Peer intercepts another peer's entitlement ID | Entitlement binds to first claimer's `nodeId`; second peer is rejected |
+| Peer uses entitlement from a different ticket | `issued_ticket_id` binding check returns 403 |
+| Peer brute-forces entitlement IDs | UUIDs (128-bit random); ~$3.4 \times 10^{38}$ possibilities |
+| Ticket string duplicates across invocations | UNIQUE constraint prevents duplicate ticket rows |
+| Revoked ticket reuse | Ticket status check + cascade revocation of all entitlements |
+
+### Relationship to Iroh Tickets
+
+Iroh tickets remain the **transport bootstrap** mechanism. They contain
+everything needed to establish a QUIC connection to the share owner. Entitlements
+are the **authorization** mechanism — they control who is allowed to access the
+share's content once connected. This separation means:
+
+- Ticket reuse across peers is safe (each peer needs their own entitlement).
+- Revoking an entitlement blocks access without invalidating the transport ticket.
+- Multi-invite scenarios are handled by issuing multiple entitlements per ticket.
 
 ## Relay-Assisted Discovery Requirements
 
@@ -73,7 +208,7 @@ an acceptable bootstrap path for ticket holders.
 
 **Problem:** A new peer needs to reach Alice and join her document. This bootstrap must happen securely without revealing Alice's state to untrusted parties.
 
-**Solution:** Alice generates a `DocTicket` via `shareTicket` and sends it out-of-band. The ticket contains everything Bob needs to connect.
+**Solution:** Alice generates a `DocTicket` via `shareTicket` (which also creates entitlements) and sends it out-of-band. The ticket + entitlement ID contain everything Bob needs to connect and authorize.
 
 ### Out-of-Band Exchange Methods
 
@@ -97,7 +232,7 @@ The `DocTicket` is internally signed / capability-bound. An attacker who interce
 
 ## Currently Implemented: `after_handshake` Whitelist
 
-`auth.rs` installs an `EndpointHooks` implementation. After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh-gossip), the remote peer's `EndpointId` is checked against an in-memory whitelist. Unknown peers are **always rejected** — the only way to admit a peer is via the ticket-join flow (`shareJoin`).
+`auth.rs` installs an `EndpointHooks` implementation. After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh-gossip), the remote peer's `EndpointId` is checked against an in-memory whitelist. Unknown peers are **always rejected** — the only way to admit a peer is via the ticket-join flow (`shareJoin` with a valid entitlement).
 
 ```
 Bob                                   Alice

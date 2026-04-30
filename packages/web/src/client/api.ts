@@ -15,6 +15,8 @@ export type {
 	ShareTicketInput,
 	ShareTicketOutput,
 	SyncProgress,
+	TicketConstraint,
+	TicketConstraintUpdateInput,
 	TicketRevokeInput,
 	TicketStatus,
 } from "./api-contracts.ts";

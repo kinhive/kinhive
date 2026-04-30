@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
+	APP_TITLE_PATTERN,
 	createShareViaModal,
 	joinShareViaModal,
 	openShareDetails,
@@ -65,7 +66,7 @@ async function sleep(ms: number) {
 
 test("compose: create share and generate ticket", async ({ page }) => {
 	await page.goto(peer1Web);
-	await expect(page).toHaveTitle(/Kinhive/);
+	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
 	await page.getByRole("button", { name: "Shares" }).click();
 	await waitForSharesReady(page);
 
@@ -102,7 +103,7 @@ test("compose: syncs a file from peer one into peer two", async ({
 	await fs.mkdir(readerDir, { recursive: true });
 
 	await page.goto(peer1Web);
-	await expect(page).toHaveTitle(/Kinhive/);
+	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
 	await page.getByRole("button", { name: "Shares" }).click();
 	await waitForSharesReady(page);
 
@@ -129,7 +130,7 @@ test("compose: syncs a file from peer one into peer two", async ({
 
 	const peer2 = await context.newPage();
 	await peer2.goto(peer2Web);
-	await expect(peer2).toHaveTitle(/Kinhive/);
+	await expect(peer2).toHaveTitle(APP_TITLE_PATTERN);
 	await peer2.getByRole("button", { name: "Shares" }).click();
 	await waitForSharesReady(peer2);
 

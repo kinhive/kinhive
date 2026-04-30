@@ -15,6 +15,7 @@ import type {
 	ShareTicketInput,
 	ShareTicketOutput,
 	SyncProgress,
+	TicketConstraintUpdateInput,
 	TicketRevokeInput,
 } from "./api.ts";
 
@@ -40,6 +41,7 @@ export type {
 	ShareRemoveInput,
 	ShareTicketInput,
 	ShareTicketOutput,
+	TicketConstraintUpdateInput,
 	TicketRevokeInput,
 };
 
@@ -56,6 +58,9 @@ export interface ApiRestClient {
 	listIssuedTickets(): Promise<IssuedTicket[]>;
 	listJoinedTickets(): Promise<JoinedTicket[]>;
 	revokeTicket(input: TicketRevokeInput): Promise<IssuedTicket>;
+	updateTicketConstraints(
+		input: TicketConstraintUpdateInput,
+	): Promise<IssuedTicket>;
 	listPeers(): Promise<PeerSession[]>;
 	revokePeer(input: PeerRevokeInput): Promise<PeerRevokeResult>;
 	listSharePeers(shareId: string): Promise<SharePeer[]>;
@@ -98,6 +103,11 @@ export const apiRestClient: ApiRestClient = {
 		request<JoinedTicket[]>("tickets/joined", { method: "GET" }),
 	revokeTicket: (input) =>
 		request<IssuedTicket>("tickets/revoke", {
+			method: "POST",
+			body: JSON.stringify(input),
+		}),
+	updateTicketConstraints: (input) =>
+		request<IssuedTicket>("tickets/constraints", {
 			method: "POST",
 			body: JSON.stringify(input),
 		}),

@@ -4,7 +4,7 @@ use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::{AppState, activity::ActivityEventKind, permissions};
+use crate::{AppState, activity::ActivityEventKind, peer_grant_store::GrantCapability};
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -113,14 +113,14 @@ fn infer_connection_path_from_remote_info(
 }
 
 fn infer_transfer_direction_from_capabilities(
-    capabilities: &[permissions::Capability],
+    capabilities: &[GrantCapability],
 ) -> TransferDirection {
     let has_read = capabilities
         .iter()
-        .any(|c| matches!(c, permissions::Capability::Read));
+        .any(|c| matches!(c, GrantCapability::Read));
     let has_write = capabilities
         .iter()
-        .any(|c| matches!(c, permissions::Capability::Write));
+        .any(|c| matches!(c, GrantCapability::Write));
 
     match (has_read, has_write) {
         (false, false) => TransferDirection::Idle,
@@ -164,7 +164,11 @@ async fn infer_sync_state(state: &AppState, share_ids: &[String]) -> SyncState {
 pub async fn peers_list(
     State(state): State<std::sync::Arc<AppState>>,
 ) -> Json<Vec<PeerSessionResponse>> {
-    let share_caps = state.permissions.peer_share_capabilities().await;
+    let all_grants = state
+        .ticket_store
+        .all_peer_grants()
+        .await
+        .unwrap_or_default();
 
     let mut peers: Vec<PeerSessionResponse> = Vec::new();
     for peer_id in state.trusted_peers.ids().await {
@@ -175,18 +179,12 @@ pub async fn peers_list(
         };
         let connection_path = infer_connection_path_from_remote_info(remote_info);
 
-        let capabilities = share_caps
-            .get(&peer_id)
-            .map(|entries| entries.iter().map(|(_, c)| *c).collect::<Vec<_>>())
+        let grants = all_grants.get(&peer_id);
+        let capabilities: Vec<GrantCapability> = grants
+            .map(|g| g.iter().map(|grant| grant.capability).collect())
             .unwrap_or_default();
-        let share_ids = share_caps
-            .get(&peer_id)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .map(|(share_id, _)| share_id.clone())
-                    .collect::<Vec<_>>()
-            })
+        let share_ids: Vec<String> = grants
+            .map(|g| g.iter().map(|grant| grant.share_id.clone()).collect())
             .unwrap_or_default();
 
         let sync_state = infer_sync_state(&state, &share_ids).await;
@@ -231,9 +229,13 @@ pub async fn peer_revoke(
             Json(serde_json::json!({ "error": format!("failed to revoke trusted peer: {e}") })),
         )
     })?;
-    let removed_permissions = state.permissions.revoke_peer(peer_id).await;
+    let removed_grants = state
+        .ticket_store
+        .revoke_peer_grants(&input.peer_id)
+        .await
+        .unwrap_or(0);
     let removed_auth = state.auth.revoke(peer_id);
-    let revoked = removed_trusted || removed_permissions || removed_auth;
+    let revoked = removed_trusted || removed_grants > 0 || removed_auth;
 
     if revoked {
         state
@@ -266,7 +268,8 @@ pub async fn share_peers(
     State(state): State<std::sync::Arc<AppState>>,
     axum::extract::Query(query): axum::extract::Query<SharePeersQuery>,
 ) -> Result<Json<Vec<SharePeerResponse>>, (StatusCode, Json<serde_json::Value>)> {
-    let share_id = iroh_docs::NamespaceId::from_str(&query.share_id).map_err(|_| {
+    // Validate share_id format.
+    let _share_id = iroh_docs::NamespaceId::from_str(&query.share_id).map_err(|_| {
         (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": "invalid share id" })),
@@ -281,24 +284,28 @@ pub async fn share_peers(
         None => SyncState::Idle,
     };
 
-    let grants = state.permissions.peers_for_share(share_id).await;
+    let grants = state
+        .ticket_store
+        .list_grants_for_share(&query.share_id)
+        .await
+        .unwrap_or_default();
     let mut peers: Vec<SharePeerResponse> = Vec::with_capacity(grants.len());
-    for (peer_id, capability) in grants {
-        let endpoint_id = iroh::EndpointId::from_str(&peer_id).ok();
+    for grant in grants {
+        let endpoint_id = iroh::EndpointId::from_str(&grant.node_id).ok();
         let remote_info = match endpoint_id {
             Some(id) => state.endpoint.remote_info(id).await,
             None => None,
         };
         let connection_path = infer_connection_path_from_remote_info(remote_info);
-        let transfer_direction = match capability {
-            permissions::Capability::Read => TransferDirection::Upload,
-            permissions::Capability::Write => TransferDirection::Download,
+        let transfer_direction = match grant.capability {
+            GrantCapability::Read => TransferDirection::Upload,
+            GrantCapability::Write => TransferDirection::Download,
         };
         peers.push(SharePeerResponse {
-            peer_id,
-            capability: match capability {
-                permissions::Capability::Read => ShareCapability::Read,
-                permissions::Capability::Write => ShareCapability::Write,
+            peer_id: grant.node_id,
+            capability: match grant.capability {
+                GrantCapability::Read => ShareCapability::Read,
+                GrantCapability::Write => ShareCapability::Write,
             },
             connection_path,
             sync_state,
@@ -308,4 +315,110 @@ pub async fn share_peers(
 
     peers.sort_by(|a, b| a.peer_id.cmp(&b.peer_id));
     Ok(Json(peers))
+}
+
+// ── Peer grant management ────────────────────────────────────────────────────
+
+#[derive(Deserialize, ToSchema)]
+pub struct PeerGrantUpdateInput {
+    #[serde(rename = "peerId")]
+    pub peer_id: String,
+    #[serde(rename = "shareId")]
+    pub share_id: String,
+    pub capability: ShareCapability,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PeerGrantResponse {
+    #[serde(rename = "peerId")]
+    pub peer_id: String,
+    #[serde(rename = "shareId")]
+    pub share_id: String,
+    pub capability: ShareCapability,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PeerShareRevokeInput {
+    #[serde(rename = "peerId")]
+    pub peer_id: String,
+    #[serde(rename = "shareId")]
+    pub share_id: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/peers/grant",
+    request_body = PeerGrantUpdateInput,
+    responses(
+        (status = 200, description = "Grant updated", body = PeerGrantResponse),
+        (status = 404, description = "No existing grant for this peer+share", body = serde_json::Value)
+    )
+)]
+pub async fn peer_grant_update(
+    State(state): State<std::sync::Arc<AppState>>,
+    Json(input): Json<PeerGrantUpdateInput>,
+) -> Result<Json<PeerGrantResponse>, (StatusCode, Json<serde_json::Value>)> {
+    let cap = match input.capability {
+        ShareCapability::Read => GrantCapability::Read,
+        ShareCapability::Write => GrantCapability::Write,
+    };
+
+    let updated = state
+        .ticket_store
+        .update_grant_capability(&input.peer_id, &input.share_id, cap)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": format!("grant update failed: {e}") })),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "no grant found for this peer and share" })),
+            )
+        })?;
+
+    Ok(Json(PeerGrantResponse {
+        peer_id: updated.node_id,
+        share_id: updated.share_id,
+        capability: match updated.capability {
+            GrantCapability::Read => ShareCapability::Read,
+            GrantCapability::Write => ShareCapability::Write,
+        },
+        updated_at: updated.updated_at,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/peers/revokeShare",
+    request_body = PeerShareRevokeInput,
+    responses(
+        (status = 200, description = "Grant revoked for share", body = PeerRevokeResponse),
+        (status = 400, description = "Invalid peer id", body = serde_json::Value)
+    )
+)]
+pub async fn peer_share_revoke(
+    State(state): State<std::sync::Arc<AppState>>,
+    Json(input): Json<PeerShareRevokeInput>,
+) -> Result<Json<PeerRevokeResponse>, (StatusCode, Json<serde_json::Value>)> {
+    let removed = state
+        .ticket_store
+        .revoke_peer_share_grant(&input.peer_id, &input.share_id)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": format!("revoke failed: {e}") })),
+            )
+        })?;
+
+    Ok(Json(PeerRevokeResponse {
+        peer_id: input.peer_id,
+        revoked: removed,
+    }))
 }

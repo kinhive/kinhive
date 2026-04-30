@@ -2,6 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 
+/** Regex matching the expected page title. Use this in both spec files so a
+ *  title change only needs to be updated here. */
+export const APP_TITLE_PATTERN = /Kinhive/;
+
 export async function waitForSharesReady(page: Page) {
 	await page.waitForFunction(
 		() => {

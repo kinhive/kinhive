@@ -26,8 +26,9 @@ async fn write_ticket_join_reports_write_capability_in_share_peers() -> anyhow::
 
     let issued = issue_ticket(&owner, &share_id, "Write").await?;
     let ticket = issued["ticket"].as_str().unwrap();
+    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
 
-    let (status, joined) = join_share_raw(&joiner, ticket, None).await?;
+    let (status, joined) = join_share_raw(&joiner, ticket, ent_id, None).await?;
     assert_eq!(
         status,
         StatusCode::OK,
@@ -66,11 +67,17 @@ async fn read_ticket_does_not_allow_joiner_to_owner_file_sync() -> anyhow::Resul
 
     let issued = issue_ticket(&owner, share_id, "Read").await?;
     let ticket = issued["ticket"].as_str().unwrap();
+    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
 
     cross_whitelist(&owner, &joiner);
 
-    let (status, joined) =
-        join_share_raw(&joiner, ticket, Some(root_joiner.path().to_str().unwrap())).await?;
+    let (status, joined) = join_share_raw(
+        &joiner,
+        ticket,
+        ent_id,
+        Some(root_joiner.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(
         status,
         StatusCode::OK,
@@ -105,8 +112,9 @@ async fn share_peers_becomes_empty_after_peer_revoke() -> anyhow::Result<()> {
 
     let issued = issue_ticket(&owner, &share_id, "Read").await?;
     let ticket = issued["ticket"].as_str().unwrap();
+    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
 
-    let (join_status, _) = join_share_raw(&joiner, ticket, None).await?;
+    let (join_status, _) = join_share_raw(&joiner, ticket, ent_id, None).await?;
     assert_eq!(join_status, StatusCode::OK);
 
     let peers_before_json = list_share_peers(&joiner, &share_id).await?;
@@ -170,10 +178,16 @@ async fn read_ticket_syncs_file_content_and_subsequent_owner_updates() -> anyhow
 
     let issued = issue_ticket(&owner, &share_id, "Read").await?;
     let ticket = issued["ticket"].as_str().unwrap();
+    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
 
     cross_whitelist(&owner, &reader);
-    let (status, joined) =
-        join_share_raw(&reader, ticket, Some(root_reader.path().to_str().unwrap())).await?;
+    let (status, joined) = join_share_raw(
+        &reader,
+        ticket,
+        ent_id,
+        Some(root_reader.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(joined["capability"], "Read");
 
@@ -217,12 +231,16 @@ async fn write_ticket_with_root_path_allows_local_writer_changes() -> anyhow::Re
     let share_id = share["id"].as_str().unwrap().to_owned();
 
     let write_ticket = issue_ticket(&owner, &share_id, "Write").await?;
+    let ent_id = write_ticket["entitlements"][0]["entitlementId"]
+        .as_str()
+        .unwrap();
 
     cross_whitelist(&owner, &writer);
 
     let (writer_status, writer_joined) = join_share_raw(
         &writer,
         write_ticket["ticket"].as_str().unwrap(),
+        ent_id,
         Some(root_writer.path().to_str().unwrap()),
     )
     .await?;

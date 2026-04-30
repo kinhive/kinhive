@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
+	APP_TITLE_PATTERN,
 	createShareViaModal,
 	ensureCleanDir,
 	joinShareViaModal,
@@ -203,9 +204,15 @@ test.afterAll(async () => {
 	peerChildren = [];
 });
 
+// Dedicated title smoke test — all other tests omit this check so it doesn't
+// repeat across every scenario.
+test("loads with the correct page title", async ({ page }) => {
+	await page.goto("/");
+	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
+});
+
 test("create share and generate ticket", async ({ page }) => {
 	await page.goto("/");
-	await expect(page).toHaveTitle(/Kinhive/);
 	await page.getByRole("button", { name: "Shares" }).click();
 
 	await waitForSharesReady(page);
@@ -227,7 +234,6 @@ test("create share and generate ticket", async ({ page }) => {
 test("join via ticket between two peers", async ({ page, context }) => {
 	test.setTimeout(60_000);
 	await page.goto("/");
-	await expect(page).toHaveTitle(/Kinhive/);
 	await page.getByRole("button", { name: "Shares" }).click();
 
 	await waitForSharesReady(page);
@@ -260,7 +266,6 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	// Join from a separate peer (second web server on a different port).
 	const peer2 = await context.newPage();
 	await peer2.goto("http://localhost:3002/");
-	await expect(peer2).toHaveTitle(/Kinhive/);
 	await peer2.getByRole("button", { name: "Shares" }).click();
 	await waitForSharesReady(peer2);
 
@@ -307,7 +312,6 @@ test("syncs a file from peer one into peer two", async ({ page, context }) => {
 	await ensureCleanDir(readerRoot);
 
 	await page.goto("/");
-	await expect(page).toHaveTitle(/Kinhive/);
 	await page.getByRole("button", { name: "Shares" }).click();
 	await waitForSharesReady(page);
 
@@ -333,7 +337,6 @@ test("syncs a file from peer one into peer two", async ({ page, context }) => {
 
 	const peer2 = await context.newPage();
 	await peer2.goto("http://localhost:3002/");
-	await expect(peer2).toHaveTitle(/Kinhive/);
 	await joinShareViaModal(peer2, ticket, readerRoot);
 	await expect(
 		peer2.getByRole("heading", { name: "Joined Tickets" }),
@@ -358,14 +361,12 @@ test("shows frontend error banner when shares list fails", async ({ page }) => {
 	});
 
 	await page.goto("/");
-	await expect(page).toHaveTitle(/Kinhive/);
 	await expect(page.getByText(/API Error:/)).toBeVisible();
 	await expect(page.getByText(/forced shares list failure/)).toBeVisible();
 });
 
 test("opens and closes share details modal", async ({ page }) => {
 	await page.goto("/");
-	await expect(page).toHaveTitle(/Kinhive/);
 	await page.getByRole("button", { name: "Shares" }).click();
 
 	await waitForSharesReady(page);
@@ -384,7 +385,6 @@ test("opens and closes share details modal", async ({ page }) => {
 
 test("switches workspace tabs and renders each pane", async ({ page }) => {
 	await page.goto("/");
-	await expect(page).toHaveTitle(/Kinhive/);
 
 	await page.getByRole("button", { name: "Overview" }).click();
 	await expect(
@@ -409,7 +409,6 @@ test("switches workspace tabs and renders each pane", async ({ page }) => {
 
 test("opens and closes join-ticket modal", async ({ page }) => {
 	await page.goto("/");
-	await expect(page).toHaveTitle(/Kinhive/);
 
 	await page.getByRole("button", { name: "Join Ticket" }).click();
 	await expect(

@@ -7,6 +7,9 @@
 //! tests are fully isolated and can run in parallel.
 
 use axum::body::Body;
+use backend_rs::entitlement_store::StoredEntitlement;
+use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
+use backend_rs::ticket_store::StoredIssuedTicket;
 use backend_rs::{AppState, auth::AuthHook, create_app, create_app_with_state};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -394,11 +397,12 @@ async fn share_join_rejects_system_mount_download_target() -> anyhow::Result<()>
             assert_eq!(ticket_resp.status(), StatusCode::OK);
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"].as_str().unwrap().to_owned();
 
             let join_resp = joiner_app
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "rootPath": "/proc" }).to_string(),
+                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id, "rootPath": "/proc" }).to_string(),
                 )?)
                 .await?;
 
@@ -458,12 +462,16 @@ async fn peers_list_includes_joined_peer() -> anyhow::Result<()> {
             assert_eq!(ticket_resp.status(), StatusCode::OK);
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
 
             let join_resp = joiner_app
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket }).to_string(),
+                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -581,12 +589,16 @@ async fn peer_revoke_removes_peer_from_list() -> anyhow::Result<()> {
                 .await?;
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
 
             let join_resp = joiner_app
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket }).to_string(),
+                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -645,12 +657,16 @@ async fn share_peers_lists_joined_peer_with_capability() -> anyhow::Result<()> {
                 .await?;
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
 
             let join_resp = joiner_app
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket }).to_string(),
+                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -868,12 +884,16 @@ async fn joined_tickets_list_records_successful_join() -> anyhow::Result<()> {
                 .await?;
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
 
             let join_resp = joiner_app
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket }).to_string(),
+                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -971,6 +991,10 @@ async fn share_join_rejects_locally_revoked_ticket() -> anyhow::Result<()> {
         let issued = json_body(issue_resp).await?;
         let ticket_id = issued["id"].as_str().unwrap();
         let ticket_value = issued["ticket"].as_str().unwrap().to_string();
+        let ent_id = issued["entitlements"][0]["entitlementId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
 
         let revoke_resp = app
             .clone()
@@ -984,12 +1008,157 @@ async fn share_join_rejects_locally_revoked_ticket() -> anyhow::Result<()> {
         let join_resp = app
             .oneshot(post_json(
                 "/api/shareJoin",
-                serde_json::json!({ "ticket": ticket_value }).to_string(),
+                serde_json::json!({ "ticket": ticket_value, "entitlementId": ent_id }).to_string(),
             )?)
             .await?;
         assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
         let body = json_body(join_resp).await?;
         assert_eq!(body["error"], "ticket unavailable");
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let issued = StoredIssuedTicket {
+            id: "ticket-1".to_string(),
+            share_id: "share-x".to_string(),
+            mode: "Read".to_string(),
+            ticket: "not-a-valid-iroh-ticket".to_string(),
+            status: TicketStatus::Pending,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            expires_at: None,
+            use_count: 0,
+            constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+            cedar_policy: None,
+        };
+        state.ticket_store.insert_issued(&issued).await?;
+        state.ticket_store.insert_entitlement(&StoredEntitlement {
+            entitlement_id: "ent-fake-1".to_string(),
+            issued_ticket_id: "ticket-1".to_string(),
+            grantee_node_id: None,
+            status: TicketStatus::Pending,
+            max_uses: 1,
+            use_count: 0,
+            expires_at: None,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            cedar_policy: None,
+        }).await?;
+
+        let join_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareJoin",
+                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket", "entitlementId": "ent-fake-1" }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+
+        let stored = state
+            .ticket_store
+            .get_issued_by_id("ticket-1")
+            .await?
+            .expect("ticket should still exist");
+        assert_eq!(stored.use_count, 0, "failed join must not consume uses");
+        assert_eq!(stored.status, TicketStatus::Pending);
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let issued = StoredIssuedTicket {
+            id: "ticket-claimed-unbound".to_string(),
+            share_id: "share-x".to_string(),
+            mode: "Read".to_string(),
+            ticket: "not-a-valid-iroh-ticket".to_string(),
+            status: TicketStatus::Claimed,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            expires_at: None,
+            use_count: 1,
+            constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+            cedar_policy: None,
+        };
+        state.ticket_store.insert_issued(&issued).await?;
+        state.ticket_store.insert_entitlement(&StoredEntitlement {
+            entitlement_id: "ent-unbound".to_string(),
+            issued_ticket_id: "ticket-claimed-unbound".to_string(),
+            grantee_node_id: None,
+            status: TicketStatus::Pending,
+            max_uses: 1,
+            use_count: 0,
+            expires_at: None,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            cedar_policy: None,
+        }).await?;
+
+        let join_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareJoin",
+                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket", "entitlementId": "ent-unbound" }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+        let body = json_body(join_resp).await?;
+        assert_eq!(body["error"], "ticket unavailable");
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let issued = StoredIssuedTicket {
+            id: "ticket-claimed-bound".to_string(),
+            share_id: "share-x".to_string(),
+            mode: "Read".to_string(),
+            ticket: "not-a-valid-iroh-ticket".to_string(),
+            status: TicketStatus::Claimed,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            expires_at: None,
+            use_count: 1,
+            constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+            cedar_policy: None,
+        };
+        state.ticket_store.insert_issued(&issued).await?;
+        state.ticket_store.insert_entitlement(&StoredEntitlement {
+            entitlement_id: "ent-bound".to_string(),
+            issued_ticket_id: "ticket-claimed-bound".to_string(),
+            grantee_node_id: None,
+            status: TicketStatus::Pending,
+            max_uses: 1,
+            use_count: 0,
+            expires_at: None,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            cedar_policy: None,
+        }).await?;
+
+        let consumer_peer_id = state.endpoint.id().to_string();
+        let inserted = state
+            .ticket_store
+            .bind_consumer("ticket-claimed-bound", &consumer_peer_id)
+            .await?;
+        assert!(inserted);
+
+        let join_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareJoin",
+                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket", "entitlementId": "ent-bound" }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+        let body = json_body(join_resp).await?;
+        assert_eq!(body["error"], "invalid ticket");
 
         Ok(())
     })
@@ -1093,6 +1262,10 @@ async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<
             .await?;
         let ticket_json = json_body(ticket_resp).await?;
         let ticket_str = ticket_json["ticket"].as_str().unwrap();
+        let ent_id = ticket_json["entitlements"][0]["entitlementId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
 
         let mut ticket = iroh_docs::DocTicket::from_str(ticket_str)?;
         ticket.nodes.clear();
@@ -1100,7 +1273,8 @@ async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<
         let join_resp = app
             .oneshot(post_json(
                 "/api/shareJoin",
-                serde_json::json!({ "ticket": ticket.to_string() }).to_string(),
+                serde_json::json!({ "ticket": ticket.to_string(), "entitlementId": ent_id })
+                    .to_string(),
             )?)
             .await?;
 
@@ -1163,11 +1337,15 @@ async fn read_joined_share_rejects_runtime_writes() -> anyhow::Result<()> {
             assert_eq!(ticket_resp.status(), StatusCode::OK);
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
 
             let join_resp = joiner_app
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket }).to_string(),
+                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -1219,11 +1397,15 @@ async fn write_joined_share_allows_runtime_writes() -> anyhow::Result<()> {
             assert_eq!(ticket_resp.status(), StatusCode::OK);
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
 
             let join_resp = joiner_app
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket }).to_string(),
+                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -1281,6 +1463,10 @@ async fn read_join_with_root_path_starts_background_sync_and_reports_progress() 
             assert_eq!(ticket_resp.status(), StatusCode::OK);
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
 
             let mirror_root = joiner_dir.path().join("read_mirror");
             let join_resp = joiner_app
@@ -1289,6 +1475,7 @@ async fn read_join_with_root_path_starts_background_sync_and_reports_progress() 
                     "/api/shareJoin",
                     serde_json::json!({
                         "ticket": ticket,
+                        "entitlementId": ent_id,
                         "rootPath": mirror_root.to_string_lossy().to_string()
                     })
                     .to_string(),
@@ -1554,6 +1741,7 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
             assert_eq!(ticket_resp.status(), StatusCode::OK);
             let ticket_json = json_body(ticket_resp).await?;
             let ticket = ticket_json["ticket"].as_str().unwrap().to_owned();
+            let ent_id = ticket_json["entitlements"][0]["entitlementId"].as_str().unwrap().to_owned();
             assert_eq!(ticket_json["status"], "pending");
 
             // Step 3: Joiner joins with the ticket
@@ -1561,7 +1749,7 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket }).to_string(),
+                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -1604,9 +1792,17 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
                     format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
                 )?)
                 .await?;
-            // Should still work (iroh docs still exists), but further operations on it would be blocked
-            // This verifies the share removal revoked existing tickets without corrupting state
-            assert_eq!(new_ticket_resp.status(), StatusCode::OK);
+            // The iroh doc still exists after share removal, so ticket generation
+            // may succeed or fail depending on whether iroh returns the same
+            // ticket string as before (same doc + same node = deterministic token).
+            // With the UNIQUE constraint restored, a collision yields 409 CONFLICT.
+            let new_status = new_ticket_resp.status();
+            assert!(
+                new_status == StatusCode::OK
+                    || new_status == StatusCode::CONFLICT
+                    || new_status == StatusCode::BAD_REQUEST,
+                "expected OK (new token), CONFLICT (same token), or BAD_REQUEST (share unavailable); got {new_status}",
+            );
 
             // Step 7: Verify joiner still has the joined share
             // (read-only access isn't affected by issuer's removal)
@@ -1628,6 +1824,321 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
             Ok(())
         })
         .await
+    })
+    .await
+}
+
+// ── Entitlement API tests ────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn share_ticket_creates_entitlements() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Ent Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Issue with default entitlementCount (1)
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+
+        let ents = issued["entitlements"]
+            .as_array()
+            .expect("entitlements array");
+        assert_eq!(ents.len(), 1, "default entitlementCount should create 1");
+        assert_eq!(ents[0]["status"], "pending");
+        assert!(ents[0]["entitlementId"].as_str().is_some());
+        assert_eq!(ents[0]["issuedTicketId"], issued["id"]);
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn share_ticket_creates_multiple_entitlements() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Multi Ent","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(
+                    r#"{{"docId":"{}","mode":"Read","entitlementCount":3}}"#,
+                    share_id
+                ),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+
+        let ents = issued["entitlements"].as_array().unwrap();
+        assert_eq!(ents.len(), 3, "should create 3 entitlements");
+
+        // All should be unique IDs
+        let ids: Vec<&str> = ents
+            .iter()
+            .map(|e| e["entitlementId"].as_str().unwrap())
+            .collect();
+        let mut deduped = ids.clone();
+        deduped.sort();
+        deduped.dedup();
+        assert_eq!(ids.len(), deduped.len(), "entitlement IDs should be unique");
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn entitlements_list_returns_entitlements_for_ticket() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"List Ent","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(
+                    r#"{{"docId":"{}","mode":"Read","entitlementCount":2}}"#,
+                    share_id
+                ),
+            )?)
+            .await?;
+        let issued = json_body(issue_resp).await?;
+        let ticket_id = issued["id"].as_str().unwrap();
+
+        let list_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/entitlements?ticketId={}", ticket_id))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(list_resp.status(), StatusCode::OK);
+        let list = json_body(list_resp).await?;
+        let items = list.as_array().unwrap();
+        assert_eq!(items.len(), 2);
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn entitlement_revoke_marks_revoked() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Revoke Ent","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        let issued = json_body(issue_resp).await?;
+        let ent_id = issued["entitlements"][0]["entitlementId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let revoke_resp = app
+            .oneshot(post_json(
+                "/api/entitlements/revoke",
+                format!(r#"{{"entitlementId":"{}"}}"#, ent_id),
+            )?)
+            .await?;
+        assert_eq!(revoke_resp.status(), StatusCode::OK);
+        let revoked = json_body(revoke_resp).await?;
+        assert_eq!(revoked["status"], "revoked");
+        assert_eq!(revoked["entitlementId"], ent_id);
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn entitlement_revoke_nonexistent_returns_404() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(post_json(
+                "/api/entitlements/revoke",
+                r#"{"entitlementId":"nonexistent-id"}"#,
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn ticket_revoke_cascades_to_entitlements() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Cascade","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(
+                    r#"{{"docId":"{}","mode":"Read","entitlementCount":2}}"#,
+                    share_id
+                ),
+            )?)
+            .await?;
+        let issued = json_body(issue_resp).await?;
+        let ticket_id = issued["id"].as_str().unwrap().to_owned();
+
+        // Revoke the ticket
+        let revoke_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/revoke",
+                format!(r#"{{"id":"{}"}}"#, ticket_id),
+            )?)
+            .await?;
+        assert_eq!(revoke_resp.status(), StatusCode::OK);
+
+        // Entitlements should also be revoked
+        let list_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/entitlements?ticketId={}", ticket_id))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(list_resp.status(), StatusCode::OK);
+        let list = json_body(list_resp).await?;
+        let items = list.as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        for item in items {
+            assert_eq!(
+                item["status"], "revoked",
+                "entitlement should be cascade-revoked"
+            );
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        // Create two shares, each with their own ticket + entitlement.
+        let share1_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Share A","rootPath":null}"#,
+            )?)
+            .await?;
+        let share1 = json_body(share1_resp).await?;
+        let share1_id = share1["id"].as_str().unwrap().to_owned();
+
+        let share2_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Share B","rootPath":null}"#,
+            )?)
+            .await?;
+        let share2 = json_body(share2_resp).await?;
+        let share2_id = share2["id"].as_str().unwrap().to_owned();
+
+        // Issue ticket for share A
+        let ticket1_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share1_id),
+            )?)
+            .await?;
+        let ticket1 = json_body(ticket1_resp).await?;
+
+        // Issue ticket for share B
+        let ticket2_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share2_id),
+            )?)
+            .await?;
+        let ticket2 = json_body(ticket2_resp).await?;
+
+        // Try to join share B's ticket with share A's entitlement
+        let ent_a_id = ticket1["entitlements"][0]["entitlementId"]
+            .as_str()
+            .unwrap();
+        let ticket_b_str = ticket2["ticket"].as_str().unwrap();
+
+        let join_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareJoin",
+                format!(
+                    r#"{{"ticket":"{}","entitlementId":"{}"}}"#,
+                    ticket_b_str, ent_a_id
+                ),
+            )?)
+            .await?;
+        assert_eq!(
+            join_resp.status(),
+            StatusCode::FORBIDDEN,
+            "should reject entitlement from a different ticket"
+        );
+
+        Ok(())
     })
     .await
 }

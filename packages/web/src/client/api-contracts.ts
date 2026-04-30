@@ -3,6 +3,9 @@ import type { components } from "./generated/openapi.d.ts";
 type Schemas = components["schemas"];
 
 export type TicketStatus = Schemas["TicketStatus"];
+export type TicketConstraint = Schemas["TicketConstraint"];
+export type TicketConstraintUpdateInput =
+	Schemas["TicketConstraintUpdateInput"];
 
 export type Share = Omit<
 	Schemas["Share"],

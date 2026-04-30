@@ -76,7 +76,9 @@ describe("mutation policies", () => {
 				status: "pending",
 				createdAt: new Date().toISOString(),
 				expiresAt: null,
-				oneTime: true,
+				useCount: 0,
+				constraints: [{ type: "max_uses", max: 1 }],
+				constraintsLabel: "single-use",
 			},
 		];
 		seed(queryKeys.ticketsIssued(), tickets);

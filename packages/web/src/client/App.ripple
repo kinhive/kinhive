@@ -9,7 +9,7 @@ import { IssueTicketForm } from './components/IssueTicketForm.ripple';
 import { apiDataClient } from './api-data.ts';
 import type { NodeInfo } from './api.ts';
 import type { MountInfo } from './api.ts';
-import type { IssuedTicket, JoinedTicket } from './api.ts';
+import type { IssuedTicket, JoinedTicket, TicketConstraint } from './api.ts';
 import type { PeerSession } from './api.ts';
 import type { ActivityEvent } from './api.ts';
 import { startPolling } from './utils/polling.ts';
@@ -192,8 +192,8 @@ export component App() {
     @activeTab = 'tickets';
   }
 
-  async function onIssueTicket(shareId: string, mode: 'Read' | 'Write', expiresAt?: string) {
-    await apiDataClient.issueShareTicket({ docId: shareId, mode, expiresAt });
+  async function onIssueTicket(shareId: string, mode: 'Read' | 'Write', expiresAt?: string, constraints?: TicketConstraint[]) {
+    await apiDataClient.issueShareTicket({ docId: shareId, mode, expiresAt, constraints });
     await refreshTickets();
     @activeTab = 'tickets';
   }
@@ -342,7 +342,8 @@ export component App() {
                 for (const t of @issuedTickets; key t.id) {
                   <div class="ticket-row">
                     <div class="min-w-0">
-                      <p class="text-sm font-medium text-[#16343a]">{t.mode}{' ticket · '}{t.status}</p>
+                      <p class="text-sm font-medium text-[#16343a]">{t.mode}{' ticket · '}{t.status}{' · '}{t.constraintsLabel}</p>
+                      <p class="text-xs text-[#44616a]">{'Uses: '}{t.useCount}</p>
                       <p class="text-xs font-mono text-[#44616a] truncate">{t.ticket}</p>
                     </div>
                     <button class="action-danger" onclick={() => { revokeIssuedTicket(t.id); }} disabled={t.status !== 'pending'}>

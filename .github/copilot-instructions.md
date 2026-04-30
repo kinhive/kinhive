@@ -38,6 +38,13 @@ E2E behavior to preserve:
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
 - `.ripple` files are not Biome-formatted; keep formatting consistent with nearby TypeScript style.
 - For complex tasks, maintain phase-based checklist files in `todos/` and remove them once fully complete (see `todos/README.md`).
+- Do not defer or ignore pre-existing breakages encountered during work. If a dependency/tooling issue blocks task completion, own and fix it (or implement a concrete workaround in-repo) in the same change set.
+- For backend Rust edits, run `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings` before marking the task complete.
+- Backend Rust verification checklist:
+  - `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check`
+  - `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings`
+  - `cargo test --manifest-path packages/backend/Cargo.toml`
+- When creating or substantially updating architecture/process documentation, include Mermaid diagrams whenever they improve clarity (flows, state transitions, or component interactions).
 - After completing any task that edits files, include a short "Refactor Suggestions" section in the final response with concrete follow-up improvements for the touched areas.
 - When edits are large (multi-file, major UI/API reshape, or behavioral changes), include prioritized refactor suggestions and testing hardening suggestions by default.
 - In final reports, include both what changed and why it was chosen.

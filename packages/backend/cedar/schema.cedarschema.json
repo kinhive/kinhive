@@ -1,0 +1,41 @@
+{
+	"Kinhive": {
+		"entityTypes": {
+			"Ticket": {
+				"shape": {
+					"type": "Record",
+					"attributes": {
+						"mode": { "type": "String" },
+						"shareId": { "type": "String" }
+					}
+				}
+			},
+			"Entitlement": {
+				"shape": {
+					"type": "Record",
+					"attributes": {
+						"ticketId": { "type": "String" },
+						"shareId": { "type": "String" },
+						"maxUses": { "type": "Long" }
+					}
+				}
+			},
+			"Share": {}
+		},
+		"actions": {
+			"Join": {
+				"appliesTo": {
+					"principalTypes": ["Ticket", "Entitlement"],
+					"resourceTypes": ["Share"],
+					"context": {
+						"type": "Record",
+						"attributes": {
+							"currentTimestamp": { "type": "Long" },
+							"useCount": { "type": "Long" }
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -90,9 +90,9 @@ async fn two_nodes_join_share_appears_in_list() -> anyhow::Result<()> {
     let share = create_share(&node_a, "e2e-basic", None).await?;
     let share_id = share["id"].as_str().unwrap();
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
 
-    let (status, joined) = join_share_raw(&node_b, &ticket, None).await?;
+    let (status, joined) = join_share_raw(&node_b, &ticket, &ent_id, None).await?;
     assert_eq!(
         status,
         StatusCode::OK,
@@ -126,13 +126,19 @@ async fn join_empty_share_returns_within_timeout() -> anyhow::Result<()> {
     let share = create_share(&node_a, "e2e-empty", Some(root_a.path().to_str().unwrap())).await?;
     let share_id = share["id"].as_str().unwrap();
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
 
     let root_b = tempfile::tempdir()?;
 
     // Join must complete within 3 seconds — previously it blocked for ~10s
     let result = tokio::time::timeout(Duration::from_secs(3), async {
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await
+        join_share_raw(
+            &node_b,
+            &ticket,
+            &ent_id,
+            Some(root_b.path().to_str().unwrap()),
+        )
+        .await
     })
     .await;
 
@@ -172,7 +178,7 @@ async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
     // (watcher polls every 2s)
     tokio::time::sleep(Duration::from_secs(3)).await;
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
 
     // Mutually whitelist so Alice accepts Bob's incoming QUIC sync connection.
     cross_whitelist(&node_a, &node_b);
@@ -180,8 +186,13 @@ async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
     let root_b = tempfile::tempdir()?;
     let root_b_path = root_b.path().to_path_buf();
 
-    let (status, _) =
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    let (status, _) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK, "join should succeed");
 
     // Poll for the file to appear under B's rootPath (up to 30s)
@@ -224,13 +235,18 @@ async fn same_size_update_syncs_via_mtime_detection() -> anyhow::Result<()> {
     tokio::fs::write(&owner_file, b"AA").await?;
     tokio::time::sleep(Duration::from_secs(3)).await;
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
     cross_whitelist(&node_a, &node_b);
 
     let root_b = tempfile::tempdir()?;
     let root_b_path = root_b.path().to_path_buf();
-    let (status, _) =
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    let (status, _) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK);
 
     let expected = root_b_path.join("same-size.txt");
@@ -300,13 +316,18 @@ async fn polling_wide_directory_does_not_false_remove_files() -> anyhow::Result<
     // Allow owner polling scans to ingest all files before join.
     tokio::time::sleep(Duration::from_secs(3)).await;
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
     cross_whitelist(&node_a, &node_b);
 
     let root_b = tempfile::tempdir()?;
     let root_b_path = root_b.path().to_path_buf();
-    let (status, _) =
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    let (status, _) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK);
 
     // First convergence: all files appear on the reader.
@@ -369,13 +390,18 @@ async fn zero_byte_file_syncs_to_reader() -> anyhow::Result<()> {
     // Wait for the watcher to ingest: notify mode ≈ 500 ms debounce; polling fallback ≈ 2 s.
     tokio::time::sleep(Duration::from_secs(3)).await;
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
     cross_whitelist(&node_a, &node_b);
 
     let root_b = tempfile::tempdir()?;
     let root_b_path = root_b.path().to_path_buf();
-    let (status, _) =
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    let (status, _) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK, "join should succeed");
 
     // Phase 1: 0-byte file arrives at reader as an empty file.
@@ -430,13 +456,18 @@ async fn zero_byte_and_nonempty_files_sync_together() -> anyhow::Result<()> {
 
     tokio::time::sleep(Duration::from_secs(3)).await;
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
     cross_whitelist(&node_a, &node_b);
 
     let root_b = tempfile::tempdir()?;
     let root_b_path = root_b.path().to_path_buf();
-    let (status, _) =
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    let (status, _) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK);
 
     wait_until(Duration::from_secs(30), Duration::from_secs(1), || {
@@ -474,8 +505,8 @@ async fn write_ticket_join_returns_write_capability() -> anyhow::Result<()> {
     let share = create_share(&node_a, "e2e-write", None).await?;
     let share_id = share["id"].as_str().unwrap();
 
-    let ticket = generate_ticket(&node_a, share_id, "Write").await?;
-    let (status, joined) = join_share_raw(&node_b, &ticket, None).await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Write").await?;
+    let (status, joined) = join_share_raw(&node_b, &ticket, &ent_id, None).await?;
 
     assert_eq!(status, StatusCode::OK, "write ticket join should succeed");
     assert_eq!(
@@ -504,11 +535,16 @@ async fn sync_progress_tracked_after_join() -> anyhow::Result<()> {
     .await?;
     let share_id = share["id"].as_str().unwrap();
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
 
     let root_b = tempfile::tempdir()?;
-    let (status, joined) =
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    let (status, joined) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK);
 
     let joined_id = joined["id"].as_str().unwrap().to_owned();
@@ -555,14 +591,19 @@ async fn sync_reaches_completed_phase() -> anyhow::Result<()> {
     // Give watcher time to ingest the file before generating the ticket
     tokio::time::sleep(Duration::from_secs(3)).await;
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
 
     // Mutually whitelist so Alice accepts Bob's incoming QUIC sync connection.
     cross_whitelist(&node_a, &node_b);
 
     let root_b = tempfile::tempdir()?;
-    let (status, joined) =
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    let (status, joined) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK);
 
     let joined_id = joined["id"].as_str().unwrap().to_owned();
@@ -604,7 +645,7 @@ async fn multiple_files_sync_to_reader() -> anyhow::Result<()> {
 
     tokio::time::sleep(Duration::from_secs(3)).await;
 
-    let ticket = generate_ticket(&node_a, share_id, "Read").await?;
+    let (ticket, ent_id) = generate_ticket(&node_a, share_id, "Read").await?;
 
     // Mutually whitelist so Alice accepts Bob's incoming QUIC sync connection.
     cross_whitelist(&node_a, &node_b);
@@ -612,8 +653,13 @@ async fn multiple_files_sync_to_reader() -> anyhow::Result<()> {
     let root_b = tempfile::tempdir()?;
     let root_b_path = root_b.path().to_path_buf();
 
-    let (status, _) =
-        join_share_raw(&node_b, &ticket, Some(root_b.path().to_str().unwrap())).await?;
+    let (status, _) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
     assert_eq!(status, StatusCode::OK);
 
     // Wait for all 5 files to appear in B's rootPath

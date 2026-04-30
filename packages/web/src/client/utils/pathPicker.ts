@@ -137,7 +137,7 @@ class HybridFileSystemPathPicker implements PathPicker {
 		}
 
 		// Return reconstructed path
-		const path = "/" + pathParts.join("/");
+		const path = `/${pathParts.join("/")}`;
 		return path.length > 1 ? path : null;
 	}
 }
