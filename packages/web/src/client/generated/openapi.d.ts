@@ -481,11 +481,8 @@ export interface components {
 			rootPath?: string | null;
 		};
 		ShareJoinInput: {
-			/**
-			 * @description Entitlement ID to claim during join. Required when joining a
-			 *     locally-issued ticket; ignored for foreign tickets.
-			 */
-			entitlementId?: string | null;
+			/** @description Entitlement ID to claim during join. */
+			entitlementId: string;
 			rootPath?: string | null;
 			ticket: string;
 		};

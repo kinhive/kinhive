@@ -1119,11 +1119,11 @@
 			},
 			"ShareJoinInput": {
 				"type": "object",
-				"required": ["ticket"],
+				"required": ["ticket", "entitlementId"],
 				"properties": {
 					"entitlementId": {
-						"type": ["string", "null"],
-						"description": "Entitlement ID to claim during join. Required when joining a\nlocally-issued ticket; ignored for foreign tickets."
+						"type": "string",
+						"description": "Entitlement ID to claim during join."
 					},
 					"rootPath": {
 						"type": ["string", "null"]

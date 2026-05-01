@@ -1290,10 +1290,9 @@ struct ShareJoinInput {
     ticket: String,
     #[serde(rename = "rootPath")]
     root_path: Option<String>,
-    /// Entitlement ID to claim during join. Required when joining a
-    /// locally-issued ticket; ignored for foreign tickets.
-    #[serde(rename = "entitlementId", default)]
-    entitlement_id: Option<String>,
+    /// Entitlement ID to claim during join.
+    #[serde(rename = "entitlementId")]
+    entitlement_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1395,11 +1394,7 @@ async fn share_join(
     // endpoint ID (self-join) — in production P2P the issuer would use the
     // connection-level nodeId, but locally both sides are the same process.
     let entitlement_to_claim = if consumed_local_ticket.is_some() {
-        // Entitlement is required for locally-issued tickets.
-        let ent_id = match input.entitlement_id.as_deref() {
-            Some(id) if !id.is_empty() => id,
-            _ => return Err(AppError::bad_request("entitlementId is required")),
-        };
+        let ent_id = input.entitlement_id.as_str();
 
         let requester_node_id = state.endpoint.id().to_string();
         let ent = state
@@ -1490,46 +1485,42 @@ async fn share_join(
     // single owner node).  Any explicit owner-side denial aborts the join;
     // pure transport errors fall through to the next node.
     if consumed_local_ticket.is_none() {
-        // When an entitlement ID is supplied for a foreign ticket, attempt
-        // to claim it on the owner's node.  If omitted, skip entitlement
-        // validation (backwards compat for pre-entitlement tickets).
-        if let Some(ent_id) = input.entitlement_id.as_deref().filter(|s| !s.is_empty()) {
-            let mut last_err: Option<String> = None;
-            let mut accepted = false;
-            for node in &ticket.nodes {
-                match entitlement_claim::claim_entitlement_remote(
-                    &state.endpoint,
-                    node.clone(),
-                    &input.ticket,
-                    ent_id,
-                )
-                .await
-                {
-                    Ok(resp) => {
-                        if resp.ok {
-                            accepted = true;
-                            break;
-                        } else {
-                            // Explicit denial from this owner — surface the reason.
-                            return Err(AppError::forbidden(format!(
-                                "entitlement claim denied by {}: {}",
-                                node.id,
-                                resp.error.unwrap_or_else(|| "denied".into())
-                            )));
-                        }
-                    }
-                    Err(e) => {
-                        last_err = Some(format!("{e:#}"));
-                        continue;
+        let ent_id = input.entitlement_id.as_str();
+        let mut last_err: Option<String> = None;
+        let mut accepted = false;
+        for node in &ticket.nodes {
+            match entitlement_claim::claim_entitlement_remote(
+                &state.endpoint,
+                node.clone(),
+                &input.ticket,
+                ent_id,
+            )
+            .await
+            {
+                Ok(resp) => {
+                    if resp.ok {
+                        accepted = true;
+                        break;
+                    } else {
+                        // Explicit denial from this owner — surface the reason.
+                        return Err(AppError::forbidden(format!(
+                            "entitlement claim denied by {}: {}",
+                            node.id,
+                            resp.error.unwrap_or_else(|| "denied".into())
+                        )));
                     }
                 }
+                Err(e) => {
+                    last_err = Some(format!("{e:#}"));
+                    continue;
+                }
             }
-            if !accepted {
-                return Err(AppError::forbidden(format!(
-                    "could not claim entitlement against any ticket node: {}",
-                    last_err.unwrap_or_else(|| "unknown".into())
-                )));
-            }
+        }
+        if !accepted {
+            return Err(AppError::forbidden(format!(
+                "could not claim entitlement against any ticket node: {}",
+                last_err.unwrap_or_else(|| "unknown".into())
+            )));
         }
     }
 

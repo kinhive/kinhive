@@ -89,7 +89,8 @@ export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: s
   async function generateTicket(mode: ShareCapability) {
     try {
       const res = await apiDataClient.issueShareTicket({ docId: shareId, mode });
-      @ticket = res.ticket;
+      const entId = res.entitlements[0]?.entitlementId;
+      @ticket = entId ? `${res.ticket}#${entId}` : res.ticket;
     } catch (e) {
       @error = (e as Error).message;
     }
