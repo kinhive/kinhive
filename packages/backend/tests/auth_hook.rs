@@ -53,7 +53,10 @@ struct TestServer {
 impl TestServer {
     /// Spin up a local iroh server with the given `AuthHook`.
     async fn start(auth: AuthHook) -> anyhow::Result<Self> {
-        let ep = Endpoint::empty_builder().hooks(auth.clone()).bind().await?;
+        let ep = Endpoint::builder(iroh::endpoint::presets::Minimal)
+            .hooks(auth.clone())
+            .bind()
+            .await?;
 
         let router = Router::builder(ep).accept(TEST_ALPN, DrainHandler).spawn();
 
@@ -70,7 +73,9 @@ impl TestServer {
 }
 
 async fn make_client() -> anyhow::Result<Endpoint> {
-    Ok(Endpoint::empty_builder().bind().await?)
+    Ok(Endpoint::builder(iroh::endpoint::presets::Minimal)
+        .bind()
+        .await?)
 }
 
 /// Connect `client` to `server_addr` using `TEST_ALPN`.
@@ -196,7 +201,10 @@ async fn unmanaged_alpn_always_passes_through() -> anyhow::Result<()> {
     // Server manages TEST_ALPN only.  We register OTHER_ALPN as a handler so
     // the TLS handshake succeeds.
     let auth = AuthHook::with_managed_alpns(&[TEST_ALPN]);
-    let ep = Endpoint::empty_builder().hooks(auth).bind().await?;
+    let ep = Endpoint::builder(iroh::endpoint::presets::Minimal)
+        .hooks(auth)
+        .bind()
+        .await?;
     let router = Router::builder(ep)
         .accept(TEST_ALPN, DrainHandler)
         .accept(OTHER_ALPN, DrainHandler)
