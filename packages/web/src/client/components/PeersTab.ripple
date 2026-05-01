@@ -1,0 +1,41 @@
+import type { PeerSession } from '../api-contracts.ts';
+import { formatTelemetryLabel } from '../utils/telemetry.ts';
+
+export component PeersTab(
+  peers: PeerSession[],
+  peersLoading: boolean,
+  peersError: string | null,
+  onRevokePeer: (peerId: string) => void
+) {
+  <div class="panel p-5 space-y-3">
+    <h2 class="text-lg font-semibold text-[#17303a]">{'Peer Sessions'}</h2>
+    if (peersLoading) {
+      <p class="text-sm text-[#44616a]">{'Loading peer sessions...'}</p>
+    } else if (peersError) {
+      <p class="text-sm text-rose-700">{peersError}</p>
+    } else if (peers.length === 0) {
+      <p class="text-sm text-[#44616a]">{'No peer sessions discovered yet.'}</p>
+    } else {
+      <div class="space-y-2">
+        for (const peer of peers; key peer.peerId) {
+          <div class="ticket-row">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-[#16343a] font-mono truncate">{peer.peerId}</p>
+              <p class="text-xs text-[#44616a]">
+                {'Path: '}{formatTelemetryLabel(peer.connectionPath)}
+                {' · Direction: '}{formatTelemetryLabel(peer.transferDirection)}
+                {' · Sync: '}{formatTelemetryLabel(peer.syncState)}
+              </p>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-xs text-[#44616a]">{peer.shareCount}{' shares'}</span>
+              <button class="action-danger" onclick={() => { onRevokePeer(peer.peerId); }}>
+                {'Revoke Peer'}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+}

@@ -1,0 +1,28 @@
+import { effect, track } from "ripple";
+import type { NodeInfo } from "../api-contracts.ts";
+import { apiDataClient } from "../api-data.ts";
+import { startPolling } from "../utils/polling.ts";
+
+export function useNodeInfo() {
+	const nodeInfo = track<NodeInfo | null>(null);
+	const nodeInfoError = track<string | null>(null);
+
+	async function refreshNodeInfo() {
+		try {
+			const info = await apiDataClient.getNodeInfo();
+			@nodeInfo
+			= info
+			@nodeInfoError
+			= null
+		} catch (e) {
+			@nodeInfoError
+			= (e as Error).message
+		}
+	}
+
+	effect(() => {
+		return startPolling(refreshNodeInfo, 8000);
+	});
+
+	return { nodeInfo, nodeInfoError, refreshNodeInfo };
+}

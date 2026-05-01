@@ -10,35 +10,28 @@ use crate::ticket_store::{StoredIssuedTicket, StoredJoinedTicket};
 // ── Ticket records ───────────────────────────────────────────────────────────
 
 #[derive(Serialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct IssuedTicketRecord {
     pub id: String,
-    #[serde(rename = "shareId")]
     pub share_id: String,
     pub mode: String,
     pub ticket: String,
     pub status: TicketStatus,
-    #[serde(rename = "createdAt")]
     pub created_at: String,
-    #[serde(rename = "expiresAt")]
     pub expires_at: Option<String>,
-    #[serde(rename = "useCount")]
     pub use_count: u64,
     pub constraints: TicketConstraints,
-    #[serde(rename = "constraintsLabel")]
     pub constraints_label: String,
 }
 
 #[derive(Serialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct JoinedTicketRecord {
     pub id: String,
-    #[serde(rename = "shareId")]
     pub share_id: String,
     pub ticket: String,
-    #[serde(rename = "joinedAt")]
     pub joined_at: String,
-    #[serde(rename = "rootPath")]
     pub root_path: Option<String>,
-    #[serde(rename = "issuedTicketId")]
     pub issued_ticket_id: Option<String>,
 }
 
@@ -76,21 +69,15 @@ impl From<StoredJoinedTicket> for JoinedTicketRecord {
 // ── Entitlement records ──────────────────────────────────────────────────────
 
 #[derive(Serialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct EntitlementRecord {
-    #[serde(rename = "entitlementId")]
     pub entitlement_id: String,
-    #[serde(rename = "issuedTicketId")]
     pub issued_ticket_id: String,
-    #[serde(rename = "granteeNodeId")]
     pub grantee_node_id: Option<String>,
     pub status: TicketStatus,
-    #[serde(rename = "maxUses")]
     pub max_uses: u64,
-    #[serde(rename = "useCount")]
     pub use_count: u64,
-    #[serde(rename = "expiresAt")]
     pub expires_at: Option<String>,
-    #[serde(rename = "createdAt")]
     pub created_at: String,
 }
 
@@ -112,23 +99,19 @@ impl From<StoredEntitlement> for EntitlementRecord {
 // ── Node / mount info ────────────────────────────────────────────────────────
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct NodeAddrResponse {
-    #[serde(rename = "nodeId")]
     pub node_id: String,
-    #[serde(rename = "relayUrl")]
     pub relay_url: Option<String>,
     pub addresses: Vec<String>,
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct NodeInfoResponse {
-    #[serde(rename = "nodeId")]
     pub node_id: String,
-    #[serde(rename = "nodeAddr")]
     pub node_addr: NodeAddrResponse,
-    #[serde(rename = "activeWatchers")]
     pub active_watchers: usize,
-    #[serde(rename = "whitelistedPeers")]
     pub whitelisted_peers: usize,
 }
 
@@ -138,28 +121,24 @@ pub struct ErrorResponse {
 }
 
 #[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct MountInfoResponse {
     pub source: String,
     pub target: String,
-    #[serde(rename = "fsType")]
     pub fs_type: String,
-    #[serde(rename = "isReadOnly")]
     pub is_read_only: bool,
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct TicketResponse {
     pub id: String,
     pub ticket: String,
     pub status: TicketStatus,
-    #[serde(rename = "createdAt")]
     pub created_at: String,
-    #[serde(rename = "expiresAt")]
     pub expires_at: Option<String>,
-    #[serde(rename = "useCount")]
     pub use_count: u64,
     pub constraints: TicketConstraints,
-    #[serde(rename = "constraintsLabel")]
     pub constraints_label: String,
     pub entitlements: Vec<EntitlementRecord>,
 }
@@ -167,12 +146,11 @@ pub struct TicketResponse {
 // ── Share types ──────────────────────────────────────────────────────────────
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Share {
     pub id: String,
     pub name: Option<String>,
-    #[serde(rename = "createdAt")]
     pub created_at: Option<String>,
-    #[serde(rename = "rootPath")]
     pub root_path: Option<String>,
     pub capability: String,
 }
@@ -191,34 +169,33 @@ pub struct TicketConstraintUpdateInput {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct EntitlementRevokeInput {
-    #[serde(rename = "entitlementId")]
     pub entitlement_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct EntitlementListQuery {
-    #[serde(rename = "ticketId")]
     pub ticket_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ShareCreateInput {
     pub name: String,
-    #[serde(rename = "rootPath")]
     pub root_path: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ShareTicketInput {
-    #[serde(rename = "docId")]
     pub doc_id: String,
     pub mode: String,
-    #[serde(rename = "expiresAt")]
     pub expires_at: Option<String>,
     pub constraints: Option<TicketConstraints>,
     /// Number of entitlements to create (default 1).
-    #[serde(rename = "entitlementCount", default = "default_entitlement_count")]
+    #[serde(default = "default_entitlement_count")]
     pub entitlement_count: u32,
 }
 
@@ -227,19 +204,18 @@ fn default_entitlement_count() -> u32 {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ShareJoinInput {
     pub ticket: String,
-    #[serde(rename = "rootPath")]
     pub root_path: Option<String>,
     /// Entitlement ID to claim during join.
-    #[serde(rename = "entitlementId")]
     pub entitlement_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ValidatePathInput {
     pub purpose: String,
-    #[serde(rename = "rootPath")]
     pub root_path: String,
 }
 
@@ -250,29 +226,25 @@ pub struct ValidatePathResponse {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ShareRemoveInput {
-    #[serde(rename = "shareId")]
     pub share_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ShareSyncProgressQuery {
-    #[serde(rename = "shareId")]
     pub share_id: String,
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ShareSyncProgressResponse {
-    #[serde(rename = "shareId")]
     pub share_id: String,
     pub phase: String,
-    #[serde(rename = "processedItems")]
     pub processed_items: u64,
-    #[serde(rename = "totalItems")]
     pub total_items: Option<u64>,
-    #[serde(rename = "updatedAt")]
     pub updated_at: String,
     pub message: String,
-    #[serde(rename = "isError")]
     pub is_error: bool,
 }

@@ -1,29 +1,30 @@
 # Decompose share_join into a Testable Pipeline
 
 ## Context
-- `share_join` is a 360-line monolithic handler interleaving 7 distinct phases: ticket lookup, Cedar policy eval, entitlement validation, iroh import + sync, peer trust setup, ticket consumption, and entitlement claiming.
-- It has zero unit test coverage — only exercised through integration tests.
-- Its monolithic structure makes it impossible to test individual authorization phases in isolation.
-- Edge cases in Cedar evaluation and entitlement binding are expensive to reproduce in integration.
+- `share_join` was a 360-line monolithic handler interleaving 7 distinct phases.
+- Decomposed into `handlers/join_pipeline.rs` with 8 independently callable steps.
+- The handler is now ~50 lines of sequential pipeline calls.
 
 ## Phase 1: Extract pure validation steps
-- [ ] Extract `validate_ticket_policy(state, ticket_str) -> Result<...>` — ticket lookup + Cedar eval
-- [ ] Extract `validate_entitlement(state, ent_id, consumed_ticket) -> Result<...>` — entitlement status gate + grantee binding + Cedar eval
-- [ ] Add unit tests for each validation function with mock ticket/entitlement data
+- [x] `validate_local_ticket(state, ticket_str)` — ticket lookup + Cedar eval
+- [x] `validate_entitlement(state, ent_id, local_ticket)` — entitlement status gate + grantee binding + Cedar eval
 
 ## Phase 2: Extract side-effecting steps
-- [ ] Extract `import_and_sync(state, ticket_str) -> Result<(Doc, peers)>` — iroh import + sync start
-- [ ] Extract `setup_root_path(state, doc, capability, input_path) -> Result<String>` — path validation + watcher/read-sync start
-- [ ] Extract `consume_ticket(state, ticket) -> Result<()>` — bind consumer, increment use count, status transition
-- [ ] Extract `finalize_join(state, doc, ticket_id, root_path) -> Result<Share>` — entitlement claiming, joined ticket recording, activity event
+- [x] `claim_remote_entitlement(state, ticket, ticket_str, ent_id)` — foreign entitlement claim via ALPN
+- [x] `import_and_start_sync(state, ticket)` — iroh import + sync start + peer trust
+- [x] `record_peer_grants(state, imported, entitlement)` — grant recording
+- [x] `setup_root_path(state, doc_id, capability, input_path)` — path validation + watcher/read-sync
+- [x] `consume_local_ticket(state, local_ticket)` — bind consumer, increment use count, status transition
 
 ## Phase 3: Reassemble and test
-- [ ] Rewrite `share_join` as a sequential pipeline calling the extracted functions
-- [ ] Verify behavioral equivalence via existing integration tests
-- [ ] Add targeted unit tests for edge cases: expired tickets, already-claimed entitlements, Cedar deny, import timeout
+- [x] `share_join` handler rewritten as sequential pipeline (~50 lines)
+- [x] `finalize_join(state, ...)` — entitlement claiming, joined ticket recording, activity event
+- [x] All existing integration tests pass
+- [ ] Add targeted unit tests for edge cases (deferred — requires mock infrastructure)
 
 ## Acceptance Criteria
-- [ ] `share_join` handler is under 60 lines (pipeline orchestration only)
-- [ ] Each extracted step has at least one unit test
-- [ ] All existing integration tests pass
-- [ ] No public API changes
+- [x] `share_join` handler is under 60 lines (pipeline orchestration only)
+- [x] Each extracted step is an independently callable function
+- [ ] Each extracted step has at least one unit test (deferred to backend-separate-business-logic.md)
+- [x] All existing integration tests pass
+- [x] No public API changes

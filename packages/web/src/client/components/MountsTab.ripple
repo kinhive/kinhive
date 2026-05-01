@@ -1,0 +1,32 @@
+import type { MountInfo } from '../api-contracts.ts';
+
+export component MountsTab(
+  mounts: MountInfo[],
+  mountsLoading: boolean,
+  mountsError: string | null
+) {
+  <div class="panel p-5 space-y-3">
+    <h2 class="text-lg font-semibold text-[#17303a]">{'Mounted Storage'}</h2>
+    if (mountsLoading) {
+      <p class="text-sm text-[#44616a]">{'Inspecting mounts...'}</p>
+    } else if (mountsError) {
+      <p class="text-sm text-rose-700">{mountsError}</p>
+    } else if (mounts.length === 0) {
+      <p class="text-sm text-[#44616a]">{'No mount metadata detected.'}</p>
+    } else {
+      <div class="space-y-2">
+        for (const mount of mounts; key `${mount.source}-${mount.target}`) {
+          <div class="ticket-row">
+            <div>
+              <p class="text-sm font-semibold text-[#16343a]">{mount.target}</p>
+              <p class="text-xs text-[#44616a]">{mount.source}{' · '}{mount.fsType}</p>
+            </div>
+            <span class={`px-2 py-1 rounded text-xs font-semibold ${mount.isReadOnly ? 'bg-[#fff2f2] text-[#8f2f2f] border border-[#ddb3b3]' : 'bg-[#e8f6ef] text-[#1c6f42] border border-[#b2d7c2]'}`}>
+              {mount.isReadOnly ? 'RO' : 'RW'}
+            </span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+}

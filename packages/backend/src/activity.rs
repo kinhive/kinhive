@@ -22,17 +22,14 @@ pub enum ActivityEventKind {
 }
 
 #[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct ActivityEvent {
     id: String,
     kind: ActivityEventKind,
     message: String,
-    #[serde(rename = "createdAt")]
     created_at: String,
-    #[serde(rename = "shareId")]
     share_id: Option<String>,
-    #[serde(rename = "peerId")]
     peer_id: Option<String>,
-    #[serde(rename = "ticketId")]
     ticket_id: Option<String>,
 }
 

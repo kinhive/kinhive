@@ -1,163 +1,51 @@
-import { track, effect } from 'ripple';
+import { track } from 'ripple';
 import { useShares } from './hooks/useShares.ripple';
+import { useNodeInfo } from './hooks/useNodeInfo.ripple';
+import { useMounts } from './hooks/useMounts.ripple';
+import { useTickets } from './hooks/useTickets.ripple';
+import { usePeers } from './hooks/usePeers.ripple';
+import { useActivity } from './hooks/useActivity.ripple';
 import { ErrorDisplay } from './components/ErrorDisplay.ripple';
 import { ShareList } from './components/ShareList.ripple';
 import { ShareDetails } from './components/ShareDetails.ripple';
 import { CreateShareForm } from './components/CreateShareForm.ripple';
 import { JoinShareForm } from './components/JoinShareForm.ripple';
 import { IssueTicketForm } from './components/IssueTicketForm.ripple';
+import { OverviewTab } from './components/OverviewTab.ripple';
+import { TicketsTab } from './components/TicketsTab.ripple';
+import { PeersTab } from './components/PeersTab.ripple';
+import { MountsTab } from './components/MountsTab.ripple';
+import { CommandPalette } from './components/CommandPalette.ripple';
+import { ActivityStream } from './components/ActivityStream.ripple';
 import { apiDataClient } from './api-data.ts';
-import type { NodeInfo } from './api-contracts.ts';
-import type { MountInfo } from './api-contracts.ts';
-import type { IssuedTicket, JoinedTicket, TicketConstraint } from './api-contracts.ts';
-import type { PeerSession } from './api-contracts.ts';
-import type { ActivityEvent } from './api-contracts.ts';
-import { startPolling } from './utils/polling.ts';
+import type { TicketConstraint } from './api-contracts.ts';
 import { apiQueryClient } from './cache/queryClient.ts';
 import { queryKeys } from './cache/queryKeys.ts';
 import { pathPicker } from './utils/pathPicker.ts';
-import { isCommandPaletteShortcut, onGlobalKeydown } from './utils/platform.ts';
-import { formatTelemetryLabel } from './utils/telemetry.ts';
 import './tailwind.css';
 
 type WorkspaceTab = 'overview' | 'shares' | 'tickets' | 'peers' | 'mounts';
 
-type CommandAction = {
-  label: string;
-  run: () => void;
-};
-
 export component App() {
   const { lastError, shares, createShare, joinShare, refreshShares } = useShares();
+  const { nodeInfo, nodeInfoError } = useNodeInfo();
+  const { mounts } = useMounts();
+  const { issuedTickets, joinedTickets, ticketsError, refreshTickets, revokeIssuedTicket } = useTickets();
+  const { peers, peersLoading, peersError, revokePeer } = usePeers();
+  const { activity, activityError } = useActivity();
+
   let activeTab = track<WorkspaceTab>('overview');
-
-  let nodeInfo = track<NodeInfo | null>(null);
-  let nodeInfoError = track<string | null>(null);
-
-  let mounts = track<MountInfo[]>([]);
-  let mountsLoading = track(true);
-  let mountsError = track<string | null>(null);
-
-  let peers = track<PeerSession[]>([]);
-  let peersLoading = track(true);
-  let peersError = track<string | null>(null);
-
-  let activity = track<ActivityEvent[]>([]);
-  let activityError = track<string | null>(null);
-
   let selectedShareId = track<string | null>(null);
   let createModalOpen = track(false);
   let joinModalOpen = track(false);
 
-  let commandPaletteOpen = track(false);
-  let commandFilter = track('');
-
-  let issuedTickets = track<IssuedTicket[]>([]);
-  let joinedTickets = track<JoinedTicket[]>([]);
-  let ticketsError = track<string | null>(null);
-
-  const commandActions: CommandAction[] = [
-    { label: 'Go to Overview', run: () => { @activeTab = 'overview'; } },
-    { label: 'Go to Shares', run: () => { @activeTab = 'shares'; } },
-    { label: 'Go to Tickets', run: () => { @activeTab = 'tickets'; } },
-    { label: 'Go to Peers', run: () => { @activeTab = 'peers'; } },
-    { label: 'Go to Mounts', run: () => { @activeTab = 'mounts'; } },
-    { label: 'Open New Share Modal', run: () => { @createModalOpen = true; } },
-    { label: 'Open Join Ticket Modal', run: () => { @joinModalOpen = true; } },
-  ];
-
-  async function refreshNodeInfo() {
-    try {
-      const info = await apiDataClient.getNodeInfo();
-      @nodeInfo = info;
-      @nodeInfoError = null;
-    } catch (e) {
-      @nodeInfoError = (e as Error).message;
-    }
-  }
-
-  async function refreshMounts() {
-    await fetchMountsSnapshot();
-  }
-
-  async function fetchMountsSnapshot() {
-    try {
-      const data = await apiDataClient.listMounts();
-      @mounts = data;
-      @mountsError = null;
-      return data;
-    } catch (e) {
-      @mountsError = (e as Error).message;
-      return @mounts;
-    } finally {
-      @mountsLoading = false;
-    }
-  }
-
-  async function refreshTickets() {
-    try {
-      const [issued, joined] = await Promise.all([
-        apiDataClient.listIssuedTickets(),
-        apiDataClient.listJoinedTickets(),
-      ]);
-      @issuedTickets = issued;
-      @joinedTickets = joined;
-      @ticketsError = null;
-    } catch (e) {
-      @ticketsError = (e as Error).message;
-    }
-  }
-
-  async function refreshPeers() {
-    try {
-      const data = await apiDataClient.listPeers();
-      @peers = data;
-      @peersError = null;
-    } catch (e) {
-      @peersError = (e as Error).message;
-    } finally {
-      @peersLoading = false;
-    }
-  }
-
-  async function refreshActivity() {
-    try {
-      const data = await apiDataClient.listActivity();
-      @activity = data;
-      @activityError = null;
-    } catch (e) {
-      @activityError = (e as Error).message;
-    }
-  }
-
-  async function pickCreatePath(): Promise<string | undefined> {
+  async function pickPath(): Promise<string | undefined> {
     const selected = await pathPicker.pickPath();
     return selected ?? undefined;
-  }
-
-  async function pickJoinPath(): Promise<string | undefined> {
-    const selected = await pathPicker.pickPath();
-    return selected ?? undefined;
-  }
-
-  function runCommand(action: CommandAction) {
-    action.run();
-    @commandPaletteOpen = false;
-    @commandFilter = '';
-  }
-
-  async function revokePeer(peerId: string) {
-    try {
-      await apiDataClient.revokePeer(peerId);
-      await refreshPeers();
-    } catch (e) {
-      @peersError = (e as Error).message;
-    }
   }
 
   async function onCreate(name: string, rootPath?: string) {
     await createShare(name, rootPath);
-    // Cache may be stale if new share has different mount characteristics
     await apiQueryClient.invalidateQueries({ queryKey: [...queryKeys.mounts()] });
     @createModalOpen = false;
     @activeTab = 'shares';
@@ -165,7 +53,6 @@ export component App() {
 
   async function onJoin(ticket: string, rootPath?: string) {
     await joinShare(ticket, rootPath);
-    // Invalidate cache since filesystem state may have changed
     await apiQueryClient.invalidateQueries({ queryKey: [...queryKeys.mounts()] });
     await refreshTickets();
     @activeTab = 'tickets';
@@ -177,42 +64,7 @@ export component App() {
     @activeTab = 'tickets';
   }
 
-  async function revokeIssuedTicket(id: string) {
-    try {
-      await apiDataClient.revokeTicket({ id });
-      await refreshTickets();
-    } catch (e) {
-      @ticketsError = (e as Error).message;
-    }
-  }
-
-  effect(() => {
-    const stopNodePolling = startPolling(refreshNodeInfo, 8000);
-    const stopMountPolling = startPolling(refreshMounts, 15000);
-    const stopTicketPolling = startPolling(refreshTickets, 8000);
-    const stopPeerPolling = startPolling(refreshPeers, 8000);
-    const stopActivityPolling = startPolling(refreshActivity, 5000);
-    return () => {
-      stopNodePolling();
-      stopMountPolling();
-      stopTicketPolling();
-      stopPeerPolling();
-      stopActivityPolling();
-    };
-  });
-
-  effect(() => {
-    return onGlobalKeydown((event) => {
-      if (!isCommandPaletteShortcut(event)) return;
-      event.preventDefault();
-      @commandPaletteOpen = !@commandPaletteOpen;
-      if (!@commandPaletteOpen) {
-        @commandFilter = '';
-      }
-    });
-  });
-
-  <div class="min-h-screen">
+	<div class="min-h-screen">
     <header class="app-header px-5 py-4 md:px-8 md:py-5">
       <div class="max-w-[1400px] mx-auto flex items-center justify-between gap-4">
         <div>
@@ -248,48 +100,13 @@ export component App() {
         }
 
         if (@activeTab === 'overview') {
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div class="metric-card">
-              <div class="metric-label">{'Shares'}</div>
-              <div class="metric-value">{@shares.length}</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-label">{'Issued Tickets (pending)'}</div>
-              <div class="metric-value">{@issuedTickets.filter((t) => t.status === 'pending').length}</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-label">{'Joined Tickets'}</div>
-              <div class="metric-value">{@joinedTickets.length}</div>
-            </div>
-          </div>
-
-          <div class="panel p-5 space-y-3">
-            <h2 class="text-lg font-semibold text-[#17303a]">{'Node Health'}</h2>
-            if (@nodeInfo) {
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-[#2f4a55]">
-                <div>
-                  <div class="field-label">{'Node Id'}</div>
-                  <div class="font-mono text-xs break-all">{@nodeInfo.nodeId}</div>
-                </div>
-                <div>
-                  <div class="field-label">{'Relay'}</div>
-                  <div>{@nodeInfo.nodeAddr.relayUrl || 'Direct only'}</div>
-                </div>
-                <div>
-                  <div class="field-label">{'Known Addresses'}</div>
-                  <div>{@nodeInfo.nodeAddr.addresses?.length || 0}</div>
-                </div>
-                <div>
-                  <div class="field-label">{'Active Watchers'}</div>
-                  <div>{@nodeInfo.activeWatchers}</div>
-                </div>
-              </div>
-            } else if (@nodeInfoError) {
-              <p class="text-sm text-rose-700">{@nodeInfoError}</p>
-            } else {
-              <p class="text-sm text-[#44616a]">{'Fetching node status...'}</p>
-            }
-          </div>
+          <OverviewTab
+            shares={@shares}
+            nodeInfo={@nodeInfo}
+            nodeInfoError={@nodeInfoError}
+            issuedTickets={@issuedTickets}
+            joinedTickets={@joinedTickets}
+          />
         }
 
         if (@activeTab === 'shares') {
@@ -309,129 +126,36 @@ export component App() {
         }
 
         if (@activeTab === 'tickets') {
-          <div class="panel p-5 space-y-4">
-            <h2 class="text-lg font-semibold text-[#17303a]">{'Issued Tickets'}</h2>
-            if (@ticketsError) {
-              <p class="text-sm text-rose-700">{@ticketsError}</p>
-            }
-            if (@issuedTickets.length === 0) {
-              <p class="text-sm text-[#44616a]">{'No issued tickets yet.'}</p>
-            } else {
-              <div class="space-y-2">
-                for (const t of @issuedTickets; key t.id) {
-                  <div class="ticket-row">
-                    <div class="min-w-0">
-                      <p class="text-sm font-medium text-[#16343a]">{t.mode}{' ticket · '}{t.status}{' · '}{t.constraintsLabel}</p>
-                      <p class="text-xs text-[#44616a]">{'Uses: '}{t.useCount}</p>
-                      <p class="text-xs font-mono text-[#44616a] truncate">{t.ticket}</p>
-                    </div>
-                    <button class="action-danger" onclick={() => { revokeIssuedTicket(t.id); }} disabled={t.status !== 'pending'}>
-                      {'Revoke'}
-                    </button>
-                  </div>
-                }
-              </div>
-            }
-          </div>
-
-          <div class="panel p-5 space-y-4">
-            <h2 class="text-lg font-semibold text-[#17303a]">{'Joined Tickets'}</h2>
-            if (@joinedTickets.length === 0) {
-              <p class="text-sm text-[#44616a]">{'No joined tickets yet.'}</p>
-            } else {
-              <div class="space-y-2">
-                for (const t of @joinedTickets; key t.id) {
-                  <div class="ticket-row">
-                    <div>
-                      <p class="text-sm font-medium text-[#16343a]">{'Share '}{t.shareId}</p>
-                      <p class="text-xs text-[#44616a]">{'Destination: '}{t.rootPath || 'none provided'}</p>
-                    </div>
-                    <p class="text-xs text-[#44616a]">{new Date(t.joinedAt).toLocaleString()}</p>
-                  </div>
-                }
-              </div>
-            }
-          </div>
+          <TicketsTab
+            issuedTickets={@issuedTickets}
+            joinedTickets={@joinedTickets}
+            ticketsError={@ticketsError}
+            onRevokeTicket={revokeIssuedTicket}
+          />
         }
 
         if (@activeTab === 'peers') {
-          <div class="panel p-5 space-y-3">
-            <h2 class="text-lg font-semibold text-[#17303a]">{'Peer Sessions'}</h2>
-            if (@peersLoading) {
-              <p class="text-sm text-[#44616a]">{'Loading peer sessions...'}</p>
-            } else if (@peersError) {
-              <p class="text-sm text-rose-700">{@peersError}</p>
-            } else if (@peers.length === 0) {
-              <p class="text-sm text-[#44616a]">{'No peer sessions discovered yet.'}</p>
-            } else {
-              <div class="space-y-2">
-                for (const peer of @peers; key peer.peerId) {
-                  <div class="ticket-row">
-                    <div class="min-w-0">
-                      <p class="text-sm font-semibold text-[#16343a] font-mono truncate">{peer.peerId}</p>
-                      <p class="text-xs text-[#44616a]">
-                        {'Path: '}{formatTelemetryLabel(peer.connectionPath)}
-                        {' · Direction: '}{formatTelemetryLabel(peer.transferDirection)}
-                        {' · Sync: '}{formatTelemetryLabel(peer.syncState)}
-                      </p>
-                    </div>
-                    <div class="flex items-center gap-3">
-                      <span class="text-xs text-[#44616a]">{peer.shareCount}{' shares'}</span>
-                      <button class="action-danger" onclick={() => { revokePeer(peer.peerId); }}>
-                        {'Revoke Peer'}
-                      </button>
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-          </div>
+          <PeersTab
+            peers={@peers}
+            peersLoading={@peersLoading}
+            peersError={@peersError}
+            onRevokePeer={revokePeer}
+          />
         }
 
         if (@activeTab === 'mounts') {
-          <div class="panel p-5 space-y-3">
-            <h2 class="text-lg font-semibold text-[#17303a]">{'Mounted Storage'}</h2>
-            if (@mountsLoading) {
-              <p class="text-sm text-[#44616a]">{'Inspecting mounts...'}</p>
-            } else if (@mountsError) {
-              <p class="text-sm text-rose-700">{@mountsError}</p>
-            } else if (@mounts.length === 0) {
-              <p class="text-sm text-[#44616a]">{'No mount metadata detected.'}</p>
-            } else {
-              <div class="space-y-2">
-                for (const mount of @mounts; key `${mount.source}-${mount.target}`) {
-                  <div class="ticket-row">
-                    <div>
-                      <p class="text-sm font-semibold text-[#16343a]">{mount.target}</p>
-                      <p class="text-xs text-[#44616a]">{mount.source}{' · '}{mount.fsType}</p>
-                    </div>
-                    <span class={`px-2 py-1 rounded text-xs font-semibold ${mount.isReadOnly ? 'bg-[#fff2f2] text-[#8f2f2f] border border-[#ddb3b3]' : 'bg-[#e8f6ef] text-[#1c6f42] border border-[#b2d7c2]'}`}>
-                      {mount.isReadOnly ? 'RO' : 'RW'}
-                    </span>
-                  </div>
-                }
-              </div>
-            }
-          </div>
+          <MountsTab
+            mounts={@mounts}
+            mountsLoading={false}
+            mountsError={null}
+          />
         }
       </section>
 
-      <aside class="panel p-4 space-y-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto">
-        <h2 class="text-sm uppercase tracking-[0.15em] text-[#397070]">{'Activity Stream'}</h2>
-        if (@activityError) {
-          <p class="text-sm text-rose-700">{@activityError}</p>
-        } else if (@activity.length === 0) {
-          <p class="text-sm text-[#44616a]">{'No lifecycle events yet.'}</p>
-        } else {
-          for (const event of @activity.slice(0, 8); key event.id) {
-            <div class="activity-item">
-              <p class="activity-title">{formatTelemetryLabel(event.kind)}</p>
-              <p class="activity-copy break-all">{event.message}</p>
-              <p class="text-[11px] text-[#5f7a84] mt-1">{new Date(event.createdAt).toLocaleTimeString()}</p>
-            </div>
-          }
-        }
-      </aside>
+      <ActivityStream
+        activity={@activity}
+        activityError={@activityError}
+      />
     </main>
 
     <CreateShareForm
@@ -439,34 +163,21 @@ export component App() {
       mounts={@mounts}
       onClose={() => { @createModalOpen = false; }}
       onCreateShare={onCreate}
-      onPickPath={pickCreatePath}
+      onPickPath={pickPath}
     />
 
-    if (@commandPaletteOpen) {
-      <div class="fixed inset-0 bg-[#0c1e26]/50 backdrop-blur-sm z-50 flex items-start justify-center pt-24 px-4" onclick={() => { @commandPaletteOpen = false; @commandFilter = ''; }}>
-        <div class="w-full max-w-xl panel p-4" onclick={(e) => e.stopPropagation()}>
-          <input
-            class="field-input"
-            type="text"
-            value={@commandFilter}
-            oninput={(e) => { @commandFilter = (e.target as HTMLInputElement).value; }}
-            placeholder="Type a command..."
-          />
-          <div class="mt-3 space-y-2 max-h-72 overflow-y-auto">
-            for (const action of commandActions.filter((a) => a.label.toLowerCase().includes(@commandFilter.toLowerCase())); key action.label) {
-              <button class="ticket-row w-full text-left" onclick={() => runCommand(action)}>{action.label}</button>
-            }
-          </div>
-        </div>
-      </div>
-    }
+    <CommandPalette
+      onNavigate={(tab) => { @activeTab = tab; }}
+      onOpenCreate={() => { @createModalOpen = true; }}
+      onOpenJoin={() => { @joinModalOpen = true; }}
+    />
 
     <JoinShareForm
       isOpen={@joinModalOpen}
       mounts={@mounts}
       onClose={() => { @joinModalOpen = false; }}
       onJoinShare={onJoin}
-      onPickPath={pickJoinPath}
+      onPickPath={pickPath}
     />
 
     if (@selectedShareId) {

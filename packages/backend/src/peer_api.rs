@@ -35,42 +35,35 @@ pub enum TransferDirection {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerSessionResponse {
-    #[serde(rename = "peerId")]
     pub peer_id: String,
-    #[serde(rename = "shareCount")]
     pub share_count: usize,
-    #[serde(rename = "connectionPath")]
     pub connection_path: ConnectionPath,
-    #[serde(rename = "syncState")]
     pub sync_state: SyncState,
-    #[serde(rename = "transferDirection")]
     pub transfer_direction: TransferDirection,
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerRevokeInput {
-    #[serde(rename = "peerId")]
     pub peer_id: String,
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerRevokeResponse {
-    #[serde(rename = "peerId")]
     pub peer_id: String,
     pub revoked: bool,
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct SharePeerResponse {
-    #[serde(rename = "peerId")]
     pub peer_id: String,
     pub capability: ShareCapability,
-    #[serde(rename = "connectionPath")]
     pub connection_path: ConnectionPath,
-    #[serde(rename = "syncState")]
     pub sync_state: SyncState,
-    #[serde(rename = "transferDirection")]
     pub transfer_direction: TransferDirection,
 }
 
@@ -81,8 +74,8 @@ pub enum ShareCapability {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct SharePeersQuery {
-    #[serde(rename = "shareId")]
     pub share_id: String,
 }
 
@@ -313,30 +306,26 @@ pub async fn share_peers(
 // ── Peer grant management ────────────────────────────────────────────────────
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerGrantUpdateInput {
-    #[serde(rename = "peerId")]
     pub peer_id: String,
-    #[serde(rename = "shareId")]
     pub share_id: String,
     pub capability: ShareCapability,
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerGrantResponse {
-    #[serde(rename = "peerId")]
     pub peer_id: String,
-    #[serde(rename = "shareId")]
     pub share_id: String,
     pub capability: ShareCapability,
-    #[serde(rename = "updatedAt")]
     pub updated_at: String,
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerShareRevokeInput {
-    #[serde(rename = "peerId")]
     pub peer_id: String,
-    #[serde(rename = "shareId")]
     pub share_id: String,
 }
 

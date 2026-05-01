@@ -19,16 +19,14 @@ use crate::entitlement_store::StoredEntitlement;
 use crate::error::AppError;
 use crate::fs::{RootPathPurpose, validate_root_path};
 use crate::mirror_state::PathKind;
-use crate::peer_grant_store;
 use crate::reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use crate::sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 use crate::ticket_policy::{
     TicketConstraint, TicketPolicyEngine, TicketStatus, constraints_display_label,
     default_constraints,
 };
-use crate::ticket_store::{StoredIssuedTicket, StoredJoinedTicket};
+use crate::ticket_store::StoredIssuedTicket;
 
-use crate::SHARE_JOIN_IMPORT_TIMEOUT;
 use crate::api_types::ErrorResponse;
 
 // ── Doc-reading helpers ──────────────────────────────────────────────────────
@@ -49,7 +47,7 @@ pub async fn read_meta(
     String::from_utf8(bytes.to_vec()).ok()
 }
 
-async fn read_doc_string_key(
+pub(crate) async fn read_doc_string_key(
     state: &AppState,
     doc_id: &iroh_docs::NamespaceId,
     key: &str,
@@ -388,352 +386,67 @@ pub async fn share_join(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareJoinInput>,
 ) -> Result<Json<Share>, AppError> {
+    use super::join_pipeline::*;
+
     let raw_ticket = input.ticket.clone();
 
-    // Look up the ticket locally and evaluate Cedar policy if issued locally.
-    // We only consume (bind consumer/increment use count/mark claimed) after successful join.
-    let consumed_local_ticket = {
-        let local_record = state
-            .ticket_store
-            .get_issued_by_ticket_string(&raw_ticket)
-            .await
-            .ok()
-            .flatten();
+    // Step 1: Validate local ticket (if issued by this node)
+    let local_ticket = validate_local_ticket(&state, &raw_ticket).await?;
 
-        if let Some(record) = local_record {
-            let consumer_peer_id = state.endpoint.id().to_string();
-            let already_bound = state
-                .ticket_store
-                .is_consumer_bound(&record.id, &consumer_peer_id)
-                .await
-                .unwrap_or(false);
-
-            if matches!(record.status, TicketStatus::Revoked | TicketStatus::Expired)
-                || (record.status == TicketStatus::Claimed && !already_bound)
-            {
-                return Err(AppError::bad_request("ticket unavailable"));
-            }
-
-            // Evaluate Cedar policy
-            if let Some(ref cedar_text) = record.cedar_policy {
-                let now_ts = chrono::Utc::now().timestamp();
-                let consumer_count = state
-                    .ticket_store
-                    .get_consumer_count(&record.id)
-                    .await
-                    .unwrap_or(record.use_count);
-                let ctx = crate::ticket_policy::JoinContext {
-                    current_timestamp: now_ts,
-                    // Bound consumers can re-join without consuming additional uses.
-                    use_count: if already_bound { 0 } else { consumer_count },
-                };
-                let decision = state.policy_engine.evaluate_join(
-                    &record.id,
-                    &record.share_id,
-                    cedar_text,
-                    &ctx,
-                );
-                if !decision.allowed {
-                    return Err(AppError::forbidden(format!(
-                        "policy denied: {}",
-                        decision.reason
-                    )));
-                }
-            }
-
-            Some((record, already_bound, consumer_peer_id))
-        } else {
-            None
-        }
-    };
-
-    // ── Entitlement validation ───────────────────────────────────────────
-    let entitlement_to_claim = if consumed_local_ticket.is_some() {
-        let ent_id = input.entitlement_id.as_str();
-
-        let requester_node_id = state.endpoint.id().to_string();
-        let ent = state
-            .ticket_store
-            .get_entitlement_by_id(ent_id)
-            .await
-            .map_err(|e| {
-                eprintln!("[shareJoin] entitlement lookup error: {e}");
-                AppError::internal("entitlement lookup failed")
-            })?
-            .ok_or_else(|| AppError::bad_request("entitlement not found"))?;
-
-        // Verify the entitlement belongs to the ticket being joined.
-        if let Some((ref record, _, _)) = consumed_local_ticket
-            && ent.issued_ticket_id != record.id
-        {
-            return Err(AppError::forbidden(
-                "entitlement does not belong to this ticket",
-            ));
-        }
-
-        // Status gate
-        if matches!(ent.status, TicketStatus::Revoked | TicketStatus::Expired) {
-            return Err(AppError::bad_request("entitlement unavailable"));
-        }
-        if ent.status == TicketStatus::Claimed
-            && ent.grantee_node_id.as_deref() != Some(&requester_node_id)
-        {
-            return Err(AppError::forbidden("entitlement claimed by another node"));
-        }
-
-        // Grantee binding check
-        if let Some(ref bound) = ent.grantee_node_id
-            && *bound != requester_node_id
-        {
-            return Err(AppError::forbidden("entitlement bound to a different node"));
-        }
-
-        // Cedar policy evaluation for entitlement
-        if let Some(ref cedar_text) = ent.cedar_policy {
-            let now_ts = chrono::Utc::now().timestamp();
-            let ctx = crate::ticket_policy::JoinContext {
-                current_timestamp: now_ts,
-                use_count: ent.use_count,
-            };
-            let decision = state.policy_engine.evaluate_entitlement_join(
-                &ent.entitlement_id,
-                &consumed_local_ticket
-                    .as_ref()
-                    .map(|(r, _, _)| r.share_id.clone())
-                    .unwrap_or_default(),
-                cedar_text,
-                &ctx,
-            );
-            if !decision.allowed {
-                return Err(AppError::forbidden(format!(
-                    "entitlement policy denied: {}",
-                    decision.reason
-                )));
-            }
-        }
-
-        Some((ent, requester_node_id))
+    // Step 2: Validate entitlement (for local tickets)
+    let entitlement = if let Some(ref lt) = local_ticket {
+        Some(validate_entitlement(&state, &input.entitlement_id, lt).await?)
     } else {
         None
     };
 
+    // Parse the iroh ticket
     let ticket = iroh_docs::DocTicket::from_str(&input.ticket)
         .map_err(|_| AppError::bad_request("invalid ticket"))?;
-
     if ticket.nodes.is_empty() {
         return Err(AppError::bad_request("ticket contains no nodes"));
     }
 
-    // ── Foreign-ticket entitlement enforcement ──────────────────────────
-    if consumed_local_ticket.is_none() {
-        let ent_id = input.entitlement_id.as_str();
-        let mut last_err: Option<String> = None;
-        let mut accepted = false;
-        for node in &ticket.nodes {
-            match crate::entitlement_claim::claim_entitlement_remote(
-                &state.endpoint,
-                node.clone(),
-                &input.ticket,
-                ent_id,
-            )
-            .await
-            {
-                Ok(resp) => {
-                    if resp.ok {
-                        accepted = true;
-                        break;
-                    } else {
-                        return Err(AppError::forbidden(format!(
-                            "entitlement claim denied by {}: {}",
-                            node.id,
-                            resp.error.unwrap_or_else(|| "denied".into())
-                        )));
-                    }
-                }
-                Err(e) => {
-                    last_err = Some(format!("{e:#}"));
-                    continue;
-                }
-            }
-        }
-        if !accepted {
-            return Err(AppError::forbidden(format!(
-                "could not claim entitlement against any ticket node: {}",
-                last_err.unwrap_or_else(|| "unknown".into())
-            )));
-        }
+    // Step 3: Claim entitlement remotely (for foreign tickets)
+    if local_ticket.is_none() {
+        claim_remote_entitlement(&state, &ticket, &input.ticket, &input.entitlement_id).await?;
     }
 
-    let ticket_nodes = ticket.nodes.clone();
+    // Step 4: Import ticket + start sync
+    let imported = import_and_start_sync(&state, ticket).await?;
 
-    let capability = match ticket.capability {
-        iroh_docs::Capability::Write(_) => "Write",
-        iroh_docs::Capability::Read(_) => "Read",
-    };
+    // Step 5: Record peer grants
+    record_peer_grants(&state, &imported, entitlement.as_ref()).await;
 
-    for node_addr in &ticket.nodes {
-        state.auth.allow(node_addr.id);
-    }
-    if let Err(err) = state
-        .trusted_peers
-        .remember_many(ticket.nodes.iter().map(|n| n.id))
-        .await
-    {
-        eprintln!("[shareJoin] Failed to persist trusted peers: {}", err);
-    }
+    // Step 6: Setup root path + watcher/read-sync
+    let root_path = setup_root_path(
+        state.clone(),
+        imported.doc.id(),
+        imported.capability,
+        input.root_path,
+    )
+    .await?;
 
-    let ticket_peer_id_strings: Vec<String> =
-        ticket.nodes.iter().map(|n| n.id.to_string()).collect();
-
-    let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))
-        .await
-        .map_err(|_| AppError::timeout("share join timed out"))?
-        .map_err(|e| {
-            eprintln!("[shareJoin] Failed to import ticket: {}", e);
-            AppError::bad_request("failed to import ticket")
-        })?;
-
-    if let Err(err) = doc.start_sync(ticket_nodes).await {
-        eprintln!("[shareJoin] Failed to start doc sync: {}", err);
-    }
-
-    // Record granted capability for every node listed in the accepted ticket.
-    let grant_cap = if capability == "Write" {
-        peer_grant_store::GrantCapability::Write
+    // Step 7: Consume local ticket
+    let consumed_ticket_id = if let Some(ref lt) = local_ticket {
+        consume_local_ticket(&state, lt).await
     } else {
-        peer_grant_store::GrantCapability::Read
-    };
-    let ent_id_ref = entitlement_to_claim
-        .as_ref()
-        .map(|(ent, _)| ent.entitlement_id.as_str());
-    let share_id_str = doc.id().to_string();
-    for peer_id in &ticket_peer_id_strings {
-        if let Err(e) = state
-            .ticket_store
-            .upsert_peer_grant(peer_id, &share_id_str, grant_cap, ent_id_ref)
-            .await
-        {
-            eprintln!("[shareJoin] Failed to record peer grant: {e}");
-        }
-    }
-
-    let root_path = if capability == "Write" {
-        read_doc_string_key(&state, &doc.id(), "meta:rootPath").await
-    } else {
-        input.root_path.clone()
+        None
     };
 
-    if let Some(ref path) = root_path {
-        let purpose = if capability == "Write" {
-            RootPathPurpose::ShareSource
-        } else {
-            RootPathPurpose::DownloadTarget
-        };
-        validate_root_path(PathBuf::from(path).as_path(), purpose)
-            .map_err(|err| AppError::bad_request(format!("invalid rootPath: {err}")))?;
-    }
-
-    if let Some(ref path) = root_path {
-        if capability == "Write" {
-            if let Err(e) = state
-                .watchers
-                .start_watcher(doc.id(), PathBuf::from(path))
-                .await
-            {
-                eprintln!("[shareJoin] Failed to start watcher: {}", e);
-            }
-        } else {
-            if let Err(err) = state
-                .mirror_state
-                .upsert_read_mirror_root(&doc.id().to_string(), path)
-                .await
-            {
-                eprintln!("[shareJoin] Failed to persist read mirror root: {}", err);
-            }
-
-            start_read_sync_background(state.clone(), doc.id(), PathBuf::from(path)).await;
-        }
-    }
-
-    // Consume the local ticket only after a successful join.
-    let consumed_local_ticket_id =
-        if let Some((record, already_bound, consumer_peer_id)) = &consumed_local_ticket {
-            if !already_bound {
-                let newly_bound = state
-                    .ticket_store
-                    .bind_consumer(&record.id, consumer_peer_id)
-                    .await
-                    .unwrap_or(false);
-                if newly_bound {
-                    let new_count = state
-                        .ticket_store
-                        .increment_use_count(&record.id)
-                        .await
-                        .unwrap_or(record.use_count + 1);
-
-                    let max_uses = record.constraints.iter().find_map(|c| match c {
-                        TicketConstraint::MaxUses { max } => Some(*max),
-                        #[allow(unreachable_patterns)]
-                        _ => None,
-                    });
-
-                    if let Some(max) = max_uses
-                        && new_count >= max
-                    {
-                        state
-                            .ticket_store
-                            .update_status(&record.id, &TicketStatus::Claimed)
-                            .await
-                            .ok();
-                    }
-                }
-            }
-            Some(record.id.clone())
-        } else {
-            None
-        };
-
-    // Claim entitlement after successful join.
-    if let Some((ent, requester_node_id)) = &entitlement_to_claim
-        && let Err(e) = state
-            .ticket_store
-            .claim_entitlement(&ent.entitlement_id, requester_node_id)
-            .await
-    {
-        eprintln!(
-            "[shareJoin] Failed to claim entitlement {}: {}",
-            ent.entitlement_id, e
-        );
-    }
-
-    let joined_id = crate::next_ticket_id(&state);
-    let joined_record = StoredJoinedTicket {
-        id: joined_id.clone(),
-        share_id: doc.id().to_string(),
-        ticket: raw_ticket,
-        joined_at: chrono::Utc::now().to_rfc3339(),
-        root_path: root_path.clone(),
-        issued_ticket_id: consumed_local_ticket_id,
-    };
-    state.ticket_store.insert_joined(&joined_record).await.ok();
-
-    state
-        .record_activity(
-            ActivityEventKind::ShareJoined,
-            format!("Joined share {}", doc.id()),
-            Some(doc.id().to_string()),
-            None,
-            Some(joined_id),
-        )
-        .await;
-
-    Ok(Json(Share {
-        id: doc.id().to_string(),
-        name: None,
-        created_at: None,
+    // Step 8: Finalize — claim entitlement, record joined ticket, activity
+    let share = finalize_join(
+        &state,
+        imported.doc.id(),
+        raw_ticket,
         root_path,
-        capability: capability.to_string(),
-    }))
+        imported.capability,
+        consumed_ticket_id,
+        entitlement.as_ref(),
+    )
+    .await;
+
+    Ok(Json(share))
 }
 
 #[utoipa::path(
