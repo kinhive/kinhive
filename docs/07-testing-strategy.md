@@ -142,6 +142,48 @@ E2E tests and multi-peer dev instances use isolated ports to avoid conflicts:
 
 **Important**: Do not mix dev and test ports. The Playwright config does NOT use `webServer` block—test orchestration is responsibility of `test_search_ui.spec.ts`.
 
+### Tier 4: Compose E2E (Slowest, ~10–20m)
+
+Multi-container Docker Compose tests with two separate Iroh peers communicating over a bridge network. Validates production-like deployment and cross-peer sync.
+
+```bash
+# Build images and start stack
+docker compose up --build -d
+
+# Run compose E2E tests (on host)
+COMPOSE_PEER1_URL=http://localhost:13000 \
+COMPOSE_PEER2_URL=http://localhost:13002 \
+pnpm test:e2e:compose
+
+# Tear down
+docker compose down -v
+```
+
+Files: `test_search_ui.compose.spec.ts`
+
+**Local workflow:**
+1. Ensure Docker is running
+2. `docker compose up --build --wait -d` — builds images and waits for healthchecks
+3. `pnpm test:e2e:compose` — runs Playwright against the compose stack
+4. `docker compose down -v` — tears down containers and volumes
+
+**Port mapping (compose defaults):**
+
+| Service | Container port | Host port (default) | CI override |
+|---------|---------------|--------------------|----|
+| peer-1-web | 3000 | 13000 | 3000 |
+| peer-2-web | 3002 | 13002 | 3002 |
+| peer-1-backend | 46815 | 13815 | — |
+| peer-2-backend | 46817 | 13817 | — |
+
+Override via env vars: `PEER1_WEB_PORT`, `PEER2_WEB_PORT`, `PEER1_BACKEND_PORT`, `PEER2_BACKEND_PORT`.
+
+**Bind-mount directories:**
+- `PEER1_SHARED_DIR` (default: `.data/compose-e2e/peer-1-shared`) → mounted as `/shared` in peer-1-backend
+- `PEER2_SYNC_DIR` (default: `.data/compose-e2e/peer-2-sync`) → mounted as `/sync` in peer-2-backend
+
+Playwright writes files directly to these directories; backends pick them up via filesystem watchers.
+
 ## Adding New Tests
 
 ### Backend Integration Test

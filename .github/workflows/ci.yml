@@ -237,6 +237,8 @@ jobs:
         env:
           PEER1_SHARED_DIR: ${{ github.workspace }}/.data/compose-e2e/peer-1-shared
           PEER2_SYNC_DIR: ${{ github.workspace }}/.data/compose-e2e/peer-2-sync
+          PEER1_WEB_PORT: "3000"
+          PEER2_WEB_PORT: "3002"
         run: docker compose up --no-build --wait -d
 
       - name: Run Compose E2E Tests

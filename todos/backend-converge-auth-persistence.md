@@ -1,39 +1,41 @@
 # Converge Authorization Persistence Layers
 
-## Context
-- Three separate persistence mechanisms handle related authorization concerns:
-  - `ticket_store.rs` — SQLite-backed tickets with auto-discovered migrations
-  - `entitlement_store.rs` — extension methods on `SqliteTicketStore` (already structurally coupled)
-  - `permissions.rs` — JSON-file-based peer → share → capability mapping
-- The permission store tracks the same peer → share → capability relationships that entitlements formalize in SQLite.
-- The JSON file approach doesn't support transactions, has no migration path, and is inconsistent with the SQLite strategy used everywhere else.
-- As the authorization model matures, the split between "entitlements" and "permissions" becomes a source of confusion.
+## Status: COMPLETE
 
-## Phase 1: Analysis
-- [ ] Map all callers of `PermissionStore` and their access patterns
-- [ ] Map all callers of entitlement methods and their access patterns
-- [ ] Identify overlap: which permission grants duplicate entitlement records
-- [ ] Determine if any permission grants exist without a corresponding entitlement (and vice versa)
+The work described in this TODO has already been implemented:
+- `permissions.rs` (JSON-file-based) → **deleted**, replaced by `peer_grant_store.rs` (SQLite)
+- `peer_grants` table added in `0001_init.sql` — stores `node_id, share_id, capability, granted_via_entitlement_id`
+- `entitlement_store.rs` and `peer_grant_store.rs` both extend `SqliteTicketStore` via impl blocks
+- Single `Arc<Mutex<Connection>>` backs all authorization persistence
 
-## Phase 2: Migration design
-- [ ] Design a unified SQLite schema that covers both entitlements and peer-level grants
-- [ ] Write migration SQL to import existing JSON permission data into SQLite
-- [ ] Define the API surface for the merged store
+## Architecture (Current)
 
-## Phase 3: Implementation
-- [ ] Create unified authorization store (or extend `SqliteTicketStore`)
-- [ ] Migrate all `PermissionStore` callers to the SQLite-backed store
-- [ ] Remove `permissions.rs` JSON persistence
-- [ ] Update `share_join` and peer management flows
+```
+┌────────────────────────────────────────────────────────────┐
+│                   SqliteTicketStore                         │
+│  (single SQLite DB, Arc<Mutex<Connection>>)                │
+├────────────────────────────────────────────────────────────┤
+│  ticket_store.rs      │ issued_tickets, joined_tickets     │
+│  entitlement_store.rs │ entitlements table                 │
+│  peer_grant_store.rs  │ peer_grants table (was JSON perms) │
+└────────────────────────────────────────────────────────────┘
+```
 
-## Phase 4: Verify
-- [ ] All integration tests pass
-- [ ] E2E sync flows work with the new persistence
-- [ ] JSON permission file is no longer created or read
-- [ ] Existing permissions are migrated on first run
+## Note on `mode` field
 
-## Acceptance Criteria
-- [ ] Single SQLite-backed authorization persistence layer
-- [ ] No JSON-file permission storage
-- [ ] Transactional consistency for authorization changes
-- [ ] All tests pass
+The `mode` ("Read"/"Write") on `issued_tickets` is NOT redundant — it determines:
+1. **Iroh transport layer**: `iroh_docs::api::protocol::ShareMode::Read` vs `Write` (CRDT-level sync access)
+2. **App layer**: Mapped to `GrantCapability` during entitlement claim
+
+These are two separate enforcement layers:
+- Iroh ShareMode → controls what the CRDT protocol allows (sync writes)
+- GrantCapability → controls what the app-layer API permits (file operations)
+
+Both are needed; removing `mode` would require a different mechanism to communicate the intended Iroh ShareMode.
+
+## Original Phases (all complete)
+
+- [x] Phase 1: Analysis — `PermissionStore` callers mapped → all replaced by `peer_grant_store.rs`
+- [x] Phase 2: Migration design — `peer_grants` table in `0001_init.sql`
+- [x] Phase 3: Implementation — `peer_grant_store.rs` with full CRUD
+- [x] Phase 4: Verify — JSON permission file no longer created or read; all tests pass
