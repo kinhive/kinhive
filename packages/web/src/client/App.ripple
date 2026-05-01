@@ -13,7 +13,8 @@ import type { IssuedTicket, JoinedTicket, TicketConstraint } from './api-contrac
 import type { PeerSession } from './api-contracts.ts';
 import type { ActivityEvent } from './api-contracts.ts';
 import { startPolling } from './utils/polling.ts';
-import { getMountsWithCache, invalidateMountCache } from './utils/mountCache.ts';
+import { apiQueryClient } from './cache/queryClient.ts';
+import { queryKeys } from './cache/queryKeys.ts';
 import { pathPicker } from './utils/pathPicker.ts';
 import { isCommandPaletteShortcut, onGlobalKeydown } from './utils/platform.ts';
 import { formatTelemetryLabel } from './utils/telemetry.ts';
@@ -81,7 +82,7 @@ export component App() {
 
   async function fetchMountsSnapshot() {
     try {
-      const data = await getMountsWithCache();
+      const data = await apiDataClient.listMounts();
       @mounts = data;
       @mountsError = null;
       return data;
@@ -157,7 +158,7 @@ export component App() {
   async function onCreate(name: string, rootPath?: string) {
     await createShare(name, rootPath);
     // Cache may be stale if new share has different mount characteristics
-    invalidateMountCache();
+    await apiQueryClient.invalidateQueries({ queryKey: [...queryKeys.mounts()] });
     @createModalOpen = false;
     @activeTab = 'shares';
   }
@@ -165,7 +166,7 @@ export component App() {
   async function onJoin(ticket: string, rootPath?: string) {
     await joinShare(ticket, rootPath);
     // Invalidate cache since filesystem state may have changed
-    invalidateMountCache();
+    await apiQueryClient.invalidateQueries({ queryKey: [...queryKeys.mounts()] });
     await refreshTickets();
     @activeTab = 'tickets';
   }

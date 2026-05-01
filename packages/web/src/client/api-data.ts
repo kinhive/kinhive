@@ -50,7 +50,7 @@ export const apiDataClient = {
 		fetchCached<MountInfo[]>(
 			queryKeys.mounts(),
 			apiRestClient.listMounts,
-			15_000,
+			30_000,
 		),
 	listActivity: () =>
 		fetchCached<ActivityEvent[]>(
