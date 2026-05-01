@@ -4,22 +4,21 @@ import type {
 	JoinedTicket,
 	MountInfo,
 	NodeInfo,
+	PeerGrantUpdateInput,
 	PeerSession,
 	Share,
-	SyncProgress,
-} from "./api.ts";
-import type {
-	PeerGrantUpdateInput,
 	ShareCreateInput,
 	ShareJoinInput,
 	ShareRemoveInput,
 	ShareTicketInput,
 	ShareTicketOutput,
+	SyncProgress,
 	TicketRevokeInput,
-} from "./api-rest.ts";
+} from "./api-contracts.ts";
 import { apiRestClient } from "./api-rest.ts";
 import {
 	createShareWithPolicy,
+	issueShareTicketWithPolicy,
 	joinShareWithPolicy,
 	removeShareWithPolicy,
 	revokePeerWithPolicy,
@@ -89,16 +88,6 @@ export const apiDataClient = {
 		revokeSharePeerWithPolicy({ peerId, shareId }),
 	updatePeerGrant: (input: PeerGrantUpdateInput) =>
 		updatePeerGrantWithPolicy(input),
-	issueShareTicket: async (
-		input: ShareTicketInput,
-	): Promise<ShareTicketOutput> => {
-		const result = await apiRestClient.issueShareTicket(input);
-		await Promise.all([
-			apiQueryClient.invalidateQueries({
-				queryKey: [...queryKeys.ticketsIssued()],
-			}),
-			apiQueryClient.invalidateQueries({ queryKey: [...queryKeys.activity()] }),
-		]);
-		return result;
-	},
+	issueShareTicket: (input: ShareTicketInput): Promise<ShareTicketOutput> =>
+		issueShareTicketWithPolicy(input),
 };

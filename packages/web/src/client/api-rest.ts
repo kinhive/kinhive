@@ -20,7 +20,7 @@ import type {
 	SyncProgress,
 	TicketConstraintUpdateInput,
 	TicketRevokeInput,
-} from "./api.ts";
+} from "./api-contracts.ts";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
 	const res = await fetch(`/api/${path}`, {
@@ -36,19 +36,6 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 	return res.json() as Promise<T>;
 }
-
-export type {
-	PeerGrantUpdateInput,
-	PeerRevokeInput,
-	PeerShareRevokeInput,
-	ShareCreateInput,
-	ShareJoinInput,
-	ShareRemoveInput,
-	ShareTicketInput,
-	ShareTicketOutput,
-	TicketConstraintUpdateInput,
-	TicketRevokeInput,
-};
 
 export interface ApiRestClient {
 	getNodeInfo(): Promise<NodeInfo>;

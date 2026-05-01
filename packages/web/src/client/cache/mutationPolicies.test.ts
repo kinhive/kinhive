@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { IssuedTicket, PeerSession, Share } from "../api.ts";
+import type { IssuedTicket, PeerSession, Share } from "../api-contracts.ts";
 import { apiRestClient } from "../api-rest.ts";
 import {
 	createShareWithPolicy,

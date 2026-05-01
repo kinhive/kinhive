@@ -1,4 +1,4 @@
-import type { MountInfo } from "../api.ts";
+import type { MountInfo } from "../api-contracts.ts";
 
 /**
  * Find the best-matching mount for a given path.

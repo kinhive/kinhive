@@ -1,6 +1,5 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { apiQueryClient } from "./queryClient.ts";
-import { toQueryKey } from "./queryKeys.ts";
 
 export type Rollback = () => void;
 
@@ -9,7 +8,7 @@ export function patchQueryData<T>(
 	updater: (previous: T | undefined) => T,
 	client: QueryClient = apiQueryClient,
 ): Rollback {
-	const normalizedKey = toQueryKey(queryKey);
+	const normalizedKey = queryKey;
 	const previous = client.getQueryData<T>(normalizedKey);
 	client.setQueryData<T>(normalizedKey, updater(previous));
 	return () => {
@@ -26,7 +25,7 @@ export function patchMatchingQueriesData<T>(
 	updater: (previous: T | undefined) => T,
 	client: QueryClient = apiQueryClient,
 ): Rollback {
-	const normalizedPrefix = toQueryKey(queryKeyPrefix);
+	const normalizedPrefix = queryKeyPrefix;
 	const previousEntries = client.getQueriesData<T>({
 		queryKey: normalizedPrefix,
 	});
@@ -52,7 +51,7 @@ export async function invalidateQueryKeys(
 ): Promise<void> {
 	await Promise.all(
 		queryKeys.map((queryKey) =>
-			client.invalidateQueries({ queryKey: toQueryKey(queryKey) }),
+			client.invalidateQueries({ queryKey: queryKey }),
 		),
 	);
 }
@@ -62,7 +61,7 @@ export async function markStale(
 	client: QueryClient = apiQueryClient,
 ): Promise<void> {
 	await client.invalidateQueries({
-		queryKey: toQueryKey(queryKey),
+		queryKey: queryKey,
 		refetchType: "none",
 	});
 }

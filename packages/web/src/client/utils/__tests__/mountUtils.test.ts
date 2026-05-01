@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MountInfo } from "../../api.ts";
+import type { MountInfo } from "../../api-contracts.ts";
 import {
 	getReadOnlyMountError,
 	isPathReadOnly,

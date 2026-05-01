@@ -7,11 +7,13 @@ export type TicketConstraint = Schemas["TicketConstraint"];
 export type TicketConstraintUpdateInput =
 	Schemas["TicketConstraintUpdateInput"];
 
+export type ShareCapability = Schemas["ShareCapability"];
+
 export type Share = Omit<
 	Schemas["Share"],
 	"capability" | "name" | "createdAt" | "rootPath"
 > & {
-	capability: "Read" | "Write";
+	capability: ShareCapability;
 	name: string | null;
 	createdAt: string | null;
 	rootPath: string | null;

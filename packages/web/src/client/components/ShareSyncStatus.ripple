@@ -1,4 +1,4 @@
-import type { SyncProgress } from '../api.ts';
+import type { SyncProgress } from '../api-contracts.ts';
 
 function phaseLabel(phase: string): string {
   switch (phase) {

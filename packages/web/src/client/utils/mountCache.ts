@@ -1,4 +1,4 @@
-import type { MountInfo } from "../api.ts";
+import type { MountInfo } from "../api-contracts.ts";
 import { apiRestClient } from "../api-rest.ts";
 
 const CACHE_STALE_TIME = 30000; // 30 seconds

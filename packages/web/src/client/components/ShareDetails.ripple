@@ -1,8 +1,8 @@
 import { track, effect } from 'ripple';
 import { apiDataClient } from '../api-data.ts';
-import type { SyncProgress } from '../api.ts';
-import type { SharePeer } from '../api.ts';
-import type { ShareItem, ShareCapability } from '../types.ts';
+import type { SyncProgress } from '../api-contracts.ts';
+import type { SharePeer } from '../api-contracts.ts';
+import type { Share, ShareCapability } from '../api-contracts.ts';
 import { startPolling } from '../utils/polling.ts';
 import { ShareSyncStatus } from './ShareSyncStatus.ripple';
 import { SharePeerList } from './SharePeerList.ripple';
@@ -10,7 +10,7 @@ import { SharePeerList } from './SharePeerList.ripple';
 const TERMINAL_PHASES = new Set(['completed', 'error']);
 
 export component ShareDetails({ shareId, onClose, onShareRemoved }: { shareId: string; onClose: () => void; onShareRemoved?: () => void }) {
-  let share = track<ShareItem | null>(null);
+  let share = track<Share | null>(null);
   let loading = track(true);
   let error = track<string | null>(null);
   let ticket = track<string>('');

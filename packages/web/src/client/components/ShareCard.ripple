@@ -1,6 +1,6 @@
-import type { ShareItem } from '../types.ts';
+import type { Share } from '../api-contracts.ts';
 
-export component ShareCard({ share, onViewDetails }: { share: ShareItem; onViewDetails: () => void }) {
+export component ShareCard({ share, onViewDetails }: { share: Share; onViewDetails: () => void }) {
 
   <div 
     class="group rounded-2xl border border-[#bdd5d8] bg-[#f9fcfc] p-4 transition-all duration-200 hover:shadow-[0_12px_24px_rgba(16,71,82,0.12)] cursor-pointer"

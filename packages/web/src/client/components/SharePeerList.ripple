@@ -1,4 +1,4 @@
-import type { SharePeer } from '../api.ts';
+import type { SharePeer } from '../api-contracts.ts';
 import { formatTelemetryLabel } from '../utils/telemetry.ts';
 
 export component SharePeerList({

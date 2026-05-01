@@ -12,6 +12,8 @@ import type {
 	ShareJoinInput,
 	SharePeer,
 	ShareRemoveInput,
+	ShareTicketInput,
+	ShareTicketOutput,
 	TicketRevokeInput,
 } from "../api-contracts.ts";
 import { apiRestClient } from "../api-rest.ts";
@@ -32,7 +34,8 @@ type MutationName =
 	| "ticketRevoke"
 	| "peerRevoke"
 	| "peerShareRevoke"
-	| "peerGrantUpdate";
+	| "peerGrantUpdate"
+	| "issueShareTicket";
 
 export type MutationMetadata = {
 	hints: readonly string[];
@@ -166,6 +169,15 @@ export const mutationPolicyMap: MutationPolicyMap = {
 			const input = variables as PeerGrantUpdateInput;
 			return [queryKeys.peers(), queryKeys.sharePeers(input.shareId)];
 		},
+	},
+	issueShareTicket: {
+		metadata: {
+			hints: ["tickets.issued", "activity"],
+		},
+		resolveInvalidateKeys: () => [
+			queryKeys.ticketsIssued(),
+			queryKeys.activity(),
+		],
 	},
 };
 
@@ -327,6 +339,16 @@ export function updatePeerGrantWithPolicy(
 		name: "peerGrantUpdate",
 		variables: input,
 		execute: (variables) => apiRestClient.updatePeerGrant(variables),
+	});
+}
+
+export function issueShareTicketWithPolicy(
+	input: ShareTicketInput,
+): Promise<ShareTicketOutput> {
+	return runMutation({
+		name: "issueShareTicket",
+		variables: input,
+		execute: (variables) => apiRestClient.issueShareTicket(variables),
 	});
 }
 

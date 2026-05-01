@@ -1,5 +1,5 @@
 import { track } from 'ripple';
-import type { Share, MountInfo, TicketConstraint } from '../api.ts';
+import type { Share, MountInfo, TicketConstraint } from '../api-contracts.ts';
 import { resolveMountForPath } from '../utils/mountUtils.ts';
 
 type Props = {
