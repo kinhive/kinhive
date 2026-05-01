@@ -25,6 +25,7 @@ RUN cargo build --release --manifest-path packages/backend/Cargo.toml \
 
 # Copy real source and rebuild (only application code, deps are cached)
 COPY packages/backend/src packages/backend/src
+COPY packages/backend/cedar packages/backend/cedar
 
 RUN touch packages/backend/src/main.rs packages/backend/src/lib.rs \
     && cargo build --release --manifest-path packages/backend/Cargo.toml

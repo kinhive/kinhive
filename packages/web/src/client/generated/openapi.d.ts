@@ -485,7 +485,7 @@ export interface components {
 			 * @description Entitlement ID to claim during join. Required when joining a
 			 *     locally-issued ticket; ignored for foreign tickets.
 			 */
-			entitlementId: string;
+			entitlementId?: string | null;
 			rootPath?: string | null;
 			ticket: string;
 		};

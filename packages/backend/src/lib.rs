@@ -671,11 +671,7 @@ fn next_ticket_id(state: &AppState) -> String {
 async fn issued_tickets_list(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<IssuedTicketRecord>>, AppError> {
-    let tickets = state
-        .ticket_store
-        .list_issued()
-        .await
-        .map_err(|e| AppError::internal(format!("failed to list tickets: {e}")))?;
+    let tickets = state.ticket_store.list_issued().await?;
     Ok(Json(
         tickets.into_iter().map(IssuedTicketRecord::from).collect(),
     ))
@@ -689,11 +685,7 @@ async fn issued_tickets_list(
 async fn joined_tickets_list(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<JoinedTicketRecord>>, AppError> {
-    let tickets = state
-        .ticket_store
-        .list_joined()
-        .await
-        .map_err(|e| AppError::internal(format!("failed to list tickets: {e}")))?;
+    let tickets = state.ticket_store.list_joined().await?;
     Ok(Json(
         tickets.into_iter().map(JoinedTicketRecord::from).collect(),
     ))
@@ -720,8 +712,7 @@ async fn ticket_revoke(
     let ticket = state
         .ticket_store
         .get_issued_by_id(&input.id)
-        .await
-        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .await?
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     if ticket.status == TicketStatus::Pending {
@@ -736,8 +727,7 @@ async fn ticket_revoke(
         state
             .ticket_store
             .update_status(&input.id, &TicketStatus::Revoked)
-            .await
-            .map_err(|e| AppError::internal(format!("store error: {e}")))?;
+            .await?;
         state
             .ticket_store
             .update_cedar_policy(&input.id, &new_cedar)
@@ -766,8 +756,7 @@ async fn ticket_revoke(
     let updated = state
         .ticket_store
         .get_issued_by_id(&input.id)
-        .await
-        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .await?
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     Ok(Json(IssuedTicketRecord::from(updated)))
@@ -796,8 +785,7 @@ async fn ticket_update_constraints(
     let ticket = state
         .ticket_store
         .get_issued_by_id(&input.id)
-        .await
-        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .await?
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     if ticket.status != TicketStatus::Pending {
@@ -818,8 +806,7 @@ async fn ticket_update_constraints(
     let updated = state
         .ticket_store
         .update_constraints(&input.id, &input.constraints, Some(&new_cedar))
-        .await
-        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .await?
         .ok_or_else(|| AppError::not_found("ticket not found after update"))?;
 
     Ok(Json(IssuedTicketRecord::from(updated)))
@@ -862,8 +849,7 @@ async fn entitlement_revoke(
     let updated = state
         .ticket_store
         .get_entitlement_by_id(&input.entitlement_id)
-        .await
-        .map_err(|e| AppError::internal(format!("store error: {e}")))?
+        .await?
         .ok_or_else(|| AppError::not_found("entitlement not found"))?;
 
     Ok(Json(EntitlementRecord::from(updated)))
@@ -894,8 +880,7 @@ async fn entitlements_list(
     let ents = state
         .ticket_store
         .list_entitlements_for_ticket(&query.ticket_id)
-        .await
-        .map_err(|e| AppError::internal(format!("store error: {e}")))?;
+        .await?;
 
     Ok(Json(
         ents.into_iter().map(EntitlementRecord::from).collect(),
@@ -1307,8 +1292,8 @@ struct ShareJoinInput {
     root_path: Option<String>,
     /// Entitlement ID to claim during join. Required when joining a
     /// locally-issued ticket; ignored for foreign tickets.
-    #[serde(rename = "entitlementId")]
-    entitlement_id: String,
+    #[serde(rename = "entitlementId", default)]
+    entitlement_id: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1411,11 +1396,11 @@ async fn share_join(
     // connection-level nodeId, but locally both sides are the same process.
     let entitlement_to_claim = if consumed_local_ticket.is_some() {
         // Entitlement is required for locally-issued tickets.
-        if input.entitlement_id.is_empty() {
-            return Err(AppError::bad_request("entitlementId is required"));
-        }
+        let ent_id = match input.entitlement_id.as_deref() {
+            Some(id) if !id.is_empty() => id,
+            _ => return Err(AppError::bad_request("entitlementId is required")),
+        };
 
-        let ent_id = &input.entitlement_id;
         let requester_node_id = state.endpoint.id().to_string();
         let ent = state
             .ticket_store
@@ -1505,44 +1490,46 @@ async fn share_join(
     // single owner node).  Any explicit owner-side denial aborts the join;
     // pure transport errors fall through to the next node.
     if consumed_local_ticket.is_none() {
-        if input.entitlement_id.is_empty() {
-            return Err(AppError::bad_request("entitlementId is required"));
-        }
-        let mut last_err: Option<String> = None;
-        let mut accepted = false;
-        for node in &ticket.nodes {
-            match entitlement_claim::claim_entitlement_remote(
-                &state.endpoint,
-                node.clone(),
-                &input.ticket,
-                &input.entitlement_id,
-            )
-            .await
-            {
-                Ok(resp) => {
-                    if resp.ok {
-                        accepted = true;
-                        break;
-                    } else {
-                        // Explicit denial from this owner — surface the reason.
-                        return Err(AppError::forbidden(format!(
-                            "entitlement claim denied by {}: {}",
-                            node.id,
-                            resp.error.unwrap_or_else(|| "denied".into())
-                        )));
+        // When an entitlement ID is supplied for a foreign ticket, attempt
+        // to claim it on the owner's node.  If omitted, skip entitlement
+        // validation (backwards compat for pre-entitlement tickets).
+        if let Some(ent_id) = input.entitlement_id.as_deref().filter(|s| !s.is_empty()) {
+            let mut last_err: Option<String> = None;
+            let mut accepted = false;
+            for node in &ticket.nodes {
+                match entitlement_claim::claim_entitlement_remote(
+                    &state.endpoint,
+                    node.clone(),
+                    &input.ticket,
+                    ent_id,
+                )
+                .await
+                {
+                    Ok(resp) => {
+                        if resp.ok {
+                            accepted = true;
+                            break;
+                        } else {
+                            // Explicit denial from this owner — surface the reason.
+                            return Err(AppError::forbidden(format!(
+                                "entitlement claim denied by {}: {}",
+                                node.id,
+                                resp.error.unwrap_or_else(|| "denied".into())
+                            )));
+                        }
+                    }
+                    Err(e) => {
+                        last_err = Some(format!("{e:#}"));
+                        continue;
                     }
                 }
-                Err(e) => {
-                    last_err = Some(format!("{e:#}"));
-                    continue;
-                }
             }
-        }
-        if !accepted {
-            return Err(AppError::forbidden(format!(
-                "could not claim entitlement against any ticket node: {}",
-                last_err.unwrap_or_else(|| "unknown".into())
-            )));
+            if !accepted {
+                return Err(AppError::forbidden(format!(
+                    "could not claim entitlement against any ticket node: {}",
+                    last_err.unwrap_or_else(|| "unknown".into())
+                )));
+            }
         }
     }
 

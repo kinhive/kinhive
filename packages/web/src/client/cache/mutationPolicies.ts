@@ -27,34 +27,21 @@ import {
 import { apiQueryClient } from "./queryClient.ts";
 import { queryKeys } from "./queryKeys.ts";
 
-type MutationName =
-	| "createShare"
-	| "joinShare"
-	| "removeShare"
-	| "ticketRevoke"
-	| "peerRevoke"
-	| "peerShareRevoke"
-	| "peerGrantUpdate"
-	| "issueShareTicket";
-
 export type MutationMetadata = {
 	hints: readonly string[];
 	highRisk?: boolean;
 	manualOverride?: boolean;
 };
 
-export type MutationPolicyMap = Record<
-	MutationName,
-	{
-		metadata: MutationMetadata;
-		resolveInvalidateKeys: (ctx: {
-			result?: unknown;
-			variables: unknown;
-		}) => Array<readonly unknown[]>;
-	}
->;
+type MutationPolicyEntry = {
+	metadata: MutationMetadata;
+	resolveInvalidateKeys: (ctx: {
+		result?: unknown;
+		variables: unknown;
+	}) => Array<readonly unknown[]>;
+};
 
-export const mutationPolicyMap: MutationPolicyMap = {
+export const mutationPolicyMap = {
 	createShare: {
 		metadata: {
 			hints: ["shares", "activity", "tickets", "peers"],
@@ -179,7 +166,10 @@ export const mutationPolicyMap: MutationPolicyMap = {
 			queryKeys.activity(),
 		],
 	},
-};
+} satisfies Record<string, MutationPolicyEntry>;
+
+export type MutationName = keyof typeof mutationPolicyMap;
+export type MutationPolicyMap = typeof mutationPolicyMap;
 
 function optimisticCreateShare(input: ShareCreateInput): Rollback {
 	const optimisticShare: Share = {

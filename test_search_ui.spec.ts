@@ -633,7 +633,7 @@ test("shows and revokes peers in share details", async ({ page }) => {
 		});
 	});
 
-	await page.route("**/api/peers/revoke", async (route) => {
+	await page.route("**/api/peers/revokeShare", async (route) => {
 		revokeCalls += 1;
 		peerRevoked = true;
 		await route.fulfill({
