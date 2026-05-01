@@ -39,6 +39,9 @@ WORKDIR /app
 COPY --from=builder /app/target/release/backend-rs /usr/local/bin/backend-rs
 COPY --from=builder /app/target/release/health-probe /usr/local/bin/health-probe
 
+# The binary reads migrations from the compile-time CARGO_MANIFEST_DIR path.
+COPY packages/backend/src/sql /app/packages/backend/src/sql
+
 # Declare the Iroh data mount-point so Docker creates it on first run
 VOLUME ["/data/iroh"]
 

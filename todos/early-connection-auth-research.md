@@ -41,6 +41,42 @@ The `EndpointHooks` trait provides:
 
 With the current iroh/noq/rustls stack, there is **no supported mechanism** to reject connections before or during the TLS handshake for incoming connections. The server will always complete (or attempt) the TLS handshake, revealing its existence.
 
+### NEW: `IncomingFilter` Trait (iroh 0.98.0, PR #3951)
+
+**This is likely what was remembered as "auth hooks in recent versions."**
+
+Iroh 0.98.0 introduced rate-limiting via `IncomingFilter` in the router, which provides staged connection filtering *before* the connection is fully established:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Incoming: UDP packet received
+    Incoming --> ignore_addr: Silent drop (fastest, server invisible)
+    Incoming --> reject_addr: Reject by source address
+    Incoming --> Accepting: TLS progresses
+    Accepting --> reject_alpn: Reject by ALPN mismatch
+    Accepting --> reject_endpoint_id: Reject by peer NodeId (relay: very fast)
+    Accepting --> Connection: Fully established
+    Connection --> Router: Protocol routing
+```
+
+**Filtering stages (from fastest/cheapest to full connection):**
+
+| Stage | What's known | Rejection style | Server visible? |
+|---|---|---|---|
+| `ignore addr` | Source IP/port only | Silent drop | No |
+| `reject addr` | Source IP/port | RST-like response | Possibly |
+| `retry + reject` | After QUIC retry | Controlled rejection | Yes (retry sent) |
+| `reject alpn` | ALPN string | Post-TLS rejection | Yes (handshake done) |
+| `reject endpoint_id` | Peer's NodeId | Post-auth rejection | Yes (handshake done) |
+
+**Key insight for relay connections**: When connection arrives via relay, the `endpoint_id` (peer NodeId) is known *before* the full TLS handshake (relay includes it in metadata). So `reject endpoint_id` for relay connections is nearly as fast as `ignore addr` for direct connections.
+
+**Implication**: We can implement a NodeId allowlist in `IncomingFilter` that:
+- For relay connections: rejects untrusted peers by endpoint_id before full TLS (very fast)
+- For direct connections: uses `ignore addr` with a known-good IP set (server invisible to scanners)
+
+**Status**: This is a built-in iroh mechanism (not a fork/custom layer). Should be the primary approach.
+
 ## Alternative Approaches (Ranked by Feasibility)
 
 ### A. Current: `after_handshake` whitelist (already implemented) ✅
@@ -78,11 +114,12 @@ With the current iroh/noq/rustls stack, there is **no supported mechanism** to r
 - **Effort**: Very high — requires maintaining a noq fork and deep QUIC knowledge.
 - **Status**: Last resort.
 
-## Recommendation
+## Recommendation (Updated)
 
-1. **Short term**: Keep `after_handshake` auth (option A) — already deployed, provides defense-in-depth.
-2. **Medium term**: Investigate option B (Validation Token) — noq's `ValidationTokenConfig` and `HandshakeTokenKey` may allow requiring a pre-shared token that's validated before the full handshake proceeds. This is the most promising standard-compliant approach.
-3. **Long term**: Consider option D (UDP-level port knocking with eBPF) for maximum stealth if the threat model requires hiding server existence from network scanners.
+1. **Immediate**: Implement `IncomingFilter` with NodeId allowlist — this is the supported first-party mechanism in iroh 0.98.0. For relay connections, unknown peers are rejected before full handshake. For direct connections, unknown IPs can be silently dropped.
+2. **Short term**: Keep `after_handshake` auth (option A) as fallback — already deployed, provides defense-in-depth for any connections that pass the filter.
+3. **Medium term**: Investigate option B (Validation Token) — for direct connections where IP isn't pre-known, this could add token-based pre-handshake auth.
+4. **Long term**: Consider option D (UDP-level port knocking with eBPF) only if IncomingFilter + Validation Token are insufficient.
 
 ## Phase 1: Validate `ValidationTokenConfig` Approach
 
