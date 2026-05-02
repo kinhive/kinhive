@@ -3,8 +3,7 @@ import {
 	isCommandPaletteShortcut,
 	onGlobalKeydown,
 } from "../utils/platform.mts";
-
-type WorkspaceTab = "status" | "folders" | "links" | "people" | "storage";
+import type { WorkspaceTab } from "../types.mts";
 
 type CommandAction = {
 	label: string;
@@ -111,7 +110,7 @@ export component CommandPalette(&{
 						(a) => a.label.toLowerCase().includes(filter.toLowerCase()),
 					); key action.label) {
 						<button
-							class="ticket-row w-full text-left"
+							class="action-row w-full text-left"
 							onClick={() => runCommand(action)}
 						>
 							{action.label}

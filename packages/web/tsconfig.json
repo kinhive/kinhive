@@ -8,6 +8,7 @@
 		"jsx": "react-jsx",
 		"jsxImportSource": "ripple",
 		"rewriteRelativeImportExtensions": false,
+		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"plugins": [
 			{

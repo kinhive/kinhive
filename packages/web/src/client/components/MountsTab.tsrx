@@ -20,7 +20,7 @@ export component MountsTab(&{
 		} else {
 			<div class="space-y-2">
 				for (const mount of mounts; key `${mount.source}-${mount.target}`) {
-					<div class="ticket-row">
+					<div class="action-row">
 						<div>
 							<p class="text-sm font-semibold text-(--color-text-heading)">
 								{mount.target}

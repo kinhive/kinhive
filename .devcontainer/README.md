@@ -6,7 +6,7 @@ This directory contains configuration for reproducible development environments 
 
 - **`devcontainer.json`** — Main container configuration (base image, features, volumes, lifecycle hooks)
 - **`post-create.sh`** — Runs once when container is first created (install dependencies, Playwright, MCP CLI)
-- **`post-start.sh`** — Runs each time container starts (fix volume ownership, install Superpowers plugin)
+- **`post-start.sh`** — Runs each time container starts (fix volume ownership, Docker setup)
 
 ## Persistent Volumes
 
@@ -60,11 +60,11 @@ This works on:
 
 If you need to force headless mode, edit the MCP args in `devcontainer.json` line 46–50.
 
-## Superpowers Plugin
+## SPDD Tooling (openspdd)
 
-The dev container auto-installs GitHub Copilot Superpowers on each startup (if not already installed). This provides skills for brainstorming, test-driven development, verification, and systematic debugging.
+The dev container auto-installs `openspdd` CLI on first creation (via `post-create.sh`). This provides SPDD commands (`/spdd-analysis`, `/spdd-reasons-canvas`, `/spdd-generate`, `/spdd-sync`, etc.) for structured prompt-driven development.
 
-See: `.devcontainer/post-start.sh` line 8–10.
+See: `.github/copilot-prompts/` for command templates and `spdd/` for artifacts.
 
 ## Building a Custom Docker Image
 

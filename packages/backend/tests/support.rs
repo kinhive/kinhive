@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};

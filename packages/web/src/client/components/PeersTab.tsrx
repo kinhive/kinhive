@@ -23,7 +23,7 @@ export component PeersTab(&{
 		} else {
 			<div class="space-y-2">
 				for (const peer of peers; key peer.peerId) {
-					<div class="ticket-row">
+					<div class="action-row">
 						<div class="min-w-0">
 							<p
 								class="text-sm font-semibold text-(--color-text-heading) font-mono truncate"

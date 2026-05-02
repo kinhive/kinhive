@@ -304,7 +304,7 @@ pnpm test:e2e -- --trace on
 - Main testing flow: [README.md](../README.md#run-tests)
 - Backend module guidelines: [packages/backend/README.md](../packages/backend/README.md)
 - Component tests roadmap: [todos/component-level-frontend-tests.md](../todos/component-level-frontend-tests.md)
-- TDD workflow: Use Superpowers `test-driven-development` skill when implementing features
+- TDD workflow: Write failing tests before implementation; use SPDD `/spdd-generate` for test-alongside-code generation
 
 ## Frontend Testing Patterns
 

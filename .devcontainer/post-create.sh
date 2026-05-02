@@ -10,12 +10,15 @@ npm install -g npm@latest pnpm@10.33.0
 pnpm install
 pnpm exec husky install
 
-# Install Superpowers via Copilot CLI
-copilot plugin marketplace add obra/superpowers-marketplace >/dev/null 2>&1 || true
-if ! copilot plugin list | grep -q 'superpowers@superpowers-marketplace'; then
-	copilot plugin install superpowers@superpowers-marketplace
+# Install openspdd CLI for Structured Prompt-Driven Development
+if ! command -v openspdd &> /dev/null; then
+	SPDD_VERSION="0.4.13"
+	curl -sL -o /tmp/openspdd.tar.gz "https://github.com/gszhangwei/open-spdd/releases/download/v${SPDD_VERSION}/openspdd_${SPDD_VERSION}_linux_amd64.tar.gz"
+	tar xzf /tmp/openspdd.tar.gz -C /tmp
+	sudo mv /tmp/openspdd /usr/local/bin/openspdd
+	rm -f /tmp/openspdd.tar.gz
 fi
-echo "✓ Superpowers installed via Copilot CLI"
+echo "✓ openspdd $(openspdd -v 2>/dev/null || echo 'installed') available"
 
 # Playwright OS deps are already baked into the Dockerfile; only install the browser binary here.
 pnpm dlx playwright install chromium
