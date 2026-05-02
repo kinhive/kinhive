@@ -18,6 +18,8 @@
 		"check:openapi:generated": "bash scripts/check-openapi-generated.sh",
 		"lint": "turbo run lint",
 		"lint:biome": "biome check .",
+		"format:tsrx": "prettier --write 'packages/web/src/client/**/*.tsrx'",
+		"lint:tsrx": "eslint 'packages/web/src/client/**/*.tsrx'",
 		"build:watch": "turbo run build --watch",
 		"test:frontend:unit": "pnpm --filter @kinhive/web test:unit",
 		"test:frontend:integration": "pnpm --filter @kinhive/web test:integration",
@@ -37,7 +39,8 @@
 			"biome check --write"
 		],
 		"*.tsrx": [
-			"prettier --write"
+			"prettier --write",
+			"eslint --fix"
 		]
 	},
 	"devDependencies": {
@@ -50,6 +53,7 @@
 		"@types/debug": "^4.1.13",
 		"@types/node": "^24.12.0",
 		"concurrently": "^9.2.1",
+		"eslint": "^10.3.0",
 		"husky": "^9.1.7",
 		"lint-staged": "^16.4.0",
 		"openapi-typescript": "^7.13.0",

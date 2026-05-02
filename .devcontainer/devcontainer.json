@@ -30,7 +30,6 @@
 		"HOST_HOME": "${localEnv:HOME}",
 		"LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}"
 	},
-
 	"features": {
 		"ghcr.io/devcontainers/features/copilot-cli:1": {
 			"version": "latest"

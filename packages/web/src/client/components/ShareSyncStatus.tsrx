@@ -33,50 +33,54 @@ export component ShareSyncStatus(&{
     const pct = progressPct(progress);
     const stateClass =
       progress.isError
-        ? "border-red-500/20 bg-red-500/5"
+        ? "border-[var(--color-danger-border)] bg-[var(--color-danger-bg)]"
         : progress.phase === "completed"
-          ? "border-emerald-500/20 bg-emerald-500/5"
-          : "border-white/10 bg-black/20";
+          ? "border-[var(--color-success-border)] bg-[var(--color-success-bg)]"
+          : "border-[var(--color-modal-divider)] bg-[var(--color-modal-subtle)]";
 
     <div class={`border rounded-xl p-4 space-y-2 text-sm ${stateClass}`}>
       <div class="flex items-center justify-between gap-4">
         <span
           class={`font-medium ${
             progress.isError
-              ? "text-red-300"
+              ? "text-[var(--color-danger)]"
               : progress.phase === "completed"
-                ? "text-emerald-300"
-                : "text-zinc-300"
+                ? "text-[var(--color-success)]"
+                : "text-[var(--color-text-primary)]"
           }`}
         >
           {phaseLabel(progress.phase)}
         </span>
         if (progress.totalItems != null) {
-          <span class="text-zinc-500 text-xs tabular-nums">
+          <span class="text-[var(--color-text-secondary)] text-xs tabular-nums">
             {`${progress.processedItems}/${progress.totalItems}`}
           </span>
         } else if (progress.processedItems > 0) {
-          <span class="text-zinc-500 text-xs tabular-nums">
+          <span class="text-[var(--color-text-secondary)] text-xs tabular-nums">
             {`${progress.processedItems} items`}
           </span>
         }
       </div>
       if (pct != null) {
-        <div class="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
+        <div
+          class="w-full bg-[var(--color-modal-inset)] rounded-full h-1.5 overflow-hidden"
+        >
           <div
             class={`h-full rounded-full transition-all ${
               progress.isError
-                ? "bg-red-500"
+                ? "bg-[var(--color-danger)]"
                 : progress.phase === "completed"
-                  ? "bg-emerald-500"
-                  : "bg-blue-500"
+                  ? "bg-[var(--color-success)]"
+                  : "bg-[var(--color-accent)]"
             }`}
             style={`width: ${pct}%`}
           />
         </div>
       }
       if (progress.message) {
-        <div class="text-zinc-500 text-xs">{progress.message}</div>
+        <div class="text-[var(--color-text-secondary)] text-xs">
+          {progress.message}
+        </div>
       }
     </div>
   }

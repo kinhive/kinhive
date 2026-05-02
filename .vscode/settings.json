@@ -17,6 +17,7 @@
 	"[tsrx]": {
 		"editor.defaultFormatter": "esbenp.prettier-vscode"
 	},
+	"prettier.documentSelectors": ["**/*.tsrx"],
 	"files.exclude": {
 		"**/node_modules": true,
 		"**/.turbo": true,

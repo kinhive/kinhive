@@ -12,10 +12,10 @@
 ## Phase 2: Component Coverage
 - [x] Migrate shared primitives (`panel`, `field-input`, `action-*`, `ticket-row`, `activity-item`, `nav-item`) to semantic tokens.
 - [x] Audit all hard-coded colors in Ripple components under `packages/web/src/client/components` and replace with tokenized classes/styles.
-- [ ] Verify modal overlays, borders, and focus states in both themes.
+- [x] Verify modal overlays, borders, and focus states in both themes.
 
 ## Phase 3: Validation
-- [ ] Add frontend tests for theme toggle persistence and class/state application.
+- [x] Add frontend tests for theme toggle persistence and class/state application.
 - [ ] Run visual/manual checks across desktop and mobile breakpoints for light and dark.
 - [ ] Update docs with theme behavior and implementation notes.
 
