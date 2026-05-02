@@ -1,0 +1,19 @@
+// @vitest-environment happy-dom
+import { mount } from "ripple";
+import { describe, expect, it } from "vitest";
+
+import { ErrorDisplay } from "../ErrorDisplay.tsrx";
+
+describe("ErrorDisplay", () => {
+	it("renders the error message", () => {
+		const target = document.createElement("div");
+		mount(ErrorDisplay, { target, props: { error: "Something went wrong" } });
+		expect(target.textContent).toContain("Something went wrong");
+	});
+
+	it("renders the warning icon", () => {
+		const target = document.createElement("div");
+		mount(ErrorDisplay, { target, props: { error: "Test error" } });
+		expect(target.textContent).toContain("⚠️");
+	});
+});

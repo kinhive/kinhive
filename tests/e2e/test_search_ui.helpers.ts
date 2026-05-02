@@ -19,7 +19,7 @@ export async function waitForSharesReady(page: Page) {
 export async function closeShareDetails(page: Page) {
 	if (
 		!(await page
-			.getByText("Share ID")
+			.getByText("Folder ID")
 			.isVisible()
 			.catch(() => false))
 	) {
@@ -27,7 +27,7 @@ export async function closeShareDetails(page: Page) {
 	}
 
 	await page.locator("button", { hasText: "✕" }).first().click();
-	await expect(page.getByText("Share ID")).not.toBeVisible();
+	await expect(page.getByText("Folder ID")).not.toBeVisible();
 }
 
 export async function openShareDetails(page: Page, shareName?: string) {
@@ -42,7 +42,7 @@ export async function openShareDetails(page: Page, shareName?: string) {
 	await expect(card).toBeVisible();
 	await card.getByRole("button", { name: "Details" }).click();
 	await expect(page.locator("button", { hasText: "✕" }).first()).toBeVisible();
-	await expect(page.getByText("Share ID")).toBeVisible({ timeout: 15000 });
+	await expect(page.getByText("Folder ID")).toBeVisible({ timeout: 15000 });
 }
 
 // ── Filesystem helpers ────────────────────────────────────────────────────────
@@ -78,15 +78,15 @@ export async function createShareViaModal(
 	name: string,
 	rootPath: string,
 ) {
-	await page.getByRole("button", { name: "New Share" }).click();
+	await page.getByRole("button", { name: "New Folder" }).click();
 	await expect(
-		page.getByRole("heading", { name: "Create Owned Share" }),
+		page.getByRole("heading", { name: "New Shared Folder" }),
 	).toBeVisible();
-	await page.getByLabel("Share Name").fill(name);
+	await page.getByLabel("Folder Name").fill(name);
 	await page.getByLabel("Local Directory (required)").fill(rootPath);
-	await page.getByRole("button", { name: "Create Share" }).click();
+	await page.getByRole("button", { name: "Create" }).click();
 	await expect(
-		page.getByRole("heading", { name: "Create Owned Share" }),
+		page.getByRole("heading", { name: "New Shared Folder" }),
 	).not.toBeVisible();
 	await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
@@ -96,16 +96,16 @@ export async function joinShareViaModal(
 	ticket: string,
 	rootPath?: string,
 ) {
-	await page.getByRole("button", { name: "Join Ticket" }).click();
+	await page.getByRole("button", { name: "Add Shared Folder" }).click();
 	await expect(
-		page.getByRole("heading", { name: "Join Ticket" }),
+		page.getByRole("heading", { name: "Add Shared Folder" }),
 	).toBeVisible();
-	await page.getByLabel("Ticket").fill(ticket);
+	await page.getByLabel("Invite Link").fill(ticket);
 	if (rootPath) {
 		await page.getByLabel("Destination directory").fill(rootPath);
 	}
-	await page.getByRole("button", { name: "Join Share" }).click();
+	await page.getByRole("button", { name: "Add Folder" }).click();
 	await expect(
-		page.getByRole("heading", { name: "Join Ticket" }),
+		page.getByRole("heading", { name: "Add Shared Folder" }),
 	).not.toBeVisible();
 }

@@ -13,29 +13,27 @@ export component TicketsTab(&{
 }) {
 	<div class="panel p-5 space-y-4">
 		<h2
-			class="text-lg font-semibold text-[var(--color-text-heading)]"
-		>"Issued Tickets"</h2>
+			class="text-lg font-semibold text-(--color-text-heading)"
+		>"Active Links"</h2>
 		if (ticketsError) {
 			<p class="text-sm text-rose-700">{ticketsError}</p>
 		}
 		if (issuedTickets.length === 0) {
-			<p
-				class="text-sm text-[var(--color-text-muted)]"
-			>"No issued tickets yet."</p>
+			<p class="text-sm text-(--color-text-muted)">"No active links yet."</p>
 		} else {
 			<div class="space-y-2">
 				for (const t of issuedTickets; key t.id) {
 					<div class="ticket-row">
 						<div class="min-w-0">
-							<p class="text-sm font-medium text-[var(--color-text-heading)]">
-								{`${t.mode} ticket · ${t.status} · ${t.constraintsLabel}`}
+							<p class="text-sm font-medium text-(--color-text-heading)">
+								{`${t.mode === "Read" ? "View-only" : "Edit"} link · ${
+									t.status === "pending" ? "active" : t.status
+								} · ${t.constraintsLabel}`}
 							</p>
-							<p class="text-xs text-[var(--color-text-muted)]">
+							<p class="text-xs text-(--color-text-muted)">
 								{`Uses: ${t.useCount}`}
 							</p>
-							<p
-								class="text-xs font-mono text-[var(--color-text-muted)] truncate"
-							>
+							<p class="text-xs font-mono text-(--color-text-muted) truncate">
 								{t.ticket}
 							</p>
 						</div>
@@ -45,7 +43,7 @@ export component TicketsTab(&{
 								onRevokeTicket(t.id);
 							}}
 							disabled={t.status !== "pending"}
-						>"Revoke"</button>
+						>"Disable"</button>
 					</div>
 				}
 			</div>
@@ -54,25 +52,25 @@ export component TicketsTab(&{
 
 	<div class="panel p-5 space-y-4">
 		<h2
-			class="text-lg font-semibold text-[var(--color-text-heading)]"
-		>"Joined Tickets"</h2>
+			class="text-lg font-semibold text-(--color-text-heading)"
+		>"Shared with me"</h2>
 		if (joinedTickets.length === 0) {
 			<p
-				class="text-sm text-[var(--color-text-muted)]"
-			>"No joined tickets yet."</p>
+				class="text-sm text-(--color-text-muted)"
+			>"Nothing shared with you yet."</p>
 		} else {
 			<div class="space-y-2">
 				for (const t of joinedTickets; key t.id) {
 					<div class="ticket-row">
 						<div>
-							<p class="text-sm font-medium text-[var(--color-text-heading)]">
+							<p class="text-sm font-medium text-(--color-text-heading)">
 								{`Share ${t.shareId}`}
 							</p>
-							<p class="text-xs text-[var(--color-text-muted)]">
+							<p class="text-xs text-(--color-text-muted)">
 								{`Destination: ${t.rootPath || "none provided"}`}
 							</p>
 						</div>
-						<p class="text-xs text-[var(--color-text-muted)]">
+						<p class="text-xs text-(--color-text-muted)">
 							{new Date(t.joinedAt).toLocaleString()}
 						</p>
 					</div>

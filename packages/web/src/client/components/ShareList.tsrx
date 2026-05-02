@@ -15,15 +15,13 @@ export component ShareList(&{
 			<div
 				class="empty-state py-20 flex flex-col items-center justify-center gap-4 text-center"
 			>
+				<div class="text-5xl opacity-30 text-(--color-text-secondary)">"◌"</div>
 				<div
-					class="text-5xl opacity-30 text-[var(--color-text-secondary)]"
-				>"◌"</div>
+					class="text-xl text-(--color-text-heading) font-medium"
+				>"No shared folders yet"</div>
 				<div
-					class="text-xl text-[var(--color-text-heading)] font-medium"
-				>"No shares yet"</div>
-				<div
-					class="text-sm text-[var(--color-text-secondary)]"
-				>"Create a share or open Join Ticket from the top bar."</div>
+					class="text-sm text-(--color-text-secondary)"
+				>"Create a folder or add a shared folder from the top bar."</div>
 			</div>
 		} else {
 			for (const s of shares; key s.id) {

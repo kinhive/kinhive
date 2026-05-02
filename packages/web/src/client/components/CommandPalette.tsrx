@@ -25,43 +25,43 @@ export component CommandPalette(&{
 
 	const actions: CommandAction[] = [
 		{
-			label: "Go to Overview",
+			label: "Go to Status",
 			run: () => {
 				onNavigate("overview");
 			},
 		},
 		{
-			label: "Go to Shares",
+			label: "Go to Folders",
 			run: () => {
 				onNavigate("shares");
 			},
 		},
 		{
-			label: "Go to Tickets",
+			label: "Go to Links",
 			run: () => {
 				onNavigate("tickets");
 			},
 		},
 		{
-			label: "Go to Peers",
+			label: "Go to People",
 			run: () => {
 				onNavigate("peers");
 			},
 		},
 		{
-			label: "Go to Mounts",
+			label: "Go to Storage",
 			run: () => {
 				onNavigate("mounts");
 			},
 		},
 		{
-			label: "Open New Share Modal",
+			label: "New Folder",
 			run: () => {
 				onOpenCreate();
 			},
 		},
 		{
-			label: "Open Join Ticket Modal",
+			label: "Add Shared Folder",
 			run: () => {
 				onOpenJoin();
 			},
@@ -87,7 +87,7 @@ export component CommandPalette(&{
 
 	if (isOpen) {
 		<div
-			class="fixed inset-0 bg-[var(--color-overlay)] backdrop-blur-sm z-50 flex items-start justify-center pt-24 px-4"
+			class="fixed inset-0 bg-(--color-overlay) backdrop-blur-sm z-50 flex items-start justify-center pt-24 px-4"
 			onClick={() => {
 				isOpen = false;
 				filter = "";

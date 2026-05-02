@@ -90,10 +90,10 @@ export component App() {
 			>
 				<div>
 					<p
-						class="text-xs uppercase tracking-[0.2em] text-[var(--color-text-label)]"
-					>"Kinhive Local Node"</p>
+						class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
+					>"Kinhive"</p>
 					<h1
-						class="text-2xl font-semibold text-[var(--color-text-heading)]"
+						class="text-2xl font-semibold text-(--color-text-heading)"
 					>"Filesharing Control Plane"</h1>
 				</div>
 				<div class="flex items-center gap-2">
@@ -103,13 +103,13 @@ export component App() {
 						onClick={() => {
 							createModalOpen = true;
 						}}
-					>"New Share"</button>
+					>"New Folder"</button>
 					<button
 						class="action-primary"
 						onClick={() => {
 							joinModalOpen = true;
 						}}
-					>"Join Ticket"</button>
+					>"Add Shared Folder"</button>
 				</div>
 			</div>
 		</header>
@@ -119,7 +119,7 @@ export component App() {
 		>
 			<aside class="panel p-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto">
 				<p
-					class="px-3 py-2 text-xs uppercase tracking-[0.2em] text-[var(--color-text-label)]"
+					class="px-3 py-2 text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
 				>"Workspace"</p>
 				<div class="space-y-1">
 					<button
@@ -129,7 +129,7 @@ export component App() {
 						onClick={() => {
 							activeTab = "overview";
 						}}
-					>"Overview"</button>
+					>"Status"</button>
 					<button
 						class={`nav-item ${
 							activeTab === "shares" ? "nav-item-active" : ""
@@ -137,7 +137,7 @@ export component App() {
 						onClick={() => {
 							activeTab = "shares";
 						}}
-					>"Shares"</button>
+					>"Folders"</button>
 					<button
 						class={`nav-item ${
 							activeTab === "tickets" ? "nav-item-active" : ""
@@ -145,13 +145,13 @@ export component App() {
 						onClick={() => {
 							activeTab = "tickets";
 						}}
-					>"Tickets"</button>
+					>"Links"</button>
 					<button
 						class={`nav-item ${activeTab === "peers" ? "nav-item-active" : ""}`}
 						onClick={() => {
 							activeTab = "peers";
 						}}
-					>"Peers"</button>
+					>"People"</button>
 					<button
 						class={`nav-item ${
 							activeTab === "mounts" ? "nav-item-active" : ""
@@ -159,7 +159,7 @@ export component App() {
 						onClick={() => {
 							activeTab = "mounts";
 						}}
-					>"Mounts"</button>
+					>"Storage"</button>
 				</div>
 			</aside>
 

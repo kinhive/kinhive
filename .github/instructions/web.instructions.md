@@ -42,6 +42,25 @@ applyTo: "packages/web/**"
 - ESLint handles linting for `.mts` and `.tsrx` files (`typescript-eslint` + `@tsrx/eslint-plugin`).
 - `lint-staged` runs `prettier --write` + `eslint --fix` on commit.
 
+## UI Terminology
+
+User-facing text must use consumer-friendly language. Never use P2P jargon in UI strings:
+
+- "Folder" not "Share" (noun) — tab: "Folders"
+- "Link" not "Ticket" — tab: "Links"
+- "People" not "Peers" — tab: "People"
+- "Storage" not "Mounts" — tab: "Storage"
+- "Status" not "Overview" — tab: "Status"
+- "Device Status/ID" not "Node Health/Id"
+- "View/Edit" not "Read/Write" for access levels
+- "Remove access" / "Disable" not "Revoke"
+- "Get view-only link" / "Get edit link" not "Generate Read/Write Ticket"
+- "Add Shared Folder" not "Join Ticket"
+
+Backend API names (`ticket`, `peer`, `share`, `mode: Read|Write`) remain unchanged.
+Mapping happens only in frontend display text.
+See full mapping in `.github/copilot-instructions.md` → "UI Terminology".
+
 ## Semantic HTML and Accessibility
 
 - Prefer semantic elements over generic containers when structure has meaning:

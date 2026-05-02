@@ -5,7 +5,7 @@ function phaseLabel(phase: string): string {
 		case "discovering-local-state":
 			return "Scanning local files...";
 		case "fetching-manifest":
-			return "Fetching file list from peer...";
+			return "Fetching file list from other device...";
 		case "applying-plan":
 			return "Applying changes...";
 		case "completed":
@@ -33,52 +33,52 @@ export component ShareSyncStatus(&{
 		const pct = progressPct(progress);
 		const stateClass =
 			progress.isError
-				? "border-[var(--color-danger-border)] bg-[var(--color-danger-bg)]"
+				? "border-(--color-danger-border) bg-(--color-danger-bg)"
 				: progress.phase === "completed"
-					? "border-[var(--color-success-border)] bg-[var(--color-success-bg)]"
-					: "border-[var(--color-modal-divider)] bg-[var(--color-modal-subtle)]";
+					? "border-(--color-success-border) bg-(--color-success-bg)"
+					: "border-(--color-modal-divider) bg-(--color-modal-subtle)";
 
 		<div class={`border rounded-xl p-4 space-y-2 text-sm ${stateClass}`}>
 			<div class="flex items-center justify-between gap-4">
 				<span
 					class={`font-medium ${
 						progress.isError
-							? "text-[var(--color-danger)]"
+							? "text-(--color-danger)"
 							: progress.phase === "completed"
-								? "text-[var(--color-success)]"
-								: "text-[var(--color-text-primary)]"
+								? "text-(--color-success)"
+								: "text-(--color-text-primary)"
 					}`}
 				>
 					{phaseLabel(progress.phase)}
 				</span>
 				if (progress.totalItems != null) {
-					<span class="text-[var(--color-text-secondary)] text-xs tabular-nums">
+					<span class="text-(--color-text-secondary) text-xs tabular-nums">
 						{`${progress.processedItems}/${progress.totalItems}`}
 					</span>
 				} else if (progress.processedItems > 0) {
-					<span class="text-[var(--color-text-secondary)] text-xs tabular-nums">
+					<span class="text-(--color-text-secondary) text-xs tabular-nums">
 						{`${progress.processedItems} items`}
 					</span>
 				}
 			</div>
 			if (pct != null) {
 				<div
-					class="w-full bg-[var(--color-modal-inset)] rounded-full h-1.5 overflow-hidden"
+					class="w-full bg-(--color-modal-inset) rounded-full h-1.5 overflow-hidden"
 				>
 					<div
 						class={`h-full rounded-full transition-all ${
 							progress.isError
-								? "bg-[var(--color-danger)]"
+								? "bg-(--color-danger)"
 								: progress.phase === "completed"
-									? "bg-[var(--color-success)]"
-									: "bg-[var(--color-accent)]"
+									? "bg-(--color-success)"
+									: "bg-(--color-accent)"
 						}`}
 						style={`width: ${pct}%`}
 					/>
 				</div>
 			}
 			if (progress.message) {
-				<div class="text-[var(--color-text-secondary)] text-xs">
+				<div class="text-(--color-text-secondary) text-xs">
 					{progress.message}
 				</div>
 			}

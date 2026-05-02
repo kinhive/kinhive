@@ -12,27 +12,25 @@ export component SharePeerList(&{
 }) {
 	<div>
 		<div
-			class="text-[var(--color-text-secondary)] mb-3 font-semibold"
-		>"Connected peers"</div>
+			class="text-(--color-text-secondary) mb-3 font-semibold"
+		>"People with access"</div>
 		<div
-			class="bg-[var(--color-modal-inset)] border border-[var(--color-modal-divider)] rounded-xl p-4 space-y-2"
+			class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-2"
 		>
 			if (peers.length === 0) {
 				<p
-					class="text-sm text-[var(--color-text-secondary)]"
-				>"No peers observed for this share."</p>
+					class="text-sm text-(--color-text-secondary)"
+				>"No one has access to this folder yet."</p>
 			} else {
 				for (const peer of peers; key peer.peerId) {
 					<div
-						class="flex items-center justify-between gap-3 border border-[var(--color-border)] rounded-lg p-3"
+						class="flex items-center justify-between gap-3 border border-(--color-border) rounded-lg p-3"
 					>
 						<div class="min-w-0">
-							<p
-								class="text-xs font-mono text-[var(--color-text-muted)] truncate"
-							>
+							<p class="text-xs font-mono text-(--color-text-muted) truncate">
 								{peer.peerId}
 							</p>
-							<p class="text-xs text-[var(--color-text-secondary)]">
+							<p class="text-xs text-(--color-text-secondary)">
 								{`${peer.capability} · ${formatTelemetryLabel(
 									peer.connectionPath,
 								)} · ${formatTelemetryLabel(
@@ -43,21 +41,21 @@ export component SharePeerList(&{
 						<div class="flex items-center gap-2">
 							if (onCapabilityChange) {
 								<select
-									class="px-2 py-1.5 rounded-lg border border-[var(--color-border-input)] bg-[var(--color-surface-muted)] text-[var(--color-text-primary)] text-xs"
+									class="px-2 py-1.5 rounded-lg border border-(--color-border-input) bg-(--color-surface-muted) text-(--color-text-primary) text-xs"
 									value={peer.capability}
 									onInput={(e: Event) => {
 										const next = (e.target as HTMLSelectElement).value as "Read" | "Write";
 										onCapabilityChange(peer.peerId, next);
 									}}
 								>
-									<option value="Read">"Read"</option>
-									<option value="Write">"Write"</option>
+									<option value="Read">"View"</option>
+									<option value="Write">"Edit"</option>
 								</select>
 							}
 							<button
-								class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] text-[var(--color-danger)] hover:opacity-90 text-xs font-semibold transition"
+								class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 text-xs font-semibold transition"
 								onClick={() => onRevoke(peer.peerId)}
-							>"Revoke"</button>
+							>"Remove"</button>
 						</div>
 					</div>
 				}

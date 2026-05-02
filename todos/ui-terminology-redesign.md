@@ -32,17 +32,17 @@ Current UI uses P2P/library-specific jargon that's unfriendly to non-technical u
 
 ## UI Flow Redesign (Phase 1 — Terminology)
 
-- [ ] Rename "Shares" tab → "Folders"
-- [ ] Rename "Tickets" tab → "Links" or "Sharing"
-- [ ] Rename "Peers" tab → "People"
-- [ ] Rename "Mounts" tab → "Storage"
-- [ ] Rename "Overview" / "Node Health" → "Status" / "Device"
-- [ ] Update all button labels per mapping table
-- [ ] Update modal titles: "Join Ticket" → "Add Shared Folder"
-- [ ] Update form labels: "Paste one-time ticket" → "Paste invite link"
-- [ ] Rename "Generated Read Ticket" → "View-only link"
-- [ ] Rename "Issued Tickets" heading → "Active Links"
-- [ ] Rename "Joined Tickets" heading → "Shared with me"
+- [x] Rename "Shares" tab → "Folders"
+- [x] Rename "Tickets" tab → "Links" or "Sharing"
+- [x] Rename "Peers" tab → "People"
+- [x] Rename "Mounts" tab → "Storage"
+- [x] Rename "Overview" / "Node Health" → "Status" / "Device"
+- [x] Update all button labels per mapping table
+- [x] Update modal titles: "Join Ticket" → "Add Shared Folder"
+- [x] Update form labels: "Paste one-time ticket" → "Paste invite link"
+- [x] Rename "Generated Read Ticket" → "View-only link"
+- [x] Rename "Issued Tickets" heading → "Active Links"
+- [x] Rename "Joined Tickets" heading → "Shared with me"
 
 ## UI Flow Redesign (Phase 2 — Layout & Interactions)
 
@@ -65,7 +65,7 @@ Current UI uses P2P/library-specific jargon that's unfriendly to non-technical u
 
 ## Acceptance Criteria
 
-- [ ] No P2P/library jargon visible in the UI (ticket, peer, node, entitlement, share mode)
-- [ ] A non-technical user can understand what each action does without explanation
-- [ ] Terminology is consistent with established consumer file-sharing products
-- [ ] Backend API names remain unchanged (mapping happens in frontend only)
+- [x] No P2P/library jargon visible in the UI (ticket, peer, node, entitlement, share mode)
+- [x] A non-technical user can understand what each action does without explanation
+- [x] Terminology is consistent with established consumer file-sharing products
+- [x] Backend API names remain unchanged (mapping happens in frontend only)

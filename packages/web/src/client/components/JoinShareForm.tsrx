@@ -62,7 +62,7 @@ export component JoinShareForm(&{
 
 	if (isOpen) {
 		<div
-			class="fixed inset-0 bg-[var(--color-overlay)] backdrop-blur-sm z-50 flex items-center justify-center p-4"
+			class="fixed inset-0 bg-(--color-overlay) backdrop-blur-sm z-50 flex items-center justify-center p-4"
 			onClick={onClose}
 		>
 			<div
@@ -72,11 +72,11 @@ export component JoinShareForm(&{
 				<div class="flex items-start justify-between gap-3 mb-4">
 					<div>
 						<p
-							class="text-xs uppercase tracking-[0.2em] text-[var(--color-text-label)]"
-						>"Join Flow"</p>
+							class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
+						>"Add Folder"</p>
 						<h2
-							class="text-xl font-semibold text-[var(--color-text-heading)]"
-						>"Join Ticket"</h2>
+							class="text-xl font-semibold text-(--color-text-heading)"
+						>"Add Shared Folder"</h2>
 					</div>
 					<button
 						class="action-secondary"
@@ -87,14 +87,14 @@ export component JoinShareForm(&{
 
 				<div class="space-y-4">
 					<label class="space-y-1 block">
-						<span class="field-label">"Ticket"</span>
+						<span class="field-label">"Invite Link"</span>
 						<textarea
 							class="field-input min-h-28"
 							value={ticket}
 							onInput={(e) => {
 								ticket = (e.target as HTMLTextAreaElement).value;
 							}}
-							placeholder="Paste one-time ticket"
+							placeholder="Paste invite link"
 							disabled={isBusy}
 						/>
 					</label>
@@ -131,19 +131,19 @@ export component JoinShareForm(&{
 
 					if (validationError) {
 						<div
-							class="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger)]"
+							class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
 						>
 							{validationError}
 						</div>
 					}
 
 					<div
-						class="rounded-xl border border-[var(--color-border-input)] bg-[var(--color-surface-muted)] p-3 text-sm text-[var(--color-text-nav)]"
+						class="rounded-xl border border-(--color-border-input) bg-(--color-surface-muted) p-3 text-sm text-(--color-text-nav)"
 					>
 						<p
-							class="font-semibold text-[var(--color-text-heading)]"
-						>"Ticket Details (preview stage)"</p>
-						<p>"Backend ticket-introspection endpoint is planned; this modal is now the dedicated place for capability and expiration preview."</p>
+							class="font-semibold text-(--color-text-heading)"
+						>"Link Details (preview stage)"</p>
+						<p>"Backend link-introspection endpoint is planned; this modal is now the dedicated place for access and expiration preview."</p>
 					</div>
 
 					<div class="flex justify-end gap-2">
@@ -158,9 +158,9 @@ export component JoinShareForm(&{
 							disabled={isBusy || !ticket.trim()}
 						>
 							if (isBusy) {
-								"Joining..."
+								"Adding..."
 							} else {
-								"Join Share"
+								"Add Folder"
 							}
 						</button>
 					</div>

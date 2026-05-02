@@ -64,10 +64,10 @@ async function sleep(ms: number) {
 	await new Promise((r) => setTimeout(r, ms));
 }
 
-test("compose: create share and generate ticket", async ({ page }) => {
+test("compose: create folder and generate link", async ({ page }) => {
 	await page.goto(peer1Web);
 	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
-	await page.getByRole("button", { name: "Shares" }).click();
+	await page.getByRole("button", { name: "Folders" }).click();
 	await waitForSharesReady(page);
 
 	// Create the share directory on the host; the container sees it as /shared/<slug>.
@@ -81,9 +81,9 @@ test("compose: create share and generate ticket", async ({ page }) => {
 	);
 	await openShareDetails(page);
 
-	await page.getByRole("button", { name: "Generate Read Ticket" }).click();
+	await page.getByRole("button", { name: "Get view-only link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Ticket will appear here..."]',
+		'textarea[placeholder="Link will appear here..."]',
 	);
 	await expect(ticketTextarea).toBeVisible();
 	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30000 });
@@ -104,7 +104,7 @@ test("compose: syncs a file from peer one into peer two", async ({
 
 	await page.goto(peer1Web);
 	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
-	await page.getByRole("button", { name: "Shares" }).click();
+	await page.getByRole("button", { name: "Folders" }).click();
 	await waitForSharesReady(page);
 
 	const shareName = `Compose Sync ${Date.now()}`;
@@ -121,9 +121,9 @@ test("compose: syncs a file from peer one into peer two", async ({
 	await sleep(3_500);
 
 	await openShareDetails(page, shareName);
-	await page.getByRole("button", { name: "Generate Read Ticket" }).click();
+	await page.getByRole("button", { name: "Get view-only link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Ticket will appear here..."]',
+		'textarea[placeholder="Link will appear here..."]',
 	);
 	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30_000 });
 	const ticket = await ticketTextarea.inputValue();
@@ -131,7 +131,7 @@ test("compose: syncs a file from peer one into peer two", async ({
 	const peer2 = await context.newPage();
 	await peer2.goto(peer2Web);
 	await expect(peer2).toHaveTitle(APP_TITLE_PATTERN);
-	await peer2.getByRole("button", { name: "Shares" }).click();
+	await peer2.getByRole("button", { name: "Folders" }).click();
 	await waitForSharesReady(peer2);
 
 	// The container syncs into /sync/<slug> which maps to peer-2-sync/<slug> on host.

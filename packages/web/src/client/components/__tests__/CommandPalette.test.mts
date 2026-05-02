@@ -1,0 +1,154 @@
+// @vitest-environment happy-dom
+import { flushSync, mount } from "ripple";
+import { describe, expect, it, vi } from "vitest";
+
+import { CommandPalette } from "../CommandPalette.tsrx";
+
+function mountCommandPalette(props?: {
+	onNavigate?: (tab: string) => void;
+	onOpenCreate?: () => void;
+	onOpenJoin?: () => void;
+}) {
+	const target = document.createElement("div");
+	const cleanup = mount(CommandPalette, {
+		target,
+		props: {
+			onNavigate: props?.onNavigate ?? vi.fn(),
+			onOpenCreate: props?.onOpenCreate ?? vi.fn(),
+			onOpenJoin: props?.onOpenJoin ?? vi.fn(),
+		},
+	});
+	return { target, cleanup };
+}
+
+function triggerCommandPalette() {
+	flushSync(() => {
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "k",
+				ctrlKey: true,
+				bubbles: true,
+			}),
+		);
+	});
+}
+
+/** Flush Ripple's batched DOM updates */
+function flush(fn?: () => void) {
+	flushSync(fn);
+}
+
+describe("CommandPalette", () => {
+	it("is initially hidden", () => {
+		const { target } = mountCommandPalette();
+		expect(target.querySelector("input")).toBeNull();
+	});
+
+	it("opens on Ctrl+K", () => {
+		const { target } = mountCommandPalette();
+		triggerCommandPalette();
+		flush();
+		expect(target.querySelector("input")).not.toBeNull();
+	});
+
+	it("shows all command actions when open", () => {
+		const { target } = mountCommandPalette();
+		triggerCommandPalette();
+		flush();
+		expect(target.textContent).toContain("Go to Status");
+		expect(target.textContent).toContain("Go to Folders");
+		expect(target.textContent).toContain("Go to Links");
+		expect(target.textContent).toContain("Go to People");
+		expect(target.textContent).toContain("Go to Storage");
+		expect(target.textContent).toContain("New Folder");
+		expect(target.textContent).toContain("Add Shared Folder");
+	});
+
+	it("closes on Ctrl+K again", () => {
+		const { target } = mountCommandPalette();
+		triggerCommandPalette();
+		flush();
+		expect(target.querySelector("input")).not.toBeNull();
+		triggerCommandPalette();
+		flush();
+		expect(target.querySelector("input")).toBeNull();
+	});
+
+	it("filters commands by input text", () => {
+		const { target } = mountCommandPalette();
+		triggerCommandPalette();
+		flush();
+		const input = target.querySelector("input") as HTMLInputElement;
+		input.value = "Folder";
+		flushSync(() => {
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		flush();
+
+		const buttons = target.querySelectorAll("button.ticket-row");
+		const labels = Array.from(buttons).map((b) => b.textContent?.trim());
+		expect(labels).toContain("Go to Folders");
+		expect(labels).toContain("New Folder");
+		expect(labels).not.toContain("Go to People");
+	});
+
+	it("calls onNavigate when a navigation command is run", () => {
+		const onNavigate = vi.fn();
+		const { target } = mountCommandPalette({ onNavigate });
+		triggerCommandPalette();
+		flush();
+		const buttons = target.querySelectorAll("button.ticket-row");
+		const sharesBtn = Array.from(buttons).find(
+			(b) => b.textContent?.trim() === "Go to Folders",
+		) as HTMLButtonElement;
+		sharesBtn.click();
+		expect(onNavigate).toHaveBeenCalledWith("shares");
+	});
+
+	it("closes palette after running a command", () => {
+		const { target } = mountCommandPalette();
+		triggerCommandPalette();
+		flush();
+		const buttons = target.querySelectorAll("button.ticket-row");
+		(buttons[0] as HTMLButtonElement).click();
+		flush();
+		expect(target.querySelector("input")).toBeNull();
+	});
+
+	it("calls onOpenCreate when New Folder command is run", () => {
+		const onOpenCreate = vi.fn();
+		const { target } = mountCommandPalette({ onOpenCreate });
+		triggerCommandPalette();
+		flush();
+		const buttons = target.querySelectorAll("button.ticket-row");
+		const btn = Array.from(buttons).find(
+			(b) => b.textContent?.trim() === "New Folder",
+		) as HTMLButtonElement;
+		btn.click();
+		expect(onOpenCreate).toHaveBeenCalled();
+	});
+
+	it("calls onOpenJoin when Add Shared Folder command is run", () => {
+		const onOpenJoin = vi.fn();
+		const { target } = mountCommandPalette({ onOpenJoin });
+		triggerCommandPalette();
+		flush();
+		const buttons = target.querySelectorAll("button.ticket-row");
+		const btn = Array.from(buttons).find(
+			(b) => b.textContent?.trim() === "Add Shared Folder",
+		) as HTMLButtonElement;
+		btn.click();
+		expect(onOpenJoin).toHaveBeenCalled();
+	});
+
+	it("closes when overlay is clicked", () => {
+		const { target } = mountCommandPalette();
+		triggerCommandPalette();
+		flush();
+		expect(target.querySelector("input")).not.toBeNull();
+		const overlay = target.querySelector(".fixed") as HTMLElement;
+		overlay.click();
+		flush();
+		expect(target.querySelector("input")).toBeNull();
+	});
+});

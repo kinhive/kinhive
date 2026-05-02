@@ -156,21 +156,21 @@ export component ShareDetails(&{
 	});
 
 	<div
-		class="fixed inset-0 bg-[var(--color-overlay)] backdrop-blur-sm z-50 flex items-center justify-center p-4"
+		class="fixed inset-0 bg-(--color-overlay) backdrop-blur-sm z-50 flex items-center justify-center p-4"
 		onClick={onClose}
 	>
 		<div
-			class="bg-[var(--color-modal-bg)] border border-[var(--color-modal-border)] rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-[var(--shadow-modal)]"
+			class="bg-(--color-modal-bg) border border-(--color-modal-border) rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-(--shadow-modal)"
 			onClick={(e) => e.stopPropagation()}
 		>
 			<div
-				class="flex items-center justify-between p-6 border-b border-[var(--color-modal-divider)]"
+				class="flex items-center justify-between p-6 border-b border-(--color-modal-divider)"
 			>
-				<h2 class="text-xl font-bold text-[var(--color-text-heading)]">
-					{share?.name || "Share details"}
+				<h2 class="text-xl font-bold text-(--color-text-heading)">
+					{share?.name || "Folder details"}
 				</h2>
 				<button
-					class="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition p-2 hover:bg-[var(--color-surface-hover)] rounded"
+					class="text-(--color-text-secondary) hover:text-(--color-text-primary) transition p-2 hover:bg-(--color-surface-hover) rounded"
 					onClick={onClose}
 				>"✕"</button>
 			</div>
@@ -178,11 +178,11 @@ export component ShareDetails(&{
 			<div class="p-6 overflow-y-auto max-h-[calc(90vh-180px)]">
 				if (loading) {
 					<div
-						class="text-center py-12 text-[var(--color-text-muted)]"
+						class="text-center py-12 text-(--color-text-muted)"
 					>"Loading..."</div>
 				} else if (error) {
 					<div
-						class="bg-[var(--color-danger-bg)] border border-[var(--color-danger-border)] text-[var(--color-danger)] p-4 rounded-xl"
+						class="bg-(--color-danger-bg) border border-(--color-danger-border) text-(--color-danger) p-4 rounded-xl"
 					>
 						<span class="text-xl">"⚠️"</span>
 						<span>{error}</span>
@@ -192,34 +192,32 @@ export component ShareDetails(&{
 						<div class="grid grid-cols-2 gap-4 text-sm">
 							<div>
 								<div
-									class="text-[var(--color-text-secondary)] mb-1"
-								>"Share ID"</div>
+									class="text-(--color-text-secondary) mb-1"
+								>"Folder ID"</div>
 								<div
-									class="font-mono text-xs text-[var(--color-text-muted)] break-all"
+									class="font-mono text-xs text-(--color-text-muted) break-all"
 								>
 									{share?.id || shareId}
 								</div>
 							</div>
 							<div>
-								<div
-									class="text-[var(--color-text-secondary)] mb-1"
-								>"Capability"</div>
+								<div class="text-(--color-text-secondary) mb-1">"Access"</div>
 								<div
 									class={`font-bold ${
 										share?.capability === "Write"
-											? "text-[var(--color-success)]"
-											: "text-[var(--color-text-muted)]"
+											? "text-(--color-success)"
+											: "text-(--color-text-muted)"
 									}`}
 								>
-									{share?.capability || "Read"}
+									{share?.capability === "Write" ? "Edit" : "View"}
 								</div>
 							</div>
 							if (share?.rootPath) {
 								<div class="col-span-2">
 									<div
-										class="text-[var(--color-text-secondary)] mb-1"
+										class="text-(--color-text-secondary) mb-1"
 									>"Local directory"</div>
-									<div class="font-mono text-xs text-[var(--color-text-muted)]">
+									<div class="font-mono text-xs text-(--color-text-muted)">
 										{share.rootPath}
 									</div>
 								</div>
@@ -236,29 +234,29 @@ export component ShareDetails(&{
 
 						<div>
 							<div
-								class="text-[var(--color-text-secondary)] mb-3 font-semibold"
-							>"Tickets"</div>
+								class="text-(--color-text-secondary) mb-3 font-semibold"
+							>"Links"</div>
 							<div
-								class="bg-[var(--color-modal-inset)] border border-[var(--color-modal-divider)] rounded-xl p-4 space-y-3"
+								class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-3"
 							>
 								<div class="flex gap-2">
 									<button
-										class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] text-xs font-bold tracking-wide transition-all"
+										class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-(--color-border) bg-(--color-surface-muted) text-(--color-text-muted) hover:bg-(--color-surface-hover) hover:text-(--color-text-primary) text-xs font-bold tracking-wide transition-all"
 										onClick={() => generateTicket("Read")}
-									>"Generate Read Ticket"</button>
+									>"Get view-only link"</button>
 									if (share?.capability === "Write") {
 										<button
-											class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-info)] hover:opacity-90 text-white text-xs font-bold tracking-wide shadow-lg transition-all"
+											class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-(--color-info) hover:opacity-90 text-white text-xs font-bold tracking-wide shadow-lg transition-all"
 											onClick={() => generateTicket("Write")}
-										>"Generate Write Ticket"</button>
+										>"Get edit link"</button>
 									}
 								</div>
 
 								<textarea
-									class="block w-full min-h-24 px-3 py-2 border border-[var(--color-border-input)] rounded-lg leading-5 bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] placeholder-[var(--color-text-secondary)] focus:outline-none focus:border-[var(--color-accent-focus)] focus:ring-1 focus:ring-[var(--color-accent-ring)] text-xs font-mono"
+									class="block w-full min-h-24 px-3 py-2 border border-(--color-border-input) rounded-lg leading-5 bg-(--color-surface-muted) text-(--color-text-muted) placeholder-(--color-text-secondary) focus:outline-none focus:border-(--color-accent-focus) focus:ring-1 focus:ring-(--color-accent-ring) text-xs font-mono"
 									readonly
 									value={ticket}
-									placeholder="Ticket will appear here..."
+									placeholder="Link will appear here..."
 								/>
 							</div>
 						</div>
@@ -267,64 +265,64 @@ export component ShareDetails(&{
 			</div>
 
 			<div
-				class="p-6 border-t border-[var(--color-modal-divider)] flex gap-3 justify-between"
+				class="p-6 border-t border-(--color-modal-divider) flex gap-3 justify-between"
 			>
 				<button
 					class={`px-4 py-2 rounded-lg text-sm font-bold border transition ${
 						copiedTicket
-							? "border-[var(--color-success-border)] bg-[var(--color-success-bg)] text-[var(--color-success)]"
-							: "border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"
+							? "border-(--color-success-border) bg-(--color-success-bg) text-(--color-success)"
+							: "border-(--color-border) bg-(--color-surface-muted) text-(--color-text-muted) hover:bg-(--color-surface-hover)"
 					}`}
 					onClick={copyTicket}
 				>
-					{copiedTicket ? "✓ Copied" : "📋 Copy Ticket"}
+					{copiedTicket ? "✓ Copied" : "📋 Copy Link"}
 				</button>
 				<button
-					class="px-4 py-2 rounded-lg text-sm font-bold border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] text-[var(--color-danger)] hover:opacity-90 transition"
+					class="px-4 py-2 rounded-lg text-sm font-bold border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 transition"
 					onClick={() => {
 						showRemoveConfirm = true;
 					}}
-				>"🗑️ Remove Share"</button>
+				>"🗑️ Remove Folder"</button>
 			</div>
 
 			if (showRemoveConfirm) {
 				<div
-					class="fixed inset-0 bg-[var(--color-overlay)] backdrop-blur-sm z-50 flex items-center justify-center p-4"
+					class="fixed inset-0 bg-(--color-overlay) backdrop-blur-sm z-50 flex items-center justify-center p-4"
 					onClick={() => {
 						showRemoveConfirm = false;
 					}}
 				>
 					<div
-						class="bg-[var(--color-modal-bg)] border border-[var(--color-modal-border)] rounded-2xl max-w-md w-full shadow-[var(--shadow-modal)]"
+						class="bg-(--color-modal-bg) border border-(--color-modal-border) rounded-2xl max-w-md w-full shadow-(--shadow-modal)"
 						onClick={(e) => e.stopPropagation()}
 					>
 						<div class="p-6">
 							<h3
-								class="text-lg font-bold text-[var(--color-text-heading)] mb-2"
-							>"Remove Share?"</h3>
+								class="text-lg font-bold text-(--color-text-heading) mb-2"
+							>"Remove Folder?"</h3>
 							<p
-								class="text-[var(--color-text-muted)] text-sm mb-4"
-							>"This will reject all pending tickets for this share. Files on disk will not be deleted."</p>
+								class="text-(--color-text-muted) text-sm mb-4"
+							>"This will disable all active links for this folder. Files on disk will not be deleted."</p>
 							<div
-								class="bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] rounded-lg p-3 mb-4"
+								class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-lg p-3 mb-4"
 							>
 								<p
-									class="text-xs text-[var(--color-warning)]"
+									class="text-xs text-(--color-warning)"
 								>"⚠️ This action cannot be undone."</p>
 							</div>
 						</div>
 						<div
-							class="p-6 border-t border-[var(--color-modal-divider)] flex gap-3 justify-end"
+							class="p-6 border-t border-(--color-modal-divider) flex gap-3 justify-end"
 						>
 							<button
-								class="px-4 py-2 rounded-lg text-sm font-bold border border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] transition"
+								class="px-4 py-2 rounded-lg text-sm font-bold border border-(--color-border) bg-(--color-surface-muted) text-(--color-text-muted) hover:bg-(--color-surface-hover) transition"
 								onClick={() => {
 									showRemoveConfirm = false;
 								}}
 								disabled={removing}
 							>"Cancel"</button>
 							<button
-								class="px-4 py-2 rounded-lg text-sm font-bold border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] text-[var(--color-danger)] hover:opacity-90 transition disabled:opacity-50"
+								class="px-4 py-2 rounded-lg text-sm font-bold border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 transition disabled:opacity-50"
 								onClick={handleRemoveConfirm}
 								disabled={removing}
 							>

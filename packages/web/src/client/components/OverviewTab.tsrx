@@ -20,31 +20,31 @@ export component OverviewTab(&{
 }) {
 	<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
 		<div class="metric-card">
-			<div class="metric-label">"Shares"</div>
+			<div class="metric-label">"Shared Folders"</div>
 			<div class="metric-value">{shares.length}</div>
 		</div>
 		<div class="metric-card">
-			<div class="metric-label">"Issued Tickets (pending)"</div>
+			<div class="metric-label">"Active Links"</div>
 			<div class="metric-value">
 				{issuedTickets.filter((t) => t.status === "pending").length}
 			</div>
 		</div>
 		<div class="metric-card">
-			<div class="metric-label">"Joined Tickets"</div>
+			<div class="metric-label">"Shared with me"</div>
 			<div class="metric-value">{joinedTickets.length}</div>
 		</div>
 	</div>
 
 	<div class="panel p-5 space-y-3">
 		<h2
-			class="text-lg font-semibold text-[var(--color-text-heading)]"
-		>"Node Health"</h2>
+			class="text-lg font-semibold text-(--color-text-heading)"
+		>"Device Status"</h2>
 		if (nodeInfo) {
 			<div
-				class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-[var(--color-text-secondary)]"
+				class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-(--color-text-secondary)"
 			>
 				<div>
-					<div class="field-label">"Node Id"</div>
+					<div class="field-label">"Device ID"</div>
 					<div class="font-mono text-xs break-all">{nodeInfo.nodeId}</div>
 				</div>
 				<div>
@@ -64,8 +64,8 @@ export component OverviewTab(&{
 			<p class="text-sm text-rose-700">{nodeInfoError}</p>
 		} else {
 			<p
-				class="text-sm text-[var(--color-text-muted)]"
-			>"Fetching node status..."</p>
+				class="text-sm text-(--color-text-muted)"
+			>"Fetching device status..."</p>
 		}
 	</div>
 }

@@ -81,11 +81,11 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
 
 	<div class="panel p-5 space-y-4">
 		<h2
-			class="text-lg font-semibold text-[var(--color-text-heading)]"
-		>"Issue Ticket"</h2>
+			class="text-lg font-semibold text-(--color-text-heading)"
+		>"Create Link"</h2>
 		<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
 			<label class="space-y-1">
-				<span class="field-label">"Share"</span>
+				<span class="field-label">"Folder"</span>
 				<select
 					class="field-input"
 					value={shareId}
@@ -94,14 +94,14 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
 					}}
 					disabled={isBusy}
 				>
-					<option value="">"Select share"</option>
+					<option value="">"Select folder"</option>
 					for (const s of shares; key s.id) {
 						<option value={s.id}>{s.name || s.id}</option>
 					}
 				</select>
 			</label>
 			<label class="space-y-1">
-				<span class="field-label">"Capability"</span>
+				<span class="field-label">"Access Level"</span>
 				<select
 					class="field-input"
 					value={mode}
@@ -110,8 +110,8 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
 					}}
 					disabled={isBusy}
 				>
-					<option value="Read">"Read"</option>
-					<option value="Write">"Write"</option>
+					<option value="Read">"View"</option>
+					<option value="Write">"Edit"</option>
 				</select>
 			</label>
 			<label class="space-y-1">
@@ -162,7 +162,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
 		</div>
 		if (error) {
 			<div
-				class="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger)]"
+				class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
 			>
 				{error}
 			</div>
@@ -173,9 +173,9 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
 			disabled={isBusy || !shareId}
 		>
 			if (isBusy) {
-				"Issuing..."
+				"Creating..."
 			} else {
-				"Issue Ticket"
+				"Create Link"
 			}
 		</button>
 	</div>

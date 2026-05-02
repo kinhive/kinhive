@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 // TODO make it parallelizable and use more workers locally
 
 export default defineConfig({
-	testDir: ".",
+	testDir: "tests/e2e",
 	testMatch: ["**/*.spec.ts"],
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,

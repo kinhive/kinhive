@@ -64,7 +64,7 @@ export component CreateShareForm(&{
 
 	if (isOpen) {
 		<div
-			class="fixed inset-0 bg-[var(--color-overlay)] backdrop-blur-sm z-50 flex items-center justify-center p-4"
+			class="fixed inset-0 bg-(--color-overlay) backdrop-blur-sm z-50 flex items-center justify-center p-4"
 			onClick={onClose}
 		>
 			<div
@@ -74,11 +74,11 @@ export component CreateShareForm(&{
 				<div class="flex items-start justify-between gap-3 mb-4">
 					<div>
 						<p
-							class="text-xs uppercase tracking-[0.2em] text-[var(--color-text-label)]"
-						>"Create Flow"</p>
+							class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
+						>"Create"</p>
 						<h2
-							class="text-xl font-semibold text-[var(--color-text-heading)]"
-						>"Create Owned Share"</h2>
+							class="text-xl font-semibold text-(--color-text-heading)"
+						>"New Shared Folder"</h2>
 					</div>
 					<button
 						class="action-secondary"
@@ -89,7 +89,7 @@ export component CreateShareForm(&{
 
 				<div class="space-y-4">
 					<label class="space-y-1 block">
-						<span class="field-label">"Share Name"</span>
+						<span class="field-label">"Folder Name"</span>
 						<input
 							class="field-input"
 							type="text"
@@ -103,7 +103,7 @@ export component CreateShareForm(&{
 					</label>
 
 					<label class="space-y-1 block">
-						<span class="field-label">"Local Directory (required)"</span>
+						<span class="field-label">"Local Folder (required)"</span>
 						<div class="flex items-center gap-2">
 							<input
 								class="field-input"
@@ -134,7 +134,7 @@ export component CreateShareForm(&{
 
 					if (validationError) {
 						<div
-							class="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger)]"
+							class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
 						>
 							{validationError}
 						</div>
@@ -154,7 +154,7 @@ export component CreateShareForm(&{
 							if (isBusy) {
 								"Creating..."
 							} else {
-								"Create Share"
+								"Create"
 							}
 						</button>
 					</div>

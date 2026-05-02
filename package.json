@@ -28,6 +28,7 @@
 		"test:e2e:quick": "pnpm exec playwright test",
 		"test:e2e:compose": "pnpm exec playwright test test_search_ui.compose.spec.ts",
 		"test:e2e": "pnpm build && pnpm exec playwright test test_search_ui.spec.ts",
+		"test:e2e:backend": "pnpm build:backend && pnpm exec vitest run tests/e2e/test_backend_e2e.test.mts",
 		"test:backend": "cargo test --manifest-path packages/backend/Cargo.toml",
 		"test:backend:migrations": "cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migrations_are_tracked_in_schema_migrations_table && cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migration_version_prefixes_are_unique",
 		"test:all": "pnpm test:backend && pnpm test:frontend",
@@ -59,6 +60,7 @@
 		"prettier": "^3.8.3",
 		"turbo": "^2.9.3",
 		"typescript": "^6.0.2",
-		"typescript-eslint": "^8.59.1"
+		"typescript-eslint": "^8.59.1",
+		"vitest": "^3.2.4"
 	}
 }
