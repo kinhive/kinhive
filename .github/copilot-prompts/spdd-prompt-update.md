@@ -141,16 +141,16 @@ The updated SPDD prompt file with changes integrated while preserving the REASON
 
 The SPDD prompt file is a **specification document**, not source code. It describes WHAT to implement, leaving the HOW to the `/spdd-generate` phase.
 
-- **Do NOT include language-specific code blocks** (e.g., ```java, ```python, ```typescript)
-- **Do NOT include implementation code** - no class definitions, method bodies, SQL queries, or annotations in code form
+- **Do NOT include language-specific code blocks** (e.g., ```rust, ```typescript, ```python)
+- **Do NOT include implementation code** - no struct definitions, function bodies, SQL queries, or derive macros in code form
 - **Use natural language** to describe:
-    - Method signatures: "Method `findById(String id)` returns `Optional<Customer>`"
-    - Query logic: "Query active subscriptions where customerId matches and date falls within effective range, ordered by createdAt DESC"
-    - Interface contracts: "Interface defines methods: `save(Bill)`, `findByCustomerId(String)`"
+    - Method signatures: "Function `find_by_id(id: &str)` returns `Result<Option<Share>, AppError>`"
+    - Query logic: "Query active shares where owner_id matches and expiry is in the future, ordered by created_at DESC"
+    - Interface contracts: "Trait defines methods: `save(entry: &MirrorEntry) -> Result<()>`, `find_by_share(share_id: &ShareId) -> Result<Vec<MirrorEntry>>`"
 - **Allowed diagram blocks**: Mermaid diagrams for entity relationships are permitted (```mermaid)
 - **Describe, don't implement**:
-    - ✅ "Adapter converts between PO and domain entity using `toDomain()` and `fromDomain()` methods"
-    - ❌ ```java @Repository public class JpaCustomerRepositoryAdapter { ... } ```
+    - ✅ "Adapter converts between store row and domain struct using `from_row()` and `to_params()` methods"
+    - ❌ ```rust pub struct SqliteShareStore { conn: Connection } impl ShareStore for SqliteShareStore { ... } ```
 - **Specification vs Implementation boundary**:
     - SPDD prompt = specification (describes contracts, behaviors, constraints)
     - Generated code = implementation (actual source files created by `/spdd-generate`)

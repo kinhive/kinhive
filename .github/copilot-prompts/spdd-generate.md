@@ -37,10 +37,12 @@ Generate implementation code from a structured SPDD (Structured Prompt-Driven De
 3. **Analyze project context**
 
    Before generating code:
-   - Identify the project's technology stack (e.g., Spring Boot, Java version)
-   - Locate existing similar patterns in the codebase for reference
-   - Identify the correct package structure and directory layout
-   - Check for existing base classes, utilities, or configurations to reuse
+   - Determine if changes are backend (Rust), frontend (TSRX/MTS), or both
+   - For Rust: identify existing module structure in `packages/backend/src/`
+   - For frontend: identify component tree in `packages/web/src/client/`
+   - Locate existing similar patterns (check `.github/patterns-inventory.md`)
+   - Read `.github/instructions/backend.instructions.md` or `web.instructions.md` as appropriate
+   - Check for existing base types, error enums, and shared utilities to reuse
 
    **IMPORTANT**: Generated code MUST align with existing project conventions.
 
@@ -79,10 +81,10 @@ Generate implementation code from a structured SPDD (Structured Prompt-Driven De
       - Business logic: Step-by-step implementation details
 
    b. **Apply Norms**:
-      - Annotation standards (e.g., @RestController, @Service)
-      - Dependency injection style (constructor injection)
-      - Exception handling patterns
-      - Logging conventions
+      - Derive macros and trait implementations (e.g., #[derive(Serialize, Deserialize)])
+      - Dependency passing style (function parameters or shared state)
+      - Error handling patterns (AppError enum, ? operator)
+      - Logging conventions (tracing crate)
       - Response format standards
 
    c. **Enforce Safeguards**:
@@ -93,9 +95,9 @@ Generate implementation code from a structured SPDD (Structured Prompt-Driven De
       - Data integrity rules
 
    d. **Generate the code**:
-      - Use correct package path based on project structure
-      - Include all required imports
-      - Implement exact method signatures as specified
+      - Use correct module path based on project structure
+      - Include all required `use` imports
+      - Implement exact function signatures as specified
       - Follow the exact validation messages from Safeguards
 
    **IMPORTANT**:
@@ -109,9 +111,9 @@ Generate implementation code from a structured SPDD (Structured Prompt-Driven De
    After ALL code is generated, perform unified validation:
 
    a. **Compilation check**:
-      - Run linter to check for syntax errors
-      - Verify all imports are correct
-      - Fix any type mismatches
+      - Rust: `cargo check --manifest-path packages/backend/Cargo.toml`
+      - Frontend: `pnpm exec tsc --noEmit` (if applicable)
+      - Fix any type mismatches or missing imports
 
    b. **Acceptance Criteria verification**:
       - Cross-check with the **Acceptance Criteria Traceability** table (if present)
@@ -119,13 +121,15 @@ Generate implementation code from a structured SPDD (Structured Prompt-Driven De
       - Verify error codes, HTTP status codes, and messages match exactly
 
    c. **Structure verification**:
-      - Verify layered architecture is respected
-      - Confirm dependency injection is correct
-      - Check interface/implementation relationships
+      - Verify module boundaries are respected
+      - Confirm dependency flow is correct (handlers → services → stores)
+      - Check trait/implementation relationships
 
    d. **Fix any issues found**:
       - Fix compilation errors
-      - Correct import statements
+      - Correct `use` import statements
+      - Run `cargo fmt` and `pnpm exec prettier --write` for formatting
+      - Run `cargo clippy -- -D warnings` for lint
       - Ensure code follows project formatting standards
 
 7. **Report generation summary**

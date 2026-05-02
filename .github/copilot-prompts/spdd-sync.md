@@ -26,7 +26,7 @@ Synchronize implementation details from refactored or updated code back to the s
    | Section              | Purpose                        | Sync Priority                          |
    | -------------------- | ------------------------------ | -------------------------------------- |
    | **R** - Requirements | Overall goal and DoD           | Low (rarely changes from code)         |
-   | **E** - Entities     | Domain model and relationships | High (class diagrams may change)       |
+   | **E** - Entities     | Domain model and relationships | High (entity diagrams may change)       |
    | **A** - Approach     | Implementation strategy        | Medium (architectural decisions)       |
    | **S** - Structure    | Components and dependencies    | High (inheritance/dependencies change) |
    | **O** - Operations   | Concrete implementation tasks  | **Highest** (implementation details)   |
@@ -41,7 +41,7 @@ Synchronize implementation details from refactored or updated code back to the s
 
    > "Which components were refactored? Please specify:
    >
-   > - Specific files/classes that changed
+   > - Specific files/modules that changed
    > - Type of change (renamed, restructured, logic changed, new components added)
    > - Brief description of what changed"
 
@@ -53,24 +53,24 @@ Synchronize implementation details from refactored or updated code back to the s
 
    a. **Read the current implementation**:
    - Locate the source file in the codebase
-   - Extract class structure, methods, annotations
+   - Extract module structure, functions, derive macros
    - Identify relationships and dependencies
 
    b. **Compare with prompt specification**:
    - Find corresponding Operation/Entity/Structure section
    - Note discrepancies in:
-     - Class names, package paths
+     - Struct/enum names, module paths
      - Method signatures and return types
      - Attributes and their types
-     - Annotations used
+     - Derive macros and trait implementations
      - Business logic steps
      - Validation rules
      - Error messages
 
    c. **Categorize changes**:
-   - **Structural**: Class hierarchy, dependencies, component relationships
+   - **Structural**: Module hierarchy, dependencies, component relationships
    - **Behavioral**: Method logic, validation rules, error handling
-   - **Naming**: Class/method/field renames
+   - **Naming**: Struct/function/field renames
    - **Additions**: New methods, fields, or components
    - **Deletions**: Removed methods, fields, or components
 
@@ -82,7 +82,7 @@ Synchronize implementation details from refactored or updated code back to the s
    ## Prompt Sync Plan
 
    ### Entities Section Updates
-   - [ ] Update: ClassName - added/removed/changed fields
+   - [ ] Update: StructName - added/removed/changed fields
    - [ ] Update: Relationship diagram - new dependency
 
    ### Structure Section Updates
@@ -90,8 +90,8 @@ Synchronize implementation details from refactored or updated code back to the s
    - [ ] Update: Dependencies - ServiceA now depends on ValidatorB
 
    ### Operations Section Updates
-   - [ ] Update: "Create ClassName" operation - new method signature
-   - [ ] Update: "Create ClassName" operation - logic steps changed
+   - [ ] Update: "Create StructName" operation - new function signature
+   - [ ] Update: "Create StructName" operation - logic steps changed
    - [ ] Add: New operation for NewComponent
    - [ ] Remove: Obsolete operation description
 
@@ -106,7 +106,7 @@ Synchronize implementation details from refactored or updated code back to the s
    For each approved update, modify the prompt file following these patterns:
 
    a. **Entities section updates**:
-   - Update Mermaid class diagram to reflect actual class structure
+   - Update Mermaid entity diagram to reflect actual struct/enum structure
    - Ensure attributes match actual field names and types
    - Update relationships arrows to reflect actual dependencies
 
@@ -117,11 +117,11 @@ Synchronize implementation details from refactored or updated code back to the s
 
    c. **Operations section updates** (most critical):
    - Update **Responsibility** if component purpose evolved
-   - Update **Package** if moved to different package
+   - Update **Module path** if moved to different module
    - Update **Attributes** to match actual fields
    - Update **Methods** to match actual signatures
    - Update **Logic** steps to match actual implementation
-   - Update **Annotations** to match actual usage
+   - Update **Derive macros** to match actual usage
    - Update **Constraints** to match actual validation rules
    - Add new operations for newly created components
    - Mark obsolete operations (or remove if no longer relevant)
@@ -148,7 +148,7 @@ Synchronize implementation details from refactored or updated code back to the s
 
    a. **Internal consistency**:
    - Entities diagram matches Structure section
-   - Operations reference correct class names from Entities
+   - Operations reference correct struct/enum names from Entities
    - Norms patterns are reflected in Operations logic
    - Safeguards constraints appear in relevant Operations
 
@@ -158,7 +158,7 @@ Synchronize implementation details from refactored or updated code back to the s
    - Dependencies in Structure match import relationships in Operations
 
    c. **Completeness**:
-   - No orphaned references to old class/method names
+   - No orphaned references to old struct/function names
    - All new components have corresponding Operations
    - Error messages in Safeguards match Operations logic
 
@@ -174,10 +174,10 @@ Synchronize implementation details from refactored or updated code back to the s
 
 When syncing different types of changes:
 
-1. **Class/Package Renames**:
+1. **Struct/Module Renames**:
    - Search and replace in all sections
-   - Update package paths in Operations
-   - Update class names in Entities diagram
+   - Update module paths in Operations
+   - Update struct/enum names in Entities diagram
    - Update references in Structure section
 
 2. **Method Signature Changes**:
@@ -276,8 +276,8 @@ Use this command when:
 - Bug fixes required logic changes
 - Performance optimization changed implementation details
 - Team added new components not in original prompt
-- Renamed classes/methods for clarity
-- Restructured packages or layers
+- Renamed structs/functions for clarity
+- Restructured modules or layers
 
 **Principle**: The structured prompt should always reflect the **actual** implementation, not just the **planned** implementation. This ensures:
 

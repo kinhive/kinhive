@@ -56,9 +56,9 @@ Input can be provided in two ways:
 
 2. **Read relevant codebase context**
    - Search for related existing implementations
-   - Read relevant entity classes, services, controllers
-   - Understand current architecture patterns
-   - Identify existing data structures and APIs
+   - Read relevant structs, enums, services, handlers
+   - Understand current architecture patterns and module boundaries
+   - Identify existing data structures and API endpoints
 
 3. **Apply the REASONS-Canvas Framework**
 
@@ -104,37 +104,37 @@ Input can be provided in two ways:
    direction TB
 
    class [CoreEntity] {
-       +[AttributeType] [attributeName]
-       +[Method]()
+       +[field_name]: [FieldType]
+       +[method_name]() [ReturnType]
    }
 
    class [RelatedEntity] {
-       +[AttributeType] [attributeName]
+       +[field_name]: [FieldType]
    }
 
-   class [RequestDTO] {
-       +[AttributeType] [attributeName]
+   class [RequestType] {
+       +[field_name]: [FieldType]
    }
 
-   class [ResponseDTO] {
-       +[AttributeType] [attributeName]
+   class [ResponseType] {
+       +[field_name]: [FieldType]
    }
 
    [CoreEntity] "[cardinality]" -- "[cardinality]" [RelatedEntity] : [relationshipDesc]
-   [RequestDTO] --> [CoreEntity] : creates
-   [CoreEntity] --> [ResponseDTO] : maps to
+   [RequestType] --> [CoreEntity] : creates
+   [CoreEntity] --> [ResponseType] : maps to
    ```
    ````
 
    **Construction Guidance**:
-   - **Entity Identification**: Identify core business entities, supporting entities, DTO objects
-   - **Attribute Modeling**: Define key attributes using "type+name" format
+   - **Entity Identification**: Identify core domain structs/enums, supporting types, request/response types
+   - **Attribute Modeling**: Define key fields using Rust naming: `snake_case` fields, `PascalCase` types
    - **Relationship Modeling**: Clarify relationship types (1:1, 1:N, N:M) and business semantics
-   - **Interface Design**: Include key methods and static factory methods
+   - **Interface Design**: Include key methods, trait definitions, and `impl` blocks
    - **Data Flow**: Reflect complete flow of request→processing→response
 
    **Conservative Constraints** (CRITICAL):
-   - **Prohibit Unnecessary Refactoring**: If existing simple data types (like `List<String>`) can meet requirements, strictly prohibit creating complex entity wrappers
+   - **Prohibit Unnecessary Refactoring**: If existing simple types (like `Vec<String>`) can meet requirements, strictly prohibit creating complex wrapper types
    - **Existing Implementation Priority**: If current data structures can meet requirements, existing implementation must remain unchanged
    - **Function-Driven Changes**: Only consider structural adjustments when clear functional requirements cannot be implemented through existing structures
    - **Gradual Improvement**: Prioritize extending based on existing structures rather than rebuilding
@@ -165,7 +165,7 @@ Input can be provided in two ways:
       - [Framework or technology choice]
       - [Integration pattern]
       - [Performance and security considerations]
-      - [Global exception handling strategy with GlobalExceptionHandler]
+      - [Error handling strategy with AppError enum and thiserror]
 
    3. [Business Logic]:
       - [Core business rules]
@@ -196,31 +196,32 @@ Input can be provided in two ways:
    ```
    ## Structure
 
-   ### Inheritance Relationships
-   1. [Interface] interface defines [functionality description]
-   2. [Implementation] implements [Interface] interface
-   3. [DomainModel] extends [BaseModel] class
-   4. [BusinessException] extends RuntimeException class
+   ### Trait/Interface Relationships
+   1. [Trait] defines [functionality description]
+   2. [Struct] implements [Trait]
+   3. [DomainType] derives [Debug, Clone, Serialize, Deserialize]
+   4. [ErrorEnum] implements thiserror::Error
 
    ### Dependencies
    1. [ComponentA] calls [ComponentB]
-   2. [Service] depends on [Repository] and [ExternalService]
-   3. [Controller] injects [Service] and [ValidationService]
+   2. [Service] depends on [Store] and [ExternalClient]
+   3. [Handler] receives [Service] via shared state
 
-   ### Layered Architecture
-   1. Controller Layer: [ResponsibilityDescription]
-   2. Service Layer: [ResponsibilityDescription]
-   3. Repository Layer: [ResponsibilityDescription]
-   4. Data Access Layer: [ResponsibilityDescription]
-   5. Exception Handling Layer: [GlobalExceptionHandler for unified error handling]
+   ### Module Architecture
+   1. Handler Layer: `src/handlers/` — HTTP adapters (parse request → call service → build response)
+   2. Service Layer: `src/services/` — Business logic (validation, orchestration, domain rules)
+   3. Store Layer: `src/mirror_state.rs`, `src/*_store.rs` — SQLite persistence
+   4. Sync Layer: `src/sync/` — Read-only mirror sync lifecycle
+   5. FS Layer: `src/fs/` — Filesystem watching and operations
+   6. Frontend: `packages/web/src/client/` — Ripple/TSRX components + API client
    ```
 
    **Construction Guidance**:
-   - **Inheritance System**: Clarify inheritance relationships of interfaces, abstract classes, and implementation classes
-   - **Dependency Chain**: Define call and dependency relationships between components
-   - **Layered Design**: Reflect clear layered architecture (Controller → Service → Repository → DAO)
-   - **Responsibility Separation**: Responsibility boundaries and interaction interfaces of each layer
-   - **Extension Interfaces**: Interfaces and extension points for future functionality expansion
+   - **Trait System**: Clarify trait definitions, implementors, and derive macros
+   - **Dependency Chain**: Define call and dependency relationships between modules
+   - **Module Design**: Reflect clear module boundaries (handlers → services → stores)
+   - **Responsibility Separation**: Handlers own HTTP, services own business logic, stores own persistence
+   - **Extension Points**: Traits and generics for future functionality expansion
 
    **Quality Standards**:
    - Clear architectural hierarchy
@@ -238,48 +239,36 @@ Input can be provided in two ways:
    ```
    ## Operations
 
-   ### Create/Update [ComponentType] - [ComponentName]
+   ### Create/Update [Module] - [ComponentName]
    1. Responsibility: [Clear responsibility description]
-   2. Attributes:
-      - [attributeName]: [Type] - [Description]
+   2. Fields:
+      - [field_name]: [Type] - [Description]
    3. Methods:
-      - [methodName]([parameters]): [ReturnType]
+      - [method_name]([parameters]) -> [ReturnType]
         - Logic:
           - [Step-by-step implementation logic]
           - [Conditional logic and edge cases]
-          - [Error handling approach]
-   4. Annotations: [Required annotations]
+          - [Error handling with ? operator and AppError variants]
+   4. Derive macros: [Debug, Clone, Serialize, Deserialize, etc.]
    5. Constraints: [Validation rules and business constraints]
 
    ### Implement [ServiceType] - [ServiceName]
-   1. Interface Definition: [Interface methods and contracts]
-   2. Core Methods: [methodName]([parameters]): [ReturnType]
+   1. Trait/Interface Definition: [Trait methods and contracts]
+   2. Core Methods: `pub async fn [method_name]([parameters]) -> Result<[ReturnType], AppError>`
       - Input Validation: [Input validation rules]
       - Business Logic: [Core business logic steps]
-      - Exception Handling: [Exception handling strategy]
+      - Error Handling: [AppError variant mapping with ? propagation]
       - Return Value: [Return value construction]
-   3. Dependency Injection: [Required dependencies]
-   4. Transaction Management: [Transaction boundary definition]
+   3. Dependencies: [Required dependencies passed as function parameters or shared state]
+   4. Transaction Management: [SQLite transaction boundary if needed]
 
-   ### Create Exception Handler - GlobalExceptionHandler
-   1. Responsibility: Unified handling of global exceptions
-   2. Exception Types:
-      - BusinessException: [Business logic exceptions]
-      - ValidationException: [Input validation exceptions]
-      - SystemException: [System-level exceptions]
-   3. Methods:
-      - handleBusinessException(BusinessException): ResponseEntity<ErrorResponse>
-      - handleValidationException(ValidationException): ResponseEntity<ErrorResponse>
-   4. Annotations: @RestControllerAdvice, @ExceptionHandler
-   5. Response Format: Unified error response structure
-
-   ### Create Business Exception - [ExceptionName]
-   1. Inheritance: extends RuntimeException or BusinessException
-   2. Attributes:
-      - errorCode: String - Business error code
-      - errorMessage: String - Detailed error description
-   3. Constructors: Multiple constructors for different scenarios
-   4. Usage Scenarios: [When to throw this exception]
+   ### Create Error Types - [ErrorName]
+   1. Type: enum implementing thiserror::Error
+   2. Variants:
+      - [VariantName]: [Description] - maps to HTTP [StatusCode]
+      - [VariantName]([InnerType]): [Description]
+   3. IntoResponse implementation: Each variant maps to appropriate HTTP status + JSON body
+   4. Usage Scenarios: [When to return this error variant]
    ```
 
    **Construction Guidance**:
@@ -306,20 +295,30 @@ Input can be provided in two ways:
 
    ```
    ## Norms
-   1. Annotation Standards: [Specific annotation requirements for different component types]
-   2. Dependency Injection: [Dependency injection patterns and best practices]
-   3. Exception Handling:
-      - Custom exception type definitions and inheritance relationships
-      - Business exception class creation standards:
-        * Inherit RuntimeException or custom BusinessException base class
-        * Must include errorCode and errorMessage
-        * Provide multiple constructor methods
-        * Classify by business domain
-      - Unified error response format (ErrorResponse DTO)
-      - Logging and exception tracking mechanisms
-   4. Data Validation: [Common validation patterns and rules]
-   5. Logging: [Logging standards and patterns]
-   6. Documentation Standards: [Documentation and comment standards]
+   1. Rust Standards:
+      - Zero clippy warnings: `cargo clippy -- -D warnings`
+      - Formatting: `cargo fmt --all` (enforced by CI)
+      - Error types: domain-specific enums with `thiserror::Error`
+      - Async: `tokio` runtime, `async fn` with `.await`, `?` propagation
+   2. Frontend Standards:
+      - `.tsrx` for components, `.mts` for TypeScript
+      - Reactive state: `let &[x] = track<T>(value)` (lazy destructuring)
+      - Props: `export component Foo(&{ a, b }: { a: T; b: U })`
+      - Double quotes, tabs, Prettier + ESLint
+   3. Error Handling:
+      - Services return `Result<T, AppError>`, never HTTP types
+      - Handlers convert `AppError` to HTTP responses
+      - Domain errors flow up via `?` operator
+   4. API Conventions:
+      - Handlers: parse request → call service → map Result to response
+      - OpenAPI spec at `/api/openapi.json`
+   5. Testing:
+      - Backend: integration tests with real FS (TempDir)
+      - Frontend: vitest
+      - E2E: Playwright (no webServer block)
+   6. Documentation:
+      - Mermaid diagrams for architecture/flow changes
+      - Update README and docs/ when APIs change
    ```
 
    **Construction Guidance**:
@@ -344,19 +343,16 @@ Input can be provided in two ways:
 
    ```
    ## Safeguards
-   1. Functional Constraints: [Functional requirements and limitations with specific criteria]
-   2. Performance Constraints: [Performance requirements with measurable metrics]
-   3. Security Constraints: [Security requirements and compliance standards]
-   4. Integration Constraints: [Integration limitations and compatibility requirements]
-   5. Business Rule Constraints: [Business rule validation with specific conditions]
-   6. Exception Handling Constraints:
-      - Business exceptions must include clear error codes and error messages
-      - Exception types must be classified by business domain
-      - Exception information must not expose sensitive system internal information
-      - All business exceptions must be handled by GlobalExceptionHandler
-   7. Technical Constraints: [Technical implementation restrictions]
-   8. Data Constraints: [Data validation rules and format requirements]
-   9. API Constraints: [API design standards and interface contracts]
+   1. Module Boundaries: Do NOT put sync logic outside src/sync/, filesystem logic outside src/fs/, reconciliation logic outside src/reconciler.rs
+   2. Handler Purity: Handlers must NOT contain business logic — only request parsing and response mapping
+   3. Service Isolation: Services must NOT import HTTP types (axum extractors, Json, StatusCode)
+   4. Port Isolation: Dev ports (3000, 46815) must NOT appear in test code; test ports (3001, 46816) must NOT appear in dev code
+   5. Tooling: Use pnpm ONLY — do NOT use npm or yarn
+   6. Performance Constraints: [Performance requirements with measurable metrics]
+   7. Security Constraints: OWASP Top 10, sanitize inputs at boundaries, no sensitive data in logs or error responses
+   8. Error Handling: All domain errors must flow through AppError enum; error responses must not expose internal details
+   9. Backward Compatibility: Preserve existing API endpoint behavior unless intentionally changing
+   10. Data Constraints: [Data validation rules and format requirements]
    ```
 
    **Construction Guidance**:

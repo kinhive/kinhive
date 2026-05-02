@@ -71,19 +71,19 @@ Input can be provided in several ways:
    For each file in the code scope:
 
    a. **Extract code structure**:
-   - Class hierarchy, interfaces, inheritance
-   - Method signatures, return types, parameters
-   - Field definitions, types, annotations
-   - Dependency injection patterns
-   - Exception handling patterns
+   - Module hierarchy, trait definitions, struct implementations
+   - Function signatures, return types, parameters
+   - Field definitions, types, derive macros
+   - Dependency flow patterns (shared state, function parameters)
+   - Error handling patterns (AppError, Result, ? operator)
    - Business logic flow
 
    b. **Build code inventory**:
-   - List all components (classes, interfaces, enums) created
-   - List all methods and their signatures
-   - List all dependencies and injections
-   - List all annotations used
-   - List all error messages and exception types
+   - List all components (structs, enums, traits, modules) created
+   - List all public functions and their signatures
+   - List all dependencies and shared state usage
+   - List all derive macros and trait implementations
+   - List all error variants and error types
 
 4. **Section-by-section alignment analysis**
 
@@ -163,11 +163,11 @@ Input can be provided in several ways:
 
    ### S - Structure Alignment
 
-   **Check**: Do inheritance, dependencies, and layered architecture match the specification?
-   - Verify inheritance relationships (interfaces, abstract classes, implementations)
-   - Verify dependency injection matches
-   - Verify layered architecture is respected (Controller → Service → Repository → DAO)
-   - Check for circular dependencies or layer violations not permitted by Structure
+   **Check**: Do trait/struct relationships, dependencies, and module architecture match the specification?
+   - Verify trait implementations and derive macros match
+   - Verify dependency flow matches (handlers → services → stores)
+   - Verify module boundaries are respected (sync, fs, reconciler, handlers, services)
+   - Check for circular dependencies or boundary violations not permitted by Structure
    - Check for components introduced without corresponding Structure definition
 
    **Output Format**:
@@ -177,10 +177,10 @@ Input can be provided in several ways:
 
    **Status**: [✅ Aligned | ⚠️ Partial Drift | ❌ Significant Drift]
 
-   **Matched Structure**: [Inheritance and dependencies that match]
+   **Matched Structure**: [Trait/struct relationships and dependencies that match]
    **Structure Drift**:
    - [Component]: [Expected relationship] → [Actual relationship]
-   **Layer Violations**: [Components that violate the defined layered architecture — if any]
+   **Boundary Violations**: [Components that violate defined module boundaries — if any]
    ```
 
    ***
@@ -220,9 +220,9 @@ Input can be provided in several ways:
    ### N - Norms Alignment
 
    **Check**: Are coding standards consistently applied across all generated code?
-   - Verify annotation standards (correct annotations on correct component types)
-   - Verify dependency injection style matches
-   - Verify exception handling follows the defined pattern
+   - Verify derive macro and trait implementation standards (correct derives on correct types)
+   - Verify dependency flow style matches
+   - Verify error handling follows the defined pattern (AppError enum, ? operator)
    - Verify logging conventions are followed
    - Verify naming conventions are consistent
    - Check for norm violations that may indicate AI deviation from project standards

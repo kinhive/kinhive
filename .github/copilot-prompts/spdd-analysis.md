@@ -55,10 +55,12 @@ Input can be provided in two ways:
    Do NOT exhaustively read the entire codebase — this does not scale. Instead, use a **concept-driven** approach: first build a lightweight project fingerprint, then extract search concepts from the business requirement, and finally explore only the relevant parts of the codebase in depth.
 
    a. **Project fingerprint (lightweight bootstrap — always do first)**:
-    - Read the **primary** build/dependency file (ONE file: e.g., `build.gradle`, `pom.xml`, `package.json`, `requirements.txt`, `go.mod`) to detect the tech stack, framework, and key dependencies
-    - List the top-level directory structure (directory names only, not file contents) to understand the project layout and layering conventions
-    - Read the **main** configuration file (e.g., `application.yml`, `.env`, `next.config.js`) to understand infrastructure choices (DB, caching, messaging, etc.)
-    - This step should be fast and touch only 2–3 files
+    - Read `Cargo.toml` (root) and `packages/backend/Cargo.toml` to detect Rust dependencies and features
+    - Read `package.json` (root) and `packages/web/package.json` to detect frontend stack
+    - List the top-level directory structure and `packages/backend/src/` + `packages/web/src/` module layouts
+    - Read `.github/copilot-instructions.md` for project conventions and module boundaries
+    - Read `packages/backend/README.md` for backend architecture and API surface
+    - This step should touch 4–5 files maximum
 
    b. **Extract search concepts from business input**:
    Before touching any domain code, analyze the business requirement from Step 1 to extract:
@@ -70,17 +72,17 @@ Input can be provided in two ways:
    These extracted concepts become the **search scope** for all subsequent exploration.
 
    c. **Targeted schema exploration (scoped by concepts)**:
-    - Search migration/schema files for tables whose names match the extracted domain nouns — do NOT read all migrations
-    - Read ONLY the matched migrations or schema definitions
-    - Follow foreign key relationships **one hop outward** from matched tables to capture boundary context (e.g., if `bills` references `customers`, read the `customers` table definition too)
-    - If using an ORM, search for entity/model classes matching the same concept names
+    - Search for SQLite table definitions in `mirror_state.rs`, `ticket_store.rs`, `entitlement_store.rs` and other store modules whose names match the extracted domain nouns
+    - Read ONLY the matched persistence modules
+    - Follow struct/type relationships **one hop outward** from matched types to capture boundary context
+    - For frontend state, search for `track<T>` reactive state definitions matching concept names
 
    d. **Targeted code exploration (scoped by concepts)**:
-    - Search file names and class names for matches against the extracted concepts (e.g., `*Customer*`, `*Bill*`, `*Usage*`, `*Quota*`)
+    - Search file names and module names for matches against the extracted concepts (e.g., `*share*`, `*ticket*`, `*sync*`, `*peer*`)
     - Read matched files to understand existing business logic, validation, and error handling
-    - Follow direct code dependencies **one hop** (e.g., if `BillService` injects `SubscriptionRepository`, read that too — but don't keep chaining)
-    - From the matched files, observe architecture conventions in use (naming, layering, error format, validation style, test patterns)
-    - If no matching domain code exists (greenfield area), note this explicitly and rely on framework conventions inferred from dependencies
+    - Follow direct code dependencies **one hop** (e.g., if `share_service` calls `ticket_store`, read that too — but don't keep chaining)
+    - From the matched files, observe architecture conventions in use (naming, module boundaries, error types, validation style, test patterns)
+    - If no matching domain code exists (greenfield area), note this explicitly and rely on conventions from existing modules
 
    e. **Relevant SPDD context (scoped by concepts)**:
     - List files in `spdd/prompt/` and `spdd/analysis/` (if the directories exist)
