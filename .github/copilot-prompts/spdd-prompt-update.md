@@ -30,9 +30,11 @@ Update Safeguards section to add rate limiting constraints
 1. **Validate input**
 
    a. **If no prompt file provided**, use the **AskUserQuestion tool** to ask:
+
    > "Please provide the path to the SPDD prompt file to update (e.g., `@spdd/prompt/xxx.md`)"
 
    b. **If no update instructions provided**, use the **AskUserQuestion tool** to ask:
+
    > "What changes would you like to make to this prompt? (e.g., new requirements, architectural changes, constraint updates)"
 
    **IMPORTANT**: Do NOT proceed without both the file path and update instructions.
@@ -41,34 +43,34 @@ Update Safeguards section to add rate limiting constraints
 
    a. Read the entire SPDD prompt file
    b. Identify all existing REASONS sections:
-    - Requirements
-    - Entities
-    - Approach
-    - Structure
-    - Operations
-    - Norms
-    - Safeguards
-      c. Understand the current architecture, entities, and constraints
+   - Requirements
+   - Entities
+   - Approach
+   - Structure
+   - Operations
+   - Norms
+   - Safeguards
+     c. Understand the current architecture, entities, and constraints
 
 3. **Analyze the update request**
 
    Determine which sections need to be updated based on the change request:
 
-   | Change Type | Affected Sections |
-      |-------------|-------------------|
+   | Change Type                | Affected Sections            |
+   | -------------------------- | ---------------------------- |
    | New functional requirement | R, E, A, S, O, possibly N, S |
-   | Architectural change | A, S, O, N |
-   | New entity/relationship | E, S, O |
-   | New constraint/safeguard | S (Safeguards), possibly O |
-   | Coding standard change | N, O |
-   | Bug fix in specification | Targeted section only |
+   | Architectural change       | A, S, O, N                   |
+   | New entity/relationship    | E, S, O                      |
+   | New constraint/safeguard   | S (Safeguards), possibly O   |
+   | Coding standard change     | N, O                         |
+   | Bug fix in specification   | Targeted section only        |
 
 4. **Read relevant codebase context (if needed)**
 
    If the update involves:
-    - New entities → Read existing entity classes
-    - New patterns → Read existing similar implementations
-    - New integrations → Read related services/repositories
+   - New entities → Read existing entity classes
+   - New patterns → Read existing similar implementations
+   - New integrations → Read related services/repositories
 
 5. **Apply updates to affected sections**
 
@@ -80,22 +82,21 @@ Update Safeguards section to add rate limiting constraints
    d. **Follow REASONS construction guidance** - Apply the same quality standards as initial generation
 
    **Section-specific guidance**:
-
-    - **Requirements**: Update if business goal changes
-    - **Entities**: Add/modify entities, update Mermaid diagram
-    - **Approach**: Update strategies, add new architectural decisions
-    - **Structure**: Update inheritance, dependencies, layered architecture
-    - **Operations**: Add new operations, modify existing operation specifications
-    - **Norms**: Add new standards, update package structure
-    - **Safeguards**: Add new constraints, update existing rules
+   - **Requirements**: Update if business goal changes
+   - **Entities**: Add/modify entities, update Mermaid diagram
+   - **Approach**: Update strategies, add new architectural decisions
+   - **Structure**: Update inheritance, dependencies, layered architecture
+   - **Operations**: Add new operations, modify existing operation specifications
+   - **Norms**: Add new standards, update package structure
+   - **Safeguards**: Add new constraints, update existing rules
 
 6. **Validate cross-section consistency**
 
    After updates, verify:
-    - Entities mentioned in Operations exist in Entities section
-    - Dependencies in Structure match what's described in Operations
-    - Constraints in Safeguards are enforceable based on Operations
-    - Norms are applied consistently across Operations
+   - Entities mentioned in Operations exist in Entities section
+   - Dependencies in Structure match what's described in Operations
+   - Constraints in Safeguards are enforceable based on Operations
+   - Norms are applied consistently across Operations
 
 7. **Write the updated prompt file**
 
@@ -141,19 +142,19 @@ The updated SPDD prompt file with changes integrated while preserving the REASON
 
 The SPDD prompt file is a **specification document**, not source code. It describes WHAT to implement, leaving the HOW to the `/spdd-generate` phase.
 
-- **Do NOT include language-specific code blocks** (e.g., ```rust, ```typescript, ```python)
+- **Do NOT include language-specific code blocks** (e.g., `rust, `typescript, ```python)
 - **Do NOT include implementation code** - no struct definitions, function bodies, SQL queries, or derive macros in code form
 - **Use natural language** to describe:
-    - Method signatures: "Function `find_by_id(id: &str)` returns `Result<Option<Share>, AppError>`"
-    - Query logic: "Query active shares where owner_id matches and expiry is in the future, ordered by created_at DESC"
-    - Interface contracts: "Trait defines methods: `save(entry: &MirrorEntry) -> Result<()>`, `find_by_share(share_id: &ShareId) -> Result<Vec<MirrorEntry>>`"
+  - Method signatures: "Function `find_by_id(id: &str)` returns `Result<Option<Share>, AppError>`"
+  - Query logic: "Query active shares where owner_id matches and expiry is in the future, ordered by created_at DESC"
+  - Interface contracts: "Trait defines methods: `save(entry: &MirrorEntry) -> Result<()>`, `find_by_share(share_id: &ShareId) -> Result<Vec<MirrorEntry>>`"
 - **Allowed diagram blocks**: Mermaid diagrams for entity relationships are permitted (```mermaid)
 - **Describe, don't implement**:
-    - ✅ "Adapter converts between store row and domain struct using `from_row()` and `to_params()` methods"
-    - ❌ ```rust pub struct SqliteShareStore { conn: Connection } impl ShareStore for SqliteShareStore { ... } ```
+  - ✅ "Adapter converts between store row and domain struct using `from_row()` and `to_params()` methods"
+  - ❌ `rust pub struct SqliteShareStore { conn: Connection } impl ShareStore for SqliteShareStore { ... } `
 - **Specification vs Implementation boundary**:
-    - SPDD prompt = specification (describes contracts, behaviors, constraints)
-    - Generated code = implementation (actual source files created by `/spdd-generate`)
+  - SPDD prompt = specification (describes contracts, behaviors, constraints)
+  - Generated code = implementation (actual source files created by `/spdd-generate`)
 
 **Update-Specific Guardrails**:
 
@@ -206,21 +207,21 @@ This command supports the iterative refinement cycle in SPDD:
 **Common Update Scenarios**
 
 1. **Adding Architectural Principles**
-    - Affects: Approach, Structure, Operations, Norms, Safeguards
-    - Example: "Add dependency inversion with service/repository interfaces"
+   - Affects: Approach, Structure, Operations, Norms, Safeguards
+   - Example: "Add dependency inversion with service/repository interfaces"
 
 2. **Adding New Entity**
-    - Affects: Entities, Structure, Operations
-    - Example: "Add AuditLog entity for tracking changes"
+   - Affects: Entities, Structure, Operations
+   - Example: "Add AuditLog entity for tracking changes"
 
 3. **Adding New Constraint**
-    - Affects: Safeguards, possibly Operations
-    - Example: "Add rate limiting: max 100 requests per minute"
+   - Affects: Safeguards, possibly Operations
+   - Example: "Add rate limiting: max 100 requests per minute"
 
 4. **Refining Business Logic**
-    - Affects: Approach, Operations
-    - Example: "Change billing calculation to support tiered pricing"
+   - Affects: Approach, Operations
+   - Example: "Change billing calculation to support tiered pricing"
 
 5. **Updating Coding Standards**
-    - Affects: Norms, Operations (to align with new standards)
-    - Example: "Switch from field injection to constructor injection"
+   - Affects: Norms, Operations (to align with new standards)
+   - Example: "Switch from field injection to constructor injection"

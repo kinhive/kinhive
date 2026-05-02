@@ -26,7 +26,7 @@ Synchronize implementation details from refactored or updated code back to the s
    | Section              | Purpose                        | Sync Priority                          |
    | -------------------- | ------------------------------ | -------------------------------------- |
    | **R** - Requirements | Overall goal and DoD           | Low (rarely changes from code)         |
-   | **E** - Entities     | Domain model and relationships | High (entity diagrams may change)       |
+   | **E** - Entities     | Domain model and relationships | High (entity diagrams may change)      |
    | **A** - Approach     | Implementation strategy        | Medium (architectural decisions)       |
    | **S** - Structure    | Components and dependencies    | High (inheritance/dependencies change) |
    | **O** - Operations   | Concrete implementation tasks  | **Highest** (implementation details)   |

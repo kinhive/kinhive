@@ -3,6 +3,7 @@
 ## Requirements
 
 Provide a robust, constraint-based access control system for P2P document sharing:
+
 - Issue tickets that grant read or write capability to specific shared folders
 - Enforce ticket constraints (single-use, multi-use, time-limited) via Cedar policy engine
 - Support both local and foreign (cross-peer) entitlement claiming with atomic guarantees
@@ -10,6 +11,7 @@ Provide a robust, constraint-based access control system for P2P document sharin
 - Allow explicit revocation of tickets, entitlements, and peer grants at any granularity
 
 Scope boundaries:
+
 - Ticket lifecycle management (issue → join → claim → revoke/expire)
 - Cedar-based authorization for both tickets and entitlements
 - Peer trust bootstrapping (whitelist + persistent trust store)
@@ -166,12 +168,14 @@ AuthHook --> TrustedPeersStore : loads peers from
 ## Structure
 
 ### Trait/Interface Relationships
+
 1. `TicketPolicyEngine` uses Cedar `Schema` + `Authorizer` for policy evaluation
 2. `AuthHook` implements iroh's `EndpointHooks` trait for transport-level peer filtering
 3. All store structs derive `Debug, Clone, Serialize, Deserialize`
 4. `AppError` implements `thiserror::Error` + axum `IntoResponse`
 
 ### Dependencies
+
 1. Handlers (`handlers/shares.rs`, `handlers/tickets.rs`, `handlers/entitlements.rs`) → Services/Stores
 2. `join_pipeline` → `ticket_store`, `ticket_policy`, `entitlement_claim`, `auth`, `trusted_peers`, `peer_grant_store`
 3. `entitlement_claim` (network handler) → `ticket_store`, `peer_grant_store`, `auth`
@@ -179,6 +183,7 @@ AuthHook --> TrustedPeersStore : loads peers from
 5. `peer_api` → `peer_grant_store`, `trusted_peers`, `auth`
 
 ### Module Architecture
+
 1. Handler Layer: `src/handlers/shares.rs`, `src/handlers/tickets.rs`, `src/handlers/entitlements.rs`
 2. Service/Orchestration: `src/handlers/join_pipeline.rs` (join flow orchestration)
 3. Store Layer: `src/ticket_store.rs` (tickets + entitlements + grants), `src/trusted_peers.rs`
@@ -189,6 +194,7 @@ AuthHook --> TrustedPeersStore : loads peers from
 ## Operations
 
 ### Ticket Issuance Flow
+
 1. Responsibility: Issue a new ticket granting read or write access to a shared folder
 2. Entry point: `POST /api/shareTicket` → `share_ticket` handler
 3. Steps:
@@ -201,6 +207,7 @@ AuthHook --> TrustedPeersStore : loads peers from
 4. Constraints: Only share owners can issue tickets
 
 ### Local Join Flow
+
 1. Responsibility: Join a share using a ticket that exists on this node
 2. Entry point: `POST /api/shareJoin` → `share_join` handler → `join_pipeline`
 3. Steps:
@@ -215,6 +222,7 @@ AuthHook --> TrustedPeersStore : loads peers from
    - Record joined_ticket
 
 ### Foreign Join Flow
+
 1. Responsibility: Join a share using a ticket from a different peer
 2. Entry point: Same as local, but ticket not found locally
 3. Steps:
@@ -226,6 +234,7 @@ AuthHook --> TrustedPeersStore : loads peers from
    - On failure: try next ticket node or return 403
 
 ### Ticket Revocation
+
 1. Responsibility: Revoke a pending ticket, preventing future joins
 2. Entry point: `POST /api/tickets/revoke` → `ticket_revoke` handler
 3. Steps:
@@ -235,6 +244,7 @@ AuthHook --> TrustedPeersStore : loads peers from
    - Cascade: revoke all pending entitlements for this ticket
 
 ### Peer Revocation
+
 1. Responsibility: Remove a peer's access across all shares
 2. Entry point: `POST /api/peers/revoke` → `peer_revoke` handler
 3. Steps:
@@ -245,6 +255,7 @@ AuthHook --> TrustedPeersStore : loads peers from
 ## Norms
 
 Include from `spdd/template/backend-norms.md`:
+
 - Zero clippy warnings, cargo fmt enforced
 - Handlers are thin HTTP adapters
 - Services return `Result<T, AppError>`
@@ -252,6 +263,7 @@ Include from `spdd/template/backend-norms.md`:
 - SQLite persistence via rusqlite with inline migrations
 
 Subsystem-specific:
+
 - Ticket IDs use sequence format: `ticket-{seq}`
 - Entitlement IDs use UUIDs
 - Cedar policies stored as text in SQLite; evaluated at join time
@@ -261,6 +273,7 @@ Subsystem-specific:
 ## Safeguards
 
 Include from `spdd/template/global-safeguards.md` plus:
+
 1. **First-claim-wins invariant**: Entitlement binding must be atomic — no race conditions between concurrent claimers
 2. **Forbid overrides permit**: Cedar forbid policies always take precedence over permits (used for revocation)
 3. **Cascade consistency**: Revoking a ticket must cascade to all pending entitlements

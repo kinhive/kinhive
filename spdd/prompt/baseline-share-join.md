@@ -3,6 +3,7 @@
 ## Requirements
 
 Manage P2P shared folder lifecycle from creation through joining:
+
 - Create shared folders backed by iroh documents with filesystem watching
 - List all local shares with metadata (name, capability, root path)
 - Issue tickets granting read/write access to specific shares
@@ -12,6 +13,7 @@ Manage P2P shared folder lifecycle from creation through joining:
 - Track sync progress for read-only mirror joins
 
 Scope boundaries:
+
 - Share CRUD and metadata management
 - Join pipeline orchestration (validation → import → sync → trust → consume → finalize)
 - Root path validation and setup
@@ -123,6 +125,7 @@ AppState "1" -- "*" Share : manages
 ## Structure
 
 ### Module Architecture
+
 1. Handler Layer: `src/handlers/shares.rs` — Share CRUD + ticket issuance + join entry point
 2. Pipeline: `src/handlers/join_pipeline.rs` — 8-step join orchestration (utility module, not a service)
 3. Ticket Handlers: `src/handlers/tickets.rs` — Ticket list/revoke management
@@ -132,12 +135,14 @@ AppState "1" -- "*" Share : manages
 7. Sync: `src/sync/` — Read-only mirror sync lifecycle
 
 ### Dependencies
+
 1. `shares.rs` → `ticket_store`, `ticket_policy`, `join_pipeline`, `watchers`, `activity_store`
 2. `join_pipeline` → `ticket_store`, `entitlement_claim`, `auth`, `trusted_peers`, `peer_grant_store`, `mirror_state`, `read_sync`, `watchers`
 3. All handlers → `AppState` (injected via axum `State` extractor)
 4. `join_pipeline` steps are standalone async functions taking `&AppState` + step-specific inputs
 
 ### Key Architectural Decision
+
 - **No explicit service layer**: Business logic lives in handlers and `join_pipeline` module-level functions
 - Handlers access stores directly through `AppState`
 - `join_pipeline` is a decomposition of the join handler, not a separate service
@@ -145,6 +150,7 @@ AppState "1" -- "*" Share : manages
 ## Operations
 
 ### Share Create
+
 1. Responsibility: Create a new shared folder backed by an iroh document
 2. Entry point: `POST /api/shareCreate` → `share_create` handler
 3. Steps:
@@ -156,6 +162,7 @@ AppState "1" -- "*" Share : manages
 4. Returns: `Share` with Write capability
 
 ### Share List
+
 1. Responsibility: Enumerate all local shares with metadata
 2. Entry point: `GET /api/sharesList` → `shares_list` handler
 3. Steps:
@@ -165,6 +172,7 @@ AppState "1" -- "*" Share : manages
 4. Returns: `Vec<Share>`
 
 ### Share Remove
+
 1. Responsibility: Delete a share with cascade cleanup
 2. Entry point: `POST /api/shareRemove` → `share_remove` handler
 3. Steps:
@@ -175,6 +183,7 @@ AppState "1" -- "*" Share : manages
 4. Returns: Empty `{}`
 
 ### Join Pipeline (8 steps)
+
 1. Responsibility: Orchestrate joining a share via ticket
 2. Entry point: `POST /api/shareJoin` → `share_join` → `join_pipeline` functions
 3. Pipeline steps:
@@ -189,6 +198,7 @@ AppState "1" -- "*" Share : manages
 4. Returns: `Share` with capability and root_path
 
 ### Ticket Issuance
+
 1. Responsibility: Generate access ticket for a share
 2. Entry point: `POST /api/shareTicket` → `share_ticket` handler
 3. Steps:
@@ -199,6 +209,7 @@ AppState "1" -- "*" Share : manages
 4. Returns: `TicketResponse` with ticket string + entitlements
 
 ### Sync Progress Query
+
 1. Responsibility: Report sync progress for a share
 2. Entry point: `GET /api/shareSyncProgress` → `share_sync_progress` handler
 3. Steps:
@@ -209,12 +220,14 @@ AppState "1" -- "*" Share : manages
 ## Norms
 
 Include from `spdd/template/backend-norms.md`:
+
 - Zero clippy warnings, cargo fmt enforced
 - Handlers are thin HTTP adapters
 - Integration tests with real FS (TempDir)
 - SQLite persistence via rusqlite
 
 Subsystem-specific:
+
 - Share IDs are iroh NamespaceId strings (not sequential)
 - Metadata stored as doc key-value entries, not separate SQL tables
 - Join pipeline steps are standalone async functions, not methods on a struct
@@ -224,6 +237,7 @@ Subsystem-specific:
 ## Safeguards
 
 Include from `spdd/template/global-safeguards.md` plus:
+
 1. **Share-ticket cascade**: Removing a share must revoke all pending tickets and their entitlements
 2. **Import timeout**: Document import must fail after 10 seconds, not hang indefinitely
 3. **Root path purpose validation**: Write shares read path from doc metadata; read shares take path from user input — never mix these

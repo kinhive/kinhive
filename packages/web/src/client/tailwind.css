@@ -315,7 +315,8 @@
 		cursor: not-allowed;
 	}
 
-	.ticket-row {
+	.ticket-row,
+	.action-row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;

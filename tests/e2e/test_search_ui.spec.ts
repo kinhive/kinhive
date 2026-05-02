@@ -455,8 +455,8 @@ test("renders mount inventory from mounts API", async ({ page }) => {
 	await expect(page.getByText(mockedRwTarget)).toBeVisible();
 	await expect(page.getByText(mockedRoTarget)).toBeVisible();
 
-	const rwRow = page.locator(".ticket-row", { hasText: mockedRwTarget });
-	const roRow = page.locator(".ticket-row", { hasText: mockedRoTarget });
+	const rwRow = page.locator(".action-row", { hasText: mockedRwTarget });
+	const roRow = page.locator(".action-row", { hasText: mockedRoTarget });
 	await expect(rwRow.getByText("RW", { exact: true })).toBeVisible();
 	await expect(roRow.getByText("RO", { exact: true })).toBeVisible();
 });

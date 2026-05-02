@@ -32,39 +32,40 @@ Input can be provided in two ways:
 1. **Validate and consolidate business input**
 
    a. **If no input provided**, use the **AskUserQuestion tool** (open-ended, no preset options) to ask:
+
    > "Please provide the business requirement document or description for story generation (you can use text, @file references, or both)."
 
    **IMPORTANT**: Do NOT proceed without business input.
 
    b. **If input contains `@` file/folder references**:
-    - Read ALL referenced files completely using the Read tool
-    - For folder references, read all relevant files within the folder
-    - Consolidate all file contents into a unified business context
+   - Read ALL referenced files completely using the Read tool
+   - For folder references, read all relevant files within the folder
+   - Consolidate all file contents into a unified business context
 
    c. **Combine all context sources**:
-    - Merge text descriptions with file contents
-    - Preserve the complete information from all sources — do NOT summarize or truncate
+   - Merge text descriptions with file contents
+   - Preserve the complete information from all sources — do NOT summarize or truncate
 
    d. **Context Integrity Check**:
-    - Verify all `@` references were successfully read
-    - If any file cannot be read, report the error and ask user to provide alternative
-    - Confirm the consolidated context contains sufficient information to proceed
+   - Verify all `@` references were successfully read
+   - If any file cannot be read, report the error and ask user to provide alternative
+   - Confirm the consolidated context contains sufficient information to proceed
 
 2. **Scan existing stories for context**
 
    Do NOT explore the codebase — that is `/spdd-analysis`'s responsibility. Only gather enough context to avoid duplication and determine numbering.
 
    a. **List existing stories**:
-    - List files in `requirements/` directory (if exists)
-    - Read existing stories to understand numbering conventions and scope boundaries
+   - List files in `requirements/` directory (if exists)
+   - Read existing stories to understand numbering conventions and scope boundaries
 
    b. **Identify coverage gaps**:
-    - Note which features and operations are already covered by existing stories
-    - Ensure new stories do not duplicate or conflict with existing ones
+   - Note which features and operations are already covered by existing stories
+   - Ensure new stories do not duplicate or conflict with existing ones
 
    c. **Determine next available story number**:
-    - Extract the highest `[User-story-N]` number from existing filenames
-    - New stories start from `N+1`
+   - Extract the highest `[User-story-N]` number from existing filenames
+   - New stories start from `N+1`
 
 3. **Abstract task analysis and INVEST evaluation**
 
@@ -100,16 +101,16 @@ Input can be provided in two ways:
    c. **If splitting is needed**, determine the split strategy:
 
    **Split dimensions** (choose the most appropriate):
-    - **By operation type**: CREATE-READ / UPDATE-DELETE / LIST-SEARCH
-    - **By complexity**: Basic features / Advanced features / Admin features
-    - **By user role**: Regular user features / Admin features
-    - **By technical dependency**: Core features / Extension features
+   - **By operation type**: CREATE-READ / UPDATE-DELETE / LIST-SEARCH
+   - **By complexity**: Basic features / Advanced features / Admin features
+   - **By user role**: Regular user features / Admin features
+   - **By technical dependency**: Core features / Extension features
 
    **Split rules**:
-    - Each story contains at most 2-3 core functional points
-    - Functional points within a story must have logical relevance
-    - Single story workload: 1-5 days
-    - Each story must deliver independent business value
+   - Each story contains at most 2-3 core functional points
+   - Functional points within a story must have logical relevance
+   - Single story workload: 1-5 days
+   - Each story must deliver independent business value
 
 4. **Determine story module numbering**
 
@@ -121,7 +122,7 @@ Input can be provided in two ways:
 
    For each story determined in the split analysis, generate the complete story using this structure:
 
-   ---
+   ***
 
    ### Story Title Format
 
@@ -135,9 +136,11 @@ Input can be provided in two ways:
 
    ```markdown
    ### Background
+
    [Describe the business background, use cases, and role within the overall system]
 
    Key points:
+
    - Business value and user needs
    - Relationship with other features
    - Why this capability is needed now
@@ -147,6 +150,7 @@ Input can be provided in two ways:
 
    ```markdown
    ### Business Value
+
    - Provide {specific capability} for {role}
    - Support {specific need} in {business scenario}
    - Enable {key function} of {system goal}
@@ -156,6 +160,7 @@ Input can be provided in two ways:
 
    ```markdown
    ### Dependencies and Assumptions
+
    - **Prerequisites**: [Features or stories that must be completed first, if any]
    - **Data assumptions**: [What data or entities are expected to already exist]
    - **Integration points**: [External systems, APIs, or services this story interacts with]
@@ -166,9 +171,11 @@ Input can be provided in two ways:
 
    ```markdown
    ### Scope In
+
    - [Feature included in this story, bullet points]
 
    ### Scope Out
+
    - [Feature NOT included in this story, bullet points]
    ```
 
@@ -177,82 +184,90 @@ Input can be provided in two ways:
    Generate business-focused ACs using Given-When-Then format. The number of ACs depends on the business scenarios — do NOT use a fixed number. Cover these categories as appropriate:
 
    **a. Happy path ACs** — Core business scenarios with concrete examples:
+
    ```markdown
    #### AC{N}: {Business Scenario Description}
+
    **Given** {business precondition with concrete values/examples}
    **When** {user action in business language}
    **Then** {expected business outcome with specific numbers}
    ```
 
    **b. Validation and business rule ACs** — Input validation and business constraints, expressed as user-facing behavior:
+
    ```markdown
    #### AC{N}: {Validation Scenario}
+
    **Given** {invalid or edge-case input condition}
    **When** {user attempts the action}
    **Then** {system rejects with clear user-facing message}
    ```
 
    **c. Error condition ACs** — Expected failure scenarios from the user's perspective:
+
    ```markdown
    #### AC{N}: {Error Scenario}
+
    **Given** {condition that causes failure, e.g., resource does not exist}
    **When** {user attempts the action}
    **Then** {system responds with appropriate error and HTTP status}
    ```
 
    **d. Non-functional expectations** (optional, only if relevant to the business):
+
    ```markdown
    #### Non-Functional Expectations
+
    - [Business-level quality expectation, e.g., "Billing calculation must complete fast enough for real-time API response"]
    - [Business-level quality expectation, e.g., "System must handle concurrent usage submissions from the same customer correctly"]
    ```
 
    **AC writing guidelines**:
-    - Use **business language**, not implementation language (say "system rejects the request" not "return HTTP 400")
-    - Include **concrete numbers and examples** (say "100,000 monthly quota, 80,000 used" not "some quota, some usage")
-    - Exception: HTTP status codes ARE acceptable in ACs since they are part of the API contract visible to consumers
-    - Each AC must be **independently testable** by a QA engineer without reading source code
-    - Do NOT prescribe HOW to implement (no "use parameterized queries", "apply cache strategy", etc.)
-    - Do NOT specify internal technical details (no JSON response format, no DB schema, no specific error codes)
+   - Use **business language**, not implementation language (say "system rejects the request" not "return HTTP 400")
+   - Include **concrete numbers and examples** (say "100,000 monthly quota, 80,000 used" not "some quota, some usage")
+   - Exception: HTTP status codes ARE acceptable in ACs since they are part of the API contract visible to consumers
+   - Each AC must be **independently testable** by a QA engineer without reading source code
+   - Do NOT prescribe HOW to implement (no "use parameterized queries", "apply cache strategy", etc.)
+   - Do NOT specify internal technical details (no JSON response format, no DB schema, no specific error codes)
 
 6. **Quality check each generated story**
 
    After generating each story, verify against this checklist:
 
    **Structure and Completeness**:
-    - [ ] Contains all required sections (Background, Business Value, Dependencies and Assumptions, Scope In/Out, ACs)
-    - [ ] Each AC uses Given-When-Then format with concrete values and examples
-    - [ ] ACs are written in business language — no implementation details leaked in
-    - [ ] ACs cover happy path, validation/business rules, and error conditions
+   - [ ] Contains all required sections (Background, Business Value, Dependencies and Assumptions, Scope In/Out, ACs)
+   - [ ] Each AC uses Given-When-Then format with concrete values and examples
+   - [ ] ACs are written in business language — no implementation details leaked in
+   - [ ] ACs cover happy path, validation/business rules, and error conditions
 
    **Business Clarity**:
-    - [ ] Business value is clear and stated for a specific audience/role
-    - [ ] Scope In and Scope Out clearly delineate boundaries — no ambiguous overlap
-    - [ ] No duplication with other existing stories
-    - [ ] A QA engineer could write test cases from the ACs without reading source code
+   - [ ] Business value is clear and stated for a specific audience/role
+   - [ ] Scope In and Scope Out clearly delineate boundaries — no ambiguous overlap
+   - [ ] No duplication with other existing stories
+   - [ ] A QA engineer could write test cases from the ACs without reading source code
 
    **Sizing and Independence**:
-    - [ ] Story contains at most 2-3 core functional points
-    - [ ] Story can be developed and delivered independently
-    - [ ] Estimated workload is 1-5 days
+   - [ ] Story contains at most 2-3 core functional points
+   - [ ] Story can be developed and delivered independently
+   - [ ] Estimated workload is 1-5 days
 
 7. **Final INVEST re-validation**
 
    After all stories are generated, perform a final check:
 
    **For each story**:
-    - [ ] **Independent**: Does not depend on other stories' implementation details
-    - [ ] **Complete**: Contains a complete functional loop and acceptance criteria
-    - [ ] **Valuable**: Delivers independent business value when implemented alone
-    - [ ] **Estimable**: Development team can accurately estimate development time
-    - [ ] **Right-sized**: 1-5 day workload, at most 3 core functional points
-    - [ ] **Testable**: Has clear test scenarios and acceptance conditions
+   - [ ] **Independent**: Does not depend on other stories' implementation details
+   - [ ] **Complete**: Contains a complete functional loop and acceptance criteria
+   - [ ] **Valuable**: Delivers independent business value when implemented alone
+   - [ ] **Estimable**: Development team can accurately estimate development time
+   - [ ] **Right-sized**: 1-5 day workload, at most 3 core functional points
+   - [ ] **Testable**: Has clear test scenarios and acceptance conditions
 
    **Anti-patterns to avoid**:
-    - Do NOT split by technical layer (frontend/backend/database for the same feature)
-    - Do NOT over-fragment a single API into multiple stories
-    - Do NOT break business logic completeness
-    - Do NOT create complex inter-story dependencies
+   - Do NOT split by technical layer (frontend/backend/database for the same feature)
+   - Do NOT over-fragment a single API into multiple stories
+   - Do NOT break business logic completeness
+   - Do NOT create complex inter-story dependencies
 
 8. **Assemble and save the story document**
 
@@ -264,12 +279,15 @@ Input can be provided in two ways:
    ## INVEST Analysis
 
    ### Abstract Task
+
    [Output from Step 3a]
 
    ### INVEST Evaluation
+
    [Output from Step 3b]
 
    ### Split Strategy
+
    [Output from Step 3c — if splitting was needed]
 
    ---
@@ -278,19 +296,19 @@ Input can be provided in two ways:
    ```
 
    b. **Derive file name**: `[User-story-{N}]{kebab-case-title}.md`
-    - **N**: Next available story number based on existing files in `requirements/`
-    - **title**: Descriptive kebab-case title derived from the feature
+   - **N**: Next available story number based on existing files in `requirements/`
+   - **title**: Descriptive kebab-case title derived from the feature
 
    If the feature splits into multiple stories, generate ONE file per story:
-    - `[User-story-{N}]{story-1-title}.md`
-    - `[User-story-{N+1}]{story-2-title}.md`
-    - etc.
+   - `[User-story-{N}]{story-1-title}.md`
+   - `[User-story-{N+1}]{story-2-title}.md`
+   - etc.
 
    Alternatively, if the stories are closely related and part of a single feature decomposition, generate a single consolidated file.
 
    c. **Create directory and write file(s)**:
-    - Ensure directory `requirements/` exists under the project root (create if not)
-    - Write the complete story document(s) to `requirements/<file-name>.md`
+   - Ensure directory `requirements/` exists under the project root (create if not)
+   - Write the complete story document(s) to `requirements/<file-name>.md`
 
    d. **Show summary to user**:
 
@@ -321,6 +339,7 @@ Input can be provided in two ways:
 **Output**
 
 Structured, INVEST-compliant story document(s) saved to `requirements/`, containing:
+
 - INVEST analysis with abstract task identification and split strategy
 - Complete stories with Background, Business Value, Dependencies and Assumptions, Scope In/Out, and business-focused Acceptance Criteria
 - Quality-checked against business clarity, sizing, and independence checklists
@@ -429,13 +448,13 @@ High-level feature requirements often describe complex capabilities that cannot 
 
 **Separation of Concerns across the SPDD Pipeline**:
 
-| Concern | `/spdd-story` | `/spdd-analysis` | `/spdd-reasons-canvas` |
-|---------|---------------|-------------------|------------------------|
-| Audience | PO, Scrum Master, QA | Dev Team, Architect | Dev Team |
-| Language | Business language | Strategic / conceptual | Technical / implementation |
-| Focus | "What to build & for whom" | "What & Why in codebase context" | "How to build it" |
-| Scope | Feature decomposition, story boundaries | Domain concepts, design direction, risks | Entity models, architecture, operations |
-| ACs | Business scenarios with concrete data | AC coverage & gap analysis | Safeguards with specific metrics |
-| Technical depth | None — out of scope | Strategic (trade-offs, approach) | Full (code structure, error formats, P99) |
-| Codebase access | None (only reads `requirements/`) | Deep concept-driven exploration | Full exploration for implementation |
-| Output | `requirements/[User-story-N]*.md` | `spdd/analysis/*-[Analysis]-*.md` | `spdd/prompt/*.md` (REASONS Canvas) |
+| Concern         | `/spdd-story`                           | `/spdd-analysis`                         | `/spdd-reasons-canvas`                    |
+| --------------- | --------------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| Audience        | PO, Scrum Master, QA                    | Dev Team, Architect                      | Dev Team                                  |
+| Language        | Business language                       | Strategic / conceptual                   | Technical / implementation                |
+| Focus           | "What to build & for whom"              | "What & Why in codebase context"         | "How to build it"                         |
+| Scope           | Feature decomposition, story boundaries | Domain concepts, design direction, risks | Entity models, architecture, operations   |
+| ACs             | Business scenarios with concrete data   | AC coverage & gap analysis               | Safeguards with specific metrics          |
+| Technical depth | None — out of scope                     | Strategic (trade-offs, approach)         | Full (code structure, error formats, P99) |
+| Codebase access | None (only reads `requirements/`)       | Deep concept-driven exploration          | Full exploration for implementation       |
+| Output          | `requirements/[User-story-N]*.md`       | `spdd/analysis/*-[Analysis]-*.md`        | `spdd/prompt/*.md` (REASONS Canvas)       |

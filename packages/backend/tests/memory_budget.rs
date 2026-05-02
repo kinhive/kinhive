@@ -9,11 +9,14 @@
 
 #[path = "common/rss.rs"]
 mod rss;
+#[path = "common/sqlite_seed.rs"]
+mod sqlite_seed;
 
 use backend_rs::mirror_state::{MirrorEntry, MirrorStateStore, PathKind};
 use backend_rs::reconciler::{IncomingManifestEntry, ReconcilerConfig, ReconciliationInput};
 
 use rss::RssSampler;
+use sqlite_seed::batch_insert_mirror_entries;
 use tempfile::TempDir;
 
 // ── Budget constants ────────────────────────────────────────────────────────
@@ -30,28 +33,6 @@ const MIRROR_CURSOR_100K_GROWTH_KB: u64 = 20_000; // 20 MB growth
 const RECONCILER_CURSOR_10K_GROWTH_KB: u64 = 30_000; // 30 MB growth
 
 // ── Fixture helpers ──────────────────────────────────────────────────────────
-
-fn make_mirror_entries(share_id: &str, count: usize) -> Vec<MirrorEntry> {
-    (0..count)
-        .map(|i| MirrorEntry {
-            share_id: share_id.to_string(),
-            relative_path: format!("file_{:06}.txt", i),
-            path_kind: PathKind::Mirrored,
-            content_hash: Some(format!("hash_v1_{:06}", i)),
-            last_seen_revision: Some(format!("rev_{:06}", i)),
-        })
-        .collect()
-}
-
-fn make_manifest_unchanged(count: usize) -> Vec<IncomingManifestEntry> {
-    (0..count)
-        .map(|i| IncomingManifestEntry {
-            relative_path: format!("file_{:06}.txt", i),
-            content_hash: format!("hash_v1_{:06}", i),
-            last_seen_revision: format!("rev_{:06}", i),
-        })
-        .collect()
-}
 
 fn make_manifest_with_renames(
     total: usize,
@@ -177,23 +158,12 @@ async fn memory_budget_reconciler_low_memory_bounded() {
 async fn memory_budget_mirror_cursor_flat() {
     let tmp = TempDir::new().unwrap();
     let db_path = tmp.path().join("mirror.db");
+    // Initialize schema once, then use a transaction for fast seeding.
+    MirrorStateStore::load(db_path.clone()).await.unwrap();
+    batch_insert_mirror_entries(&db_path, "test_share", 100_000, "hash");
     let store = MirrorStateStore::load(db_path).await.unwrap();
 
     let share_id = "test_share";
-
-    // Insert 100k entries
-    for i in 0..100_000u64 {
-        store
-            .upsert_entry(
-                share_id,
-                &format!("file_{:06}.txt", i),
-                PathKind::Mirrored,
-                Some(&format!("hash_{:06}", i)),
-                Some(&format!("rev_{:06}", i)),
-            )
-            .await
-            .unwrap();
-    }
 
     let mut sampler = RssSampler::new();
 
@@ -205,7 +175,7 @@ async fn memory_budget_mirror_cursor_flat() {
             Ok(Some(_entry)) => {
                 entry_count += 1;
                 // Sample every 10k entries
-                if entry_count % 10_000 == 0 {
+                if entry_count.is_multiple_of(10_000) {
                     sampler.sample(&format!("after_{}_entries", entry_count));
                 }
             }
@@ -226,23 +196,12 @@ async fn memory_budget_mirror_cursor_flat() {
 async fn memory_budget_reconciler_cursor_growth() {
     let tmp = TempDir::new().unwrap();
     let db_path = tmp.path().join("mirror.db");
+    // Initialize schema once, then use a transaction for fast seeding.
+    MirrorStateStore::load(db_path.clone()).await.unwrap();
+    batch_insert_mirror_entries(&db_path, "test_share", 10_000, "hash_v1");
     let store = MirrorStateStore::load(db_path).await.unwrap();
 
     let share_id = "test_share";
-
-    // Insert 10k tracked entries into mirror state
-    for i in 0..10_000u64 {
-        store
-            .upsert_entry(
-                share_id,
-                &format!("file_{:06}.txt", i),
-                PathKind::Mirrored,
-                Some(&format!("hash_v1_{:06}", i)),
-                Some(&format!("rev_{:06}", i)),
-            )
-            .await
-            .unwrap();
-    }
 
     // Build incoming manifest with 20% updates (different hashes)
     let mut incoming: Vec<IncomingManifestEntry> = (0..10_000)

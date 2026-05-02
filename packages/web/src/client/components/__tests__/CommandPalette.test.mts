@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { Component } from "ripple";
 import { flushSync, mount } from "ripple";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,7 +11,7 @@ function mountCommandPalette(props?: {
 	onOpenJoin?: () => void;
 }) {
 	const target = document.createElement("div");
-	const cleanup = mount(CommandPalette, {
+	const cleanup = mount(CommandPalette as Component, {
 		target,
 		props: {
 			onNavigate: props?.onNavigate ?? vi.fn(),
@@ -85,7 +86,7 @@ describe("CommandPalette", () => {
 		});
 		flush();
 
-		const buttons = target.querySelectorAll("button.ticket-row");
+		const buttons = target.querySelectorAll("button.action-row");
 		const labels = Array.from(buttons).map((b) => b.textContent?.trim());
 		expect(labels).toContain("Go to Folders");
 		expect(labels).toContain("New Folder");
@@ -97,7 +98,7 @@ describe("CommandPalette", () => {
 		const { target } = mountCommandPalette({ onNavigate });
 		triggerCommandPalette();
 		flush();
-		const buttons = target.querySelectorAll("button.ticket-row");
+		const buttons = target.querySelectorAll("button.action-row");
 		const sharesBtn = Array.from(buttons).find(
 			(b) => b.textContent?.trim() === "Go to Folders",
 		) as HTMLButtonElement;
@@ -109,7 +110,7 @@ describe("CommandPalette", () => {
 		const { target } = mountCommandPalette();
 		triggerCommandPalette();
 		flush();
-		const buttons = target.querySelectorAll("button.ticket-row");
+		const buttons = target.querySelectorAll("button.action-row");
 		(buttons[0] as HTMLButtonElement).click();
 		flush();
 		expect(target.querySelector("input")).toBeNull();
@@ -120,7 +121,7 @@ describe("CommandPalette", () => {
 		const { target } = mountCommandPalette({ onOpenCreate });
 		triggerCommandPalette();
 		flush();
-		const buttons = target.querySelectorAll("button.ticket-row");
+		const buttons = target.querySelectorAll("button.action-row");
 		const btn = Array.from(buttons).find(
 			(b) => b.textContent?.trim() === "New Folder",
 		) as HTMLButtonElement;
@@ -133,7 +134,7 @@ describe("CommandPalette", () => {
 		const { target } = mountCommandPalette({ onOpenJoin });
 		triggerCommandPalette();
 		flush();
-		const buttons = target.querySelectorAll("button.ticket-row");
+		const buttons = target.querySelectorAll("button.action-row");
 		const btn = Array.from(buttons).find(
 			(b) => b.textContent?.trim() === "Add Shared Folder",
 		) as HTMLButtonElement;

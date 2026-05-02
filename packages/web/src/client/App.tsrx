@@ -24,8 +24,7 @@ import { apiQueryClient } from "./cache/queryClient.mts";
 import { queryKeys } from "./cache/queryKeys.mts";
 import { pathPicker } from "./utils/pathPicker.mts";
 import "./tailwind.css";
-
-type WorkspaceTab = "status" | "folders" | "links" | "people" | "storage";
+import type { WorkspaceTab } from "./types.mts";
 
 export component App() {
 	const &{ lastError, shares, createShare, joinShare, refreshShares } =
@@ -85,9 +84,7 @@ export component App() {
 
 	<div class="min-h-screen">
 		<header class="app-header px-5 py-4 md:px-8 md:py-5">
-			<div
-				class="max-w-[1400px] mx-auto flex items-center justify-between gap-4"
-			>
+			<div class="max-w-350 mx-auto flex items-center justify-between gap-4">
 				<div>
 					<p
 						class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
@@ -115,7 +112,7 @@ export component App() {
 		</header>
 
 		<main
-			class="max-w-[1400px] mx-auto p-4 md:p-8 grid grid-cols-1 xl:grid-cols-[220px_1fr_320px] gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)] xl:items-start"
+			class="max-w-350 mx-auto p-4 md:p-8 grid grid-cols-1 xl:grid-cols-[220px_1fr_320px] gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)] xl:items-start"
 		>
 			<aside class="panel p-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto">
 				<p

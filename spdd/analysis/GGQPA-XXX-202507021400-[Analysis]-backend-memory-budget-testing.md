@@ -19,6 +19,7 @@ The backend needs predictable memory behavior as dataset sizes grow. Early regre
 ## Domain Concepts Extracted
 
 ### Domain Nouns
+
 - Reconciler (sort-merge diff engine)
 - MirrorState (SQLite persistence for mirror entries)
 - ReadSync (background sync pipeline)
@@ -27,6 +28,7 @@ The backend needs predictable memory behavior as dataset sizes grow. Early regre
 - RSS (Resident Set Size)
 
 ### Action Verbs
+
 - Reconcile (diff local vs remote)
 - Paginate (cursor-based iteration)
 - Apply (sync entries to filesystem)
@@ -37,6 +39,7 @@ The backend needs predictable memory behavior as dataset sizes grow. Early regre
 ## Targeted Codebase Exploration
 
 ### Reconciler (`src/reconciler.rs`)
+
 - Core: `reconcile()` function takes local and remote sorted iterators
 - Produces `ReconcileAction` enum: `Add`, `Remove`, `Update`, `Rename`
 - Internal: rename buffer accumulates potential renames before flush
@@ -44,18 +47,21 @@ The backend needs predictable memory behavior as dataset sizes grow. Early regre
 - Existing tests in `packages/backend/tests/` validate correctness but not memory
 
 ### Mirror State (`src/mirror_state.rs`)
+
 - SQLite store with `mirror_entries` table
 - Cursor-based pagination via `list_entries(after_key, limit)` pattern
 - **Memory concern**: large result sets without proper cursor use could load entire table
 - Existing: unit tests for CRUD, no scale tests
 
 ### Read Sync (`src/sync/`)
+
 - `ReadSyncManager` orchestrates background workers per share
 - Workers iterate doc entries and apply changes to local FS
 - **Memory concern**: applying large batches might retain vectors of pending ops
 - Progress tracked in-memory via `HashMap<ShareId, SyncProgress>`
 
 ### Watcher (`src/fs/`)
+
 - `WatcherManager` per-share filesystem monitoring
 - Scan loop: walk directory tree, compute hashes, compare with doc state
 - **Memory concern**: full directory listing held in memory during scan
@@ -63,17 +69,20 @@ The backend needs predictable memory behavior as dataset sizes grow. Early regre
 ## Strategic Approach
 
 ### Architecture Pattern: Memory Sampling Test Harness
+
 - Create a reusable RSS sampling helper that snapshots process memory at key points
 - Use `procfs` crate or `/proc/self/status` on Linux for peak RSS
 - Define budget thresholds as `#[should_panic]` or assertion-based tests
 - Run in standard `cargo test` — no separate CI job initially
 
 ### Fixture Strategy
+
 - Deterministic: use `TempDir` + sequential file generation
 - Scale tiers: 10k files (fast), 100k entries (cursor-focused)
 - Avoid randomness — reproducible memory profiles
 
 ### Risk Analysis
+
 - **Low risk**: Pure addition of test code, no production changes
 - **Medium concern**: RSS measurement portability (Linux /proc required in CI)
 - **Mitigation**: Gate memory tests behind `#[cfg(target_os = "linux")]` or feature flag

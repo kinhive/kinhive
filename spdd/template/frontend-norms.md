@@ -19,7 +19,7 @@
 ## Compiler Pitfalls (MUST respect)
 
 - Text on own line is dropped — always inline with parent tag or use expression
-- Mixed text+expression fails — use template literals: `` {`text${expr}`} ``
+- Mixed text+expression fails — use template literals: ``{`text${expr}`}``
 - Vite plugin: `import { ripple } from "@ripple-ts/vite-plugin"` (named, NOT default)
 - Import extensions: `.tsrx` files use `.mts` extension in import paths
 

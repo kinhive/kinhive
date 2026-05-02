@@ -3,12 +3,14 @@
 ## Requirements
 
 Establish predictable memory behavior and early regression detection for core backend components under growing datasets:
+
 - Measure peak RSS and allocation patterns for reconciliation, mirror_state pagination, read-sync apply, and watcher scan
 - Define repeatable synthetic fixtures at two scale tiers (10k files, 100k entries)
 - Assert bounded memory growth — fail when peak RSS exceeds budget thresholds
 - Enable memory tests as an opt-in suite alongside existing `cargo test`
 
 Scope boundaries:
+
 - Test code only — no production code changes
 - Four components: reconciler, mirror_state, read-sync, watcher
 - Linux-only RSS measurement (gate with `#[cfg(target_os = "linux")]`)
@@ -83,18 +85,21 @@ MemoryBudget --> RssSampler : validates against
 ## Structure
 
 ### Module Architecture
+
 1. Test utilities: `packages/backend/tests/common/rss.rs` — RSS sampling helper
 2. Test utilities: `packages/backend/tests/common/fixtures.rs` — Fixture builder
 3. Integration test: `packages/backend/tests/memory_budget.rs` — All memory budget tests
 4. Under test: `src/reconciler.rs`, `src/mirror_state.rs`, `src/sync/`, `src/fs/`
 
 ### Dependencies
+
 1. `memory_budget.rs` → `common::rss` (sampling), `common::fixtures` (data generation)
 2. `memory_budget.rs` → production modules (reconciler, mirror_state) for exercising real code paths
 3. `rss.rs` → `std::fs::read_to_string("/proc/self/status")` (Linux only)
 4. `fixtures.rs` → `tempfile::TempDir`, `std::fs`
 
 ### Trait/Interface Relationships
+
 1. `RssSampler` is a standalone test utility struct, no traits
 2. `FixtureBuilder` uses builder pattern with method chaining
 3. No production code interfaces change
@@ -102,6 +107,7 @@ MemoryBudget --> RssSampler : validates against
 ## Operations
 
 ### Create RSS Sampler Utility - `tests/common/rss.rs`
+
 1. Responsibility: Measure process RSS at sample points during tests
 2. Location: `packages/backend/tests/common/rss.rs`
 3. Public interface:
@@ -116,6 +122,7 @@ MemoryBudget --> RssSampler : validates against
 5. Constraints: `#[cfg(target_os = "linux")]` on entire module
 
 ### Create Fixture Builder - `tests/common/fixtures.rs`
+
 1. Responsibility: Generate deterministic test file trees at scale
 2. Location: `packages/backend/tests/common/fixtures.rs`
 3. Public interface:
@@ -133,6 +140,7 @@ MemoryBudget --> RssSampler : validates against
 5. Constraints: Sequential naming for reproducible sort order
 
 ### Create Reconciler Memory Test
+
 1. Responsibility: Assert reconciler rename buffer stays bounded under 10k-file rename-heavy workloads
 2. Location: `packages/backend/tests/memory_budget.rs`
 3. Test: `#[tokio::test] #[ignore] async fn reconciler_rename_heavy_memory_bounded()`
@@ -144,6 +152,7 @@ MemoryBudget --> RssSampler : validates against
    - Assert peak RSS under budget (e.g., 50 MB for 10k files)
 
 ### Create Mirror State Pagination Memory Test
+
 1. Responsibility: Assert cursor pagination memory stays flat across 100k entries
 2. Location: `packages/backend/tests/memory_budget.rs`
 3. Test: `#[tokio::test] #[ignore] async fn mirror_state_cursor_memory_flat()`
@@ -156,6 +165,7 @@ MemoryBudget --> RssSampler : validates against
    - Assert peak RSS growth under budget (< 10 MB growth over baseline)
 
 ### Create Sync Apply Memory Test
+
 1. Responsibility: Assert read-sync apply pipeline doesn't retain unbounded vectors
 2. Location: `packages/backend/tests/memory_budget.rs`
 3. Test: `#[tokio::test] #[ignore] async fn sync_apply_no_unbounded_retention()`
@@ -165,6 +175,7 @@ MemoryBudget --> RssSampler : validates against
    - Assert peak RSS bounded
 
 ### Create Watcher Scan Memory Test
+
 1. Responsibility: Assert watcher directory scan memory proportional to tree size
 2. Location: `packages/backend/tests/memory_budget.rs`
 3. Test: `#[tokio::test] #[ignore] async fn watcher_scan_memory_proportional()`
@@ -178,11 +189,13 @@ MemoryBudget --> RssSampler : validates against
 ## Norms
 
 Include from `spdd/template/backend-norms.md`:
+
 - Zero clippy warnings, cargo fmt enforced
 - Integration tests with real FS (TempDir)
 - Verification checklist: fmt → clippy → test
 
 Feature-specific:
+
 - All memory tests gated with `#[cfg(target_os = "linux")]`
 - All memory tests marked `#[ignore]` for opt-in execution
 - Budget thresholds documented as constants with rationale comments
@@ -192,6 +205,7 @@ Feature-specific:
 ## Safeguards
 
 Include from `spdd/template/global-safeguards.md` plus:
+
 1. **No production changes**: This feature adds test code only — do NOT modify `src/` files
 2. **Linux-only gating**: All procfs-dependent code must be behind `#[cfg(target_os = "linux")]`
 3. **Opt-in execution**: Memory tests must use `#[ignore]` — normal `cargo test` must not run them

@@ -86,9 +86,15 @@ impl RssSampler {
     }
 
     fn format_samples(&self) -> String {
+        let baseline_time = self.samples.first().map(|s| s.timestamp);
         self.samples
             .iter()
-            .map(|s| format!("  [{}] {} KB", s.label, s.rss_kb))
+            .map(|s| {
+                let elapsed_ms = baseline_time
+                    .map(|t| s.timestamp.duration_since(t).as_millis())
+                    .unwrap_or(0);
+                format!("  [+{}ms] [{}] {} KB", elapsed_ms, s.label, s.rss_kb)
+            })
             .collect::<Vec<_>>()
             .join("\n")
     }

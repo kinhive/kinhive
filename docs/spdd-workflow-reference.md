@@ -5,31 +5,38 @@ This document covers naming conventions, file lifecycle, git conventions, and th
 ## File Naming Convention
 
 ### Analysis Files
+
 ```
 spdd/analysis/{ID}-{TIMESTAMP}-[Analysis]-{description}.md
 ```
+
 - `GGQPA-XXX-202605021200-[Analysis]-ticket-expiry-automation.md`
 - `GH-42-202605031400-[Analysis]-sync-resume-disconnect.md`
 
 ### REASONS Canvas Files
+
 ```
 spdd/prompt/{ID}-{TIMESTAMP}-[{ACTION}]-{description}.md
 ```
+
 - `GGQPA-XXX-202605021230-[Feat]-ticket-expiry-automation.md`
 - `GH-42-202605031430-[Fix]-sync-resume-after-disconnect.md`
 - `baseline-{subsystem}.md` (for pre-existing subsystem baselines)
 
 ### Review Files
+
 ```
 spdd/review/{ID}-{TIMESTAMP}-[Review]-{description}.md
 ```
 
 ### User Stories
+
 ```
 requirements/[User-story-{N}]{kebab-case-title}.md
 ```
 
 ### Conventions
+
 - **ID**: GitHub issue number (e.g., `GH-42`) or `GGQPA-XXX` if no issue
 - **TIMESTAMP**: `YYYYMMDDHHmm` format
 - **ACTION**: `[Feat]`, `[Fix]`, `[Refactor]`, `[Test]`, `[Docs]`
@@ -54,12 +61,12 @@ flowchart TD
 
 ### Retention Rules
 
-| Artifact | Retention | Notes |
-|----------|-----------|-------|
-| `spdd/prompt/*.md` | **Permanent** | Evolves with code — the primary SPDD artifact |
-| `spdd/analysis/*.md` | **Permanent** | Strategic context for future reference |
-| `spdd/review/*.md` | **Ephemeral** | Delete after findings addressed and code merged |
-| `requirements/*.md` | **Permanent** | Business-level stories for traceability |
+| Artifact             | Retention     | Notes                                                   |
+| -------------------- | ------------- | ------------------------------------------------------- |
+| `spdd/prompt/*.md`   | **Permanent** | Evolves with code — the primary SPDD artifact           |
+| `spdd/analysis/*.md` | **Permanent** | Strategic context for future reference                  |
+| `spdd/review/*.md`   | **Ephemeral** | Delete after findings addressed and code merged         |
+| `requirements/*.md`  | **Permanent** | Business-level stories for traceability                 |
 | `spdd/template/*.md` | **Permanent** | Reusable norms/safeguards; update as conventions evolve |
 
 ## Git Commit Conventions
