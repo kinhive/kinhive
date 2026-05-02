@@ -52,7 +52,6 @@ This project has clear characteristics that match SPDD's sweet spot (★★★�
 | Todo workflow               | `todos/README.md` + files                       | Coexists — SPDD for feature specs, todos for in-flight checklists |
 | Architecture docs           | `docs/01-08*.md`                                | Maps to **Requirements + Approach** context                       |
 | Backend README              | `packages/backend/README.md`                    | Maps to **Structure + Entities**                                  |
-| Superpowers skills          | Various SKILL.md files                          | Coexists — brainstorming/planning skills complement SPDD          |
 
 ---
 
@@ -592,27 +591,13 @@ Add to the existing "PR Checklist Additions" section in `copilot-instructions.md
 Add to "Reference Docs" in `copilot-instructions.md`:
 
 ```markdown
-- SPDD workflow and commands: `docs/superpowers/plans/spdd-migration.md` (this file)
+- SPDD migration plan: `docs/spdd-migration.md`
 - Reusable backend norms: `spdd/template/backend-norms.md`
 - Reusable frontend norms: `spdd/template/frontend-norms.md`
 - Global safeguards: `spdd/template/global-safeguards.md`
 ```
 
-### 3.4 Bridge with Superpowers Skills
-
-The existing Superpowers skills complement SPDD:
-
-| Superpowers Skill                | SPDD Relationship                                                           |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| `brainstorming`                  | Use BEFORE `/spdd-story` — explore intent and requirements                  |
-| `writing-plans`                  | Use `/spdd-reasons-canvas` INSTEAD of generic plans for feature work        |
-| `executing-plans`                | Use `/spdd-generate` INSTEAD of generic execution for SPDD-tracked features |
-| `requesting-code-review`         | Use `/spdd-code-review` for SPDD-tracked features                           |
-| `test-driven-development`        | TDD still applies — write tests alongside `/spdd-generate` output           |
-| `verification-before-completion` | Run verification checklist AFTER `/spdd-generate`                           |
-| `systematic-debugging`           | Still use for runtime bugs; if fix changes behavior → `/spdd-prompt-update` |
-
-### 3.5 Bridge with Todo Workflow
+### 3.4 Bridge with Todo Workflow
 
 The existing `todos/` workflow and SPDD serve different purposes:
 
