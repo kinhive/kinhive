@@ -33,7 +33,7 @@
 		"test:backend:migrations": "cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migrations_are_tracked_in_schema_migrations_table && cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migration_version_prefixes_are_unique",
 		"test:all": "pnpm test:backend && pnpm test:frontend",
 		"test:ci": "pnpm check:openapi:generated && pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
-		"prepare": "husky install"
+		"prepare": "husky"
 	},
 	"lint-staged": {
 		"*.{js,jsx,ts,tsx,mjs,mts,cjs,cts,json,css,tsrx}": [
@@ -48,6 +48,7 @@
 		"@tsrx/eslint-parser": "0.3.42",
 		"@tsrx/eslint-plugin": "0.3.42",
 		"@tsrx/prettier-plugin": "0.3.42",
+		"@tsrx/typescript-plugin": "0.3.42",
 		"@types/debug": "^4.1.13",
 		"@types/node": "^24.12.0",
 		"concurrently": "^9.2.1",

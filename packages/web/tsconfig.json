@@ -6,7 +6,14 @@
 		"lib": ["ES2024", "DOM"],
 		"skipLibCheck": true,
 		"jsx": "react-jsx",
-		"jsxImportSource": "ripple"
+		"jsxImportSource": "ripple",
+		"rewriteRelativeImportExtensions": false,
+		"allowImportingTsExtensions": true,
+		"plugins": [
+			{
+				"name": "@tsrx/typescript-plugin"
+			}
+		]
 	},
 	"include": ["src"]
 }

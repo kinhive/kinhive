@@ -25,7 +25,7 @@ import { queryKeys } from "./cache/queryKeys.mts";
 import { pathPicker } from "./utils/pathPicker.mts";
 import "./tailwind.css";
 
-type WorkspaceTab = "overview" | "shares" | "tickets" | "peers" | "mounts";
+type WorkspaceTab = "status" | "folders" | "links" | "people" | "storage";
 
 export component App() {
 	const &{ lastError, shares, createShare, joinShare, refreshShares } =
@@ -42,7 +42,7 @@ export component App() {
 	const &{ peers, peersLoading, peersError, revokePeer } = usePeers();
 	const &{ activity, activityError } = useActivity();
 
-	let &[activeTab] = track<WorkspaceTab>("overview");
+	let &[activeTab] = track<WorkspaceTab>("status");
 	let &[selectedShareId] = track<string | null>(null);
 	let &[createModalOpen] = track(false);
 	let &[joinModalOpen] = track(false);
@@ -58,7 +58,7 @@ export component App() {
 			{ queryKey: [...queryKeys.mounts()] },
 		);
 		createModalOpen = false;
-		activeTab = "shares";
+		activeTab = "folders";
 	}
 
 	async function onJoin(ticket: string, rootPath?: string) {
@@ -67,7 +67,7 @@ export component App() {
 			{ queryKey: [...queryKeys.mounts()] },
 		);
 		await refreshTickets();
-		activeTab = "tickets";
+		activeTab = "links";
 	}
 
 	async function onIssueTicket(
@@ -80,7 +80,7 @@ export component App() {
 			{ docId: shareId, mode, expiresAt, constraints },
 		);
 		await refreshTickets();
-		activeTab = "tickets";
+		activeTab = "links";
 	}
 
 	<div class="min-h-screen">
@@ -124,40 +124,40 @@ export component App() {
 				<div class="space-y-1">
 					<button
 						class={`nav-item ${
-							activeTab === "overview" ? "nav-item-active" : ""
+							activeTab === "status" ? "nav-item-active" : ""
 						}`}
 						onClick={() => {
-							activeTab = "overview";
+							activeTab = "status";
 						}}
 					>"Status"</button>
 					<button
 						class={`nav-item ${
-							activeTab === "shares" ? "nav-item-active" : ""
+							activeTab === "folders" ? "nav-item-active" : ""
 						}`}
 						onClick={() => {
-							activeTab = "shares";
+							activeTab = "folders";
 						}}
 					>"Folders"</button>
 					<button
-						class={`nav-item ${
-							activeTab === "tickets" ? "nav-item-active" : ""
-						}`}
+						class={`nav-item ${activeTab === "links" ? "nav-item-active" : ""}`}
 						onClick={() => {
-							activeTab = "tickets";
+							activeTab = "links";
 						}}
 					>"Links"</button>
 					<button
-						class={`nav-item ${activeTab === "peers" ? "nav-item-active" : ""}`}
+						class={`nav-item ${
+							activeTab === "people" ? "nav-item-active" : ""
+						}`}
 						onClick={() => {
-							activeTab = "peers";
+							activeTab = "people";
 						}}
 					>"People"</button>
 					<button
 						class={`nav-item ${
-							activeTab === "mounts" ? "nav-item-active" : ""
+							activeTab === "storage" ? "nav-item-active" : ""
 						}`}
 						onClick={() => {
-							activeTab = "mounts";
+							activeTab = "storage";
 						}}
 					>"Storage"</button>
 				</div>
@@ -168,7 +168,7 @@ export component App() {
 					<ErrorDisplay error={lastError} />
 				}
 
-				if (activeTab === "overview") {
+				if (activeTab === "status") {
 					<OverviewTab
 						{shares}
 						{nodeInfo}
@@ -178,7 +178,7 @@ export component App() {
 					/>
 				}
 
-				if (activeTab === "shares") {
+				if (activeTab === "folders") {
 					<div class="space-y-4">
 						<IssueTicketForm {shares} {mounts} {onIssueTicket} />
 					</div>
@@ -192,7 +192,7 @@ export component App() {
 					/>
 				}
 
-				if (activeTab === "tickets") {
+				if (activeTab === "links") {
 					<TicketsTab
 						{issuedTickets}
 						{joinedTickets}
@@ -201,7 +201,7 @@ export component App() {
 					/>
 				}
 
-				if (activeTab === "peers") {
+				if (activeTab === "people") {
 					<PeersTab
 						{peers}
 						{peersLoading}
@@ -210,7 +210,7 @@ export component App() {
 					/>
 				}
 
-				if (activeTab === "mounts") {
+				if (activeTab === "storage") {
 					<MountsTab {mounts} {mountsLoading} {mountsError} />
 				}
 			</section>

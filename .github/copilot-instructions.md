@@ -32,43 +32,13 @@ E2E behavior to preserve:
 
 ## Conventions
 
-- Ripple tracked values in `.tsrx` files use lazy destructuring:
-  - Component state: `let &[x] = track<T>(value)` — read/write `x` directly.
-  - Component props: `export component Foo(&{ a, b }: { a: T; b: U })`
-  - Hook consumers: `const &{ x, y } = useHook()`
-- All frontend files use Prettier for formatting and ESLint for linting (unified toolchain).
+- Frontend conventions (Ripple reactivity, `.tsrx` syntax, formatting, linting, accessibility): see `.github/instructions/web.instructions.md`.
 - Keep module boundaries clear: sync lifecycle in `sync`, filesystem concerns in `fs`, persistence in `mirror_state`.
 
 ## UI Terminology
 
-The frontend uses consumer-friendly language, **not** P2P/library jargon.
-Backend API names remain unchanged — mapping happens only in the frontend.
+See `.github/instructions/web.instructions.md` → "UI Terminology" for the full mapping table and writing conventions.
 
-| Internal / API Term    | User-Facing Label      | Context                       |
-| ---------------------- | ---------------------- | ----------------------------- |
-| Share (noun)           | Shared Folder / Folder | Tab: "Folders"                |
-| Ticket                 | Link / Invite Link     | Tab: "Links"                  |
-| Generate Read Ticket   | Get view-only link     | ShareDetails action           |
-| Generate Write Ticket  | Get edit link          | ShareDetails action           |
-| Join via Ticket        | Add Shared Folder      | Header button / modal title   |
-| Peers                  | People                 | Tab: "People"                 |
-| Node Health            | Device Status          | OverviewTab heading           |
-| Node Id                | Device ID              | OverviewTab label             |
-| Issued Tickets         | Active Links           | TicketsTab section            |
-| Joined Tickets         | Shared with me         | TicketsTab section            |
-| Overview               | Status                 | Tab: "Status"                 |
-| Mounts                 | Storage                | Tab: "Storage"                |
-| Revoke (peer)          | Remove access          | PeersTab button               |
-| Revoke (ticket)        | Disable                | TicketsTab button             |
-| Capability: Read/Write | Access: View/Edit      | ShareDetails, IssueTicketForm |
-
-When adding new UI text, follow these conventions:
-
-- Prefer verbs users understand: "Create", "Add", "Remove", "Disable" over "Issue", "Revoke", "Join".
-- Never expose "ticket", "peer", "node", "entitlement", or "mount" in user-facing strings.
-- Use "folder" (not "share") when referring to the thing being shared.
-- Use "link" (not "ticket") when referring to the sharing mechanism.
-- Use "people" (not "peers") when referring to connected users/devices.
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
 - Formatting: `pnpm format` (Prettier). Linting: `pnpm lint` (ESLint). Both run on commit via lint-staged.
 - For complex tasks, maintain phase-based checklist files in `todos/` and remove them once fully complete (see `todos/README.md`).

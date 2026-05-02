@@ -49,13 +49,13 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
 
 		const selectedShare = shares.find((s) => s.id === shareId) ?? null;
 		const selectedMount =
-			selectedShare?.root_path
-				? resolveMountForPath(selectedShare.root_path, mounts)
+			selectedShare?.rootPath
+				? resolveMountForPath(selectedShare.rootPath, mounts)
 				: null;
 
 		if (mode === "Write" && selectedMount?.isReadOnly) {
 			error =
-				`Cannot issue Write ticket: ${selectedShare?.root_path} is on read-only mount ${selectedMount.target}.`;
+				`Cannot issue Write ticket: ${selectedShare?.rootPath} is on read-only mount ${selectedMount.target}.`;
 			return;
 		}
 

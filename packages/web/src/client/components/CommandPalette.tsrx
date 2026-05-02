@@ -4,7 +4,7 @@ import {
 	onGlobalKeydown,
 } from "../utils/platform.mts";
 
-type WorkspaceTab = "overview" | "shares" | "tickets" | "peers" | "mounts";
+type WorkspaceTab = "status" | "folders" | "links" | "people" | "storage";
 
 type CommandAction = {
 	label: string;
@@ -27,31 +27,31 @@ export component CommandPalette(&{
 		{
 			label: "Go to Status",
 			run: () => {
-				onNavigate("overview");
+				onNavigate("status");
 			},
 		},
 		{
 			label: "Go to Folders",
 			run: () => {
-				onNavigate("shares");
+				onNavigate("folders");
 			},
 		},
 		{
 			label: "Go to Links",
 			run: () => {
-				onNavigate("tickets");
+				onNavigate("links");
 			},
 		},
 		{
 			label: "Go to People",
 			run: () => {
-				onNavigate("peers");
+				onNavigate("people");
 			},
 		},
 		{
 			label: "Go to Storage",
 			run: () => {
-				onNavigate("mounts");
+				onNavigate("storage");
 			},
 		},
 		{

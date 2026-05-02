@@ -44,22 +44,34 @@ applyTo: "packages/web/**"
 
 ## UI Terminology
 
-User-facing text must use consumer-friendly language. Never use P2P jargon in UI strings:
+User-facing text must use consumer-friendly language, **not** P2P/library jargon.
+Backend API names remain unchanged — mapping happens only in the frontend.
 
-- "Folder" not "Share" (noun) — tab: "Folders"
-- "Link" not "Ticket" — tab: "Links"
-- "People" not "Peers" — tab: "People"
-- "Storage" not "Mounts" — tab: "Storage"
-- "Status" not "Overview" — tab: "Status"
-- "Device Status/ID" not "Node Health/Id"
-- "View/Edit" not "Read/Write" for access levels
-- "Remove access" / "Disable" not "Revoke"
-- "Get view-only link" / "Get edit link" not "Generate Read/Write Ticket"
-- "Add Shared Folder" not "Join Ticket"
+| Internal / API Term    | User-Facing Label      | Context                       |
+| ---------------------- | ---------------------- | ----------------------------- |
+| Share (noun)           | Shared Folder / Folder | Tab: "Folders"                |
+| Ticket                 | Link / Invite Link     | Tab: "Links"                  |
+| Generate Read Ticket   | Get view-only link     | ShareDetails action           |
+| Generate Write Ticket  | Get edit link          | ShareDetails action           |
+| Join via Ticket        | Add Shared Folder      | Header button / modal title   |
+| Peers                  | People                 | Tab: "People"                 |
+| Node Health            | Device Status          | OverviewTab heading           |
+| Node Id                | Device ID              | OverviewTab label             |
+| Issued Tickets         | Active Links           | TicketsTab section            |
+| Joined Tickets         | Shared with me         | TicketsTab section            |
+| Overview               | Status                 | Tab: "Status"                 |
+| Mounts                 | Storage                | Tab: "Storage"                |
+| Revoke (peer)          | Remove access          | PeersTab button               |
+| Revoke (ticket)        | Disable                | TicketsTab button             |
+| Capability: Read/Write | Access: View/Edit      | ShareDetails, IssueTicketForm |
 
-Backend API names (`ticket`, `peer`, `share`, `mode: Read|Write`) remain unchanged.
-Mapping happens only in frontend display text.
-See full mapping in `.github/copilot-instructions.md` → "UI Terminology".
+When adding new UI text, follow these conventions:
+
+- Prefer verbs users understand: "Create", "Add", "Remove", "Disable" over "Issue", "Revoke", "Join".
+- Never expose "ticket", "peer", "node", "entitlement", or "mount" in user-facing strings.
+- Use "folder" (not "share") when referring to the thing being shared.
+- Use "link" (not "ticket") when referring to the sharing mechanism.
+- Use "people" (not "peers") when referring to connected users/devices.
 
 ## Semantic HTML and Accessibility
 

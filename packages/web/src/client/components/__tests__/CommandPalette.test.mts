@@ -102,7 +102,7 @@ describe("CommandPalette", () => {
 			(b) => b.textContent?.trim() === "Go to Folders",
 		) as HTMLButtonElement;
 		sharesBtn.click();
-		expect(onNavigate).toHaveBeenCalledWith("shares");
+		expect(onNavigate).toHaveBeenCalledWith("folders");
 	});
 
 	it("closes palette after running a command", () => {
