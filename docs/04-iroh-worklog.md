@@ -8,12 +8,12 @@ Status: **Migration complete** — Rust backend is now the active backend path a
 
 Rust backend (`axum` + Iroh stack) is the production development path.
 
-| File | Purpose |
-|------|---------|
-| `src/lib.rs` | App wiring (`create_app`, handlers, startup/shutdown orchestration) |
-| `src/main.rs` | Thin entrypoint calling `backend_rs::run()` |
-| `src/watcher.rs` | `WatcherManager` filesystem poller + doc/blob sync |
-| `src/auth.rs` | `AuthHook` (`EndpointHooks`) whitelist enforcement |
+| File             | Purpose                                                             |
+| ---------------- | ------------------------------------------------------------------- |
+| `src/lib.rs`     | App wiring (`create_app`, handlers, startup/shutdown orchestration) |
+| `src/main.rs`    | Thin entrypoint calling `backend_rs::run()`                         |
+| `src/watcher.rs` | `WatcherManager` filesystem poller + doc/blob sync                  |
+| `src/auth.rs`    | `AuthHook` (`EndpointHooks`) whitelist enforcement                  |
 
 ### Dependency set (known-good)
 
@@ -26,13 +26,13 @@ iroh-gossip  = "0.96.0"
 
 ## API Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET`  | `/api/nodeInfo` | Node ID, addresses, active watchers, `whitelistedPeers` |
-| `GET`  | `/api/sharesList` | List document namespaces and metadata |
-| `POST` | `/api/shareCreate` | Create share doc, write metadata, optional watcher |
-| `POST` | `/api/shareTicket` | Generate `DocTicket` string |
-| `POST` | `/api/shareJoin` | Import ticket, auto-whitelist ticket node IDs, optional watcher |
+| Method | Path               | Description                                                     |
+| ------ | ------------------ | --------------------------------------------------------------- |
+| `GET`  | `/api/nodeInfo`    | Node ID, addresses, active watchers, `whitelistedPeers`         |
+| `GET`  | `/api/sharesList`  | List document namespaces and metadata                           |
+| `POST` | `/api/shareCreate` | Create share doc, write metadata, optional watcher              |
+| `POST` | `/api/shareTicket` | Generate `DocTicket` string                                     |
+| `POST` | `/api/shareJoin`   | Import ticket, auto-whitelist ticket node IDs, optional watcher |
 
 ## Auth / Whitelist
 

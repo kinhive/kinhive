@@ -24,12 +24,15 @@ The sharing model is ticket-first and does not require pre-registration of the
 invitee identity.
 
 1. **No pre-known invitee node ID for invites**
-  - Owners can mint both Read and Write tickets without knowing who will join.
-  - Capability is bound to the ticket, not to a pre-declared recipient node.
+
+- Owners can mint both Read and Write tickets without knowing who will join.
+- Capability is bound to the ticket, not to a pre-declared recipient node.
+
 2. **Join-time identity discovery**
-  - Peer node IDs are learned during/after successful join and connection.
-  - Any local allowlists/audit records are post-join operational state, not a
-    prerequisite for issuing invitations.
+
+- Peer node IDs are learned during/after successful join and connection.
+- Any local allowlists/audit records are post-join operational state, not a
+  prerequisite for issuing invitations.
 
 ## Capability Surface (Current + Future)
 
@@ -146,11 +149,12 @@ Carol's Version (synced with Alice):
 ### Conflict Resolution Strategy
 
 1. **Bob's Local Extras Usually Don't Conflict**
-  - Bob has R/O access to Alice's Document
-  - Alice/Carol shared-state changes still mirror onto Bob's shared view
-  - Bob's extra local files do not propagate into the shared document
-  - Alice never sees "Bob_beach.jpg"
-  - Exception: if Alice later introduces a shared file whose path collides with Bob's existing local-only file, synchronization must stop with an error-level local conflict instead of overwriting either side silently
+
+- Bob has R/O access to Alice's Document
+- Alice/Carol shared-state changes still mirror onto Bob's shared view
+- Bob's extra local files do not propagate into the shared document
+- Alice never sees "Bob_beach.jpg"
+- Exception: if Alice later introduces a shared file whose path collides with Bob's existing local-only file, synchronization must stop with an error-level local conflict instead of overwriting either side silently
 
 2. **Carol's Additions Integrate Cleanly** (CRDT merge)
    - Both Alice and Carol can write
@@ -160,10 +164,11 @@ Carol's Version (synced with Alice):
    - No data loss
 
 3. **Bob Later Gets R/W Access** (hypothetical)
-  - Old Bob local-only extras remain local unless explicitly imported into shared state
-   - New Bob edits propagate to Alice & Carol
-   - Carol sees Bob's new content immediately
-   - Alice can choose to sync with Carol (pulling Bob's content transitively)
+
+- Old Bob local-only extras remain local unless explicitly imported into shared state
+- New Bob edits propagate to Alice & Carol
+- Carol sees Bob's new content immediately
+- Alice can choose to sync with Carol (pulling Bob's content transitively)
 
 ## Local Mirror File Conflict Rule
 
@@ -376,17 +381,20 @@ exact same file as `photo1.jpg`:
 By migrating to a Native Rust backend built on `iroh-docs` and `iroh-blobs`, we enable efficient differential syncing of mutable files.
 
 ### The Problem with Whole-file Syncs
+
 If Alice makes a 1MB change to a 5GB video file, sending the entire 5GB file again is prohibitively expensive.
 
 ### The Iroh Native Solution
+
 The native architecture solves this using a two-layered approach:
 
 1. **The Mutable Layer (`iroh-docs`)**: Acts as a live, CRDT-based key-value store for file metadata.
 2. **The Immutable Layer (`iroh-blobs`)**: Handles the actual file bytes, chunking them efficiently using verifiable Bao trees.
 
 **Differential Sync Flow**:
+
 - When Alice updates the 5GB video file, the new file state is imported into `iroh-blobs`.
 - Because Iroh chunks data, only the new chunks get unique Content IDs (CIDs).
 - Alice updates the Document (`iroh-docs`): `{"filename": "video.mp4", "hash": <NEW_BLOB_HASH>}`.
 - Bob receives the Document update instantly (metadata is tiny).
-- Bob requests `<NEW_BLOB_HASH>`. Thanks to the underlying Bao chunks, Iroh intelligently streams *only* the new chunks Bob doesn't already have, recreating the 5GB file with negligible bandwidth.
+- Bob requests `<NEW_BLOB_HASH>`. Thanks to the underlying Bao chunks, Iroh intelligently streams _only_ the new chunks Bob doesn't already have, recreating the 5GB file with negligible bandwidth.

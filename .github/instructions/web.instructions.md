@@ -3,6 +3,7 @@ description: "Use when working on Ripple frontend files (.tsrx), Express proxy c
 name: "Web Guidelines"
 applyTo: "packages/web/**"
 ---
+
 # Web Guidelines
 
 ## Ripple Reactivity (v0.3.42 / TSRX)
@@ -17,7 +18,7 @@ applyTo: "packages/web/**"
 ### Compiler Pitfalls
 
 - **Text on own line is dropped**: A double-quoted text literal on its own line inside a tag is silently dropped. Always inline text with a parent tag or use an expression.
-- **Mixed text+expression fails**: `"text"{expr}` syntax is not supported. Use template literals: `` {`text${expr}`} ``.
+- **Mixed text+expression fails**: `"text"{expr}` syntax is not supported. Use template literals: ``{`text${expr}`}``.
 - **Hooks must return getters**: For `&{}` destructuring consumers to work, hooks must return objects with getter accessors (`get x() { return x.value; }`), not plain values.
 - **Vite plugin import**: Use `import { ripple } from "@ripple-ts/vite-plugin"` (named export, NOT default).
 - **Import extensions**: `.tsrx` files importing from TypeScript use `.mts` extension in the import path.
@@ -37,24 +38,24 @@ applyTo: "packages/web/**"
 ## Style and Tooling
 
 - All TypeScript source files in `packages/web/src/` use `.mts` extension (not `.ts`), except generated `.d.ts` declarations.
-- Biome handles formatting/linting for `.mts`, `.css`, `.json` files.
-- `.tsrx` files are formatted with Prettier (`@tsrx/prettier-plugin`) and linted with `@tsrx/eslint-plugin`.
-- Biome excludes `.tsrx` files (`biome.json` has `!**/*.tsrx`).
+- Prettier handles formatting for all frontend files (`.mts`, `.tsrx`, `.css`, `.json`).
+- ESLint handles linting for `.mts` and `.tsrx` files (`typescript-eslint` + `@tsrx/eslint-plugin`).
+- `lint-staged` runs `prettier --write` + `eslint --fix` on commit.
 
 ## Semantic HTML and Accessibility
 
 - Prefer semantic elements over generic containers when structure has meaning:
-	- Use `header`, `main`, `section`, `nav`, `aside`, `footer` for page regions.
-	- Use `form`, `fieldset`, and `legend` for grouped form controls.
-	- Use `ul`/`ol` + `li` for lists of items (tickets, events, shares), not repeated generic blocks.
-	- Use `article` for independently meaningful feed/list entries when appropriate.
+  - Use `header`, `main`, `section`, `nav`, `aside`, `footer` for page regions.
+  - Use `form`, `fieldset`, and `legend` for grouped form controls.
+  - Use `ul`/`ol` + `li` for lists of items (tickets, events, shares), not repeated generic blocks.
+  - Use `article` for independently meaningful feed/list entries when appropriate.
 - Use `button` for actions and `a` for navigation; do not emulate clicks with non-interactive tags.
 - Keep heading hierarchy meaningful (`h1` to `h6`) and avoid skipping levels without reason.
 - Associate labels with controls (`label` + input/textarea/select), and keep accessible names explicit.
 - For modal/dialog UIs:
-	- Use semantic dialog patterns (`dialog` where supported) or `role="dialog"` + `aria-modal="true"`.
-	- Ensure focus is moved into the dialog on open and restored to trigger on close.
-	- Provide Escape-to-close behavior unless there is a strong reason not to.
+  - Use semantic dialog patterns (`dialog` where supported) or `role="dialog"` + `aria-modal="true"`.
+  - Ensure focus is moved into the dialog on open and restored to trigger on close.
+  - Provide Escape-to-close behavior unless there is a strong reason not to.
 - Treat semantics as a first-class requirement in reviews; avoid "div for everything" unless there is no semantic alternative.
 
 ## References

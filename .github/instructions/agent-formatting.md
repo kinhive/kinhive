@@ -19,28 +19,32 @@ This file defines formatting and linting standards that the AI agent should foll
    - Remove unused variables and imports
 
 2. **Auto-fix linting issues**:
+
    ```bash
-   pnpm exec biome check --fix packages/web/src/
+   pnpm exec prettier --write packages/web/src/
+   pnpm exec eslint --fix packages/web/src/
    ```
 
 3. **Common patterns to follow**:
+
    ```typescript
    // ✅ Correct: double quotes, organized imports
-   import { track } from 'ripple';
-   import { trpcClient } from '../api.ts';
-   
+   import { track } from "ripple";
+   import { trpcClient } from "../api.ts";
+
    export const message = "Hello, world!";
-   
+
    // ❌ Incorrect: single quotes, spaces
-   import { trpcClient } from '../api.ts';
-   import { track } from 'ripple';
-   
-   export const message = 'Hello, world!';
+   import { trpcClient } from "../api.ts";
+   import { track } from "ripple";
+
+   export const message = "Hello, world!";
    ```
 
 ### When Editing Rust Files
 
 1. **After ANY edit to `.rs` files**:
+
    ```bash
    cargo fmt --manifest-path packages/backend/Cargo.toml --all
    cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
@@ -49,13 +53,14 @@ This file defines formatting and linting standards that the AI agent should foll
 2. **No clippy warnings**: All warnings must be fixed or explicitly allowed with `#[allow(...)]` + comment
 
 3. **Common patterns to follow**:
+
    ```rust
    // ✅ Correct: ? operator, proper error handling
    pub async fn handle_request(id: String) -> anyhow::Result<()> {
        let doc = state.docs.open(id).await?;
        Ok(())
    }
-   
+
    // ❌ Incorrect: unwrap in production, panics
    pub async fn handle_request(id: String) {
        let doc = state.docs.open(id).await.unwrap();
@@ -67,6 +72,7 @@ This file defines formatting and linting standards that the AI agent should foll
 1. **Prettier formatting** — Use `pnpm exec prettier --write 'packages/web/src/**/*.tsrx'`
 2. **ESLint** — Use `@tsrx/eslint-plugin` + `@tsrx/eslint-parser`
 3. **Lazy destructuring for tracked state**:
+
    ```tsrx
    // ✅ Correct — component state
    let &[count] = track(0);
@@ -84,27 +90,26 @@ This file defines formatting and linting standards that the AI agent should foll
 
 ## Files Requiring Formatting
 
-| Pattern | Tool | Auto-Fix | Check |
-|---------|------|----------|-------|
-| `**/*.ts` | Biome | `biome check --fix` | `biome check` |
-| `**/*.tsx` | Biome | `biome check --fix` | `biome check` |
-| `**/*.mts` | Biome | `biome check --fix` | `biome check` |
-| `**/*.css` | Biome | `biome check --fix` | `biome check` |
-| `**/*.ripple` | N/A | N/A | N/A (migrated to .tsrx) |
-| `**/*.tsrx` | Prettier | `prettier --write` | `prettier --check` |
-| `packages/backend/src/**/*.rs` | cargo fmt + clippy | `cargo fmt` | `cargo clippy --` |
+| Pattern                        | Tool               | Auto-Fix                            | Check                         |
+| ------------------------------ | ------------------ | ----------------------------------- | ----------------------------- |
+| `**/*.ts`                      | Prettier + ESLint  | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
+| `**/*.tsx`                     | Prettier + ESLint  | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
+| `**/*.mts`                     | Prettier + ESLint  | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
+| `**/*.css`                     | Prettier           | `prettier --write`                  | `prettier --check`            |
+| `**/*.ripple`                  | N/A                | N/A                                 | N/A (migrated to .tsrx)       |
+| `**/*.tsrx`                    | Prettier           | `prettier --write`                  | `prettier --check`            |
+| `packages/backend/src/**/*.rs` | cargo fmt + clippy | `cargo fmt`                         | `cargo clippy --`             |
 
 ## Post-Session Verification
 
 After completing file edits, the agent should verify formatting:
 
 ### For quick verification:
+
 ```bash
 # Check frontend formatting (no changes)
-pnpm exec biome check packages/web/src/
-
-# Check .tsrx formatting
-pnpm exec prettier --check 'packages/web/src/**/*.tsrx'
+pnpm exec prettier --check packages/web/src/
+pnpm exec eslint packages/web/src/
 
 # Check backend formatting
 cargo fmt --manifest-path packages/backend/Cargo.toml --all -- --check
@@ -112,12 +117,11 @@ cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
 ```
 
 ### For automatic fixing:
+
 ```bash
 # Auto-fix frontend
-pnpm exec biome check --fix packages/web/src/
-
-# Auto-fix .tsrx files
-pnpm exec prettier --write 'packages/web/src/**/*.tsrx'
+pnpm exec prettier --write packages/web/src/
+pnpm exec eslint --fix packages/web/src/
 
 # Auto-fix backend
 cargo fmt --manifest-path packages/backend/Cargo.toml --all
@@ -126,6 +130,7 @@ cargo fmt --manifest-path packages/backend/Cargo.toml --all
 ## Critical Rules
 
 🚫 **MUST NOT**:
+
 - Use single quotes in TypeScript/JavaScript (unless in comments or strings)
 - Mix tabs and spaces for indentation
 - Leave unused imports or variables
@@ -134,6 +139,7 @@ cargo fmt --manifest-path packages/backend/Cargo.toml --all
 - Leave `.tsrx` files with inconsistent formatting
 
 ✅ **MUST DO**:
+
 - Run formatters after every file edit
 - Fix all linting warnings before committing
 - Organize imports properly

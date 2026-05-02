@@ -1,3 +1,7 @@
 {
-	"plugins": ["@tsrx/prettier-plugin"]
+	"plugins": ["@tsrx/prettier-plugin"],
+	"useTabs": true,
+	"singleQuote": false,
+	"trailingComma": "all",
+	"semi": true
 }

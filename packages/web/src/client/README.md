@@ -27,11 +27,11 @@ import { apiRestClient } from '../api-rest.ts';
 
 export function useShares() {
   let shares = $signal<Share[]>([]);
-  
+
   async function loadShares() {
     shares = await apiRestClient.listShares();
   }
-  
+
   return { shares: @shares, loadShares };
 }
 ```

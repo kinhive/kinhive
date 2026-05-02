@@ -7,6 +7,7 @@ Kinhive is a monorepo combining a high-performance Rust backend with an interact
 ## Quick Start
 
 ### Prerequisites
+
 - Node.js 18+ (for web)
 - Rust 1.70+ (for backend)
 - pnpm (package manager)
@@ -92,18 +93,21 @@ Pattern reference for contributors: [.github/patterns-inventory.md](.github/patt
 ## Key Features
 
 ### Write-owned shares (Publisher)
+
 - **Create** a share mapping a local directory
 - **WatcherManager** automatically detects file changes every 2 seconds
 - Changes push to Iroh P2P network for subscribers to receive
 - Progress visible to subscribers in real-time
 
 ### Read-only subscriptions (Subscriber)
+
 - **Join** a share via ticket-based invite
 - **Specify local root_path** where files should download
 - **ReadSyncManager** background task continuously syncs files
 - Progress tracked with phases: discovering → fetching → applying → completed
 
 ### Robust synchronization
+
 - **Sort-merge reconciliation**: Detects renames, avoids duplicates, O(1) memory
 - **Fault-tolerant**: Per-file errors recorded as conflicts; sync continues
 - **Collision detection**: Warns when local files conflict with incoming
@@ -134,12 +138,12 @@ Pattern reference for contributors: [.github/patterns-inventory.md](.github/patt
 
 ### Backend modules
 
-| Module | Purpose | Location |
-|--------|---------|----------|
-| **`sync`** | Read-only mirror sync logistics (tasks, progress) | `src/sync/` |
-| **`fs`** | Filesystem watching for write-owned sharers | `src/fs/` |
-| **`reconciler`** | Sort-merge diff algorithm | `src/reconciler.rs` |
-| **`mirror_state`** | SQLite persistence (entries, conflicts, configs) | `src/mirror_state.rs` |
+| Module             | Purpose                                           | Location              |
+| ------------------ | ------------------------------------------------- | --------------------- |
+| **`sync`**         | Read-only mirror sync logistics (tasks, progress) | `src/sync/`           |
+| **`fs`**           | Filesystem watching for write-owned sharers       | `src/fs/`             |
+| **`reconciler`**   | Sort-merge diff algorithm                         | `src/reconciler.rs`   |
+| **`mirror_state`** | SQLite persistence (entries, conflicts, configs)  | `src/mirror_state.rs` |
 
 **→ See [packages/backend/README.md](packages/backend/README.md) for in-depth backend documentation.**
 
@@ -148,6 +152,7 @@ Pattern reference for contributors: [.github/patterns-inventory.md](.github/patt
 All endpoints served on `BACKEND_STATS_PORT` (default: 46815):
 
 ### Share management
+
 - `POST /api/shares` — Create new share
 - `GET /api/shares` — List shares
 - `POST /api/shares/:shareId/join` — Join (subscribe) to a share
@@ -155,24 +160,28 @@ All endpoints served on `BACKEND_STATS_PORT` (default: 46815):
 - `POST /api/shares/:shareId/write` — Write file to shared doc
 
 ### Node info
+
 - `GET /api/node-info` — Node identity + peer count
 - `GET /api/trusted-peers` — Whitelisted peer endpoints
 
 ## Environment Variables
 
 ### Backend
+
 ```bash
 BACKEND_STATS_PORT=46815         # HTTP port for API endpoints
 IROH_DATA_DIR=.data/iroh         # Where Iroh persists node state
 ```
 
 ### Web
+
 ```bash
 WEB_PORT=3000                    # Frontend dev server port
 BACKEND_STATS_PORT=46815         # Where to find backend API
 ```
 
 ### Testing
+
 ```bash
 WEB_PORT=3001                    # Test runner uses isolated port
 BACKEND_STATS_PORT=46816         # Test backend on separate port
@@ -220,6 +229,7 @@ For resilient local validation after larger edits, use a non-blocking Git hook
 that runs quick checks first and then full backend tests.
 
 Recommended hook policy:
+
 - `pre-commit`: run fast checks only (`cargo test -p backend-rs --lib`, formatting/lint)
 
 Which tiers to run for pre-push, PR, or CI is left to individual or team preference.
@@ -246,24 +256,29 @@ Tier choice for pre-push or CI (Tier 1, 2, or 3) is not mandated here.
 ## Important Concepts
 
 ### Iroh
+
 Third-party P2P library providing:
+
 - **Docs**: Collaborative key-value stores synced over P2P
 - **Blobs**: Content-addressed blob storage
 - **Endpoint**: QUIC-based connections between peers
 
 Files are stored as Iroh docs with:
+
 - `file:<path>` — File content (binary)
 - `meta:file:<path>` — Metadata (JSON: size, mtime)
 
 ### Shares & Capabilities
 
 Every share has a capability:
+
 - **Write** (owner): Create share, watch local files, sync changes upstream
 - **Read** (subscriber): Download files, see progress, no uploads
 
 Enforced via capability check + HTTP validation.
 
 ### Reconciliation
+
 When a subscriber syncs:
 
 1. **Planning** (sort-merge): Compare local mirror state with incoming manifest
@@ -278,29 +293,32 @@ When a subscriber syncs:
 
 ### Sync phases (subscriber)
 
-| Phase | What happens | Typical duration |
-|-------|--------------|------------------|
-| `discovering-local-state` | Scan local dir to find pre-existing files | <1s |
-| `fetching-manifest` | Download file list from owner via P2P | 100ms–10s |
-| `applying-plan` | Download files + write to disk | 100ms–30s+ |
-| `completed` | ✅ Sync succeeded | (final) |
-| `error` | ❌ Fatal error; will retry next interval | (final) |
+| Phase                     | What happens                              | Typical duration |
+| ------------------------- | ----------------------------------------- | ---------------- |
+| `discovering-local-state` | Scan local dir to find pre-existing files | <1s              |
+| `fetching-manifest`       | Download file list from owner via P2P     | 100ms–10s        |
+| `applying-plan`           | Download files + write to disk            | 100ms–30s+       |
+| `completed`               | ✅ Sync succeeded                         | (final)          |
+| `error`                   | ❌ Fatal error; will retry next interval  | (final)          |
 
 Progress reported every ~750ms; can be polled from UI.
 
 ## Testing & Quality
 
 ### Test coverage
+
 - **29 backend unit tests** — Reconciliation, auth, persistence
 - **17 API integration tests** — HTTP workflows, end-to-end sync
 - **E2E Playwright tests** — User-visible flows
 
 ### Fault tolerance
+
 - Per-file errors (e.g., write fails) → recorded as conflict, sync continues
 - Transient P2P timeouts → automatic retry (up to 50 attempts over 100s)
 - Subscriber can pause/restart share join — config persisted in SQLite
 
 ### Performance constraints
+
 - **Memory**: O(1) reconciliation (streaming), configurable cursor batch size (default 2048)
 - **Latency**: 2s polling (filesystem) + 3s sync loop (P2P)
 - **Throughput**: 1000+ files supported; tested with moderate file trees
@@ -308,11 +326,13 @@ Progress reported every ~750ms; can be polled from UI.
 ## Known Limitations & Future Work
 
 ### Current limitations
+
 - Filesystem polling (2s latency) — planned replacement with `notify` crate (OS events)
 - No selective file syncing (all-or-nothing per share)
 - No compression for large file transfers
 
 ### Planned improvements
+
 See [todos/](todos/) directory:
 
 1. **`notify-integration.md`** — OS-native filesystem events (100ms latency)
@@ -325,6 +345,7 @@ See [todos/](todos/) directory:
 **Code style**: See `.github/copilot-instructions.md` for conventions.
 
 **When modifying**:
+
 - Update tests + module READMEs
 - Run `pnpm build && cargo test`
 - Check that E2E tests pass: `pnpm test:e2e`
@@ -352,28 +373,37 @@ See [todos/](todos/) directory:
 [To be determined]
 
 ## Notes
+
 - Share creation, ticket generation, and ticket join are implemented through the Rust backend API.
 - `shareJoin` auto-whitelists ticket node IDs; `nodeInfo` exposes `whitelistedPeers`.
 - Multi-peer local harness scripts are available (`dev:peer1`, `dev:peer2`).
 
 ## Control Plane vs Data Plane
+
 - The HTTP API is intended as a control plane for the owner-facing frontend UI (create/list shares, generate/join tickets, node diagnostics).
 - Peer-to-peer data synchronization and capability-bearing replication are handled by Iroh protocols (`iroh-docs`, `iroh-blobs`, `iroh-gossip`) over QUIC.
 - Deployments may expose the HTTP API via reverse proxy if desired. When doing so, treat it as an admin/control endpoint and apply normal edge protections (TLS termination, authn/authz, rate limiting, network policy).
 
 ## Adding New Packages
+
 1. Create `packages/<name>` directory.
 2. Add a `package.json` with scripts (`build`, `dev`, `lint`).
 3. Add `tsconfig.json` extending `../../tsconfig.base.json`.
 4. Update any shared README docs if needed.
 
 ## Linting & Formatting
-Biome is configured at the root. Run:
+
+Prettier and ESLint are configured at the root. Run:
+
 ```sh
-pnpm turbo run lint
+pnpm lint        # ESLint
+pnpm format:check # Prettier (check only)
+pnpm format      # Prettier (auto-fix)
+pnpm lint:fix    # ESLint auto-fix
 ```
 
 ## Tailwind CSS Setup (Web)
+
 - Tailwind v4 is configured via Vite’s `css.postcss` with `@tailwindcss/postcss` and `autoprefixer` in `packages/web/vite.config.mts`.
 - Tailwind styles are loaded from `packages/web/src/client/tailwind.css` using `@tailwind base; @tailwind components; @tailwind utilities;`.
 - Content scanning includes `.ripple` files via `packages/web/tailwind.config.ts`.
@@ -381,4 +411,5 @@ pnpm turbo run lint
 No standalone `postcss.config.*` is needed.
 
 ## License
+
 Private / Internal – no explicit license.

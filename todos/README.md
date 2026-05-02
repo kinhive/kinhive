@@ -23,18 +23,22 @@ Use this folder for actionable, in-progress engineering work.
 # <Title>
 
 ## Context
+
 - Why this work matters.
 - Current constraints.
 
 ## Phase 1: <Name>
+
 - [ ] Task with measurable output
 - [ ] Task with measurable output
 
 ## Phase 2: <Name>
+
 - [ ] Task with measurable output
 - [ ] Task with measurable output
 
 ## Acceptance Criteria
+
 - [ ] User-visible or API behavior is verified.
 - [ ] Tests are updated or added where needed.
 - [ ] Relevant docs are updated.

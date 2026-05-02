@@ -13,7 +13,7 @@ The system implements a **ticket-based capability model** for sharing, where rea
 The system currently exposes **no file-writing operations** through the HTTP API. Instead:
 
 - **Ticket Generation** (`shareTicket` endpoint):
-  - Accepts `mode: "Read" | "Write"`  
+  - Accepts `mode: "Read" | "Write"`
   - Returns a `DocTicket` string containing the embedding namespace capability
   - The capability is embedded by Iroh at the protocol level, not enforced by app handlers
 
@@ -33,12 +33,14 @@ The system currently exposes **no file-writing operations** through the HTTP API
 ### Missing: Per-Request Write Enforcement
 
 From `docs/01-content-sharing.md` (Design document):
+
 > **Status: Design document — not yet implemented.** The features described here (per-peer R/O vs R/W enforcement) have no current backend implementation. The backend supports creating shares and generating tickets, but per-request permission enforcement and CRDT merge are not built yet.
 
 From `todo.md`:
+
 ```
-- [ ] Share permissions model: R/O vs R/W enforcement at the API layer 
-      (beyond the ticket capability flag). Currently `shareTicket` accepts 
+- [ ] Share permissions model: R/O vs R/W enforcement at the API layer
+      (beyond the ticket capability flag). Currently `shareTicket` accepts
       `mode` but there is no server-side enforcement per request.
 ```
 
@@ -72,6 +74,7 @@ From `todo.md`:
 ### Backend Tracking: `AppState` + `DocsApi`
 
 [lib.rs lines 234-244](packages/backend/src/lib.rs)
+
 ```rust
 #[derive(Serialize)]
 pub struct Share {
@@ -112,12 +115,13 @@ pub struct Share {
 3. **At Generation** (`share_ticket` handler):
    - [lib.rs lines 327-356](packages/backend/src/lib.rs)
    - Input mode parameter (`mode: "Read" | "Write"`) translates to Iroh's `ShareMode`:
+
      ```rust
      let mode = match input.mode.as_str() {
          "Write" => iroh_docs::api::protocol::ShareMode::Write,
          _ => iroh_docs::api::protocol::ShareMode::Read,
      };
-     
+
      let ticket = doc.share(mode, ...).await.unwrap();
      ```
 
@@ -148,23 +152,28 @@ Every HTTP handler receives: `State(state): State<Arc<AppState>>`
 ### Handler Request Context
 
 **HTTP level** (what handlers see):
+
 - Standard Axum request extractors (no custom auth middleware currently)
 - No authentication header or session token
 - No per-request identity
 
 **Network level** (what Iroh has):
+
 - When a peer connects, `AuthHook::after_handshake(conn: ConnectionInfo)` fires:
+
   ```rust
   // From auth.rs lines 100-155
   let remote_id = conn.remote_id();  // Peer's EndpointId
   let alpn = conn.alpn();             // Protocol (docs, blobs, gossip)
-  
+
   // Check if peer is whitelisted (if strict mode)
   let ok = self.is_allowed(&remote_id);
   ```
+
 - Connection-level auth happens **before** any document operations
 
 **Document level** (what Iroh enforces):
+
 - When a document is opened, Iroh carries the capability in-memory
 - Any document operation (read, write, sync) inherits that capability
 - Write operations are rejected by Iroh if capability is Read-only
@@ -172,12 +181,14 @@ Every HTTP handler receives: `State(state): State<Arc<AppState>>`
 ### Context Missing for Per-Request Enforcement
 
 **What's NOT available:**
+
 - No HTTP-layer authentication (no JWT, bearer token, API key)
 - No request-level context about which peer initiated the HTTP call
 - No mapping of HTTP session to network peer identity
 - No per-request permission check before document operations
 
 **Example gap:**
+
 ```rust
 // Current code:
 async fn share_ticket(
@@ -186,15 +197,15 @@ async fn share_ticket(
 ) -> Json<serde_json::Value> {
     let doc_id = iroh_docs::NamespaceId::from_str(&input.doc_id).unwrap();
     let doc = state.docs.open(doc_id).await.unwrap().unwrap();
-    
+
     // NO CHECK: Does the requester have Write capability?
     // If they sent mode="Write", does the doc's stored capability allow it?
-    
+
     let mode = match input.mode.as_str() {
         "Write" => iroh_docs::api::protocol::ShareMode::Write,  // ⚠️ Unrestricted
         _ => iroh_docs::api::protocol::ShareMode::Read,
     };
-    
+
     let ticket = doc.share(mode, ...).await.unwrap();  // Always succeeds
     Json(serde_json::json!({ "ticket": ticket.to_string() }))
 }
@@ -257,41 +268,53 @@ async fn share_ticket(
 ## 5. Frontend Integration
 
 ### Type Definitions
+
 [web/src/client/types.ts](packages/web/src/client/types.ts)
+
 ```typescript
-export type ShareCapability = 'Read' | 'Write';
+export type ShareCapability = "Read" | "Write";
 
 export interface ShareItem {
-  id: string;
-  name: string | null;
-  createdAt: string | null;
-  rootPath: string | null;
-  capability: ShareCapability;
+	id: string;
+	name: string | null;
+	createdAt: string | null;
+	rootPath: string | null;
+	capability: ShareCapability;
 }
 ```
 
 ### API Client
+
 [web/src/client/api.ts lines 1-47](packages/web/src/client/api.ts)
+
 ```typescript
 export interface Share {
-  id: string;
-  name: string | null;
-  createdAt: string | null;
-  rootPath: string | null;
-  capability: "Read" | "Write";
+	id: string;
+	name: string | null;
+	createdAt: string | null;
+	rootPath: string | null;
+	capability: "Read" | "Write";
 }
 
 export const trpcClient = {
-  sharesList: { query: () => rpcFetch("sharesList", "GET") as Promise<Share[]> },
-  shareTicket: { mutate: (input: { docId: string, mode: "Read"|"Write" }) => 
-    rpcFetch("shareTicket", "POST", input) as Promise<{ ticket: string }> },
-  shareJoin: { mutate: (input: { ticket: string }) => 
-    rpcFetch("shareJoin", "POST", input) as Promise<Share> }
+	sharesList: {
+		query: () => rpcFetch("sharesList", "GET") as Promise<Share[]>,
+	},
+	shareTicket: {
+		mutate: (input: { docId: string; mode: "Read" | "Write" }) =>
+			rpcFetch("shareTicket", "POST", input) as Promise<{ ticket: string }>,
+	},
+	shareJoin: {
+		mutate: (input: { ticket: string }) =>
+			rpcFetch("shareJoin", "POST", input) as Promise<Share>,
+	},
 };
 ```
 
 ### UI Behavior
+
 [web/src/client/components/ShareDetails.ripple lines 1-100](packages/web/src/client/components/ShareDetails.ripple)
+
 - Displays current share's capability
 - Allows generating Read tickets for any share
 - **Conditionally** shows "Generate Write Ticket" button only if share has `capability === 'Write'`
@@ -308,25 +331,27 @@ export const trpcClient = {
 
 ## Key Findings Summary
 
-| Aspect | Current State | Notes |
-|--------|---------------|-------|
-| **Write Operations** | Not exposed via API | Only metadata writes during share creation. Filesystem watcher handles content syncing. |
-| **Capability Encoding** | `iroh_docs::CapabilityKind` | Read/Write stored by Iroh at namespace level; returned as string in HTTP responses. |
-| **Connection Auth** | `AuthHook` with peer whitelist | Network-layer defense; blocks unknown peers in strict mode. |
-| **Per-Request Check** | ❌ Missing | No validation of `mode` parameter against stored capability. |
-| **Frontend Enforcement** | UI-only | Button hidden for Read-only shares, but API doesn't validate. |
-| **Persistent Storage** | Iroh docs store | Capabilities managed entirely by Iroh; app has no separate auth DB. |
+| Aspect                   | Current State                  | Notes                                                                                   |
+| ------------------------ | ------------------------------ | --------------------------------------------------------------------------------------- |
+| **Write Operations**     | Not exposed via API            | Only metadata writes during share creation. Filesystem watcher handles content syncing. |
+| **Capability Encoding**  | `iroh_docs::CapabilityKind`    | Read/Write stored by Iroh at namespace level; returned as string in HTTP responses.     |
+| **Connection Auth**      | `AuthHook` with peer whitelist | Network-layer defense; blocks unknown peers in strict mode.                             |
+| **Per-Request Check**    | ❌ Missing                     | No validation of `mode` parameter against stored capability.                            |
+| **Frontend Enforcement** | UI-only                        | Button hidden for Read-only shares, but API doesn't validate.                           |
+| **Persistent Storage**   | Iroh docs store                | Capabilities managed entirely by Iroh; app has no separate auth DB.                     |
 
 ---
 
 ## Design Intent (From Docs)
 
 From `docs/01-content-sharing.md`:
+
 - Users should be able to **revoke** tickets and access retroactively (not yet implemented)
 - Per-directory permissions should be enforceable at write-time
 - Multi-author CRDT merging requires additional design (branch strategy)
 
 **Next Steps (per `todo.md`):**
+
 - [ ] Add server-side validation of `shareTicket` mode against actual capability
 - [ ] Implement ticket revocation mechanism
 - [ ] Design and build CRDT merge strategy for multi-author edits

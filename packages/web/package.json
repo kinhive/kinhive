@@ -7,7 +7,7 @@
 		"build": "tsc -p tsconfig.json && vite build",
 		"dev": "node --experimental-transform-types src/server.mts",
 		"generate:openapi": "openapi-typescript ${OPENAPI_URL:-http://localhost:46815/api/openapi.json} -o src/client/generated/openapi.d.ts",
-		"lint": "biome check .",
+		"lint": "eslint src/ && prettier --check src/",
 		"test:unit": "vitest --config vitest.config.mts run",
 		"test:integration": "vitest --config vitest.config.mts run src/server.test.mts",
 		"test:functional": "pnpm --dir ../.. test:frontend:functional",

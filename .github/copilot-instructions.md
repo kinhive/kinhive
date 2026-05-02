@@ -12,6 +12,7 @@
 - E2E tests: `pnpm test:e2e`
 
 E2E behavior to preserve:
+
 - `playwright.config.ts` intentionally has no `webServer` block.
 - `test_search_ui.spec.ts` is responsible for spawning and cleaning test servers.
 - Test ports are isolated from dev ports:
@@ -35,10 +36,10 @@ E2E behavior to preserve:
   - Component state: `let &[x] = track<T>(value)` — read/write `x` directly.
   - Component props: `export component Foo(&{ a, b }: { a: T; b: U })`
   - Hook consumers: `const &{ x, y } = useHook()`
-- `.tsrx` files are not Biome-formatted; they use Prettier (`@tsrx/prettier-plugin`) and ESLint (`@tsrx/eslint-plugin`).
+- All frontend files use Prettier for formatting and ESLint for linting (unified toolchain).
 - Keep module boundaries clear: sync lifecycle in `sync`, filesystem concerns in `fs`, persistence in `mirror_state`.
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
-- `.tsrx` files are formatted with Prettier (not Biome); keep formatting consistent with nearby TypeScript style.
+- Formatting: `pnpm format` (Prettier). Linting: `pnpm lint` (ESLint). Both run on commit via lint-staged.
 - For complex tasks, maintain phase-based checklist files in `todos/` and remove them once fully complete (see `todos/README.md`).
 - Do not defer or ignore pre-existing breakages encountered during work. If a dependency/tooling issue blocks task completion, own and fix it (or implement a concrete workaround in-repo) in the same change set.
 - For backend Rust edits, run `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings` before marking the task complete.

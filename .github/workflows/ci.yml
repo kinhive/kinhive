@@ -49,8 +49,11 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Biome Check
-        run: pnpm lint:biome
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format Check
+        run: pnpm format:check
 
       - name: Build Web
         run: pnpm build:web

@@ -44,11 +44,29 @@
 	},
 	"postCreateCommand": "bash .devcontainer/post-create.sh",
 	"postStartCommand": "bash .devcontainer/post-start.sh",
+	"forwardPorts": [3000, 46815],
+	"portsAttributes": {
+		"3000": {
+			"label": "Web Dev"
+		},
+		"46815": {
+			"label": "Backend API"
+		},
+		"3002": {
+			"label": "Web Peer 2"
+		},
+		"46817": {
+			"label": "Backend Peer 2"
+		}
+	},
+	"otherPortsAttributes": {
+		"onAutoForward": "notify"
+	},
 	"customizations": {
 		"vscode": {
 			"extensions": [
-				"biomejs.biome",
 				"esbenp.prettier-vscode",
+				"dbaeumer.vscode-eslint",
 				"github.vscode-github-actions",
 				"Ripple-TS.ripple-ts-vscode-plugin",
 				"Upstash.context7-mcp",

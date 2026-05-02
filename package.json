@@ -14,12 +14,12 @@
 		"dev:peer2": "WEB_PORT=3002 BACKEND_STATS_PORT=46817 IROH_DATA_DIR=.data/iroh-peer2 pnpm dev:all",
 		"generate:openapi:backend": "cargo run --manifest-path packages/backend/Cargo.toml --bin export-openapi -- packages/web/src/client/generated/openapi.json",
 		"generate:openapi:types": "pnpm exec openapi-typescript packages/web/src/client/generated/openapi.json -o packages/web/src/client/generated/openapi.d.ts",
-		"generate:openapi": "pnpm generate:openapi:backend && pnpm generate:openapi:types && pnpm biome format --write packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts",
+		"generate:openapi": "pnpm generate:openapi:backend && pnpm generate:openapi:types && pnpm prettier --write packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts",
 		"check:openapi:generated": "bash scripts/check-openapi-generated.sh",
-		"lint": "turbo run lint",
-		"lint:biome": "biome check .",
-		"format:tsrx": "prettier --write 'packages/web/src/client/**/*.tsrx'",
-		"lint:tsrx": "eslint 'packages/web/src/client/**/*.tsrx'",
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
+		"lint": "eslint packages/web/src/ *.mjs",
+		"lint:fix": "eslint --fix packages/web/src/ *.mjs",
 		"build:watch": "turbo run build --watch",
 		"test:frontend:unit": "pnpm --filter @kinhive/web test:unit",
 		"test:frontend:integration": "pnpm --filter @kinhive/web test:integration",
@@ -35,16 +35,13 @@
 		"prepare": "husky install"
 	},
 	"lint-staged": {
-		"*.{js,jsx,ts,tsx,mjs,mts,cjs,cts,json,css}": [
-			"biome check --write"
-		],
-		"*.tsrx": [
+		"*.{js,jsx,ts,tsx,mjs,mts,cjs,cts,json,css,tsrx}": [
 			"prettier --write",
 			"eslint --fix"
 		]
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.4.10",
+		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.59.1",
 		"@tsconfig/node24": "^24.0.4",
 		"@tsrx/eslint-parser": "0.3.42",
@@ -54,11 +51,14 @@
 		"@types/node": "^24.12.0",
 		"concurrently": "^9.2.1",
 		"eslint": "^10.3.0",
+		"eslint-config-prettier": "^10.1.8",
+		"eslint-plugin-import-x": "^4.16.2",
 		"husky": "^9.1.7",
 		"lint-staged": "^16.4.0",
 		"openapi-typescript": "^7.13.0",
 		"prettier": "^3.8.3",
 		"turbo": "^2.9.3",
-		"typescript": "^6.0.2"
+		"typescript": "^6.0.2",
+		"typescript-eslint": "^8.59.1"
 	}
 }

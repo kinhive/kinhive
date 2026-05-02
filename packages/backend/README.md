@@ -21,25 +21,26 @@ The backend is organized into specialized modules, each with clear responsibilit
 
 ### Core Modules
 
-| Module | Purpose | Location |
-|--------|---------|----------|
-| **`sync`** | Read-only mirror sync lifecycle (progress tracking, task management) | `src/sync/` |
-| **`fs`** | Filesystem watching and operations | `src/fs/` |
-| **`reconciler`** | Sort-merge reconciliation engine (diff + apply planning) | `src/reconciler.rs` |
-| **`mirror_state`** | SQLite persistence for mirror entries, conflicts, and config | `src/mirror_state.rs` |
-| **`watcher`** | Filesystem change detection (polling-based, OSmtarget for `notify` crate) | `src/fs/watcher.rs` |
-| **`auth`** | Endpoint authentication hooks | `src/auth.rs` |
-| **`permissions`** | Peer permission grants | `src/permissions.rs` |
-| **`trusted_peers`** | Persisted peer allowlist | `src/trusted_peers.rs` |
-| **`ticket_policy`** | Cedar Policy authorization engine for ticket/entitlement constraints | `src/ticket_policy.rs` |
-| **`ticket_store`** | SQLite persistence for issued/joined tickets with migration framework | `src/ticket_store.rs` |
-| **`entitlement_store`** | Entitlement CRUD extending `SqliteTicketStore` (claim, revoke, expiry) | `src/entitlement_store.rs` |
+| Module                  | Purpose                                                                   | Location                   |
+| ----------------------- | ------------------------------------------------------------------------- | -------------------------- |
+| **`sync`**              | Read-only mirror sync lifecycle (progress tracking, task management)      | `src/sync/`                |
+| **`fs`**                | Filesystem watching and operations                                        | `src/fs/`                  |
+| **`reconciler`**        | Sort-merge reconciliation engine (diff + apply planning)                  | `src/reconciler.rs`        |
+| **`mirror_state`**      | SQLite persistence for mirror entries, conflicts, and config              | `src/mirror_state.rs`      |
+| **`watcher`**           | Filesystem change detection (polling-based, OSmtarget for `notify` crate) | `src/fs/watcher.rs`        |
+| **`auth`**              | Endpoint authentication hooks                                             | `src/auth.rs`              |
+| **`permissions`**       | Peer permission grants                                                    | `src/permissions.rs`       |
+| **`trusted_peers`**     | Persisted peer allowlist                                                  | `src/trusted_peers.rs`     |
+| **`ticket_policy`**     | Cedar Policy authorization engine for ticket/entitlement constraints      | `src/ticket_policy.rs`     |
+| **`ticket_store`**      | SQLite persistence for issued/joined tickets with migration framework     | `src/ticket_store.rs`      |
+| **`entitlement_store`** | Entitlement CRUD extending `SqliteTicketStore` (claim, revoke, expiry)    | `src/entitlement_store.rs` |
 
 ### HTTP API
 
 All endpoints are implemented in `src/lib.rs`. The full machine-readable spec is served at `/api/openapi.json`.
 
 **Shares**
+
 - `POST /api/shareCreate` — Create new share
 - `GET /api/sharesList` — List shares
 - `POST /api/shareJoin` — Join an existing share via ticket
@@ -47,6 +48,7 @@ All endpoints are implemented in `src/lib.rs`. The full machine-readable spec is
 - `GET /api/shareSyncProgress?shareId=<id>` — Poll read-only sync progress
 
 **Tickets**
+
 - `POST /api/shareTicket` — Issue a new ticket (with optional constraints)
 - `GET /api/tickets/issued` — List issued tickets (runs expiry cleanup first)
 - `GET /api/tickets/joined` — List joined tickets
@@ -54,16 +56,19 @@ All endpoints are implemented in `src/lib.rs`. The full machine-readable spec is
 - `POST /api/tickets/constraints` — Live-update constraints on a pending ticket
 
 **Entitlements**
+
 - `GET /api/entitlements?ticketId=<id>` — List entitlements for an issued ticket
 - `POST /api/entitlements/revoke` — Revoke a specific entitlement by ID
 
 **Node / Peers**
+
 - `GET /api/nodeInfo` — Node identity, relay URL, addresses
 - `GET /api/peers` — Known peers and session metadata
 - `POST /api/peers/revoke` — Remove peer trust + permission grants
 - `GET /api/sharePeers?shareId=<id>` — Peers with grants on a specific share
 
 **Utility**
+
 - `POST /api/validatePath` — Check a filesystem path for a given purpose
 - `GET /api/mounts` — Mounted filesystem info
 - `GET /api/activity` — Recent lifecycle activity events
@@ -77,16 +82,17 @@ The `Kinhive` namespace defines `Ticket`, `Entitlement`, `Share`, and `Action::J
 
 **Constraints model** — All ticket behaviour is expressed through the `TicketConstraint` enum (`#[non_exhaustive]`):
 
-| Constraint | Effect |
-|---|---|
-| `MaxUses { max: 1 }` | Single-use (default), denied once `use_count >= 1` |
-| `MaxUses { max: N }` | Limited to N joins |
-| *(no MaxUses)* | Unlimited reuse |
+| Constraint                      | Effect                                                   |
+| ------------------------------- | -------------------------------------------------------- |
+| `MaxUses { max: 1 }`            | Single-use (default), denied once `use_count >= 1`       |
+| `MaxUses { max: N }`            | Limited to N joins                                       |
+| _(no MaxUses)_                  | Unlimited reuse                                          |
 | `ExpiresAfter { durationSecs }` | Denied once current time exceeds `created_at + duration` |
 
 Future constraint types (IP allowlist, geo-restriction, pull-only) are added to the enum and evaluated by extending `generate_permit_policy()`. Old app instances ignore unknown variants silently (`#[allow(unreachable_patterns)]`).
 
 **Policy lifecycle:**
+
 1. **Issue** → `generate_permit_policy()` produces Cedar text stored in `issued_tickets.cedar_policy`; `generate_entitlement_permit_policy()` produces per-entitlement Cedar text stored in `entitlements.cedar_policy`
 2. **Join** → ticket-level `evaluate_join()` runs first; if an `entitlementId` is provided, `evaluate_entitlement_join()` runs second (both must pass)
 3. **Revoke** → `generate_forbid_policy()` / `generate_entitlement_forbid_policy()` appended to stored policy (Cedar's deny-overrides-permit semantics)
@@ -123,7 +129,8 @@ flowchart TD
 **DB migrations** — `ticket_store.rs` auto-discovers SQL migration files from `packages/backend/src/sql/migrations/` on startup, executing them in ascending version order. No manifest required.
 
 **Adding a migration:**
-1. Create `src/sql/migrations/<NNNN>_<short_name>.sql` (e.g. `0002_add_root_path_index.sql`).  The leading digits (`NNNN`) are the version number; use the next unused prefix.
+
+1. Create `src/sql/migrations/<NNNN>_<short_name>.sql` (e.g. `0002_add_root_path_index.sql`). The leading digits (`NNNN`) are the version number; use the next unused prefix.
 2. Write the SQL (prefer `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and `ALTER TABLE ADD COLUMN` for additive safety).
 3. Run the migration tests locally: `pnpm test:backend:migrations`.
 
@@ -188,7 +195,6 @@ User polls /api/shareSyncProgress (show to UI)
   - `mirror_entries` — tracked files + hashes
   - `sync_conflicts` — collision/error records
   - `read_mirror_configs` — subscribed shares + root paths
-  
 - **Trusted peers**: `TrustedPeersStore` in JSON (`trusted_peers.json`)
 
 - **Permissions**: `PermissionStore` in JSON (`permissions.json`)
@@ -208,12 +214,14 @@ User polls /api/shareSyncProgress (show to UI)
 **File**: `src/reconciler.rs`
 
 **Features**:
+
 - O(1) per-step memory (streaming cursor, no materialization)
 - Detects file renames via delete→create detection with buffering
 - Configurable rename detection threshold
 - Fault-tolerant: emits reconciliation conflicts without stopping
 
 **Usage**:
+
 ```rust
 use backend_rs::reconciler::{plan_reconciliation_from_cursor_with_config, ReconcilerConfig};
 
@@ -243,6 +251,7 @@ for action in plan.actions {
 **File**: `src/lib.rs::sync_read_mirror_once` (lines ~650-950)
 
 **Key design**:
+
 - Pre-fetch all blob content while async (network I/O)
 - Bundle into `Vec<FsApplyWork>`
 - Execute **all** `std::fs::*` calls in one `tokio::task::spawn_blocking` block
@@ -252,6 +261,7 @@ for action in plan.actions {
 - Process results asynchronously for DB updates
 
 **Error handling**:
+
 - Per-file errors: record as conflict, continue
 - Rename failures: fallback to write + delete
 - NotFound on delete: silently succeed (idempotent)
@@ -259,22 +269,26 @@ for action in plan.actions {
 ## Testing
 
 ### Unit tests
+
 ```bash
 cargo test --manifest-path packages/backend/Cargo.toml --lib
 ```
 
 Covers:
+
 - Sort-merge reconciliation (7 tests)
 - Auth hooks (8 tests)
 - Mirror state persistence (4 tests)
 - Permission grants (2 tests)
 
 ### Integration tests
+
 ```bash
 cargo test --manifest-path packages/backend/Cargo.toml --test api
 ```
 
 Covers:
+
 - Full HTTP API workflows
 - End-to-end read-only sync with progress tracking
 - Write-owned shares with file watchers
@@ -326,6 +340,7 @@ Covers:
 ## Development Workflow
 
 ### Build & run locally
+
 ```bash
 # Full stack (backend + web on dev ports)
 pnpm dev:all
@@ -338,6 +353,7 @@ cargo watch -x 'build --manifest-path packages/backend/Cargo.toml'
 ```
 
 ### Testing
+
 ```bash
 # All tests
 pnpm test:e2e
@@ -347,9 +363,10 @@ WEB_PORT=3001 BACKEND_STATS_PORT=46816 pnpm exec playwright test
 ```
 
 ### Code style
+
 - Formatting: `cargo fmt`
 - Linting: `cargo clippy`
-- Biome for TypeScript (web frontend)
+- Prettier + ESLint for TypeScript (web frontend)
 
 ## Files at a glance
 

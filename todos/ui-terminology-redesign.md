@@ -3,6 +3,7 @@
 ## Context
 
 Current UI uses P2P/library-specific jargon that's unfriendly to non-technical users:
+
 - "Ticket" (Iroh concept) → confusing
 - "Peers" → technical
 - "Join a share" → unclear action
@@ -12,22 +13,22 @@ Current UI uses P2P/library-specific jargon that's unfriendly to non-technical u
 
 ## Terminology Mapping
 
-| Current (P2P jargon) | Proposed (consumer-friendly) | Rationale |
-|---|---|---|
-| Share (noun) | Shared Folder | Google Drive, Dropbox, OneDrive all use this |
-| Ticket | Invite Link | OneDrive uses "sharing link", GDrive uses "share link" |
-| Generate Read Ticket | Get view-only link | GDrive: "Viewer"; OneDrive: "Can view" |
-| Generate Write Ticket | Get edit link | GDrive: "Editor"; OneDrive: "Can edit" |
-| Join via Ticket | Add shared folder | OneDrive: "Add shortcut to shared folder" |
-| Peers | People / Members | GDrive: "People with access"; OneDrive: "Has Access" |
-| Node Health | Device Status | Consumer language |
-| Issued Tickets | Shared Links | OneDrive: "Manage access" |
-| Joined Tickets | Folders shared with me | GDrive: "Shared with me" |
-| Entitlement | (hidden from UI) | Internal auth concept — no user-facing label needed |
-| Revoke (peer) | Remove access | GDrive/OneDrive: "Remove" |
-| Revoke (ticket) | Disable link | OneDrive: "Remove link" |
-| Share capability (Read/Write) | Access level (View/Edit) | Industry standard |
-| Mounts | Storage | Keep "Mounted Storage" → "Storage" |
+| Current (P2P jargon)          | Proposed (consumer-friendly) | Rationale                                              |
+| ----------------------------- | ---------------------------- | ------------------------------------------------------ |
+| Share (noun)                  | Shared Folder                | Google Drive, Dropbox, OneDrive all use this           |
+| Ticket                        | Invite Link                  | OneDrive uses "sharing link", GDrive uses "share link" |
+| Generate Read Ticket          | Get view-only link           | GDrive: "Viewer"; OneDrive: "Can view"                 |
+| Generate Write Ticket         | Get edit link                | GDrive: "Editor"; OneDrive: "Can edit"                 |
+| Join via Ticket               | Add shared folder            | OneDrive: "Add shortcut to shared folder"              |
+| Peers                         | People / Members             | GDrive: "People with access"; OneDrive: "Has Access"   |
+| Node Health                   | Device Status                | Consumer language                                      |
+| Issued Tickets                | Shared Links                 | OneDrive: "Manage access"                              |
+| Joined Tickets                | Folders shared with me       | GDrive: "Shared with me"                               |
+| Entitlement                   | (hidden from UI)             | Internal auth concept — no user-facing label needed    |
+| Revoke (peer)                 | Remove access                | GDrive/OneDrive: "Remove"                              |
+| Revoke (ticket)               | Disable link                 | OneDrive: "Remove link"                                |
+| Share capability (Read/Write) | Access level (View/Edit)     | Industry standard                                      |
+| Mounts                        | Storage                      | Keep "Mounted Storage" → "Storage"                     |
 
 ## UI Flow Redesign (Phase 1 — Terminology)
 

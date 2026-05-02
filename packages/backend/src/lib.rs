@@ -75,8 +75,8 @@ pub struct AppState {
     pub trusted_peers: Arc<TrustedPeersStore>,
     pub ticket_store: Arc<SqliteTicketStore>,
     pub policy_engine: Arc<TicketPolicyEngine>,
-    pub(crate) activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
-    ticket_seq: Arc<AtomicU64>,
+    pub activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
+    pub ticket_seq: Arc<AtomicU64>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.

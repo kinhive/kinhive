@@ -17,7 +17,6 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
-
     steps:
       - name: Merge Labeled Dependabot PR After CI
         uses: actions/github-script@v8

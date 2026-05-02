@@ -2,7 +2,7 @@
 	"recommendations": [
 		"ripple-ts.ripple-ts-vscode-plugin",
 		"esbenp.prettier-vscode",
-		"biomejs.biome",
+		"dbaeumer.vscode-eslint",
 		"bradlc.vscode-tailwindcss",
 		"github.vscode-github-actions",
 		"Upstash.context7-mcp",

@@ -25,6 +25,7 @@ kinhive/
 ## Working Conventions
 
 ### 1. TODO placement
+
 - Put actionable technical TODOs in [todos](../todos/).
 - Use one file per topic, with clear rationale and acceptance criteria.
 - Use markdown checklists (`- [ ]`) and keep progress updated during implementation.
@@ -35,12 +36,14 @@ kinhive/
 - For the canonical template and workflow details, see [todos/README.md](../todos/README.md).
 
 ### 2. Docs placement
+
 - Put durable architecture/process documentation in [docs](./).
 - Use numbered filenames for major docs to keep order:
   - `01-...md`, `02-...md`, etc.
 - Keep project-wide policy/process docs in this folder, not inside feature code.
 
 ### 3. Backend module boundaries
+
 - Keep I/O and orchestration concerns separated where practical:
   - `sync/` for read-sync lifecycle/progress
   - `fs/` for watcher and filesystem concerns
@@ -49,6 +52,7 @@ kinhive/
 - Avoid large multi-purpose modules when adding new functionality.
 
 ### 4. Test strategy
+
 - Prefer integration tests for end-to-end behavior.
 - Add targeted unit tests when logic has many branches or failure paths.
 - For filesystem-heavy logic:
@@ -85,3 +89,24 @@ kinhive/
 
 - Revisit this document whenever module boundaries or workflow conventions evolve.
 - Keep goals/non-goals concise and stable; avoid adding implementation details here.
+
+## Theme System
+
+The frontend supports light and dark mode using CSS custom properties (tokens) defined in `packages/web/src/client/tailwind.css`.
+
+### Architecture
+
+- **Tokens**: Semantic color variables (`--color-surface`, `--color-text`, `--color-border`, `--color-accent`, etc.) defined under `:root` (light) and `[data-theme="dark"]`.
+- **Toggle state**: Stored in `localStorage` key `theme-mode`. Values: `"light"`, `"dark"`, or absent (defaults to light).
+- **Application**: The `data-theme` attribute is set on `<html>` at startup by the theme utility in `packages/web/src/client/utils/theme.mts`.
+- **Components**: All components use tokenized Tailwind classes (`bg-[var(--color-surface)]`, `text-[var(--color-text)]`, etc.) — no hardcoded colors.
+
+### Adding New Colors
+
+1. Add the variable to both `:root` and `[data-theme="dark"]` blocks in `tailwind.css`.
+2. Use `var(--color-your-token)` in component styles.
+3. Maintain accessible contrast ratios (WCAG AA minimum).
+
+### Testing
+
+- Unit tests in `packages/web/src/client/utils/__tests__/theme.test.mts` cover toggle persistence and DOM attribute application.

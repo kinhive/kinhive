@@ -4,1246 +4,1235 @@
  */
 
 export interface paths {
-	"/api/activity": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["activity_list"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/entitlements": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["entitlements_list"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/entitlements/revoke": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["entitlement_revoke"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/mounts": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["mounts_list"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/nodeInfo": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["node_info"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/openapi.json": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["openapi_json"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/peers": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["peers_list"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/peers/grant": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["peer_grant_update"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/peers/revoke": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["peer_revoke"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/peers/revokeShare": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["peer_share_revoke"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/shareCreate": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["share_create"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/shareJoin": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["share_join"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/sharePeers": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["share_peers"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/shareRemove": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["share_remove"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/shareSyncProgress": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["share_sync_progress"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/shareTicket": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["share_ticket"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/sharesList": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["shares_list"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/tickets/constraints": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["ticket_update_constraints"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/tickets/issued": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["issued_tickets_list"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/tickets/joined": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get: operations["joined_tickets_list"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/tickets/revoke": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["ticket_revoke"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/validatePath": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post: operations["validate_path"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
+    "/api/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["activity_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["entitlements_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entitlements/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["entitlement_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mounts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nodeInfo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["node_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/openapi.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["openapi_json"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/peers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/peers/grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peer_grant_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/peers/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peer_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/peers/revokeShare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peer_share_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shareCreate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shareJoin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_join"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sharePeers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_peers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shareRemove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shareSyncProgress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_sync_progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shareTicket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_ticket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sharesList": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["shares_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/constraints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ticket_update_constraints"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/issued": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["issued_tickets_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/joined": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["joined_tickets_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ticket_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/validatePath": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validate_path"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-	schemas: {
-		ActivityEvent: {
-			createdAt: string;
-			id: string;
-			kind: components["schemas"]["ActivityEventKind"];
-			message: string;
-			peerId?: string | null;
-			shareId?: string | null;
-			ticketId?: string | null;
-		};
-		/** @enum {string} */
-		ActivityEventKind:
-			| "share_created"
-			| "ticket_issued"
-			| "ticket_revoked"
-			| "share_joined"
-			| "share_removed"
-			| "peer_revoked";
-		/** @enum {string} */
-		ConnectionPath: "unknown" | "direct" | "relay";
-		EntitlementListQuery: {
-			ticketId: string;
-		};
-		EntitlementRecord: {
-			createdAt: string;
-			entitlementId: string;
-			expiresAt?: string | null;
-			granteeNodeId?: string | null;
-			issuedTicketId: string;
-			/** Format: int64 */
-			maxUses: number;
-			status: components["schemas"]["TicketStatus"];
-			/** Format: int64 */
-			useCount: number;
-		};
-		EntitlementRevokeInput: {
-			entitlementId: string;
-		};
-		ErrorResponse: {
-			error: string;
-		};
-		IssuedTicketRecord: {
-			constraints: components["schemas"]["Vec"];
-			constraintsLabel: string;
-			createdAt: string;
-			expiresAt?: string | null;
-			id: string;
-			mode: string;
-			shareId: string;
-			status: components["schemas"]["TicketStatus"];
-			ticket: string;
-			/** Format: int64 */
-			useCount: number;
-		};
-		JoinedTicketRecord: {
-			id: string;
-			issuedTicketId?: string | null;
-			joinedAt: string;
-			rootPath?: string | null;
-			shareId: string;
-			ticket: string;
-		};
-		MountInfoResponse: {
-			fsType: string;
-			isReadOnly: boolean;
-			source: string;
-			target: string;
-		};
-		NodeAddrResponse: {
-			addresses: string[];
-			nodeId: string;
-			relayUrl?: string | null;
-		};
-		NodeInfoResponse: {
-			activeWatchers: number;
-			nodeAddr: components["schemas"]["NodeAddrResponse"];
-			nodeId: string;
-			whitelistedPeers: number;
-		};
-		PeerGrantResponse: {
-			capability: components["schemas"]["ShareCapability"];
-			peerId: string;
-			shareId: string;
-			updatedAt: string;
-		};
-		PeerGrantUpdateInput: {
-			capability: components["schemas"]["ShareCapability"];
-			peerId: string;
-			shareId: string;
-		};
-		PeerRevokeInput: {
-			peerId: string;
-		};
-		PeerRevokeResponse: {
-			peerId: string;
-			revoked: boolean;
-		};
-		PeerSessionResponse: {
-			connectionPath: components["schemas"]["ConnectionPath"];
-			peerId: string;
-			shareCount: number;
-			syncState: components["schemas"]["SyncState"];
-			transferDirection: components["schemas"]["TransferDirection"];
-		};
-		PeerShareRevokeInput: {
-			peerId: string;
-			shareId: string;
-		};
-		Share: {
-			capability: string;
-			createdAt?: string | null;
-			id: string;
-			name?: string | null;
-			rootPath?: string | null;
-		};
-		/** @enum {string} */
-		ShareCapability: "Read" | "Write";
-		ShareCreateInput: {
-			name: string;
-			rootPath?: string | null;
-		};
-		ShareJoinInput: {
-			/** @description Entitlement ID to claim during join. */
-			entitlementId: string;
-			rootPath?: string | null;
-			ticket: string;
-		};
-		SharePeerResponse: {
-			capability: components["schemas"]["ShareCapability"];
-			connectionPath: components["schemas"]["ConnectionPath"];
-			peerId: string;
-			syncState: components["schemas"]["SyncState"];
-			transferDirection: components["schemas"]["TransferDirection"];
-		};
-		ShareRemoveInput: {
-			shareId: string;
-		};
-		ShareSyncProgressResponse: {
-			isError: boolean;
-			message: string;
-			phase: string;
-			/** Format: int64 */
-			processedItems: number;
-			shareId: string;
-			/** Format: int64 */
-			totalItems?: number | null;
-			updatedAt: string;
-		};
-		ShareTicketInput: {
-			constraints?: null | components["schemas"]["Vec"];
-			docId: string;
-			/**
-			 * Format: int32
-			 * @description Number of entitlements to create (default 1).
-			 */
-			entitlementCount?: number;
-			expiresAt?: string | null;
-			mode: string;
-		};
-		/** @enum {string} */
-		SyncState: "idle" | "syncing" | "completed" | "error";
-		/** @description A single constraint that governs ticket usage. */
-		TicketConstraint:
-			| {
-					/** Format: int64 */
-					max: number;
-					/** @enum {string} */
-					type: "max_uses";
-			  }
-			| {
-					/** Format: int64 */
-					durationSecs: number;
-					/** @enum {string} */
-					type: "expires_after";
-			  };
-		TicketConstraintUpdateInput: {
-			constraints: components["schemas"]["Vec"];
-			id: string;
-		};
-		TicketResponse: {
-			constraints: components["schemas"]["Vec"];
-			constraintsLabel: string;
-			createdAt: string;
-			entitlements: components["schemas"]["EntitlementRecord"][];
-			expiresAt?: string | null;
-			id: string;
-			status: components["schemas"]["TicketStatus"];
-			ticket: string;
-			/** Format: int64 */
-			useCount: number;
-		};
-		TicketRevokeInput: {
-			id: string;
-		};
-		/**
-		 * @description Lifecycle status of an issued ticket.
-		 * @enum {string}
-		 */
-		TicketStatus: "pending" | "claimed" | "expired" | "revoked";
-		/** @enum {string} */
-		TransferDirection: "idle" | "upload" | "download" | "bidirectional";
-		ValidatePathInput: {
-			purpose: string;
-			rootPath: string;
-		};
-		ValidatePathResponse: {
-			reason?: string | null;
-			valid: boolean;
-		};
-		Vec: (
-			| {
-					/** Format: int64 */
-					max: number;
-					/** @enum {string} */
-					type: "max_uses";
-			  }
-			| {
-					/** Format: int64 */
-					durationSecs: number;
-					/** @enum {string} */
-					type: "expires_after";
-			  }
-		)[];
-	};
-	responses: never;
-	parameters: never;
-	requestBodies: never;
-	headers: never;
-	pathItems: never;
+    schemas: {
+        ActivityEvent: {
+            createdAt: string;
+            id: string;
+            kind: components["schemas"]["ActivityEventKind"];
+            message: string;
+            peerId?: string | null;
+            shareId?: string | null;
+            ticketId?: string | null;
+        };
+        /** @enum {string} */
+        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked";
+        /** @enum {string} */
+        ConnectionPath: "unknown" | "direct" | "relay";
+        EntitlementListQuery: {
+            ticketId: string;
+        };
+        EntitlementRecord: {
+            createdAt: string;
+            entitlementId: string;
+            expiresAt?: string | null;
+            granteeNodeId?: string | null;
+            issuedTicketId: string;
+            /** Format: int64 */
+            maxUses: number;
+            status: components["schemas"]["TicketStatus"];
+            /** Format: int64 */
+            useCount: number;
+        };
+        EntitlementRevokeInput: {
+            entitlementId: string;
+        };
+        ErrorResponse: {
+            error: string;
+        };
+        IssuedTicketRecord: {
+            constraints: components["schemas"]["Vec"];
+            constraintsLabel: string;
+            createdAt: string;
+            expiresAt?: string | null;
+            id: string;
+            mode: string;
+            shareId: string;
+            status: components["schemas"]["TicketStatus"];
+            ticket: string;
+            /** Format: int64 */
+            useCount: number;
+        };
+        JoinedTicketRecord: {
+            id: string;
+            issuedTicketId?: string | null;
+            joinedAt: string;
+            rootPath?: string | null;
+            shareId: string;
+            ticket: string;
+        };
+        MountInfoResponse: {
+            fsType: string;
+            isReadOnly: boolean;
+            source: string;
+            target: string;
+        };
+        NodeAddrResponse: {
+            addresses: string[];
+            nodeId: string;
+            relayUrl?: string | null;
+        };
+        NodeInfoResponse: {
+            activeWatchers: number;
+            nodeAddr: components["schemas"]["NodeAddrResponse"];
+            nodeId: string;
+            whitelistedPeers: number;
+        };
+        PeerGrantResponse: {
+            capability: components["schemas"]["ShareCapability"];
+            peerId: string;
+            shareId: string;
+            updatedAt: string;
+        };
+        PeerGrantUpdateInput: {
+            capability: components["schemas"]["ShareCapability"];
+            peerId: string;
+            shareId: string;
+        };
+        PeerRevokeInput: {
+            peerId: string;
+        };
+        PeerRevokeResponse: {
+            peerId: string;
+            revoked: boolean;
+        };
+        PeerSessionResponse: {
+            connectionPath: components["schemas"]["ConnectionPath"];
+            peerId: string;
+            shareCount: number;
+            syncState: components["schemas"]["SyncState"];
+            transferDirection: components["schemas"]["TransferDirection"];
+        };
+        PeerShareRevokeInput: {
+            peerId: string;
+            shareId: string;
+        };
+        Share: {
+            capability: string;
+            createdAt?: string | null;
+            id: string;
+            name?: string | null;
+            rootPath?: string | null;
+        };
+        /** @enum {string} */
+        ShareCapability: "Read" | "Write";
+        ShareCreateInput: {
+            name: string;
+            rootPath?: string | null;
+        };
+        ShareJoinInput: {
+            /** @description Entitlement ID to claim during join. */
+            entitlementId: string;
+            rootPath?: string | null;
+            ticket: string;
+        };
+        SharePeerResponse: {
+            capability: components["schemas"]["ShareCapability"];
+            connectionPath: components["schemas"]["ConnectionPath"];
+            peerId: string;
+            syncState: components["schemas"]["SyncState"];
+            transferDirection: components["schemas"]["TransferDirection"];
+        };
+        ShareRemoveInput: {
+            shareId: string;
+        };
+        ShareSyncProgressResponse: {
+            isError: boolean;
+            message: string;
+            phase: string;
+            /** Format: int64 */
+            processedItems: number;
+            shareId: string;
+            /** Format: int64 */
+            totalItems?: number | null;
+            updatedAt: string;
+        };
+        ShareTicketInput: {
+            constraints?: null | components["schemas"]["Vec"];
+            docId: string;
+            /**
+             * Format: int32
+             * @description Number of entitlements to create (default 1).
+             */
+            entitlementCount?: number;
+            expiresAt?: string | null;
+            mode: string;
+        };
+        /** @enum {string} */
+        SyncState: "idle" | "syncing" | "completed" | "error";
+        /** @description A single constraint that governs ticket usage. */
+        TicketConstraint: {
+            /** Format: int64 */
+            max: number;
+            /** @enum {string} */
+            type: "max_uses";
+        } | {
+            /** Format: int64 */
+            durationSecs: number;
+            /** @enum {string} */
+            type: "expires_after";
+        };
+        TicketConstraintUpdateInput: {
+            constraints: components["schemas"]["Vec"];
+            id: string;
+        };
+        TicketResponse: {
+            constraints: components["schemas"]["Vec"];
+            constraintsLabel: string;
+            createdAt: string;
+            entitlements: components["schemas"]["EntitlementRecord"][];
+            expiresAt?: string | null;
+            id: string;
+            status: components["schemas"]["TicketStatus"];
+            ticket: string;
+            /** Format: int64 */
+            useCount: number;
+        };
+        TicketRevokeInput: {
+            id: string;
+        };
+        /**
+         * @description Lifecycle status of an issued ticket.
+         * @enum {string}
+         */
+        TicketStatus: "pending" | "claimed" | "expired" | "revoked";
+        /** @enum {string} */
+        TransferDirection: "idle" | "upload" | "download" | "bidirectional";
+        ValidatePathInput: {
+            purpose: string;
+            rootPath: string;
+        };
+        ValidatePathResponse: {
+            reason?: string | null;
+            valid: boolean;
+        };
+        Vec: ({
+            /** Format: int64 */
+            max: number;
+            /** @enum {string} */
+            type: "max_uses";
+        } | {
+            /** Format: int64 */
+            durationSecs: number;
+            /** @enum {string} */
+            type: "expires_after";
+        })[];
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-	activity_list: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Recent lifecycle activity */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ActivityEvent"][];
-				};
-			};
-		};
-	};
-	entitlements_list: {
-		parameters: {
-			query: {
-				/** @description Ticket ID to list entitlements for */
-				ticketId: string;
-			};
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Entitlements for ticket */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["EntitlementRecord"][];
-				};
-			};
-			/** @description Store error */
-			500: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	entitlement_revoke: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["EntitlementRevokeInput"];
-			};
-		};
-		responses: {
-			/** @description Revoked entitlement */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["EntitlementRecord"];
-				};
-			};
-			/** @description Entitlement not found */
-			404: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	mounts_list: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Mounted filesystems visible to this process */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["MountInfoResponse"][];
-				};
-			};
-			/** @description Failed to inspect mounts */
-			500: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	node_info: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Node information */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["NodeInfoResponse"];
-				};
-			};
-		};
-	};
-	openapi_json: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description OpenAPI schema */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": unknown;
-				};
-			};
-		};
-	};
-	peers_list: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Known peers and current session metadata */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["PeerSessionResponse"][];
-				};
-			};
-		};
-	};
-	peer_grant_update: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["PeerGrantUpdateInput"];
-			};
-		};
-		responses: {
-			/** @description Grant updated */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["PeerGrantResponse"];
-				};
-			};
-			/** @description No existing grant for this peer+share */
-			404: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": unknown;
-				};
-			};
-		};
-	};
-	peer_revoke: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["PeerRevokeInput"];
-			};
-		};
-		responses: {
-			/** @description Revoked peer and removed grants */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["PeerRevokeResponse"];
-				};
-			};
-			/** @description Invalid peer id */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": unknown;
-				};
-			};
-		};
-	};
-	peer_share_revoke: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["PeerShareRevokeInput"];
-			};
-		};
-		responses: {
-			/** @description Grant revoked for share */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["PeerRevokeResponse"];
-				};
-			};
-			/** @description Invalid peer id */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": unknown;
-				};
-			};
-		};
-	};
-	share_create: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["ShareCreateInput"];
-			};
-		};
-		responses: {
-			/** @description Created share */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["Share"];
-				};
-			};
-			/** @description Bad request */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	share_join: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["ShareJoinInput"];
-			};
-		};
-		responses: {
-			/** @description Joined share */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["Share"];
-				};
-			};
-			/** @description Bad request */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-			/** @description Join timed out */
-			408: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	share_peers: {
-		parameters: {
-			query: {
-				/** @description Share id to list granted peers for */
-				shareId: string;
-			};
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Peers with access grants for the share */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["SharePeerResponse"][];
-				};
-			};
-			/** @description Invalid share id */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": unknown;
-				};
-			};
-		};
-	};
-	share_remove: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["ShareRemoveInput"];
-			};
-		};
-		responses: {
-			/** @description Share removed successfully */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": unknown;
-				};
-			};
-			/** @description Share not found */
-			404: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	share_sync_progress: {
-		parameters: {
-			query: {
-				/** @description Share id to fetch sync progress for */
-				shareId: string;
-			};
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Sync progress for share */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ShareSyncProgressResponse"];
-				};
-			};
-			/** @description No sync progress found */
-			404: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	share_ticket: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["ShareTicketInput"];
-			};
-		};
-		responses: {
-			/** @description Generated share ticket */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["TicketResponse"];
-				};
-			};
-			/** @description Bad request */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-			/** @description Failed to generate ticket */
-			500: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	shares_list: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description List all shares */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["Share"][];
-				};
-			};
-		};
-	};
-	ticket_update_constraints: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["TicketConstraintUpdateInput"];
-			};
-		};
-		responses: {
-			/** @description Updated ticket */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["IssuedTicketRecord"];
-				};
-			};
-			/** @description Ticket not pending */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-			/** @description Ticket not found */
-			404: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	issued_tickets_list: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description List issued tickets */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["IssuedTicketRecord"][];
-				};
-			};
-		};
-	};
-	joined_tickets_list: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description List joined tickets */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["JoinedTicketRecord"][];
-				};
-			};
-		};
-	};
-	ticket_revoke: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["TicketRevokeInput"];
-			};
-		};
-		responses: {
-			/** @description Revoked or current ticket state */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["IssuedTicketRecord"];
-				};
-			};
-			/** @description Ticket not found */
-			404: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
-	validate_path: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["ValidatePathInput"];
-			};
-		};
-		responses: {
-			/** @description Path validation result */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ValidatePathResponse"];
-				};
-			};
-			/** @description Bad request */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ErrorResponse"];
-				};
-			};
-		};
-	};
+    activity_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent lifecycle activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityEvent"][];
+                };
+            };
+        };
+    };
+    entitlements_list: {
+        parameters: {
+            query: {
+                /** @description Ticket ID to list entitlements for */
+                ticketId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entitlements for ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitlementRecord"][];
+                };
+            };
+            /** @description Store error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    entitlement_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntitlementRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Revoked entitlement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitlementRecord"];
+                };
+            };
+            /** @description Entitlement not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mounts_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mounted filesystems visible to this process */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MountInfoResponse"][];
+                };
+            };
+            /** @description Failed to inspect mounts */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    node_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Node information */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeInfoResponse"];
+                };
+            };
+        };
+    };
+    openapi_json: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OpenAPI schema */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    peers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Known peers and current session metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerSessionResponse"][];
+                };
+            };
+        };
+    };
+    peer_grant_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeerGrantUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description Grant updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerGrantResponse"];
+                };
+            };
+            /** @description No existing grant for this peer+share */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    peer_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeerRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Revoked peer and removed grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerRevokeResponse"];
+                };
+            };
+            /** @description Invalid peer id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    peer_share_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeerShareRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Grant revoked for share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerRevokeResponse"];
+                };
+            };
+            /** @description Invalid peer id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    share_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Created share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_join: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareJoinInput"];
+            };
+        };
+        responses: {
+            /** @description Joined share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Join timed out */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_peers: {
+        parameters: {
+            query: {
+                /** @description Share id to list granted peers for */
+                shareId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Peers with access grants for the share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePeerResponse"][];
+                };
+            };
+            /** @description Invalid share id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    share_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareRemoveInput"];
+            };
+        };
+        responses: {
+            /** @description Share removed successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Share not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_sync_progress: {
+        parameters: {
+            query: {
+                /** @description Share id to fetch sync progress for */
+                shareId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sync progress for share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareSyncProgressResponse"];
+                };
+            };
+            /** @description No sync progress found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_ticket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareTicketInput"];
+            };
+        };
+        responses: {
+            /** @description Generated share ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Failed to generate ticket */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shares_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List all shares */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"][];
+                };
+            };
+        };
+    };
+    ticket_update_constraints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketConstraintUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description Updated ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedTicketRecord"];
+                };
+            };
+            /** @description Ticket not pending */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Ticket not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    issued_tickets_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List issued tickets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedTicketRecord"][];
+                };
+            };
+        };
+    };
+    joined_tickets_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List joined tickets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinedTicketRecord"][];
+                };
+            };
+        };
+    };
+    ticket_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Revoked or current ticket state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedTicketRecord"];
+                };
+            };
+            /** @description Ticket not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidatePathInput"];
+            };
+        };
+        responses: {
+            /** @description Path validation result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidatePathResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
 }

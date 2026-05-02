@@ -9,6 +9,7 @@ Kinhive uses a tiered testing approach to balance coverage with execution time. 
 Pure functions with no I/O or external dependencies. Run before every commit.
 
 **Backend:**
+
 ```bash
 cargo test -p backend-rs --lib
 ```
@@ -16,6 +17,7 @@ cargo test -p backend-rs --lib
 Files: `packages/backend/src/**/*.rs` (functions with `#[test]`)
 
 **Frontend:**
+
 ```bash
 pnpm --filter @kinhive/web test:unit
 ```
@@ -33,6 +35,7 @@ cargo test --manifest-path packages/backend/Cargo.toml --test api
 Files: `packages/backend/tests/api.rs`
 
 Use for:
+
 - Share creation/joining logic
 - API error responses
 - Permission validation
@@ -49,6 +52,7 @@ cargo test --manifest-path packages/backend/Cargo.toml --test mirror_reconciliat
 Files: `packages/backend/tests/mirror_reconciliation.rs`
 
 Use for:
+
 - Rename detection
 - Collision handling
 - Sync progress tracking
@@ -59,6 +63,7 @@ Use for:
 Full two-node Iroh sync with real P2P network and browser UI (Playwright). Tests complete workflows.
 
 **Backend + P2P:**
+
 ```bash
 cargo test --manifest-path packages/backend/Cargo.toml --test e2e_sync
 ```
@@ -66,6 +71,7 @@ cargo test --manifest-path packages/backend/Cargo.toml --test e2e_sync
 Files: `packages/backend/tests/e2e_sync.rs`
 
 **UI + Browser:**
+
 ```bash
 pnpm test:e2e
 ```
@@ -73,6 +79,7 @@ pnpm test:e2e
 Files: `test_search_ui.spec.ts`
 
 Use for:
+
 - Full sync workflows (create → publish → join → sync)
 - UI interactions (sharing, progress display)
 - Browser functionality
@@ -84,7 +91,7 @@ Use for:
 
 ```bash
 # Fast sanity check (2–3m)
- pnpm lint:biome && \
+ pnpm lint && pnpm format:check && \
   cargo test -p backend-rs --lib && \
   pnpm --filter @kinhive/web test:unit && \
   cargo test --manifest-path packages/backend/Cargo.toml --test api && \
@@ -97,16 +104,19 @@ pnpm test:ci
 ### Per-Component Testing
 
 **Only backend changes:**
+
 ```bash
 cargo test --manifest-path packages/backend/Cargo.toml
 ```
 
 **Only web changes:**
+
 ```bash
 pnpm --filter @kinhive/web test
 ```
 
 **Specific test file:**
+
 ```bash
 # Backend
 cargo test --manifest-path packages/backend/Cargo.toml e2e_sync --test e2e_sync
@@ -119,7 +129,7 @@ pnpm --filter @kinhive/web test:unit -- handleClick  # vitest pattern matching
 
 The `.github/workflows/` (if exists) or `pnpm test:ci` command orchestrates:
 
-1. **Lint** (`pnpm lint:biome`) — Biome formatting/linting
+1. **Lint** (`pnpm lint && pnpm format:check`) — ESLint + Prettier
 2. **Backend Tier 0** (`cargo test -p backend-rs --lib`)
 3. **Frontend Tier 0** (`pnpm --filter @kinhive/web test:unit`)
 4. **Backend Tier 1** (`cargo test --manifest-path packages/backend/Cargo.toml --test api`)
@@ -133,12 +143,12 @@ Total CI time: ~10–20 minutes.
 
 E2E tests and multi-peer dev instances use isolated ports to avoid conflicts:
 
-| Context | WEB_PORT | BACKEND_STATS_PORT | IROH_DATA_DIR |
-|---------|----------|-------------------|---------------|
-| Local dev | 3000 | 46815 | `.data/iroh` |
-| Test runner | 3001 | 46816 | `.data/iroh-test` |
-| Peer 1 | 3000 | 46815 | `.data/iroh-peer1` |
-| Peer 2 | 3002 | 46817 | `.data/iroh-peer2` |
+| Context     | WEB_PORT | BACKEND_STATS_PORT | IROH_DATA_DIR      |
+| ----------- | -------- | ------------------ | ------------------ |
+| Local dev   | 3000     | 46815              | `.data/iroh`       |
+| Test runner | 3001     | 46816              | `.data/iroh-test`  |
+| Peer 1      | 3000     | 46815              | `.data/iroh-peer1` |
+| Peer 2      | 3002     | 46817              | `.data/iroh-peer2` |
 
 **Important**: Do not mix dev and test ports. The Playwright config does NOT use `webServer` block—test orchestration is responsibility of `test_search_ui.spec.ts`.
 
@@ -162,6 +172,7 @@ docker compose down -v
 Files: `test_search_ui.compose.spec.ts`
 
 **Local workflow:**
+
 1. Ensure Docker is running
 2. `docker compose up --build --wait -d` — builds images and waits for healthchecks
 3. `pnpm test:e2e:compose` — runs Playwright against the compose stack
@@ -169,16 +180,17 @@ Files: `test_search_ui.compose.spec.ts`
 
 **Port mapping (compose defaults):**
 
-| Service | Container port | Host port (default) | CI override |
-|---------|---------------|--------------------|----|
-| peer-1-web | 3000 | 13000 | 3000 |
-| peer-2-web | 3002 | 13002 | 3002 |
-| peer-1-backend | 46815 | 13815 | — |
-| peer-2-backend | 46817 | 13817 | — |
+| Service        | Container port | Host port (default) | CI override |
+| -------------- | -------------- | ------------------- | ----------- |
+| peer-1-web     | 3000           | 13000               | 3000        |
+| peer-2-web     | 3002           | 13002               | 3002        |
+| peer-1-backend | 46815          | 13815               | —           |
+| peer-2-backend | 46817          | 13817               | —           |
 
 Override via env vars: `PEER1_WEB_PORT`, `PEER2_WEB_PORT`, `PEER1_BACKEND_PORT`, `PEER2_BACKEND_PORT`.
 
 **Bind-mount directories:**
+
 - `PEER1_SHARED_DIR` (default: `.data/compose-e2e/peer-1-shared`) → mounted as `/shared` in peer-1-backend
 - `PEER2_SYNC_DIR` (default: `.data/compose-e2e/peer-2-sync`) → mounted as `/sync` in peer-2-backend
 
@@ -192,10 +204,10 @@ Playwright writes files directly to these directories; backends pick them up via
 #[tokio::test]
 async fn test_share_join_creates_mirror() {
     let app = setup_test_app().await;
-    
+
     // Create share
     let created = app.create_share(some_path).await.unwrap();
-    
+
     // Join share
     let joined = app.join_share(created.id, other_path).await.unwrap();
     assert!(joined.is_subscribed);
@@ -209,17 +221,17 @@ Run: `cargo test --manifest-path packages/backend/Cargo.toml --test api -- test_
 ### Frontend Unit Test
 
 ```typescript
-import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/svelte';
-import ShareCard from '../ShareCard.tsrx';
+import { describe, it, expect } from "vitest";
+import { render } from "@testing-library/svelte";
+import ShareCard from "../ShareCard.tsrx";
 
-describe('ShareCard', () => {
-  it('displays share name', () => {
-    const { getByText } = render(ShareCard, {
-      props: { share: { id: '1', name: 'My Share' } }
-    });
-    expect(getByText('My Share')).toBeTruthy();
-  });
+describe("ShareCard", () => {
+	it("displays share name", () => {
+		const { getByText } = render(ShareCard, {
+			props: { share: { id: "1", name: "My Share" } },
+		});
+		expect(getByText("My Share")).toBeTruthy();
+	});
 });
 ```
 
@@ -230,16 +242,16 @@ Run: `pnpm --filter @kinhive/web test:unit`
 ### E2E Scenario
 
 ```typescript
-test('user can share and sync files', async ({ page }) => {
-  await page.goto('http://localhost:3001');
-  
-  // Create share
-  await page.click('button:has-text("Create Share")');
-  await page.fill('input[placeholder="Path"]', '/tmp/share');
-  await page.click('button:has-text("Confirm")');
-  
-  // Assert share created
-  await expect(page).toContainText('My Share');
+test("user can share and sync files", async ({ page }) => {
+	await page.goto("http://localhost:3001");
+
+	// Create share
+	await page.click('button:has-text("Create Share")');
+	await page.fill('input[placeholder="Path"]', "/tmp/share");
+	await page.click('button:has-text("Confirm")');
+
+	// Assert share created
+	await expect(page).toContainText("My Share");
 });
 ```
 
@@ -300,28 +312,28 @@ pnpm test:e2e -- --trace on
 
 The vitest setup (`environment: "node"`) supports testing pure TypeScript logic:
 
-| Category | Example Files | What to Test |
-|----------|--------------|--------------|
-| API clients | `api.test.ts`, `api-rest.test.ts` | Request/response mapping, error handling |
-| Utilities | `formatters.test.ts`, `polling.test.ts` | Pure functions, timer behavior |
-| Cache logic | `cacheUtils.test.ts`, `mutationPolicies.test.ts` | Invalidation rules, optimistic updates |
-| Mount utils | `mountUtils.test.ts` | Path resolution, filtering |
+| Category    | Example Files                                    | What to Test                             |
+| ----------- | ------------------------------------------------ | ---------------------------------------- |
+| API clients | `api.test.ts`, `api-rest.test.ts`                | Request/response mapping, error handling |
+| Utilities   | `formatters.test.ts`, `polling.test.ts`          | Pure functions, timer behavior           |
+| Cache logic | `cacheUtils.test.ts`, `mutationPolicies.test.ts` | Invalidation rules, optimistic updates   |
+| Mount utils | `mountUtils.test.ts`                             | Path resolution, filtering               |
 
 ### Hook Testing Pattern
 
 Ripple hooks (`useShares`, `useMounts`, etc.) export plain functions that return tracked values. Test the logic by mocking `apiDataClient`:
 
 ```typescript
-import { describe, it, expect, vi } from 'vitest';
-import { apiDataClient } from '../api-data.ts';
+import { describe, it, expect, vi } from "vitest";
+import { apiDataClient } from "../api-data.ts";
 
-vi.mock('../api-data.ts');
+vi.mock("../api-data.ts");
 
-describe('useShares logic', () => {
-  it('handles API errors gracefully', async () => {
-    vi.mocked(apiDataClient.listShares).mockRejectedValue(new Error('Network'));
-    // Test that error state is set correctly
-  });
+describe("useShares logic", () => {
+	it("handles API errors gracefully", async () => {
+		vi.mocked(apiDataClient.listShares).mockRejectedValue(new Error("Network"));
+		// Test that error state is set correctly
+	});
 });
 ```
 
@@ -336,8 +348,8 @@ describe('useShares logic', () => {
 
 ### Naming Conventions
 
-| Pattern | Location |
-|---------|----------|
-| `*.test.ts` | Co-located with source: `src/client/utils/formatters.test.ts` |
+| Pattern               | Location                                                      |
+| --------------------- | ------------------------------------------------------------- |
+| `*.test.ts`           | Co-located with source: `src/client/utils/formatters.test.ts` |
 | `__tests__/*.test.ts` | Subdirectory: `src/client/utils/__tests__/mountUtils.test.ts` |
-| `*.spec.ts` | Root-level E2E: `test_search_ui.spec.ts` |
+| `*.spec.ts`           | Root-level E2E: `test_search_ui.spec.ts`                      |

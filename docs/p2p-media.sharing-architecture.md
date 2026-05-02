@@ -6,11 +6,9 @@ A trust-based, peer-to-peer mesh network for sharing multimedia libraries with s
 
 ## Key Concepts
 
-
 ### Three Separate Concerns
 
 This architecture is split into three independent pillars, each documented separately:
-
 
 1. **[Part 1: Content Sharing](./01-content-sharing.md)** - Who can read and/or write to shared directories
    - Directional, per-directory trust relationships
@@ -18,7 +16,6 @@ This architecture is split into three independent pillars, each documented separ
    - CRDT-based conflict resolution
    - Content-addressed blobs for deduplication
    - Filename collision handling
-
 
 2. **[Part 2: Backup Space](./02-backup-space.md)** - Storage allocation and quota management
    - Separate from content sharing
@@ -79,9 +76,11 @@ Previously, this architecture was documented as a single combined sequence diagr
 ## Detailed Documentation
 
 ### Part 1: Content Sharing (R/O and R/W)
+
 **File**: [01-content-sharing.md](./01-content-sharing.md)
 
 **Key Topics**:
+
 - Directional trust relationships
 - Asymmetric R/O and R/W permissions
 - CRDT-based conflict resolution
@@ -92,9 +91,11 @@ Previously, this architecture was documented as a single combined sequence diagr
 **Use when**: Understanding how Alice and Bob can have different views of "Venice Photos"
 
 ### Part 2: Backup Space Sharing
+
 **File**: [02-backup-space.md](./02-backup-space.md)
 
 **Key Topics**:
+
 - Storage contribution separate from content sharing
 - Stateless serving by backup provider
 - Quota management and enforcement
@@ -105,9 +106,11 @@ Previously, this architecture was documented as a single combined sequence diagr
 **Use when**: Understanding how Bob can back up with Alice while Alice only reads from Carol
 
 ### Part 3: Connection Initialization (Metadata Privacy)
+
 **File**: [03-connection-security.md](./03-connection-security.md)
 
 **Key Topics**:
+
 - TLS 1.3 peer identity verification via Ed25519 raw public keys
 - After-handshake endpoint whitelist enforcement via `EndpointHooks`
 - Ticket-based peer authorization (nodes extracted from shared ticket)
@@ -122,6 +125,7 @@ Previously, this architecture was documented as a single combined sequence diagr
 ## Quick Reference
 
 ### Permission Model
+
 ```
 Alice's trust configuration (per-directory, per-user):
 
@@ -135,6 +139,7 @@ Family Vault:
 ```
 
 ### Backup Model
+
 ```
 Storage relationships (independent of permissions):
 
@@ -148,6 +153,7 @@ Alice's backup offers:
 ```
 
 ### Connection Security
+
 ```
 Untrusted peer attempts connection:
 

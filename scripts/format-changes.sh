@@ -93,22 +93,22 @@ echo "======================================================"
 echo "Running post-session code formatting checks..."
 echo "======================================================"
 
-# Frontend formatting with Biome
+# Frontend formatting with Prettier + ESLint
 if [ $FORMAT_FRONTEND -eq 1 ]; then
   echo ""
-  echo "Frontend (Biome): Checking TypeScript/JavaScript/CSS files..."
+  echo "Frontend (Prettier): Checking formatting..."
   
   if [ $CHECK_ONLY -eq 1 ]; then
     echo "   Mode: CHECK ONLY (no changes)"
-    if ! pnpm exec biome check packages/web/src/; then
-      echo "   [FAIL] Biome found formatting issues. Run locally: pnpm exec biome check --fix packages/web/src/"
+    if ! pnpm exec prettier --check 'packages/web/src/'; then
+      echo "   [FAIL] Prettier found formatting issues. Run locally: pnpm format"
       FAILED=1
     else
       echo "   [OK] All files are properly formatted"
     fi
   else
     echo "   Mode: AUTO-FIX"
-    if pnpm exec biome check --fix packages/web/src/; then
+    if pnpm exec prettier --write 'packages/web/src/'; then
       echo "   [OK] Frontend formatting complete"
     else
       echo "   [WARN] Some issues fixed, please review"
@@ -116,22 +116,22 @@ if [ $FORMAT_FRONTEND -eq 1 ]; then
   fi
 
   echo ""
-  echo "Frontend (Prettier): Checking .tsrx files..."
+  echo "Frontend (ESLint): Checking lint rules..."
 
   if [ $CHECK_ONLY -eq 1 ]; then
     echo "   Mode: CHECK ONLY (no changes)"
-    if ! pnpm exec prettier --check 'packages/web/src/**/*.tsrx'; then
-      echo "   [FAIL] Prettier found formatting issues. Run locally: pnpm exec prettier --write 'packages/web/src/**/*.tsrx'"
+    if ! pnpm exec eslint packages/web/src/; then
+      echo "   [FAIL] ESLint found issues. Run locally: pnpm lint:fix"
       FAILED=1
     else
-      echo "   [OK] All .tsrx files are properly formatted"
+      echo "   [OK] All files pass lint"
     fi
   else
     echo "   Mode: AUTO-FIX"
-    if pnpm exec prettier --write 'packages/web/src/**/*.tsrx'; then
-      echo "   [OK] .tsrx formatting complete"
+    if pnpm exec eslint --fix packages/web/src/; then
+      echo "   [OK] ESLint fixes applied"
     else
-      echo "   [WARN] Some .tsrx issues fixed, please review"
+      echo "   [WARN] Some issues fixed, please review"
     fi
   fi
 fi

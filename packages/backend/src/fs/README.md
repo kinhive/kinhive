@@ -58,17 +58,20 @@ pub async fn active_watcher_count(&self) -> usize
 Files are stored in the Iroh document under two key types:
 
 ### File content
+
 ```
 Key: "file:<relative_path>"
 Value: <binary file content>
 ```
 
 Example for file `path/to/doc.txt`:
+
 ```
 "file:path/to/doc.txt" → <file bytes>
 ```
 
 ### File metadata
+
 ```
 Key: "meta:file:<relative_path>"
 Value: JSON { "size": u64, "mtimeMs": u64 }
@@ -86,43 +89,43 @@ Both keys are created/updated together atomically (as far as Iroh's sequential u
 // Every 2 seconds:
 loop {
     ticker.tick().await;
-    
+
     // Scan filesystem
     for entry in walkdir::WalkDir::new(root_path) {
         if !entry.is_file() { continue; }
-        
+
         let rel_path = entry.path().strip_prefix(root_path)?;
         let meta = tokio::fs::metadata(entry.path()).await?;
-        
+
         // Check if file changed (size or mtime)
         if cached_state.get(rel_path) != (size, mtime) {
             // Read file bytes
             let content = tokio::fs::read(entry.path()).await?;
-            
+
             // Write to Iroh doc
-            doc.set_bytes(author, 
-                Bytes::from(format!("file:{}", rel_path)), 
+            doc.set_bytes(author,
+                Bytes::from(format!("file:{}", rel_path)),
                 Bytes::from(content))
                 .await?;
-            
+
             // Write metadata
             doc.set_bytes(author,
                 Bytes::from(format!("meta:file:{}", rel_path)),
                 Bytes::from(JSON))
                 .await?;
-            
+
             // Cache update
             cached_state.insert(rel_path, (size, mtime));
         }
     }
-    
+
     // Detect deletions (files no longer on disk)
     for rel_path in cached_state.keys() {
         if !disk.contains(rel_path) {
             // Delete from Iroh doc
             doc.del(author, Bytes::from(format!("file:{}", rel_path))).await?;
             doc.del(author, Bytes::from(format!("meta:file:{}", rel_path))).await?;
-            
+
             cached_state.remove(rel_path);
         }
     }
@@ -131,12 +134,12 @@ loop {
 
 ### Performance characteristics
 
-| Aspect | Value | Notes |
-|--------|-------|-------|
-| **Polling interval** | 2 seconds | Tunable in `interval(Duration::from_secs(2))` |
-| **Change detection latency** | ~2 seconds | Owner sees delay before sync hits peer |
-| **CPU cost** | Full tree scan | O(N) per interval; idle on no changes |
-| **Memory** | File state cache | O(N) where N = files in tree |
+| Aspect                       | Value            | Notes                                         |
+| ---------------------------- | ---------------- | --------------------------------------------- |
+| **Polling interval**         | 2 seconds        | Tunable in `interval(Duration::from_secs(2))` |
+| **Change detection latency** | ~2 seconds       | Owner sees delay before sync hits peer        |
+| **CPU cost**                 | Full tree scan   | O(N) per interval; idle on no changes         |
+| **Memory**                   | File state cache | O(N) where N = files in tree                  |
 
 ## Future: `notify` crate integration
 
@@ -145,11 +148,13 @@ loop {
 **Why**: Replace polling with OS-native events (inotify, FSEvents, ReadDirectoryChangesW)
 
 **Benefits**:
+
 - Latency: 2s → ~100ms
 - CPU: Continuous scan → event-driven (zero when idle)
 - Scalability: 1000 files / 1000+ files: no change
 
 **Implementation sketch**:
+
 ```rust
 // New file: src/fs/notify_adapter.rs
 pub struct NotifyWatcher { /* ... */ }
@@ -167,7 +172,7 @@ pub async fn start_watcher(...) {
     {
         // Use NotifyWatcher
     }
-    
+
     #[cfg(not(feature = "notify"))]
     {
         // Fallback to polling
@@ -191,7 +196,7 @@ let watcher_manager = WatcherManager::new(docs_api.clone());
 // (shares where we have Write capability):
 for (doc_id, capability) in docs_api.list().await? {
     if capability != Write { continue; }
-    
+
     if let Some(root_path) = read_meta(docs_api, "meta:rootPath") {
         watcher_manager.start_watcher(doc_id, PathBuf::from(root_path)).await?;
     }

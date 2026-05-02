@@ -75,7 +75,7 @@ let mut throttle = ReadSyncManager::progress_throttle(); // 750ms
 
 for file in many_files {
     // ... process file ...
-    
+
     if throttle.should_emit() {
         // Only fires every ~750ms
         set_progress(...).await;
@@ -88,12 +88,14 @@ for file in many_files {
 ### Spawning a sync task
 
 **In `lib.rs::share_join()` handler:**
+
 1. Validate Read capability
 2. Persist mirror config: `state.mirror_state.upsert_read_mirror_root(...)`
 3. Call `sync_read_mirror_once(...)` immediately (UX: show progress quickly)
 4. Call `start_read_sync_background(...)` to spawn loop
 
 **In `lib.rs::start_read_sync_background()`:**
+
 ```rust
 state.read_sync.start_or_replace(doc_id, async move {
     let mut ticker = sync::ReadSyncManager::sync_interval();
@@ -107,6 +109,7 @@ state.read_sync.start_or_replace(doc_id, async move {
 ### Reporting progress
 
 **In `lib.rs::sync_read_mirror_once()`:**
+
 ```rust
 state.read_sync.set_progress(&share_id, "discovering-local-state", 0, None, msg).await;
 state.read_sync.set_progress(&share_id, "fetching-manifest", 0, None, msg).await;
@@ -117,6 +120,7 @@ state.read_sync.set_progress(&share_id, "completed", processed, None, msg).await
 ### Querying progress (HTTP API)
 
 **In `lib.rs::share_sync_progress()` handler:**
+
 ```rust
 if let Some(progress) = state.read_sync.get_progress(&share_id).await {
     // Serve to client
@@ -127,13 +131,13 @@ if let Some(progress) = state.read_sync.get_progress(&share_id).await {
 
 Each sync cycle goes through well-defined phases:
 
-| Phase | Purpose | Duration | Notes |
-|-------|---------|----------|-------|
-| `discovering-local-state` | Scan local files to detect pre-existing collisions | ~10ms–1s | Sync blocks here if tree is large |
-| `fetching-manifest` | Fetch shared file list from peer | ~100ms–10s | Network I/O; May retry if peer slow |
-| `applying-plan` | Execute reconciliation plan (FS ops) | ~100ms–30s | Single `spawn_blocking` call |
-| `completed` | Sync succeeded | (final state) | Can return to start on next interval |
-| `error` | Fatal error occurred | (final state) | Logged; next interval will retry |
+| Phase                     | Purpose                                            | Duration      | Notes                                |
+| ------------------------- | -------------------------------------------------- | ------------- | ------------------------------------ |
+| `discovering-local-state` | Scan local files to detect pre-existing collisions | ~10ms–1s      | Sync blocks here if tree is large    |
+| `fetching-manifest`       | Fetch shared file list from peer                   | ~100ms–10s    | Network I/O; May retry if peer slow  |
+| `applying-plan`           | Execute reconciliation plan (FS ops)               | ~100ms–30s    | Single `spawn_blocking` call         |
+| `completed`               | Sync succeeded                                     | (final state) | Can return to start on next interval |
+| `error`                   | Fatal error occurred                               | (final state) | Logged; next interval will retry     |
 
 ## Error Handling
 
@@ -144,11 +148,13 @@ Each sync cycle goes through well-defined phases:
 ## Future: Phase 2 Modularization
 
 Currently:
+
 - ✅ This module: progress tracking + task management
 - ❌ `sync/runner.rs` (planned): `sync_read_mirror_once`, `start_read_sync_background`
 - ❌ `sync/apply.rs` (planned): FS apply logic + abstracted `FileSystem` trait for testability
 
 Benefits of extraction:
+
 - Easier to unit-test sync logic in isolation
 - Clear separation of concerns
 - Enable mocking filesystem for tests

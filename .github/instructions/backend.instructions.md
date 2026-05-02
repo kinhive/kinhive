@@ -3,6 +3,7 @@ description: "Use when working on Rust backend modules, API handlers, sync/recon
 name: "Backend Guidelines"
 applyTo: "packages/backend/**"
 ---
+
 # Backend Guidelines
 
 ## Boundaries

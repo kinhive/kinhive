@@ -1,0 +1,7 @@
+node_modules
+dist
+target
+pnpm-lock.yaml
+packages/web/src/client/generated
+playwright-report
+test-results

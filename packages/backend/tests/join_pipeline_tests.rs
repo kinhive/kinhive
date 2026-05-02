@@ -1,0 +1,326 @@
+//! Unit-style tests for join_pipeline steps.
+//!
+//! Uses a lightweight `TestPipelineState` helper that builds a minimal AppState
+//! with real SQLite stores + Iroh endpoint (no network), allowing isolated testing
+//! of store-based pipeline steps (1, 2, 5, 7, 8).
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+
+use tempfile::{TempDir, tempdir};
+
+use backend_rs::auth::AuthHook;
+use backend_rs::handlers::join_pipeline::{
+    ValidatedLocalTicket, consume_local_ticket, finalize_join, validate_entitlement,
+    validate_local_ticket,
+};
+use backend_rs::mirror_state::MirrorStateStore;
+use backend_rs::ticket_policy::{
+    TicketConstraint, TicketPolicyEngine, TicketStatus, default_constraints,
+};
+use backend_rs::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
+use backend_rs::trusted_peers::TrustedPeersStore;
+use backend_rs::{AppState, activity::ActivityStore};
+
+// ── Test Infrastructure ──────────────────────────────────────────────────────
+
+/// Lightweight AppState for testing pipeline steps that don't require networking.
+/// Uses real SQLite stores in a temp dir + a minimal Iroh endpoint (relay disabled).
+struct TestPipelineState {
+    pub state: Arc<AppState>,
+    _data_dir: TempDir,
+}
+
+impl TestPipelineState {
+    async fn new() -> Self {
+        let data_dir = tempdir().expect("temp dir");
+        let path = data_dir.path();
+
+        std::fs::create_dir_all(path.join("blobs")).unwrap();
+        std::fs::create_dir_all(path.join("docs")).unwrap();
+
+        let auth_hook = AuthHook::new();
+        let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::N0)
+            .relay_mode(iroh::RelayMode::Disabled)
+            .hooks(auth_hook.clone())
+            .bind()
+            .await
+            .expect("bind endpoint");
+
+        let fs_store = iroh_blobs::store::fs::FsStore::load(path.join("blobs"))
+            .await
+            .expect("blob store");
+        let blobs_store: iroh_blobs::api::Store = fs_store.into();
+
+        let gossip = iroh_gossip::net::Gossip::builder().spawn(endpoint.clone());
+        let docs = iroh_docs::protocol::Docs::persistent(path.join("docs"))
+            .spawn(endpoint.clone(), blobs_store.clone(), gossip)
+            .await
+            .expect("docs");
+        let docs_api = Arc::new(docs.api().clone());
+
+        let trusted_peers = Arc::new(
+            TrustedPeersStore::load(path.join("trusted_peers.json"))
+                .await
+                .unwrap(),
+        );
+        let mirror_state = Arc::new(
+            MirrorStateStore::load(path.join("mirror_state.sqlite3"))
+                .await
+                .unwrap(),
+        );
+        let ticket_store = Arc::new(
+            SqliteTicketStore::load(path.join("tickets.sqlite3"))
+                .await
+                .unwrap(),
+        );
+        let policy_engine = Arc::new(TicketPolicyEngine::new().unwrap());
+
+        let watcher_manager = backend_rs::fs::WatcherManager::new(docs_api.clone());
+        let read_sync = Arc::new(backend_rs::sync::ReadSyncManager::new());
+
+        auth_hook.set_grant_store(ticket_store.clone());
+
+        let state = Arc::new(AppState {
+            endpoint,
+            docs: docs_api,
+            blobs: blobs_store,
+            watchers: watcher_manager,
+            auth: auth_hook,
+            mirror_state,
+            read_sync,
+            trusted_peers,
+            ticket_store,
+            policy_engine,
+            activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::default())),
+            ticket_seq: Arc::new(AtomicU64::new(1)),
+        });
+
+        Self {
+            state,
+            _data_dir: data_dir,
+        }
+    }
+
+    /// Insert a sample issued ticket into the store.
+    async fn insert_issued(&self, ticket: &StoredIssuedTicket) {
+        self.state.ticket_store.insert_issued(ticket).await.unwrap();
+    }
+}
+
+fn sample_issued(id: &str, ticket_str: &str) -> StoredIssuedTicket {
+    StoredIssuedTicket {
+        id: id.to_string(),
+        share_id: "share-1".to_string(),
+        mode: "Read".to_string(),
+        ticket: ticket_str.to_string(),
+        status: TicketStatus::Pending,
+        created_at: chrono::Utc::now().to_rfc3339(),
+        expires_at: None,
+        use_count: 0,
+        constraints: default_constraints(),
+        cedar_policy: None,
+    }
+}
+
+fn sample_issued_with_constraints(
+    id: &str,
+    ticket_str: &str,
+    constraints: Vec<TicketConstraint>,
+) -> StoredIssuedTicket {
+    StoredIssuedTicket {
+        id: id.to_string(),
+        share_id: "share-1".to_string(),
+        mode: "Read".to_string(),
+        ticket: ticket_str.to_string(),
+        status: TicketStatus::Pending,
+        created_at: chrono::Utc::now().to_rfc3339(),
+        expires_at: None,
+        use_count: 0,
+        constraints,
+        cedar_policy: None,
+    }
+}
+
+// ── Step 1: validate_local_ticket ────────────────────────────────────────────
+
+#[tokio::test]
+async fn step1_returns_none_for_unknown_ticket() {
+    let ctx = TestPipelineState::new().await;
+    let result = validate_local_ticket(&ctx.state, "nonexistent-ticket").await;
+    assert!(result.is_ok());
+    assert!(result.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn step1_validates_pending_ticket() {
+    let ctx = TestPipelineState::new().await;
+    let ticket = sample_issued("t-1", "ticket-string-abc");
+    ctx.insert_issued(&ticket).await;
+
+    let result = validate_local_ticket(&ctx.state, "ticket-string-abc")
+        .await
+        .unwrap();
+    assert!(result.is_some());
+    let validated = result.unwrap();
+    assert_eq!(validated.record.id, "t-1");
+    assert!(!validated.already_bound);
+}
+
+#[tokio::test]
+async fn step1_rejects_revoked_ticket() {
+    let ctx = TestPipelineState::new().await;
+    let mut ticket = sample_issued("t-revoked", "revoked-ticket-str");
+    ticket.status = TicketStatus::Revoked;
+    ctx.insert_issued(&ticket).await;
+    // Update status in store
+    ctx.state
+        .ticket_store
+        .update_status("t-revoked", &TicketStatus::Revoked)
+        .await
+        .unwrap();
+
+    let result = validate_local_ticket(&ctx.state, "revoked-ticket-str").await;
+    assert!(result.is_err());
+}
+
+#[tokio::test]
+async fn step1_rejects_expired_ticket() {
+    let ctx = TestPipelineState::new().await;
+    let mut ticket = sample_issued("t-expired", "expired-ticket-str");
+    ticket.status = TicketStatus::Expired;
+    ctx.insert_issued(&ticket).await;
+    ctx.state
+        .ticket_store
+        .update_status("t-expired", &TicketStatus::Expired)
+        .await
+        .unwrap();
+
+    let result = validate_local_ticket(&ctx.state, "expired-ticket-str").await;
+    assert!(result.is_err());
+}
+
+// ── Step 2: validate_entitlement ─────────────────────────────────────────────
+
+#[tokio::test]
+async fn step2_rejects_nonexistent_entitlement() {
+    let ctx = TestPipelineState::new().await;
+    let ticket = sample_issued("t-1", "ticket-str-1");
+    ctx.insert_issued(&ticket).await;
+
+    let local = ValidatedLocalTicket {
+        record: ticket,
+        already_bound: false,
+        consumer_peer_id: "peer-x".into(),
+    };
+
+    let result = validate_entitlement(&ctx.state, "nonexistent-ent", &local).await;
+    assert!(result.is_err());
+}
+
+// ── Step 7: consume_local_ticket ─────────────────────────────────────────────
+
+#[tokio::test]
+async fn step7_returns_ticket_id_when_already_bound() {
+    let ctx = TestPipelineState::new().await;
+    let ticket = sample_issued("t-bound", "bound-ticket-str");
+    ctx.insert_issued(&ticket).await;
+
+    let local = ValidatedLocalTicket {
+        record: ticket,
+        already_bound: true,
+        consumer_peer_id: "peer-self".into(),
+    };
+
+    let result = consume_local_ticket(&ctx.state, &local).await;
+    assert_eq!(result, Some("t-bound".to_string()));
+}
+
+#[tokio::test]
+async fn step7_binds_consumer_and_increments_use_count() {
+    let ctx = TestPipelineState::new().await;
+    let ticket = sample_issued("t-new", "new-ticket-str");
+    ctx.insert_issued(&ticket).await;
+
+    let consumer_peer_id = ctx.state.endpoint.id().to_string();
+    let local = ValidatedLocalTicket {
+        record: ticket.clone(),
+        already_bound: false,
+        consumer_peer_id: consumer_peer_id.clone(),
+    };
+
+    let result = consume_local_ticket(&ctx.state, &local).await;
+    assert_eq!(result, Some("t-new".to_string()));
+
+    // Verify use count incremented
+    let updated = ctx
+        .state
+        .ticket_store
+        .get_issued_by_ticket_string("new-ticket-str")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(updated.use_count, 1);
+}
+
+#[tokio::test]
+async fn step7_claims_ticket_at_max_uses() {
+    let ctx = TestPipelineState::new().await;
+    let ticket = sample_issued_with_constraints(
+        "t-max",
+        "max-ticket-str",
+        vec![TicketConstraint::MaxUses { max: 1 }],
+    );
+    ctx.insert_issued(&ticket).await;
+
+    let consumer_peer_id = ctx.state.endpoint.id().to_string();
+    let local = ValidatedLocalTicket {
+        record: ticket.clone(),
+        already_bound: false,
+        consumer_peer_id,
+    };
+
+    consume_local_ticket(&ctx.state, &local).await;
+
+    // Verify status transitioned to Claimed
+    let updated = ctx
+        .state
+        .ticket_store
+        .get_issued_by_ticket_string("max-ticket-str")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(updated.status, TicketStatus::Claimed);
+}
+
+// ── Step 8: finalize_join ────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn step8_records_joined_ticket_and_activity() {
+    let ctx = TestPipelineState::new().await;
+
+    // Create a doc to get a valid namespace ID
+    let doc = ctx.state.docs.create().await.unwrap();
+    let doc_id = doc.id();
+
+    let share = finalize_join(
+        &ctx.state,
+        doc_id,
+        "raw-ticket-string".to_string(),
+        Some("/tmp/test-root".to_string()),
+        "Read",
+        Some("t-consumed".to_string()),
+        None,
+    )
+    .await;
+
+    assert_eq!(share.id, doc_id.to_string());
+    assert_eq!(share.capability, "Read");
+    assert_eq!(share.root_path, Some("/tmp/test-root".to_string()));
+
+    // Verify a joined record was stored
+    let joined = ctx.state.ticket_store.list_joined().await.unwrap();
+    assert_eq!(joined.len(), 1);
+    assert_eq!(joined[0].share_id, doc_id.to_string());
+    assert_eq!(joined[0].issued_ticket_id, Some("t-consumed".to_string()));
+}

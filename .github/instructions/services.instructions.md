@@ -3,6 +3,7 @@ description: "Use when creating or modifying service modules under packages/back
 name: "Services Layer Guidelines"
 applyTo: "packages/backend/src/services/**,packages/backend/src/handlers/**"
 ---
+
 # Services Layer: Business Logic ↔ Protocol Separation
 
 ## Architecture

@@ -108,21 +108,21 @@ Carol uses E2:  ✅ E2 binds to Carol's nodeId
 
 ### Security Properties
 
-| Property | Guarantee |
-|----------|-----------|
-| Node binding | Entitlement binds to exactly one `nodeId` on first claim |
-| Replay resistance | Same `nodeId` can rejoin (within `max_uses`); different `nodeId` cannot reuse |
-| Independent revocation | Each entitlement can be revoked individually via `POST /api/entitlements/revoke` |
-| Cascade revocation | Revoking or deleting a ticket cascades to all its entitlements |
-| Transport independence | Raw Iroh ticket duplication is harmless — authorization requires a valid entitlement |
-| Cedar policy scoping | Each entitlement carries its own Cedar policy, evaluated per-join |
-| Ticket binding | Entitlement is verified to belong to the ticket being joined (cross-ticket reuse blocked) |
+| Property               | Guarantee                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| Node binding           | Entitlement binds to exactly one `nodeId` on first claim                                  |
+| Replay resistance      | Same `nodeId` can rejoin (within `max_uses`); different `nodeId` cannot reuse             |
+| Independent revocation | Each entitlement can be revoked individually via `POST /api/entitlements/revoke`          |
+| Cascade revocation     | Revoking or deleting a ticket cascades to all its entitlements                            |
+| Transport independence | Raw Iroh ticket duplication is harmless — authorization requires a valid entitlement      |
+| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join                         |
+| Ticket binding         | Entitlement is verified to belong to the ticket being joined (cross-ticket reuse blocked) |
 
 ### Identical Tickets and Security
 
 Iroh tickets are **not deterministic** — they embed the issuer's current relay
 address and direct addresses, which can change between calls. However, if
-network conditions are stable, `doc.share(mode, RelayAndAddresses)` *can*
+network conditions are stable, `doc.share(mode, RelayAndAddresses)` _can_
 produce the same ticket string for the same document.
 
 **Why this is safe:**
@@ -169,14 +169,14 @@ Scenario: Alice issues two invites for the same share.
 
 **Threat model summary:**
 
-| Threat | Mitigation |
-|--------|-----------|
-| Peer replays the same ticket | Must present a valid, unclaimed entitlement |
+| Threat                                        | Mitigation                                                             |
+| --------------------------------------------- | ---------------------------------------------------------------------- |
+| Peer replays the same ticket                  | Must present a valid, unclaimed entitlement                            |
 | Peer intercepts another peer's entitlement ID | Entitlement binds to first claimer's `nodeId`; second peer is rejected |
-| Peer uses entitlement from a different ticket | `issued_ticket_id` binding check returns 403 |
-| Peer brute-forces entitlement IDs | UUIDs (128-bit random); ~$3.4 \times 10^{38}$ possibilities |
-| Ticket string duplicates across invocations | UNIQUE constraint prevents duplicate ticket rows |
-| Revoked ticket reuse | Ticket status check + cascade revocation of all entitlements |
+| Peer uses entitlement from a different ticket | `issued_ticket_id` binding check returns 403                           |
+| Peer brute-forces entitlement IDs             | UUIDs (128-bit random); ~$3.4 \times 10^{38}$ possibilities            |
+| Ticket string duplicates across invocations   | UNIQUE constraint prevents duplicate ticket rows                       |
+| Revoked ticket reuse                          | Ticket status check + cascade revocation of all entitlements           |
 
 ### Relationship to Iroh Tickets
 
@@ -212,13 +212,13 @@ an acceptable bootstrap path for ticket holders.
 
 ### Out-of-Band Exchange Methods
 
-| Method | Security | Convenience | Best For |
-|--------|----------|-------------|----------|
-| **QR Code (in person)** | ✅ High (visual) | ✅ Easy | New friend, photo sharing |
-| **Signal/WhatsApp** | ✅ High (E2E encrypted) | ✅ Easy | Existing contact |
-| **PGP Email** | ✅ High (signed) | ⚠️ Complex | Key infrastructure users |
-| **Print on paper** | ✅ Very High | ⚠️ Low | Paranoid setup, offline-first |
-| **Phone call (read aloud)** | ✅ Medium (voice verification) | ⚠️ Tedious | Emergency access |
+| Method                      | Security                       | Convenience | Best For                      |
+| --------------------------- | ------------------------------ | ----------- | ----------------------------- |
+| **QR Code (in person)**     | ✅ High (visual)               | ✅ Easy     | New friend, photo sharing     |
+| **Signal/WhatsApp**         | ✅ High (E2E encrypted)        | ✅ Easy     | Existing contact              |
+| **PGP Email**               | ✅ High (signed)               | ⚠️ Complex  | Key infrastructure users      |
+| **Print on paper**          | ✅ Very High                   | ⚠️ Low      | Paranoid setup, offline-first |
+| **Phone call (read aloud)** | ✅ Medium (voice verification) | ⚠️ Tedious  | Emergency access              |
 
 ### Discovery of Alice's Node ID
 
@@ -272,10 +272,10 @@ After authentication:
 
 ## Key Properties
 
-| Property | Status |
-|----------|--------|
-| Ed25519 peer identity via TLS | ✅ Implemented (iroh built-in) |
-| Whitelist enforcement post-handshake | ✅ Implemented (`auth.rs`) |
+| Property                             | Status                         |
+| ------------------------------------ | ------------------------------ |
+| Ed25519 peer identity via TLS        | ✅ Implemented (iroh built-in) |
+| Whitelist enforcement post-handshake | ✅ Implemented (`auth.rs`)     |
 
 ---
 
@@ -284,8 +284,8 @@ After authentication:
 > This section describes a **potential future direction** that is not achievable
 > with current library versions and would require upstream changes.
 
-The ideal flow would embed an authentication token *inside the TLS handshake
-messages themselves*, so the server can reject unknown peers before the handshake
+The ideal flow would embed an authentication token _inside the TLS handshake
+messages themselves_, so the server can reject unknown peers before the handshake
 completes — consuming zero server resources for untrusted peers.
 
 **Two ways this could work:**
@@ -299,8 +299,8 @@ application data is exchanged.
 **Why this isn't available today:** `rustls` (the TLS library used by iroh) does
 not support custom TLS extensions and has explicitly stated this is a non-goal:
 
-> *"OpenSSL allows an application to add arbitrary TLS extensions … We don't
-> support this."*  — `rustls` source, `manual/features.rs`
+> _"OpenSSL allows an application to add arbitrary TLS extensions … We don't
+> support this."_ — `rustls` source, `manual/features.rs`
 
 If `rustls` ever adds standardised extension support (e.g., ALPS — Application-
 Layer Protocol Settings, draft-vvv-tls-alps), this could be revisited. Forking

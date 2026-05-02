@@ -19,20 +19,20 @@ use crate::{AppState, SHARE_JOIN_IMPORT_TIMEOUT};
 // ── Intermediate types ───────────────────────────────────────────────────────
 
 /// Result of local ticket validation (step 1).
-pub(crate) struct ValidatedLocalTicket {
+pub struct ValidatedLocalTicket {
     pub record: StoredIssuedTicket,
     pub already_bound: bool,
     pub consumer_peer_id: String,
 }
 
 /// Result of entitlement validation (step 2).
-pub(crate) struct ValidatedEntitlement {
+pub struct ValidatedEntitlement {
     pub entitlement: StoredEntitlement,
     pub requester_node_id: String,
 }
 
 /// Result of importing and syncing the document (step 4).
-pub(crate) struct ImportedDoc {
+pub struct ImportedDoc {
     pub doc: iroh_docs::api::Doc,
     pub capability: &'static str,
     pub ticket_peer_ids: Vec<String>,
@@ -40,7 +40,7 @@ pub(crate) struct ImportedDoc {
 
 // ── Step 1: Local ticket lookup + Cedar policy ───────────────────────────────
 
-pub(crate) async fn validate_local_ticket(
+pub async fn validate_local_ticket(
     state: &AppState,
     ticket_str: &str,
 ) -> Result<Option<ValidatedLocalTicket>, AppError> {
@@ -100,7 +100,7 @@ pub(crate) async fn validate_local_ticket(
 
 // ── Step 2: Entitlement validation ───────────────────────────────────────────
 
-pub(crate) async fn validate_entitlement(
+pub async fn validate_entitlement(
     state: &AppState,
     entitlement_id: &str,
     local_ticket: &ValidatedLocalTicket,
@@ -166,7 +166,7 @@ pub(crate) async fn validate_entitlement(
 
 // ── Step 3: Foreign entitlement claim ────────────────────────────────────────
 
-pub(crate) async fn claim_remote_entitlement(
+pub async fn claim_remote_entitlement(
     state: &AppState,
     ticket: &DocTicket,
     ticket_str: &str,
@@ -207,7 +207,7 @@ pub(crate) async fn claim_remote_entitlement(
 
 // ── Step 4: Import ticket + start sync ───────────────────────────────────────
 
-pub(crate) async fn import_and_start_sync(
+pub async fn import_and_start_sync(
     state: &AppState,
     ticket: DocTicket,
 ) -> Result<ImportedDoc, AppError> {
@@ -252,7 +252,7 @@ pub(crate) async fn import_and_start_sync(
 
 // ── Step 5: Record peer grants ───────────────────────────────────────────────
 
-pub(crate) async fn record_peer_grants(
+pub async fn record_peer_grants(
     state: &AppState,
     imported: &ImportedDoc,
     entitlement: Option<&ValidatedEntitlement>,
@@ -277,7 +277,7 @@ pub(crate) async fn record_peer_grants(
 
 // ── Step 6: Setup root path + watcher/read-sync ──────────────────────────────
 
-pub(crate) async fn setup_root_path(
+pub async fn setup_root_path(
     state: Arc<AppState>,
     doc_id: iroh_docs::NamespaceId,
     capability: &str,
@@ -326,7 +326,7 @@ pub(crate) async fn setup_root_path(
 
 // ── Step 7: Consume local ticket (bind + increment) ─────────────────────────
 
-pub(crate) async fn consume_local_ticket(
+pub async fn consume_local_ticket(
     state: &AppState,
     local_ticket: &ValidatedLocalTicket,
 ) -> Option<String> {
@@ -373,7 +373,7 @@ pub(crate) async fn consume_local_ticket(
 
 // ── Step 8: Finalize — claim entitlement, record joined ticket, activity ─────
 
-pub(crate) async fn finalize_join(
+pub async fn finalize_join(
     state: &AppState,
     doc_id: iroh_docs::NamespaceId,
     raw_ticket: String,

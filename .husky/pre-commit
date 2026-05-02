@@ -13,3 +13,9 @@ run_step "Rust clippy" cargo clippy --manifest-path packages/backend/Cargo.toml 
 	echo "[husky] Hint: fix lints before committing, or run 'cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings' locally."
 	exit 1
 }
+
+# Regenerate OpenAPI spec when backend source changes are staged
+if git diff --cached --name-only | grep -qE '^packages/backend/src/'; then
+	run_step "OpenAPI generate" pnpm generate:openapi && \
+		git add packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts
+fi

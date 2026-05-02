@@ -5,11 +5,13 @@ Living, open-ended list of implementation patterns observed in this codebase.
 Back to project overview: [README.md](../README.md).
 
 ## Scope
+
 - Do not limit entries to any predefined taxonomy.
 - Record any recurring implementation pattern that is materially present in code.
 - Pattern names are examples, not an exhaustive or exclusive set.
 
 ## Found Examples
+
 - Builder: Rust request/endpoint builder flows.
 - Proxy: web server forwards /api calls to backend.
 - Adapter: notify adapter wraps filesystem notify semantics.
@@ -19,6 +21,7 @@ Back to project overview: [README.md](../README.md).
 - Cache-aside: fetchCached + query invalidation policies.
 
 ## Maintenance
+
 - Add newly discovered patterns as features evolve.
 - Remove items if no longer represented in code.
 - Keep this list flexible: new categories can be introduced only when useful for understanding, not as a fixed checklist.
