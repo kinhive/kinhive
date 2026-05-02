@@ -1,7 +1,7 @@
-import { track, effect } from 'ripple';
-import { apiDataClient } from '../api-data.ts';
-import type { Share } from '../api-contracts.ts';
-import { startPolling } from '../utils/polling.ts';
+import { track, effect } from "ripple";
+import { apiDataClient } from "../api-data.ts";
+import type { Share } from "../api-contracts.ts";
+import { startPolling } from "../utils/polling.ts";
 
 export function useShares() {
   let shares = track<Share[]>([]);

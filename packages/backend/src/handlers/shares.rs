@@ -261,7 +261,7 @@ pub async fn share_ticket(
             AppError::internal("failed to generate ticket")
         })?;
 
-    let ticket_id = crate::next_ticket_id(&state);
+    let ticket_id = crate::ticket_store::next_ticket_id(&state);
     let created_at = chrono::Utc::now().to_rfc3339();
     let ticket_str = ticket.to_string();
     let constraints = input.constraints.unwrap_or_else(default_constraints);

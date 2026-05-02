@@ -395,7 +395,7 @@ pub(crate) async fn finalize_join(
         );
     }
 
-    let joined_id = crate::next_ticket_id(state);
+    let joined_id = crate::ticket_store::next_ticket_id(state);
     let joined_record = StoredJoinedTicket {
         id: joined_id.clone(),
         share_id: doc_id.to_string(),

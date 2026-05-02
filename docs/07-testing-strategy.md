@@ -291,4 +291,54 @@ pnpm test:e2e -- --trace on
 
 - Main testing flow: [README.md](../README.md#run-tests)
 - Backend module guidelines: [packages/backend/README.md](../packages/backend/README.md)
+- Component tests roadmap: [todos/component-level-frontend-tests.md](../todos/component-level-frontend-tests.md)
 - TDD workflow: Use Superpowers `test-driven-development` skill when implementing features
+
+## Frontend Testing Patterns
+
+### What Can Be Tested Today
+
+The vitest setup (`environment: "node"`) supports testing pure TypeScript logic:
+
+| Category | Example Files | What to Test |
+|----------|--------------|--------------|
+| API clients | `api.test.ts`, `api-rest.test.ts` | Request/response mapping, error handling |
+| Utilities | `formatters.test.ts`, `polling.test.ts` | Pure functions, timer behavior |
+| Cache logic | `cacheUtils.test.ts`, `mutationPolicies.test.ts` | Invalidation rules, optimistic updates |
+| Mount utils | `mountUtils.test.ts` | Path resolution, filtering |
+
+### Hook Testing Pattern
+
+Ripple hooks (`useShares`, `useMounts`, etc.) export plain functions that return tracked values. Test the logic by mocking `apiDataClient`:
+
+```typescript
+import { describe, it, expect, vi } from 'vitest';
+import { apiDataClient } from '../api-data.ts';
+
+vi.mock('../api-data.ts');
+
+describe('useShares logic', () => {
+  it('handles API errors gracefully', async () => {
+    vi.mocked(apiDataClient.listShares).mockRejectedValue(new Error('Network'));
+    // Test that error state is set correctly
+  });
+});
+```
+
+### What Cannot Be Tested (Yet)
+
+`.ripple` component rendering requires DOM + Ripple compiler integration in vitest. Neither exists today:
+
+- No Ripple vitest plugin for compiling `.ripple` files during tests
+- No `@testing-library` adapter for Ripple's `@` reactive syntax
+- The upstream `@tsrx/` tooling targets `0.3.42` (`&[]` syntax), incompatible with this project's `0.3.3` (`@` syntax)
+
+**Workaround:** Use E2E tests (`test_search_ui.spec.ts`) for component-level coverage until Ripple vitest infrastructure is built.
+
+### Naming Conventions
+
+| Pattern | Location |
+|---------|----------|
+| `*.test.ts` | Co-located with source: `src/client/utils/formatters.test.ts` |
+| `__tests__/*.test.ts` | Subdirectory: `src/client/utils/__tests__/mountUtils.test.ts` |
+| `*.spec.ts` | Root-level E2E: `test_search_ui.spec.ts` |

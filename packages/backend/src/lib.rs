@@ -15,13 +15,7 @@ pub mod ticket_policy;
 pub mod ticket_store;
 pub mod trusted_peers;
 
-use std::{
-    path::PathBuf,
-    str::FromStr,
-    sync::Arc,
-    sync::atomic::{AtomicU64, Ordering},
-    time::Duration,
-};
+use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64, time::Duration};
 
 use axum::{
     Router,
@@ -427,11 +421,4 @@ pub async fn run() -> anyhow::Result<()> {
     handles.close().await;
 
     Ok(())
-}
-
-// ── Helpers used by handler modules ──────────────────────────────────────────
-
-pub(crate) fn next_ticket_id(state: &AppState) -> String {
-    let seq = state.ticket_seq.fetch_add(1, Ordering::Relaxed);
-    format!("ticket-{}", seq)
 }

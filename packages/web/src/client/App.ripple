@@ -29,7 +29,7 @@ type WorkspaceTab = 'overview' | 'shares' | 'tickets' | 'peers' | 'mounts';
 export component App() {
   const { lastError, shares, createShare, joinShare, refreshShares } = useShares();
   const { nodeInfo, nodeInfoError } = useNodeInfo();
-  const { mounts } = useMounts();
+  const { mounts, mountsLoading, mountsError } = useMounts();
   const { issuedTickets, joinedTickets, ticketsError, refreshTickets, revokeIssuedTicket } = useTickets();
   const { peers, peersLoading, peersError, revokePeer } = usePeers();
   const { activity, activityError } = useActivity();
@@ -146,8 +146,8 @@ export component App() {
         if (@activeTab === 'mounts') {
           <MountsTab
             mounts={@mounts}
-            mountsLoading={false}
-            mountsError={null}
+            mountsLoading={@mountsLoading}
+            mountsError={@mountsError}
           />
         }
       </section>

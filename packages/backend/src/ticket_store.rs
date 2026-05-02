@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use anyhow::{Context, Result, anyhow};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -462,4 +463,9 @@ fn row_to_issued(row: &rusqlite::Row) -> rusqlite::Result<StoredIssuedTicket> {
         constraints: parse_constraints(&constraints_json),
         cedar_policy: row.get(9)?,
     })
+}
+
+pub(crate) fn next_ticket_id(state: &crate::AppState) -> String {
+    let seq = state.ticket_seq.fetch_add(1, Ordering::Relaxed);
+    format!("ticket-{}", seq)
 }
