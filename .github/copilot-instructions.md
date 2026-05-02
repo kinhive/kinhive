@@ -135,6 +135,7 @@ This project uses Structured Prompt-Driven Development (SPDD) for feature develo
 - Todo workflow template and lifecycle: `todos/README.md`
 - Design docs (future-facing): `docs/01-content-sharing.md`, `docs/02-backup-space.md`
 - SPDD migration plan: `docs/spdd-migration.md`
+- SPDD workflow reference (naming, lifecycle, review): `docs/spdd-workflow-reference.md`
 - Reusable backend norms: `spdd/template/backend-norms.md`
 - Reusable frontend norms: `spdd/template/frontend-norms.md`
 - Global safeguards: `spdd/template/global-safeguards.md`
