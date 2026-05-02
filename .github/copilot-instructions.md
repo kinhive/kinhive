@@ -56,9 +56,62 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 - Proactively propose updates, additions, or removals for README and other docs when behavior, APIs, or workflows change.
 - Use SPDD workflow (`/spdd-*` commands) for feature development; see SPDD Workflow section below.
 
+## SPDD Workflow
+
+This project uses Structured Prompt-Driven Development (SPDD) for feature development. Prompts are first-class delivery artifacts — versioned, reviewed, and kept in sync with code.
+
+### When to Use SPDD (Full Workflow)
+
+- New features with business logic spanning multiple modules
+- Architectural changes or new domain concepts
+- Changes to sync/reconciliation/permission logic
+- API additions or modifications
+
+### When to Skip SPDD (Lightweight)
+
+- Bug fixes with clear root cause
+- Formatting/linting fixes
+- Documentation-only changes
+- One-off scripts or tooling tweaks
+- Hotfixes where speed > governance
+
+### SPDD Commands
+
+- `/spdd-story` — Break large requirements into INVEST stories → `requirements/`
+- `/spdd-analysis` — Strategic analysis against codebase → `spdd/analysis/`
+- `/spdd-reasons-canvas` — Generate REASONS Canvas spec → `spdd/prompt/`
+- `/spdd-generate` — Generate code from Canvas → source files
+- `/spdd-prompt-update` — Update Canvas when requirements change (req → prompt → code)
+- `/spdd-sync` — Sync code changes back to Canvas (code → prompt)
+- `/spdd-code-review` — Review code against Canvas → `spdd/review/`
+
+### SPDD Artifact Directories
+
+- `requirements/` — User stories (business language)
+- `spdd/analysis/` — Strategic analysis documents
+- `spdd/prompt/` — REASONS Canvas structured prompts (the primary spec artifact)
+- `spdd/review/` — Code review reports (ephemeral — delete after findings addressed)
+- `spdd/template/` — Reusable norms and safeguards templates
+
+### Core Rules
+
+- **Co-commit**: Always commit prompt changes and code changes together.
+- **Prompt-first for logic**: When reality diverges, fix the prompt first — then update the code.
+- **Code-first for refactoring**: Refactor code, then `/spdd-sync` back to prompt.
+
+### Relationship with Existing Artifacts
+
+- `todos/` continues for in-flight checklists and phase tracking
+- `docs/` continues for durable architecture documentation
+- `.github/instructions/` continues for always-on agent instructions
+- SPDD prompts in `spdd/prompt/` are feature-level design contracts
+
 ## PR Checklist Additions
 
 - If a change introduces or institutionalizes a new recurring implementation pattern, update `.github/patterns-inventory.md` in the same PR.
+- If a change was developed using SPDD, the PR must include the corresponding REASONS Canvas in `spdd/prompt/` and any analysis in `spdd/analysis/`.
+- If code was refactored after generation, `spdd/prompt/` must be updated via `/spdd-sync` before merge.
+- For SPDD-tracked features, the PR description should link to the REASONS Canvas file.
 
 ## Terminal Auto-Approve
 
@@ -81,3 +134,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 - OpenAPI frontend discovery workflow: `docs/06-openapi-frontend-discovery.md`
 - Todo workflow template and lifecycle: `todos/README.md`
 - Design docs (future-facing): `docs/01-content-sharing.md`, `docs/02-backup-space.md`
+- SPDD migration plan: `docs/spdd-migration.md`
+- Reusable backend norms: `spdd/template/backend-norms.md`
+- Reusable frontend norms: `spdd/template/frontend-norms.md`
+- Global safeguards: `spdd/template/global-safeguards.md`
