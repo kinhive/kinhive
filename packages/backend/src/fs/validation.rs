@@ -41,8 +41,7 @@ pub enum RootPathPurpose {
 pub fn load_mount_descriptors() -> Result<Vec<MountDescriptor>> {
     let raw = std::fs::read_to_string("/proc/self/mounts")?;
     let mounts = parse_mount_descriptors(&raw);
-    let system_roots = collect_system_mount_roots(&mounts);
-    Ok(filter_display_mounts(mounts, &system_roots))
+    Ok(filter_display_mounts(mounts))
 }
 
 pub fn validate_root_path(path: &Path, purpose: RootPathPurpose) -> Result<()> {
@@ -156,27 +155,16 @@ fn is_excluded_mount_type(fs_type: &str) -> bool {
     EXCLUDED_MOUNT_FS_TYPES.contains(&fs_type)
 }
 
-fn collect_system_mount_roots(mounts: &[MountDescriptor]) -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = mounts
-        .iter()
-        .filter(|mount| is_excluded_mount_type(&mount.fs_type))
-        .map(|mount| PathBuf::from(&mount.target))
-        .collect();
-    roots.sort();
-    roots.dedup();
-    roots
-}
-
-fn filter_display_mounts(
-    mounts: Vec<MountDescriptor>,
-    system_roots: &[PathBuf],
-) -> Vec<MountDescriptor> {
+fn filter_display_mounts(mounts: Vec<MountDescriptor>) -> Vec<MountDescriptor> {
     mounts
         .into_iter()
-        .filter(|mount| !is_excluded_mount_type(&mount.fs_type))
         .filter(|mount| {
-            let target = Path::new(&mount.target);
-            !system_roots.iter().any(|root| target.starts_with(root))
+            // Heuristic: a mount represents real storage if its source is a
+            // block-device path (/dev/*) or a remote/network mount (host:path).
+            // This naturally excludes tmpfs, proc, sysfs, overlay, cgroup, etc.
+            // without maintaining a hardcoded exclusion list.
+            let src = &mount.source;
+            src.starts_with("/dev/") || (src.contains(':') && !src.starts_with("none:"))
         })
         .collect()
 }
@@ -213,15 +201,9 @@ mod tests {
 
     #[test]
     fn parse_mount_descriptors_filters_system_filesystems() {
-        let mounts = filter_display_mounts(
-            parse_mount_descriptors(
-                "/dev/root / ext4 rw 0 0\nproc /proc proc rw 0 0\nsysfs /sys sysfs ro 0 0\n",
-            ),
-            &[
-                std::path::PathBuf::from("/proc"),
-                std::path::PathBuf::from("/sys"),
-            ],
-        );
+        let mounts = filter_display_mounts(parse_mount_descriptors(
+            "/dev/root / ext4 rw 0 0\nproc /proc proc rw 0 0\nsysfs /sys sysfs ro 0 0\n",
+        ));
 
         assert_eq!(mounts.len(), 1);
         assert_eq!(mounts[0].target, "/");
@@ -233,7 +215,7 @@ mod tests {
         let mounts = parse_mount_descriptors(
             "/dev/root / ext4 rw 0 0\nproc /proc proc rw 0 0\ntmpfs /proc/acpi tmpfs ro 0 0\n",
         );
-        let filtered = filter_display_mounts(mounts, &[std::path::PathBuf::from("/proc")]);
+        let filtered = filter_display_mounts(mounts);
 
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].target, "/");

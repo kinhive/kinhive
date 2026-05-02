@@ -1,16 +1,25 @@
-import type { IssuedTicket, JoinedTicket } from "../api-contracts.mts";
+import type { IssuedTicket, JoinedTicket, Share } from "../api-contracts.mts";
 
 export component TicketsTab(&{
 	issuedTickets,
 	joinedTickets,
 	ticketsError,
 	onRevokeTicket,
+	shares,
 }: {
 	issuedTickets: IssuedTicket[];
 	joinedTickets: JoinedTicket[];
 	ticketsError: string | null;
 	onRevokeTicket: (id: string) => void;
+	shares: Share[];
 }) {
+	const sharesById = new Map(shares.map((share) => [share.id, share]));
+
+	function shareName(shareId: string): string {
+		const s = sharesById.get(shareId);
+		return s?.name ?? s?.rootPath ?? shareId.slice(0, 8);
+	}
+
 	<div class="panel p-5 space-y-4">
 		<h2
 			class="text-lg font-semibold text-(--color-text-heading)"
@@ -31,10 +40,10 @@ export component TicketsTab(&{
 								} · ${t.constraintsLabel}`}
 							</p>
 							<p class="text-xs text-(--color-text-muted)">
-								{`Uses: ${t.useCount}`}
+								{`Folder: ${shareName(t.shareId)} · Uses: ${t.useCount}`}
 							</p>
 							<p class="text-xs font-mono text-(--color-text-muted) truncate">
-								{t.ticket}
+								{t.ticket.slice(0, 16) + "…"}
 							</p>
 						</div>
 						<button

@@ -228,6 +228,37 @@ impl SqliteTicketStore {
         Ok(())
     }
 
+    pub async fn find_or_create_issued(
+        &self,
+        ticket: &StoredIssuedTicket,
+    ) -> Result<StoredIssuedTicket> {
+        let conn = self.connection.lock().await;
+        conn.execute(
+            "INSERT OR IGNORE INTO issued_tickets (
+                id, share_id, mode, ticket, status, created_at, expires_at,
+                use_count, constraints, cedar_policy
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                ticket.id,
+                ticket.share_id,
+                ticket.mode,
+                ticket.ticket,
+                status_to_str(&ticket.status),
+                ticket.created_at,
+                ticket.expires_at,
+                ticket.use_count as i64,
+                constraints_to_json(&ticket.constraints),
+                ticket.cedar_policy,
+            ],
+        )?;
+
+        let stored = conn
+            .query_row(SQL_ISSUED_BY_TICKET, params![ticket.ticket], row_to_issued)
+            .optional()?
+            .ok_or_else(|| anyhow!("failed to load issued ticket after insert-or-ignore"))?;
+        Ok(stored)
+    }
+
     pub async fn get_issued_by_id(&self, id: &str) -> Result<Option<StoredIssuedTicket>> {
         let conn = self.connection.lock().await;
         let result = conn

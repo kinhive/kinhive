@@ -1911,6 +1911,121 @@ async fn share_ticket_creates_multiple_entitlements() -> anyhow::Result<()> {
     .await
 }
 
+/// When the iroh ticket for a share has been claimed (all uses exhausted) the
+/// handler must reject a fresh issuance attempt with a 409 Conflict rather
+/// than silently creating unusable entitlements.
+#[tokio::test]
+async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a real share so we can issue a real iroh ticket.
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Claimed Ticket Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Issue once — succeeds, stores a Pending ticket row.
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+        let ticket_id = issued["id"].as_str().unwrap();
+
+        // Manually flip the stored ticket to Claimed (simulating use exhaustion).
+        state
+            .ticket_store
+            .update_status(ticket_id, &TicketStatus::Claimed)
+            .await?;
+
+        // A second issuance for the same share must now be rejected.
+        let second_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(
+            second_resp.status(),
+            StatusCode::CONFLICT,
+            "should be 409 when underlying ticket is claimed"
+        );
+        let body = json_body(second_resp).await?;
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap_or("")
+                .contains("already fully claimed"),
+            "error message should mention claimed: {body}"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Same as above for revoked tickets.
+#[tokio::test]
+async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Revoked Ticket Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+        let ticket_id = issued["id"].as_str().unwrap();
+
+        state
+            .ticket_store
+            .update_status(ticket_id, &TicketStatus::Revoked)
+            .await?;
+
+        let second_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(
+            second_resp.status(),
+            StatusCode::CONFLICT,
+            "should be 409 when underlying ticket is revoked"
+        );
+        let body = json_body(second_resp).await?;
+        assert!(
+            body["error"].as_str().unwrap_or("").contains("revoked"),
+            "error message should mention revoked: {body}"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
 #[tokio::test]
 async fn entitlements_list_returns_entitlements_for_ticket() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {

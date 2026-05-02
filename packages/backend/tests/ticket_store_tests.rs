@@ -91,6 +91,21 @@ async fn unique_ticket_string_enforced() {
 }
 
 #[tokio::test]
+async fn find_or_create_issued_reuses_existing_ticket_by_token() {
+    let (store, _dir) = fresh_store().await;
+
+    let first = sample_issued("ticket-1", "dup-tok");
+    let second = sample_issued("ticket-2", "dup-tok");
+
+    let stored_first = store.find_or_create_issued(&first).await.unwrap();
+    assert_eq!(stored_first.id, "ticket-1");
+
+    let stored_second = store.find_or_create_issued(&second).await.unwrap();
+    assert_eq!(stored_second.id, "ticket-1");
+    assert_eq!(stored_second.ticket, "dup-tok");
+}
+
+#[tokio::test]
 async fn increment_use_count() {
     let (store, _dir) = fresh_store().await;
     store

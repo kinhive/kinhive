@@ -100,13 +100,13 @@ export component App() {
 						onClick={() => {
 							createModalOpen = true;
 						}}
-					>"New Folder"</button>
+					>"Share a Folder"</button>
 					<button
 						class="action-primary"
 						onClick={() => {
 							joinModalOpen = true;
 						}}
-					>"Add Shared Folder"</button>
+					>"Join Shared Folder"</button>
 				</div>
 			</div>
 		</header>
@@ -194,6 +194,7 @@ export component App() {
 						{issuedTickets}
 						{joinedTickets}
 						{ticketsError}
+						{shares}
 						onRevokeTicket={revokeIssuedTicket}
 					/>
 				}

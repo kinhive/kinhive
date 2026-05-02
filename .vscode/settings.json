@@ -10,8 +10,17 @@
 	"[typescriptreact]": {
 		"editor.defaultFormatter": "esbenp.prettier-vscode"
 	},
-	"eslint.validate": ["typescript", "typescriptreact", "javascript"],
-	"prettier.documentSelectors": ["**/*.tsrx"],
+	"[rust]": {
+		"editor.defaultFormatter": "rust-lang.rust-analyzer"
+	},
+	"eslint.validate": [
+		"typescript",
+		"typescriptreact",
+		"javascript"
+	],
+	"prettier.documentSelectors": [
+		"**/*.tsrx"
+	],
 	"files.exclude": {
 		"**/node_modules": true,
 		"**/.turbo": true,
@@ -71,5 +80,5 @@
 		"find": true,
 		"wc": true,
 		"stat": true
-	}
+	},
 }

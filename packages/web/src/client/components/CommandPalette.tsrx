@@ -54,13 +54,13 @@ export component CommandPalette(&{
 			},
 		},
 		{
-			label: "New Folder",
+			label: "Share a Folder",
 			run: () => {
 				onOpenCreate();
 			},
 		},
 		{
-			label: "Add Shared Folder",
+			label: "Join Shared Folder",
 			run: () => {
 				onOpenJoin();
 			},

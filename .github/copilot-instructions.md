@@ -99,6 +99,23 @@ This project uses Structured Prompt-Driven Development (SPDD) for feature develo
 - **Prompt-first for logic**: When reality diverges, fix the prompt first — then update the code.
 - **Code-first for refactoring**: Refactor code, then `/spdd-sync` back to prompt.
 
+### Agent Execution Gates (Mandatory)
+
+Before making edits, the agent must do all of the following:
+
+- Load and follow all instruction files whose `applyTo` matches touched paths.
+- Classify the task as `SPDD full` or `SPDD lightweight` and state the reason.
+- For `SPDD full`, stage changes in `requirements/` and/or `spdd/analysis/` and `spdd/prompt/` in the same commit as code.
+- For `SPDD lightweight`, stage an updated waiver entry in `spdd/review/lightweight-waiver.md`.
+
+Enforcement in this repository:
+
+- `scripts/hooks/precommit-spdd-gate.sh` blocks source/test commits that have no SPDD artifacts and no lightweight waiver.
+- `scripts/hooks/commitmsg-spdd-instruction-gate.sh` requires commit message trailers:
+  - `SPDD: full|lightweight`
+  - `Instructions-Read: ...`
+  - `SPDD-Reason: ...` (required when lightweight)
+
 ### Relationship with Existing Artifacts
 
 - `todos/` continues for in-flight checklists and phase tracking

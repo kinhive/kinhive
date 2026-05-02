@@ -291,21 +291,34 @@ pub async fn share_ticket(
         cedar_policy: Some(cedar_policy),
     };
 
-    state
+    // iroh generates deterministic ticket strings for the same doc+mode+node,
+    // so repeated calls must reuse the same issued ticket row atomically.
+    let effective_ticket = state
         .ticket_store
-        .insert_issued(&stored)
+        .find_or_create_issued(&stored)
         .await
         .map_err(|e| {
-            // Detect unique-constraint violation on the ticket column — iroh can
-            // return identical ticket strings for the same doc+node combination.
-            if e.to_string()
-                .contains("UNIQUE constraint failed: issued_tickets.ticket")
-            {
-                return AppError::conflict("ticket token already issued; please retry");
-            }
             eprintln!("[shareTicket] Failed to persist ticket: {}", e);
             AppError::internal("failed to store ticket")
         })?;
+
+    // Guard: the underlying ticket must be pending.  Iroh tickets are
+    // deterministic per doc+mode+node, so a claimed or revoked ticket
+    // collides on the same string.  Creating entitlements against an
+    // inactive ticket would produce unusable links — surface a clear
+    // error instead so the caller can revoke or re-share.
+    if !matches!(effective_ticket.status, TicketStatus::Pending) {
+        let label = match effective_ticket.status {
+            TicketStatus::Claimed => "already fully claimed",
+            TicketStatus::Revoked => "revoked",
+            TicketStatus::Expired => "expired",
+            TicketStatus::Pending => unreachable!(),
+        };
+        return Err(AppError::conflict(format!(
+            "cannot issue new link: the underlying ticket is {label} — \
+             revoke or re-share the folder to generate a fresh ticket",
+        )));
+    }
 
     // Create entitlement records for this ticket.
     let count = input.entitlement_count.max(1);
@@ -320,7 +333,7 @@ pub async fn share_ticket(
         );
         let ent = StoredEntitlement {
             entitlement_id: ent_id,
-            issued_ticket_id: ticket_id.clone(),
+            issued_ticket_id: effective_ticket.id.clone(),
             grantee_node_id: None,
             status: TicketStatus::Pending,
             max_uses: constraints
@@ -333,7 +346,7 @@ pub async fn share_ticket(
                 .unwrap_or(1),
             use_count: 0,
             expires_at: input.expires_at.clone(),
-            created_at: created_at.clone(),
+            created_at: effective_ticket.created_at.clone(),
             cedar_policy: Some(ent_cedar),
         };
         state
@@ -348,10 +361,10 @@ pub async fn share_ticket(
     }
 
     let response = TicketResponse {
-        id: ticket_id,
+        id: effective_ticket.id.clone(),
         ticket: ticket_str,
         status: TicketStatus::Pending,
-        created_at,
+        created_at: effective_ticket.created_at,
         expires_at: input.expires_at,
         use_count: 0,
         constraints,
