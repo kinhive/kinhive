@@ -283,31 +283,30 @@ pub async fn setup_root_path(
     capability: &str,
     input_root_path: Option<String>,
 ) -> Result<Option<String>, AppError> {
-    let root_path = if capability == "Write" {
-        super::shares::read_doc_string_key(&state, &doc_id, "meta:rootPath").await
-    } else {
-        input_root_path
-    };
+    // Always honour the joiner's requested root path. The previous behaviour
+    // read `meta:rootPath` from the Iroh doc for Write joins, but that key
+    // stores the *owner's* local path which is meaningless on a different peer.
+    let root_path = input_root_path;
 
     if let Some(ref path) = root_path {
-        let purpose = if capability == "Write" {
-            RootPathPurpose::ShareSource
-        } else {
-            RootPathPurpose::DownloadTarget
-        };
-        crate::fs::validate_root_path(PathBuf::from(path).as_path(), purpose)
-            .map_err(|err| AppError::bad_request(format!("invalid rootPath: {err}")))?;
+        // Both Read and Write joiners receive content into this directory, so
+        // validate it as a download target regardless of capability.
+        crate::fs::validate_root_path(
+            PathBuf::from(path).as_path(),
+            RootPathPurpose::DownloadTarget,
+        )
+        .map_err(|err| AppError::bad_request(format!("invalid rootPath: {err}")))?;
     }
 
     if let Some(ref path) = root_path {
         if capability == "Write" {
-            if let Err(e) = state
-                .watchers
-                .start_watcher(doc_id, PathBuf::from(path))
-                .await
-            {
-                eprintln!("[shareJoin] Failed to start watcher: {}", e);
-            }
+            super::shares::start_bidirectional_sync(
+                state.clone(),
+                doc_id,
+                PathBuf::from(path),
+                "shareJoin",
+            )
+            .await;
         } else {
             if let Err(err) = state
                 .mirror_state

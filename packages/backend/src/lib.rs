@@ -36,7 +36,6 @@ use activity::{
 use api_types::*;
 use auth::{AuthHook, AuthMode};
 use fs::WatcherManager;
-use handlers::shares::read_meta;
 use mirror_state::MirrorStateStore;
 use peer_api::{
     PeerGrantResponse, PeerGrantUpdateInput, PeerRevokeInput, PeerRevokeResponse,
@@ -271,20 +270,31 @@ pub async fn create_app_from_endpoint(
         )
         .spawn();
 
-    // Re-start file watchers for any shares that already had a rootPath.
+    // Re-start file watchers for Write-capable shares whose root paths are
+    // persisted in the local SQLite mirror config (not in the iroh doc, to
+    // avoid leaking the local path to remote peers).
     let watcher_manager = WatcherManager::new(docs_api.clone());
-    if let Ok(mut list) = docs_api.list().await {
-        while let Some(Ok((doc_id, capability))) = list.next().await {
-            if !matches!(capability, iroh_docs::CapabilityKind::Write) {
-                continue;
+    {
+        // Collect Write-capable doc IDs so we know which configs need watchers.
+        let mut write_doc_ids = std::collections::HashSet::new();
+        if let Ok(mut list) = docs_api.list().await {
+            while let Some(Ok((doc_id, capability))) = list.next().await {
+                if matches!(capability, iroh_docs::CapabilityKind::Write) {
+                    write_doc_ids.insert(doc_id);
+                }
             }
-            if let Some(root_path) =
-                read_meta(&docs_api, &blobs_store, &doc_id, "meta:rootPath").await
-                && let Err(e) = watcher_manager
-                    .start_watcher(doc_id, PathBuf::from(root_path))
-                    .await
-            {
-                eprintln!("Failed to restore watcher for {}: {}", doc_id, e);
+        }
+
+        if let Ok(configs) = mirror_state.list_read_mirror_configs().await {
+            for cfg in &configs {
+                if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(&cfg.share_id)
+                    && write_doc_ids.contains(&doc_id)
+                    && let Err(e) = watcher_manager
+                        .start_watcher(doc_id, PathBuf::from(&cfg.root_path))
+                        .await
+                {
+                    eprintln!("Failed to restore watcher for {}: {}", cfg.share_id, e);
+                }
             }
         }
     }

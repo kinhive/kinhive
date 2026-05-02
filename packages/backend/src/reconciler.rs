@@ -11,6 +11,26 @@
 //! excess pairs degrade gracefully to plain Delete + Create without losing
 //! correctness.
 //!
+//! # Bidirectional sync and conflict semantics
+//!
+//! When both peers hold **Write** capability, each runs a **watcher** (local→doc)
+//! and a **read-sync** (doc→local). Iroh-docs resolves concurrent writes to the
+//! same key with **last-writer-wins** (LWW) by timestamp; the losing peer's
+//! version is silently overwritten on the next read-sync cycle.
+//!
+//! ## Known limitations
+//!
+//! - **Redundant first-cycle download**: The watcher does not update
+//!   `mirror_state`, so the first read-sync after a local push sees no tracked
+//!   entry and emits a `Create` for content that already exists on disk.
+//!   The write is idempotent (same content) and self-corrects on the next cycle.
+//!
+//! - **Silent overwrites on true concurrent edits**: If both peers modify the
+//!   same file within the same sync interval, LWW picks one version. The loser
+//!   receives an `Update` action and their local change is replaced.
+//!   A future version should track watcher-pushed paths and emit a
+//!   `ConcurrentWrite` conflict instead of a plain `Update`.
+//!
 //! # Sorted-input precondition
 //!
 //! Both streams **must** yield items in ascending lexicographic order by

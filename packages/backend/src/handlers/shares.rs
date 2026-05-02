@@ -109,7 +109,15 @@ pub async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>>
         while let Some(Ok((doc_id, capability))) = stream.next().await {
             let name = read_doc_string_key(&state, &doc_id, "meta:name").await;
             let created_at = read_doc_string_key(&state, &doc_id, "meta:createdAt").await;
-            let root_path = read_doc_string_key(&state, &doc_id, "meta:rootPath").await;
+            let share_id_str = doc_id.to_string();
+
+            // Prefer the locally-persisted mirror root (correct for both owner
+            // and joiner) over the doc's meta:rootPath (which is always the
+            // owner's local path and meaningless on other peers).
+            let root_path = match state.mirror_state.get_read_mirror_root(&share_id_str).await {
+                Ok(Some(local_root)) => Some(local_root),
+                _ => read_doc_string_key(&state, &doc_id, "meta:rootPath").await,
+            };
 
             let capability_str = match capability {
                 iroh_docs::CapabilityKind::Write => "Write".to_string(),
@@ -117,7 +125,7 @@ pub async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>>
             };
 
             shares.push(Share {
-                id: doc_id.to_string(),
+                id: share_id_str,
                 name,
                 created_at,
                 root_path,
@@ -189,16 +197,12 @@ pub async fn share_create(
         .unwrap();
 
     if let Some(ref path) = input.root_path {
-        doc.set_bytes(author_id, "meta:rootPath", path.as_bytes().to_vec())
-            .await
-            .unwrap();
-        if let Err(e) = state
-            .watchers
-            .start_watcher(doc.id(), PathBuf::from(path))
-            .await
-        {
-            eprintln!("[shareCreate] Failed to start watcher: {}", e);
-        }
+        // NOTE: We intentionally do NOT write meta:rootPath to the iroh doc.
+        // That key would expose the owner's local filesystem path to every
+        // peer who joins (iroh-docs replicates all keys). The local path is
+        // persisted in the SQLite read_mirror_configs table instead, which
+        // stays private to this node.
+        start_bidirectional_sync(state.clone(), doc.id(), PathBuf::from(path), "shareCreate").await;
     }
 
     let created = Share {
@@ -877,4 +881,28 @@ pub(crate) async fn start_read_sync_background(
             }
         })
         .await;
+}
+
+/// Start bidirectional sync for a directory: watcher (local→doc) + read-sync
+/// (doc→local). Used by both `share_create` and write-capable `share_join`.
+pub(crate) async fn start_bidirectional_sync(
+    state: Arc<AppState>,
+    doc_id: iroh_docs::NamespaceId,
+    root_path: PathBuf,
+    label: &str,
+) {
+    // 1. Read-sync: pull remote doc changes → local FS
+    if let Err(err) = state
+        .mirror_state
+        .upsert_read_mirror_root(&doc_id.to_string(), &root_path.to_string_lossy())
+        .await
+    {
+        eprintln!("[{label}] Failed to persist read mirror root: {err}");
+    }
+    start_read_sync_background(state.clone(), doc_id, root_path.clone()).await;
+
+    // 2. Watcher: push local FS changes → doc
+    if let Err(e) = state.watchers.start_watcher(doc_id, root_path).await {
+        eprintln!("[{label}] Failed to start watcher: {e}");
+    }
 }

@@ -1280,6 +1280,68 @@ describe("backend E2E", () => {
 		expect(exists).toBe(false);
 	}, 60_000);
 
+	// ── Bidirectional write sync ─────────────────────────────────────────────
+
+	it("write joiner syncs files bidirectionally with owner", async () => {
+		const ownerRoot = uniqueTestDir("bidir-owner");
+		const writerRoot = uniqueTestDir("bidir-writer");
+		await ensureCleanDir(ownerRoot);
+		await ensureCleanDir(writerRoot);
+
+		// Owner creates share with an initial file
+		const { data: share } = await apiPost<Share>(
+			PEER1_URL,
+			"/api/shareCreate",
+			{ name: "bidir-sync-share", rootPath: ownerRoot },
+		);
+
+		await fs.writeFile(
+			path.join(ownerRoot, "owner-file.txt"),
+			"from owner",
+			"utf8",
+		);
+		await sleep(3_500);
+
+		// Issue a Write ticket and have peer 2 join
+		const { data: ticket } = await apiPost<TicketResponse>(
+			PEER1_URL,
+			"/api/shareTicket",
+			{ docId: share.id, mode: "Write" },
+		);
+		const entId = ticket.entitlements[0].entitlementId;
+
+		const { data: joined } = await apiPost<Share>(PEER2_URL, "/api/shareJoin", {
+			ticket: ticket.ticket,
+			entitlementId: entId,
+			rootPath: writerRoot,
+		});
+		expect(joined.capability).toBe("Write");
+		expect(joined.rootPath).toBe(writerRoot);
+
+		// Forward sync: owner → writer (owner-file.txt appears on peer 2)
+		const writerFile = path.join(writerRoot, "owner-file.txt");
+		await pollUntil(
+			() => fs.readFile(writerFile, "utf8").catch(() => null),
+			(content) => content === "from owner",
+			30_000,
+		);
+
+		// Peer 2 adds a new file
+		await fs.writeFile(
+			path.join(writerRoot, "writer-file.txt"),
+			"from writer",
+			"utf8",
+		);
+
+		// Reverse sync: writer → owner (writer-file.txt appears on peer 1)
+		const ownerFile = path.join(ownerRoot, "writer-file.txt");
+		await pollUntil(
+			() => fs.readFile(ownerFile, "utf8").catch(() => null),
+			(content) => content === "from writer",
+			30_000,
+		);
+	}, 90_000);
+
 	// ── Activity log completeness ────────────────────────────────────────────
 
 	it("activity log includes expected event kinds", async () => {
