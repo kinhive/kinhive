@@ -49,6 +49,7 @@
 		"vscode": {
 			"extensions": [
 				"biomejs.biome",
+				"esbenp.prettier-vscode",
 				"github.vscode-github-actions",
 				"Ripple-TS.ripple-ts-vscode-plugin",
 				"Upstash.context7-mcp",

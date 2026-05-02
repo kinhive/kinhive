@@ -1,9 +1,9 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ripple } from "@ripple-ts/vite-plugin";
 import tailwindPostcss from "@tailwindcss/postcss";
 import autoprefixer from "autoprefixer";
 import { defineConfig } from "vite";
-import { ripple } from "vite-plugin-ripple";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 

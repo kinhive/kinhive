@@ -1,15 +1,27 @@
 ---
-description: "Use when working on Ripple frontend files, Express proxy code, web tests, or UI behavior in packages/web. Covers reactive @ usage, server proxy constraints, and frontend test expectations."
+description: "Use when working on Ripple frontend files (.tsrx), Express proxy code, web tests, or UI behavior in packages/web. Covers &[] reactive destructuring, server proxy constraints, and frontend test expectations."
 name: "Web Guidelines"
 applyTo: "packages/web/**"
 ---
 # Web Guidelines
 
-## Ripple Reactivity
+## Ripple Reactivity (v0.3.42 / TSRX)
 
-- Always use @ for tracked values in templates and reactive reads.
-- Correct example: if (@searchQuery)
-- Incorrect example: if (searchQuery)
+- Files use `.tsrx` extension (not `.ripple`).
+- Component state uses lazy destructuring: `let &[x] = track<T>(value)`, then read/write `x` directly.
+- Component props use lazy destructuring: `export component Foo(&{ a, b }: { a: T; b: U })`.
+- Hook return values use lazy destructuring at call site: `const &{ x, y } = useHook()`.
+- Hooks themselves return plain tracked objects (no `.value` at call site).
+- Use React-style camelCase events: `onClick`, `onChange`, `onInput` (not `onclick`).
+
+### Compiler Pitfalls
+
+- **Text on own line is dropped**: A double-quoted text literal on its own line inside a tag is silently dropped. Always inline text with a parent tag or use an expression.
+- **Mixed text+expression fails**: `"text"{expr}` syntax is not supported. Use template literals: `` {`text${expr}`} ``.
+- **Hooks must return getters**: For `&{}` destructuring consumers to work, hooks must return objects with getter accessors (`get x() { return x.value; }`), not plain values.
+- **Vite plugin import**: Use `import { ripple } from "@ripple-ts/vite-plugin"` (named export, NOT default).
+- **Import extensions**: `.tsrx` files importing from TypeScript use `.mts` extension in the import path.
+- Text children use double-quoted strings: `"Hello"` (not `{'Hello'}`).
 
 ## Web Server and Proxy
 
@@ -24,8 +36,10 @@ applyTo: "packages/web/**"
 
 ## Style and Tooling
 
-- Follow Biome formatting/linting for supported files.
-- .ripple files are not Biome-formatted; keep style consistent with nearby TypeScript and existing ripple files.
+- All TypeScript source files in `packages/web/src/` use `.mts` extension (not `.ts`), except generated `.d.ts` declarations.
+- Biome handles formatting/linting for `.mts`, `.css`, `.json` files.
+- `.tsrx` files are formatted with Prettier (`@tsrx/prettier-plugin`) and linted with `@tsrx/eslint-plugin`.
+- Biome excludes `.tsrx` files (`biome.json` has `!**/*.tsrx`).
 
 ## Semantic HTML and Accessibility
 

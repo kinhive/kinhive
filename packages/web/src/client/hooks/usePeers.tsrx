@@ -1,0 +1,49 @@
+import { effect, track } from "ripple";
+import type { PeerSession } from "../api-contracts.mts";
+import { apiDataClient } from "../api-data.mts";
+import { startPolling } from "../utils/polling.mts";
+
+export function usePeers() {
+  const peers = track<PeerSession[]>([]);
+  const peersLoading = track(true);
+  const peersError = track<string | null>(null);
+
+  async function refreshPeers() {
+    try {
+      const data = await apiDataClient.listPeers();
+      peers.value = data;
+      peersError.value = null;
+    } catch (e) {
+      peersError.value = (e as Error).message;
+    } finally {
+      peersLoading.value = false;
+    }
+  }
+
+  async function revokePeer(peerId: string) {
+    try {
+      await apiDataClient.revokePeer(peerId);
+      await refreshPeers();
+    } catch (e) {
+      peersError.value = (e as Error).message;
+    }
+  }
+
+  effect(() => {
+    return startPolling(refreshPeers, 8000);
+  });
+
+  return {
+    get peers() {
+      return peers.value;
+    },
+    get peersLoading() {
+      return peersLoading.value;
+    },
+    get peersError() {
+      return peersError.value;
+    },
+    refreshPeers,
+    revokePeer,
+  };
+}

@@ -1,14 +1,14 @@
 # Component-Level Frontend Tests
 
 ## Context
-After decomposing `App.ripple` into separate tab/hook components (OverviewTab, TicketsTab, PeersTab, MountsTab, CommandPalette, ActivityStream), there are no component-level tests covering rendering or prop-passing correctness.
+After decomposing `App.tsrx` into separate tab/hook components (OverviewTab, TicketsTab, PeersTab, MountsTab, CommandPalette, ActivityStream), there are no component-level tests covering rendering or prop-passing correctness.
 
 Current frontend tests cover only utility functions and API clients (`api.test.ts`, `formatters.test.ts`, `polling.test.ts`, `mountUtils.test.ts`, `cacheUtils.test.ts`, `mutationPolicies.test.ts`).
 
 ## Blockers
 - Vitest config uses `environment: "node"` — no DOM available
-- No Ripple vitest plugin exists for compiling `.ripple` files in tests
-- `@testing-library` for Ripple doesn't exist (upstream uses `&[]` syntax, incompatible with this project's `@` syntax)
+- No Ripple vitest plugin exists for compiling `.tsrx` files in tests
+- `@testing-library` for Ripple doesn't exist yet
 
 ## Plan
 
@@ -21,10 +21,10 @@ Current frontend tests cover only utility functions and API clients (`api.test.t
 
 ### Phase 2: Add component rendering tests (requires infra)
 - [ ] Add `happy-dom` or `jsdom` vitest environment for component tests
-- [ ] Investigate Ripple vitest plugin for `.ripple` file compilation
-- [ ] If no plugin exists, test compiled output (`.ripple` → compiled JS) instead
+- [ ] Investigate Ripple vitest plugin for `.tsrx` file compilation
+- [ ] If no plugin exists, test compiled output (`.tsrx` → compiled JS) instead
 - [ ] Write rendering tests for: MountsTab, OverviewTab, TicketsTab, PeersTab, CommandPalette
-- [ ] Verify prop-passing correctness (especially tracked values with `@`)
+- [ ] Verify prop-passing correctness (especially tracked values with `&[]`)
 
 ### Phase 3: Integration between components
 - [ ] Test tab navigation flow (activeTab state changes)

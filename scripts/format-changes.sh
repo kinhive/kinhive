@@ -114,6 +114,26 @@ if [ $FORMAT_FRONTEND -eq 1 ]; then
       echo "   [WARN] Some issues fixed, please review"
     fi
   fi
+
+  echo ""
+  echo "Frontend (Prettier): Checking .tsrx files..."
+
+  if [ $CHECK_ONLY -eq 1 ]; then
+    echo "   Mode: CHECK ONLY (no changes)"
+    if ! pnpm exec prettier --check 'packages/web/src/**/*.tsrx'; then
+      echo "   [FAIL] Prettier found formatting issues. Run locally: pnpm exec prettier --write 'packages/web/src/**/*.tsrx'"
+      FAILED=1
+    else
+      echo "   [OK] All .tsrx files are properly formatted"
+    fi
+  else
+    echo "   Mode: AUTO-FIX"
+    if pnpm exec prettier --write 'packages/web/src/**/*.tsrx'; then
+      echo "   [OK] .tsrx formatting complete"
+    else
+      echo "   [WARN] Some .tsrx issues fixed, please review"
+    fi
+  fi
 fi
 
 # Backend formatting with cargo fmt

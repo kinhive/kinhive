@@ -1,6 +1,6 @@
 {
 	"files.associations": {
-		"*.ripple": "typescriptreact"
+		"*.tsrx": "typescriptreact"
 	},
 	"[typescript]": {
 		"editor.defaultFormatter": "biomejs.biome",
@@ -14,8 +14,8 @@
 			"source.fixAll.biome": "explicit"
 		}
 	},
-	"[ripple]": {
-		"editor.defaultFormatter": "vscode.typescript-language-features"
+	"[tsrx]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode"
 	},
 	"files.exclude": {
 		"**/node_modules": true,
@@ -28,7 +28,7 @@
 	},
 	"css.lint.unknownAtRules": "ignore",
 	"tailwindCSS.includeLanguages": {
-		"ripple": "html"
+		"tsrx": "html"
 	},
 	"chat.tools.terminal.autoApprove": {
 		"/^pnpm install$/": {

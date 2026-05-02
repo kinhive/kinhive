@@ -31,12 +31,14 @@ E2E behavior to preserve:
 
 ## Conventions
 
-- Ripple tracked values must use `@` in templates and reactive reads.
-  - Correct: `if (@searchQuery)`
-  - Incorrect: `if (searchQuery)`
+- Ripple tracked values in `.tsrx` files use lazy destructuring:
+  - Component state: `let &[x] = track<T>(value)` — read/write `x` directly.
+  - Component props: `export component Foo(&{ a, b }: { a: T; b: U })`
+  - Hook consumers: `const &{ x, y } = useHook()`
+- `.tsrx` files are not Biome-formatted; they use Prettier (`@tsrx/prettier-plugin`) and ESLint (`@tsrx/eslint-plugin`).
 - Keep module boundaries clear: sync lifecycle in `sync`, filesystem concerns in `fs`, persistence in `mirror_state`.
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
-- `.ripple` files are not Biome-formatted; keep formatting consistent with nearby TypeScript style.
+- `.tsrx` files are formatted with Prettier (not Biome); keep formatting consistent with nearby TypeScript style.
 - For complex tasks, maintain phase-based checklist files in `todos/` and remove them once fully complete (see `todos/README.md`).
 - Do not defer or ignore pre-existing breakages encountered during work. If a dependency/tooling issue blocks task completion, own and fix it (or implement a concrete workaround in-repo) in the same change set.
 - For backend Rust edits, run `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings` before marking the task complete.
@@ -55,6 +57,12 @@ E2E behavior to preserve:
 ## PR Checklist Additions
 
 - If a change introduces or institutionalizes a new recurring implementation pattern, update `.github/patterns-inventory.md` in the same PR.
+
+## Terminal Auto-Approve
+
+- After a terminal command is manually approved by the user, propose adding a matching pattern to `chat.tools.terminal.autoApprove` in `.vscode/settings.json` if it is likely to be repeated (build, test, lint, dev-server commands).
+- Use regex patterns with `matchCommandLine: true` for parameterised commands; use simple string keys for general tool names.
+- Never propose auto-approving destructive commands (`rm -rf`, `git push --force`, `docker system prune`, etc.).
 
 ## Pitfalls
 

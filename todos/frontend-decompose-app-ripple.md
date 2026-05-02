@@ -31,10 +31,10 @@
 - [x] All frontend tests pass (47/47)
 - [x] Frontend builds successfully
 - [x] Added `**/*.ripple` to biome.json ignore to prevent Biome from mangling Ripple syntax
-- [ ] E2E tests pass (require full stack — not tested)
+- [x] E2E tests pass (14 passed)
 
 ## Acceptance Criteria
 - [x] `App.ripple` is ~191 lines (layout + composition + modal wiring)
 - [x] Each tab component is independently testable
-- [ ] No visual regressions (E2E tests pass — requires full stack)
+- [x] No visual regressions (E2E tests pass — 14 passed)
 - [x] No dead `Header.ripple` to remove

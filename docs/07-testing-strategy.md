@@ -211,7 +211,7 @@ Run: `cargo test --manifest-path packages/backend/Cargo.toml --test api -- test_
 ```typescript
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
-import ShareCard from '../ShareCard.ripple';
+import ShareCard from '../ShareCard.tsrx';
 
 describe('ShareCard', () => {
   it('displays share name', () => {
@@ -327,11 +327,10 @@ describe('useShares logic', () => {
 
 ### What Cannot Be Tested (Yet)
 
-`.ripple` component rendering requires DOM + Ripple compiler integration in vitest. Neither exists today:
+`.tsrx` component rendering requires DOM + Ripple compiler integration in vitest. The project now uses `ripple@0.3.42` with `@tsrx/` tooling (`&[]` syntax):
 
-- No Ripple vitest plugin for compiling `.ripple` files during tests
-- No `@testing-library` adapter for Ripple's `@` reactive syntax
-- The upstream `@tsrx/` tooling targets `0.3.42` (`&[]` syntax), incompatible with this project's `0.3.3` (`@` syntax)
+- No Ripple vitest plugin for compiling `.tsrx` files during tests yet
+- No `@testing-library` adapter for Ripple's lazy destructuring syntax
 
 **Workaround:** Use E2E tests (`test_search_ui.spec.ts`) for component-level coverage until Ripple vitest infrastructure is built.
 

@@ -1,6 +1,6 @@
 import { mount } from "ripple";
-import { App } from "./App.ripple";
-import { apiQueryClient } from "./cache/queryClient.ts";
+import { App } from "./App.tsrx";
+import { apiQueryClient } from "./cache/queryClient.mts";
 
 declare global {
 	interface Window {

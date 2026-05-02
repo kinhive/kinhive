@@ -1,5 +1,5 @@
 ---
-description: "Use when editing files that require formatting/linting policy enforcement (TypeScript, JavaScript, CSS, Ripple, and Rust)."
+description: "Use when editing files that require formatting/linting policy enforcement (TypeScript, JavaScript, CSS, TSRX, and Rust)."
 name: "Agent Formatting and Linting"
 applyTo: "packages/**"
 ---
@@ -62,19 +62,24 @@ This file defines formatting and linting standards that the AI agent should foll
    }
    ```
 
-### When Editing Ripple Components (.ripple files)
+### When Editing Ripple Components (.tsrx files)
 
-1. **Manual formatting** - Biome cannot format Ripple syntax
-2. **Match surrounding style**: Copy formatting from nearby `.ts` files
-3. **Always use `@` for tracked values**:
-   ```ripple
-   // ✅ Correct
-   if (@isVisible) { ... }
-   @count = @count + 1;
-   
-   // ❌ Incorrect
-   if (isVisible) { ... }
+1. **Prettier formatting** — Use `pnpm exec prettier --write 'packages/web/src/**/*.tsrx'`
+2. **ESLint** — Use `@tsrx/eslint-plugin` + `@tsrx/eslint-parser`
+3. **Lazy destructuring for tracked state**:
+   ```tsrx
+   // ✅ Correct — component state
+   let &[count] = track(0);
    count = count + 1;
+
+   // ✅ Correct — component props
+   export component Foo(&{ name, onClick }: { name: string; onClick: () => void })
+
+   // ✅ Correct — hook consumers
+   const &{ shares, loading } = useShares();
+
+   // ❌ Incorrect — old @ syntax (removed in 0.3.42)
+   if (@isVisible) { ... }
    ```
 
 ## Files Requiring Formatting
@@ -85,7 +90,8 @@ This file defines formatting and linting standards that the AI agent should foll
 | `**/*.tsx` | Biome | `biome check --fix` | `biome check` |
 | `**/*.mts` | Biome | `biome check --fix` | `biome check` |
 | `**/*.css` | Biome | `biome check --fix` | `biome check` |
-| `**/*.ripple` | Manual | N/A | Visual review |
+| `**/*.ripple` | N/A | N/A | N/A (migrated to .tsrx) |
+| `**/*.tsrx` | Prettier | `prettier --write` | `prettier --check` |
 | `packages/backend/src/**/*.rs` | cargo fmt + clippy | `cargo fmt` | `cargo clippy --` |
 
 ## Post-Session Verification
@@ -97,6 +103,9 @@ After completing file edits, the agent should verify formatting:
 # Check frontend formatting (no changes)
 pnpm exec biome check packages/web/src/
 
+# Check .tsrx formatting
+pnpm exec prettier --check 'packages/web/src/**/*.tsrx'
+
 # Check backend formatting
 cargo fmt --manifest-path packages/backend/Cargo.toml --all -- --check
 cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
@@ -106,6 +115,9 @@ cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
 ```bash
 # Auto-fix frontend
 pnpm exec biome check --fix packages/web/src/
+
+# Auto-fix .tsrx files
+pnpm exec prettier --write 'packages/web/src/**/*.tsrx'
 
 # Auto-fix backend
 cargo fmt --manifest-path packages/backend/Cargo.toml --all
@@ -119,7 +131,7 @@ cargo fmt --manifest-path packages/backend/Cargo.toml --all
 - Leave unused imports or variables
 - Use `unwrap()` in Rust production code without explicit justification
 - Ignore clippy warnings
-- Leave `.ripple` files with inconsistent formatting
+- Leave `.tsrx` files with inconsistent formatting
 
 ✅ **MUST DO**:
 - Run formatters after every file edit

@@ -1,6 +1,7 @@
 {
 	"recommendations": [
 		"ripple-ts.ripple-ts-vscode-plugin",
+		"esbenp.prettier-vscode",
 		"biomejs.biome",
 		"bradlc.vscode-tailwindcss",
 		"github.vscode-github-actions",

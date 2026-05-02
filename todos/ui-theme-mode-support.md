@@ -5,13 +5,13 @@
 - The app should support both light mode and dark mode consistently.
 
 ## Phase 1: Theme Foundation
-- [ ] Define semantic color tokens (surface, text, border, accent, danger, success) in [packages/web/src/client/tailwind.css](packages/web/src/client/tailwind.css) using CSS variables.
-- [ ] Add theme selectors for light/dark (`:root` and `[data-theme="dark"]`) and keep contrast accessible.
-- [ ] Add a single app-level theme switch state and persist it (localStorage).
+- [x] Define semantic color tokens (surface, text, border, accent, danger, success) in [packages/web/src/client/tailwind.css](packages/web/src/client/tailwind.css) using CSS variables.
+- [x] Add theme selectors for light/dark (`:root` and `[data-theme="dark"]`) and keep contrast accessible.
+- [x] Add a single app-level theme switch state and persist it (localStorage).
 
 ## Phase 2: Component Coverage
-- [ ] Migrate shared primitives (`panel`, `field-input`, `action-*`, `ticket-row`, `activity-item`, `nav-item`) to semantic tokens.
-- [ ] Audit all hard-coded colors in Ripple components under `packages/web/src/client/components` and replace with tokenized classes/styles.
+- [x] Migrate shared primitives (`panel`, `field-input`, `action-*`, `ticket-row`, `activity-item`, `nav-item`) to semantic tokens.
+- [x] Audit all hard-coded colors in Ripple components under `packages/web/src/client/components` and replace with tokenized classes/styles.
 - [ ] Verify modal overlays, borders, and focus states in both themes.
 
 ## Phase 3: Validation
