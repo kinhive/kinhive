@@ -1,5 +1,7 @@
 pub mod issue_ticket_helper;
 pub mod peer_auth;
+#[cfg(target_os = "linux")]
+pub mod rss;
 pub mod share_list_query;
 pub mod share_peers_query;
 pub mod share_ticket_flow;
