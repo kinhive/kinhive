@@ -54,7 +54,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 - In final reports, include both what changed and why it was chosen.
 - For complex choices, include rejected alternatives briefly.
 - Proactively propose updates, additions, or removals for README and other docs when behavior, APIs, or workflows change.
-- Be aware of available Superpowers skills and use them when relevant and available in the environment.
+- Use SPDD workflow (`/spdd-*` commands) for feature development; see SPDD Workflow section below.
 
 ## PR Checklist Additions
 
