@@ -1,21 +1,24 @@
-pub mod activity;
 pub mod api_types;
 pub mod auth;
 pub mod domain;
 pub mod entitlement_claim;
-pub mod entitlement_store;
 pub mod error;
 pub mod fs;
 pub mod handlers;
-pub mod mirror_state;
 pub mod peer_api;
-pub mod peer_grant_store;
 pub mod reconciler;
 pub mod services;
+pub mod store;
 pub mod sync;
 pub mod ticket_policy;
-pub mod ticket_store;
-pub mod trusted_peers;
+
+// Backward-compatible re-exports: persistence modules moved to store/.
+pub use store::activity;
+pub use store::entitlement_store;
+pub use store::mirror_state;
+pub use store::peer_grant_store;
+pub use store::ticket_store;
+pub use store::trusted_peers;
 
 use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64, time::Duration};
 

@@ -129,7 +129,7 @@ pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevo
 - `handlers/shares.rs` reduced from 908 → 460 lines (49% reduction)
 - Re-export sync functions from handlers for backward compatibility with lib.rs imports
 
-### Phase C (this commit)
+### Phase C (committed: 5b83c3b)
 
 - Create `src/domain/mod.rs` and `src/domain/space.rs`
 - Introduce `Space` domain type with `NamespaceId`, `CapabilityKind`, `PathBuf`, metadata
@@ -137,6 +137,18 @@ pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevo
 - Update `shares_list` handler to construct `Space` and convert to API type
 - Establishes the "Space" naming convention from analysis V2
 
-### Phase D–E (subsequent commits)
+### Phase D (this commit)
 
-- See analysis: `spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-package-identity-auth-stack-repo-structure.md`
+- Create `src/store/mod.rs` aggregating all persistence modules
+- Move 6 persistence files from `src/` to `src/store/`:
+  - `activity.rs`, `entitlement_store.rs`, `mirror_state.rs`
+  - `peer_grant_store.rs`, `ticket_store.rs`, `trusted_peers.rs`
+- Add backward-compatible `pub use store::*` re-exports in `lib.rs`
+- All internal `crate::` imports continue to work unchanged
+- No behavioral changes — pure structural reorganization
+
+### Phase E (subsequent commit)
+
+- Move `entitlement_claim.rs` from `src/` to `src/protocol/`
+- Create `protocol/mod.rs`
+- Add backward-compatible re-export in `lib.rs`
