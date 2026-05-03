@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod api_types;
 pub mod auth;
+pub mod domain;
 pub mod entitlement_claim;
 pub mod entitlement_store;
 pub mod error;

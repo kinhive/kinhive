@@ -44,6 +44,8 @@ pub use share_service::start_read_sync_background;
     responses((status = 200, description = "List all shares", body = [Share]))
 )]
 pub async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
+    use crate::domain::space::Space;
+
     let mut shares = Vec::new();
 
     if let Ok(mut stream) = state.docs.list().await {
@@ -60,18 +62,14 @@ pub async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>>
                 _ => read_doc_string_key(&state, &doc_id, "meta:rootPath").await,
             };
 
-            let capability_str = match capability {
-                iroh_docs::CapabilityKind::Write => "Write".to_string(),
-                iroh_docs::CapabilityKind::Read => "Read".to_string(),
-            };
-
-            shares.push(Share {
-                id: share_id_str,
+            let space = Space {
+                id: doc_id,
                 name,
                 created_at,
-                root_path,
-                capability: capability_str,
-            });
+                root_path: root_path.map(std::path::PathBuf::from),
+                capability,
+            };
+            shares.push(space.to_api_share());
         }
     }
 

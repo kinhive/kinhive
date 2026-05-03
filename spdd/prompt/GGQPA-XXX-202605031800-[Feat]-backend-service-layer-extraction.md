@@ -120,7 +120,7 @@ pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevo
 - Update `peer_api.rs` handlers to delegate to service
 - Update `lib.rs` to declare `services` module
 
-### Phase B (this commit)
+### Phase B (committed: 50fc29c)
 
 - Create `src/services/share_service.rs` with extracted sync orchestration + doc helpers + share removal
 - Move `sync_read_mirror_once`, `start_read_sync_background`, `start_bidirectional_sync` from handlers
@@ -129,6 +129,14 @@ pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevo
 - `handlers/shares.rs` reduced from 908 → 460 lines (49% reduction)
 - Re-export sync functions from handlers for backward compatibility with lib.rs imports
 
-### Phase C–E (subsequent commits)
+### Phase C (this commit)
+
+- Create `src/domain/mod.rs` and `src/domain/space.rs`
+- Introduce `Space` domain type with `NamespaceId`, `CapabilityKind`, `PathBuf`, metadata
+- Add `Space::to_api_share()` conversion for HTTP responses
+- Update `shares_list` handler to construct `Space` and convert to API type
+- Establishes the "Space" naming convention from analysis V2
+
+### Phase D–E (subsequent commits)
 
 - See analysis: `spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-package-identity-auth-stack-repo-structure.md`
