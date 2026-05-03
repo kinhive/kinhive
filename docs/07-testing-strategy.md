@@ -85,6 +85,27 @@ Use for:
 - Browser functionality
 - Critical regressions
 
+### Memory Budget Tests (Opt-in, Linux-only)
+
+Validate that key backend operations stay within defined memory budgets at scale. These are `#[ignore]`-d and skipped by normal `cargo test`.
+
+```bash
+cargo test --manifest-path packages/backend/Cargo.toml --test memory_budget -- --ignored
+```
+
+Files: `packages/backend/tests/memory_budget.rs`
+
+Components covered:
+
+- Reconciler rename buffer (10k files, 20% renames) — peak RSS ≤ 150 MB
+- Reconciler low-memory config — bounded rename buffer
+- Mirror state cursor pagination (100k entries) — RSS growth ≤ 20 MB
+- Reconciler from-cursor (10k entries) — RSS growth ≤ 30 MB
+
+Budget thresholds include 15% tolerance. Budgets are defined as constants in the test file.
+
+**Regression threshold policy:** If peak RSS exceeds the budget constant by any amount, the test fails with a detailed sample report showing RSS at each measurement point. To update budgets after intentional changes, run the tests, capture the new baseline, and update the `*_BUDGET_KB` / `*_GROWTH_KB` constants with 15% headroom.
+
 ## Running Tests Locally
 
 ### Recommended Pre-Push Flow

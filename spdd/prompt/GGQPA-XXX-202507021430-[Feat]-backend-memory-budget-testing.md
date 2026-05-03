@@ -1,5 +1,7 @@
 # Backend Memory Budget Testing
 
+**Status:** Phases 1–2 Implemented | Phase 3 (CI) Deferred
+
 ## Requirements
 
 Establish predictable memory behavior and early regression detection for core backend components under growing datasets:
