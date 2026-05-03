@@ -286,7 +286,7 @@ pub async fn create_app_from_endpoint(
     // Re-start file watchers for Write-capable shares whose root paths are
     // persisted in the local SQLite mirror config (not in the iroh doc, to
     // avoid leaking the local path to remote peers).
-    let watcher_manager = WatcherManager::new(docs_api.clone());
+    let watcher_manager = WatcherManager::new(docs_api.clone(), mirror_state.clone());
     {
         // Collect Write-capable doc IDs so we know which configs need watchers.
         let mut write_doc_ids = std::collections::HashSet::new();

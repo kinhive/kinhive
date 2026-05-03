@@ -63,3 +63,18 @@ Before starting a watcher, the root path is validated:
 - System mount points are rejected (both for share source and download target)
 - Mount descriptors are loaded from the system to identify protected paths
 - Path validation uses `fs::validate_root_path()` with a purpose parameter
+
+## § Watcher Origin Tracking
+
+<!-- Informed by: [User-story-5] -->
+
+After successfully writing file content and metadata to the iroh document, the watcher also persists the entry in `mirror_state`:
+
+- **File ingest**: After `doc.set_bytes()` succeeds, the watcher queries the entry back from the document to obtain the exact content hash and timestamp, then calls `mirror_state.upsert_entry()` with `PathKind::Mirrored`.
+- **File removal**: After `doc.del()` succeeds, the watcher calls `mirror_state.delete_entry()`.
+- This prevents the read-sync reconciler from redundantly re-downloading files that the watcher itself just pushed.
+- The watcher and read-sync share the same `MirrorStateStore` instance via `Arc`.
+
+### Known Limitation
+
+On the first sync cycle after startup, read-sync may still encounter a brief window where the watcher has not yet completed its initial full scan. Files pushed by the watcher during the full scan are tracked immediately, so subsequent sync cycles see them.

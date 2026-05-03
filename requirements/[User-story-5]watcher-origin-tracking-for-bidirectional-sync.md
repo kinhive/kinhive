@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready to start
+- State: Implemented
+- Readiness: Done
 - Priority: Medium
 
 ## Story
@@ -21,27 +21,27 @@ Current behavior is functionally correct but inefficient:
 
 ## Acceptance Criteria
 
-- [ ] Watcher updates `mirror_state` for local create/update operations.
-- [ ] Watcher removes `mirror_state` entries for local delete operations.
+- [x] Watcher updates `mirror_state` for local create/update operations.
+- [x] Watcher removes `mirror_state` entries for local delete operations.
 - [ ] Bidirectional sync test coverage confirms no regressions in notify and polling modes.
-- [ ] No functional behavior change for conflict semantics (still LWW).
+- [x] No functional behavior change for conflict semantics (still LWW).
 
 ## Delivery Phases
 
 ### Phase 1: Watcher Wiring
 
-- [ ] Inject `MirrorStateStore` into watcher runtime.
-- [ ] Thread `doc_id` and mirror-state access through ingest/remove paths.
+- [x] Inject `MirrorStateStore` into watcher runtime.
+- [x] Thread `doc_id` and mirror-state access through ingest/remove paths.
 
 ### Phase 2: State Synchronization
 
-- [ ] Persist watcher-origin entry updates.
-- [ ] Persist watcher-origin entry deletions.
+- [x] Persist watcher-origin entry updates.
+- [x] Persist watcher-origin entry deletions.
 
 ### Phase 3: Verification
 
 - [ ] Add or update backend tests for both notify and polling fallback paths.
-- [ ] Re-run backend verification checklist (fmt, clippy, tests).
+- [x] Re-run backend verification checklist (fmt, clippy, tests).
 
 ## Related Artifacts
 

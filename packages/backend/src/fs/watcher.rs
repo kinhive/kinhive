@@ -13,6 +13,8 @@ use tokio::time::{Duration, Instant};
 
 use super::notify_adapter;
 use super::watcher_config::WatcherRuntimeConfig;
+use crate::mirror_state::{MirrorStateStore, PathKind};
+use iroh_docs::store::Query;
 
 // ── per-file state ────────────────────────────────────────────────────────────
 
@@ -150,6 +152,15 @@ async fn open_doc(docs: &DocsApi, doc_id: NamespaceId) -> Result<iroh_docs::api:
 
 // ── document write helpers ────────────────────────────────────────────────────
 
+/// Shared context threaded through watcher write helpers to avoid excessive
+/// argument counts.
+struct WatcherWriteCtx<'a> {
+    doc: &'a iroh_docs::api::Doc,
+    author: iroh_docs::AuthorId,
+    mirror_state: &'a MirrorStateStore,
+    share_id: &'a str,
+}
+
 /// Write a file's content and metadata into the Iroh document.
 ///
 /// ## 0-byte files
@@ -168,8 +179,7 @@ async fn open_doc(docs: &DocsApi, doc_id: NamespaceId) -> Result<iroh_docs::api:
 /// a file is still downloaded correctly.  A future encoding revision (e.g. a
 /// length-prefix or content-type field) could eliminate the ambiguity.
 async fn ingest_file(
-    doc: &iroh_docs::api::Doc,
-    author: iroh_docs::AuthorId,
+    ctx: &WatcherWriteCtx<'_>,
     rel_path: &str,
     full_path: &Path,
     size: u64,
@@ -191,8 +201,9 @@ async fn ingest_file(
     };
 
     let file_key = format!("file:{}", rel_path);
-    if let Err(err) = doc
-        .set_bytes(author, Bytes::from(file_key.into_bytes()), content)
+    if let Err(err) = ctx
+        .doc
+        .set_bytes(ctx.author, Bytes::from(file_key.into_bytes()), content)
         .await
     {
         watcher_log_global!("failed to set content for {rel_path}: {err}");
@@ -205,9 +216,10 @@ async fn ingest_file(
         .as_millis() as u64;
     let metadata = serde_json::json!({ "size": size, "mtimeMs": mtime_ms }).to_string();
     let meta_key = format!("meta:file:{}", rel_path);
-    if let Err(err) = doc
+    if let Err(err) = ctx
+        .doc
         .set_bytes(
-            author,
+            ctx.author,
             Bytes::from(meta_key.into_bytes()),
             Bytes::from(metadata.into_bytes()),
         )
@@ -218,14 +230,38 @@ async fn ingest_file(
     }
 
     file_states.insert(rel_path.to_string(), FileState { size, mtime });
+
+    // Update mirror_state so read-sync recognises this as already-applied.
+    let file_key = format!("file:{}", rel_path);
+    if let Ok(Some(entry)) = ctx
+        .doc
+        .get_one(Query::single_latest_per_key().key_exact(&file_key))
+        .await
+    {
+        let content_hash = entry.content_hash().to_string();
+        let revision = entry.timestamp().to_string();
+        if let Err(e) = ctx
+            .mirror_state
+            .upsert_entry(
+                ctx.share_id,
+                rel_path,
+                PathKind::Mirrored,
+                Some(&content_hash),
+                Some(&revision),
+            )
+            .await
+        {
+            watcher_log_global!("failed to update mirror_state for {rel_path}: {e}");
+        }
+    }
+
     Ok(())
 }
 
 /// Delete a file's `file:` and `meta:file:` entries from the Iroh document.
 /// No-ops if `rel_path` is not currently tracked in `file_states`.
 async fn remove_from_doc(
-    doc: &iroh_docs::api::Doc,
-    author: iroh_docs::AuthorId,
+    ctx: &WatcherWriteCtx<'_>,
     rel_path: &str,
     file_states: &mut HashMap<String, FileState>,
 ) -> Result<()> {
@@ -234,13 +270,24 @@ async fn remove_from_doc(
     }
     let file_key = format!("file:{}", rel_path);
     let meta_key = format!("meta:file:{}", rel_path);
-    if let Err(err) = doc.del(author, Bytes::from(file_key.into_bytes())).await {
+    if let Err(err) = ctx
+        .doc
+        .del(ctx.author, Bytes::from(file_key.into_bytes()))
+        .await
+    {
         watcher_log_global!("failed to delete content key for {rel_path}: {err}");
     }
-    if let Err(err) = doc.del(author, Bytes::from(meta_key.into_bytes())).await {
+    if let Err(err) = ctx
+        .doc
+        .del(ctx.author, Bytes::from(meta_key.into_bytes()))
+        .await
+    {
         watcher_log_global!("failed to delete metadata key for {rel_path}: {err}");
     }
     file_states.remove(rel_path);
+    if let Err(e) = ctx.mirror_state.delete_entry(ctx.share_id, rel_path).await {
+        watcher_log_global!("failed to delete mirror_state for {rel_path}: {e}");
+    }
     watcher_log_global!("removed file from doc: {}", rel_path);
     Ok(())
 }
@@ -249,8 +296,7 @@ async fn remove_from_doc(
 ///
 /// Used by the notify event-driven path to handle a single debounced change.
 async fn ingest_single_path(
-    doc: &iroh_docs::api::Doc,
-    author: iroh_docs::AuthorId,
+    ctx: &WatcherWriteCtx<'_>,
     root_path: &Path,
     full_path: &Path,
     file_states: &mut HashMap<String, FileState>,
@@ -268,10 +314,10 @@ async fn ingest_single_path(
             {
                 return Ok(()); // unchanged
             }
-            ingest_file(doc, author, &rel_path, full_path, size, mtime, file_states).await
+            ingest_file(ctx, &rel_path, full_path, size, mtime, file_states).await
         }
         // File gone, not a plain file, or unreadable — remove it from the doc.
-        _ => remove_from_doc(doc, author, &rel_path, file_states).await,
+        _ => remove_from_doc(ctx, &rel_path, file_states).await,
     }
 }
 
@@ -294,13 +340,15 @@ async fn ingest_single_path(
 #[derive(Clone)]
 pub struct WatcherManager {
     docs: Arc<DocsApi>,
+    mirror_state: Arc<MirrorStateStore>,
     watchers: Arc<Mutex<HashMap<NamespaceId, Vec<JoinHandle<()>>>>>,
 }
 
 impl WatcherManager {
-    pub fn new(docs: Arc<DocsApi>) -> Self {
+    pub fn new(docs: Arc<DocsApi>, mirror_state: Arc<MirrorStateStore>) -> Self {
         Self {
             docs,
+            mirror_state,
             watchers: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -319,6 +367,7 @@ impl WatcherManager {
         tokio::fs::create_dir_all(&root_path).await?;
 
         let docs = self.docs.clone();
+        let ms = self.mirror_state.clone();
 
         let notify_result = if cfg.force_polling {
             Err(anyhow::anyhow!(
@@ -336,12 +385,20 @@ impl WatcherManager {
             Ok((mut event_rx, debounce_handle)) => {
                 let docs_for_task = docs.clone();
                 let root = root_path.clone();
+                let ms_for_task = ms.clone();
 
                 let ingest_handle = tokio::spawn(async move {
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
 
                     // Initial full scan so the doc is current before event-driven mode.
-                    if let Err(e) = full_scan(&docs_for_task, doc_id, &root, &mut file_states).await
+                    if let Err(e) = full_scan(
+                        &docs_for_task,
+                        doc_id,
+                        &root,
+                        &mut file_states,
+                        &ms_for_task,
+                    )
+                    .await
                     {
                         watcher_log!(doc_id, "initial scan error: {e}");
                     }
@@ -353,19 +410,24 @@ impl WatcherManager {
                         return;
                     };
 
+                    let share_id = doc_id.to_string();
+                    let ctx = WatcherWriteCtx {
+                        doc: &doc,
+                        author,
+                        mirror_state: &ms_for_task,
+                        share_id: &share_id,
+                    };
                     while let Some(change) = event_rx.recv().await {
                         if matches!(change.kind, notify_adapter::FileChangeKind::Moved)
                             && let Some(from_path) = change.moved_from.as_deref()
                             && let Some(rel_from) = normalize_relative_path(from_path, &root)
                         {
                             // Best-effort early cleanup for move/rename operations.
-                            let _ =
-                                remove_from_doc(&doc, author, &rel_from, &mut file_states).await;
+                            let _ = remove_from_doc(&ctx, &rel_from, &mut file_states).await;
                         }
 
                         if let Err(e) =
-                            ingest_single_path(&doc, author, &root, &change.path, &mut file_states)
-                                .await
+                            ingest_single_path(&ctx, &root, &change.path, &mut file_states).await
                         {
                             watcher_log!(doc_id, "ingest error for {:?}: {e}", change.path);
                         }
@@ -382,6 +444,7 @@ impl WatcherManager {
                     "notify unavailable; falling back to incremental polling: {notify_err}"
                 );
                 let poll_cfg = cfg.clone();
+                let ms_for_poll = ms.clone();
                 let polling_handle = tokio::spawn(async move {
                     set_low_priority_for_polling(doc_id, poll_cfg.linux_nice_level);
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
@@ -398,6 +461,7 @@ impl WatcherManager {
                             &mut file_states,
                             &mut dir_cache,
                             &poll_cfg,
+                            &ms_for_poll,
                         )
                         .await;
                         let elapsed = scan_started.elapsed();
@@ -479,9 +543,17 @@ async fn full_scan(
     doc_id: NamespaceId,
     root_path: &Path,
     file_states: &mut HashMap<String, FileState>,
+    mirror_state: &MirrorStateStore,
 ) -> Result<()> {
     let doc = open_doc(docs, doc_id).await?;
     let author = docs.author_default().await?;
+    let share_id = doc_id.to_string();
+    let ctx = WatcherWriteCtx {
+        doc: &doc,
+        author,
+        mirror_state,
+        share_id: &share_id,
+    };
     let mut current_files: HashSet<String> = HashSet::new();
 
     for entry in walkdir::WalkDir::new(root_path)
@@ -513,7 +585,7 @@ async fn full_scan(
         };
 
         if needs_sync {
-            ingest_file(&doc, author, &rel_path, full_path, size, mtime, file_states).await?;
+            ingest_file(&ctx, &rel_path, full_path, size, mtime, file_states).await?;
         }
     }
 
@@ -524,7 +596,7 @@ async fn full_scan(
         .collect();
 
     for rel_path in removed {
-        remove_from_doc(&doc, author, &rel_path, file_states).await?;
+        remove_from_doc(&ctx, &rel_path, file_states).await?;
     }
 
     Ok(())
@@ -575,9 +647,17 @@ async fn incremental_scan(
     file_states: &mut HashMap<String, FileState>,
     dir_cache: &mut HashMap<PathBuf, CachedDir>,
     cfg: &WatcherRuntimeConfig,
+    mirror_state: &MirrorStateStore,
 ) -> Result<ScanOutcome> {
     let doc = open_doc(docs, doc_id).await?;
     let author = docs.author_default().await?;
+    let share_id = doc_id.to_string();
+    let ctx = WatcherWriteCtx {
+        doc: &doc,
+        author,
+        mirror_state,
+        share_id: &share_id,
+    };
     let mut current_files: HashSet<String> = HashSet::new();
     let mut visited_dirs: HashSet<PathBuf> = HashSet::new();
     let mut changed_entries = 0_usize;
@@ -651,16 +731,7 @@ async fn incremental_scan(
                     None => true,
                 };
                 if needs_sync {
-                    ingest_file(
-                        &doc,
-                        author,
-                        &rel_path,
-                        &child_path,
-                        size,
-                        mtime,
-                        file_states,
-                    )
-                    .await?;
+                    ingest_file(&ctx, &rel_path, &child_path, size, mtime, file_states).await?;
                     changed_entries += 1;
                 }
             }
@@ -718,16 +789,7 @@ async fn incremental_scan(
             continue;
         };
         if state.size != size || state.mtime != mtime {
-            ingest_file(
-                &doc,
-                author,
-                &rel_path,
-                &full_path,
-                size,
-                mtime,
-                file_states,
-            )
-            .await?;
+            ingest_file(&ctx, &rel_path, &full_path, size, mtime, file_states).await?;
             changed_entries += 1;
         }
     }
@@ -740,7 +802,7 @@ async fn incremental_scan(
         .collect();
 
     for rel_path in removed {
-        remove_from_doc(&doc, author, &rel_path, file_states).await?;
+        remove_from_doc(&ctx, &rel_path, file_states).await?;
         changed_entries += 1;
     }
 

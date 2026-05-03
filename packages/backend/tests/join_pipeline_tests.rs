@@ -76,7 +76,8 @@ impl TestPipelineState {
         );
         let policy_engine = Arc::new(TicketPolicyEngine::new().unwrap());
 
-        let watcher_manager = backend_rs::fs::WatcherManager::new(docs_api.clone());
+        let watcher_manager =
+            backend_rs::fs::WatcherManager::new(docs_api.clone(), mirror_state.clone());
         let read_sync = Arc::new(backend_rs::sync::ReadSyncManager::new());
 
         auth_hook.set_grant_store(ticket_store.clone());

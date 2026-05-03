@@ -23,7 +23,7 @@ Per-file errors are recorded as conflicts (fault-tolerant — sync continues for
 
 For Write-capable Spaces, bidirectional sync combines:
 
-1. **Watcher** (local→doc): monitors filesystem for changes, writes entries to the iroh document
+1. **Watcher** (local→doc): monitors filesystem for changes, writes entries to the iroh document, and records each write in `mirror_state` to prevent read-sync from re-downloading its own writes (see `specs/watcher-behavior.md § Watcher Origin Tracking`)
 2. **Read-sync** (doc→local): pulls remote document changes to local filesystem
 
 Both are started when a Write-capable Space is created or joined with a root path.
