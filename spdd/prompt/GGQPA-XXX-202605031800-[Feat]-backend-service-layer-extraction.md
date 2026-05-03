@@ -113,13 +113,22 @@ pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevo
 
 ## Scope
 
-### Phase A (this commit)
+### Phase A (committed: 4fe780a)
 
 - Create `src/services/mod.rs`
 - Create `src/services/peer_service.rs` with extracted peer business logic
 - Update `peer_api.rs` handlers to delegate to service
 - Update `lib.rs` to declare `services` module
 
-### Phase B–E (subsequent commits)
+### Phase B (this commit)
+
+- Create `src/services/share_service.rs` with extracted sync orchestration + doc helpers + share removal
+- Move `sync_read_mirror_once`, `start_read_sync_background`, `start_bidirectional_sync` from handlers
+- Move `read_meta`, `read_doc_string_key`, `fetch_meta_sizes` from handlers
+- Move `remove_share` business logic from handler
+- `handlers/shares.rs` reduced from 908 → 460 lines (49% reduction)
+- Re-export sync functions from handlers for backward compatibility with lib.rs imports
+
+### Phase C–E (subsequent commits)
 
 - See analysis: `spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-package-identity-auth-stack-repo-structure.md`
