@@ -1,0 +1,65 @@
+# Spec: Watcher Behavior
+
+> Living specification — always reflects current expected behavior.
+> Updated in the same PR that changes behavior.
+
+## § Watcher Architecture
+
+<!-- Informed by: current implementation (fs/watcher.rs) -->
+
+`WatcherManager` manages one background task per watched Space:
+
+- Each watcher monitors a Space's root path for filesystem changes
+- Watchers are keyed by `NamespaceId` (Space identity)
+- Starting a watcher for an already-watched Space stops the old watcher first
+
+## § OS-Native Watching with Polling Fallback
+
+<!-- Informed by: current implementation (fs/notify_adapter.rs) -->
+
+Each watcher attempts OS-native file watching first:
+
+1. Uses the `notify` crate for OS-level filesystem events
+2. Debounces events with a 500ms window
+3. If OS-native watching fails (unsupported filesystem, permission error), falls back to polling
+4. Polling interval: every 2 seconds
+
+## § Change Detection
+
+<!-- Informed by: current implementation -->
+
+On detected changes, the watcher:
+
+1. Scans the Space's root directory recursively
+2. Computes BLAKE3 content hashes for each file
+3. Compares against the current iroh document state
+4. Writes new or changed entries to the iroh document
+5. Records tombstones for deleted files
+
+## § Ignore Patterns
+
+<!-- Informed by: current implementation (fs/watcher_config.rs) -->
+
+The watcher respects ignore patterns:
+
+- System files and directories are excluded (e.g., `.DS_Store`, `Thumbs.db`)
+- Hidden files (starting with `.`) may be included or excluded per configuration
+- The watcher configuration is per-Space
+
+## § Watcher Lifecycle
+
+<!-- Informed by: current implementation -->
+
+- **Start**: when a Write-capable Space is created or joined with a root path
+- **Stop**: when a Space is removed
+- **Restore**: on application startup, all Write-capable Spaces with persisted root paths get watchers restored
+
+## § Mount Validation
+
+<!-- Informed by: current implementation (fs/validation.rs) -->
+
+Before starting a watcher, the root path is validated:
+
+- System mount points are rejected (both for share source and download target)
+- Mount descriptors are loaded from the system to identify protected paths
+- Path validation uses `fs::validate_root_path()` with a purpose parameter

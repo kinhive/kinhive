@@ -162,6 +162,8 @@ async fn join_empty_share_returns_within_timeout() -> anyhow::Result<()> {
 
 /// A file written to node A's rootPath is eventually mirrored to node B's
 /// rootPath after joining with a Read ticket.
+///
+/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
 #[tokio::test(flavor = "multi_thread")]
 async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -226,6 +228,8 @@ async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
 /// We intentionally rewrite `same-size.txt` from `"AA"` to `"BB"` so file
 /// size stays constant and update detection must rely on mtime.  This is a
 /// practical cross-platform check for NTFS/ext4/APFS-style filesystems.
+///
+/// Spec: specs/sync-reconciliation.md § "Change Detection"
 #[tokio::test(flavor = "multi_thread")]
 async fn same_size_update_syncs_via_mtime_detection() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -384,6 +388,8 @@ async fn polling_wide_directory_does_not_false_remove_files() -> anyhow::Result<
 /// empty blobs.  The watcher now stores a 1-byte null sentinel; the reader
 /// uses the companion `meta:file:` size field to reconstruct the true empty
 /// file.
+///
+/// Spec: specs/sync-reconciliation.md § "Zero-Byte File Handling"
 #[tokio::test(flavor = "multi_thread")]
 async fn zero_byte_file_syncs_to_reader() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -454,6 +460,8 @@ async fn zero_byte_file_syncs_to_reader() -> anyhow::Result<()> {
 }
 
 /// Mix of 0-byte and non-empty files in the same share all sync correctly.
+///
+/// Spec: specs/sync-reconciliation.md § "Zero-Byte File Handling"
 #[tokio::test(flavor = "multi_thread")]
 async fn zero_byte_and_nonempty_files_sync_together() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;

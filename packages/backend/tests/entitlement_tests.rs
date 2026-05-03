@@ -49,6 +49,7 @@ fn sample_entitlement(ent_id: &str, ticket_id: &str) -> StoredEntitlement {
 
 // ── Basic CRUD ───────────────────────────────────────────────────────────────
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Creation"
 #[tokio::test]
 async fn insert_and_retrieve_entitlement() {
     let (store, _dir) = fresh_store().await;
@@ -69,6 +70,7 @@ async fn insert_and_retrieve_entitlement() {
     assert_eq!(fetched.use_count, 0);
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Listing"
 #[tokio::test]
 async fn list_entitlements_for_ticket() {
     let (store, _dir) = fresh_store().await;
@@ -96,6 +98,7 @@ async fn list_entitlements_for_ticket() {
 
 // ── Claim flow ───────────────────────────────────────────────────────────────
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn claim_binds_grantee_node_id() {
     let (store, _dir) = fresh_store().await;
@@ -114,6 +117,7 @@ async fn claim_binds_grantee_node_id() {
     assert_eq!(claimed.status, TicketStatus::Claimed); // max_uses=1, used 1
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn claim_rejects_different_node() {
     let (store, _dir) = fresh_store().await;
@@ -140,6 +144,7 @@ async fn claim_rejects_different_node() {
     );
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn claim_idempotent_for_same_node() {
     let (store, _dir) = fresh_store().await;
@@ -161,6 +166,7 @@ async fn claim_idempotent_for_same_node() {
     assert_eq!(second.use_count, 1); // Not incremented again
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn claim_multi_use_entitlement() {
     let (store, _dir) = fresh_store().await;
@@ -192,6 +198,7 @@ async fn claim_multi_use_entitlement() {
 
 // ── Revocation ───────────────────────────────────────────────────────────────
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Revocation"
 #[tokio::test]
 async fn revoke_entitlement() {
     let (store, _dir) = fresh_store().await;
@@ -210,6 +217,7 @@ async fn revoke_entitlement() {
     assert_eq!(fetched.status, TicketStatus::Revoked);
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn claim_revoked_entitlement_fails() {
     let (store, _dir) = fresh_store().await;
@@ -234,6 +242,7 @@ async fn claim_revoked_entitlement_fails() {
     );
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
 #[tokio::test]
 async fn revoke_all_for_ticket_cascades() {
     let (store, _dir) = fresh_store().await;
@@ -264,6 +273,7 @@ async fn revoke_all_for_ticket_cascades() {
 
 // ── Expiry ───────────────────────────────────────────────────────────────────
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Expiry Cleanup"
 #[tokio::test]
 async fn expire_due_entitlements() {
     let (store, _dir) = fresh_store().await;
@@ -284,6 +294,7 @@ async fn expire_due_entitlements() {
     assert_eq!(fetched.status, TicketStatus::Expired);
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn claim_expired_entitlement_fails() {
     let (store, _dir) = fresh_store().await;
@@ -308,6 +319,7 @@ async fn claim_expired_entitlement_fails() {
 
 // ── Cedar policy integration ─────────────────────────────────────────────────
 
+/// Spec: specs/authorization.md § "Entitlement Security Properties"
 #[tokio::test]
 async fn entitlement_cedar_policy_allows_first_join() {
     let engine = TicketPolicyEngine::new().unwrap();
@@ -327,6 +339,7 @@ async fn entitlement_cedar_policy_allows_first_join() {
     );
 }
 
+/// Spec: specs/authorization.md § "Entitlement Security Properties"
 #[tokio::test]
 async fn entitlement_cedar_policy_denies_exhausted() {
     let engine = TicketPolicyEngine::new().unwrap();
@@ -342,6 +355,7 @@ async fn entitlement_cedar_policy_denies_exhausted() {
     assert!(!decision.allowed, "exhausted entitlement should be denied");
 }
 
+/// Spec: specs/authorization.md § "Entitlement Security Properties"
 #[tokio::test]
 async fn entitlement_forbid_overrides_permit() {
     let engine = TicketPolicyEngine::new().unwrap();
@@ -359,6 +373,7 @@ async fn entitlement_forbid_overrides_permit() {
     assert!(!decision.allowed, "forbid should override permit");
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint System"
 #[tokio::test]
 async fn entitlement_time_window_enforcement() {
     let engine = TicketPolicyEngine::new().unwrap();
@@ -398,6 +413,7 @@ async fn entitlement_time_window_enforcement() {
 
 // ── Entitlement not found ────────────────────────────────────────────────────
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Revocation"
 #[tokio::test]
 async fn claim_nonexistent_entitlement_fails() {
     let (store, _dir) = fresh_store().await;
@@ -411,6 +427,7 @@ async fn claim_nonexistent_entitlement_fails() {
     );
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Revocation"
 #[tokio::test]
 async fn revoke_nonexistent_entitlement_fails() {
     let (store, _dir) = fresh_store().await;

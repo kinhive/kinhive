@@ -11,8 +11,7 @@ use backend_rs::reconciler::{
 };
 
 // ── Mirror Reconciliation Integration Tests ───────────────────────────────────
-
-#[test]
+/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"#[test]
 fn reconciler_handles_owner_adds_new_file() {
     // Scenario: Owner adds a new file, Bob doesn't have it yet
     // Expected: Reconciler plans a Create action
@@ -47,6 +46,7 @@ fn reconciler_handles_owner_adds_new_file() {
     }
 }
 
+/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"
 #[test]
 fn reconciler_handles_owner_edits_file() {
     // Scenario: Owner edits file content (hash changed)
@@ -90,6 +90,7 @@ fn reconciler_handles_owner_edits_file() {
     }
 }
 
+/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"
 #[test]
 fn reconciler_handles_owner_deletes_file() {
     // Scenario: Owner deletes a shared file
@@ -157,6 +158,7 @@ fn reconciler_detects_collision_local_extra_blocks_incoming_file() {
     );
 }
 
+/// Spec: specs/space-identity.md § "Local Mirror File Conflict Rule"
 #[test]
 fn reconciler_preserves_reader_local_extras() {
     // Scenario: Bob has multiple local-only files that aren't in owner's manifest
@@ -191,6 +193,7 @@ fn reconciler_preserves_reader_local_extras() {
     }
 }
 
+/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"
 #[test]
 fn reconciler_handles_complex_multifile_scenario() {
     // Complex scenario combining multiple operations:
@@ -318,6 +321,7 @@ fn reconciler_handles_complex_multifile_scenario() {
     );
 }
 
+/// Spec: specs/space-identity.md § "Local Mirror File Conflict Rule"
 #[test]
 fn reconciler_multiple_collisions() {
     // Edge case: Bob has multiple local-only files that collide with multiple incoming files

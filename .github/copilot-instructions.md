@@ -25,10 +25,15 @@ E2E behavior to preserve:
   - `packages/backend`: Rust (`axum` + Iroh) service
   - `packages/web`: Ripple frontend + Express proxy (`src/server.mts`)
 - Backend boundaries:
+  - `src/domain/` for domain types (Space, ticket policy/Cedar engine)
+  - `src/handlers/` for thin HTTP adapters (peer_api, shares, tickets, entitlements, join_pipeline)
+  - `src/services/` for business logic (peer_service, share_service)
+  - `src/store/` for persistence (activity, mirror_state, ticket_store, etc.)
+  - `src/protocol/` for non-HTTP protocol handlers (entitlement_claim ALPN)
   - `src/sync/` for read-only mirror sync lifecycle and progress
   - `src/fs/` for filesystem operations/watching
   - `src/reconciler.rs` for diff/reconciliation logic
-  - `src/mirror_state.rs` for SQLite persistence
+- Living specifications in `specs/` describe current expected behavior (tests reference these)
 
 ## Conventions
 
@@ -130,6 +135,8 @@ Enforcement in this repository:
 - If a change was developed using SPDD, the PR must include the corresponding REASONS Canvas in `spdd/prompt/` and any analysis in `spdd/analysis/`.
 - If code was refactored after generation, `spdd/prompt/` must be updated via `/spdd-sync` before merge.
 - For SPDD-tracked features, the PR description should link to the REASONS Canvas file.
+- If a PR changes observable behavior, the corresponding `specs/` section must be updated in the same PR.
+- New tests must include a `Spec:` annotation pointing to the relevant spec section (e.g., `/// Spec: specs/authorization.md § "Whitelist Enforcement"`).
 
 ## Terminal Auto-Approve
 
@@ -153,7 +160,7 @@ Enforcement in this repository:
 - SPDD workflow reference (naming, lifecycle, review): `docs/spdd-workflow-reference.md`
 - Design docs (future-facing): `docs/01-content-sharing.md`, `docs/02-backup-space.md`
 - SPDD migration plan: `docs/spdd-migration.md`
-- SPDD workflow reference (naming, lifecycle, review): `docs/spdd-workflow-reference.md`
 - Reusable backend norms: `spdd/template/backend-norms.md`
 - Reusable frontend norms: `spdd/template/frontend-norms.md`
 - Global safeguards: `spdd/template/global-safeguards.md`
+- Living specifications (current expected behavior): `specs/space-identity.md`, `specs/authorization.md`, `specs/sync-reconciliation.md`, `specs/ticket-lifecycle.md`, `specs/watcher-behavior.md`

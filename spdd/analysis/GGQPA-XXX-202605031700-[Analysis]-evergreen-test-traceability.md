@@ -7,7 +7,7 @@
 
 ## Problem
 
-User stories in `requirements/` document **write-time intent** — what was wanted *when the story was written*. As the product evolves, Story 3 may partially supersede Story 1. If a test points to Story 1, and Story 3 changed the expected behavior, the test's "source of truth" reference is now stale. The developer facing a failing test cannot answer: *"Is the test wrong, or is the app wrong?"*
+User stories in `requirements/` document **write-time intent** — what was wanted _when the story was written_. As the product evolves, Story 3 may partially supersede Story 1. If a test points to Story 1, and Story 3 changed the expected behavior, the test's "source of truth" reference is now stale. The developer facing a failing test cannot answer: _"Is the test wrong, or is the app wrong?"_
 
 What we need: tests point to an **evergreen** artifact that always reflects **current expected behavior**.
 
@@ -15,7 +15,7 @@ What we need: tests point to an **evergreen** artifact that always reflects **cu
 
 ### Option A: Living Spec Documents (Recommended)
 
-Maintain a set of **specification files** (not stories) that describe *current* expected behavior. Stories feed into specs; when a story changes behavior, the spec is updated in the same PR.
+Maintain a set of **specification files** (not stories) that describe _current_ expected behavior. Stories feed into specs; when a story changes behavior, the spec is updated in the same PR.
 
 ```
 specs/
@@ -48,12 +48,14 @@ graph LR
 ```
 
 **Pros:**
+
 - Specs are always current — updating them is a PR requirement when behavior changes
 - Tests have a single, authoritative reference
 - Specs are human-readable and reviewable
 - Natural fit with SPDD: Canvas implements spec, code implements Canvas, tests verify spec
 
 **Cons:**
+
 - Another artifact to maintain (but replaces the problem, doesn't add to it)
 - Requires discipline to update specs when stories change behavior
 
@@ -68,11 +70,13 @@ async fn revoked_peer_cannot_sync() { ... }
 ```
 
 **Pros:**
+
 - No new artifact — reuses existing SPDD deliverables
 - Canvases are already detailed and structured
 
 **Cons:**
-- Canvases are **implementation specs**, not **behavior specs** — they describe *how to build*, not *what to expect*
+
+- Canvases are **implementation specs**, not **behavior specs** — they describe _how to build_, not _what to expect_
 - Canvas naming includes timestamps and ticket IDs — fragile references
 - Not all behavior has a Canvas (lightweight SPDD skips them)
 - Canvases can be updated via `/spdd-sync` without reviewing test references
@@ -83,16 +87,19 @@ Add a `superseded-by` field to stories:
 
 ```markdown
 # User Story 1: Basic Sharing
+
 Superseded-By: [User-story-3], [User-story-6]
 ```
 
 Tests reference the latest non-superseded story in the chain.
 
 **Pros:**
+
 - Minimal new artifacts
 - Story history is preserved
 
 **Cons:**
+
 - Following the chain is tedious ("Story 1 → superseded by 3 → superseded by 6 → still current")
 - Partial supersession is hard to express ("Story 6 changes auth but not sharing")
 - No single document shows current expected behavior
@@ -114,10 +121,12 @@ mod spec_authorization {
 ```
 
 **Pros:**
+
 - Spec and test are the same artifact — can't go out of sync
 - Clear, behavior-driven structure
 
 **Cons:**
+
 - Doesn't solve the "what's the intended behavior?" question for non-test-readers
 - Hard to review spec changes (buried in test code)
 - Doesn't integrate with SPDD document flow
@@ -142,18 +151,22 @@ A new top-level directory containing **living specification documents**. Each sp
 # Spec: Authorization
 
 ## § Revocation Takes Effect Immediately
+
 <!-- Informed by: [User-story-6] Phase 1 -->
 
 When a peer's grant is revoked:
+
 - Active sync tasks for that peer MUST stop within one sync cycle
 - The QUIC connection MUST be closed if no other grants remain
 - The AuthHook whitelist MUST be updated before the HTTP response returns
 
 ## § Cedar Policy Re-evaluation
+
 <!-- Informed by: [User-story-6] Phase 2 -->
 
 Before each sync cycle, the peer's Cedar policy MUST be re-evaluated.
 If the policy now denies access (e.g., ExpiresAfter elapsed):
+
 - The sync task stops itself
 - An EntitlementExpired activity event is recorded
 ```
@@ -179,7 +192,7 @@ graph TD
     SP -->|"spec section referenced"| RC[spdd/prompt/<br/>REASONS Canvas]
     RC -->|"generates"| CODE[Source Code]
     CODE -->|"tested against"| SP
-    
+
     subgraph "PR Checklist"
         A["If behavior changes → update spec"]
         B["If spec changes → update affected tests"]
@@ -205,17 +218,17 @@ A future pre-commit hook could validate that `Spec:` annotations in test files r
 
 ### Why Not Just Use REASONS Canvas?
 
-The Canvas is an **implementation contract** — it tells the builder *how* to implement. The spec is a **behavior contract** — it tells the tester *what to expect*. These are different audiences:
+The Canvas is an **implementation contract** — it tells the builder _how_ to implement. The spec is a **behavior contract** — it tells the tester _what to expect_. These are different audiences:
 
-| Aspect | REASONS Canvas | Living Spec |
-|--------|---------------|-------------|
-| Audience | Builder | Tester / reviewer |
-| Granularity | Feature-level | Behavior-level |
-| Lifecycle | Created per feature, updated via `/spdd-sync` | Continuously updated |
-| Naming | Timestamped, ticket-scoped | Domain-scoped, stable |
-| Content | Norms, safeguards, examples, edge cases | Expected behavior only |
+| Aspect      | REASONS Canvas                                | Living Spec            |
+| ----------- | --------------------------------------------- | ---------------------- |
+| Audience    | Builder                                       | Tester / reviewer      |
+| Granularity | Feature-level                                 | Behavior-level         |
+| Lifecycle   | Created per feature, updated via `/spdd-sync` | Continuously updated   |
+| Naming      | Timestamped, ticket-scoped                    | Domain-scoped, stable  |
+| Content     | Norms, safeguards, examples, edge cases       | Expected behavior only |
 
-The Canvas *implements* the spec. The spec *validates* the code. Both are needed.
+The Canvas _implements_ the spec. The spec _validates_ the code. Both are needed.
 
 ---
 

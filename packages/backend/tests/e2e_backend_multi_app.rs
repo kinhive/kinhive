@@ -16,6 +16,8 @@ use http::StatusCode;
 use support::{TestNode, post_json, wait_until};
 use tower::ServiceExt;
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+/// Spec: specs/space-identity.md § "Capability Levels"
 #[tokio::test(flavor = "multi_thread")]
 async fn write_ticket_join_reports_write_capability_in_share_peers() -> anyhow::Result<()> {
     let owner = TestNode::start().await?;
@@ -48,6 +50,7 @@ async fn write_ticket_join_reports_write_capability_in_share_peers() -> anyhow::
     Ok(())
 }
 
+/// Spec: specs/space-identity.md § "Capability Levels"
 #[tokio::test(flavor = "multi_thread")]
 async fn read_ticket_does_not_allow_joiner_to_owner_file_sync() -> anyhow::Result<()> {
     let owner = TestNode::start().await?;
@@ -102,6 +105,7 @@ async fn read_ticket_does_not_allow_joiner_to_owner_file_sync() -> anyhow::Resul
     Ok(())
 }
 
+/// Spec: specs/authorization.md § "Peer Revocation"
 #[tokio::test(flavor = "multi_thread")]
 async fn share_peers_becomes_empty_after_peer_revoke() -> anyhow::Result<()> {
     let owner = TestNode::start().await?;
@@ -154,6 +158,7 @@ async fn share_peers_becomes_empty_after_peer_revoke() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
 #[tokio::test(flavor = "multi_thread")]
 async fn read_ticket_syncs_file_content_and_subsequent_owner_updates() -> anyhow::Result<()> {
     let owner = TestNode::start().await?;
@@ -220,6 +225,7 @@ async fn read_ticket_syncs_file_content_and_subsequent_owner_updates() -> anyhow
     Ok(())
 }
 
+/// Spec: specs/sync-reconciliation.md § "Bidirectional Sync"
 #[tokio::test(flavor = "multi_thread")]
 async fn write_ticket_with_root_path_allows_local_writer_changes() -> anyhow::Result<()> {
     let owner = TestNode::start().await?;

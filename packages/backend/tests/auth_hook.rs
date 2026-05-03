@@ -122,6 +122,7 @@ async fn try_connect(client: &Endpoint, server_addr: iroh::EndpointAddr) -> bool
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 /// An unknown peer must be rejected.
+/// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
 async fn rejects_unknown_peer() -> anyhow::Result<()> {
     let auth = AuthHook::with_managed_alpns(&[TEST_ALPN]);
@@ -136,6 +137,7 @@ async fn rejects_unknown_peer() -> anyhow::Result<()> {
 }
 
 /// After `allow()`, the same peer must be accepted.
+/// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
 async fn accepts_whitelisted_peer() -> anyhow::Result<()> {
     let auth = AuthHook::with_managed_alpns(&[TEST_ALPN]);
@@ -179,6 +181,7 @@ async fn whitelist_change_visible_across_clones() -> anyhow::Result<()> {
 }
 
 /// Open mode should accept peers even when the whitelist is empty.
+/// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
 async fn open_mode_accepts_unknown_peer() -> anyhow::Result<()> {
     let auth = AuthHook::with_mode_and_managed_alpns(AuthMode::Open, &[TEST_ALPN]);

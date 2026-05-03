@@ -1,0 +1,81 @@
+# Spec: Sync and Reconciliation
+
+> Living specification — always reflects current expected behavior.
+> Updated in the same PR that changes behavior.
+
+## § Read-Only Mirror Sync Lifecycle
+
+<!-- Informed by: docs/04-iroh-worklog.md, backend.instructions.md -->
+
+Read-sync progresses through phases:
+
+1. `discovering-local-state` — scanning local filesystem for existing files
+2. `fetching-manifest` — downloading document entries from the owner
+3. `applying-plan` — writing/deleting files per the reconciliation plan
+4. `completed` — sync finished successfully
+5. `error` — sync failed (with error message)
+
+Per-file errors are recorded as conflicts (fault-tolerant — sync continues for other files).
+
+## § Bidirectional Sync
+
+<!-- Informed by: current implementation -->
+
+For Write-capable Spaces, bidirectional sync combines:
+
+1. **Watcher** (local→doc): monitors filesystem for changes, writes entries to the iroh document
+2. **Read-sync** (doc→local): pulls remote document changes to local filesystem
+
+Both are started when a Write-capable Space is created or joined with a root path.
+
+## § Watcher Behavior
+
+<!-- Informed by: current implementation -->
+
+The `WatcherManager` spawns one background task per document:
+
+- First attempts OS-native file watching (via `notify` crate) with 500ms debounce
+- Falls back to polling every 2 seconds if OS-native watching fails
+- Watches the Space's root path recursively
+- On detected changes: scans directory, computes file hashes, writes new/changed entries to the iroh document
+
+## § Reconciliation (LWW Conflict Resolution)
+
+<!-- Informed by: docs/01-content-sharing.md, reconciler.rs -->
+
+iroh-docs uses CRDT semantics with Last-Write-Wins (LWW) for same key:
+
+- Multiple adds from different peers are merged automatically
+- Deletes are replicated via tombstones
+- The latest timestamp wins for concurrent edits to the same key
+- Both content blobs are preserved even when metadata conflicts
+
+## § Zero-Byte File Handling
+
+<!-- Informed by: current implementation (e2e_sync tests) -->
+
+iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel (`\x00`) in the `file:` doc key instead. The companion `meta:file:` entry carries the truthful file size. The reader writes an empty file when the meta size is 0.
+
+## § Sync Progress Reporting
+
+<!-- Informed by: current implementation -->
+
+`GET /api/shareSyncProgress?shareId=X` reports:
+
+- `phase`: current sync phase
+- `processed_items` / `total_items`: progress counters
+- `updated_at`: timestamp of last progress update
+- `message`: human-readable status
+- `is_error`: whether the sync is in an error state
+
+Returns 404 if no sync progress exists for the given share.
+
+## § Watcher Restoration on Startup
+
+<!-- Informed by: current implementation (lib.rs app factory) -->
+
+On application startup:
+
+- All Write-capable Spaces with persisted root paths get their watchers restored
+- All Read-capable Spaces with persisted mirror roots get background read-sync restarted
+- This ensures sync resumes after application restart without manual intervention

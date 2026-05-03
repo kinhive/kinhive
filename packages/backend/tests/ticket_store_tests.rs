@@ -39,6 +39,7 @@ fn sample_issued(id: &str, ticket_str: &str) -> StoredIssuedTicket {
 
 // ── Store CRUD ────────────────────────────────────────────────────────────────
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 #[tokio::test]
 async fn insert_and_retrieve_issued_ticket() {
     let (store, _dir) = fresh_store().await;
@@ -54,6 +55,7 @@ async fn insert_and_retrieve_issued_ticket() {
     assert_eq!(fetched.constraints, default_constraints());
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 #[tokio::test]
 async fn get_by_ticket_string() {
     let (store, _dir) = fresh_store().await;
@@ -76,6 +78,7 @@ async fn get_by_ticket_string() {
     assert!(none.is_none());
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Determinism and Conflict Handling"
 #[tokio::test]
 async fn unique_ticket_string_enforced() {
     let (store, _dir) = fresh_store().await;
@@ -90,6 +93,7 @@ async fn unique_ticket_string_enforced() {
     assert!(result.is_err(), "duplicate ticket string should fail");
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Determinism and Conflict Handling"
 #[tokio::test]
 async fn find_or_create_issued_reuses_existing_ticket_by_token() {
     let (store, _dir) = fresh_store().await;
@@ -105,6 +109,7 @@ async fn find_or_create_issued_reuses_existing_ticket_by_token() {
     assert_eq!(stored_second.ticket, "dup-tok");
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint System"
 #[tokio::test]
 async fn increment_use_count() {
     let (store, _dir) = fresh_store().await;
@@ -123,6 +128,7 @@ async fn increment_use_count() {
     assert_eq!(fetched.use_count, 2);
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn bind_consumer_is_idempotent_and_counts_unique_consumers() {
     let (store, _dir) = fresh_store().await;
@@ -147,6 +153,7 @@ async fn bind_consumer_is_idempotent_and_counts_unique_consumers() {
     assert_eq!(count, 2);
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Statuses"
 #[tokio::test]
 async fn update_status() {
     let (store, _dir) = fresh_store().await;
@@ -164,6 +171,7 @@ async fn update_status() {
     assert_eq!(fetched.status, TicketStatus::Claimed);
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint System"
 #[tokio::test]
 async fn update_constraints_regenerates_policy() {
     let (store, _dir) = fresh_store().await;
@@ -190,6 +198,7 @@ async fn update_constraints_regenerates_policy() {
     assert!(updated.cedar_policy.unwrap().contains("useCount < 5"));
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
 #[tokio::test]
 async fn revoke_all_for_share() {
     let (store, _dir) = fresh_store().await;
@@ -214,6 +223,7 @@ async fn revoke_all_for_share() {
     }
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 #[tokio::test]
 async fn next_seq_starts_at_1() {
     let (store, _dir) = fresh_store().await;
@@ -221,6 +231,7 @@ async fn next_seq_starts_at_1() {
     assert_eq!(seq, 1);
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 #[tokio::test]
 async fn next_seq_after_inserts() {
     let (store, _dir) = fresh_store().await;
@@ -234,6 +245,7 @@ async fn next_seq_after_inserts() {
 
 // ── Joined tickets ────────────────────────────────────────────────────────────
 
+/// Spec: specs/space-identity.md § "Space Creation"
 #[tokio::test]
 async fn insert_and_list_joined_tickets() {
     let (store, _dir) = fresh_store().await;
@@ -256,6 +268,7 @@ async fn insert_and_list_joined_tickets() {
 
 // ── Migration idempotence ─────────────────────────────────────────────────────
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 #[tokio::test]
 async fn re_open_store_preserves_data() {
     let dir = tempdir().unwrap();
@@ -341,6 +354,7 @@ fn migration_version_prefixes_are_unique() {
 
 // ── Cedar policy integration ──────────────────────────────────────────────────
 
+/// Spec: specs/authorization.md § "Entitlement Security Properties"
 #[tokio::test]
 async fn store_and_evaluate_cedar_policy() {
     let engine = TicketPolicyEngine::new().unwrap();
@@ -413,6 +427,7 @@ async fn store_and_evaluate_cedar_policy() {
     assert!(!decision.allowed, "third join should be denied");
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
 #[tokio::test]
 async fn revoke_then_evaluate_denies() {
     let engine = TicketPolicyEngine::new().unwrap();
@@ -460,6 +475,7 @@ async fn revoke_then_evaluate_denies() {
     assert_eq!(record.status, TicketStatus::Revoked);
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint System"
 #[tokio::test]
 async fn live_policy_mutation() {
     let engine = TicketPolicyEngine::new().unwrap();

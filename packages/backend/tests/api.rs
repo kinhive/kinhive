@@ -257,6 +257,7 @@ async fn node_info_is_consistent_across_calls() -> anyhow::Result<()> {
 
 // ── GET /api/sharesList ───────────────────────────────────────────────────────
 
+/// Spec: specs/space-identity.md § "Space Listing"
 #[tokio::test]
 async fn shares_list_empty_on_fresh_node() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -350,6 +351,7 @@ async fn mounts_list_excludes_system_targets() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/space-identity.md § "Root Path Validation"
 #[tokio::test]
 async fn share_create_rejects_system_mount_root_path() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -374,6 +376,7 @@ async fn share_create_rejects_system_mount_root_path() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/space-identity.md § "Root Path Validation"
 #[tokio::test]
 async fn share_join_rejects_system_mount_download_target() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {
@@ -549,6 +552,7 @@ async fn activity_list_includes_share_create_event() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Peer Revocation"
 #[tokio::test]
 async fn peer_revoke_rejects_invalid_id() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -567,6 +571,7 @@ async fn peer_revoke_rejects_invalid_id() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Peer Revocation"
 #[tokio::test]
 async fn peer_revoke_removes_peer_from_list() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {
@@ -696,6 +701,7 @@ async fn share_peers_lists_joined_peer_with_capability() -> anyhow::Result<()> {
 
 // ── POST /api/shareCreate ─────────────────────────────────────────────────────
 
+/// Spec: specs/space-identity.md § "Space Creation"
 #[tokio::test]
 async fn share_create_returns_share_with_correct_fields() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -720,6 +726,8 @@ async fn share_create_returns_share_with_correct_fields() -> anyhow::Result<()> 
     .await
 }
 
+/// Spec: specs/space-identity.md § "Space Creation"
+/// Spec: specs/space-identity.md § "Space Listing"
 #[tokio::test]
 async fn share_create_then_list_returns_it() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -780,6 +788,7 @@ async fn share_create_multiple_shares() -> anyhow::Result<()> {
 
 // ── POST /api/shareTicket ─────────────────────────────────────────────────────
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 #[tokio::test]
 async fn issued_tickets_list_includes_new_ticket() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -823,6 +832,7 @@ async fn issued_tickets_list_includes_new_ticket() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
 #[tokio::test]
 async fn revoke_ticket_marks_ticket_revoked() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -920,6 +930,7 @@ async fn joined_tickets_list_records_successful_join() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Expiry Cleanup"
 #[tokio::test]
 async fn issued_ticket_with_past_expiry_is_cleaned_up() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -967,6 +978,7 @@ async fn issued_ticket_with_past_expiry_is_cleaned_up() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn share_join_rejects_locally_revoked_ticket() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -1070,6 +1082,7 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
     with_app_state(|app, state, _dir| async move {
@@ -1114,6 +1127,7 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result<()> {
     with_app_state(|app, state, _dir| async move {
@@ -1533,6 +1547,7 @@ async fn read_join_with_root_path_starts_background_sync_and_reports_progress() 
 
 // ── POST /api/shareRemove ────────────────────────────────────────────────────
 
+/// Spec: specs/space-identity.md § "Space Removal"
 #[tokio::test]
 async fn remove_share_returns_200_on_success() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -1560,6 +1575,8 @@ async fn remove_share_returns_200_on_success() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/space-identity.md § "Space Removal"
+/// Spec: specs/ticket-lifecycle.md § "Space Removal Cascades to Tickets"
 #[tokio::test]
 async fn remove_share_revokes_pending_tickets() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -1615,6 +1632,7 @@ async fn remove_share_revokes_pending_tickets() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/space-identity.md § "Space Removal"
 #[tokio::test]
 async fn remove_nonexistent_share_returns_404() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -1632,6 +1650,7 @@ async fn remove_nonexistent_share_returns_404() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/space-identity.md § "Space Removal"
 #[tokio::test]
 async fn remove_share_with_invalid_id_returns_400() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -1649,6 +1668,8 @@ async fn remove_share_with_invalid_id_returns_400() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/space-identity.md § "Space Removal"
+/// Spec: specs/watcher-behavior.md § "Watcher Lifecycle"
 #[tokio::test]
 async fn remove_share_with_active_watcher_handles_gracefully() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -1830,6 +1851,7 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
 
 // ── Entitlement API tests ────────────────────────────────────────────────────
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Creation"
 #[tokio::test]
 async fn share_ticket_creates_entitlements() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -1867,6 +1889,7 @@ async fn share_ticket_creates_entitlements() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Creation"
 #[tokio::test]
 async fn share_ticket_creates_multiple_entitlements() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -1911,6 +1934,8 @@ async fn share_ticket_creates_multiple_entitlements() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Determinism and Conflict Handling"
+///
 /// When the iroh ticket for a share has been claimed (all uses exhausted) the
 /// handler must reject a fresh issuance attempt with a 409 Conflict rather
 /// than silently creating unusable entitlements.
@@ -1973,6 +1998,8 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Determinism and Conflict Handling"
+///
 /// Same as above for revoked tickets.
 #[tokio::test]
 async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()> {
@@ -2026,6 +2053,7 @@ async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Listing"
 #[tokio::test]
 async fn entitlements_list_returns_entitlements_for_ticket() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -2069,6 +2097,7 @@ async fn entitlements_list_returns_entitlements_for_ticket() -> anyhow::Result<(
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Revocation"
 #[tokio::test]
 async fn entitlement_revoke_marks_revoked() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -2111,6 +2140,7 @@ async fn entitlement_revoke_marks_revoked() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Revocation"
 #[tokio::test]
 async fn entitlement_revoke_nonexistent_returns_404() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -2127,6 +2157,7 @@ async fn entitlement_revoke_nonexistent_returns_404() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
 #[tokio::test]
 async fn ticket_revoke_cascades_to_entitlements() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -2187,6 +2218,7 @@ async fn ticket_revoke_cascades_to_entitlements() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Entitlement Security Properties"
 #[tokio::test]
 async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -2260,6 +2292,7 @@ async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Resul
 
 // ── POST /api/peers/grant ─────────────────────────────────────────────────────
 
+/// Spec: specs/authorization.md § "Peer Grant Updates"
 #[tokio::test]
 async fn peer_grant_update_changes_capability() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {
@@ -2375,6 +2408,7 @@ async fn peer_grant_update_returns_404_for_nonexistent_grant() -> anyhow::Result
 
 // ── POST /api/peers/revokeShare ───────────────────────────────────────────────
 
+/// Spec: specs/authorization.md § "Per-Share Peer Revocation"
 #[tokio::test]
 async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {

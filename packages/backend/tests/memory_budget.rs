@@ -88,6 +88,8 @@ fn make_manifest_with_renames(
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 /// Reconciler with 10k files, 20% renames: peak RSS must stay under budget.
+///
+/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"
 #[tokio::test]
 #[ignore]
 async fn memory_budget_reconciler_rename_heavy() {
@@ -122,6 +124,8 @@ async fn memory_budget_reconciler_rename_heavy() {
 }
 
 /// Reconciler with low_memory config: rename buffer is bounded.
+///
+/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"
 #[tokio::test]
 #[ignore]
 async fn memory_budget_reconciler_low_memory_bounded() {
@@ -153,6 +157,8 @@ async fn memory_budget_reconciler_low_memory_bounded() {
 }
 
 /// Mirror state cursor pagination over 100k entries: growth must stay flat.
+///
+/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
 #[tokio::test]
 #[ignore]
 async fn memory_budget_mirror_cursor_flat() {
@@ -191,6 +197,8 @@ async fn memory_budget_mirror_cursor_flat() {
 }
 
 /// Reconciler via cursor (plan_reconciliation_from_cursor): growth bounded.
+///
+/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"
 #[tokio::test]
 #[ignore]
 async fn memory_budget_reconciler_cursor_growth() {
