@@ -22,14 +22,25 @@ pub struct PeerRevocationResult {
 
 // ── Service functions ────────────────────────────────────────────────────────
 
-/// Fully revoke a peer: remove from trusted peers, revoke all grants, and
-/// remove from the auth whitelist.
+/// Fully revoke a peer: remove from trusted peers, revoke all grants, stop
+/// affected sync tasks, and remove from the auth whitelist.
 pub async fn revoke_peer(
     state: &AppState,
     peer_id_str: &str,
 ) -> Result<PeerRevocationResult, AppError> {
     let peer_id = iroh::EndpointId::from_str(peer_id_str)
         .map_err(|_| AppError::bad_request("invalid peer id"))?;
+
+    // Collect the shares this peer has grants on before removing them,
+    // so we can stop their sync tasks.
+    let affected_shares: Vec<String> = state
+        .ticket_store
+        .list_grants_for_node(peer_id_str)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|g| g.share_id)
+        .collect();
 
     let trust_removed = state
         .trusted_peers
@@ -45,6 +56,18 @@ pub async fn revoke_peer(
 
     let whitelist_removed = state.auth.revoke(peer_id);
     let revoked = trust_removed || grants_removed > 0 || whitelist_removed;
+
+    // Stop read-sync tasks for all affected shares.
+    for share_id in &affected_shares {
+        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id)
+            && state.read_sync.stop_doc(&doc_id).await
+        {
+            println!(
+                "[revoke] Stopped read-sync task for share {} after revoking peer {}",
+                share_id, peer_id_str
+            );
+        }
+    }
 
     if revoked {
         state
@@ -68,6 +91,9 @@ pub async fn revoke_peer(
 
 /// Revoke a peer's grant for a single share. If the peer has no remaining
 /// grants on any share, also remove them from the auth whitelist.
+///
+/// Additionally stops any active read-sync background task for the affected
+/// share so that no further entries are applied from the revoked peer.
 pub async fn revoke_peer_share(
     state: &AppState,
     peer_id_str: &str,
@@ -79,10 +105,21 @@ pub async fn revoke_peer_share(
         .await
         .map_err(|e| AppError::internal(format!("revoke failed: {e}")))?;
 
-    // If the peer has no remaining grants on any share, also drop them from
-    // the QUIC whitelist so the transport layer rejects future connections in
-    // Strict mode.
     if removed {
+        // Abort the read-sync background task for this share so no further
+        // entries are applied from the revoked peer.
+        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id)
+            && state.read_sync.stop_doc(&doc_id).await
+        {
+            println!(
+                "[revoke] Stopped read-sync task for share {} after revoking peer {}",
+                share_id, peer_id_str
+            );
+        }
+
+        // If the peer has no remaining grants on any share, also drop them from
+        // the QUIC whitelist so the transport layer rejects future connections in
+        // Strict mode.
         let remaining = state
             .ticket_store
             .list_grants_for_node(peer_id_str)

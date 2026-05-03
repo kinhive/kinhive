@@ -87,6 +87,7 @@ When a peer is revoked via `POST /api/peers/revoke`:
 
 - The peer is removed from the trusted peers store
 - All peer grants for the peer are removed from the grant store
+- Any active read-sync tasks for shares previously granted to the peer are stopped
 - The peer is removed from the AuthHook whitelist
 - A `PeerRevoked` activity event is recorded
 
@@ -97,7 +98,19 @@ When a peer is revoked via `POST /api/peers/revoke`:
 When a peer's access to a specific share is revoked via `POST /api/peers/revokeShare`:
 
 - The peer's grant for that specific share is removed
+- The read-sync task for the revoked share is stopped
 - If no other grants remain for that peer, the peer is also removed from the whitelist and trusted peers
+
+## § Ticket Revocation Cascade
+
+<!-- Informed by: [User-story-6] Phase 1 -->
+
+When a ticket is revoked via `POST /api/tickets/revoke`:
+
+- All entitlements associated with the ticket are revoked (cascade delete)
+- All peer grants that were created via those entitlements are identified and removed
+- For each affected grant's share, the read-sync task is stopped
+- If a peer has no remaining grants after cascade removal, the peer is also removed from the whitelist
 
 ## § Peer Grant Updates
 

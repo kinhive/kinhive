@@ -213,4 +213,34 @@ impl SqliteTicketStore {
             }
         }
     }
+
+    /// Find all grants that were issued via any of the given entitlement IDs.
+    pub async fn list_grants_by_entitlement_ids(
+        &self,
+        entitlement_ids: &[String],
+    ) -> Result<Vec<StoredPeerGrant>> {
+        if entitlement_ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let conn = self.connection().await;
+        let placeholders: String = entitlement_ids
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!("?{}", i + 1))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT node_id, share_id, capability, granted_via_entitlement_id, granted_at, updated_at
+             FROM peer_grants WHERE granted_via_entitlement_id IN ({placeholders})"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let params: Vec<&dyn rusqlite::types::ToSql> = entitlement_ids
+            .iter()
+            .map(|s| s as &dyn rusqlite::types::ToSql)
+            .collect();
+        let grants = stmt
+            .query_map(params.as_slice(), row_to_grant)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(grants)
+    }
 }

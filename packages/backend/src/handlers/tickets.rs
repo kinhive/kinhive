@@ -1,5 +1,6 @@
 //! Ticket CRUD handlers: list, revoke, update constraints.
 
+use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::{Json, extract::State};
@@ -90,11 +91,63 @@ pub async fn ticket_revoke(
             .await;
 
         // Cascade: revoke all pending entitlements for this ticket.
+        let entitlements = state
+            .ticket_store
+            .list_entitlements_for_ticket(&input.id)
+            .await
+            .unwrap_or_default();
         state
             .ticket_store
             .revoke_all_entitlements_for_ticket(&input.id)
             .await
             .ok();
+
+        // Cascade: disconnect peers that joined via this ticket's entitlements.
+        let entitlement_ids: Vec<String> = entitlements
+            .iter()
+            .map(|e| e.entitlement_id.clone())
+            .collect();
+        if !entitlement_ids.is_empty() {
+            let affected_grants = state
+                .ticket_store
+                .list_grants_by_entitlement_ids(&entitlement_ids)
+                .await
+                .unwrap_or_default();
+
+            for grant in &affected_grants {
+                // Remove the peer grant
+                state
+                    .ticket_store
+                    .revoke_peer_share_grant(&grant.node_id, &grant.share_id)
+                    .await
+                    .ok();
+
+                // Stop the read-sync task for the affected share
+                if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(&grant.share_id) {
+                    state.read_sync.stop_doc(&doc_id).await;
+                }
+
+                // If the peer has no remaining grants, remove from whitelist
+                let remaining = state
+                    .ticket_store
+                    .list_grants_for_node(&grant.node_id)
+                    .await
+                    .unwrap_or_default();
+                if remaining.is_empty()
+                    && let Ok(id) = iroh::EndpointId::from_str(&grant.node_id)
+                {
+                    state.auth.revoke(id);
+                }
+            }
+
+            if !affected_grants.is_empty() {
+                println!(
+                    "[ticket-revoke] Cascade: disconnected {} peer grant(s) for ticket {}",
+                    affected_grants.len(),
+                    input.id
+                );
+            }
+        }
     }
 
     // Re-read to return updated state

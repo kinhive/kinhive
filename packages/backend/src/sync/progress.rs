@@ -131,6 +131,19 @@ impl ReadSyncManager {
         }
     }
 
+    /// Abort the sync task for a specific document, if running.
+    ///
+    /// Returns `true` if a task was found and aborted.
+    pub async fn stop_doc(&self, doc_id: &NamespaceId) -> bool {
+        let mut tasks = self.tasks.lock().await;
+        if let Some(handle) = tasks.remove(doc_id) {
+            handle.abort();
+            true
+        } else {
+            false
+        }
+    }
+
     /// Factory method: return a throttle configured for sync progress updates (750ms min interval).
     ///
     /// Use this to limit progress API calls to at most once per 750ms,

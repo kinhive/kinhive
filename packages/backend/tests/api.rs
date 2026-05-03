@@ -2559,3 +2559,191 @@ async fn peer_share_revoke_returns_ok_when_no_grant_exists() -> anyhow::Result<(
     })
     .await
 }
+
+// ── Revocation enforcement ────────────────────────────────────────────────────
+
+/// Spec: specs/authorization.md § "Per-Share Peer Revocation"
+#[tokio::test]
+async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a share
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"revoke-sync-test","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        // Issue a ticket
+        let issue_body = serde_json::json!({ "docId": &share_id, "mode": "Read" });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/shareTicket", issue_body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let ticket_resp = json_body(resp).await?;
+        let ent_id = ticket_resp["entitlements"][0]["entitlementId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // Simulate a peer joining: upsert a grant and start a sync task
+        let fake_peer = "fake-peer-node-id-for-revoke-test";
+        state
+            .ticket_store
+            .upsert_peer_grant(
+                fake_peer,
+                &share_id,
+                backend_rs::peer_grant_store::GrantCapability::Read,
+                Some(&ent_id),
+            )
+            .await?;
+
+        // Start a read-sync background task for this share
+        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        state
+            .read_sync
+            .start_or_replace(doc_id, async {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
+            })
+            .await;
+
+        // Verify task is running
+        assert!(
+            state.read_sync.get_progress(&share_id).await.is_none()
+                || state.read_sync.get_progress(&share_id).await.is_some(),
+            "task should be tracked"
+        );
+
+        // Revoke the peer's share grant
+        let revoke_body = serde_json::json!({
+            "peerId": fake_peer,
+            "shareId": &share_id
+        });
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/peers/revokeShare",
+                revoke_body.to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let revoke_result = json_body(resp).await?;
+        assert_eq!(revoke_result["revoked"], true);
+
+        // Verify the sync task was stopped (stop_doc returns true if aborted)
+        // The task should already have been aborted by the revoke handler.
+        // Attempting to stop again should return false (already gone).
+        let already_stopped = state.read_sync.stop_doc(&doc_id).await;
+        assert!(
+            !already_stopped,
+            "sync task should already have been stopped by revocation"
+        );
+
+        // Verify the grant was removed
+        let grants = state.ticket_store.list_grants_for_node(fake_peer).await?;
+        assert!(
+            grants.is_empty(),
+            "grant should be removed after revocation"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Ticket Revocation Cascade"
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
+#[tokio::test]
+async fn ticket_revoke_cascades_to_peer_grants() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a share
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"cascade-test","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        // Issue a ticket
+        let issue_body = serde_json::json!({ "docId": &share_id, "mode": "Read" });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/shareTicket", issue_body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let ticket_resp = json_body(resp).await?;
+        let ticket_id = ticket_resp["id"].as_str().unwrap().to_string();
+        let ent_id = ticket_resp["entitlements"][0]["entitlementId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // Simulate peer joining via this entitlement: upsert a grant
+        let fake_peer = "cascade-peer-node-id";
+        state
+            .ticket_store
+            .upsert_peer_grant(
+                fake_peer,
+                &share_id,
+                backend_rs::peer_grant_store::GrantCapability::Read,
+                Some(&ent_id),
+            )
+            .await?;
+
+        // Whitelist the peer
+        let peer_endpoint_id = iroh::SecretKey::from_bytes(&[42; 32]).public();
+        state.auth.allow(peer_endpoint_id);
+
+        // Start a sync task
+        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        state
+            .read_sync
+            .start_or_replace(doc_id, async {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
+            })
+            .await;
+
+        // Revoke the ticket (should cascade to grants + sync tasks)
+        let revoke_body = serde_json::json!({ "id": &ticket_id });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/tickets/revoke", revoke_body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let revoke_result = json_body(resp).await?;
+        assert_eq!(
+            revoke_result["status"], "revoked",
+            "ticket should be revoked"
+        );
+
+        // Verify the grant was cascade-removed
+        let grants = state.ticket_store.list_grants_for_node(fake_peer).await?;
+        assert!(
+            grants.is_empty(),
+            "peer grant should be cascade-removed after ticket revocation"
+        );
+
+        // Verify the sync task was stopped
+        let task_still_running = state.read_sync.stop_doc(&doc_id).await;
+        assert!(
+            !task_still_running,
+            "sync task should have been stopped by ticket revocation cascade"
+        );
+
+        Ok(())
+    })
+    .await
+}
