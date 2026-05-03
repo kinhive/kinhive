@@ -137,7 +137,7 @@ pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevo
 - Update `shares_list` handler to construct `Space` and convert to API type
 - Establishes the "Space" naming convention from analysis V2
 
-### Phase D (this commit)
+### Phase D (committed: 3092738)
 
 - Create `src/store/mod.rs` aggregating all persistence modules
 - Move 6 persistence files from `src/` to `src/store/`:
@@ -147,8 +147,10 @@ pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevo
 - All internal `crate::` imports continue to work unchanged
 - No behavioral changes — pure structural reorganization
 
-### Phase E (subsequent commit)
+### Phase E (this commit)
 
+- Create `src/protocol/mod.rs`
 - Move `entitlement_claim.rs` from `src/` to `src/protocol/`
-- Create `protocol/mod.rs`
-- Add backward-compatible re-export in `lib.rs`
+- Add backward-compatible `pub use protocol::entitlement_claim` re-export in `lib.rs`
+- All existing `crate::entitlement_claim::` references resolve unchanged
+- No behavioral changes — pure structural reorganization

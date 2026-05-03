@@ -1,11 +1,11 @@
 pub mod api_types;
 pub mod auth;
 pub mod domain;
-pub mod entitlement_claim;
 pub mod error;
 pub mod fs;
 pub mod handlers;
 pub mod peer_api;
+pub mod protocol;
 pub mod reconciler;
 pub mod services;
 pub mod store;
@@ -19,6 +19,9 @@ pub use store::mirror_state;
 pub use store::peer_grant_store;
 pub use store::ticket_store;
 pub use store::trusted_peers;
+
+// Backward-compatible re-export: protocol module moved to protocol/.
+pub use protocol::entitlement_claim;
 
 use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64, time::Duration};
 
