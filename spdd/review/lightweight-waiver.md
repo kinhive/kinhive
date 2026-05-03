@@ -40,3 +40,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Strategic analysis document only — no runtime code changes, no new APIs. Research-based artifact comparing BitTorrent/Syncthing/Iroh approaches for multi-source sync and trusted peer concepts.
 - Risk check: Pure documentation; zero runtime impact. Proposals are design-only, not implemented.
 - Follow-up: Implementation of Proposal A (hash-based dedup) and B (multi-provider registry) will use full SPDD flow when started.
+
+## 2026-05-03 — Package identity, continuous auth requirement, and repo structure analysis
+
+- Scope: spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-package-identity-auth-stack-repo-structure.md, requirements/[User-story-6]continuous-authorization-enforcement.md, spdd/review/lightweight-waiver.md
+- Why lightweight: Analysis and requirements documents only — no runtime code changes. Defines the "Space" package concept (mutable identifiable content unit), documents 7 authorization gaps as a phased user story, and proposes incremental repo restructuring. All design artifacts.
+- Risk check: Pure documentation; zero runtime impact. No code, APIs, or behavior changed.
+- Follow-up: Auth hardening (Phase 1: revocation takes effect) and repo restructure (Phase A: auth_service extraction) will use full SPDD flow.
