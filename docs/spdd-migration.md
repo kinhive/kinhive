@@ -41,17 +41,17 @@ This project has clear characteristics that match SPDD's sweet spot (★★★�
 
 ### What Already Exists (Assets to Preserve)
 
-| Asset                       | Path                                            | SPDD Role                                                         |
-| --------------------------- | ----------------------------------------------- | ----------------------------------------------------------------- |
-| Project-level instructions  | `.github/copilot-instructions.md`               | Maps to global **Norms + Safeguards**                             |
-| Backend instructions        | `.github/instructions/backend.instructions.md`  | Maps to backend **Norms + Structure**                             |
-| Web instructions            | `.github/instructions/web.instructions.md`      | Maps to frontend **Norms + Structure**                            |
-| Services layer instructions | `.github/instructions/services.instructions.md` | Maps to handler↔service **Structure**                             |
-| Formatting instructions     | `.github/instructions/agent-formatting.md`      | Maps to **Norms**                                                 |
-| Patterns inventory          | `.github/patterns-inventory.md`                 | Maps to **Norms** (patterns catalog)                              |
-| Todo workflow               | `todos/README.md` + files                       | Coexists — SPDD for feature specs, todos for in-flight checklists |
-| Architecture docs           | `docs/01-08*.md`                                | Maps to **Requirements + Approach** context                       |
-| Backend README              | `packages/backend/README.md`                    | Maps to **Structure + Entities**                                  |
+| Asset                       | Path                                            | SPDD Role                                                |
+| --------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
+| Project-level instructions  | `.github/copilot-instructions.md`               | Maps to global **Norms + Safeguards**                    |
+| Backend instructions        | `.github/instructions/backend.instructions.md`  | Maps to backend **Norms + Structure**                    |
+| Web instructions            | `.github/instructions/web.instructions.md`      | Maps to frontend **Norms + Structure**                   |
+| Services layer instructions | `.github/instructions/services.instructions.md` | Maps to handler↔service **Structure**                    |
+| Formatting instructions     | `.github/instructions/agent-formatting.md`      | Maps to **Norms**                                        |
+| Patterns inventory          | `.github/patterns-inventory.md`                 | Maps to **Norms** (patterns catalog)                     |
+| Backlog stories             | `requirements/` + `spdd/analysis/`              | Migrated — backlog now lives in SPDD-compliant artifacts |
+| Architecture docs           | `docs/01-08*.md`                                | Maps to **Requirements + Approach** context              |
+| Backend README              | `packages/backend/README.md`                    | Maps to **Structure + Entities**                         |
 
 ---
 
@@ -127,7 +127,7 @@ kinhive/
 │   ├── copilot-instructions.md   # EXISTING — augmented with SPDD markers
 │   ├── copilot-prompts/          # NEW — SPDD command templates
 │   └── instructions/             # EXISTING — preserved as-is
-├── todos/                 # EXISTING — in-flight checklists (coexists)
+├── requirements/          # Backlog user stories (SPDD-compliant)
 └── docs/                  # EXISTING — architecture docs (coexists)
 ```
 
@@ -570,7 +570,8 @@ Always commit prompt changes and code changes together. If you update the prompt
 
 ### Relationship with Existing Artifacts
 
-- `todos/` continues for in-flight checklists and phase tracking
+- `requirements/` holds backlog user stories
+- `spdd/analysis/` holds research and postponed analysis
 - `docs/` continues for durable architecture documentation
 - `.github/instructions/` continues for always-on agent instructions
 - SPDD prompts in `spdd/prompt/` are the feature-level design contracts
@@ -599,17 +600,18 @@ Add to "Reference Docs" in `copilot-instructions.md`:
 
 ### 3.4 Bridge with Todo Workflow
 
-The existing `todos/` workflow and SPDD serve different purposes:
+Backlog planning is now fully SPDD-compliant:
 
-- **SPDD artifacts** (`spdd/prompt/*.md`): Feature-level design contracts — permanent, versioned, living documents
-- **Todo files** (`todos/*.md`): In-flight checklists for implementation progress — temporary, deleted when complete
+- **User stories** (`requirements/*.md`): Actionable backlog with acceptance criteria — permanent, versioned
+- **SPDD analysis** (`spdd/analysis/*.md`): Research, roadmaps, and postponed work — permanent, versioned
+- **SPDD prompts** (`spdd/prompt/*.md`): Feature-level design contracts — permanent, versioned, living documents
 
-For SPDD-tracked features, the todo file references the REASONS Canvas:
+For SPDD-tracked features, the user story references the REASONS Canvas:
 
 ```markdown
-# Feature: [Name]
+# User Story N: [Name]
 
-## Context
+## Related Artifacts
 
 - REASONS Canvas: `spdd/prompt/GGQPA-XXX-[Feat]-feature-name.md`
 
@@ -857,10 +859,10 @@ flowchart LR
 
 ### 7.1 Pick a Candidate Feature
 
-Choose one from current `todos/` or upcoming work. Good candidates:
+Choose one from current `requirements/` or `spdd/analysis/` backlog. Good candidates:
 
-- `todos/event-sourcing-adoption.md` — architectural change, high SPDD value
-- `todos/backend-memory-budget-testing.md` — focused backend work
+- `spdd/analysis/GGQPA-XXX-202605030940-[Analysis]-event-sourcing-adoption-roadmap.md` — architectural change, high SPDD value
+- `requirements/[User-story-1]backend-memory-budgets-and-regression-guards.md` — focused backend work
 - A new feature not yet started
 
 ### 7.2 Execute Full SPDD Workflow

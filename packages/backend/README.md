@@ -316,27 +316,6 @@ Covers:
 - **Resumable**: Config persisted; sync survives restarts
 - **Uncertain P2P**: Blob transfers may stall; retries handle transient failures
 
-## Future Work
-
-### Planned (see `/todos/*.md`)
-
-1. **Notify crate integration** (`/todos/notify-integration.md`)
-   - Replace polling with OS-native events
-   - Reduce latency from 2s to ~100ms
-   - Phase: After modularization stabilizes
-
-2. **Phase 2 modularization**: Extract functions
-   - `sync/runner.rs` — `sync_read_mirror_once`, `start_read_sync_background`
-   - `sync/apply.rs` — FS apply logic with abstracted `FileSystem` trait
-   - `http/` — Route handlers by concern (share.rs, read_sync.rs, peer.rs, etc.)
-   - `storage/` — Schema + migration management
-
-3. **Advanced features**
-   - Progress percentage + ETA buckets
-   - Sync history (last successful, last error)
-   - On-demand sync trigger (`POST /api/sync-run-now`)
-   - Selective file sync (ignore patterns)
-
 ## Development Workflow
 
 ### Build & run locally
@@ -390,8 +369,8 @@ packages/backend/tests/
 ├── auth_hook.rs                 # Auth system tests (5 tests)
 └── mirror_reconciliation.rs    # Reconciliation logic tests (7 tests)
 
-/todos/
-└── notify-integration.md        # Migration plan for OS-native filesystem watching
+requirements/                     # Backlog user stories (SPDD-compliant)
+spdd/analysis/                    # Research and postponed analysis
 ```
 
 ## Contributing

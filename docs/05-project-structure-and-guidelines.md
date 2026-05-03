@@ -7,7 +7,7 @@ This document describes the repository structure, working conventions, and proje
 ```
 kinhive/
 ├── docs/                          # Architecture notes, worklogs, project guidance
-├── todos/                         # Actionable engineering TODOs (one topic per file)
+├── requirements/                   # Backlog user stories (SPDD-compliant)
 ├── packages/
 │   ├── backend/                   # Rust backend (Iroh + axum)
 │   │   ├── src/
@@ -24,16 +24,14 @@ kinhive/
 
 ## Working Conventions
 
-### 1. TODO placement
+### 1. Backlog and planning
 
-- Put actionable technical TODOs in [todos](../todos/).
-- Use one file per topic, with clear rationale and acceptance criteria.
+- Track actionable work as user stories in [requirements/](../requirements/).
+- Track research and postponed analysis in [spdd/analysis/](../spdd/analysis/).
+- Feature-level design contracts live in [spdd/prompt/](../spdd/prompt/).
 - Use markdown checklists (`- [ ]`) and keep progress updated during implementation.
 - For multi-step work, organize tasks into explicit phases.
-- When all checklist items are complete, remove the todo file from [todos](../todos/) instead of leaving stale completed plans.
-- Prefer filename pattern:
-  - `<topic>-<action>.md` (for example: `notify-integration.md`, `sync-eta-progress.md`)
-- For the canonical template and workflow details, see [todos/README.md](../todos/README.md).
+- See [docs/spdd-workflow-reference.md](spdd-workflow-reference.md) for naming, lifecycle, and review conventions.
 
 ### 2. Docs placement
 
@@ -83,7 +81,7 @@ kinhive/
    - [README.md](../README.md)
    - [packages/backend/README.md](../packages/backend/README.md)
    - this docs folder, if architecture/process changed
-4. New actionable follow-ups captured under [todos](../todos/) when not completed in current change.
+4. New actionable follow-ups captured as stories in [requirements/](../requirements/) or analysis in [spdd/analysis/](../spdd/analysis/) when not completed in current change.
 
 ## Maintenance Notes
 

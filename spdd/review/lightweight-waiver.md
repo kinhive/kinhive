@@ -25,4 +25,11 @@ Update the entry for each commit where you rely on lightweight flow.
 - Scope: packages/backend/src/handlers/shares.rs, join_pipeline.rs, lib.rs, reconciler.rs; tests/e2e/test_backend_e2e.test.mts; todos/
 - Why lightweight: three targeted refactors to existing bidirectional sync feature (already tested, no new user-facing behavior): (1) Extract `start_bidirectional_sync` helper to reduce duplication, (2) Document LWW conflict semantics and known limitations in reconciler module docs (preparation for future concurrent-write detection), (3) Test hardening with `pollUntil` for resilience against race conditions. No new capabilities or APIs.
 - Risk check: Refactors are local (single module or file-level) with no cross-component behavior changes. E2E test passes (31/31 backend tests). Cargo fmt + clippy + cargo test all pass. Documentation addition has zero runtime impact.
-- Follow-up: Watcher-origin tracking (Option A for reducing redundant downloads) deferred to separate refactor; documented in todos/watcher-origin-tracking.md.
+- Follow-up: Watcher-origin tracking (Option A for reducing redundant downloads) deferred to separate refactor; documented in `requirements/[User-story-5]watcher-origin-tracking-for-bidirectional-sync.md`.
+
+## 2026-05-03 — Migrate todos/ to SPDD artifacts, commit template, stale-reference cleanup
+
+- Scope: todos/, requirements/, spdd/analysis/, spdd/review/, docs/, README.md, .github/, packages/backend/README.md, packages/backend/src/fs/README.md, .gitmessage.spdd.txt, scripts/hooks/prepare-commit-msg-spdd-template.sh, .husky/prepare-commit-msg, package.json
+- Why lightweight: Process/governance migration of legacy todo files to SPDD-compliant artifacts (requirements/ stories, spdd/analysis/ docs). No runtime code changes. New prepare-commit-msg hook is developer tooling only. All markdown-only edits plus a shell script.
+- Risk check: No runtime behavior changes. All edits are documentation, metadata, and developer tooling. No APIs affected.
+- Follow-up: None — migration is complete. Future work tracked via requirements/ and spdd/analysis/.

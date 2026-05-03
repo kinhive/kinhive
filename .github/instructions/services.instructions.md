@@ -70,6 +70,6 @@ src/
 
 ## References
 
-- Full extraction plan and phases: `todos/backend-separate-business-logic.md`
+- Service extraction follows SPDD workflow; track stories in `requirements/`.
 - Backend architecture: `packages/backend/README.md`
 - Root guidelines: `.github/copilot-instructions.md`

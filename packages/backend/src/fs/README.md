@@ -141,68 +141,6 @@ loop {
 | **CPU cost**                 | Full tree scan   | O(N) per interval; idle on no changes         |
 | **Memory**                   | File state cache | O(N) where N = files in tree                  |
 
-## Future: `notify` crate integration
-
-**Status**: Planned (see `/todos/notify-integration.md`)
-
-**Why**: Replace polling with OS-native events (inotify, FSEvents, ReadDirectoryChangesW)
-
-**Benefits**:
-
-- Latency: 2s → ~100ms
-- CPU: Continuous scan → event-driven (zero when idle)
-- Scalability: 1000 files / 1000+ files: no change
-
-**Implementation sketch**:
-
-```rust
-// New file: src/fs/notify_adapter.rs
-pub struct NotifyWatcher { /* ... */ }
-
-impl NotifyWatcher {
-    pub async fn watch(root_path: PathBuf) -> impl Stream<Item = FileEvent> {
-        // Use notify::Watcher to watch root recursively
-        // Return stream of file changes
-    }
-}
-
-// Modified: src/fs/watcher.rs
-pub async fn start_watcher(...) {
-    #[cfg(feature = "notify")]
-    {
-        // Use NotifyWatcher
-    }
-
-    #[cfg(not(feature = "notify"))]
-    {
-        // Fallback to polling
-    }
-}
-```
-
-**Phase**: After Phase 1 modularization stabilizes. No changes to public API.
-
-## Integration Points
-
-### Starting watchers on app startup
-
-**In `lib.rs::create_app_with_state()`:**
-
-```rust
-// After opening docs:
-let watcher_manager = WatcherManager::new(docs_api.clone());
-
-// Restore watchers for any write-owned shares
-// (shares where we have Write capability):
-for (doc_id, capability) in docs_api.list().await? {
-    if capability != Write { continue; }
-
-    if let Some(root_path) = read_meta(docs_api, "meta:rootPath") {
-        watcher_manager.start_watcher(doc_id, PathBuf::from(root_path)).await?;
-    }
-}
-```
-
 ### Creating shares with write access
 
 **In `lib.rs::share_create()` handler:**
@@ -246,4 +184,4 @@ In-depth unit tests are limited due to Iroh async complexity. Consider trait-bas
 
 - **`lib.rs`** — HTTP endpoints for creating/joining shares
 - **`sync/`** — Read-only mirror sync (subscriber-side receiving of changes)
-- **`/todos/notify-integration.md`** — Planned OS-native watching migration
+- **`requirements/`** — Backlog user stories for planned improvements

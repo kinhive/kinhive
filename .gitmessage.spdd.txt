@@ -1,0 +1,11 @@
+# <type>(<scope>): <subject>
+#
+# What changed and why:
+# -
+#
+# Validation:
+# -
+
+SPDD: lightweight
+Instructions-Read: backend.instructions, services.instructions, web.instructions
+SPDD-Reason: targeted maintenance change; full SPDD flow not required

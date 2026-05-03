@@ -15,6 +15,7 @@
 		"generate:openapi:backend": "cargo run --manifest-path packages/backend/Cargo.toml --bin export-openapi -- packages/web/src/client/generated/openapi.json",
 		"generate:openapi:types": "pnpm exec openapi-typescript packages/web/src/client/generated/openapi.json -o packages/web/src/client/generated/openapi.d.ts",
 		"generate:openapi": "pnpm generate:openapi:backend && pnpm generate:openapi:types && pnpm prettier --write packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts",
+		"setup:git-commit-template": "git config commit.template .gitmessage.spdd.txt",
 		"check:openapi:generated": "bash scripts/check-openapi-generated.sh",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",

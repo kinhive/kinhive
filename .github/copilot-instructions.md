@@ -41,7 +41,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
 - Formatting: `pnpm format` (Prettier). Linting: `pnpm lint` (ESLint). Both run on commit via lint-staged.
-- For complex tasks, maintain phase-based checklist files in `todos/` and remove them once fully complete (see `todos/README.md`).
+- For complex tasks, track work as user stories in `requirements/` and design contracts in `spdd/prompt/`. See `docs/spdd-workflow-reference.md`.
 - Do not defer or ignore pre-existing breakages encountered during work. If a dependency/tooling issue blocks task completion, own and fix it (or implement a concrete workaround in-repo) in the same change set.
 - For backend Rust edits, run `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings` before marking the task complete.
 - Backend Rust verification checklist:
@@ -118,7 +118,8 @@ Enforcement in this repository:
 
 ### Relationship with Existing Artifacts
 
-- `todos/` continues for in-flight checklists and phase tracking
+- `requirements/` holds backlog user stories
+- `spdd/analysis/` holds research and postponed analysis
 - `docs/` continues for durable architecture documentation
 - `.github/instructions/` continues for always-on agent instructions
 - SPDD prompts in `spdd/prompt/` are feature-level design contracts
@@ -149,7 +150,7 @@ Enforcement in this repository:
 - Backend architecture details: `packages/backend/README.md`
 - Security model and trust assumptions: `docs/03-connection-security.md`
 - OpenAPI frontend discovery workflow: `docs/06-openapi-frontend-discovery.md`
-- Todo workflow template and lifecycle: `todos/README.md`
+- SPDD workflow reference (naming, lifecycle, review): `docs/spdd-workflow-reference.md`
 - Design docs (future-facing): `docs/01-content-sharing.md`, `docs/02-backup-space.md`
 - SPDD migration plan: `docs/spdd-migration.md`
 - SPDD workflow reference (naming, lifecycle, review): `docs/spdd-workflow-reference.md`

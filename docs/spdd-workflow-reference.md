@@ -71,6 +71,19 @@ flowchart TD
 
 ## Git Commit Conventions
 
+### Commit Template (Recommended)
+
+Configure the repository commit template locally:
+
+```bash
+pnpm setup:git-commit-template
+```
+
+Notes:
+
+- `prepare-commit-msg` appends SPDD trailer lines when missing.
+- `commit-msg` gate validates trailer correctness (`SPDD`, `Instructions-Read`, `SPDD-Reason` when lightweight).
+
 ```bash
 # Analysis phase
 docs(spdd): analyze ticket-expiry-automation feature

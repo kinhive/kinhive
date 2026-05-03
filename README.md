@@ -81,8 +81,8 @@ kinhive/
 │       └── public/           # Built assets
 │
 ├── docs/                     # Architecture documents
-├── todos/                    # Planned features & roadmap
-│   └── notify-integration.md # ↳ OS-native filesystem watching migration
+├── requirements/             # Backlog user stories (SPDD-compliant)
+├── spdd/                     # SPDD artifacts (analysis, prompts, reviews)
 ├── test_search_ui.spec.ts    # E2E tests (Playwright)
 ├── pnpm-workspace.yaml       # Monorepo workspace config
 └── README.md                 # ↳ This file
@@ -333,12 +333,14 @@ Progress reported every ~750ms; can be polled from UI.
 
 ### Planned improvements
 
-See [todos/](todos/) directory:
+See [requirements/](requirements/) and [spdd/analysis/](spdd/analysis/) directories for the full backlog.
 
-1. **`notify-integration.md`** — OS-native filesystem events (100ms latency)
-2. **Phase 2 modularization** — Extract `sync/runner.rs`, `sync/apply.rs`, `http/`
-3. **Progress UX** — Display %, ETA, sync history
-4. **Selective sync** — Ignore patterns, on-demand sync trigger
+Highlights:
+
+1. **Memory budget guards** — CI regression detection for sync paths
+2. **Watcher-origin tracking** — Eliminate redundant downloads in bidirectional sync
+3. **UI flow redesign** — Consumer-friendly sharing UX (phases 2 and 3)
+4. **Event sourcing adoption** — Audit trail and undo capability
 
 ## Contributing
 
@@ -356,7 +358,7 @@ See [todos/](todos/) directory:
 - **Sync module**: [packages/backend/src/sync/README.md](packages/backend/src/sync/README.md)
 - **FS module**: [packages/backend/src/fs/README.md](packages/backend/src/fs/README.md)
 - **Architecture**: [docs/](docs/)
-- **Roadmap**: [todos/](todos/)
+- **Roadmap**: [requirements/](requirements/) and [spdd/analysis/](spdd/analysis/)
 - **Iroh docs**: https://iroh.computer/
 - **Ripple framework**: https://ripple-lang.dev/
 
