@@ -4,13 +4,11 @@ pub mod domain;
 pub mod error;
 pub mod fs;
 pub mod handlers;
-pub mod peer_api;
 pub mod protocol;
 pub mod reconciler;
 pub mod services;
 pub mod store;
 pub mod sync;
-pub mod ticket_policy;
 
 // Backward-compatible re-exports: persistence modules moved to store/.
 pub use store::activity;
@@ -22,6 +20,10 @@ pub use store::trusted_peers;
 
 // Backward-compatible re-export: protocol module moved to protocol/.
 pub use protocol::entitlement_claim;
+
+// Backward-compatible re-exports: modules moved to their home directories.
+pub use domain::ticket_policy;
+pub use handlers::peer_api;
 
 use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64, time::Duration};
 

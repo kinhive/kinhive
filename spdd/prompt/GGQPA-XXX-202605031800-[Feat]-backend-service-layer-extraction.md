@@ -147,10 +147,22 @@ pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevo
 - All internal `crate::` imports continue to work unchanged
 - No behavioral changes — pure structural reorganization
 
-### Phase E (this commit)
+### Phase E (committed: 99fa064)
 
 - Create `src/protocol/mod.rs`
 - Move `entitlement_claim.rs` from `src/` to `src/protocol/`
 - Add backward-compatible `pub use protocol::entitlement_claim` re-export in `lib.rs`
 - All existing `crate::entitlement_claim::` references resolve unchanged
 - No behavioral changes — pure structural reorganization
+
+### Phase F (this commit) — Consolidation Refactors
+
+- Move `peer_api.rs` from `src/` to `src/handlers/peer_api.rs` where it belongs architecturally
+- Move `ticket_policy.rs` from `src/` to `src/domain/ticket_policy.rs` (domain authorization concepts)
+- Fix `include_str!` path in ticket_policy.rs for new directory depth
+- Add backward-compatible `pub use` re-exports in `lib.rs` for both
+- Extract `shares_list` query logic → `share_service::list_spaces()`
+- Extract `share_create` business logic → `share_service::create_share()`
+- Extract `share_ticket` business logic → `share_service::issue_ticket()`
+- Remove unused `read_doc_string_key` re-export from handlers
+- `handlers/shares.rs` further reduced from 460 → ~260 lines

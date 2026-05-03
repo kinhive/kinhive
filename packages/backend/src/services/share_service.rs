@@ -18,6 +18,7 @@ use crate::mirror_state::PathKind;
 use crate::reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use crate::sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 use crate::ticket_policy::TicketStatus;
+use crate::ticket_store::StoredIssuedTicket;
 
 // ── Doc-reading helpers ──────────────────────────────────────────────────────
 
@@ -483,4 +484,265 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
         .await;
 
     Ok(())
+}
+
+// ── Space listing ────────────────────────────────────────────────────────────
+
+/// List all locally-known spaces as domain objects.
+pub async fn list_spaces(state: &AppState) -> Vec<crate::domain::space::Space> {
+    use crate::domain::space::Space;
+
+    let mut spaces = Vec::new();
+
+    if let Ok(mut stream) = state.docs.list().await {
+        while let Some(Ok((doc_id, capability))) = stream.next().await {
+            let name = read_doc_string_key(state, &doc_id, "meta:name").await;
+            let created_at = read_doc_string_key(state, &doc_id, "meta:createdAt").await;
+            let share_id_str = doc_id.to_string();
+
+            let root_path = match state.mirror_state.get_read_mirror_root(&share_id_str).await {
+                Ok(Some(local_root)) => Some(local_root),
+                _ => read_doc_string_key(state, &doc_id, "meta:rootPath").await,
+            };
+
+            spaces.push(Space {
+                id: doc_id,
+                name,
+                created_at,
+                root_path: root_path.map(std::path::PathBuf::from),
+                capability,
+            });
+        }
+    }
+
+    spaces
+}
+
+// ── Share creation ───────────────────────────────────────────────────────────
+
+/// Result of creating a new share (space).
+pub struct CreatedShare {
+    pub id: iroh_docs::NamespaceId,
+    pub name: String,
+    pub created_at: String,
+    pub root_path: Option<String>,
+}
+
+/// Create a new share (space): iroh doc + metadata + optional bidirectional sync.
+pub async fn create_share(
+    state: Arc<AppState>,
+    name: String,
+    root_path: Option<String>,
+) -> Result<CreatedShare, AppError> {
+    use crate::fs::{RootPathPurpose, validate_root_path};
+
+    if let Some(ref path) = root_path {
+        validate_root_path(PathBuf::from(path).as_path(), RootPathPurpose::ShareSource)
+            .map_err(|err| AppError::bad_request(format!("invalid rootPath: {err}")))?;
+    }
+
+    let doc = state
+        .docs
+        .create()
+        .await
+        .map_err(|e| AppError::internal(format!("failed to create doc: {e}")))?;
+    let author_id = state
+        .docs
+        .author_default()
+        .await
+        .map_err(|e| AppError::internal(format!("failed to get author: {e}")))?;
+    let created_at = chrono::Utc::now().to_rfc3339();
+
+    doc.set_bytes(author_id, "meta:name", name.as_bytes().to_vec())
+        .await
+        .map_err(|e| AppError::internal(format!("failed to set name: {e}")))?;
+    doc.set_bytes(author_id, "meta:createdAt", created_at.as_bytes().to_vec())
+        .await
+        .map_err(|e| AppError::internal(format!("failed to set createdAt: {e}")))?;
+
+    if let Some(ref path) = root_path {
+        start_bidirectional_sync(state.clone(), doc.id(), PathBuf::from(path), "shareCreate").await;
+    }
+
+    let doc_id = doc.id();
+
+    state
+        .record_activity(
+            ActivityEventKind::ShareCreated,
+            format!("Created share {doc_id}"),
+            Some(doc_id.to_string()),
+            None,
+            None,
+        )
+        .await;
+
+    Ok(CreatedShare {
+        id: doc_id,
+        name,
+        created_at,
+        root_path,
+    })
+}
+
+// ── Ticket issuance ──────────────────────────────────────────────────────────
+
+/// Result of issuing a ticket for a share.
+pub struct IssuedTicket {
+    pub ticket_id: String,
+    pub ticket_string: String,
+    pub created_at: String,
+    pub expires_at: Option<String>,
+    pub constraints: Vec<crate::ticket_policy::TicketConstraint>,
+    pub constraints_label: String,
+    pub entitlements: Vec<crate::entitlement_store::StoredEntitlement>,
+}
+
+/// Issue a share ticket: generate iroh ticket, Cedar policy, and entitlement records.
+pub async fn issue_ticket(
+    state: &AppState,
+    share_id: &str,
+    mode: &str,
+    expires_at: Option<String>,
+    constraints: Option<Vec<crate::ticket_policy::TicketConstraint>>,
+    entitlement_count: u32,
+) -> Result<IssuedTicket, AppError> {
+    use crate::ticket_policy::{
+        TicketConstraint, TicketPolicyEngine, constraints_display_label, default_constraints,
+    };
+
+    let doc_id = iroh_docs::NamespaceId::from_str(share_id)
+        .map_err(|_| AppError::bad_request("invalid share id"))?;
+
+    let doc = state
+        .docs
+        .open(doc_id)
+        .await
+        .map_err(|e| {
+            eprintln!("[shareTicket] Failed to open doc: {e}");
+            AppError::bad_request("share not found")
+        })?
+        .ok_or_else(|| AppError::bad_request("share not found"))?;
+
+    let share_mode = match mode {
+        "Write" => iroh_docs::api::protocol::ShareMode::Write,
+        _ => iroh_docs::api::protocol::ShareMode::Read,
+    };
+
+    let ticket = doc
+        .share(
+            share_mode,
+            iroh_docs::api::protocol::AddrInfoOptions::RelayAndAddresses,
+        )
+        .await
+        .map_err(|e| {
+            eprintln!("[shareTicket] Failed to generate ticket: {e}");
+            AppError::internal("failed to generate ticket")
+        })?;
+
+    let ticket_id = crate::ticket_store::next_ticket_id(state);
+    let created_at = chrono::Utc::now().to_rfc3339();
+    let ticket_str = ticket.to_string();
+    let constraints = constraints.unwrap_or_else(default_constraints);
+
+    let created_ts = chrono::DateTime::parse_from_rfc3339(&created_at)
+        .map(|dt| dt.timestamp())
+        .unwrap_or(0);
+    let cedar_policy =
+        TicketPolicyEngine::generate_permit_policy(&ticket_id, share_id, &constraints, created_ts);
+    let constraints_label = constraints_display_label(&constraints);
+
+    let stored = StoredIssuedTicket {
+        id: ticket_id.clone(),
+        share_id: share_id.to_owned(),
+        mode: mode.to_owned(),
+        ticket: ticket_str.clone(),
+        status: TicketStatus::Pending,
+        created_at: created_at.clone(),
+        expires_at: expires_at.clone(),
+        use_count: 0,
+        constraints: constraints.clone(),
+        cedar_policy: Some(cedar_policy),
+    };
+
+    let effective_ticket = state
+        .ticket_store
+        .find_or_create_issued(&stored)
+        .await
+        .map_err(|e| {
+            eprintln!("[shareTicket] Failed to persist ticket: {e}");
+            AppError::internal("failed to store ticket")
+        })?;
+
+    // Guard: the underlying ticket must be pending.
+    if !matches!(effective_ticket.status, TicketStatus::Pending) {
+        let label = match effective_ticket.status {
+            TicketStatus::Claimed => "already fully claimed",
+            TicketStatus::Revoked => "revoked",
+            TicketStatus::Expired => "expired",
+            TicketStatus::Pending => unreachable!(),
+        };
+        return Err(AppError::conflict(format!(
+            "cannot issue new link: the underlying ticket is {label} — \
+             revoke or re-share the folder to generate a fresh ticket",
+        )));
+    }
+
+    let count = entitlement_count.max(1);
+    let mut entitlements = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let ent_id = uuid::Uuid::new_v4().to_string();
+        let ent_cedar = TicketPolicyEngine::generate_entitlement_permit_policy(
+            &ent_id,
+            share_id,
+            &constraints,
+            created_ts,
+        );
+        let ent = crate::entitlement_store::StoredEntitlement {
+            entitlement_id: ent_id,
+            issued_ticket_id: effective_ticket.id.clone(),
+            grantee_node_id: None,
+            status: TicketStatus::Pending,
+            max_uses: constraints
+                .iter()
+                .find_map(|c| match c {
+                    TicketConstraint::MaxUses { max } => Some(*max),
+                    #[allow(unreachable_patterns)]
+                    _ => None,
+                })
+                .unwrap_or(1),
+            use_count: 0,
+            expires_at: expires_at.clone(),
+            created_at: effective_ticket.created_at.clone(),
+            cedar_policy: Some(ent_cedar),
+        };
+        state
+            .ticket_store
+            .insert_entitlement(&ent)
+            .await
+            .map_err(|e| {
+                eprintln!("[shareTicket] Failed to create entitlement: {e}");
+                AppError::internal("failed to create entitlement")
+            })?;
+        entitlements.push(ent);
+    }
+
+    state
+        .record_activity(
+            ActivityEventKind::TicketIssued,
+            format!("Issued {mode} ticket for share {share_id}"),
+            Some(share_id.to_owned()),
+            None,
+            Some(effective_ticket.id.clone()),
+        )
+        .await;
+
+    Ok(IssuedTicket {
+        ticket_id: effective_ticket.id,
+        ticket_string: ticket_str,
+        created_at: effective_ticket.created_at,
+        expires_at,
+        constraints,
+        constraints_label,
+        entitlements,
+    })
 }

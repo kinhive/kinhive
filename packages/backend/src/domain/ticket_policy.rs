@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 
 // ── Cedar schema (loaded from external file at compile time) ─────────────────
 
-const CEDAR_SCHEMA_JSON: &str = include_str!("../cedar/schema.cedarschema.json");
+const CEDAR_SCHEMA_JSON: &str = include_str!("../../cedar/schema.cedarschema.json");
 
 // ── Ticket constraints model ─────────────────────────────────────────────────
 //
