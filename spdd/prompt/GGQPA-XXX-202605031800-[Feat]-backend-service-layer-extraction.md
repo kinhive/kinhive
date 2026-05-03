@@ -1,0 +1,125 @@
+# Backend Service Layer Extraction — REASONS Canvas
+
+## Requirements
+
+Extract business logic from HTTP handlers into a dedicated `services/` layer, following the handler↔service boundary defined in `.github/instructions/services.instructions.md`:
+
+- **Phase A**: Create `services/` scaffold + `peer_service.rs` (extract from `peer_api.rs`)
+- **Phase B**: Create `share_service.rs` (extract sync orchestration from `handlers/shares.rs`)
+- **Phase C**: Create `domain/space.rs` (Space domain aggregate type)
+- **Phase D**: Move persistence modules into `store/` directory
+- **Phase E**: Create `protocol/` directory for non-HTTP protocol handlers
+
+Motivation: `handlers/shares.rs` is 1000+ lines mixing HTTP parsing with business logic. Peer revocation logic is embedded in handlers, making it impossible to invoke from background tasks or protocol handlers (needed for continuous auth — see User Story 6).
+
+## Entities
+
+```mermaid
+classDiagram
+direction TB
+
+class PeerService {
+    +revoke_peer(state, peer_id) Result~PeerRevocationResult~
+    +revoke_peer_share(state, peer_id, share_id) Result~bool~
+    +update_peer_grant(state, peer_id, share_id, cap) Result~StoredPeerGrant~
+}
+
+class PeerRevocationResult {
+    +peer_id: String
+    +revoked: bool
+    +grants_removed: usize
+    +whitelist_removed: bool
+    +trust_removed: bool
+}
+
+class AppState {
+    +endpoint: Endpoint
+    +docs: Arc~DocsApi~
+    +blobs: BlobsStore
+    +auth: AuthHook
+    +ticket_store: Arc~SqliteTicketStore~
+    +trusted_peers: Arc~TrustedPeersStore~
+    +read_sync: Arc~ReadSyncManager~
+    +activity_store: Arc~Mutex~ActivityStore~~
+}
+
+PeerService ..> AppState : uses
+PeerService ..> PeerRevocationResult : returns
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+    H["handlers/\npeer_api.rs\nHTTP parsing + response"] --> S["services/\npeer_service.rs\nBusiness rules"]
+    S --> P["Persistence\nticket_store\ntrusted_peers"]
+    S --> A["Auth\nauth.rs whitelist"]
+    S --> ACT["Activity\nactivity_store"]
+```
+
+## Norms
+
+- Services accept `&AppState` (or specific stores) and return domain `Result<T, AppError>`
+- No `axum::extract::*`, `Json<T>`, or HTTP status codes in service signatures
+- Domain errors propagate up; handlers convert to HTTP responses
+- One service per domain (peer_service for peer listing, revocation, grant management)
+- Services are `pub(crate)` — only accessible within the backend crate
+
+## Safeguards
+
+- All existing tests must pass unchanged after extraction
+- No behavioral changes — pure mechanical refactor
+- Handler public API signatures remain identical (same HTTP contracts)
+- OpenAPI schema regeneration must produce identical output
+
+## Examples
+
+### Before (business logic in handler)
+
+```rust
+pub async fn peer_revoke(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<PeerRevokeInput>,
+) -> Result<Json<PeerRevokeResponse>, AppError> {
+    let peer_id = iroh::EndpointId::from_str(&input.peer_id)
+        .map_err(|_| AppError::bad_request("invalid peer id"))?;
+    let removed_trusted = state.trusted_peers.remove(peer_id).await
+        .map_err(|e| AppError::internal(...))?;
+    let removed_grants = state.ticket_store.revoke_peer_grants(&input.peer_id).await.unwrap_or(0);
+    let removed_auth = state.auth.revoke(peer_id);
+    // ... activity recording, response building
+}
+```
+
+### After (handler delegates to service)
+
+```rust
+// handler:
+pub async fn peer_revoke(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<PeerRevokeInput>,
+) -> Result<Json<PeerRevokeResponse>, AppError> {
+    let result = peer_service::revoke_peer(&state, &input.peer_id).await?;
+    Ok(Json(PeerRevokeResponse { peer_id: input.peer_id, revoked: result.revoked }))
+}
+
+// service:
+pub async fn revoke_peer(state: &AppState, peer_id_str: &str) -> Result<PeerRevocationResult, AppError> {
+    let peer_id = iroh::EndpointId::from_str(peer_id_str)
+        .map_err(|_| AppError::bad_request("invalid peer id"))?;
+    // ... all business logic here
+}
+```
+
+## Scope
+
+### Phase A (this commit)
+
+- Create `src/services/mod.rs`
+- Create `src/services/peer_service.rs` with extracted peer business logic
+- Update `peer_api.rs` handlers to delegate to service
+- Update `lib.rs` to declare `services` module
+
+### Phase B–E (subsequent commits)
+
+- See analysis: `spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-package-identity-auth-stack-repo-structure.md`

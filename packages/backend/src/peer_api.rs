@@ -3,10 +3,11 @@ use std::str::FromStr;
 use axum::{Json, extract::State};
 
 use crate::error::AppError;
+use crate::services::peer_service;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::{AppState, activity::ActivityEventKind, peer_grant_store::GrantCapability};
+use crate::{AppState, peer_grant_store::GrantCapability};
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -211,37 +212,10 @@ pub async fn peer_revoke(
     State(state): State<std::sync::Arc<AppState>>,
     Json(input): Json<PeerRevokeInput>,
 ) -> Result<Json<PeerRevokeResponse>, AppError> {
-    let peer_id = iroh::EndpointId::from_str(&input.peer_id)
-        .map_err(|_| AppError::bad_request("invalid peer id"))?;
-
-    let removed_trusted = state
-        .trusted_peers
-        .remove(peer_id)
-        .await
-        .map_err(|e| AppError::internal(format!("failed to revoke trusted peer: {e}")))?;
-    let removed_grants = state
-        .ticket_store
-        .revoke_peer_grants(&input.peer_id)
-        .await
-        .unwrap_or(0);
-    let removed_auth = state.auth.revoke(peer_id);
-    let revoked = removed_trusted || removed_grants > 0 || removed_auth;
-
-    if revoked {
-        state
-            .record_activity(
-                ActivityEventKind::PeerRevoked,
-                format!("Revoked peer {}", input.peer_id),
-                None,
-                Some(input.peer_id.clone()),
-                None,
-            )
-            .await;
-    }
-
+    let result = peer_service::revoke_peer(&state, &input.peer_id).await?;
     Ok(Json(PeerRevokeResponse {
         peer_id: input.peer_id,
-        revoked,
+        revoked: result.revoked,
     }))
 }
 
@@ -347,12 +321,8 @@ pub async fn peer_grant_update(
         ShareCapability::Write => GrantCapability::Write,
     };
 
-    let updated = state
-        .ticket_store
-        .update_grant_capability(&input.peer_id, &input.share_id, cap)
-        .await
-        .map_err(|e| AppError::internal(format!("grant update failed: {e}")))?
-        .ok_or_else(|| AppError::not_found("no grant found for this peer and share"))?;
+    let updated =
+        peer_service::update_peer_grant(&state, &input.peer_id, &input.share_id, cap).await?;
 
     Ok(Json(PeerGrantResponse {
         peer_id: updated.node_id,
@@ -378,28 +348,7 @@ pub async fn peer_share_revoke(
     State(state): State<std::sync::Arc<AppState>>,
     Json(input): Json<PeerShareRevokeInput>,
 ) -> Result<Json<PeerRevokeResponse>, AppError> {
-    let removed = state
-        .ticket_store
-        .revoke_peer_share_grant(&input.peer_id, &input.share_id)
-        .await
-        .map_err(|e| AppError::internal(format!("revoke failed: {e}")))?;
-
-    // If the peer has no remaining grants on any share, also drop them from
-    // the QUIC whitelist so the transport layer rejects future connections in
-    // Strict mode (defence-in-depth: the AuthHook grant_store check is
-    // already in place but explicit revocation makes intent observable).
-    if removed {
-        let remaining = state
-            .ticket_store
-            .list_grants_for_node(&input.peer_id)
-            .await
-            .unwrap_or_default();
-        if remaining.is_empty()
-            && let Ok(id) = iroh::EndpointId::from_str(&input.peer_id)
-        {
-            state.auth.revoke(id);
-        }
-    }
+    let removed = peer_service::revoke_peer_share(&state, &input.peer_id, &input.share_id).await?;
 
     Ok(Json(PeerRevokeResponse {
         peer_id: input.peer_id,

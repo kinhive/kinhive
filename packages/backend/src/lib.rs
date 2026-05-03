@@ -10,6 +10,7 @@ pub mod mirror_state;
 pub mod peer_api;
 pub mod peer_grant_store;
 pub mod reconciler;
+pub mod services;
 pub mod sync;
 pub mod ticket_policy;
 pub mod ticket_store;
