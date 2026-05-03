@@ -2747,3 +2747,80 @@ async fn ticket_revoke_cascades_to_peer_grants() -> anyhow::Result<()> {
     })
     .await
 }
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement"
+#[tokio::test]
+async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a share
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"expiry-test","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        // Issue a ticket with a 1-second expiry
+        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(1)).to_rfc3339();
+        let issue_body = serde_json::json!({
+            "docId": &share_id,
+            "mode": "Read",
+            "expiresAt": &expires_at,
+            "constraints": [{ "type": "expires_after", "durationSecs": 1 }]
+        });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/shareTicket", issue_body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let ticket_resp = json_body(resp).await?;
+        let ent_id = ticket_resp["entitlements"][0]["entitlementId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // Simulate a peer joining via this entitlement
+        let fake_peer = "expiry-peer-node-id";
+        state
+            .ticket_store
+            .upsert_peer_grant(
+                fake_peer,
+                &share_id,
+                backend_rs::peer_grant_store::GrantCapability::Read,
+                Some(&ent_id),
+            )
+            .await?;
+
+        // Verify grant exists
+        let grants = state.ticket_store.list_grants_for_node(fake_peer).await?;
+        assert_eq!(grants.len(), 1, "grant should exist before expiry");
+
+        // Run enforcement — entitlement hasn't expired yet (1s window)
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 0, "no grants should be removed before expiry");
+
+        // Wait for entitlement to expire
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+
+        // Run enforcement — now the entitlement should be expired
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(
+            removed, 1,
+            "one grant should be cascade-removed after entitlement expiry"
+        );
+
+        // Verify grant was removed
+        let grants = state.ticket_store.list_grants_for_node(fake_peer).await?;
+        assert!(
+            grants.is_empty(),
+            "peer grant should be removed after entitlement expiry enforcement"
+        );
+
+        Ok(())
+    })
+    .await
+}

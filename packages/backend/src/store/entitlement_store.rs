@@ -200,6 +200,32 @@ impl SqliteTicketStore {
         )?;
         Ok(affected as u64)
     }
+
+    /// Expire due entitlements and return the IDs of those that were expired.
+    /// Also expires entitlements with status `claimed` (not just `pending`),
+    /// so that active grants linked to claimed entitlements are also caught.
+    pub async fn expire_due_entitlements_returning_ids(&self) -> Result<Vec<String>> {
+        let conn = self.connection().await;
+        let now = chrono::Utc::now().to_rfc3339();
+        let mut stmt = conn.prepare(
+            "SELECT entitlement_id FROM entitlements
+             WHERE status IN ('pending', 'claimed')
+               AND expires_at IS NOT NULL AND expires_at <= ?1",
+        )?;
+        let ids: Vec<String> = stmt
+            .query_map(params![now], |row| row.get(0))?
+            .filter_map(|r| r.ok())
+            .collect();
+        if !ids.is_empty() {
+            conn.execute(
+                "UPDATE entitlements SET status = 'expired'
+                 WHERE status IN ('pending', 'claimed')
+                   AND expires_at IS NOT NULL AND expires_at <= ?1",
+                params![now],
+            )?;
+        }
+        Ok(ids)
+    }
 }
 
 // ── Row mapping ──────────────────────────────────────────────────────────────

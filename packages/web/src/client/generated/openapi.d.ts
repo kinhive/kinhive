@@ -370,7 +370,7 @@ export interface components {
             ticketId?: string | null;
         };
         /** @enum {string} */
-        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked";
+        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired";
         /** @enum {string} */
         ConnectionPath: "unknown" | "direct" | "relay";
         EntitlementListQuery: {

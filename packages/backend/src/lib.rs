@@ -65,6 +65,7 @@ use handlers::shares::{
 use handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
 };
+use services::peer_service;
 
 pub use handlers::meta::{openapi_json_pretty, openapi_json_value};
 
@@ -94,6 +95,7 @@ pub struct ServerHandles {
     pub watchers: WatcherManager,
     pub read_sync: Arc<ReadSyncManager>,
     iroh_router: IrohRouter,
+    auth_enforce_handle: tokio::task::JoinHandle<()>,
 }
 
 #[derive(OpenApi)]
@@ -185,6 +187,7 @@ impl AppState {
 
 impl ServerHandles {
     pub async fn close(self) {
+        self.auth_enforce_handle.abort();
         self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
         let _ = self.iroh_router.shutdown().await;
@@ -342,6 +345,11 @@ pub async fn create_app_from_endpoint(
         }
     }
 
+    // Start periodic authorization enforcement (entitlement expiry cascade).
+    let auth_enforce_handle =
+        peer_service::start_authorization_enforcement_loop(state.clone(), Duration::from_secs(10))
+            .await;
+
     let app = Router::new()
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/nodeInfo", get(node_info))
@@ -374,6 +382,7 @@ pub async fn create_app_from_endpoint(
             watchers: watcher_manager,
             read_sync,
             iroh_router,
+            auth_enforce_handle,
         },
         state,
     ))

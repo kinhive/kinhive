@@ -118,6 +118,20 @@ When a ticket is revoked via `POST /api/tickets/revoke`:
 
 A peer's grant capability can be updated (e.g., Read → Write or Write → Read) via `POST /api/peers/grant`. The grant store is updated atomically.
 
+## § Periodic Authorization Enforcement
+
+<!-- Informed by: [User-story-6] Phase 2 -->
+
+A background task runs every 10 seconds and enforces continuous authorization:
+
+1. **Entitlement expiry**: Entitlements with `expires_at` in the past (status `pending` or `claimed`) are marked as `expired`.
+2. **Grant cascade**: Peer grants linked to newly-expired entitlements via `granted_via_entitlement_id` are identified and removed.
+3. **Sync task cleanup**: Read-sync tasks for affected shares are stopped.
+4. **Whitelist cleanup**: Peers with no remaining grants are removed from the AuthHook whitelist.
+5. **Activity logging**: An `EntitlementExpired` activity event is recorded for each expired entitlement.
+
+This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked without manual intervention.
+
 ## § Defence-in-Depth Layers
 
 <!-- Informed by: docs/03-connection-security.md, docs/08-ticket-architecture.md -->

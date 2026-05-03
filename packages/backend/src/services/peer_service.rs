@@ -149,3 +149,118 @@ pub async fn update_peer_grant(
         .map_err(|e| AppError::internal(format!("grant update failed: {e}")))?
         .ok_or_else(|| AppError::not_found("no grant found for this peer and share"))
 }
+
+/// Run one cycle of periodic authorization enforcement.
+///
+/// 1. Expires entitlements past their `expires_at` deadline.
+/// 2. Finds peer grants linked to newly-expired entitlements.
+/// 3. Cascades: remove grants, stop sync tasks, remove from whitelist.
+/// 4. Records `EntitlementExpired` activity events.
+///
+/// Returns the number of grants that were cascade-removed.
+pub async fn enforce_authorization_once(state: &AppState) -> usize {
+    // Step 1: expire due entitlements, getting back which ones were expired.
+    let expired_ent_ids = match state
+        .ticket_store
+        .expire_due_entitlements_returning_ids()
+        .await
+    {
+        Ok(ids) => ids,
+        Err(e) => {
+            eprintln!("[auth-enforce] Failed to expire entitlements: {e}");
+            return 0;
+        }
+    };
+
+    if expired_ent_ids.is_empty() {
+        return 0;
+    }
+
+    println!(
+        "[auth-enforce] Expired {} entitlements, cascading to grants",
+        expired_ent_ids.len()
+    );
+
+    // Step 2: find grants linked to those expired entitlements.
+    let affected_grants = match state
+        .ticket_store
+        .list_grants_by_entitlement_ids(&expired_ent_ids)
+        .await
+    {
+        Ok(grants) => grants,
+        Err(e) => {
+            eprintln!("[auth-enforce] Failed to list grants for expired entitlements: {e}");
+            return 0;
+        }
+    };
+
+    let mut removed_count = 0;
+
+    // Step 3: cascade — remove each grant, stop sync, clean whitelist.
+    for grant in &affected_grants {
+        if let Err(e) = state
+            .ticket_store
+            .revoke_peer_share_grant(&grant.node_id, &grant.share_id)
+            .await
+        {
+            eprintln!(
+                "[auth-enforce] Failed to revoke grant for peer={} share={}: {e}",
+                grant.node_id, grant.share_id
+            );
+            continue;
+        }
+        removed_count += 1;
+
+        // Stop sync task for this share.
+        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(&grant.share_id) {
+            let _ = state.read_sync.stop_doc(&doc_id).await;
+        }
+
+        // If no remaining grants for this peer, remove from whitelist.
+        let remaining = state
+            .ticket_store
+            .list_grants_for_node(&grant.node_id)
+            .await
+            .unwrap_or_default();
+        if remaining.is_empty()
+            && let Ok(id) = iroh::EndpointId::from_str(&grant.node_id)
+        {
+            state.auth.revoke(id);
+        }
+    }
+
+    // Step 4: record activity events.
+    for ent_id in &expired_ent_ids {
+        state
+            .record_activity(
+                ActivityEventKind::EntitlementExpired,
+                format!("Entitlement {ent_id} expired; grants cascade-revoked"),
+                None,
+                None,
+                None,
+            )
+            .await;
+    }
+
+    removed_count
+}
+
+/// Spawn a background task that periodically runs authorization enforcement.
+///
+/// Checks every `interval` for expired entitlements and cascades revocation.
+pub async fn start_authorization_enforcement_loop(
+    state: std::sync::Arc<AppState>,
+    interval: std::time::Duration,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(interval);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            let removed = enforce_authorization_once(&state).await;
+            if removed > 0 {
+                println!("[auth-enforce] Cascade-removed {removed} grants in this cycle");
+            }
+        }
+    })
+}
