@@ -47,3 +47,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Analysis and requirements documents only — no runtime code changes. Defines the "Space" package concept (mutable identifiable content unit), documents 7 authorization gaps as a phased user story, and proposes incremental repo restructuring. All design artifacts.
 - Risk check: Pure documentation; zero runtime impact. No code, APIs, or behavior changed.
 - Follow-up: Auth hardening (Phase 1: revocation takes effect) and repo restructure (Phase A: auth_service extraction) will use full SPDD flow.
+
+## 2026-05-03 — Evergreen test traceability analysis + AuthorId privacy finding
+
+- Scope: spdd/analysis/GGQPA-XXX-202605031700-[Analysis]-evergreen-test-traceability.md, spdd/review/lightweight-waiver.md
+- Why lightweight: Analysis document only — evaluates 4 approaches for test→requirement traceability, recommends living specs with SPDD integration. Includes AuthorId cross-space correlation privacy finding. No runtime code changes.
+- Risk check: Pure documentation; zero runtime impact.
+- Follow-up: Create `specs/` directory and initial spec files when implementing the recommended approach.
