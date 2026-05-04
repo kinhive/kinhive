@@ -34,13 +34,45 @@ Implementation and API changes to support multi-path Spaces are out of scope unt
 When a Space is created:
 
 1. A new iroh-docs document is created
-2. `meta:name` and `meta:createdAt` are written as document entries
-3. The root path (if provided) is validated against system mount restrictions
-4. If a root path is provided, bidirectional sync starts (watcher + read-sync)
-5. A `ShareCreated` activity event is recorded
-6. The Space is immediately visible in the shares list
+2. A fresh per-space `AuthorId` is generated via `docs.author_create()` and persisted in the `space_authors` table
+3. `meta:name` and `meta:createdAt` are written using the per-space author
+4. The root path (if provided) is validated against system mount restrictions
+5. If a root path is provided, bidirectional sync starts (watcher + read-sync)
+6. A `ShareCreated` activity event is recorded
+7. The Space is immediately visible in the shares list
 
 The root path is **not** written to the iroh document (to avoid leaking the owner's local filesystem path to peers). It is persisted in the local SQLite mirror config.
+
+## § Per-Space Author Identity
+
+<!-- Informed by: [User-story-7] Phase 1 -->
+
+Each Space uses a dedicated `AuthorId` for all document writes. This prevents cross-space correlation by peers with access to multiple Spaces.
+
+### Author Resolution
+
+When writing to a Space, the system resolves the author via:
+
+1. **Lookup**: Check `space_authors` table for a stored per-space author
+2. **Fallback**: If no per-space author exists (pre-migration spaces), use `author_default()`
+
+This ensures backward compatibility: existing spaces created before per-space authors continue to work with the node default until migrated (Phase 2).
+
+### Storage
+
+Per-space authors are stored in the `space_authors` table in the mirror-state SQLite database:
+
+```sql
+CREATE TABLE space_authors (
+    share_id   TEXT NOT NULL PRIMARY KEY,
+    author_id  TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### Privacy Model
+
+Without per-space authors, a peer with read access to Spaces X and Y sees the same `AuthorId` in both, revealing that the same node wrote in both spaces. With per-space authors, each space has a unique author, preventing this correlation.
 
 ## § Space Listing
 

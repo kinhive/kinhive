@@ -440,6 +440,33 @@ impl MirrorStateStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    // ── Per-space AuthorId mapping ───────────────────────────────────────────
+
+    /// Store a per-space AuthorId. Replaces any existing mapping.
+    pub async fn upsert_space_author(&self, share_id: &str, author_id: &str) -> Result<()> {
+        let connection = self.connection.lock().await;
+        connection.execute(
+            "INSERT INTO space_authors (share_id, author_id)
+             VALUES (?1, ?2)
+             ON CONFLICT(share_id) DO UPDATE SET author_id = excluded.author_id",
+            params![share_id, author_id],
+        )?;
+        Ok(())
+    }
+
+    /// Retrieve the per-space AuthorId, if one has been stored.
+    pub async fn get_space_author(&self, share_id: &str) -> Result<Option<String>> {
+        let connection = self.connection.lock().await;
+        let result = connection
+            .query_row(
+                "SELECT author_id FROM space_authors WHERE share_id = ?1",
+                params![share_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(result)
+    }
+
     async fn init_schema(&self) -> Result<()> {
         let connection = self.connection.lock().await;
         connection.execute_batch(
@@ -474,6 +501,12 @@ impl MirrorStateStore {
                 share_id TEXT NOT NULL PRIMARY KEY,
                 root_path TEXT NOT NULL,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS space_authors (
+                share_id TEXT NOT NULL PRIMARY KEY,
+                author_id TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             ",
         )?;
@@ -656,5 +689,37 @@ mod tests {
         assert_eq!(configs.len(), 2);
         assert_eq!(configs[0].share_id, "share-a");
         assert_eq!(configs[1].share_id, "share-b");
+    }
+
+    /// Spec: specs/space-identity.md § "Per-Space Author Identity"
+    #[tokio::test]
+    async fn space_author_upsert_and_lookup() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+        let store = MirrorStateStore::load(path).await.expect("load store");
+
+        // No author yet
+        let result = store.get_space_author("share-1").await.expect("get");
+        assert!(result.is_none());
+
+        // Store one
+        store
+            .upsert_space_author("share-1", "author-abc")
+            .await
+            .expect("upsert");
+        let result = store.get_space_author("share-1").await.expect("get");
+        assert_eq!(result.as_deref(), Some("author-abc"));
+
+        // Upsert replaces
+        store
+            .upsert_space_author("share-1", "author-xyz")
+            .await
+            .expect("upsert replace");
+        let result = store.get_space_author("share-1").await.expect("get");
+        assert_eq!(result.as_deref(), Some("author-xyz"));
+
+        // Different share is independent
+        let result = store.get_space_author("share-2").await.expect("get");
+        assert!(result.is_none());
     }
 }

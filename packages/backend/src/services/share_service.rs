@@ -500,6 +500,26 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
     Ok(())
 }
 
+// ── Per-space author resolution ──────────────────────────────────────────────
+
+/// Resolve the AuthorId for a given space.
+///
+/// Looks up the per-space mapping first; falls back to `author_default()`
+/// for spaces created before per-space authors were introduced.
+pub async fn resolve_space_author(
+    state: &AppState,
+    share_id: &str,
+) -> anyhow::Result<iroh_docs::AuthorId> {
+    if let Ok(Some(author_str)) = state.mirror_state.get_space_author(share_id).await {
+        let author_id = author_str
+            .parse::<iroh_docs::AuthorId>()
+            .map_err(|e| anyhow::anyhow!("invalid stored AuthorId: {e}"))?;
+        return Ok(author_id);
+    }
+    // Fallback: pre-existing spaces use the node default
+    state.docs.author_default().await
+}
+
 // ── Space listing ────────────────────────────────────────────────────────────
 
 /// List all locally-known spaces as domain objects.
@@ -560,11 +580,22 @@ pub async fn create_share(
         .create()
         .await
         .map_err(|e| AppError::internal(format!("failed to create doc: {e}")))?;
+
+    // Per-space author: generate a fresh AuthorId instead of using the node's
+    // default, so that peers with access to multiple spaces cannot correlate
+    // the same AuthorId across spaces.
     let author_id = state
         .docs
-        .author_default()
+        .author_create()
         .await
-        .map_err(|e| AppError::internal(format!("failed to get author: {e}")))?;
+        .map_err(|e| AppError::internal(format!("failed to create per-space author: {e}")))?;
+    let share_id_str = doc.id().to_string();
+    state
+        .mirror_state
+        .upsert_space_author(&share_id_str, &author_id.to_string())
+        .await
+        .map_err(|e| AppError::internal(format!("failed to persist space author: {e}")))?;
+
     let created_at = chrono::Utc::now().to_rfc3339();
 
     doc.set_bytes(author_id, "meta:name", name.as_bytes().to_vec())
