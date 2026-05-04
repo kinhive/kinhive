@@ -273,6 +273,30 @@ pub async fn record_peer_grants(
             eprintln!("[shareJoin] Failed to record peer grant: {e}");
         }
     }
+
+    // ── Dual-write: emit grant events ────────────────────────────────────
+    {
+        use crate::domain::event_emitter::{emit, peer_event};
+        use crate::domain::peer_reducer::PeerEvent;
+
+        let cap_str = imported.capability.to_string();
+        let events: Vec<_> = imported
+            .ticket_peer_ids
+            .iter()
+            .map(|peer_id| {
+                peer_event(
+                    peer_id,
+                    PeerEvent::GrantCreated {
+                        node_id: peer_id.clone(),
+                        share_id: share_id_str.clone(),
+                        capability: cap_str.clone(),
+                        entitlement_id: ent_id_ref.map(String::from),
+                    },
+                )
+            })
+            .collect();
+        emit(&state.ticket_store, &events).await;
+    }
 }
 
 // ── Step 6: Setup root path + watcher/read-sync ──────────────────────────────
@@ -365,6 +389,23 @@ pub async fn consume_local_ticket(
                 .await
                 .ok();
         }
+
+        // ── Dual-write: emit consumer bound event ────────────────────────
+        {
+            use crate::domain::event_emitter::{emit_one, ticket_event};
+            use crate::domain::ticket_reducer::TicketEvent;
+
+            emit_one(
+                &state.ticket_store,
+                ticket_event(
+                    &local_ticket.record.id,
+                    TicketEvent::ConsumerBound {
+                        consumer_peer_id: local_ticket.consumer_peer_id.clone(),
+                    },
+                ),
+            )
+            .await;
+        }
     }
 
     Some(local_ticket.record.id.clone())
@@ -392,6 +433,26 @@ pub async fn finalize_join(
             "[shareJoin] Failed to claim entitlement {}: {}",
             ent.entitlement.entitlement_id, e
         );
+    }
+
+    // ── Dual-write: emit entitlement claimed event ───────────────────────
+    if let Some(ent) = entitlement {
+        use crate::domain::event_emitter::{emit_one, ticket_event};
+        use crate::domain::ticket_reducer::TicketEvent;
+
+        emit_one(
+            &state.ticket_store,
+            ticket_event(
+                consumed_ticket_id
+                    .as_deref()
+                    .unwrap_or(&ent.entitlement.issued_ticket_id),
+                TicketEvent::EntitlementClaimed {
+                    entitlement_id: ent.entitlement.entitlement_id.clone(),
+                    claimer_node_id: ent.requester_node_id.clone(),
+                },
+            ),
+        )
+        .await;
     }
 
     let joined_id = crate::ticket_store::next_ticket_id(state);

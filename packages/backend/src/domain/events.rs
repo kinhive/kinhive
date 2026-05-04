@@ -1,0 +1,78 @@
+use serde::{Deserialize, Serialize};
+
+use super::peer_reducer::PeerEvent;
+use super::sync_reducer::SyncEvent;
+use super::ticket_reducer::TicketEvent;
+
+/// Unified domain event envelope for cross-domain event routing.
+///
+/// This wraps the domain-specific event types with metadata needed
+/// for the event store (stream_id, event_type string).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum DomainEvent {
+    Ticket {
+        ticket_id: String,
+        event: TicketEvent,
+    },
+    Peer {
+        node_id: String,
+        event: PeerEvent,
+    },
+    Sync {
+        share_id: String,
+        event: SyncEvent,
+    },
+}
+
+impl DomainEvent {
+    /// Returns the stream_id for the event store.
+    pub fn stream_id(&self) -> String {
+        match self {
+            Self::Ticket { ticket_id, .. } => format!("ticket:{ticket_id}"),
+            Self::Peer { node_id, .. } => format!("peer:{node_id}"),
+            Self::Sync { share_id, .. } => format!("sync:{share_id}"),
+        }
+    }
+
+    /// Returns the event_type string for the event store.
+    pub fn event_type(&self) -> &'static str {
+        match self {
+            Self::Ticket { event, .. } => match event {
+                TicketEvent::Issued { .. } => "TicketIssued",
+                TicketEvent::EntitlementCreated { .. } => "EntitlementCreated",
+                TicketEvent::EntitlementClaimed { .. } => "EntitlementClaimed",
+                TicketEvent::ConsumerBound { .. } => "ConsumerBound",
+                TicketEvent::ConstraintsUpdated { .. } => "ConstraintsUpdated",
+                TicketEvent::Revoked => "TicketRevoked",
+                TicketEvent::Expired => "TicketExpired",
+                TicketEvent::ReIssued { .. } => "TicketReIssued",
+            },
+            Self::Peer { event, .. } => match event {
+                PeerEvent::GrantCreated { .. } => "GrantCreated",
+                PeerEvent::GrantRevoked { .. } => "GrantRevoked",
+                PeerEvent::AllGrantsRevoked { .. } => "AllGrantsRevoked",
+                PeerEvent::Whitelisted { .. } => "PeerWhitelisted",
+                PeerEvent::WhitelistRevoked { .. } => "PeerWhitelistRevoked",
+                PeerEvent::TrustAdded { .. } => "PeerTrustAdded",
+                PeerEvent::TrustRemoved { .. } => "PeerTrustRemoved",
+            },
+            Self::Sync { event, .. } => match event {
+                SyncEvent::WatcherStarted { .. } => "WatcherStarted",
+                SyncEvent::WatcherStopped { .. } => "WatcherStopped",
+                SyncEvent::ReadSyncStarted { .. } => "ReadSyncStarted",
+                SyncEvent::ReadSyncStopped { .. } => "ReadSyncStopped",
+                SyncEvent::ProgressUpdated { .. } => "SyncProgressUpdated",
+                SyncEvent::AllStopped { .. } => "AllSyncStopped",
+            },
+        }
+    }
+
+    /// Serialize the inner event to JSON for the event store payload.
+    pub fn payload_json(&self) -> String {
+        match self {
+            Self::Ticket { event, .. } => serde_json::to_string(event).unwrap_or_default(),
+            Self::Peer { event, .. } => serde_json::to_string(event).unwrap_or_default(),
+            Self::Sync { event, .. } => serde_json::to_string(event).unwrap_or_default(),
+        }
+    }
+}

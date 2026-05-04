@@ -301,11 +301,7 @@ async fn migrations_are_tracked_in_schema_migrations_table() {
     let expected: i64 = std::fs::read_dir(&migrations_dir)
         .expect("read migrations dir")
         .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.file_name()
-                .to_str()
-                .is_some_and(|n| n.ends_with(".sql"))
-        })
+        .filter(|e| e.file_name().to_str().is_some_and(|n| n.ends_with(".sql")))
         .count() as i64;
 
     let conn = Connection::open(db_path).unwrap();

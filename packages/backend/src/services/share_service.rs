@@ -452,6 +452,7 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
         .ok_or_else(|| AppError::not_found("share not found"))?;
 
     // Revoke all issued tickets for this share and cascade to entitlements
+    let mut revoked_ticket_ids = Vec::new();
     if let Ok(tickets) = state.ticket_store.list_issued().await {
         for t in &tickets {
             if t.share_id == share_id_str && t.status == TicketStatus::Pending {
@@ -460,6 +461,7 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
                     .revoke_all_entitlements_for_ticket(&t.id)
                     .await
                     .ok();
+                revoked_ticket_ids.push(t.id.clone());
             }
         }
     }
@@ -482,6 +484,18 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
             None,
         )
         .await;
+
+    // ── Dual-write: emit ticket revoked events ──────────────────────────
+    if !revoked_ticket_ids.is_empty() {
+        use crate::domain::event_emitter::{emit, ticket_event};
+        use crate::domain::ticket_reducer::TicketEvent;
+
+        let events: Vec<_> = revoked_ticket_ids
+            .iter()
+            .map(|tid| ticket_event(tid, TicketEvent::Revoked))
+            .collect();
+        emit(&state.ticket_store, &events).await;
+    }
 
     Ok(())
 }
@@ -735,6 +749,44 @@ pub async fn issue_ticket(
             Some(effective_ticket.id.clone()),
         )
         .await;
+
+    // ── Dual-write: emit events ──────────────────────────────────────────
+    {
+        use crate::domain::event_emitter::{emit, ticket_event};
+        use crate::domain::ticket_reducer::TicketEvent;
+
+        let max_uses_per = constraints
+            .iter()
+            .find_map(|c| match c {
+                crate::ticket_policy::TicketConstraint::MaxUses { max } => Some(*max),
+                #[allow(unreachable_patterns)]
+                _ => None,
+            })
+            .unwrap_or(1);
+
+        let mut events = vec![ticket_event(
+            &effective_ticket.id,
+            TicketEvent::Issued {
+                ticket_id: effective_ticket.id.clone(),
+                share_id: share_id.to_owned(),
+                mode: mode.to_owned(),
+                entitlement_count: count as u64,
+                max_uses_per_entitlement: max_uses_per,
+            },
+        )];
+
+        for ent in &entitlements {
+            events.push(ticket_event(
+                &effective_ticket.id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: ent.entitlement_id.clone(),
+                    max_uses: ent.max_uses,
+                },
+            ));
+        }
+
+        emit(&state.ticket_store, &events).await;
+    }
 
     Ok(IssuedTicket {
         ticket_id: effective_ticket.id,

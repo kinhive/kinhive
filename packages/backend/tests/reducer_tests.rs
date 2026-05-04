@@ -1,0 +1,763 @@
+//! Unit tests for the three domain reducers: ticket, peer, and sync.
+//!
+//! All reducers are pure functions — no IO, no database, no runtime.
+//! Tests verify state transitions, effect descriptors, and error cases.
+
+use backend_rs::domain::reducer::{DomainReducer, reduce_batch};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Ticket Reducer Tests
+// ═══════════════════════════════════════════════════════════════════════════
+
+mod ticket_reducer_tests {
+    use super::*;
+    use backend_rs::ticket_reducer::{
+        TicketEffect, TicketEvent, TicketReducer, TicketReducerError, TicketState,
+    };
+
+    fn pending(use_count: u64, max_uses: u64, entitlement_count: u64) -> TicketState {
+        TicketState::Pending {
+            use_count,
+            max_uses,
+            entitlement_count,
+        }
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn issued_event_is_idempotent_on_pending() {
+        let state = pending(0, 3, 0);
+        let event = TicketEvent::Issued {
+            ticket_id: "t1".into(),
+            share_id: "s1".into(),
+            mode: "Write".into(),
+            entitlement_count: 2,
+            max_uses_per_entitlement: 1,
+        };
+        let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, state);
+        assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn entitlement_created_increments_count() {
+        let state = pending(0, 3, 0);
+        let event = TicketEvent::EntitlementCreated {
+            entitlement_id: "e1".into(),
+            max_uses: 1,
+        };
+        let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(0, 3, 1),);
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn consumer_bound_increments_use_count() {
+        let state = pending(0, 3, 2);
+        let event = TicketEvent::ConsumerBound {
+            consumer_peer_id: "peer1".into(),
+        };
+        let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(1, 3, 2));
+        assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn consumer_bound_transitions_to_claimed_at_max() {
+        let state = pending(2, 3, 2);
+        let event = TicketEvent::ConsumerBound {
+            consumer_peer_id: "peer3".into(),
+        };
+        let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(
+            new_state,
+            TicketState::Claimed {
+                use_count: 3,
+                max_uses: 3,
+            }
+        );
+        assert!(effects.iter().any(
+            |e| matches!(e, TicketEffect::RecordActivity { kind, .. } if kind == "TicketClaimed")
+        ));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn revoke_from_pending_produces_cascade_effect() {
+        let state = pending(1, 3, 2);
+        let (new_state, effects) = TicketReducer::reduce(&state, &TicketEvent::Revoked).unwrap();
+        assert_eq!(new_state, TicketState::Revoked);
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, TicketEffect::CascadeRevokeEntitlements { .. }))
+        );
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, TicketEffect::UpdateCedarPolicy { .. }))
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn expired_from_pending() {
+        let state = pending(0, 3, 1);
+        let (new_state, effects) = TicketReducer::reduce(&state, &TicketEvent::Expired).unwrap();
+        assert_eq!(new_state, TicketState::Expired);
+        assert!(effects.iter().any(
+            |e| matches!(e, TicketEffect::RecordActivity { kind, .. } if kind == "TicketExpired")
+        ));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn constraints_updated_changes_max_uses() {
+        let state = pending(1, 3, 2);
+        let event = TicketEvent::ConstraintsUpdated {
+            new_max_uses: Some(10),
+        };
+        let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(1, 10, 2));
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, TicketEffect::UpdateCedarPolicy { .. }))
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn constraints_updated_preserves_max_uses_when_none() {
+        let state = pending(1, 5, 2);
+        let event = TicketEvent::ConstraintsUpdated { new_max_uses: None };
+        let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(1, 5, 2));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn re_issued_from_claimed_reactivates() {
+        let state = TicketState::Claimed {
+            use_count: 3,
+            max_uses: 3,
+        };
+        let event = TicketEvent::ReIssued {
+            additional_entitlements: 5,
+        };
+        let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(3, 3, 5));
+        assert!(effects.iter().any(
+            |e| matches!(e, TicketEffect::RecordActivity { kind, .. } if kind == "TicketReIssued")
+        ));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn re_issued_from_pending_adds_entitlements() {
+        let state = pending(1, 3, 2);
+        let event = TicketEvent::ReIssued {
+            additional_entitlements: 3,
+        };
+        let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(1, 3, 5));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn re_issued_from_expired_reactivates() {
+        let state = TicketState::Expired;
+        let event = TicketEvent::ReIssued {
+            additional_entitlements: 2,
+        };
+        let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(0, 1, 0));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn revoked_state_rejects_all_events() {
+        let state = TicketState::Revoked;
+        let events = vec![
+            TicketEvent::ConsumerBound {
+                consumer_peer_id: "p".into(),
+            },
+            TicketEvent::Revoked,
+            TicketEvent::Expired,
+            TicketEvent::EntitlementCreated {
+                entitlement_id: "e".into(),
+                max_uses: 1,
+            },
+        ];
+        for event in &events {
+            let err = TicketReducer::reduce(&state, event).unwrap_err();
+            assert!(matches!(err, TicketReducerError::TerminalState { .. }));
+        }
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn claimed_rejects_non_reissue_events() {
+        let state = TicketState::Claimed {
+            use_count: 3,
+            max_uses: 3,
+        };
+        let err = TicketReducer::reduce(&state, &TicketEvent::Revoked).unwrap_err();
+        assert!(matches!(err, TicketReducerError::InvalidTransition { .. }));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn entitlement_claimed_is_noop_on_pending() {
+        let state = pending(0, 3, 2);
+        let event = TicketEvent::EntitlementClaimed {
+            entitlement_id: "e1".into(),
+            claimer_node_id: "n1".into(),
+        };
+        let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, state);
+        assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn batch_issue_then_bind_then_revoke() {
+        let initial = pending(0, 2, 0);
+        let events = vec![
+            TicketEvent::EntitlementCreated {
+                entitlement_id: "e1".into(),
+                max_uses: 1,
+            },
+            TicketEvent::EntitlementCreated {
+                entitlement_id: "e2".into(),
+                max_uses: 1,
+            },
+            TicketEvent::ConsumerBound {
+                consumer_peer_id: "p1".into(),
+            },
+            TicketEvent::ConsumerBound {
+                consumer_peer_id: "p2".into(),
+            },
+        ];
+        let (final_state, _) = reduce_batch::<TicketReducer>(&initial, &events).unwrap();
+        assert_eq!(
+            final_state,
+            TicketState::Claimed {
+                use_count: 2,
+                max_uses: 2,
+            }
+        );
+    }
+
+    #[test]
+    fn state_helper_is_terminal() {
+        assert!(!pending(0, 1, 0).is_terminal());
+        assert!(TicketState::Revoked.is_terminal());
+        assert!(TicketState::Expired.is_terminal());
+        assert!(
+            !TicketState::Claimed {
+                use_count: 1,
+                max_uses: 1
+            }
+            .is_terminal()
+        );
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Peer Reducer Tests
+// ═══════════════════════════════════════════════════════════════════════════
+
+mod peer_reducer_tests {
+    use super::*;
+    use backend_rs::peer_reducer::{PeerAccessReducer, PeerAccessState, PeerEffect, PeerEvent};
+
+    fn empty() -> PeerAccessState {
+        PeerAccessState::empty()
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn grant_created_increments_count_and_whitelists() {
+        let state = empty();
+        let event = PeerEvent::GrantCreated {
+            node_id: "n1".into(),
+            share_id: "s1".into(),
+            capability: "Read".into(),
+            entitlement_id: Some("e1".into()),
+        };
+        let (new_state, effects) = PeerAccessReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state.active_grants, 1);
+        assert!(new_state.whitelisted);
+        assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn grant_revoked_decrements_and_stops_sync() {
+        let state = PeerAccessState {
+            active_grants: 2,
+            whitelisted: true,
+            trusted: true,
+        };
+        let event = PeerEvent::GrantRevoked {
+            node_id: "n1".into(),
+            share_id: "s1".into(),
+        };
+        let (new_state, effects) = PeerAccessReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state.active_grants, 1);
+        assert!(new_state.whitelisted);
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, PeerEffect::StopSync { share_id } if share_id == "s1"))
+        );
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn grant_revoked_last_grant_removes_whitelist() {
+        let state = PeerAccessState {
+            active_grants: 1,
+            whitelisted: true,
+            trusted: true,
+        };
+        let event = PeerEvent::GrantRevoked {
+            node_id: "n1".into(),
+            share_id: "s1".into(),
+        };
+        let (new_state, effects) = PeerAccessReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state.active_grants, 0);
+        assert!(!new_state.whitelisted);
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, PeerEffect::RemoveFromWhitelist { .. }))
+        );
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn all_grants_revoked_resets_everything() {
+        let state = PeerAccessState {
+            active_grants: 5,
+            whitelisted: true,
+            trusted: true,
+        };
+        let event = PeerEvent::AllGrantsRevoked {
+            node_id: "n1".into(),
+        };
+        let (new_state, effects) = PeerAccessReducer::reduce(&state, &event).unwrap();
+        assert_eq!(
+            new_state,
+            PeerAccessState {
+                active_grants: 0,
+                whitelisted: false,
+                trusted: false,
+            }
+        );
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, PeerEffect::RemoveFromWhitelist { .. }))
+        );
+        assert!(effects.iter().any(
+            |e| matches!(e, PeerEffect::RecordActivity { kind, .. } if kind == "PeerRevoked")
+        ));
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn whitelist_toggle() {
+        let state = empty();
+        let (state, _) = PeerAccessReducer::reduce(
+            &state,
+            &PeerEvent::Whitelisted {
+                node_id: "n1".into(),
+            },
+        )
+        .unwrap();
+        assert!(state.whitelisted);
+        let (state, _) = PeerAccessReducer::reduce(
+            &state,
+            &PeerEvent::WhitelistRevoked {
+                node_id: "n1".into(),
+            },
+        )
+        .unwrap();
+        assert!(!state.whitelisted);
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn trust_toggle() {
+        let state = empty();
+        let (state, _) = PeerAccessReducer::reduce(
+            &state,
+            &PeerEvent::TrustAdded {
+                node_id: "n1".into(),
+            },
+        )
+        .unwrap();
+        assert!(state.trusted);
+        let (state, _) = PeerAccessReducer::reduce(
+            &state,
+            &PeerEvent::TrustRemoved {
+                node_id: "n1".into(),
+            },
+        )
+        .unwrap();
+        assert!(!state.trusted);
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn batch_grants_then_revoke_all() {
+        let initial = empty();
+        let events = vec![
+            PeerEvent::GrantCreated {
+                node_id: "n1".into(),
+                share_id: "s1".into(),
+                capability: "Read".into(),
+                entitlement_id: None,
+            },
+            PeerEvent::GrantCreated {
+                node_id: "n1".into(),
+                share_id: "s2".into(),
+                capability: "Write".into(),
+                entitlement_id: None,
+            },
+            PeerEvent::AllGrantsRevoked {
+                node_id: "n1".into(),
+            },
+        ];
+        let (final_state, effects) = reduce_batch::<PeerAccessReducer>(&initial, &events).unwrap();
+        assert_eq!(final_state.active_grants, 0);
+        assert!(!final_state.whitelisted);
+        assert!(!final_state.trusted);
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, PeerEffect::RemoveFromWhitelist { .. }))
+        );
+    }
+
+    #[test]
+    fn saturating_revoke_from_zero() {
+        let state = empty();
+        let event = PeerEvent::GrantRevoked {
+            node_id: "n1".into(),
+            share_id: "s1".into(),
+        };
+        let (new_state, _) = PeerAccessReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state.active_grants, 0);
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Sync Reducer Tests
+// ═══════════════════════════════════════════════════════════════════════════
+
+mod sync_reducer_tests {
+    use super::*;
+    use backend_rs::sync_reducer::{
+        SyncEffect, SyncEvent, SyncReducer, SyncReducerError, SyncState,
+    };
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn idle_to_watching() {
+        let state = SyncState::Idle;
+        let event = SyncEvent::WatcherStarted {
+            share_id: "s1".into(),
+            root_path: "/tmp".into(),
+        };
+        let (new_state, effects) = SyncReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, SyncState::Watching);
+        assert!(effects.iter().any(
+            |e| matches!(e, SyncEffect::RecordActivity { kind, .. } if kind == "WatcherStarted")
+        ));
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn idle_to_read_syncing() {
+        let state = SyncState::Idle;
+        let event = SyncEvent::ReadSyncStarted {
+            share_id: "s1".into(),
+            root_path: "/tmp".into(),
+        };
+        let (new_state, effects) = SyncReducer::reduce(&state, &event).unwrap();
+        assert_eq!(
+            new_state,
+            SyncState::ReadSyncing {
+                processed_items: 0,
+                total_items: 0,
+            }
+        );
+        assert!(effects.iter().any(
+            |e| matches!(e, SyncEffect::RecordActivity { kind, .. } if kind == "ReadSyncStarted")
+        ));
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn watching_to_bidirectional() {
+        let state = SyncState::Watching;
+        let event = SyncEvent::ReadSyncStarted {
+            share_id: "s1".into(),
+            root_path: "/tmp".into(),
+        };
+        let (new_state, _) = SyncReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, SyncState::Bidirectional);
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn read_syncing_to_bidirectional() {
+        let state = SyncState::ReadSyncing {
+            processed_items: 5,
+            total_items: 10,
+        };
+        let event = SyncEvent::WatcherStarted {
+            share_id: "s1".into(),
+            root_path: "/tmp".into(),
+        };
+        let (new_state, _) = SyncReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, SyncState::Bidirectional);
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn progress_update_in_read_syncing() {
+        let state = SyncState::ReadSyncing {
+            processed_items: 0,
+            total_items: 0,
+        };
+        let event = SyncEvent::ProgressUpdated {
+            share_id: "s1".into(),
+            processed_items: 7,
+            total_items: 20,
+        };
+        let (new_state, effects) = SyncReducer::reduce(&state, &event).unwrap();
+        assert_eq!(
+            new_state,
+            SyncState::ReadSyncing {
+                processed_items: 7,
+                total_items: 20,
+            }
+        );
+        assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn progress_update_in_bidirectional_is_noop() {
+        let state = SyncState::Bidirectional;
+        let event = SyncEvent::ProgressUpdated {
+            share_id: "s1".into(),
+            processed_items: 5,
+            total_items: 10,
+        };
+        let (new_state, _) = SyncReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, SyncState::Bidirectional);
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn watching_stopped_to_idle() {
+        let state = SyncState::Watching;
+        let (new_state, effects) = SyncReducer::reduce(
+            &state,
+            &SyncEvent::WatcherStopped {
+                share_id: "s1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(new_state, SyncState::Idle);
+        assert!(effects.iter().any(
+            |e| matches!(e, SyncEffect::RecordActivity { kind, .. } if kind == "WatcherStopped")
+        ));
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn read_sync_stopped_to_idle() {
+        let state = SyncState::ReadSyncing {
+            processed_items: 10,
+            total_items: 10,
+        };
+        let (new_state, effects) = SyncReducer::reduce(
+            &state,
+            &SyncEvent::ReadSyncStopped {
+                share_id: "s1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(new_state, SyncState::Idle);
+        assert!(effects.iter().any(
+            |e| matches!(e, SyncEffect::RecordActivity { kind, .. } if kind == "ReadSyncStopped")
+        ));
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn bidirectional_watcher_stopped_becomes_read_syncing() {
+        let state = SyncState::Bidirectional;
+        let (new_state, _) = SyncReducer::reduce(
+            &state,
+            &SyncEvent::WatcherStopped {
+                share_id: "s1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            new_state,
+            SyncState::ReadSyncing {
+                processed_items: 0,
+                total_items: 0,
+            }
+        );
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn bidirectional_read_sync_stopped_becomes_watching() {
+        let state = SyncState::Bidirectional;
+        let (new_state, _) = SyncReducer::reduce(
+            &state,
+            &SyncEvent::ReadSyncStopped {
+                share_id: "s1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(new_state, SyncState::Watching);
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn all_stopped_from_watching() {
+        let state = SyncState::Watching;
+        let (new_state, effects) = SyncReducer::reduce(
+            &state,
+            &SyncEvent::AllStopped {
+                share_id: "s1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(new_state, SyncState::Stopped);
+        assert!(effects.iter().any(
+            |e| matches!(e, SyncEffect::RecordActivity { kind, .. } if kind == "AllSyncStopped")
+        ));
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn all_stopped_from_read_syncing() {
+        let state = SyncState::ReadSyncing {
+            processed_items: 5,
+            total_items: 10,
+        };
+        let (new_state, _) = SyncReducer::reduce(
+            &state,
+            &SyncEvent::AllStopped {
+                share_id: "s1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(new_state, SyncState::Stopped);
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn all_stopped_from_bidirectional() {
+        let state = SyncState::Bidirectional;
+        let (new_state, _) = SyncReducer::reduce(
+            &state,
+            &SyncEvent::AllStopped {
+                share_id: "s1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(new_state, SyncState::Stopped);
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn stopped_rejects_all_events() {
+        let state = SyncState::Stopped;
+        let events = vec![
+            SyncEvent::WatcherStarted {
+                share_id: "s1".into(),
+                root_path: "/tmp".into(),
+            },
+            SyncEvent::ReadSyncStarted {
+                share_id: "s1".into(),
+                root_path: "/tmp".into(),
+            },
+            SyncEvent::WatcherStopped {
+                share_id: "s1".into(),
+            },
+            SyncEvent::AllStopped {
+                share_id: "s1".into(),
+            },
+        ];
+        for event in &events {
+            let err = SyncReducer::reduce(&state, event).unwrap_err();
+            assert_eq!(err.message, "sync already stopped");
+        }
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn idle_ignores_stop_events() {
+        let state = SyncState::Idle;
+        let stop_events = vec![
+            SyncEvent::WatcherStopped {
+                share_id: "s1".into(),
+            },
+            SyncEvent::ReadSyncStopped {
+                share_id: "s1".into(),
+            },
+            SyncEvent::AllStopped {
+                share_id: "s1".into(),
+            },
+        ];
+        for event in &stop_events {
+            let (new_state, effects) = SyncReducer::reduce(&state, event).unwrap();
+            assert_eq!(new_state, SyncState::Idle);
+            assert!(effects.is_empty());
+        }
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn full_lifecycle_batch() {
+        let initial = SyncState::Idle;
+        let events = vec![
+            SyncEvent::WatcherStarted {
+                share_id: "s1".into(),
+                root_path: "/tmp".into(),
+            },
+            SyncEvent::ReadSyncStarted {
+                share_id: "s1".into(),
+                root_path: "/tmp".into(),
+            },
+            SyncEvent::ProgressUpdated {
+                share_id: "s1".into(),
+                processed_items: 10,
+                total_items: 20,
+            },
+            SyncEvent::WatcherStopped {
+                share_id: "s1".into(),
+            },
+            SyncEvent::ReadSyncStopped {
+                share_id: "s1".into(),
+            },
+        ];
+        let (final_state, _) = reduce_batch::<SyncReducer>(&initial, &events).unwrap();
+        assert_eq!(final_state, SyncState::Idle);
+    }
+}

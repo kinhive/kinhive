@@ -79,6 +79,34 @@ pub async fn revoke_peer(
                 None,
             )
             .await;
+
+        // ── Dual-write: emit peer revocation events ──────────────────────
+        {
+            use crate::domain::event_emitter::{emit, peer_event};
+            use crate::domain::peer_reducer::PeerEvent;
+
+            let mut events: Vec<_> = affected_shares
+                .iter()
+                .map(|share_id| {
+                    peer_event(
+                        peer_id_str,
+                        PeerEvent::GrantRevoked {
+                            node_id: peer_id_str.to_owned(),
+                            share_id: share_id.clone(),
+                        },
+                    )
+                })
+                .collect();
+
+            events.push(peer_event(
+                peer_id_str,
+                PeerEvent::AllGrantsRevoked {
+                    node_id: peer_id_str.to_owned(),
+                },
+            ));
+
+            emit(&state.ticket_store, &events).await;
+        }
     }
 
     Ok(PeerRevocationResult {
@@ -129,6 +157,24 @@ pub async fn revoke_peer_share(
             && let Ok(id) = iroh::EndpointId::from_str(peer_id_str)
         {
             state.auth.revoke(id);
+        }
+
+        // ── Dual-write: emit grant revoked event ─────────────────────────
+        {
+            use crate::domain::event_emitter::{emit_one, peer_event};
+            use crate::domain::peer_reducer::PeerEvent;
+
+            emit_one(
+                &state.ticket_store,
+                peer_event(
+                    peer_id_str,
+                    PeerEvent::GrantRevoked {
+                        node_id: peer_id_str.to_owned(),
+                        share_id: share_id.to_owned(),
+                    },
+                ),
+            )
+            .await;
         }
     }
 
@@ -240,6 +286,29 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
                 None,
             )
             .await;
+    }
+
+    // ── Dual-write: emit expiration and grant revocation events ──────────
+    {
+        use crate::domain::event_emitter::{emit, peer_event};
+        use crate::domain::peer_reducer::PeerEvent;
+
+        let events: Vec<_> = affected_grants
+            .iter()
+            .map(|grant| {
+                peer_event(
+                    &grant.node_id,
+                    PeerEvent::GrantRevoked {
+                        node_id: grant.node_id.clone(),
+                        share_id: grant.share_id.clone(),
+                    },
+                )
+            })
+            .collect();
+
+        if !events.is_empty() {
+            emit(&state.ticket_store, &events).await;
+        }
     }
 
     removed_count

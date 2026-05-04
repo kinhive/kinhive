@@ -23,8 +23,13 @@ pub use store::trusted_peers;
 pub use protocol::entitlement_claim;
 
 // Backward-compatible re-exports: modules moved to their home directories.
+pub use domain::event_emitter;
+pub use domain::events;
+pub use domain::peer_reducer;
 pub use domain::reducer;
+pub use domain::sync_reducer;
 pub use domain::ticket_policy;
+pub use domain::ticket_reducer;
 pub use handlers::peer_api;
 
 use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64, time::Duration};
