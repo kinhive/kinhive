@@ -61,8 +61,8 @@ describe("CommandPalette", () => {
 		expect(target.textContent).toContain("Go to Links");
 		expect(target.textContent).toContain("Go to People");
 		expect(target.textContent).toContain("Go to Storage");
-		expect(target.textContent).toContain("New Folder");
-		expect(target.textContent).toContain("Add Shared Folder");
+		expect(target.textContent).toContain("Share a Folder");
+		expect(target.textContent).toContain("Join Shared Folder");
 	});
 
 	it("closes on Ctrl+K again", () => {
@@ -89,7 +89,7 @@ describe("CommandPalette", () => {
 		const buttons = target.querySelectorAll("button.action-row");
 		const labels = Array.from(buttons).map((b) => b.textContent?.trim());
 		expect(labels).toContain("Go to Folders");
-		expect(labels).toContain("New Folder");
+		expect(labels).toContain("Share a Folder");
 		expect(labels).not.toContain("Go to People");
 	});
 
@@ -116,27 +116,27 @@ describe("CommandPalette", () => {
 		expect(target.querySelector("input")).toBeNull();
 	});
 
-	it("calls onOpenCreate when New Folder command is run", () => {
+	it("calls onOpenCreate when Share a Folder command is run", () => {
 		const onOpenCreate = vi.fn();
 		const { target } = mountCommandPalette({ onOpenCreate });
 		triggerCommandPalette();
 		flush();
 		const buttons = target.querySelectorAll("button.action-row");
 		const btn = Array.from(buttons).find(
-			(b) => b.textContent?.trim() === "New Folder",
+			(b) => b.textContent?.trim() === "Share a Folder",
 		) as HTMLButtonElement;
 		btn.click();
 		expect(onOpenCreate).toHaveBeenCalled();
 	});
 
-	it("calls onOpenJoin when Add Shared Folder command is run", () => {
+	it("calls onOpenJoin when Join Shared Folder command is run", () => {
 		const onOpenJoin = vi.fn();
 		const { target } = mountCommandPalette({ onOpenJoin });
 		triggerCommandPalette();
 		flush();
 		const buttons = target.querySelectorAll("button.action-row");
 		const btn = Array.from(buttons).find(
-			(b) => b.textContent?.trim() === "Add Shared Folder",
+			(b) => b.textContent?.trim() === "Join Shared Folder",
 		) as HTMLButtonElement;
 		btn.click();
 		expect(onOpenJoin).toHaveBeenCalled();

@@ -9,6 +9,7 @@ function mountTicketsTab(props: {
 		id: string;
 		mode: string;
 		status: string;
+		shareId: string;
 		constraintsLabel: string;
 		useCount: number;
 		ticket: string;
@@ -21,6 +22,7 @@ function mountTicketsTab(props: {
 	}[];
 	ticketsError: string | null;
 	onRevokeTicket: (id: string) => void;
+	shares: { id: string; name?: string; rootPath?: string }[];
 }) {
 	const target = document.createElement("div");
 	mount(TicketsTab, { target, props });
@@ -33,6 +35,7 @@ describe("TicketsTab", () => {
 			id: "t1",
 			mode: "Read",
 			status: "pending",
+			shareId: "share1",
 			constraintsLabel: "max 5 uses",
 			useCount: 2,
 			ticket: "docabc123",
@@ -41,10 +44,16 @@ describe("TicketsTab", () => {
 			id: "t2",
 			mode: "Write",
 			status: "revoked",
+			shareId: "share2",
 			constraintsLabel: "unlimited",
 			useCount: 0,
 			ticket: "docdef456",
 		},
+	];
+
+	const mockShares = [
+		{ id: "share1", name: "My Folder" },
+		{ id: "share2", name: "Work Folder" },
 	];
 
 	const mockJoined = [
@@ -62,6 +71,7 @@ describe("TicketsTab", () => {
 			joinedTickets: [],
 			ticketsError: null,
 			onRevokeTicket: vi.fn(),
+			shares: [],
 		});
 		expect(el.textContent).toContain("Active Links");
 	});
@@ -72,6 +82,7 @@ describe("TicketsTab", () => {
 			joinedTickets: [],
 			ticketsError: null,
 			onRevokeTicket: vi.fn(),
+			shares: [],
 		});
 		expect(el.textContent).toContain("Shared with me");
 	});
@@ -82,6 +93,7 @@ describe("TicketsTab", () => {
 			joinedTickets: [],
 			ticketsError: null,
 			onRevokeTicket: vi.fn(),
+			shares: [],
 		});
 		expect(el.textContent).toContain("No active links yet.");
 		expect(el.textContent).toContain("Nothing shared with you yet.");
@@ -93,6 +105,7 @@ describe("TicketsTab", () => {
 			joinedTickets: [],
 			ticketsError: "Failed to fetch tickets",
 			onRevokeTicket: vi.fn(),
+			shares: [],
 		});
 		expect(el.textContent).toContain("Failed to fetch tickets");
 	});
@@ -103,8 +116,10 @@ describe("TicketsTab", () => {
 			joinedTickets: [],
 			ticketsError: null,
 			onRevokeTicket: vi.fn(),
+			shares: mockShares,
 		});
 		expect(el.textContent).toContain("View-only link · active · max 5 uses");
+		expect(el.textContent).toContain("Folder: My Folder");
 		expect(el.textContent).toContain("Uses: 2");
 		expect(el.textContent).toContain("docabc123");
 	});
@@ -115,6 +130,7 @@ describe("TicketsTab", () => {
 			joinedTickets: [],
 			ticketsError: null,
 			onRevokeTicket: vi.fn(),
+			shares: mockShares,
 		});
 		const revokeButtons = el.querySelectorAll("button");
 		expect(revokeButtons.length).toBe(2);
@@ -131,6 +147,7 @@ describe("TicketsTab", () => {
 			joinedTickets: [],
 			ticketsError: null,
 			onRevokeTicket: onRevoke,
+			shares: mockShares,
 		});
 		const revokeBtn = el.querySelector("button") as HTMLButtonElement;
 		revokeBtn.click();
@@ -143,6 +160,7 @@ describe("TicketsTab", () => {
 			joinedTickets: mockJoined,
 			ticketsError: null,
 			onRevokeTicket: vi.fn(),
+			shares: [],
 		});
 		expect(el.textContent).toContain("Share " + "a".repeat(64));
 		expect(el.textContent).toContain("Destination: /home/user/shared");

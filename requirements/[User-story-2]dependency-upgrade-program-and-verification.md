@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready to start
+- State: Phase 1 Implemented (Phases 2–4 pending)
+- Readiness: Done (Phase 1)
 - Priority: Medium
 
 ## Story
@@ -20,18 +20,18 @@ so that security and compatibility improvements land safely with repeatable veri
 
 ## Acceptance Criteria
 
-- [ ] Safe patch/minor updates applied and verified.
+- [x] Safe patch/minor updates applied and verified.
 - [ ] Major upgrade candidates are tracked with explicit go/no-go criteria.
-- [ ] Verification checklist is green after each phase.
+- [x] Verification checklist is green after each phase.
 - [ ] Upgrade decisions and risks are documented.
 
 ## Delivery Phases
 
 ### Phase 1: Safe Updates (Patch/Minor)
 
-- [ ] Run workspace package updates within semver ranges.
-- [ ] Run cargo lockfile updates for backend.
-- [ ] Verify:
+- [x] Run workspace package updates within semver ranges.
+- [x] Run cargo lockfile updates for backend.
+- [x] Verify:
   - `pnpm build`
   - `pnpm test:frontend`
   - `pnpm test:e2e:backend`
