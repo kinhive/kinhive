@@ -2,9 +2,10 @@
 
 ## Status
 
-- State: Analysis complete
+- State: Superseded by deeper analysis
 - Execution: Not started
 - Priority: Medium
+- See: `spdd/analysis/GGQPA-XXX-202605041200-[Analysis]-event-sourcing-state-machine-reducers.md`
 
 ## Decision Summary
 

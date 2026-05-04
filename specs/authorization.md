@@ -109,8 +109,10 @@ When a ticket is revoked via `POST /api/tickets/revoke`:
 
 - All entitlements associated with the ticket are revoked (cascade delete)
 - All peer grants that were created via those entitlements are identified and removed
-- For each affected grant's share, the read-sync task is stopped
+- For each affected grant's share, the read-sync task **on this node** is stopped (node-local operation; does not affect remote peers' sync tasks)
 - If a peer has no remaining grants after cascade removal, the peer is also removed from the whitelist
+
+> **Note**: Remote peers are not immediately disconnected. Existing connections continue until the peer attempts to reconnect, at which point the whitelist check rejects them. This is an Iroh 0.98.x limitation (no per-peer connection close API).
 
 ## § Peer Grant Updates
 
@@ -126,7 +128,7 @@ A background task runs every 10 seconds and enforces continuous authorization:
 
 1. **Entitlement expiry**: Entitlements with `expires_at` in the past (status `pending` or `claimed`) are marked as `expired`.
 2. **Grant cascade**: Peer grants linked to newly-expired entitlements via `granted_via_entitlement_id` are identified and removed.
-3. **Sync task cleanup**: Read-sync tasks for affected shares are stopped.
+3. **Sync task cleanup**: Read-sync tasks for affected shares are stopped (node-local; does not affect remote peers).
 4. **Whitelist cleanup**: Peers with no remaining grants are removed from the AuthHook whitelist.
 5. **Activity logging**: An `EntitlementExpired` activity event is recorded for each expired entitlement.
 

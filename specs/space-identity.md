@@ -17,6 +17,16 @@ A **Space** is a named, mutable, access-controlled content graph. Each Space has
 
 The `NamespaceId` never changes regardless of content mutations — it IS the stable identity.
 
+### Current Simplification
+
+The current implementation enforces **1 Space = 1 filesystem root path**. This is an intentional simplification. The Space concept is designed to expand:
+
+- A Space may reference **multiple filesystem paths or individual files** in the future.
+- A single filesystem path or file may belong to **multiple Spaces** simultaneously.
+- The `NamespaceId` remains the stable identity regardless of how many paths a Space spans.
+
+Implementation and API changes to support multi-path Spaces are out of scope until the domain model requires it. When expanding, the iroh document key schema (`file:{rel_path}`, `meta:file:{rel_path}`) and `mirror_state` entries will need to accommodate per-root-path prefixes or a source-reference indirection layer.
+
 ## § Space Creation
 
 <!-- Informed by: [User-story-3] -->
