@@ -41,7 +41,8 @@ export component ShareCard(&{
 
 				if (share.rootPath) {
 					<p class="text-xs text-(--color-text-muted) truncate">
-						"Root: ";
+						"Root: "
+
 						{share.rootPath}
 					</p>
 				}

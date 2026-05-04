@@ -298,6 +298,7 @@ async fn same_size_update_syncs_via_mtime_detection() -> anyhow::Result<()> {
 /// Polling fallback must not produce false removals when a wide directory is
 /// truncated in cache and then scanned repeatedly without filesystem changes.
 #[tokio::test(flavor = "current_thread")]
+#[allow(clippy::await_holding_lock)] // Lock serializes env mutations; single-thread runtime prevents deadlock.
 async fn polling_wide_directory_does_not_false_remove_files() -> anyhow::Result<()> {
     let _env_lock = watcher_env_lock()
         .lock()

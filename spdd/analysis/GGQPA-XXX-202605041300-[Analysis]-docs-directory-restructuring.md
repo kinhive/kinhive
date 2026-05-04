@@ -10,14 +10,14 @@
 
 The `/docs` directory contains 11 files serving 5 distinct purposes:
 
-| Purpose | Files | Current Home | Better Home |
-|---------|-------|-------------|-------------|
-| **Unimplemented designs** | 01-content-sharing, 02-backup-space | docs/ | `spdd/analysis/` or `requirements/` |
-| **Implemented architecture decisions** | 03-connection-security, 08-ticket-architecture | docs/ | `specs/` (behavior) or keep as ADRs |
-| **Historical records** | 04-iroh-worklog | docs/ | Archive or delete |
-| **Process/contributor docs** | 05-project-structure, 06-openapi, 07-testing-strategy | docs/ | Keep in docs/ (redefined scope) |
-| **SPDD workflow docs** | spdd-migration, spdd-workflow-reference | docs/ | Keep in docs/ (process) |
-| **Architecture overview** | p2p-media.sharing-architecture | docs/ | `spdd/analysis/` |
+| Purpose                                | Files                                                 | Current Home | Better Home                         |
+| -------------------------------------- | ----------------------------------------------------- | ------------ | ----------------------------------- |
+| **Unimplemented designs**              | 01-content-sharing, 02-backup-space                   | docs/        | `spdd/analysis/` or `requirements/` |
+| **Implemented architecture decisions** | 03-connection-security, 08-ticket-architecture        | docs/        | `specs/` (behavior) or keep as ADRs |
+| **Historical records**                 | 04-iroh-worklog                                       | docs/        | Archive or delete                   |
+| **Process/contributor docs**           | 05-project-structure, 06-openapi, 07-testing-strategy | docs/        | Keep in docs/ (redefined scope)     |
+| **SPDD workflow docs**                 | spdd-migration, spdd-workflow-reference               | docs/        | Keep in docs/ (process)             |
+| **Architecture overview**              | p2p-media.sharing-architecture                        | docs/        | `spdd/analysis/`                    |
 
 The confusion: docs/ has no defined scope. It's a catch-all for "anything written down."
 
@@ -125,12 +125,14 @@ Add to `docs/README.md`:
 Process and contributor documentation — how to work on the project.
 
 ## What belongs here
+
 - Contributor guides and project conventions
 - Development workflows and tooling setup
 - Testing strategy and CI/CD documentation
 - SPDD workflow references
 
 ## What does NOT belong here
+
 - Feature designs → `spdd/analysis/`
 - Current behavior specifications → `specs/`
 - User stories and requirements → `requirements/`
@@ -151,17 +153,20 @@ All references must be updated to new locations in the same commit.
 ## Execution Phases
 
 ### Phase 1: Define scope + easy moves
+
 - Add `docs/README.md` with scope definition
 - Move 01, 02, p2p-media to `spdd/analysis/`
 - Delete 04-iroh-worklog
 - Update all cross-references
 
 ### Phase 2: Spec merges
+
 - Extract implemented portions of 03 into `specs/authorization.md`
 - Extract implemented portions of 08 into `specs/ticket-lifecycle.md`
 - Delete 03 and 08 after merge
 
 ### Phase 3: Renumber remaining docs
+
 - Remove numeric prefixes (05→ project-structure, 06→ openapi-frontend, 07→ testing-strategy)
 - Or keep numbering for reading order — low priority either way
 

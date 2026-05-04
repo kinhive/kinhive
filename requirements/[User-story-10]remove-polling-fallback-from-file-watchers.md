@@ -1,8 +1,8 @@
-# User Story 10: Remove Polling Fallback from File Watchers
+# User Story 10: Improve Polling Fallback for File Watchers
 
 ## Status
 
-- State: Proposed
+- State: Proposed (revised — polling retained)
 - Readiness: Ready to start
 - Priority: High (resource concern)
 
@@ -66,27 +66,25 @@ For our target users (personal devices syncing local folders):
 
 Removing the polling fallback is safe. For the edge cases, a clear error message and a future "manual sync trigger" API (out of scope for this story) provide a better UX than silently burning CPU on polling.
 
-## Proposed Behavior
+## Proposed Behavior (Revised)
 
-1. **Remove the polling path entirely** from `start_watcher`.
-2. If `notify` initialization fails, **return an error** instead of falling back.
-3. The error should propagate to the API layer so the user sees a clear message: the filesystem does not support real-time watching.
-4. Shares on unsupported filesystems can still be created and synced manually, but won't have automatic file detection.
-5. Remove `WatcherRuntimeConfig` fields related to polling: `force_polling`, `poll_min_interval`, `poll_max_interval`, `poll_backoff_factor`, `linux_nice_level`.
-6. Remove `WATCHER_FORCE_POLLING` environment variable.
+> **Decision change (2026-05-04)**: NFS/SMB usage is more common than initially estimated. Polling fallback is retained but improved:
+
+1. **Keep the polling fallback** — when `notify` initialization fails, fall back to polling.
+2. **Increase default polling interval**: Raise `WATCHER_POLL_MIN_SECS` from 2s to 10s and `WATCHER_POLL_MAX_SECS` from 30s to 120s.
+3. **Non-overlapping polls**: Ensure the previous polling cycle has completed before starting the next one. If a scan takes longer than the interval, skip the next scheduled poll rather than stacking.
+4. **User notification**: Log a warning when falling back to polling, including the filesystem type if detectable.
+5. **Keep `WATCHER_FORCE_POLLING`** for test use.
 
 ## Acceptance Criteria
 
-- [ ] Polling path removed from `start_watcher`.
-- [ ] `force_polling` config and env var removed.
-- [ ] Polling-related config fields removed from `WatcherRuntimeConfig`.
-- [ ] `start_watcher` returns `Err` when notify fails (no silent fallback).
-- [ ] Error message clearly indicates the filesystem doesn't support watching.
-- [ ] `incremental_scan` function removed or marked as dead code (if needed for other purposes).
-- [ ] `dir_cache` and adaptive backoff logic removed.
-- [ ] `set_low_priority_for_polling` helper removed.
+- [ ] Polling min interval raised to 10s default.
+- [ ] Polling max interval raised to 120s default.
+- [ ] Polling loop ensures previous scan completes before starting new one (no overlap).
+- [ ] Warning logged when falling back to polling mode.
 - [ ] Existing notify-path tests continue to pass.
-- [ ] `specs/watcher-behavior.md` § OS-Native Watching with Polling Fallback updated to reflect removal.
+- [ ] Polling-path tests (e2e_sync) continue to pass.
+- [ ] `specs/watcher-behavior.md` updated to reflect improved polling behavior.
 
 ## Out of Scope
 

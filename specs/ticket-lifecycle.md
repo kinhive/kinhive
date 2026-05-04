@@ -33,12 +33,12 @@ The caller must revoke or re-share the folder to generate a fresh ticket in thes
 
 <!-- Informed by: current implementation -->
 
-| Status | Meaning |
-|--------|---------|
-| `Pending` | Active, can be used for joins |
+| Status    | Meaning                        |
+| --------- | ------------------------------ |
+| `Pending` | Active, can be used for joins  |
 | `Claimed` | All entitlement uses exhausted |
-| `Revoked` | Manually revoked by owner |
-| `Expired` | Time-based constraint elapsed |
+| `Revoked` | Manually revoked by owner      |
+| `Expired` | Time-based constraint elapsed  |
 
 ## § Ticket Revocation
 

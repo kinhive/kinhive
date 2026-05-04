@@ -144,7 +144,8 @@ fn sample_issued_with_constraints(
 }
 
 // ── Step 1: validate_local_ticket ────────────────────────────────────────────
-/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"#[tokio::test]
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
+#[tokio::test]
 async fn step1_returns_none_for_unknown_ticket() {
     let ctx = TestPipelineState::new().await;
     let result = validate_local_ticket(&ctx.state, "nonexistent-ticket").await;
@@ -204,7 +205,8 @@ async fn step1_rejects_expired_ticket() {
 }
 
 // ── Step 2: validate_entitlement ─────────────────────────────────────────────
-/// Spec: specs/authorization.md § "Entitlement Claim Flow"#[tokio::test]
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+#[tokio::test]
 async fn step2_rejects_nonexistent_entitlement() {
     let ctx = TestPipelineState::new().await;
     let ticket = sample_issued("t-1", "ticket-str-1");
@@ -221,7 +223,8 @@ async fn step2_rejects_nonexistent_entitlement() {
 }
 
 // ── Step 7: consume_local_ticket ─────────────────────────────────────────────
-/// Spec: specs/authorization.md § "Entitlement Claim Flow"#[tokio::test]
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+#[tokio::test]
 async fn step7_returns_ticket_id_when_already_bound() {
     let ctx = TestPipelineState::new().await;
     let ticket = sample_issued("t-bound", "bound-ticket-str");
@@ -297,7 +300,8 @@ async fn step7_claims_ticket_at_max_uses() {
 }
 
 // ── Step 8: finalize_join ────────────────────────────────────────────────────
-/// Spec: specs/space-identity.md § "Space Creation"#[tokio::test]
+/// Spec: specs/space-identity.md § "Space Creation"
+#[tokio::test]
 async fn step8_records_joined_ticket_and_activity() {
     let ctx = TestPipelineState::new().await;
 

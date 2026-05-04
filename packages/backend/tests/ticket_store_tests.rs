@@ -304,7 +304,7 @@ async fn migrations_are_tracked_in_schema_migrations_table() {
         .filter(|e| {
             e.file_name()
                 .to_str()
-                .map_or(false, |n| n.ends_with(".sql"))
+                .is_some_and(|n| n.ends_with(".sql"))
         })
         .count() as i64;
 
@@ -336,13 +336,13 @@ fn migration_version_prefixes_are_unique() {
         }
         let stem = filename.strip_suffix(".sql").unwrap().to_owned();
         let version_str: String = stem.chars().take_while(|c| c.is_ascii_digit()).collect();
-        if let Ok(version) = version_str.parse::<u32>() {
-            if let Some(prev) = seen.insert(version, stem.clone()) {
-                panic!(
-                    "duplicate migration version {}: '{}' and '{}'",
-                    version, prev, stem
-                );
-            }
+        if let Ok(version) = version_str.parse::<u32>()
+            && let Some(prev) = seen.insert(version, stem.clone())
+        {
+            panic!(
+                "duplicate migration version {}: '{}' and '{}'",
+                version, prev, stem
+            );
         }
     }
     assert!(

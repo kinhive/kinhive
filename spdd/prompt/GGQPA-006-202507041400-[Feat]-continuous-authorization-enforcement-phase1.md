@@ -1,12 +1,12 @@
 # REASONS Canvas — Continuous Authorization Enforcement (Phase 1)
 
-| Field        | Value |
-|-------------|-------|
-| **Feature** | [User-story-6] Continuous Authorization Enforcement — Phase 1 |
+| Field       | Value                                                                                          |
+| ----------- | ---------------------------------------------------------------------------------------------- |
+| **Feature** | [User-story-6] Continuous Authorization Enforcement — Phase 1                                  |
 | **Scope**   | Immediate revocation enforcement: sync-task stopping on peer/share revocation + ticket cascade |
-| **Owner**   | Agent |
-| **Status**  | Implemented |
-| **Created** | 2025-07-04 |
+| **Owner**   | Agent                                                                                          |
+| **Status**  | Implemented                                                                                    |
+| **Created** | 2025-07-04                                                                                     |
 
 ---
 
@@ -25,14 +25,14 @@ Source: `requirements/[User-story-6]continuous-authorization-enforcement.md`
 
 ## E — Entry Points
 
-| Layer     | File | Change |
-|-----------|------|--------|
-| Sync      | `src/sync/progress.rs` | Added `stop_doc(&NamespaceId) -> bool` to `ReadSyncManager` |
-| Store     | `src/store/peer_grant_store.rs` | Added `list_grants_by_entitlement_ids(&[String])` |
-| Service   | `src/services/peer_service.rs` | Enhanced `revoke_peer()` and `revoke_peer_share()` with sync-task stopping |
-| Handler   | `src/handlers/tickets.rs` | Enhanced `ticket_revoke` with grant cascade logic |
-| Tests     | `tests/api.rs` | Added `revoke_peer_share_stops_sync_task` and `ticket_revoke_cascades_to_peer_grants` |
-| Spec      | `specs/authorization.md` | Updated §Peer Revocation, §Per-Share Peer Revocation; added §Ticket Revocation Cascade |
+| Layer   | File                            | Change                                                                                 |
+| ------- | ------------------------------- | -------------------------------------------------------------------------------------- |
+| Sync    | `src/sync/progress.rs`          | Added `stop_doc(&NamespaceId) -> bool` to `ReadSyncManager`                            |
+| Store   | `src/store/peer_grant_store.rs` | Added `list_grants_by_entitlement_ids(&[String])`                                      |
+| Service | `src/services/peer_service.rs`  | Enhanced `revoke_peer()` and `revoke_peer_share()` with sync-task stopping             |
+| Handler | `src/handlers/tickets.rs`       | Enhanced `ticket_revoke` with grant cascade logic                                      |
+| Tests   | `tests/api.rs`                  | Added `revoke_peer_share_stops_sync_task` and `ticket_revoke_cascades_to_peer_grants`  |
+| Spec    | `specs/authorization.md`        | Updated §Peer Revocation, §Per-Share Peer Revocation; added §Ticket Revocation Cascade |
 
 ---
 
@@ -81,6 +81,7 @@ flowchart TD
 ## N — Norms
 
 Per `spdd/template/backend-norms.md`:
+
 - Services own business logic; handlers are thin HTTP adapters.
 - Integration tests use `TempDir` and real stores.
 - Clippy warnings treated as errors.
@@ -90,6 +91,7 @@ Per `spdd/template/backend-norms.md`:
 ## S — Safeguards
 
 Per `spdd/template/global-safeguards.md`:
+
 - SQL IN clause uses parameterized queries (no injection).
 - Grant removal is idempotent.
 - Whitelist removal only when no grants remain (defense-in-depth preserved).

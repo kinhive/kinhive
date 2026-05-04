@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS events (
     sequence    INTEGER NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_events_stream ON events(stream_id, sequence);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_events_stream_seq ON events(stream_id, sequence);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type);
 CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
 

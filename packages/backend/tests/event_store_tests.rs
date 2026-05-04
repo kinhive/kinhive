@@ -252,7 +252,10 @@ impl DomainReducer for CounterReducer {
             }
             (CounterState::Positive(cur), CounterEvent::Increment(n)) => {
                 let new = cur + n;
-                Ok((CounterState::Positive(new), vec![CounterEffect::Notify(new)]))
+                Ok((
+                    CounterState::Positive(new),
+                    vec![CounterEffect::Notify(new)],
+                ))
             }
             (_, CounterEvent::Reset) => Ok((CounterState::Zero, vec![])),
         }
@@ -284,8 +287,7 @@ fn reduce_batch_folds_events() {
         CounterEvent::Increment(1),
     ];
 
-    let (state, effects) =
-        reduce_batch::<CounterReducer>(&CounterState::Zero, &events).unwrap();
+    let (state, effects) = reduce_batch::<CounterReducer>(&CounterState::Zero, &events).unwrap();
 
     assert_eq!(state, CounterState::Positive(1));
     assert_eq!(

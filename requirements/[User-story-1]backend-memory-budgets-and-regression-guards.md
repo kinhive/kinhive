@@ -46,9 +46,9 @@ so that regressions are detected early and sync remains stable on constrained ma
 
 ### Phase 3: CI Policy
 
-- [ ] Add dedicated memory test job on fixed runner class. *(deferred)*
-- [ ] Set initial budgets from captured baseline. *(deferred)*
-- [ ] Fail build on policy breach. *(deferred)*
+- [ ] Add dedicated memory test job on fixed runner class. _(deferred)_
+- [ ] Set initial budgets from captured baseline. _(deferred)_
+- [ ] Fail build on policy breach. _(deferred)_
 
 ## Out of Scope
 

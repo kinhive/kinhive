@@ -11,7 +11,8 @@ use backend_rs::reconciler::{
 };
 
 // ── Mirror Reconciliation Integration Tests ───────────────────────────────────
-/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"#[test]
+/// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"
+#[test]
 fn reconciler_handles_owner_adds_new_file() {
     // Scenario: Owner adds a new file, Bob doesn't have it yet
     // Expected: Reconciler plans a Create action
