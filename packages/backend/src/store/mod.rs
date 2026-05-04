@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod entitlement_store;
+pub mod event_store;
 pub mod mirror_state;
 pub mod peer_grant_store;
 pub mod ticket_store;

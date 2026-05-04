@@ -44,13 +44,13 @@ POST /api/shareTicket { docId, mode, entitlementCount: 3 }
 
 If existing ticket is Pending:
   → Add 3 new entitlements to existing ticket (current behavior: return existing)
-  
+
 If existing ticket is Claimed/Expired:
   → Reactivate ticket to Pending status
   → Add new entitlements
   → Old (claimed/expired) entitlements remain for audit
   → Return updated ticket
-  
+
 If existing ticket is Revoked:
   → 409 Conflict (intentional revocation should be respected)
 ```
@@ -70,12 +70,14 @@ stateDiagram-v2
 ```
 
 **Pros**:
+
 - Minimal API change (same endpoint, new behavior)
 - No cascade disruption for existing peers
 - Claimed/expired entitlements preserved for audit
 - Revoked state remains terminal (intentional revocation respected)
 
 **Cons**:
+
 - Existing ticket record mutates status back to Pending
 - Cedar policies accumulate (need cleanup strategy)
 
@@ -96,6 +98,7 @@ POST /api/shareTicket { docId, mode, entitlementCount: 3 }
 ### Option C: Auto-Revoke-and-Replace
 
 On re-share attempt against Claimed/Expired ticket:
+
 - Automatically revoke the old ticket (but **skip** grant cascade)
 - Create a fresh ticket record
 - Old entitlements/grants remain valid (no disruption)
@@ -139,3 +142,75 @@ If Option A is adopted:
 - `packages/backend/src/store/entitlement_store.rs` — `find_or_create_issued`
 - `packages/backend/src/handlers/tickets.rs` — `issue_ticket`
 - `docs/08-ticket-architecture.md`
+
+## Security Analysis: Ticket String Re-Sharing by Claimers
+
+### Threat Model
+
+When a ticket transitions from Claimed → Pending (via Option A re-issuance), anyone who still holds the ticket string — including previous claimers — could attempt to claim one of the **new** entitlements.
+
+**Attack scenario**:
+
+1. Alice shares a folder. Ticket issued with 1 entitlement.
+2. Bob claims the ticket (status → Claimed). Bob has the ticket string.
+3. Alice re-issues the ticket to share with Carol. Ticket → Pending with 1 new entitlement.
+4. Bob uses his copy of the ticket string to claim the new entitlement **before Carol does**.
+5. Carol cannot claim — all entitlements consumed.
+
+### Is This Actually Insecure?
+
+**No, but it is a UX footgun.** Here's why:
+
+1. **Bob already has access.** Bob's original entitlement and grant are still active. Re-claiming gives Bob a _second_ entitlement pointing to the same doc+mode — functionally a no-op. He doesn't gain elevated permissions.
+
+2. **The real risk is entitlement theft, not privilege escalation.** Bob steals Carol's entitlement slot. Carol can't join. Alice has to re-issue again. This is a denial-of-service on the invitation, not a security breach.
+
+3. **Iroh tickets are deterministic.** Anyone who ever received the ticket string can re-present it. This is inherent to the transport model, not introduced by Option A.
+
+### Mitigation Options
+
+| Mitigation | Effort | Effectiveness |
+|-----------|--------|---------------|
+| **M1: Per-node claim limit** — Reject claims from nodes that already hold an active entitlement for the same ticket | Low | High — blocks the exact attack vector |
+| **M2: Named entitlements** — Each entitlement includes an expected node ID (Alice specifies "this entitlement is for Carol's node") | Medium | Complete — but requires Alice to know Carol's node ID upfront |
+| **M3: Separate ticket strings** — Use non-deterministic tickets (random token appended) so each issuance has a unique claim URL | High | Complete — but changes the deterministic ticket model |
+
+### Recommendation Update
+
+**Add M1 (per-node claim limit)** to Option A's implementation:
+
+```rust
+// In claim_entitlement():
+// Before assigning an entitlement to the claimer, check:
+if ticket_store.has_active_grant(ticket_id, claimer_node_id)? {
+    return Err(Conflict("node already has an active grant for this ticket"));
+}
+```
+
+This prevents the re-claim attack with a single guard clause. Legitimate new peers can still claim. Previous claimers who already have access are correctly rejected.
+
+### Updated Acceptance Criteria
+
+Add to the existing criteria:
+
+- [ ] A node that already has an active entitlement+grant for a ticket cannot claim new entitlements from the same ticket.
+- [ ] The 409 response clearly states "node already has access to this share."
+
+### Updated State Diagram (with M1 guard)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: Issue ticket (N entitlements)
+    Pending --> Pending: Add entitlements (re-issue)
+    Pending --> Claimed: All entitlements consumed
+    Claimed --> Pending: Re-issue (add entitlements)
+    Pending --> Expired: Time elapsed
+    Expired --> Pending: Re-issue (add entitlements)
+    Pending --> Revoked: Manual revoke
+    Revoked --> [*]: Terminal
+
+    state ClaimGuard <<choice>>
+    Pending --> ClaimGuard: Node presents ticket
+    ClaimGuard --> Pending: Node already has grant → 409
+    ClaimGuard --> Pending: Assign entitlement → grant created
+```

@@ -1,10 +1,10 @@
 # REASONS Canvas — Living Specification Documents
 
-| Field | Value |
-|-------|-------|
-| **Canvas ID** | GGQPA-XXX-202507041200 |
-| **Story** | `requirements/[User-story-8]living-specification-documents.md` |
-| **Status** | Phase 1–3 implemented |
+| Field         | Value                                                          |
+| ------------- | -------------------------------------------------------------- |
+| **Canvas ID** | GGQPA-XXX-202507041200                                         |
+| **Story**     | `requirements/[User-story-8]living-specification-documents.md` |
+| **Status**    | Phase 1–3 implemented                                          |
 
 ## R — Requirements
 
@@ -20,6 +20,7 @@ Create `specs/` directory with living specification documents that describe **cu
 ## E — Existing Landscape
 
 Prior to this change:
+
 - `docs/` contained a mix of behavioral specs, architectural overviews, process docs, and historical worklogs
 - Tests had no traceability to specifications
 - No mechanism to determine if a failing test reflected a spec violation or a stale test
@@ -28,13 +29,13 @@ Prior to this change:
 
 ### Spec Files Created
 
-| File | Domain | Source |
-|------|--------|--------|
-| `specs/space-identity.md` | Space creation, identity, listing, removal, capabilities | docs/01, docs/02 |
-| `specs/authorization.md` | TLS identity, whitelist, tickets, entitlements, revocation | docs/03, User-story-6 |
-| `specs/sync-reconciliation.md` | Mirror sync, bidirectional sync, LWW, progress | docs/04 |
-| `specs/ticket-lifecycle.md` | Ticket issuance, statuses, constraints, entitlements | docs/08 |
-| `specs/watcher-behavior.md` | File watching, ignore patterns, mount validation | inline code |
+| File                           | Domain                                                     | Source                |
+| ------------------------------ | ---------------------------------------------------------- | --------------------- |
+| `specs/space-identity.md`      | Space creation, identity, listing, removal, capabilities   | docs/01, docs/02      |
+| `specs/authorization.md`       | TLS identity, whitelist, tickets, entitlements, revocation | docs/03, User-story-6 |
+| `specs/sync-reconciliation.md` | Mirror sync, bidirectional sync, LWW, progress             | docs/04               |
+| `specs/ticket-lifecycle.md`    | Ticket issuance, statuses, constraints, entitlements       | docs/08               |
+| `specs/watcher-behavior.md`    | File watching, ignore patterns, mount validation           | inline code           |
 
 ### Test Annotation Format
 
@@ -73,8 +74,8 @@ Specs are plain Markdown files requiring no tooling. `Spec:` annotations are doc
 
 ## Implementation Log
 
-| Phase | Commit | Notes |
-|-------|--------|-------|
-| Phase 1 | (this commit) | 5 spec files created |
-| Phase 2 | (this commit) | ~80 test annotations across 10 test files |
+| Phase   | Commit        | Notes                                       |
+| ------- | ------------- | ------------------------------------------- |
+| Phase 1 | (this commit) | 5 spec files created                        |
+| Phase 2 | (this commit) | ~80 test annotations across 10 test files   |
 | Phase 3 | (this commit) | PR checklist + architecture section updated |

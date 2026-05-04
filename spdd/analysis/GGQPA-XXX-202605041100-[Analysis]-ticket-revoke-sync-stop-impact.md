@@ -38,7 +38,7 @@ There is **one sync task per document**, regardless of how many peers are connec
 **Partially.** The REASONS Canvas for Phase 1 documents:
 
 > **No per-peer QUIC close**: Iroh 0.98.x has no API to close a single peer's connection. `Endpoint.close()` closes the entire node.
-> 
+>
 > **Doc-level sync granularity**: `ReadSyncManager` tracks sync tasks by `NamespaceId` (document/share), not by peer. Stopping a sync task stops all sync activity for that share, not just for one peer.
 
 The first point (no per-peer QUIC close) is an Iroh limitation. The second point (doc-level sync granularity) is **our architecture choice**, not an Iroh limitation. Iroh-docs sync is document-level — when you subscribe to a document, you sync with all peers who have that document. There's no concept of "sync with peer A but not peer B" at the iroh-docs level.
@@ -56,6 +56,7 @@ The **owner node** is the one running the revocation. The sync task being stoppe
 **But wait**: The owner has **Write** capability. Does the owner even have a read-sync task?
 
 Looking at the startup code in `lib.rs`:
+
 - Watchers are started for Write-capable docs
 - Read-sync is started for docs with persisted mirror configs (typically Read-capable docs on joiner nodes)
 
@@ -76,7 +77,7 @@ flowchart TD
     A[Ticket Revoked on Owner Node] --> B{Does owner have read-sync task for this share?}
     B -->|Write-capable: typically NO| C[stop_doc returns false — no impact]
     B -->|Read-capable: YES| D[Owner's own sync stops — correct behavior]
-    
+
     E[What about remote peers?] --> F[Remote peers are unaware of revocation]
     F --> G[AuthHook whitelist removal blocks future connections]
     F --> H[Existing connections continue until next reconnect attempt]

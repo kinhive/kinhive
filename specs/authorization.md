@@ -69,15 +69,15 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 
 <!-- Informed by: docs/03-connection-security.md -->
 
-| Property | Guarantee |
-|----------|-----------|
-| Node binding | Entitlement binds to exactly one nodeId on first claim |
-| Replay resistance | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse |
-| Independent revocation | Each entitlement can be revoked individually |
-| Cascade revocation | Revoking a ticket cascades to all its entitlements |
+| Property               | Guarantee                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| Node binding           | Entitlement binds to exactly one nodeId on first claim                          |
+| Replay resistance      | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse         |
+| Independent revocation | Each entitlement can be revoked individually                                    |
+| Cascade revocation     | Revoking a ticket cascades to all its entitlements                              |
 | Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement |
-| Cedar policy scoping | Each entitlement carries its own Cedar policy, evaluated per-join |
-| Ticket binding | Entitlement is verified to belong to the ticket being joined |
+| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join               |
+| Ticket binding         | Entitlement is verified to belong to the ticket being joined                    |
 
 ## § Peer Revocation
 

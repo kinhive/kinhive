@@ -13,6 +13,7 @@ pub mod sync;
 // Backward-compatible re-exports: persistence modules moved to store/.
 pub use store::activity;
 pub use store::entitlement_store;
+pub use store::event_store;
 pub use store::mirror_state;
 pub use store::peer_grant_store;
 pub use store::ticket_store;
@@ -22,6 +23,7 @@ pub use store::trusted_peers;
 pub use protocol::entitlement_claim;
 
 // Backward-compatible re-exports: modules moved to their home directories.
+pub use domain::reducer;
 pub use domain::ticket_policy;
 pub use handlers::peer_api;
 

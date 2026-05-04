@@ -27,6 +27,7 @@ This means:
 5. Watcher then scans those same files and pushes redundant doc entries.
 
 For large Spaces, this creates:
+
 - Wasted bandwidth (downloading files that are already local)
 - Wasted IO (writing files over themselves)
 - Potential write conflicts (read-sync and watcher racing to write the same paths)

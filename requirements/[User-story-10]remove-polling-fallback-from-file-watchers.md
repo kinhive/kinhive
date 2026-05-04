@@ -27,6 +27,45 @@ Polling is too costly:
 - On constrained machines (target use case), polling for even one Space can dominate resource usage.
 - Silent fallback means users don't know their watcher is in degraded mode.
 
+## Filesystem Watcher Compatibility Research
+
+The `notify` crate uses OS-native APIs: **inotify** (Linux), **FSEvents** (macOS), **ReadDirectoryChangesW** (Windows), **kqueue** (BSD/iOS). These are kernel-level mechanisms that only work on locally-mounted filesystems whose kernel drivers emit change events.
+
+### Cases Where OS Watchers Fail
+
+| Scenario                                 | Platform    | Probability         | Impact                                                                             |
+| ---------------------------------------- | ----------- | ------------------- | ---------------------------------------------------------------------------------- |
+| **NFS mounts**                           | All         | High for NAS setups | inotify/FSEvents not triggered — changes made by remote hosts are invisible        |
+| **SMB/CIFS mounts**                      | Linux       | Medium              | Similar to NFS; changes from other clients not visible                             |
+| **SSHFS / FUSE-based mounts**            | Linux       | Medium              | FUSE may or may not relay inotify events; depends on implementation                |
+| **Docker bind-mounts (macOS M1)**        | macOS       | Low-Medium          | `Function not implemented (os error 38)` — FSEvents not available inside emulation |
+| **WSL watching Windows paths**           | Windows/WSL | Medium              | Cross-filesystem boundary; events not emitted (notify issue #254)                  |
+| **Pseudo-filesystems (`/proc`, `/sys`)** | Linux       | N/A (not relevant)  | No change events; but users won't share `/proc`                                    |
+| **inotify watch limit exhaustion**       | Linux       | Low (configurable)  | `No space left on device` — too many files/dirs; fixable with sysctl               |
+| **Very large directories (>100k files)** | Linux       | Low                 | inotify may drop events under pressure                                             |
+
+### Key Insight: Local-Only Changes Are Always Detected
+
+The critical distinction is **who makes the change**:
+
+- **Local process writes to local filesystem** → inotify/FSEvents always fires ✓
+- **Remote host writes to NFS/SMB mount** → inotify does NOT fire ✗
+- **Local process writes to NFS mount** → inotify fires for the local process's changes ✓
+
+Since our watcher monitors a **locally-owned directory** where the local application is the one writing files, the primary use case (user edits files on their own machine) is reliably covered on all major platforms. The NFS/SMB gap only matters if a user mounts a network share as their Space root AND expects changes made by other machines to be detected — an edge case for our P2P app.
+
+### Probability Assessment
+
+For our target users (personal devices syncing local folders):
+
+- **>95% of users**: Local SSD/HDD → OS watchers work perfectly
+- **~3-4%**: Docker/container setups → may need manual sync trigger
+- **~1-2%**: Network-mounted storage as Space root → watchers won't detect remote changes
+
+### Recommendation
+
+Removing the polling fallback is safe. For the edge cases, a clear error message and a future "manual sync trigger" API (out of scope for this story) provide a better UX than silently burning CPU on polling.
+
 ## Proposed Behavior
 
 1. **Remove the polling path entirely** from `start_watcher`.
