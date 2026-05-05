@@ -68,3 +68,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: All documentation — new requirement stories, strategic analyses, and spec clarifications. No runtime code changes.
 - Risk check: Zero runtime impact. Spec updates are clarifications of existing behavior (sync-stop is node-local), not behavior changes. Space identity expansion note is forward-looking design intent.
 - Follow-up: Stories 9–11 will use full SPDD when implemented. Event-sourcing analysis will generate a REASONS Canvas when promoted to active story.
+
+## 2026-05-05 — Bidirectional sync e2e tests (Story 5 Phase 3)
+
+- Scope: packages/backend/tests/e2e_sync.rs
+- Why lightweight: Test-only addition — two new bidirectional sync e2e tests completing Story 5 Phase 3 acceptance criteria. No production code changes.
+- Risk check: Tests exercise existing behavior (write-joiner sync, concurrent writes). No API or behavior changes.
+- Follow-up: None.

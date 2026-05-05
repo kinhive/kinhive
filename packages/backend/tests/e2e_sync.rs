@@ -963,3 +963,125 @@ async fn multi_entitlement_ticket_prevents_reuse_by_other_node() -> anyhow::Resu
     node_c.close().await;
     Ok(())
 }
+
+// ─── bidirectional sync tests ────────────────────────────────────────────────
+
+/// When node B joins with a Write ticket and a rootPath, a watcher starts on
+/// B's side. Files created by B should be ingested and eventually sync to A.
+///
+/// Spec: specs/sync-reconciliation.md § "Bidirectional Sync"
+#[tokio::test(flavor = "multi_thread")]
+async fn write_joiner_file_syncs_to_owner() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(&node_a, "e2e-bidir", Some(root_a.path().to_str().unwrap())).await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let GeneratedTicket {
+        ticket,
+        entitlement_id: ent_id,
+    } = generate_ticket(&node_a, share_id, "Write").await?;
+
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let root_b_path = root_b.path().to_path_buf();
+
+    let (status, joined) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(joined["capability"], "Write");
+
+    // Give B's watcher time to start
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    // Node B creates a file in its watched directory
+    tokio::fs::write(root_b_path.join("from-b.txt"), b"hello from node B").await?;
+
+    // Wait for B's watcher to ingest and push to Iroh doc, then A picks it up
+    let expected_a = root_a.path().join("from-b.txt");
+    wait_until(Duration::from_secs(45), Duration::from_secs(1), || {
+        let expected_a = expected_a.clone();
+        async move { Ok(expected_a.exists()) }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("from-b.txt did not appear in A's rootPath within 45s"))?;
+
+    let content = tokio::fs::read(&expected_a).await?;
+    assert_eq!(content, b"hello from node B");
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// Both nodes write different files concurrently in a bidirectional share.
+/// Both files should eventually appear in both root paths.
+///
+/// Spec: specs/sync-reconciliation.md § "Bidirectional Sync"
+#[tokio::test(flavor = "multi_thread")]
+async fn bidirectional_concurrent_writes_both_visible() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    let share = create_share(
+        &node_a,
+        "e2e-bidir-conc",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap();
+
+    let GeneratedTicket {
+        ticket,
+        entitlement_id: ent_id,
+    } = generate_ticket(&node_a, share_id, "Write").await?;
+
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+
+    let (status, _) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+
+    // Give watchers time to start on both sides
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    // Both nodes write files concurrently
+    tokio::fs::write(root_a.path().join("from-a.txt"), b"A's file").await?;
+    tokio::fs::write(root_b.path().join("from-b.txt"), b"B's file").await?;
+
+    // Wait for both files to appear on both sides
+    let file_a_on_b = root_b.path().join("from-a.txt");
+    let file_b_on_a = root_a.path().join("from-b.txt");
+
+    wait_until(Duration::from_secs(45), Duration::from_secs(1), || {
+        let a = file_a_on_b.clone();
+        let b = file_b_on_a.clone();
+        async move { Ok(a.exists() && b.exists()) }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("concurrent files did not appear on both sides within 45s"))?;
+
+    // Verify content
+    assert_eq!(tokio::fs::read(&file_a_on_b).await?, b"A's file");
+    assert_eq!(tokio::fs::read(&file_b_on_a).await?, b"B's file");
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
