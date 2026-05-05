@@ -1,5 +1,11 @@
 # User Story 8: Living Specification Documents for Evergreen Test Traceability
 
+## Status
+
+- State: Implemented
+- Readiness: Done
+- Priority: Medium
+
 ## Summary
 
 As a developer reading a failing test, I want the test to point me to a living specification that always describes the **current expected behavior** so I can immediately determine whether the test or the app is wrong.

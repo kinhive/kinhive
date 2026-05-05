@@ -1,5 +1,11 @@
 # User Story 6: Continuous Authorization Enforcement Across the Full Stack
 
+## Status
+
+- State: Proposed
+- Readiness: Ready to start
+- Priority: High (security concern)
+
 ## Summary
 
 As a share owner, I want all authorization checks to be enforced continuously (not just at join time) so that revoking a peer's access immediately stops their ability to read or write my shared content.

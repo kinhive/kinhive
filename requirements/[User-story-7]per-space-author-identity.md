@@ -1,5 +1,11 @@
 # User Story 7: Per-Space Author Identity to Prevent Cross-Space Correlation
 
+## Status
+
+- State: Phase 1 Implemented
+- Readiness: Done (Phase 1 — backwards compat removed)
+- Priority: Medium
+
 ## Summary
 
 As a privacy-conscious user, I want each space I participate in to use a unique iroh-docs AuthorId so that peers with access to multiple spaces cannot correlate my activity across them.

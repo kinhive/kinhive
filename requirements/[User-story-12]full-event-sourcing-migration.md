@@ -1,0 +1,194 @@
+# User Story 12: Full Event-Sourcing Migration — Dual-Write Removal
+
+## Status
+
+- State: Proposed
+- Readiness: Ready to start (Phase A has no dependencies)
+- Priority: High (architectural)
+
+## Background
+
+The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` envelope, dual-write `event_emitter`) was delivered in ES Phases 1–4. Currently events are emitted alongside traditional mutations (dual-write). This story completes the transition: events become the single source of truth, traditional mutable tables are replaced by projection caches rebuilt from the event log.
+
+## Business Value
+
+1. **Single source of truth** — eliminates the "three sources of truth" problem (SQLite tables + trusted_peers.json + in-memory auth whitelist).
+2. **Audit trail** — every state change is recorded immutably, enabling replay, debugging, and compliance.
+3. **Temporal queries** — reconstruct state at any point in time ("what was Peer X's access at 14:00?").
+4. **Simplified recovery** — restart rebuilds state from events + snapshots, eliminating inconsistency bugs.
+
+## Phases
+
+### Phase A: Close Emission Gaps (prerequisites for Phase C)
+
+> Goal: every state-changing operation emits a domain event.
+
+#### A.1 — Emit whitelist/trust events
+
+- When `auth.allow(peer_id)` is called → emit `PeerEvent::Whitelisted`
+- When `auth.revoke(peer_id)` is called → emit `PeerEvent::WhitelistRevoked`
+- When `trusted_peers.remember_many()` is called → emit `PeerEvent::TrustAdded` per peer
+- When `trusted_peers.remove()` is called → emit `PeerEvent::TrustRemoved`
+- Call sites: `join_pipeline.rs` (import_and_start_sync), `peer_service.rs` (revoke_peer, revoke_peer_share)
+- Tests: extend `reducer_tests.rs` with whitelist/trust lifecycle tests
+
+#### A.2 — Emit sync lifecycle events
+
+- `start_bidirectional_sync` → emit `SyncEvent::WatcherStarted` + `SyncEvent::ReadSyncStarted`
+- `start_read_sync_background` → emit `SyncEvent::ReadSyncStarted`
+- `stop_doc` → emit `SyncEvent::WatcherStopped` / `SyncEvent::ReadSyncStopped`
+- Sync progress updates → emit `SyncEvent::ProgressUpdated` (throttled, e.g. every 5%)
+- Call sites: `shares.rs`, `peer_service.rs`, `join_pipeline.rs`
+- Tests: integration tests verifying event stream contains sync lifecycle
+
+#### A.3 — Emit ticket expiry events
+
+- When `enforce_authorization_once()` expires entitlements → emit `TicketEvent::Expired` for tickets whose last entitlement expires
+- Tests: verify expired ticket produces `TicketEvent::Expired` in event log
+
+**Acceptance criteria (Phase A):**
+
+- [ ] Every mutation that changes peer/ticket/sync state also emits a domain event
+- [ ] `load_stream()` replays full lifecycle for any ticket, peer, or sync stream
+- [ ] No event type in the reducer is "defined but never emitted"
+
+---
+
+### Phase B: Projection Cache Layer
+
+> Goal: build read-model caches that can be populated entirely from events.
+
+#### B.1 — Ticket state projection
+
+- New table `ticket_state_cache`: `(stream_id TEXT PK, state_json TEXT, last_sequence INTEGER, updated_at TEXT)`
+- Projection function: replay `TicketReducer` from events → serialize `TicketState` to cache
+- Query adapters: `get_ticket_status()` reads from cache instead of `issued_tickets`
+- Snapshot support: periodic snapshots for streams with >100 events
+
+#### B.2 — Peer access projection
+
+- New table `peer_state_cache`: `(stream_id TEXT PK, state_json TEXT, last_sequence INTEGER, updated_at TEXT)`
+- Projection function: replay `PeerReducer` from events → serialize `PeerAccessState`
+- Consolidate auth whitelist + trusted_peers.json + peer_grants into single cache
+- On startup: rebuild in-memory `auth` whitelist from peer_state_cache
+
+#### B.3 — Sync state projection (optional for Phase B — sync is ephemeral)
+
+- Decision: sync state is inherently ephemeral (active tasks don't survive restart). Projection is useful only for observability/progress reporting.
+- If implemented: `sync_state_cache` table for reporting only, not authoritative.
+- Recommendation: defer to Phase D (observability improvements).
+
+**Acceptance criteria (Phase B):**
+
+- [ ] `ticket_state_cache` matches `issued_tickets` for all tickets after running projection
+- [ ] `peer_state_cache` matches `peer_grants` + `auth` whitelist state after running projection
+- [ ] Startup can rebuild auth whitelist from event log alone (tested with empty peer_grants table)
+- [ ] Snapshot optimization: streams with >100 events use snapshots for faster replay
+
+---
+
+### Phase C: Remove Direct Mutations (event → projection pipeline)
+
+> Goal: handlers stop mutating traditional tables. Events are the only write path.
+
+#### C.1 — Event processor loop
+
+- Background `tokio::task` that subscribes to new events (polling or channel)
+- For each event: run through appropriate reducer, update projection cache
+- Atomic: event append + cache update in single SQLite transaction
+- Fallback: if processor falls behind, catch-up replay on startup
+
+#### C.2 — Convert ticket handlers to event-only
+
+- `ticket_revoke()`: emit `TicketEvent::Revoked`, remove direct `UPDATE issued_tickets`
+- `update_ticket_constraints()`: emit `TicketEvent::ConstraintsUpdated`, remove direct `UPDATE`
+- `issue_ticket()`: emit `TicketEvent::Issued` + `EntitlementCreated`, remove direct `INSERT`
+- Reads: query `ticket_state_cache` instead of `issued_tickets`
+
+#### C.3 — Convert peer handlers to event-only
+
+- `revoke_peer()`: emit peer events, remove direct `DELETE peer_grants`
+- `record_peer_grants()`: emit `PeerEvent::GrantCreated`, remove direct `UPSERT`
+- Auth whitelist: rebuilt from events, not mutated directly
+
+#### C.4 — Convert join pipeline to event-only
+
+- `consume_local_ticket()`: emit `TicketEvent::ConsumerBound`, remove direct mutations
+- `finalize_join()`: emit `TicketEvent::EntitlementClaimed`, remove direct mutations
+
+**Acceptance criteria (Phase C):**
+
+- [ ] Zero direct mutations to `issued_tickets`, `entitlements`, `peer_grants`, `issued_ticket_consumers` from handlers/services
+- [ ] All reads go through projection caches
+- [ ] Event processor keeps caches within 100ms of latest event
+- [ ] Full test suite passes with event-only pipeline
+
+---
+
+### Phase D: Remove Legacy Tables
+
+> Goal: drop the old mutable tables, clean up dead code.
+
+#### D.1 — Migration: drop traditional tables
+
+- Remove `issued_tickets` table (replaced by ticket_state_cache)
+- Remove `entitlements` table (state derived from events)
+- Remove `peer_grants` table (replaced by peer_state_cache)
+- Remove `issued_ticket_consumers` table (state derived from events)
+- Keep `events` and `snapshots` tables (now authoritative)
+- Keep `joined_tickets` table (needed for "which shares am I joined to?" — not yet event-sourced)
+
+#### D.2 — Consolidate trusted peers
+
+- Remove `trusted_peers.json` file
+- Peer trust state derived from `PeerEvent::TrustAdded/Removed` events via peer_state_cache
+- On startup: rebuild trusted peers from events
+
+#### D.3 — Remove dead code
+
+- Remove direct-mutation methods from `SqliteTicketStore` that are no longer called
+- Remove `EntitlementStore` trait methods replaced by event projections
+- Clean up `TrustedPeersStore` (file-based)
+
+#### D.4 — Update specs and documentation
+
+- Update `specs/ticket-lifecycle.md` — remove references to direct mutations
+- Update `specs/authorization.md` — peer access from events
+- Update `packages/backend/README.md` — architecture section
+
+**Acceptance criteria (Phase D):**
+
+- [ ] `issued_tickets`, `entitlements`, `peer_grants`, `issued_ticket_consumers` tables no longer exist
+- [ ] `trusted_peers.json` no longer exists
+- [ ] Full test suite passes (unit, integration, e2e)
+- [ ] All specs updated to reflect event-sourced architecture
+
+---
+
+## Dependencies
+
+- Phase A: no dependencies (can start immediately)
+- Phase B: depends on Phase A (needs all events emitted to build projections)
+- Phase C: depends on Phase B (needs projection caches to serve reads)
+- Phase D: depends on Phase C (needs all reads migrated before dropping tables)
+
+## Scope Out
+
+- Activity events (in-memory, separate concern — keep as-is)
+- Mirror state tables (`mirror_entries`, `sync_conflicts`, `read_mirror_configs`) — file sync is a different domain
+- Space authors (`space_authors` table) — identity mapping, not event-sourced
+- Sync state as authoritative event source — sync is inherently ephemeral
+
+## Risk Assessment
+
+| Risk                                             | Mitigation                                                                                |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Data loss during migration                       | Keep old tables read-only for one release before dropping                                 |
+| Performance regression (event replay on startup) | Snapshot optimization in Phase B                                                          |
+| Consistency bugs during dual-write removal       | Phase C runs both paths in parallel with assertion checks before cutting over             |
+| Event schema evolution                           | Append-only log with versioned `event_type` strings enables backward-compatible evolution |
+
+## Related Stories
+
+- [User-story-9] Smart Entitlement Expiry — depends on Phase A.3 (ticket expiry events)
+- [User-story-6] Continuous Authorization — benefits from single-source peer access state
