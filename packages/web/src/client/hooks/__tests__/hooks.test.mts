@@ -1,6 +1,9 @@
 /**
  * Tests for hook logic: useShares, useTickets, usePeers, useActivity, useNodeInfo, useMounts.
  *
+ * Spec: specs/ticket-lifecycle.md § "Ticket Issue / Revoke"
+ * Spec: specs/authorization.md § "Peer Revocation"
+ *
  * These test the async action methods + error handling paths.
  * Ripple's `track` and `effect` are mocked to simple JS equivalents.
  */

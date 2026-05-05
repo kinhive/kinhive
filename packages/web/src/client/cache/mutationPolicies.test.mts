@@ -1,3 +1,4 @@
+// Spec: specs/ticket-lifecycle.md § "Ticket Issue / Revoke"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IssuedTicket, PeerSession, Share } from "../api-contracts.mts";
 import { apiRestClient } from "../api-rest.mts";

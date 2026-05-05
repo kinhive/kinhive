@@ -1,3 +1,4 @@
+// Spec: specs/ticket-lifecycle.md § "Ticket Issue / Revoke"
 // @vitest-environment happy-dom
 import { mount } from "ripple";
 import { describe, expect, it, vi } from "vitest";

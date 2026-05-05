@@ -1,3 +1,4 @@
+// Spec: specs/authorization.md § "Whitelist Enforcement"
 // @vitest-environment happy-dom
 import { mount } from "ripple";
 import { describe, expect, it, vi } from "vitest";

@@ -82,3 +82,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Dependency version bump (v3→v4) with no code changes needed. All 111 frontend tests pass without modification.
 - Risk check: Breaking changes reviewed (migration guide). None apply: no coverage config, no workspace config, no pool options, no deprecated APIs used.
 - Follow-up: None.
+
+## 2026-05-05 — Spec-link enforcement and audit script
+
+- Scope: scripts/check-spec-links.sh, package.json, 4 frontend test files (spec comments only)
+- Why lightweight: Adding infrastructure script + annotations; no behavior change.
+- Risk check: Frontend test comments are non-functional; audit script is read-only.
+- Follow-up: Consider promoting frontend spec links to enforced in --strict mode once coverage improves.
