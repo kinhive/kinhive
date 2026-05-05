@@ -75,3 +75,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Test-only addition — two new bidirectional sync e2e tests completing Story 5 Phase 3 acceptance criteria. No production code changes.
 - Risk check: Tests exercise existing behavior (write-joiner sync, concurrent writes). No API or behavior changes.
 - Follow-up: None.
+
+## 2026-05-05 — Vitest v4 upgrade
+
+- Scope: package.json, packages/web/package.json, pnpm-lock.yaml
+- Why lightweight: Dependency version bump (v3→v4) with no code changes needed. All 111 frontend tests pass without modification.
+- Risk check: Breaking changes reviewed (migration guide). None apply: no coverage config, no workspace config, no pool options, no deprecated APIs used.
+- Follow-up: None.
