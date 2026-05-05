@@ -54,9 +54,9 @@ Each Space uses a dedicated `AuthorId` for all document writes. This prevents cr
 When writing to a Space, the system resolves the author via:
 
 1. **Lookup**: Check `space_authors` table for a stored per-space author
-2. **Fallback**: If no per-space author exists (pre-migration spaces), use `author_default()`
+2. **Error**: If no per-space author exists, return an error — every space must have one
 
-This ensures backward compatibility: existing spaces created before per-space authors continue to work with the node default until migrated (Phase 2).
+All spaces are created with a per-space author. There is no fallback to `author_default()`.
 
 ### Storage
 

@@ -324,6 +324,17 @@ pub async fn setup_root_path(
 
     if let Some(ref path) = root_path {
         if capability == "Write" {
+            // Generate a per-space author for the joiner so their writes are
+            // attributable to a space-scoped identity (no cross-space correlation).
+            let author_id = state.docs.author_create().await.map_err(|e| {
+                AppError::internal(format!("failed to create per-space author: {e}"))
+            })?;
+            state
+                .mirror_state
+                .upsert_space_author(&doc_id.to_string(), &author_id.to_string())
+                .await
+                .map_err(|e| AppError::internal(format!("failed to persist space author: {e}")))?;
+
             super::shares::start_bidirectional_sync(
                 state.clone(),
                 doc_id,

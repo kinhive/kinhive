@@ -502,22 +502,21 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
 
 // ── Per-space author resolution ──────────────────────────────────────────────
 
-/// Resolve the AuthorId for a given space.
+/// Resolve the AuthorId for a given space from the `space_authors` table.
 ///
-/// Looks up the per-space mapping first; falls back to `author_default()`
-/// for spaces created before per-space authors were introduced.
+/// Every space must have a per-space author. Missing entries are an error.
 pub async fn resolve_space_author(
     state: &AppState,
     share_id: &str,
 ) -> anyhow::Result<iroh_docs::AuthorId> {
-    if let Ok(Some(author_str)) = state.mirror_state.get_space_author(share_id).await {
-        let author_id = author_str
-            .parse::<iroh_docs::AuthorId>()
-            .map_err(|e| anyhow::anyhow!("invalid stored AuthorId: {e}"))?;
-        return Ok(author_id);
-    }
-    // Fallback: pre-existing spaces use the node default
-    state.docs.author_default().await
+    let author_str = state
+        .mirror_state
+        .get_space_author(share_id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("no per-space author found for space {share_id}"))?;
+    author_str
+        .parse::<iroh_docs::AuthorId>()
+        .map_err(|e| anyhow::anyhow!("invalid stored AuthorId: {e}"))
 }
 
 // ── Space listing ────────────────────────────────────────────────────────────

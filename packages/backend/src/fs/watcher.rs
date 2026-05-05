@@ -18,23 +18,20 @@ use iroh_docs::store::Query;
 
 // ── per-space author resolution ───────────────────────────────────────────────
 
-/// Resolve the AuthorId for a space, falling back to the node default.
+/// Resolve the AuthorId for a space from the `space_authors` table.
 ///
-/// New spaces get a per-space author stored in `MirrorStateStore`. Spaces
-/// created before per-space authors were introduced fall back to
-/// `docs.author_default()`.
+/// Every space must have a per-space author stored in `MirrorStateStore`.
 async fn resolve_author(
-    docs: &DocsApi,
     mirror_state: &MirrorStateStore,
     share_id: &str,
 ) -> Result<iroh_docs::AuthorId> {
-    if let Ok(Some(author_str)) = mirror_state.get_space_author(share_id).await {
-        let author_id = author_str
-            .parse::<iroh_docs::AuthorId>()
-            .map_err(|e| anyhow::anyhow!("invalid stored AuthorId: {e}"))?;
-        return Ok(author_id);
-    }
-    docs.author_default().await
+    let author_str = mirror_state
+        .get_space_author(share_id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("no per-space author found for space {share_id}"))?;
+    author_str
+        .parse::<iroh_docs::AuthorId>()
+        .map_err(|e| anyhow::anyhow!("invalid stored AuthorId: {e}"))
 }
 
 // ── per-file state ────────────────────────────────────────────────────────────
@@ -427,9 +424,7 @@ impl WatcherManager {
                     let Ok(doc) = open_doc(&docs_for_task, doc_id).await else {
                         return;
                     };
-                    let Ok(author) =
-                        resolve_author(&docs_for_task, &ms_for_task, &doc_id.to_string()).await
-                    else {
+                    let Ok(author) = resolve_author(&ms_for_task, &doc_id.to_string()).await else {
                         return;
                     };
 
@@ -569,7 +564,7 @@ async fn full_scan(
     mirror_state: &MirrorStateStore,
 ) -> Result<()> {
     let doc = open_doc(docs, doc_id).await?;
-    let author = resolve_author(docs, mirror_state, &doc_id.to_string()).await?;
+    let author = resolve_author(mirror_state, &doc_id.to_string()).await?;
     let share_id = doc_id.to_string();
     let ctx = WatcherWriteCtx {
         doc: &doc,
@@ -673,7 +668,7 @@ async fn incremental_scan(
     mirror_state: &MirrorStateStore,
 ) -> Result<ScanOutcome> {
     let doc = open_doc(docs, doc_id).await?;
-    let author = resolve_author(docs, mirror_state, &doc_id.to_string()).await?;
+    let author = resolve_author(mirror_state, &doc_id.to_string()).await?;
     let share_id = doc_id.to_string();
     let ctx = WatcherWriteCtx {
         doc: &doc,

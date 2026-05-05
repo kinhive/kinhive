@@ -89,3 +89,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Adding infrastructure script + annotations; no behavior change.
 - Risk check: Frontend test comments are non-functional; audit script is read-only.
 - Follow-up: Consider promoting frontend spec links to enforced in --strict mode once coverage improves.
+
+## 2026-05-05 — Drop per-space author backwards compat + CI format fix
+
+- Scope: watcher.rs, share_service.rs, join_pipeline.rs, space-identity.md, SPDD canvas (format only)
+- Why lightweight: Simplification — removes fallback to author_default(), requires all spaces to have a per-space author. No new features.
+- Risk check: No users affected (dev-only project). Join pipeline now creates per-space author for write joiners. All 243+ tests pass.
+- Follow-up: None.
