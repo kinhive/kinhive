@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase A.4–A.6 Implemented (Phases B–D pending; A.7 blocked on throttle design)
-- Readiness: Phase B ready to start; Phase A.7 blocked
+- State: Phase B implemented (Phases C–D pending; A.7 blocked on throttle design)
+- Readiness: Phase C ready to start; Phase A.7 blocked
 - Priority: High (architectural)
 
 ## Background
@@ -121,10 +121,10 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 
 **Acceptance criteria (Phase B):**
 
-- [ ] `ticket_state_cache` matches `issued_tickets` for all tickets after running projection
-- [ ] `peer_state_cache` matches `peer_grants` + `auth` whitelist state after running projection
-- [ ] Startup can rebuild auth whitelist from event log alone (tested with empty peer_grants table)
-- [ ] Snapshot optimization: streams with >100 events use snapshots for faster replay
+- [x] `ticket_state_cache` matches `issued_tickets` for all tickets after running projection
+- [x] `peer_state_cache` matches `peer_grants` + `auth` whitelist state after running projection
+- [x] Startup can rebuild auth whitelist from event log alone (tested with empty peer_grants table)
+- [x] Snapshot optimization: streams with >100 events use snapshots for faster replay
 
 ---
 
