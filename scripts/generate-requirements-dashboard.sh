@@ -94,4 +94,6 @@ echo "---" >> "$OUTPUT"
 echo "" >> "$OUTPUT"
 echo "_Last updated: $(date -u '+%Y-%m-%d %H:%M UTC')_" >> "$OUTPUT"
 
+pnpm exec prettier --write "$OUTPUT" >/dev/null
+
 echo "[dashboard] Regenerated $OUTPUT (${#SORTED[@]} stories)"

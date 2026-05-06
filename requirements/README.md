@@ -15,21 +15,21 @@
 
 ## Story Index
 
-| #   | Story                                          | Status | Notes                                   |
-| --- | ---------------------------------------------- | ------ | --------------------------------------- |
-| 1 | Backend Memory Budgets and Regression Guards | 🔶 | Phase 1+2 Implemented (Phase 3 deferred) |
-| 2 | Dependency Upgrade Program and Verification | 🔶 | Phase 1 Implemented (Phases 2–4 pending) |
-| 3 | Shared Folder UI Flow Redesign (Phase 2 and 3) | 📋 | Proposed |
-| 4 | Component Preview Environment for TSRX | ⏸️ | Proposed |
-| 5 | Watcher-Origin Tracking for Bidirectional Sync | ✅ | Implemented |
-| 6 | Continuous Authorization Enforcement Across the Full Stack | 📋 | Proposed |
-| 7 | Per-Space Author Identity to Prevent Cross-Space Correlation | 🔶 | Phase 1 Implemented |
-| 8 | Living Specification Documents for Evergreen Test Traceability | ✅ | Implemented |
-| 9 | Smart Entitlement Expiry Enforcement | ⏸️ | Proposed (Deferred) |
-| 10 | Improve Polling Fallback for File Watchers | 📋 | Proposed (revised — polling retained) |
-| 11 | Gate Sync Behind Watcher Initial Scan Completion | 📋 | Proposed |
-| 12 | Full Event-Sourcing Migration — Dual-Write Removal | 🔶 | Phase B implemented (Phases C–D pending; A.7 blocked on throttle design) |
+| #   | Story                                                          | Status | Notes                                                                    |
+| --- | -------------------------------------------------------------- | ------ | ------------------------------------------------------------------------ |
+| 1   | Backend Memory Budgets and Regression Guards                   | 🔶     | Phase 1+2 Implemented (Phase 3 deferred)                                 |
+| 2   | Dependency Upgrade Program and Verification                    | 🔶     | Phase 1 Implemented (Phases 2–4 pending)                                 |
+| 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | 📋     | Proposed                                                                 |
+| 4   | Component Preview Environment for TSRX                         | ⏸️     | Proposed                                                                 |
+| 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     | Implemented                                                              |
+| 6   | Continuous Authorization Enforcement Across the Full Stack     | 📋     | Proposed                                                                 |
+| 7   | Per-Space Author Identity to Prevent Cross-Space Correlation   | 🔶     | Phase 1 Implemented                                                      |
+| 8   | Living Specification Documents for Evergreen Test Traceability | ✅     | Implemented                                                              |
+| 9   | Smart Entitlement Expiry Enforcement                           | ⏸️     | Proposed (Deferred)                                                      |
+| 10  | Improve Polling Fallback for File Watchers                     | 📋     | Proposed (revised — polling retained)                                    |
+| 11  | Gate Sync Behind Watcher Initial Scan Completion               | 📋     | Proposed                                                                 |
+| 12  | Full Event-Sourcing Migration — Dual-Write Removal             | 🔶     | Phase B implemented (Phases C–D pending; A.7 blocked on throttle design) |
 
 ---
 
-_Last updated: 2026-05-06 22:58 UTC_
+_Last updated: 2026-05-06 22:59 UTC_
