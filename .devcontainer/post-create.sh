@@ -8,7 +8,7 @@ sudo chown -R 1000:1000 .pnpm-store node_modules .turbo /commandhistory /usr/loc
 npm install -g npm@latest pnpm@10.33.0
 
 pnpm install
-pnpm exec husky install
+pnpm exec husky
 
 # Install openspdd CLI for Structured Prompt-Driven Development
 if ! command -v openspdd &> /dev/null; then
