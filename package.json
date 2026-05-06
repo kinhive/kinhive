@@ -35,6 +35,7 @@
 		"test:all": "pnpm test:backend && pnpm test:frontend",
 		"test:ci": "pnpm check:openapi:generated && pnpm check:spec-links && pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
 		"check:spec-links": "bash scripts/check-spec-links.sh",
+		"generate:dashboard": "bash scripts/generate-requirements-dashboard.sh",
 		"prepare": "husky"
 	},
 	"lint-staged": {

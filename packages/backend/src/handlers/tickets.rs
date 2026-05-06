@@ -107,6 +107,8 @@ pub async fn ticket_revoke(
             .iter()
             .map(|e| e.entitlement_id.clone())
             .collect();
+        let mut whitelist_revoked_peers: Vec<String> = Vec::new();
+        let mut sync_stopped_shares: Vec<String> = Vec::new();
         if !entitlement_ids.is_empty() {
             let affected_grants = state
                 .ticket_store
@@ -123,8 +125,10 @@ pub async fn ticket_revoke(
                     .ok();
 
                 // Stop the read-sync task for the affected share
-                if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(&grant.share_id) {
-                    state.read_sync.stop_doc(&doc_id).await;
+                if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(&grant.share_id)
+                    && state.read_sync.stop_doc(&doc_id).await
+                {
+                    sync_stopped_shares.push(grant.share_id.clone());
                 }
 
                 // If the peer has no remaining grants, remove from whitelist
@@ -137,6 +141,7 @@ pub async fn ticket_revoke(
                     && let Ok(id) = iroh::EndpointId::from_str(&grant.node_id)
                 {
                     state.auth.revoke(id);
+                    whitelist_revoked_peers.push(grant.node_id.clone());
                 }
             }
 
@@ -151,8 +156,9 @@ pub async fn ticket_revoke(
 
         // ── Dual-write: emit events ──────────────────────────────────────
         {
-            use crate::domain::event_emitter::{emit, peer_event, ticket_event};
+            use crate::domain::event_emitter::{emit, peer_event, sync_event, ticket_event};
             use crate::domain::peer_reducer::PeerEvent;
+            use crate::domain::sync_reducer::SyncEvent;
             use crate::domain::ticket_reducer::TicketEvent;
 
             let mut events = vec![ticket_event(&input.id, TicketEvent::Revoked)];
@@ -181,6 +187,24 @@ pub async fn ticket_revoke(
                         PeerEvent::GrantRevoked {
                             node_id: grant.node_id.clone(),
                             share_id: grant.share_id.clone(),
+                        },
+                    ));
+                }
+
+                for share_id in &sync_stopped_shares {
+                    events.push(sync_event(
+                        share_id,
+                        SyncEvent::ReadSyncStopped {
+                            share_id: share_id.clone(),
+                        },
+                    ));
+                }
+
+                for peer_id in &whitelist_revoked_peers {
+                    events.push(peer_event(
+                        peer_id,
+                        PeerEvent::WhitelistRevoked {
+                            node_id: peer_id.clone(),
                         },
                     ));
                 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Spec: specs/web-infrastructure.md § "Theme Toggle"
 describe("theme toggle", () => {
 	let mockStorage: Record<string, string>;
 

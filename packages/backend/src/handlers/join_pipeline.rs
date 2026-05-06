@@ -231,6 +231,28 @@ pub async fn import_and_start_sync(
         eprintln!("[shareJoin] Failed to persist trusted peers: {}", err);
     }
 
+    // ── Dual-write: emit whitelist + trust events ────────────────────────
+    {
+        use crate::domain::event_emitter::{emit, peer_event};
+        use crate::domain::peer_reducer::PeerEvent;
+
+        let events: Vec<_> = ticket_nodes
+            .iter()
+            .flat_map(|n| {
+                let nid = n.id.to_string();
+                let e1 = peer_event(
+                    nid.clone(),
+                    PeerEvent::Whitelisted {
+                        node_id: nid.clone(),
+                    },
+                );
+                let e2 = peer_event(nid.clone(), PeerEvent::TrustAdded { node_id: nid });
+                [e1, e2]
+            })
+            .collect();
+        emit(&state.ticket_store, &events).await;
+    }
+
     let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))
         .await
         .map_err(|_| AppError::timeout("share join timed out"))?

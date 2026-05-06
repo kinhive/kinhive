@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready to start (Phase A has no dependencies)
+- State: Phase A Implemented (Phases B–D pending; A.4–A.6 canvas ready; A.7 blocked on throttle design)
+- Readiness: Phase A.4–A.6 ready to start; Phase A.7 blocked; Phase B ready after A.4–A.6
 - Priority: High (architectural)
 
 ## Background
@@ -46,11 +46,52 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 - When `enforce_authorization_once()` expires entitlements → emit `TicketEvent::Expired` for tickets whose last entitlement expires
 - Tests: verify expired ticket produces `TicketEvent::Expired` in event log
 
-**Acceptance criteria (Phase A):**
+#### A.4 — Emit WatcherStopped / AllStopped at explicit stop sites _(remaining gap)_
 
-- [ ] Every mutation that changes peer/ticket/sync state also emits a domain event
-- [ ] `load_stream()` replays full lifecycle for any ticket, peer, or sync stream
-- [ ] No event type in the reducer is "defined but never emitted"
+- `share_service::remove_share` calls `watchers.stop_watcher()` → emit `SyncEvent::WatcherStopped`
+- After all sync for a share stops → emit `SyncEvent::AllStopped`
+- Call site: `share_service.rs` (`remove_share`)
+- Tests: extend reducer_tests with watcher-stop lifecycle
+
+#### A.5 — Emit GrantCreated in entitlement*claim protocol *(remaining gap)\_
+
+- `entitlement_claim::process` upserts a peer grant before whitelisting → emit `PeerEvent::GrantCreated`
+- Currently only `Whitelisted` is emitted; grant creation is silently skipped
+- Call site: `protocol/entitlement_claim.rs` (just before `auth.allow`)
+- Tests: verify GrantCreated is emitted alongside Whitelisted in claim flow
+
+#### A.6 — Deduplicate event batches in cascade paths _(quality improvement)_
+
+- `enforce_authorization_once` and `tickets::ticket_revoke` may emit duplicate `ReadSyncStopped` when multiple grants share the same `share_id`
+- Add deduplication (by stream_id + event_type) before calling `emit()` in cascade blocks
+- No new events; no behavior change — reduces event log noise
+
+#### A.7 — Emit SyncEvent::ProgressUpdated _(throttle design required)_
+
+- `sync_read_mirror_once` calls `set_progress()` at multiple points → emit `SyncEvent::ProgressUpdated`
+- Requires throttle strategy: emit only when `processed_items / total_items` crosses a 5% threshold, or at most once per N seconds, to avoid flooding the event log
+- Design decision: store last-emitted progress in `ReadSyncManager` or as a field on the task handle
+- Call site: `share_service::sync_read_mirror_once` (at each `set_progress` call that has a meaningful item count)
+- Tests: verify progress events are emitted and throttled correctly
+- **Blocked by**: throttle design — see `spdd/analysis/GGQPA-XXX-202605060900-[Analysis]-sync-progress-event-throttle.md`
+
+**Acceptance criteria (Phase A — original items A.1–A.3, all met):**
+
+- [x] Every mutation that changes peer/ticket/sync state also emits a domain event
+- [x] `load_stream()` replays full lifecycle for any ticket, peer, or sync stream
+- [x] No event type in the reducer is "defined but never emitted"
+
+**Acceptance criteria (Phase A completion — items A.4–A.6):**
+
+- [ ] `WatcherStopped` and `AllStopped` emitted when `remove_share` stops the watcher
+- [ ] `GrantCreated` emitted in `entitlement_claim::process` alongside `Whitelisted`
+- [ ] No duplicate `ReadSyncStopped` events in cascade batches for the same share
+
+**Acceptance criteria (Phase A.7 — ProgressUpdated, separate gate):**
+
+- [ ] Throttle strategy documented and agreed
+- [ ] `SyncEvent::ProgressUpdated` emitted at most once per 5% progress increment
+- [ ] Event log does not grow unboundedly during a long read-sync
 
 ---
 

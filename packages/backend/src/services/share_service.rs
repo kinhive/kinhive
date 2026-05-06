@@ -378,6 +378,20 @@ pub async fn start_read_sync_background(
     root_path: PathBuf,
 ) {
     let share_id = doc_id.to_string();
+
+    // ── Dual-write: emit ReadSyncStarted event ───────────────────────────
+    crate::domain::event_emitter::emit_one(
+        &state.ticket_store,
+        crate::domain::event_emitter::sync_event(
+            &share_id,
+            crate::domain::sync_reducer::SyncEvent::ReadSyncStarted {
+                share_id: share_id.clone(),
+                root_path: root_path.to_string_lossy().into_owned(),
+            },
+        ),
+    )
+    .await;
+
     state
         .read_sync
         .set_progress(
@@ -428,8 +442,25 @@ pub async fn start_bidirectional_sync(
     start_read_sync_background(state.clone(), doc_id, root_path.clone()).await;
 
     // 2. Watcher: push local FS changes → doc
-    if let Err(e) = state.watchers.start_watcher(doc_id, root_path).await {
+    if let Err(e) = state
+        .watchers
+        .start_watcher(doc_id, root_path.clone())
+        .await
+    {
         eprintln!("[{label}] Failed to start watcher: {e}");
+    } else {
+        // ── Dual-write: emit WatcherStarted event ────────────────────
+        crate::domain::event_emitter::emit_one(
+            &state.ticket_store,
+            crate::domain::event_emitter::sync_event(
+                doc_id.to_string(),
+                crate::domain::sync_reducer::SyncEvent::WatcherStarted {
+                    share_id: doc_id.to_string(),
+                    root_path: root_path.to_string_lossy().into_owned(),
+                },
+            ),
+        )
+        .await;
     }
 }
 

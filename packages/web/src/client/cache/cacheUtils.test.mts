@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { describe, expect, it } from "vitest";
 import { patchMatchingQueriesData } from "./cacheUtils.mts";
 
+// Spec: specs/web-infrastructure.md § "Query Cache Utilities"
 describe("patchMatchingQueriesData", () => {
 	it("updates all matching query keys and rollback restores previous values", () => {
 		const client = new QueryClient();

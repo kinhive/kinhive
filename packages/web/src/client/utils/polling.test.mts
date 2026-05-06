@@ -17,6 +17,7 @@ vi.mock("./platform.mts", () => ({
 
 import { startPolling } from "./polling.mts";
 
+// Spec: specs/web-infrastructure.md § "Polling Utility"
 describe("startPolling", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();

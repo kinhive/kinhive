@@ -195,6 +195,18 @@ impl EntitlementClaimHandler {
         // in Strict mode (no-op in Open mode).
         if let Ok(id) = remote_node_id.parse::<iroh::EndpointId>() {
             self.auth.allow(id);
+
+            // ── Dual-write: emit whitelist event ─────────────────────────
+            crate::domain::event_emitter::emit_one(
+                &self.ticket_store,
+                crate::domain::event_emitter::peer_event(
+                    &remote_node_id,
+                    crate::domain::peer_reducer::PeerEvent::Whitelisted {
+                        node_id: remote_node_id.clone(),
+                    },
+                ),
+            )
+            .await;
         }
 
         EntitlementClaimResponse::ok(issued.share_id.clone(), capability)

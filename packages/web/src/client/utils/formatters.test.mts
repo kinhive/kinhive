@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatBytes } from "./formatters.mts";
 
+// Spec: specs/web-infrastructure.md § "Byte Formatter"
 describe("formatBytes", () => {
 	it("formats zero bytes", () => {
 		expect(formatBytes(0)).toBe("0 B");

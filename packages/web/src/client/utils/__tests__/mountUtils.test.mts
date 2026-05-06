@@ -6,6 +6,7 @@ import {
 	resolveMountForPath,
 } from "../mountUtils.mts";
 
+// Spec: specs/web-infrastructure.md § "Mount Utilities"
 describe("Mount Utils", () => {
 	const mockMounts: MountInfo[] = [
 		{

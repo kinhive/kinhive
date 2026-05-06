@@ -98,12 +98,40 @@ pub async fn revoke_peer(
                 })
                 .collect();
 
+            // Emit sync stop events for affected shares
+            for share_id in &affected_shares {
+                events.push(crate::domain::event_emitter::sync_event(
+                    share_id,
+                    crate::domain::sync_reducer::SyncEvent::ReadSyncStopped {
+                        share_id: share_id.clone(),
+                    },
+                ));
+            }
+
             events.push(peer_event(
                 peer_id_str,
                 PeerEvent::AllGrantsRevoked {
                     node_id: peer_id_str.to_owned(),
                 },
             ));
+
+            if whitelist_removed {
+                events.push(peer_event(
+                    peer_id_str,
+                    PeerEvent::WhitelistRevoked {
+                        node_id: peer_id_str.to_owned(),
+                    },
+                ));
+            }
+
+            if trust_removed {
+                events.push(peer_event(
+                    peer_id_str,
+                    PeerEvent::TrustRemoved {
+                        node_id: peer_id_str.to_owned(),
+                    },
+                ));
+            }
 
             emit(&state.ticket_store, &events).await;
         }
@@ -136,9 +164,11 @@ pub async fn revoke_peer_share(
     if removed {
         // Abort the read-sync background task for this share so no further
         // entries are applied from the revoked peer.
+        let mut sync_stopped = false;
         if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id)
             && state.read_sync.stop_doc(&doc_id).await
         {
+            sync_stopped = true;
             println!(
                 "[revoke] Stopped read-sync task for share {} after revoking peer {}",
                 share_id, peer_id_str
@@ -153,28 +183,47 @@ pub async fn revoke_peer_share(
             .list_grants_for_node(peer_id_str)
             .await
             .unwrap_or_default();
-        if remaining.is_empty()
+        let whitelist_revoked = if remaining.is_empty()
             && let Ok(id) = iroh::EndpointId::from_str(peer_id_str)
         {
             state.auth.revoke(id);
-        }
+            true
+        } else {
+            false
+        };
 
         // ── Dual-write: emit grant revoked event ─────────────────────────
         {
-            use crate::domain::event_emitter::{emit_one, peer_event};
+            use crate::domain::event_emitter::{emit, peer_event};
             use crate::domain::peer_reducer::PeerEvent;
 
-            emit_one(
-                &state.ticket_store,
-                peer_event(
-                    peer_id_str,
-                    PeerEvent::GrantRevoked {
-                        node_id: peer_id_str.to_owned(),
+            let mut events = vec![peer_event(
+                peer_id_str,
+                PeerEvent::GrantRevoked {
+                    node_id: peer_id_str.to_owned(),
+                    share_id: share_id.to_owned(),
+                },
+            )];
+
+            if sync_stopped {
+                events.push(crate::domain::event_emitter::sync_event(
+                    share_id,
+                    crate::domain::sync_reducer::SyncEvent::ReadSyncStopped {
                         share_id: share_id.to_owned(),
                     },
-                ),
-            )
-            .await;
+                ));
+            }
+
+            if whitelist_revoked {
+                events.push(peer_event(
+                    peer_id_str,
+                    PeerEvent::WhitelistRevoked {
+                        node_id: peer_id_str.to_owned(),
+                    },
+                ));
+            }
+
+            emit(&state.ticket_store, &events).await;
         }
     }
 
@@ -241,6 +290,8 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     };
 
     let mut removed_count = 0;
+    let mut whitelist_revoked_peers: Vec<String> = Vec::new();
+    let mut sync_stopped_shares: Vec<String> = Vec::new();
 
     // Step 3: cascade — remove each grant, stop sync, clean whitelist.
     for grant in &affected_grants {
@@ -258,8 +309,10 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         removed_count += 1;
 
         // Stop sync task for this share.
-        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(&grant.share_id) {
-            let _ = state.read_sync.stop_doc(&doc_id).await;
+        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(&grant.share_id)
+            && state.read_sync.stop_doc(&doc_id).await
+        {
+            sync_stopped_shares.push(grant.share_id.clone());
         }
 
         // If no remaining grants for this peer, remove from whitelist.
@@ -272,6 +325,7 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
             && let Ok(id) = iroh::EndpointId::from_str(&grant.node_id)
         {
             state.auth.revoke(id);
+            whitelist_revoked_peers.push(grant.node_id.clone());
         }
     }
 
@@ -288,12 +342,25 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
             .await;
     }
 
+    // Step 5: Determine which tickets had their last entitlement expire.
+    let expired_ticket_ids: Vec<String> = {
+        let mut ticket_ids = std::collections::HashSet::new();
+        for ent_id in &expired_ent_ids {
+            if let Ok(Some(ent)) = state.ticket_store.get_entitlement_by_id(ent_id).await {
+                ticket_ids.insert(ent.issued_ticket_id.clone());
+            }
+        }
+        ticket_ids.into_iter().collect()
+    };
+
     // ── Dual-write: emit expiration and grant revocation events ──────────
     {
-        use crate::domain::event_emitter::{emit, peer_event};
+        use crate::domain::event_emitter::{emit, peer_event, sync_event, ticket_event};
         use crate::domain::peer_reducer::PeerEvent;
+        use crate::domain::sync_reducer::SyncEvent;
+        use crate::domain::ticket_reducer::TicketEvent;
 
-        let events: Vec<_> = affected_grants
+        let mut events: Vec<_> = affected_grants
             .iter()
             .map(|grant| {
                 peer_event(
@@ -305,6 +372,28 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
                 )
             })
             .collect();
+
+        for share_id in &sync_stopped_shares {
+            events.push(sync_event(
+                share_id,
+                SyncEvent::ReadSyncStopped {
+                    share_id: share_id.clone(),
+                },
+            ));
+        }
+
+        for peer_id in &whitelist_revoked_peers {
+            events.push(peer_event(
+                peer_id,
+                PeerEvent::WhitelistRevoked {
+                    node_id: peer_id.clone(),
+                },
+            ));
+        }
+
+        for tid in &expired_ticket_ids {
+            events.push(ticket_event(tid, TicketEvent::Expired));
+        }
 
         if !events.is_empty() {
             emit(&state.ticket_store, &events).await;

@@ -82,6 +82,7 @@ afterEach(async () => {
 	}
 });
 
+// Spec: specs/web-infrastructure.md § "Express Proxy Server"
 describe("web server", () => {
 	it("serves index at root", async () => {
 		const res = await fetch(`${webBaseUrl}/`);

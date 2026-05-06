@@ -1,0 +1,126 @@
+# Web Infrastructure Specification
+
+Living specification for frontend infrastructure: server proxy, API client, utilities.
+
+---
+
+## Express Proxy Server
+
+The web server serves static assets and proxies API requests to the backend.
+
+### Static Assets
+
+- Serves `index.html` at the root path (`/`).
+- Serves static files from the `public/` directory.
+
+### API Proxy
+
+- Proxies all `/api/*` requests to the backend, including request body and HTTP method.
+- Preserves upstream HTTP status codes and response body.
+
+### Unknown Routes
+
+- Returns HTTP 404 for any route not matching static assets or the API proxy.
+
+---
+
+## REST API Client
+
+The API client provides typed methods for communicating with the backend.
+
+### Request Handling
+
+- Sends `GET` requests for query/list endpoints.
+- Sends `POST` requests with serialized JSON body for mutation endpoints.
+- URL-encodes share IDs in path parameters (e.g., for sync progress queries).
+
+### Error Handling
+
+- Throws a descriptive error on non-2xx HTTP responses.
+
+### Endpoint Coverage
+
+- Share operations: `listShares`, `createShare`, `removeShare`, sync progress.
+- Ticket operations: `listIssuedTickets`, `revokeTicket`.
+- Peer operations: `listPeers`, `revokePeer`, share-scoped peers.
+- System: `listMounts`, `listActivity`.
+
+---
+
+## Polling Utility
+
+Background polling with visibility awareness.
+
+### Timing
+
+- Runs the poll function immediately on start, then at regular intervals.
+
+### Error Backoff
+
+- Backs off (increases interval) on consecutive errors.
+- Resets interval to default after a successful poll.
+
+### Visibility
+
+- Pauses polling while the page/tab is hidden.
+- Resumes immediately when the page becomes visible.
+
+---
+
+## Byte Formatter
+
+Utility for human-readable byte size formatting.
+
+- Formats `0` as "0 Bytes".
+- Formats values under 1 KB as bytes.
+- Formats KB, MB, and GB boundaries correctly.
+- Rounds values to two decimal places.
+
+---
+
+## Mount Utilities
+
+Utilities for resolving filesystem mount information.
+
+### resolveMountForPath
+
+- Finds an exact mount match for a given path.
+- Finds the longest matching mount prefix when multiple mounts match.
+- Returns `null` for paths not under any mount.
+- Handles paths with and without trailing slashes.
+
+### isPathReadOnly
+
+- Detects read-only paths (based on mount type).
+- Detects writable paths.
+- Returns `false` for unmounted paths.
+
+### getReadOnlyMountError
+
+- Returns an error message when source path is read-only.
+- Returns an error message when target path is read-only.
+- Returns `null` for writable paths.
+- Returns `null` for unmounted paths.
+
+---
+
+## Theme Toggle
+
+Persists user theme preference to `localStorage`.
+
+- Defaults to `light` when no stored value exists.
+- Persists theme selection to `localStorage`.
+- Reads and applies stored theme value on load.
+- Rejects invalid stored values, falling back to default.
+
+---
+
+## Query Cache Utilities
+
+Batch query cache patching with rollback support.
+
+### patchMatchingQueriesData
+
+- Updates all query entries whose key matches a given prefix.
+- Rollback restores previous values for all patched queries.
+- No-ops when no query keys match the prefix.

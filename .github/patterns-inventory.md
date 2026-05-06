@@ -19,6 +19,7 @@ Back to project overview: [README.md](../README.md).
 - Observer/Watcher: filesystem watcher manager and polling-based listeners.
 - Optimistic Update: web mutation policies update cache before server confirmation.
 - Cache-aside: fetchCached + query invalidation policies.
+- Auto-Regen Hooks: pre-commit hooks auto-regenerate derived files (OpenAPI spec, requirements dashboard).
 
 ## Maintenance
 

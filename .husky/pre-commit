@@ -24,3 +24,9 @@ if git diff --cached --name-only | grep -qE '^packages/backend/src/'; then
 	run_step "OpenAPI generate" pnpm generate:openapi && \
 		git add packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts
 fi
+
+# Regenerate requirements dashboard when story files change
+if git diff --cached --name-only | grep -qE '^requirements/'; then
+	run_step "Requirements dashboard" bash scripts/generate-requirements-dashboard.sh && \
+		git add requirements/README.md
+fi

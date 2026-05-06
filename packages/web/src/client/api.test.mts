@@ -5,6 +5,7 @@ import {
 	mockJsonResponse,
 } from "./testUtils/fetchHarness.mts";
 
+// Spec: specs/web-infrastructure.md § "REST API Client"
 describe("apiRestClient fetch layer", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();

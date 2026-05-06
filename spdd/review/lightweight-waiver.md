@@ -96,3 +96,24 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Simplification — removes fallback to author_default(), requires all spaces to have a per-space author. No new features.
 - Risk check: No users affected (dev-only project). Join pipeline now creates per-space author for write joiners. All 243+ tests pass.
 - Follow-up: None.
+
+## 2026-05-05 — Requirements dashboard auto-generation hook
+
+- Scope: scripts/generate-requirements-dashboard.sh, .husky/pre-commit, package.json, .github/patterns-inventory.md
+- Why lightweight: Tooling/infrastructure — pre-commit hook auto-regenerates requirements/README.md from story file status sections. No runtime code changes.
+- Risk check: Script is read-only against story files; generates only README.md. Zero runtime impact.
+- Follow-up: None.
+
+## 2026-05-06 — Phase A completion SPDD artifacts (no code changes)
+
+- Scope: requirements/[User-story-12] (A.4–A.7 sub-items), spdd/analysis/sync-progress-event-throttle, spdd/prompt/es-phase-a-completion canvas, spdd/prompt/es-phase-a-emission-gaps (updated out-of-scope), requirements/README.md (regenerated)
+- Why lightweight: Documentation and SPDD artifacts only — no runtime code changes. Prepares canvas and analysis for next implementer.
+- Risk check: Zero runtime impact. Canvas describes additive emit calls only.
+- Follow-up: Implement Phase A.4–A.6 using the completion canvas; resolve throttle design gate before Phase A.7.
+
+## 2026-05-05 — UI behavior specs + frontend spec annotations
+
+- Scope: specs/ui-components.md, specs/web-infrastructure.md, 13 frontend test files (spec comments only)
+- Why lightweight: Documentation-only — reverse-engineered UI behavior specs from existing frontend tests, added Spec: annotations to all 16 test files. No functional code changes.
+- Risk check: All 111 frontend tests pass unchanged. Spec comments are non-functional.
+- Follow-up: None.

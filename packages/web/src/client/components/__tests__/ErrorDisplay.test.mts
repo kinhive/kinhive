@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { ErrorDisplay } from "../ErrorDisplay.tsrx";
 
+// Spec: specs/ui-components.md § "Error Display"
 describe("ErrorDisplay", () => {
 	it("renders the error message", () => {
 		const target = document.createElement("div");

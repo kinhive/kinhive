@@ -39,6 +39,7 @@ function flush(fn?: () => void) {
 	flushSync(fn);
 }
 
+// Spec: specs/ui-components.md § "Command Palette"
 describe("CommandPalette", () => {
 	it("is initially hidden", () => {
 		const { target } = mountCommandPalette();

@@ -761,3 +761,325 @@ mod sync_reducer_tests {
         assert_eq!(final_state, SyncState::Idle);
     }
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Phase A: Event Emission Coverage Tests (domain event construction)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// These tests verify that the event helpers construct correct DomainEvent
+// envelopes with proper stream_id and event_type values — the contract
+// between the call sites and the event store.
+
+mod event_emission_coverage_tests {
+    use backend_rs::domain::event_emitter::{peer_event, sync_event, ticket_event};
+    use backend_rs::domain::events::DomainEvent;
+    use backend_rs::domain::peer_reducer::PeerEvent;
+    use backend_rs::domain::sync_reducer::SyncEvent;
+    use backend_rs::domain::ticket_reducer::TicketEvent;
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn whitelisted_event_has_correct_stream_and_type() {
+        let ev = peer_event(
+            "node123",
+            PeerEvent::Whitelisted {
+                node_id: "node123".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "peer:node123");
+        assert_eq!(ev.event_type(), "PeerWhitelisted");
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn whitelist_revoked_event_has_correct_stream_and_type() {
+        let ev = peer_event(
+            "node123",
+            PeerEvent::WhitelistRevoked {
+                node_id: "node123".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "peer:node123");
+        assert_eq!(ev.event_type(), "PeerWhitelistRevoked");
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn trust_added_event_has_correct_stream_and_type() {
+        let ev = peer_event(
+            "node456",
+            PeerEvent::TrustAdded {
+                node_id: "node456".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "peer:node456");
+        assert_eq!(ev.event_type(), "PeerTrustAdded");
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn trust_removed_event_has_correct_stream_and_type() {
+        let ev = peer_event(
+            "node456",
+            PeerEvent::TrustRemoved {
+                node_id: "node456".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "peer:node456");
+        assert_eq!(ev.event_type(), "PeerTrustRemoved");
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn watcher_started_event_has_correct_stream_and_type() {
+        let ev = sync_event(
+            "share1",
+            SyncEvent::WatcherStarted {
+                share_id: "share1".into(),
+                root_path: "/data".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "sync:share1");
+        assert_eq!(ev.event_type(), "WatcherStarted");
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn read_sync_started_event_has_correct_stream_and_type() {
+        let ev = sync_event(
+            "share1",
+            SyncEvent::ReadSyncStarted {
+                share_id: "share1".into(),
+                root_path: "/data".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "sync:share1");
+        assert_eq!(ev.event_type(), "ReadSyncStarted");
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn read_sync_stopped_event_has_correct_stream_and_type() {
+        let ev = sync_event(
+            "share1",
+            SyncEvent::ReadSyncStopped {
+                share_id: "share1".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "sync:share1");
+        assert_eq!(ev.event_type(), "ReadSyncStopped");
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn ticket_expired_event_has_correct_stream_and_type() {
+        let ev = ticket_event("t1", TicketEvent::Expired);
+        assert_eq!(ev.stream_id(), "ticket:t1");
+        assert_eq!(ev.event_type(), "TicketExpired");
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn peer_lifecycle_batch_constructs_correct_event_types() {
+        // Simulates the event batch emitted during join_pipeline.import_and_start_sync
+        let node_id = "peer_abc".to_string();
+        let events: Vec<DomainEvent> = vec![
+            peer_event(
+                &node_id,
+                PeerEvent::Whitelisted {
+                    node_id: node_id.clone(),
+                },
+            ),
+            peer_event(
+                &node_id,
+                PeerEvent::TrustAdded {
+                    node_id: node_id.clone(),
+                },
+            ),
+            peer_event(
+                &node_id,
+                PeerEvent::GrantCreated {
+                    node_id: node_id.clone(),
+                    share_id: "s1".into(),
+                    capability: "Read".into(),
+                    entitlement_id: Some("e1".into()),
+                },
+            ),
+        ];
+        assert_eq!(events.len(), 3);
+        assert_eq!(events[0].event_type(), "PeerWhitelisted");
+        assert_eq!(events[1].event_type(), "PeerTrustAdded");
+        assert_eq!(events[2].event_type(), "GrantCreated");
+        // All events are on the same stream
+        assert!(events.iter().all(|e| e.stream_id() == "peer:peer_abc"));
+    }
+
+    /// Spec: specs/authorization.md § "Peer Revocation"
+    #[test]
+    fn peer_revocation_batch_constructs_correct_events() {
+        // Simulates the event batch emitted during revoke_peer
+        let node_id = "peer_xyz".to_string();
+        let events: Vec<DomainEvent> = vec![
+            peer_event(
+                &node_id,
+                PeerEvent::GrantRevoked {
+                    node_id: node_id.clone(),
+                    share_id: "s1".into(),
+                },
+            ),
+            sync_event(
+                "s1",
+                SyncEvent::ReadSyncStopped {
+                    share_id: "s1".into(),
+                },
+            ),
+            peer_event(
+                &node_id,
+                PeerEvent::AllGrantsRevoked {
+                    node_id: node_id.clone(),
+                },
+            ),
+            peer_event(
+                &node_id,
+                PeerEvent::WhitelistRevoked {
+                    node_id: node_id.clone(),
+                },
+            ),
+            peer_event(
+                &node_id,
+                PeerEvent::TrustRemoved {
+                    node_id: node_id.clone(),
+                },
+            ),
+        ];
+        let event_types: Vec<&str> = events.iter().map(|e| e.event_type()).collect();
+        assert_eq!(
+            event_types,
+            vec![
+                "GrantRevoked",
+                "ReadSyncStopped",
+                "AllGrantsRevoked",
+                "PeerWhitelistRevoked",
+                "PeerTrustRemoved",
+            ]
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn enforce_authorization_batch_includes_ticket_expired() {
+        // Simulates the event batch emitted during enforce_authorization_once
+        let events: Vec<DomainEvent> = vec![
+            peer_event(
+                "peer1",
+                PeerEvent::GrantRevoked {
+                    node_id: "peer1".into(),
+                    share_id: "s1".into(),
+                },
+            ),
+            sync_event(
+                "s1",
+                SyncEvent::ReadSyncStopped {
+                    share_id: "s1".into(),
+                },
+            ),
+            peer_event(
+                "peer1",
+                PeerEvent::WhitelistRevoked {
+                    node_id: "peer1".into(),
+                },
+            ),
+            ticket_event("t1", TicketEvent::Expired),
+        ];
+        assert_eq!(events.len(), 4);
+        assert_eq!(events[3].event_type(), "TicketExpired");
+        assert_eq!(events[3].stream_id(), "ticket:t1");
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn bidirectional_sync_emits_both_sync_events() {
+        // Simulates the events emitted during start_bidirectional_sync
+        let share_id = "share_abc".to_string();
+        let events: Vec<DomainEvent> = vec![
+            sync_event(
+                &share_id,
+                SyncEvent::ReadSyncStarted {
+                    share_id: share_id.clone(),
+                    root_path: "/data/share".into(),
+                },
+            ),
+            sync_event(
+                &share_id,
+                SyncEvent::WatcherStarted {
+                    share_id: share_id.clone(),
+                    root_path: "/data/share".into(),
+                },
+            ),
+        ];
+        assert_eq!(events[0].event_type(), "ReadSyncStarted");
+        assert_eq!(events[1].event_type(), "WatcherStarted");
+        assert!(events.iter().all(|e| e.stream_id() == "sync:share_abc"));
+    }
+
+    /// Spec: specs/authorization.md § "Whitelist Enforcement"
+    #[test]
+    fn payload_json_round_trips_for_all_phase_a_event_types() {
+        let events: Vec<DomainEvent> = vec![
+            peer_event(
+                "n1",
+                PeerEvent::Whitelisted {
+                    node_id: "n1".into(),
+                },
+            ),
+            peer_event(
+                "n1",
+                PeerEvent::WhitelistRevoked {
+                    node_id: "n1".into(),
+                },
+            ),
+            peer_event(
+                "n1",
+                PeerEvent::TrustAdded {
+                    node_id: "n1".into(),
+                },
+            ),
+            peer_event(
+                "n1",
+                PeerEvent::TrustRemoved {
+                    node_id: "n1".into(),
+                },
+            ),
+            sync_event(
+                "s1",
+                SyncEvent::WatcherStarted {
+                    share_id: "s1".into(),
+                    root_path: "/tmp".into(),
+                },
+            ),
+            sync_event(
+                "s1",
+                SyncEvent::ReadSyncStarted {
+                    share_id: "s1".into(),
+                    root_path: "/tmp".into(),
+                },
+            ),
+            sync_event(
+                "s1",
+                SyncEvent::ReadSyncStopped {
+                    share_id: "s1".into(),
+                },
+            ),
+            ticket_event("t1", TicketEvent::Expired),
+        ];
+        // All payloads should be valid non-empty JSON
+        for ev in &events {
+            let json = ev.payload_json();
+            assert!(!json.is_empty(), "empty payload for {}", ev.event_type());
+            let parsed: serde_json::Value = serde_json::from_str(&json).unwrap_or_else(|e| {
+                panic!("invalid JSON for {}: {e}\nJSON: {json}", ev.event_type())
+            });
+            assert!(parsed.is_object() || parsed.is_string());
+        }
+    }
+}

@@ -19,6 +19,7 @@ function mountMountsTab(props: {
 	return target;
 }
 
+// Spec: specs/ui-components.md § "Mounts Tab"
 describe("MountsTab", () => {
 	it("renders heading", () => {
 		const el = mountMountsTab({
