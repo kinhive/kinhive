@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase A Implemented (Phases B–D pending; A.4–A.6 canvas ready; A.7 blocked on throttle design)
-- Readiness: Phase A.4–A.6 ready to start; Phase A.7 blocked; Phase B ready after A.4–A.6
+- State: Phase A.4–A.6 Implemented (Phases B–D pending; A.7 blocked on throttle design)
+- Readiness: Phase B ready to start; Phase A.7 blocked
 - Priority: High (architectural)
 
 ## Background
@@ -83,9 +83,9 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 
 **Acceptance criteria (Phase A completion — items A.4–A.6):**
 
-- [ ] `WatcherStopped` and `AllStopped` emitted when `remove_share` stops the watcher
-- [ ] `GrantCreated` emitted in `entitlement_claim::process` alongside `Whitelisted`
-- [ ] No duplicate `ReadSyncStopped` events in cascade batches for the same share
+- [x] `WatcherStopped` and `AllStopped` emitted when `remove_share` stops the watcher
+- [x] `GrantCreated` emitted in `entitlement_claim::process` alongside `Whitelisted`
+- [x] No duplicate `ReadSyncStopped` events in cascade batches for the same share
 
 **Acceptance criteria (Phase A.7 — ProgressUpdated, separate gate):**
 

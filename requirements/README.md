@@ -28,8 +28,8 @@
 | 9 | Smart Entitlement Expiry Enforcement | ⏸️ | Proposed (Deferred) |
 | 10 | Improve Polling Fallback for File Watchers | 📋 | Proposed (revised — polling retained) |
 | 11 | Gate Sync Behind Watcher Initial Scan Completion | 📋 | Proposed |
-| 12 | Full Event-Sourcing Migration — Dual-Write Removal | 🔶 | Phase A Implemented (Phases B–D pending; A.4–A.6 canvas ready; A.7 blocked on throttle design) |
+| 12 | Full Event-Sourcing Migration — Dual-Write Removal | 🔶 | Phase A.4–A.6 Implemented (Phases B–D pending; A.7 blocked on throttle design) |
 
 ---
 
-_Last updated: 2026-05-06 19:37 UTC_
+_Last updated: 2026-05-06 22:20 UTC_
