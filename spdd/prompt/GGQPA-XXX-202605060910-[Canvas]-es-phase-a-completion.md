@@ -4,7 +4,7 @@
 | ----------- | ---------------------------------------------------------------------------- |
 | Canvas ID   | GGQPA-XXX-202605060910-[Canvas]-es-phase-a-completion                        |
 | Story       | `requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.4–A.6 |
-| Status      | Implemented                                                                 |
+| Status      | Implemented                                                                  |
 | Norms       | `spdd/template/backend-norms.md`                                             |
 | Safeguards  | `spdd/template/global-safeguards.md`                                         |
 | Predecessor | `spdd/prompt/GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps.md`    |

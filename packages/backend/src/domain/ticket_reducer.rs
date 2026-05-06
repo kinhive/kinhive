@@ -211,6 +211,10 @@ impl DomainReducer for TicketReducer {
                 Ok((state.clone(), vec![]))
             }
 
+            (TicketState::Claimed { .. }, TicketEvent::EntitlementClaimed { .. }) => {
+                Ok((state.clone(), vec![]))
+            }
+
             (TicketState::Pending { .. }, TicketEvent::Issued { .. }) => {
                 // Idempotent: ticket already issued
                 Ok((state.clone(), vec![]))

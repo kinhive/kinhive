@@ -16,6 +16,7 @@ pub use store::entitlement_store;
 pub use store::event_store;
 pub use store::mirror_state;
 pub use store::peer_grant_store;
+pub use store::projection_cache;
 pub use store::ticket_store;
 pub use store::trusted_peers;
 
@@ -263,6 +264,8 @@ pub async fn create_app_from_endpoint(
     // Setting unconditionally is safe: Open mode never consults the store.
     auth_hook.set_grant_store(ticket_store.clone());
 
+    ticket_store.rebuild_projection_caches().await?;
+
     // Restore trusted peers discovered from prior ticket joins.
     for raw_id in trusted_peers.ids().await {
         match iroh::EndpointId::from_str(&raw_id) {
@@ -273,6 +276,10 @@ pub async fn create_app_from_endpoint(
             ),
         }
     }
+
+    ticket_store
+        .rebuild_auth_whitelist_from_peer_state_cache(&auth_hook)
+        .await?;
 
     // Register all iroh sub-protocols so the router can route incoming QUIC
     // connections by ALPN.

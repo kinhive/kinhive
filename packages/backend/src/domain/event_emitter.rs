@@ -27,14 +27,21 @@ pub async fn emit(store: &SqliteTicketStore, events: &[DomainEvent]) {
         })
         .collect();
 
-    if let Err(err) = store.append_events(&records).await {
-        warn!("failed to emit domain events: {err}");
+    match store.append_events(&records).await {
+        Ok(stored) => {
+            if let Err(err) = store.refresh_projection_caches_for_events(&stored).await {
+                warn!("failed to refresh projection caches after emit: {err}");
+            }
+        }
+        Err(err) => {
+            warn!("failed to emit domain events: {err}");
+        }
     }
 }
 
 /// Emit a single domain event.
 pub async fn emit_one(store: &SqliteTicketStore, event: DomainEvent) {
-    emit(store, &[event]).await;
+    emit(store, std::slice::from_ref(&event)).await;
 }
 
 /// Helper to build a ticket event.
