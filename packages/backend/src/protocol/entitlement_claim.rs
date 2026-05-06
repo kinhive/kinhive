@@ -191,6 +191,21 @@ impl EntitlementClaimHandler {
             return EntitlementClaimResponse::deny("grant persistence failed");
         }
 
+        // ── Dual-write: emit grant created event ─────────────────────────
+        crate::domain::event_emitter::emit_one(
+            &self.ticket_store,
+            crate::domain::event_emitter::peer_event(
+                &remote_node_id,
+                crate::domain::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: remote_node_id.clone(),
+                    share_id: issued.share_id.clone(),
+                    capability: capability.to_string(),
+                    entitlement_id: Some(req.entitlement_id.clone()),
+                },
+            ),
+        )
+        .await;
+
         // Whitelist the joiner so the reverse iroh-docs connection is allowed
         // in Strict mode (no-op in Open mode).
         if let Ok(id) = remote_node_id.parse::<iroh::EndpointId>() {

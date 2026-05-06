@@ -179,12 +179,18 @@ impl DomainReducer for SyncReducer {
                 message: "sync already stopped".into(),
             }),
 
-            // ── Idle ignores stop events ─────────────────────────────────
+            (SyncState::Idle, SyncEvent::AllStopped { .. }) => Ok((
+                SyncState::Stopped,
+                vec![SyncEffect::RecordActivity {
+                    kind: "AllSyncStopped".into(),
+                    detail: String::new(),
+                }],
+            )),
+
+            // ── Idle ignores partial stop events ─────────────────────────
             (
                 SyncState::Idle,
-                SyncEvent::WatcherStopped { .. }
-                | SyncEvent::ReadSyncStopped { .. }
-                | SyncEvent::AllStopped { .. },
+                SyncEvent::WatcherStopped { .. } | SyncEvent::ReadSyncStopped { .. },
             ) => Ok((SyncState::Idle, vec![])),
 
             // ── Catch-all for invalid transitions ────────────────────────

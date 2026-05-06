@@ -462,9 +462,7 @@ mod peer_reducer_tests {
 
 mod sync_reducer_tests {
     use super::*;
-    use backend_rs::sync_reducer::{
-        SyncEffect, SyncEvent, SyncReducer, SyncReducerError, SyncState,
-    };
+    use backend_rs::sync_reducer::{SyncEffect, SyncEvent, SyncReducer, SyncState};
 
     /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
     #[test]
@@ -712,7 +710,7 @@ mod sync_reducer_tests {
 
     /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
     #[test]
-    fn idle_ignores_stop_events() {
+    fn idle_ignores_partial_stop_events() {
         let state = SyncState::Idle;
         let stop_events = vec![
             SyncEvent::WatcherStopped {
@@ -721,15 +719,45 @@ mod sync_reducer_tests {
             SyncEvent::ReadSyncStopped {
                 share_id: "s1".into(),
             },
-            SyncEvent::AllStopped {
-                share_id: "s1".into(),
-            },
         ];
         for event in &stop_events {
             let (new_state, effects) = SyncReducer::reduce(&state, event).unwrap();
             assert_eq!(new_state, SyncState::Idle);
             assert!(effects.is_empty());
         }
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn idle_all_stopped_transitions_to_stopped() {
+        let state = SyncState::Idle;
+        let (new_state, effects) = SyncReducer::reduce(
+            &state,
+            &SyncEvent::AllStopped {
+                share_id: "s1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(new_state, SyncState::Stopped);
+        assert!(effects.iter().any(
+            |e| matches!(e, SyncEffect::RecordActivity { kind, .. } if kind == "AllSyncStopped")
+        ));
+    }
+
+    /// Spec: requirements/[User-story-12]full-event-sourcing-migration.md § "A.4"
+    #[test]
+    fn remove_share_stop_sequence_replays_to_stopped() {
+        let initial = SyncState::Watching;
+        let events = vec![
+            SyncEvent::WatcherStopped {
+                share_id: "s1".into(),
+            },
+            SyncEvent::AllStopped {
+                share_id: "s1".into(),
+            },
+        ];
+        let (final_state, _) = reduce_batch::<SyncReducer>(&initial, &events).unwrap();
+        assert_eq!(final_state, SyncState::Stopped);
     }
 
     /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
@@ -870,12 +898,70 @@ mod event_emission_coverage_tests {
         assert_eq!(ev.event_type(), "ReadSyncStopped");
     }
 
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn watcher_stopped_event_has_correct_stream_and_type() {
+        let ev = sync_event(
+            "share1",
+            SyncEvent::WatcherStopped {
+                share_id: "share1".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "sync:share1");
+        assert_eq!(ev.event_type(), "WatcherStopped");
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
+    fn all_stopped_event_has_correct_stream_and_type() {
+        let ev = sync_event(
+            "share1",
+            SyncEvent::AllStopped {
+                share_id: "share1".into(),
+            },
+        );
+        assert_eq!(ev.stream_id(), "sync:share1");
+        assert_eq!(ev.event_type(), "AllSyncStopped");
+    }
+
     /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
     #[test]
     fn ticket_expired_event_has_correct_stream_and_type() {
         let ev = ticket_event("t1", TicketEvent::Expired);
         assert_eq!(ev.stream_id(), "ticket:t1");
         assert_eq!(ev.event_type(), "TicketExpired");
+    }
+
+    /// Spec: specs/authorization.md § "Peer Grants"
+    #[test]
+    fn grant_created_for_foreign_claim_has_correct_stream_and_type() {
+        let ev = peer_event(
+            "node789",
+            PeerEvent::GrantCreated {
+                node_id: "node789".into(),
+                share_id: "share1".into(),
+                capability: "Read".into(),
+                entitlement_id: Some("ent1".into()),
+            },
+        );
+        assert_eq!(ev.stream_id(), "peer:node789");
+        assert_eq!(ev.event_type(), "GrantCreated");
+    }
+
+    /// Spec: requirements/[User-story-12]full-event-sourcing-migration.md § "A.6"
+    #[test]
+    fn cascade_dedup_removes_duplicate_share_ids() {
+        let mut sync_stopped_shares = vec![
+            "share2".to_string(),
+            "share1".to_string(),
+            "share2".to_string(),
+            "share1".to_string(),
+        ];
+
+        sync_stopped_shares.sort_unstable();
+        sync_stopped_shares.dedup();
+
+        assert_eq!(sync_stopped_shares, vec!["share1", "share2"]);
     }
 
     /// Spec: specs/authorization.md § "Whitelist Enforcement"
@@ -1068,6 +1154,27 @@ mod event_emission_coverage_tests {
                 "s1",
                 SyncEvent::ReadSyncStopped {
                     share_id: "s1".into(),
+                },
+            ),
+            sync_event(
+                "s1",
+                SyncEvent::WatcherStopped {
+                    share_id: "s1".into(),
+                },
+            ),
+            sync_event(
+                "s1",
+                SyncEvent::AllStopped {
+                    share_id: "s1".into(),
+                },
+            ),
+            peer_event(
+                "n1",
+                PeerEvent::GrantCreated {
+                    node_id: "n1".into(),
+                    share_id: "s1".into(),
+                    capability: "Read".into(),
+                    entitlement_id: Some("e1".into()),
                 },
             ),
             ticket_event("t1", TicketEvent::Expired),

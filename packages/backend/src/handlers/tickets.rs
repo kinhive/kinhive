@@ -107,10 +107,11 @@ pub async fn ticket_revoke(
             .iter()
             .map(|e| e.entitlement_id.clone())
             .collect();
+        let mut affected_grants = Vec::new();
         let mut whitelist_revoked_peers: Vec<String> = Vec::new();
         let mut sync_stopped_shares: Vec<String> = Vec::new();
         if !entitlement_ids.is_empty() {
-            let affected_grants = state
+            affected_grants = state
                 .ticket_store
                 .list_grants_by_entitlement_ids(&entitlement_ids)
                 .await
@@ -154,6 +155,9 @@ pub async fn ticket_revoke(
             }
         }
 
+        sync_stopped_shares.sort_unstable();
+        sync_stopped_shares.dedup();
+
         // ── Dual-write: emit events ──────────────────────────────────────
         {
             use crate::domain::event_emitter::{emit, peer_event, sync_event, ticket_event};
@@ -176,11 +180,6 @@ pub async fn ticket_revoke(
 
             // Emit peer grant revocation events
             if !entitlement_ids.is_empty() {
-                let affected_grants = state
-                    .ticket_store
-                    .list_grants_by_entitlement_ids(&entitlement_ids)
-                    .await
-                    .unwrap_or_default();
                 for grant in &affected_grants {
                     events.push(peer_event(
                         &grant.node_id,

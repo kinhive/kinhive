@@ -352,6 +352,8 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         }
         ticket_ids.into_iter().collect()
     };
+    sync_stopped_shares.sort_unstable();
+    sync_stopped_shares.dedup();
 
     // ── Dual-write: emit expiration and grant revocation events ──────────
     {

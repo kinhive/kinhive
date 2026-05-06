@@ -505,6 +505,28 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
     // Stop the watcher for this share
     state.watchers.stop_watcher(&share_id).await;
 
+    // ── Dual-write: emit sync stop events ───────────────────────────────
+    {
+        use crate::domain::event_emitter::{emit, sync_event};
+        use crate::domain::sync_reducer::SyncEvent;
+
+        let events = vec![
+            sync_event(
+                share_id_str,
+                SyncEvent::WatcherStopped {
+                    share_id: share_id_str.to_owned(),
+                },
+            ),
+            sync_event(
+                share_id_str,
+                SyncEvent::AllStopped {
+                    share_id: share_id_str.to_owned(),
+                },
+            ),
+        ];
+        emit(&state.ticket_store, &events).await;
+    }
+
     // Record activity event
     state
         .record_activity(
