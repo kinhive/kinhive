@@ -1,4 +1,13 @@
 {
 	"$schema": "https://opencode.ai/config.json",
-	"permission": "allow",
+	"permission": {
+		"*": "ask",
+		"bash": {
+			"git commit *": "allow",
+			"git push *": "allow",
+			"pnpm format*": "allow",
+			"pnpm build*": "allow",
+			"pnpm exec prettier *": "allow",
+		},
+	},
 }
