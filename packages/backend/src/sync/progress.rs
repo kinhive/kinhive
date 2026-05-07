@@ -49,6 +49,8 @@ pub struct ReadSyncManager {
     tasks: Arc<Mutex<HashMap<NamespaceId, JoinHandle<()>>>>,
     /// Keyed by share ID (namespace as string): latest progress snapshots
     progress: Arc<Mutex<HashMap<String, SyncProgress>>>,
+    /// Keyed by share ID: throttle state for event-log progress emission.
+    event_progress: Arc<Mutex<HashMap<String, SyncEventProgressThrottle>>>,
 }
 
 impl ReadSyncManager {
@@ -56,6 +58,7 @@ impl ReadSyncManager {
         Self {
             tasks: Arc::new(Mutex::new(HashMap::new())),
             progress: Arc::new(Mutex::new(HashMap::new())),
+            event_progress: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -105,6 +108,33 @@ impl ReadSyncManager {
     /// Retrieve the latest progress snapshot for a share (if any).
     pub async fn get_progress(&self, share_id: &str) -> Option<SyncProgress> {
         self.progress.lock().await.get(share_id).cloned()
+    }
+
+    /// Check whether a read-sync progress domain event should be emitted.
+    pub async fn should_emit_progress_event(
+        &self,
+        share_id: &str,
+        processed_items: u64,
+        total_items: Option<u64>,
+    ) -> bool {
+        self.should_emit_progress_event_at(share_id, processed_items, total_items, Instant::now())
+            .await
+    }
+
+    async fn should_emit_progress_event_at(
+        &self,
+        share_id: &str,
+        processed_items: u64,
+        total_items: Option<u64>,
+        now: Instant,
+    ) -> bool {
+        let Some(total_items) = total_items.filter(|total| *total > 0) else {
+            return false;
+        };
+
+        let mut throttles = self.event_progress.lock().await;
+        let throttle = throttles.entry(share_id.to_string()).or_default();
+        throttle.should_emit_at(now, processed_items, total_items)
     }
 
     /// Spawn a new background sync task for `doc_id`, aborting any existing task.
@@ -194,5 +224,103 @@ impl ProgressThrottle {
         } else {
             false
         }
+    }
+}
+
+const SYNC_PROGRESS_EVENT_RATIO_STEP: f64 = 0.0005;
+const SYNC_PROGRESS_EVENT_MIN_INTERVAL: Duration = Duration::from_secs(1);
+
+#[derive(Debug)]
+struct SyncEventProgressThrottle {
+    last_seen_ratio: f64,
+    last_emitted_bucket: u64,
+    last_emit_at: Option<Instant>,
+}
+
+impl Default for SyncEventProgressThrottle {
+    fn default() -> Self {
+        Self {
+            last_seen_ratio: 0.0,
+            last_emitted_bucket: 0,
+            last_emit_at: None,
+        }
+    }
+}
+
+impl SyncEventProgressThrottle {
+    fn should_emit_at(&mut self, now: Instant, processed_items: u64, total_items: u64) -> bool {
+        if total_items == 0 {
+            return false;
+        }
+
+        let ratio = (processed_items as f64 / total_items as f64).clamp(0.0, 1.0);
+        let current_bucket = (ratio / SYNC_PROGRESS_EVENT_RATIO_STEP).floor() as u64;
+
+        if ratio < self.last_seen_ratio {
+            self.last_emitted_bucket = 0;
+        }
+
+        let cooldown_elapsed = self.last_emit_at.is_none_or(|last_emit_at| {
+            now.saturating_duration_since(last_emit_at) >= SYNC_PROGRESS_EVENT_MIN_INTERVAL
+        });
+
+        let should_emit =
+            current_bucket > 0 && current_bucket > self.last_emitted_bucket && cooldown_elapsed;
+
+        self.last_seen_ratio = ratio;
+
+        if should_emit {
+            self.last_emitted_bucket = current_bucket;
+            self.last_emit_at = Some(now);
+        }
+
+        should_emit
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ReadSyncManager, SyncEventProgressThrottle};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn sync_event_throttle_emits_on_first_threshold_crossing() {
+        let base = Instant::now();
+        let mut throttle = SyncEventProgressThrottle::default();
+
+        assert!(!throttle.should_emit_at(base, 0, 2_000));
+        assert!(throttle.should_emit_at(base, 1, 1_000));
+    }
+
+    #[test]
+    fn sync_event_throttle_respects_one_second_cooldown() {
+        let base = Instant::now();
+        let mut throttle = SyncEventProgressThrottle::default();
+
+        assert!(throttle.should_emit_at(base, 1, 1_000));
+        assert!(!throttle.should_emit_at(base + Duration::from_millis(999), 2, 1_000));
+        assert!(throttle.should_emit_at(base + Duration::from_secs(1), 2, 1_000));
+    }
+
+    #[test]
+    fn sync_event_throttle_resets_when_progress_cycle_restarts() {
+        let base = Instant::now();
+        let mut throttle = SyncEventProgressThrottle::default();
+
+        assert!(throttle.should_emit_at(base, 8, 10));
+        assert!(!throttle.should_emit_at(base + Duration::from_millis(100), 1, 10));
+        assert!(throttle.should_emit_at(base + Duration::from_secs(2), 1, 10));
+    }
+
+    #[tokio::test]
+    async fn read_sync_manager_skips_missing_or_zero_totals() {
+        let manager = ReadSyncManager::new();
+
+        assert!(!manager.should_emit_progress_event("share-1", 1, None).await);
+        assert!(
+            !manager
+                .should_emit_progress_event("share-1", 1, Some(0))
+                .await
+        );
     }
 }

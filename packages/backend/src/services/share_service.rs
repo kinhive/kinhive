@@ -13,6 +13,8 @@ use iroh_docs::{api::DocsApi, store::Query};
 
 use crate::AppState;
 use crate::activity::ActivityEventKind;
+use crate::domain::event_emitter::{emit_one, sync_event};
+use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
 use crate::mirror_state::PathKind;
 use crate::reconciler::{IncomingManifestEntry, ReconcilerConfig};
@@ -226,6 +228,7 @@ pub async fn sync_read_mirror_once(
         local_extras,
         ReconcilerConfig::default(),
     )?;
+    let total_items = plan.actions.len() as u64;
 
     // Build a map of true file sizes from meta:file: entries.
     let meta_sizes = fetch_meta_sizes(&doc, &state.blobs).await;
@@ -236,13 +239,11 @@ pub async fn sync_read_mirror_once(
             &share_id,
             "applying-plan",
             0,
-            Some(plan.actions.len() as u64),
-            format!(
-                "Applying {} planned filesystem operations",
-                plan.actions.len()
-            ),
+            Some(total_items),
+            format!("Applying {} planned filesystem operations", total_items),
         )
         .await;
+    emit_sync_progress_updated_if_needed(state, &share_id, 0, Some(total_items)).await;
 
     let mut apply_batch = Vec::with_capacity(plan.actions.len());
     for action in plan.actions {
@@ -337,11 +338,12 @@ pub async fn sync_read_mirror_once(
                     &share_id,
                     "applying-plan",
                     processed,
-                    None,
+                    Some(total_items),
                     "Applying mirror updates".to_string(),
                 )
                 .await;
         }
+        emit_sync_progress_updated_if_needed(state, &share_id, processed, Some(total_items)).await;
     }
 
     for conflict in plan.new_conflicts {
@@ -362,12 +364,45 @@ pub async fn sync_read_mirror_once(
             &share_id,
             "completed",
             processed,
-            None,
+            Some(total_items),
             "Mirror sync completed".to_string(),
         )
         .await;
+    emit_sync_progress_updated_if_needed(state, &share_id, processed, Some(total_items)).await;
 
     Ok(())
+}
+
+async fn emit_sync_progress_updated_if_needed(
+    state: &AppState,
+    share_id: &str,
+    processed_items: u64,
+    total_items: Option<u64>,
+) {
+    let Some(total_items) = total_items.filter(|total| *total > 0) else {
+        return;
+    };
+
+    if !state
+        .read_sync
+        .should_emit_progress_event(share_id, processed_items, Some(total_items))
+        .await
+    {
+        return;
+    }
+
+    emit_one(
+        &state.ticket_store,
+        sync_event(
+            share_id,
+            SyncEvent::ProgressUpdated {
+                share_id: share_id.to_string(),
+                processed_items,
+                total_items,
+            },
+        ),
+    )
+    .await;
 }
 
 /// Start a background read-sync task that periodically mirrors remote doc
@@ -380,11 +415,11 @@ pub async fn start_read_sync_background(
     let share_id = doc_id.to_string();
 
     // ── Dual-write: emit ReadSyncStarted event ───────────────────────────
-    crate::domain::event_emitter::emit_one(
+    emit_one(
         &state.ticket_store,
-        crate::domain::event_emitter::sync_event(
+        sync_event(
             &share_id,
-            crate::domain::sync_reducer::SyncEvent::ReadSyncStarted {
+            SyncEvent::ReadSyncStarted {
                 share_id: share_id.clone(),
                 root_path: root_path.to_string_lossy().into_owned(),
             },
@@ -450,11 +485,11 @@ pub async fn start_bidirectional_sync(
         eprintln!("[{label}] Failed to start watcher: {e}");
     } else {
         // ── Dual-write: emit WatcherStarted event ────────────────────
-        crate::domain::event_emitter::emit_one(
+        emit_one(
             &state.ticket_store,
-            crate::domain::event_emitter::sync_event(
+            sync_event(
                 doc_id.to_string(),
-                crate::domain::sync_reducer::SyncEvent::WatcherStarted {
+                SyncEvent::WatcherStarted {
                     share_id: doc_id.to_string(),
                     root_path: root_path.to_string_lossy().into_owned(),
                 },

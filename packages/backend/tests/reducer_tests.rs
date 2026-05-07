@@ -905,6 +905,42 @@ mod event_emission_coverage_tests {
 
     /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
     #[test]
+    fn progress_updated_event_has_correct_stream_type_and_payload() {
+        let ev = sync_event(
+            "share1",
+            SyncEvent::ProgressUpdated {
+                share_id: "share1".into(),
+                processed_items: 25,
+                total_items: 100,
+            },
+        );
+        assert_eq!(ev.stream_id(), "sync:share1");
+        assert_eq!(ev.event_type(), "SyncProgressUpdated");
+
+        let DomainEvent::Sync { event, .. } = &ev else {
+            panic!("expected sync event");
+        };
+        let SyncEvent::ProgressUpdated {
+            share_id,
+            processed_items,
+            total_items,
+        } = event
+        else {
+            panic!("expected progress updated event");
+        };
+
+        assert_eq!(share_id, "share1");
+        assert_eq!(*processed_items, 25);
+        assert_eq!(*total_items, 100);
+
+        let payload: serde_json::Value = serde_json::from_str(&ev.payload_json()).unwrap();
+        assert_eq!(payload["ProgressUpdated"]["share_id"], "share1");
+        assert_eq!(payload["ProgressUpdated"]["processed_items"], 25);
+        assert_eq!(payload["ProgressUpdated"]["total_items"], 100);
+    }
+
+    /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
+    #[test]
     fn watcher_stopped_event_has_correct_stream_and_type() {
         let ev = sync_event(
             "share1",
