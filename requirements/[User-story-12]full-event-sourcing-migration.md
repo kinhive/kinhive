@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase B implemented (Phases C–D pending; A.7 throttle decision recorded)
-- Readiness: Phase C ready to start; Phase A.7 ready to implement
+- State: Phase B implemented (Phases C–D pending; Phase A including A.7 complete)
+- Readiness: Phase C ready to start
 - Priority: High (architectural)
 
 ## Background
@@ -66,7 +66,7 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 - Add deduplication (by stream_id + event_type) before calling `emit()` in cascade blocks
 - No new events; no behavior change — reduces event log noise
 
-#### A.7 — Emit SyncEvent::ProgressUpdated _(throttle decision recorded)_
+#### A.7 — Emit SyncEvent::ProgressUpdated _(implemented)_
 
 - `sync_read_mirror_once` calls `set_progress()` at multiple points → emit `SyncEvent::ProgressUpdated`
 - Throttle strategy: emit only when `processed_items / total_items` crosses a 0.05% progress increment, and never emit more than once per second for a share stream
@@ -90,8 +90,8 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 **Acceptance criteria (Phase A.7 — ProgressUpdated, separate gate):**
 
 - [x] Throttle strategy documented and agreed
-- [ ] `SyncEvent::ProgressUpdated` emitted at 0.05% progress increments, capped at once per second per share stream
-- [ ] Event log does not grow unboundedly during a long read-sync
+- [x] `SyncEvent::ProgressUpdated` emitted at 0.05% progress increments, capped at once per second per share stream
+- [x] Event log does not grow unboundedly during a long read-sync
 
 ---
 
