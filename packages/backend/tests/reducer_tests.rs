@@ -228,6 +228,18 @@ mod ticket_reducer_tests {
 
     /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
     #[test]
+    fn entitlement_revoked_is_noop_on_pending() {
+        let state = pending(0, 3, 2);
+        let event = TicketEvent::EntitlementRevoked {
+            entitlement_id: "e1".into(),
+        };
+        let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, state);
+        assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
     fn batch_issue_then_bind_then_revoke() {
         let initial = pending(0, 2, 0);
         let events = vec![

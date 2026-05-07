@@ -259,7 +259,7 @@ async fn step7_returns_ticket_id_when_already_bound() {
         consumer_peer_id: "peer-self".into(),
     };
 
-    let result = consume_local_ticket(&ctx.state, &local).await;
+    let result = consume_local_ticket(&ctx.state, &local).await.unwrap();
     assert_eq!(result, Some("t-bound".to_string()));
 }
 
@@ -277,7 +277,7 @@ async fn step7_binds_consumer_and_increments_use_count() {
         consumer_peer_id: consumer_peer_id.clone(),
     };
 
-    let result = consume_local_ticket(&ctx.state, &local).await;
+    let result = consume_local_ticket(&ctx.state, &local).await.unwrap();
     assert_eq!(result, Some("t-new".to_string()));
 
     // Verify the projection reflects the bound consumer.
@@ -309,7 +309,7 @@ async fn step7_claims_ticket_at_max_uses() {
         consumer_peer_id,
     };
 
-    consume_local_ticket(&ctx.state, &local).await;
+    consume_local_ticket(&ctx.state, &local).await.unwrap();
 
     // Verify the projection transitioned to Claimed
     let updated = ctx
@@ -341,7 +341,8 @@ async fn step8_records_joined_ticket_and_activity() {
         Some("t-consumed".to_string()),
         None,
     )
-    .await;
+    .await
+    .unwrap();
 
     assert_eq!(share.id, doc_id.to_string());
     assert_eq!(share.capability, "Read");

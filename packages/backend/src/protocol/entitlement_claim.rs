@@ -37,10 +37,7 @@ use iroh::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    auth::AuthHook, peer_grant_store::GrantCapability, ticket_policy::TicketStatus,
-    ticket_store::SqliteTicketStore,
-};
+use crate::{auth::AuthHook, ticket_policy::TicketStatus, ticket_store::SqliteTicketStore};
 
 /// ALPN identifier used for entitlement-claim connections.
 pub const ENTITLEMENT_CLAIM_ALPN: &[u8] = b"/kinhive/entitlement-claim/1";
@@ -129,7 +126,7 @@ impl EntitlementClaimHandler {
         // Look up the entitlement.
         let ent = match self
             .ticket_store
-            .get_entitlement_by_id(&req.entitlement_id)
+            .projected_entitlement_by_id(&req.entitlement_id)
             .await
         {
             Ok(Some(e)) => e,
@@ -155,46 +152,45 @@ impl EntitlementClaimHandler {
         {
             return EntitlementClaimResponse::deny("entitlement bound to a different node");
         }
-
-        // Atomically claim (binds grantee or no-ops if same).
-        if let Err(e) = self
-            .ticket_store
-            .claim_entitlement(&req.entitlement_id, &remote_node_id)
-            .await
-        {
-            return EntitlementClaimResponse::deny(format!("claim failed: {e}"));
-        }
+        let already_bound = ent.grantee_node_id.as_deref() == Some(&remote_node_id);
 
         // Determine capability from the ticket.
         let capability = match issued.mode.as_str() {
             "Write" => "Write",
             _ => "Read",
         };
-        let grant_cap = if capability == "Write" {
-            GrantCapability::Write
-        } else {
-            GrantCapability::Read
-        };
-
-        // Record an owner-side peer grant for this share.
-        if let Err(e) = self
+        let existing_grant = match self
             .ticket_store
-            .upsert_peer_grant(
-                &remote_node_id,
-                &issued.share_id,
-                grant_cap,
-                Some(&req.entitlement_id),
-            )
+            .projected_active_peer_grant_for_node_share(&remote_node_id, &issued.share_id)
             .await
         {
-            eprintln!("[entitlement-claim] failed to upsert peer grant: {e}");
-            return EntitlementClaimResponse::deny("grant persistence failed");
-        }
+            Ok(grant) => grant,
+            Err(e) => {
+                eprintln!("[entitlement-claim] grant lookup failed: {e}");
+                return EntitlementClaimResponse::deny("grant lookup failed");
+            }
+        };
 
-        // ── Dual-write: emit grant created event ─────────────────────────
-        crate::domain::event_emitter::emit_one(
-            &self.ticket_store,
-            crate::domain::event_emitter::peer_event(
+        let peer_state = self
+            .ticket_store
+            .load_peer_access_state(&remote_node_id)
+            .await
+            .ok()
+            .flatten();
+        let already_whitelisted = peer_state.as_ref().is_some_and(|state| state.whitelisted);
+
+        let mut events = Vec::new();
+        if !already_bound {
+            events.push(crate::domain::event_emitter::ticket_event(
+                &ent.issued_ticket_id,
+                crate::domain::ticket_reducer::TicketEvent::EntitlementClaimed {
+                    entitlement_id: req.entitlement_id.clone(),
+                    claimer_node_id: remote_node_id.clone(),
+                },
+            ));
+        }
+        if existing_grant.is_none() {
+            events.push(crate::domain::event_emitter::peer_event(
                 &remote_node_id,
                 crate::domain::peer_reducer::PeerEvent::GrantCreated {
                     node_id: remote_node_id.clone(),
@@ -202,26 +198,27 @@ impl EntitlementClaimHandler {
                     capability: capability.to_string(),
                     entitlement_id: Some(req.entitlement_id.clone()),
                 },
-            ),
-        )
-        .await;
+            ));
+        }
+        if !already_whitelisted {
+            events.push(crate::domain::event_emitter::peer_event(
+                &remote_node_id,
+                crate::domain::peer_reducer::PeerEvent::Whitelisted {
+                    node_id: remote_node_id.clone(),
+                },
+            ));
+        }
+
+        if let Err(e) = crate::domain::event_emitter::emit_strict(&self.ticket_store, &events).await
+        {
+            eprintln!("[entitlement-claim] failed to persist claim events: {e}");
+            return EntitlementClaimResponse::deny("claim persistence failed");
+        }
 
         // Whitelist the joiner so the reverse iroh-docs connection is allowed
         // in Strict mode (no-op in Open mode).
         if let Ok(id) = remote_node_id.parse::<iroh::EndpointId>() {
             self.auth.allow(id);
-
-            // ── Dual-write: emit whitelist event ─────────────────────────
-            crate::domain::event_emitter::emit_one(
-                &self.ticket_store,
-                crate::domain::event_emitter::peer_event(
-                    &remote_node_id,
-                    crate::domain::peer_reducer::PeerEvent::Whitelisted {
-                        node_id: remote_node_id.clone(),
-                    },
-                ),
-            )
-            .await;
         }
 
         EntitlementClaimResponse::ok(issued.share_id.clone(), capability)

@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, anyhow};
 use rusqlite::{OptionalExtension, params};
 use serde::de::DeserializeOwned;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 use crate::auth::AuthHook;
@@ -9,7 +9,9 @@ use crate::domain::peer_reducer::{PeerAccessReducer, PeerAccessState, PeerEvent}
 use crate::domain::reducer::DomainReducer;
 use crate::domain::ticket_policy::TicketConstraint;
 use crate::domain::ticket_reducer::{TicketEvent, TicketReducer, TicketState};
+use crate::store::entitlement_store::StoredEntitlement;
 use crate::store::event_store::{Snapshot, StoredEvent};
+use crate::store::peer_grant_store::{GrantCapability, StoredPeerGrant};
 use crate::store::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
 use crate::ticket_policy::{TicketPolicyEngine, TicketStatus};
 
@@ -125,6 +127,139 @@ impl SqliteTicketStore {
                 .then_with(|| left.id.cmp(&right.id))
         });
         Ok(tickets)
+    }
+
+    pub async fn projected_entitlements_for_ticket(
+        &self,
+        ticket_id: &str,
+    ) -> Result<Vec<StoredEntitlement>> {
+        let stream_id = format!("ticket:{ticket_id}");
+        Ok(self
+            .materialize_ticket_projection(&stream_id)
+            .await?
+            .map(|projection| projection.entitlements)
+            .unwrap_or_default())
+    }
+
+    pub async fn projected_entitlement_by_id(
+        &self,
+        entitlement_id: &str,
+    ) -> Result<Option<StoredEntitlement>> {
+        let stream_ids = self.list_stream_ids("ticket:%").await?;
+        for stream_id in stream_ids {
+            if let Some(projection) = self.materialize_ticket_projection(&stream_id).await?
+                && let Some(entitlement) = projection
+                    .entitlements
+                    .into_iter()
+                    .find(|entitlement| entitlement.entitlement_id == entitlement_id)
+            {
+                return Ok(Some(entitlement));
+            }
+        }
+        Ok(None)
+    }
+
+    pub async fn projected_consumer_count(&self, ticket_id: &str) -> Result<u64> {
+        let stream_id = format!("ticket:{ticket_id}");
+        Ok(self
+            .materialize_ticket_projection(&stream_id)
+            .await?
+            .map(|projection| projection.consumer_bindings.len() as u64)
+            .unwrap_or(0))
+    }
+
+    pub async fn projected_consumer_binding_exists(
+        &self,
+        ticket_id: &str,
+        consumer_peer_id: &str,
+    ) -> Result<bool> {
+        let stream_id = format!("ticket:{ticket_id}");
+        Ok(self
+            .materialize_ticket_projection(&stream_id)
+            .await?
+            .map(|projection| projection.consumer_bindings.contains(consumer_peer_id))
+            .unwrap_or(false))
+    }
+
+    pub async fn projected_peer_grants_for_node(
+        &self,
+        node_id: &str,
+    ) -> Result<Vec<StoredPeerGrant>> {
+        let stream_id = format!("peer:{node_id}");
+        Ok(self
+            .materialize_peer_grants_for_stream(&stream_id)
+            .await?
+            .unwrap_or_default())
+    }
+
+    pub async fn projected_peer_grants_for_share(
+        &self,
+        share_id: &str,
+    ) -> Result<Vec<StoredPeerGrant>> {
+        let stream_ids = self.list_stream_ids("peer:%").await?;
+        let mut grants = Vec::new();
+        for stream_id in stream_ids {
+            if let Some(node_grants) = self.materialize_peer_grants_for_stream(&stream_id).await? {
+                grants.extend(
+                    node_grants
+                        .into_iter()
+                        .filter(|grant| grant.share_id == share_id),
+                );
+            }
+        }
+        grants.sort_by(|left, right| {
+            left.node_id
+                .cmp(&right.node_id)
+                .then_with(|| left.share_id.cmp(&right.share_id))
+        });
+        Ok(grants)
+    }
+
+    pub async fn projected_peer_grants_by_entitlement_ids(
+        &self,
+        entitlement_ids: &[String],
+    ) -> Result<Vec<StoredPeerGrant>> {
+        if entitlement_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let entitlement_ids: BTreeSet<&str> = entitlement_ids.iter().map(String::as_str).collect();
+        let stream_ids = self.list_stream_ids("peer:%").await?;
+        let mut grants = Vec::new();
+        for stream_id in stream_ids {
+            if let Some(node_grants) = self.materialize_peer_grants_for_stream(&stream_id).await? {
+                grants.extend(node_grants.into_iter().filter(|grant| {
+                    grant
+                        .granted_via_entitlement_id
+                        .as_deref()
+                        .is_some_and(|entitlement_id| entitlement_ids.contains(entitlement_id))
+                }));
+            }
+        }
+        Ok(grants)
+    }
+
+    pub async fn projected_active_peer_grant_for_node_share(
+        &self,
+        node_id: &str,
+        share_id: &str,
+    ) -> Result<Option<StoredPeerGrant>> {
+        Ok(self
+            .projected_peer_grants_for_node(node_id)
+            .await?
+            .into_iter()
+            .find(|grant| grant.share_id == share_id))
+    }
+
+    pub async fn projected_share_has_active_peer_grant(
+        &self,
+        share_id: &str,
+        node_id: &str,
+    ) -> Result<bool> {
+        Ok(self
+            .projected_active_peer_grant_for_node_share(node_id, share_id)
+            .await?
+            .is_some())
     }
 
     pub async fn load_ticket_state_cache(
@@ -303,16 +438,19 @@ impl SqliteTicketStore {
         }
     }
 
-    async fn materialize_issued_ticket_stream(
+    async fn materialize_ticket_projection(
         &self,
         stream_id: &str,
-    ) -> Result<Option<StoredIssuedTicket>> {
+    ) -> Result<Option<TicketProjection>> {
         let events = self.load_stream(stream_id, None).await?;
         if events.is_empty() {
             return Ok(None);
         }
 
-        let mut projected: Option<StoredIssuedTicket> = None;
+        let mut ticket: Option<StoredIssuedTicket> = None;
+        let mut issued_constraints = Vec::new();
+        let mut entitlements: BTreeMap<String, StoredEntitlement> = BTreeMap::new();
+        let mut consumer_bindings = BTreeSet::new();
 
         for stored in &events {
             let event = decode_ticket_event(stored)?;
@@ -321,18 +459,19 @@ impl SqliteTicketStore {
                     ticket_id,
                     share_id,
                     mode,
-                    ticket,
+                    ticket: ticket_string,
                     created_at,
                     expires_at,
                     constraints,
                     cedar_policy,
                     ..
                 } => {
-                    projected = Some(StoredIssuedTicket {
+                    issued_constraints = constraints.clone();
+                    ticket = Some(StoredIssuedTicket {
                         id: ticket_id,
                         share_id,
                         mode,
-                        ticket,
+                        ticket: ticket_string,
                         status: TicketStatus::Pending,
                         created_at,
                         expires_at,
@@ -341,13 +480,64 @@ impl SqliteTicketStore {
                         cedar_policy,
                     });
                 }
-                TicketEvent::ConsumerBound { .. } => {
-                    if let Some(ticket) = projected.as_mut() {
-                        ticket.use_count += 1;
+                TicketEvent::EntitlementCreated {
+                    entitlement_id,
+                    max_uses,
+                } => {
+                    let Some(ticket_ref) = ticket.as_ref() else {
+                        continue;
+                    };
+                    let created_ts = chrono::DateTime::parse_from_rfc3339(&ticket_ref.created_at)
+                        .map(|dt| dt.timestamp())
+                        .unwrap_or(0);
+                    let cedar_policy =
+                        Some(TicketPolicyEngine::generate_entitlement_permit_policy(
+                            &entitlement_id,
+                            &ticket_ref.share_id,
+                            &issued_constraints,
+                            created_ts,
+                        ));
+                    entitlements.insert(
+                        entitlement_id.clone(),
+                        StoredEntitlement {
+                            entitlement_id,
+                            issued_ticket_id: ticket_ref.id.clone(),
+                            grantee_node_id: None,
+                            status: TicketStatus::Pending,
+                            max_uses,
+                            use_count: 0,
+                            expires_at: ticket_ref.expires_at.clone(),
+                            created_at: ticket_ref.created_at.clone(),
+                            cedar_policy,
+                        },
+                    );
+                }
+                TicketEvent::EntitlementClaimed {
+                    entitlement_id,
+                    claimer_node_id,
+                } => {
+                    if let Some(entitlement) = entitlements.get_mut(&entitlement_id)
+                        && entitlement.grantee_node_id.is_none()
+                    {
+                        entitlement.grantee_node_id = Some(claimer_node_id);
+                        entitlement.use_count = 1;
+                        entitlement.status = if entitlement.use_count >= entitlement.max_uses {
+                            TicketStatus::Claimed
+                        } else {
+                            TicketStatus::Pending
+                        };
                     }
                 }
+                TicketEvent::EntitlementRevoked { entitlement_id } => {
+                    if let Some(entitlement) = entitlements.get_mut(&entitlement_id) {
+                        entitlement.status = TicketStatus::Revoked;
+                    }
+                }
+                TicketEvent::ConsumerBound { consumer_peer_id } => {
+                    consumer_bindings.insert(consumer_peer_id);
+                }
                 TicketEvent::ConstraintsUpdated { new_max_uses } => {
-                    if let (Some(ticket), Some(max_uses)) = (projected.as_mut(), new_max_uses) {
+                    if let (Some(ticket), Some(max_uses)) = (ticket.as_mut(), new_max_uses) {
                         upsert_max_uses_constraint(&mut ticket.constraints, max_uses);
                         let created_ts = chrono::DateTime::parse_from_rfc3339(&ticket.created_at)
                             .map(|dt| dt.timestamp())
@@ -360,11 +550,11 @@ impl SqliteTicketStore {
                         ));
                     }
                 }
-                _ => {}
+                TicketEvent::Revoked | TicketEvent::Expired | TicketEvent::ReIssued { .. } => {}
             }
         }
 
-        let Some(mut ticket) = projected else {
+        let Some(mut ticket) = ticket else {
             return Ok(None);
         };
 
@@ -383,7 +573,41 @@ impl SqliteTicketStore {
             }
         }
 
-        Ok(Some(ticket))
+        if ticket.status == TicketStatus::Pending && is_expired_at(ticket.expires_at.as_deref()) {
+            ticket.status = TicketStatus::Expired;
+        }
+
+        for entitlement in entitlements.values_mut() {
+            if entitlement.status == TicketStatus::Pending
+                && is_expired_at(entitlement.expires_at.as_deref())
+            {
+                entitlement.status = TicketStatus::Expired;
+            }
+        }
+
+        if matches!(ticket.status, TicketStatus::Revoked | TicketStatus::Expired) {
+            for entitlement in entitlements.values_mut() {
+                if entitlement.status == TicketStatus::Pending {
+                    entitlement.status = ticket.status.clone();
+                }
+            }
+        }
+
+        Ok(Some(TicketProjection {
+            ticket,
+            entitlements: entitlements.into_values().collect(),
+            consumer_bindings,
+        }))
+    }
+
+    async fn materialize_issued_ticket_stream(
+        &self,
+        stream_id: &str,
+    ) -> Result<Option<StoredIssuedTicket>> {
+        Ok(self
+            .materialize_ticket_projection(stream_id)
+            .await?
+            .map(|projection| projection.ticket))
     }
 
     async fn replay_peer_stream(&self, stream_id: &str) -> Result<Option<(PeerAccessState, i64)>> {
@@ -407,6 +631,59 @@ impl SqliteTicketStore {
         }
 
         Ok(Some((state, last_sequence)))
+    }
+
+    async fn materialize_peer_grants_for_stream(
+        &self,
+        stream_id: &str,
+    ) -> Result<Option<Vec<StoredPeerGrant>>> {
+        let events = self.load_stream(stream_id, None).await?;
+        if events.is_empty() {
+            return Ok(None);
+        }
+
+        let mut grants: BTreeMap<String, StoredPeerGrant> = BTreeMap::new();
+
+        for stored in events {
+            let event = decode_peer_event(&stored)?;
+            match event {
+                PeerEvent::GrantCreated {
+                    node_id,
+                    share_id,
+                    capability,
+                    entitlement_id,
+                } => {
+                    let capability = grant_capability_from_str(&capability);
+                    let granted_at = grants
+                        .get(&share_id)
+                        .map(|grant| grant.granted_at.clone())
+                        .unwrap_or_else(|| stored.created_at.clone());
+                    grants.insert(
+                        share_id.clone(),
+                        StoredPeerGrant {
+                            node_id,
+                            share_id,
+                            capability,
+                            granted_via_entitlement_id: entitlement_id,
+                            granted_at,
+                            updated_at: stored.created_at.clone(),
+                        },
+                    );
+                }
+                PeerEvent::GrantRevoked { share_id, .. } => {
+                    grants.remove(&share_id);
+                }
+                PeerEvent::AllGrantsRevoked { .. } => {
+                    grants.clear();
+                }
+                PeerEvent::Whitelisted { .. }
+                | PeerEvent::WhitelistRevoked { .. }
+                | PeerEvent::TrustAdded { .. }
+                | PeerEvent::TrustRemoved { .. } => {}
+            }
+        }
+
+        Ok(Some(grants.into_values().collect()))
     }
 
     async fn load_typed_snapshot<T>(&self, stream_id: &str) -> Result<Option<(T, i64)>>
@@ -532,6 +809,29 @@ fn upsert_max_uses_constraint(constraints: &mut Vec<TicketConstraint>, max_uses:
     }
 
     constraints.push(TicketConstraint::MaxUses { max: max_uses });
+}
+
+#[derive(Debug)]
+struct TicketProjection {
+    ticket: StoredIssuedTicket,
+    entitlements: Vec<StoredEntitlement>,
+    consumer_bindings: BTreeSet<String>,
+}
+
+fn grant_capability_from_str(capability: &str) -> GrantCapability {
+    match capability {
+        "Write" | "write" => GrantCapability::Write,
+        _ => GrantCapability::Read,
+    }
+}
+
+fn is_expired_at(expires_at: Option<&str>) -> bool {
+    let Some(expires_at) = expires_at else {
+        return false;
+    };
+    chrono::DateTime::parse_from_rfc3339(expires_at)
+        .map(|deadline| deadline <= chrono::Utc::now())
+        .unwrap_or(false)
 }
 
 fn decode_ticket_event(stored: &StoredEvent) -> Result<TicketEvent> {

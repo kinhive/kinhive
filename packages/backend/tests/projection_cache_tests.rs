@@ -195,8 +195,8 @@ async fn emit_refreshes_ticket_projection_cache_for_claimed_streams() -> Result<
 async fn projected_issued_ticket_contains_full_event_backed_store_fields() -> Result<()> {
     let (store, _dir) = fresh_store().await?;
     let ticket_id = "ticket-projection-full";
-    let created_at = "2026-02-01T10:00:00Z";
-    let expires_at = "2026-02-02T10:00:00Z";
+    let created_at = "2099-02-01T10:00:00Z";
+    let expires_at = "2099-02-02T10:00:00Z";
     let constraints = vec![
         TicketConstraint::MaxUses { max: 3 },
         TicketConstraint::ExpiresAfter {
@@ -308,6 +308,185 @@ async fn projected_issued_ticket_preserves_backward_compatibility_for_old_payloa
     assert_eq!(projected.use_count, 0);
     assert_eq!(projected.constraints, default_constraints());
     assert_eq!(projected.cedar_policy, None);
+
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+#[tokio::test]
+async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts() -> Result<()> {
+    let (store, _dir) = fresh_store().await?;
+    let ticket_id = "ticket-entitlements-1";
+
+    emit(
+        &store,
+        &[
+            ticket_event(
+                ticket_id,
+                TicketEvent::Issued {
+                    ticket_id: ticket_id.to_string(),
+                    share_id: "share-1".to_string(),
+                    mode: "Read".to_string(),
+                    ticket: "ticket://entitlements".to_string(),
+                    created_at: "2026-01-03T00:00:00Z".to_string(),
+                    expires_at: None,
+                    constraints: vec![TicketConstraint::MaxUses { max: 3 }],
+                    cedar_policy: None,
+                    entitlement_count: 2,
+                    max_uses_per_entitlement: 3,
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: "ent-1".to_string(),
+                    max_uses: 1,
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: "ent-2".to_string(),
+                    max_uses: 2,
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementClaimed {
+                    entitlement_id: "ent-1".to_string(),
+                    claimer_node_id: "peer-a".to_string(),
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementRevoked {
+                    entitlement_id: "ent-2".to_string(),
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::ConsumerBound {
+                    consumer_peer_id: "peer-a".to_string(),
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::ConsumerBound {
+                    consumer_peer_id: "peer-b".to_string(),
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::ConsumerBound {
+                    consumer_peer_id: "peer-a".to_string(),
+                },
+            ),
+        ],
+    )
+    .await;
+
+    let entitlements = store.projected_entitlements_for_ticket(ticket_id).await?;
+    assert_eq!(entitlements.len(), 2);
+
+    let ent_1 = store
+        .projected_entitlement_by_id("ent-1")
+        .await?
+        .expect("ent-1 should materialize");
+    assert_eq!(ent_1.status, TicketStatus::Claimed);
+    assert_eq!(ent_1.grantee_node_id.as_deref(), Some("peer-a"));
+    assert_eq!(ent_1.use_count, 1);
+
+    let ent_2 = store
+        .projected_entitlement_by_id("ent-2")
+        .await?
+        .expect("ent-2 should materialize");
+    assert_eq!(ent_2.status, TicketStatus::Revoked);
+    assert!(ent_2.grantee_node_id.is_none());
+
+    assert_eq!(store.projected_consumer_count(ticket_id).await?, 2);
+    assert!(
+        store
+            .projected_consumer_binding_exists(ticket_id, "peer-a")
+            .await?
+    );
+    assert!(
+        !store
+            .projected_consumer_binding_exists(ticket_id, "peer-z")
+            .await?
+    );
+
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Whitelist Enforcement"
+#[tokio::test]
+async fn projected_peer_grants_filter_active_grants_across_queries() -> Result<()> {
+    let (store, _dir) = fresh_store().await?;
+
+    emit(
+        &store,
+        &[
+            peer_event(
+                "peer-a",
+                PeerEvent::GrantCreated {
+                    node_id: "peer-a".to_string(),
+                    share_id: "share-1".to_string(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some("ent-1".to_string()),
+                },
+            ),
+            peer_event(
+                "peer-a",
+                PeerEvent::GrantCreated {
+                    node_id: "peer-a".to_string(),
+                    share_id: "share-2".to_string(),
+                    capability: "Write".to_string(),
+                    entitlement_id: Some("ent-2".to_string()),
+                },
+            ),
+            peer_event(
+                "peer-a",
+                PeerEvent::GrantRevoked {
+                    node_id: "peer-a".to_string(),
+                    share_id: "share-1".to_string(),
+                },
+            ),
+            peer_event(
+                "peer-b",
+                PeerEvent::GrantCreated {
+                    node_id: "peer-b".to_string(),
+                    share_id: "share-1".to_string(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some("ent-3".to_string()),
+                },
+            ),
+        ],
+    )
+    .await;
+
+    let node_a = store.projected_peer_grants_for_node("peer-a").await?;
+    assert_eq!(node_a.len(), 1);
+    assert_eq!(node_a[0].share_id, "share-2");
+    assert_eq!(node_a[0].capability, GrantCapability::Write);
+
+    let share_1 = store.projected_peer_grants_for_share("share-1").await?;
+    assert_eq!(share_1.len(), 1);
+    assert_eq!(share_1[0].node_id, "peer-b");
+
+    let by_entitlement = store
+        .projected_peer_grants_by_entitlement_ids(&["ent-2".to_string(), "ent-3".to_string()])
+        .await?;
+    assert_eq!(by_entitlement.len(), 2);
+    assert!(
+        store
+            .projected_share_has_active_peer_grant("share-2", "peer-a")
+            .await?
+    );
+    assert!(
+        !store
+            .projected_share_has_active_peer_grant("share-1", "peer-a")
+            .await?
+    );
 
     Ok(())
 }

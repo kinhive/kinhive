@@ -8,7 +8,7 @@
 
 use axum::body::Body;
 use backend_rs::entitlement_store::StoredEntitlement;
-use backend_rs::event_emitter::{emit, ticket_event};
+use backend_rs::event_emitter::{emit, peer_event, ticket_event};
 use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
 use backend_rs::ticket_reducer::TicketEvent;
 use backend_rs::ticket_store::StoredIssuedTicket;
@@ -64,6 +64,14 @@ fn post_json(uri: &str, body: impl Into<String>) -> anyhow::Result<Request<Body>
 async fn json_body(resp: axum::response::Response) -> anyhow::Result<serde_json::Value> {
     let bytes = resp.into_body().collect().await?.to_bytes();
     Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn table_row_count(db: &Connection, table: &str) -> anyhow::Result<i64> {
+    Ok(
+        db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })?,
+    )
 }
 
 fn max_uses_from_constraints(constraints: &[TicketConstraint]) -> u64 {
@@ -846,6 +854,113 @@ async fn issued_tickets_list_includes_new_ticket() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
+#[tokio::test]
+async fn share_ticket_writes_only_events_and_projection_state() -> anyhow::Result<()> {
+    with_app_state(|app, state, dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Projected Ticket","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let ticket_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(ticket_resp.status(), StatusCode::OK);
+        let ticket = json_body(ticket_resp).await?;
+        let ticket_id = ticket["id"].as_str().unwrap();
+
+        let projected = state
+            .ticket_store
+            .get_projected_issued_ticket(ticket_id)
+            .await?
+            .expect("projected ticket should exist");
+        assert_eq!(projected.share_id, share_id);
+        assert_eq!(
+            state
+                .ticket_store
+                .projected_entitlements_for_ticket(ticket_id)
+                .await?
+                .len(),
+            1
+        );
+
+        let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
+        assert_eq!(table_row_count(&db, "issued_tickets")?, 0);
+        assert_eq!(table_row_count(&db, "entitlements")?, 0);
+        assert_eq!(table_row_count(&db, "peer_grants")?, 0);
+        assert_eq!(table_row_count(&db, "issued_ticket_consumers")?, 0);
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+#[tokio::test]
+async fn local_join_uses_projected_consumer_bindings_without_legacy_consumer_rows()
+-> anyhow::Result<()> {
+    with_app_state(|app, state, dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Projected Join","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let ticket_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        let ticket = json_body(ticket_resp).await?;
+        let ticket_id = ticket["id"].as_str().unwrap().to_owned();
+        let ticket_str = ticket["ticket"].as_str().unwrap().to_owned();
+        let entitlement_id = ticket["entitlements"][0]["entitlementId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let join_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareJoin",
+                serde_json::json!({ "ticket": ticket_str, "entitlementId": entitlement_id })
+                    .to_string(),
+            )?)
+            .await?;
+        assert_eq!(join_resp.status(), StatusCode::OK);
+
+        assert_eq!(
+            state
+                .ticket_store
+                .projected_consumer_count(&ticket_id)
+                .await?,
+            1
+        );
+
+        let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
+        assert_eq!(table_row_count(&db, "issued_ticket_consumers")?, 0);
+
+        Ok(())
+    })
+    .await
+}
+
 /// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
 #[tokio::test]
 async fn revoke_ticket_marks_ticket_revoked() -> anyhow::Result<()> {
@@ -982,10 +1097,8 @@ async fn issued_ticket_with_past_expiry_is_cleaned_up() -> anyhow::Result<()> {
         let items = issued
             .as_array()
             .expect("issued tickets should be an array");
-        assert!(
-            items.is_empty(),
-            "expired unclaimed tickets should be removed"
-        );
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["status"], "expired");
 
         Ok(())
     })
@@ -1206,6 +1319,13 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
                 ),
                 ticket_event(
                     &issued.id,
+                    TicketEvent::EntitlementCreated {
+                        entitlement_id: "ent-bound".to_string(),
+                        max_uses: 1,
+                    },
+                ),
+                ticket_event(
+                    &issued.id,
                     TicketEvent::ConsumerBound {
                         consumer_peer_id: consumer_peer_id.clone(),
                     },
@@ -1213,20 +1333,6 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
             ],
         )
         .await;
-        state
-            .ticket_store
-            .insert_entitlement(&StoredEntitlement {
-                entitlement_id: "ent-bound".to_string(),
-                issued_ticket_id: "ticket-claimed-bound".to_string(),
-                grantee_node_id: None,
-                status: TicketStatus::Pending,
-                max_uses: 1,
-                use_count: 0,
-                expires_at: None,
-                created_at: chrono::Utc::now().to_rfc3339(),
-                cedar_policy: None,
-            })
-            .await?;
 
         let join_resp = app
             .clone()
@@ -2006,7 +2112,7 @@ async fn share_ticket_creates_multiple_entitlements() -> anyhow::Result<()> {
 /// than silently creating unusable entitlements.
 #[tokio::test]
 async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()> {
-    with_app_state(|app, _state, dir| async move {
+    with_app_state(|app, state, _dir| async move {
         // Create a real share so we can issue a real iroh ticket.
         let create_resp = app
             .clone()
@@ -2030,11 +2136,16 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
         let issued = json_body(issue_resp).await?;
         let ticket_id = issued["id"].as_str().unwrap();
 
-        let conn = Connection::open(dir.path().join("tickets.sqlite3"))?;
-        conn.execute(
-            "UPDATE issued_tickets SET status = 'claimed' WHERE id = ?1",
-            [ticket_id],
-        )?;
+        emit(
+            &state.ticket_store,
+            &[ticket_event(
+                ticket_id,
+                TicketEvent::ConsumerBound {
+                    consumer_peer_id: state.endpoint.id().to_string(),
+                },
+            )],
+        )
+        .await;
 
         // A second issuance for the same share must now be rejected.
         let second_resp = app
@@ -2068,7 +2179,7 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
 /// Same as above for revoked tickets.
 #[tokio::test]
 async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()> {
-    with_app_state(|app, _state, dir| async move {
+    with_app_state(|app, state, _dir| async move {
         let create_resp = app
             .clone()
             .oneshot(post_json(
@@ -2090,11 +2201,11 @@ async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()
         let issued = json_body(issue_resp).await?;
         let ticket_id = issued["id"].as_str().unwrap();
 
-        let conn = Connection::open(dir.path().join("tickets.sqlite3"))?;
-        conn.execute(
-            "UPDATE issued_tickets SET status = 'revoked' WHERE id = ?1",
-            [ticket_id],
-        )?;
+        emit(
+            &state.ticket_store,
+            &[ticket_event(ticket_id, TicketEvent::Revoked)],
+        )
+        .await;
 
         let second_resp = app
             .clone()
@@ -2657,17 +2768,21 @@ async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
             .unwrap()
             .to_string();
 
-        // Simulate a peer joining: upsert a grant and start a sync task
+        // Simulate a peer joining: project a grant and start a sync task
         let fake_peer = "fake-peer-node-id-for-revoke-test";
-        state
-            .ticket_store
-            .upsert_peer_grant(
+        emit(
+            &state.ticket_store,
+            &[peer_event(
                 fake_peer,
-                &share_id,
-                backend_rs::peer_grant_store::GrantCapability::Read,
-                Some(&ent_id),
-            )
-            .await?;
+                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: fake_peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(ent_id.clone()),
+                },
+            )],
+        )
+        .await;
 
         // Start a read-sync background task for this share
         let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
@@ -2713,7 +2828,10 @@ async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
         );
 
         // Verify the grant was removed
-        let grants = state.ticket_store.list_grants_for_node(fake_peer).await?;
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
         assert!(
             grants.is_empty(),
             "grant should be removed after revocation"
@@ -2755,17 +2873,21 @@ async fn ticket_revoke_cascades_to_peer_grants() -> anyhow::Result<()> {
             .unwrap()
             .to_string();
 
-        // Simulate peer joining via this entitlement: upsert a grant
+        // Simulate peer joining via this entitlement: project a grant
         let fake_peer = "cascade-peer-node-id";
-        state
-            .ticket_store
-            .upsert_peer_grant(
+        emit(
+            &state.ticket_store,
+            &[peer_event(
                 fake_peer,
-                &share_id,
-                backend_rs::peer_grant_store::GrantCapability::Read,
-                Some(&ent_id),
-            )
-            .await?;
+                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: fake_peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(ent_id.clone()),
+                },
+            )],
+        )
+        .await;
 
         // Whitelist the peer
         let peer_endpoint_id = iroh::SecretKey::from_bytes(&[42; 32]).public();
@@ -2796,7 +2918,10 @@ async fn ticket_revoke_cascades_to_peer_grants() -> anyhow::Result<()> {
         );
 
         // Verify the grant was cascade-removed
-        let grants = state.ticket_store.list_grants_for_node(fake_peer).await?;
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
         assert!(
             grants.is_empty(),
             "peer grant should be cascade-removed after ticket revocation"
@@ -2851,18 +2976,25 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
 
         // Simulate a peer joining via this entitlement
         let fake_peer = "expiry-peer-node-id";
-        state
-            .ticket_store
-            .upsert_peer_grant(
+        emit(
+            &state.ticket_store,
+            &[peer_event(
                 fake_peer,
-                &share_id,
-                backend_rs::peer_grant_store::GrantCapability::Read,
-                Some(&ent_id),
-            )
-            .await?;
+                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: fake_peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(ent_id.clone()),
+                },
+            )],
+        )
+        .await;
 
         // Verify grant exists
-        let grants = state.ticket_store.list_grants_for_node(fake_peer).await?;
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
         assert_eq!(grants.len(), 1, "grant should exist before expiry");
 
         // Run enforcement — entitlement hasn't expired yet (1s window)
@@ -2880,7 +3012,10 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
         );
 
         // Verify grant was removed
-        let grants = state.ticket_store.list_grants_for_node(fake_peer).await?;
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
         assert!(
             grants.is_empty(),
             "peer grant should be removed after entitlement expiry enforcement"

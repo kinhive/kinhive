@@ -41,6 +41,7 @@ impl DomainEvent {
                 TicketEvent::Issued { .. } => "TicketIssued",
                 TicketEvent::EntitlementCreated { .. } => "EntitlementCreated",
                 TicketEvent::EntitlementClaimed { .. } => "EntitlementClaimed",
+                TicketEvent::EntitlementRevoked { .. } => "EntitlementRevoked",
                 TicketEvent::ConsumerBound { .. } => "ConsumerBound",
                 TicketEvent::ConstraintsUpdated { .. } => "ConstraintsUpdated",
                 TicketEvent::Revoked => "TicketRevoked",

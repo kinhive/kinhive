@@ -23,22 +23,28 @@ pub async fn entitlement_revoke(
     State(state): State<Arc<AppState>>,
     Json(input): Json<EntitlementRevokeInput>,
 ) -> Result<Json<EntitlementRecord>, AppError> {
-    state
+    let entitlement = state
         .ticket_store
-        .revoke_entitlement(&input.entitlement_id)
+        .projected_entitlement_by_id(&input.entitlement_id)
         .await
-        .map_err(|e| {
-            let msg = e.to_string();
-            if msg.contains("not found") {
-                AppError::not_found("entitlement not found")
-            } else {
-                AppError::internal(format!("store error: {e}"))
-            }
-        })?;
+        .map_err(|e| AppError::internal(format!("projection error: {e}")))?
+        .ok_or_else(|| AppError::not_found("entitlement not found"))?;
+
+    crate::domain::event_emitter::emit_one_strict(
+        &state.ticket_store,
+        crate::domain::event_emitter::ticket_event(
+            &entitlement.issued_ticket_id,
+            crate::domain::ticket_reducer::TicketEvent::EntitlementRevoked {
+                entitlement_id: entitlement.entitlement_id.clone(),
+            },
+        ),
+    )
+    .await
+    .map_err(|e| AppError::internal(format!("failed to revoke entitlement: {e}")))?;
 
     let updated = state
         .ticket_store
-        .get_entitlement_by_id(&input.entitlement_id)
+        .projected_entitlement_by_id(&input.entitlement_id)
         .await?
         .ok_or_else(|| AppError::not_found("entitlement not found"))?;
 
@@ -58,12 +64,9 @@ pub async fn entitlements_list(
     State(state): State<Arc<AppState>>,
     axum::extract::Query(query): axum::extract::Query<EntitlementListQuery>,
 ) -> Result<Json<Vec<EntitlementRecord>>, AppError> {
-    // Expire due entitlements before listing
-    state.ticket_store.expire_due_entitlements().await.ok();
-
     let ents = state
         .ticket_store
-        .list_entitlements_for_ticket(&query.ticket_id)
+        .projected_entitlements_for_ticket(&query.ticket_id)
         .await?;
 
     Ok(Json(

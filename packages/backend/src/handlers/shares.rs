@@ -178,7 +178,7 @@ pub async fn share_join(
     let imported = import_and_start_sync(&state, ticket).await?;
 
     // Step 5: Record peer grants
-    record_peer_grants(&state, &imported, entitlement.as_ref()).await;
+    record_peer_grants(&state, &imported, entitlement.as_ref()).await?;
 
     // Step 6: Setup root path + watcher/read-sync
     let root_path = setup_root_path(
@@ -191,7 +191,7 @@ pub async fn share_join(
 
     // Step 7: Consume local ticket
     let consumed_ticket_id = if let Some(ref lt) = local_ticket {
-        consume_local_ticket(&state, lt).await
+        consume_local_ticket(&state, lt).await?
     } else {
         None
     };
@@ -206,7 +206,7 @@ pub async fn share_join(
         consumed_ticket_id,
         entitlement.as_ref(),
     )
-    .await;
+    .await?;
 
     Ok(Json(share))
 }

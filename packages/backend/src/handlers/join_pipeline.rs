@@ -9,7 +9,7 @@ use iroh_docs::DocTicket;
 
 use crate::activity::ActivityEventKind;
 use crate::api_types::Share;
-use crate::domain::event_emitter::{emit_one, load_stream, ticket_event};
+use crate::domain::event_emitter::{emit_one_strict, emit_strict, ticket_event};
 use crate::domain::ticket_reducer::TicketEvent;
 use crate::entitlement_store::StoredEntitlement;
 use crate::error::AppError;
@@ -45,17 +45,11 @@ async fn ticket_has_consumer_binding(
     ticket_id: &str,
     consumer_peer_id: &str,
 ) -> bool {
-    let stream_id = format!("ticket:{ticket_id}");
-    let Ok(events) = load_stream(&state.ticket_store, &stream_id).await else {
-        return false;
-    };
-
-    events.into_iter().any(|stored| {
-        matches!(
-            serde_json::from_str::<TicketEvent>(&stored.payload),
-            Ok(TicketEvent::ConsumerBound { consumer_peer_id: bound }) if bound == consumer_peer_id
-        )
-    })
+    state
+        .ticket_store
+        .projected_consumer_binding_exists(ticket_id, consumer_peer_id)
+        .await
+        .unwrap_or(false)
 }
 
 // ── Step 1: Local ticket lookup + Cedar policy ───────────────────────────────
@@ -88,7 +82,7 @@ pub async fn validate_local_ticket(
         let now_ts = chrono::Utc::now().timestamp();
         let consumer_count = state
             .ticket_store
-            .get_consumer_count(&record.id)
+            .projected_consumer_count(&record.id)
             .await
             .unwrap_or(record.use_count);
         let ctx = JoinContext {
@@ -125,7 +119,7 @@ pub async fn validate_entitlement(
 
     let ent = state
         .ticket_store
-        .get_entitlement_by_id(entitlement_id)
+        .projected_entitlement_by_id(entitlement_id)
         .await
         .map_err(|e| {
             eprintln!("[shareJoin] entitlement lookup error: {e}");
@@ -294,47 +288,40 @@ pub async fn record_peer_grants(
     state: &AppState,
     imported: &ImportedDoc,
     entitlement: Option<&ValidatedEntitlement>,
-) {
-    let grant_cap = if imported.capability == "Write" {
-        crate::peer_grant_store::GrantCapability::Write
-    } else {
-        crate::peer_grant_store::GrantCapability::Read
-    };
-    let ent_id_ref = entitlement.map(|e| e.entitlement.entitlement_id.as_str());
+) -> Result<(), AppError> {
+    let ent_id = entitlement.map(|e| e.entitlement.entitlement_id.clone());
     let share_id_str = imported.doc.id().to_string();
+    let mut events = Vec::new();
+
     for peer_id in &imported.ticket_peer_ids {
-        if let Err(e) = state
+        let existing = state
             .ticket_store
-            .upsert_peer_grant(peer_id, &share_id_str, grant_cap, ent_id_ref)
+            .projected_active_peer_grant_for_node_share(peer_id, &share_id_str)
             .await
-        {
-            eprintln!("[shareJoin] Failed to record peer grant: {e}");
+            .map_err(|e| AppError::internal(format!("grant lookup failed: {e}")))?;
+
+        if existing.is_some() {
+            continue;
         }
+
+        events.push(crate::domain::event_emitter::peer_event(
+            peer_id,
+            crate::domain::peer_reducer::PeerEvent::GrantCreated {
+                node_id: peer_id.clone(),
+                share_id: share_id_str.clone(),
+                capability: imported.capability.to_string(),
+                entitlement_id: ent_id.clone(),
+            },
+        ));
     }
 
-    // ── Dual-write: emit grant events ────────────────────────────────────
-    {
-        use crate::domain::event_emitter::{emit, peer_event};
-        use crate::domain::peer_reducer::PeerEvent;
-
-        let cap_str = imported.capability.to_string();
-        let events: Vec<_> = imported
-            .ticket_peer_ids
-            .iter()
-            .map(|peer_id| {
-                peer_event(
-                    peer_id,
-                    PeerEvent::GrantCreated {
-                        node_id: peer_id.clone(),
-                        share_id: share_id_str.clone(),
-                        capability: cap_str.clone(),
-                        entitlement_id: ent_id_ref.map(String::from),
-                    },
-                )
-            })
-            .collect();
-        emit(&state.ticket_store, &events).await;
+    if !events.is_empty() {
+        emit_strict(&state.ticket_store, &events)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to record peer grant events: {e}")))?;
     }
+
+    Ok(())
 }
 
 // ── Step 6: Setup root path + watcher/read-sync ──────────────────────────────
@@ -401,9 +388,9 @@ pub async fn setup_root_path(
 pub async fn consume_local_ticket(
     state: &AppState,
     local_ticket: &ValidatedLocalTicket,
-) -> Option<String> {
+) -> Result<Option<String>, AppError> {
     if local_ticket.already_bound {
-        return Some(local_ticket.record.id.clone());
+        return Ok(Some(local_ticket.record.id.clone()));
     }
 
     if ticket_has_consumer_binding(
@@ -413,10 +400,10 @@ pub async fn consume_local_ticket(
     )
     .await
     {
-        return Some(local_ticket.record.id.clone());
+        return Ok(Some(local_ticket.record.id.clone()));
     }
 
-    emit_one(
+    emit_one_strict(
         &state.ticket_store,
         ticket_event(
             &local_ticket.record.id,
@@ -425,9 +412,10 @@ pub async fn consume_local_ticket(
             },
         ),
     )
-    .await;
+    .await
+    .map_err(|e| AppError::internal(format!("failed to record ticket consumption: {e}")))?;
 
-    Some(local_ticket.record.id.clone())
+    Ok(Some(local_ticket.record.id.clone()))
 }
 
 // ── Step 8: Finalize — claim entitlement, record joined ticket, activity ─────
@@ -440,26 +428,11 @@ pub async fn finalize_join(
     capability: &str,
     consumed_ticket_id: Option<String>,
     entitlement: Option<&ValidatedEntitlement>,
-) -> Share {
-    // Claim entitlement
+) -> Result<Share, AppError> {
     if let Some(ent) = entitlement
-        && let Err(e) = state
-            .ticket_store
-            .claim_entitlement(&ent.entitlement.entitlement_id, &ent.requester_node_id)
-            .await
+        && ent.entitlement.grantee_node_id.as_deref() != Some(&ent.requester_node_id)
     {
-        eprintln!(
-            "[shareJoin] Failed to claim entitlement {}: {}",
-            ent.entitlement.entitlement_id, e
-        );
-    }
-
-    // ── Dual-write: emit entitlement claimed event ───────────────────────
-    if let Some(ent) = entitlement {
-        use crate::domain::event_emitter::{emit_one, ticket_event};
-        use crate::domain::ticket_reducer::TicketEvent;
-
-        emit_one(
+        emit_one_strict(
             &state.ticket_store,
             ticket_event(
                 consumed_ticket_id
@@ -471,7 +444,8 @@ pub async fn finalize_join(
                 },
             ),
         )
-        .await;
+        .await
+        .map_err(|e| AppError::internal(format!("failed to record entitlement claim: {e}")))?;
     }
 
     let joined_id = crate::ticket_store::next_ticket_id(state);
@@ -495,11 +469,11 @@ pub async fn finalize_join(
         )
         .await;
 
-    Share {
+    Ok(Share {
         id: doc_id.to_string(),
         name: None,
         created_at: None,
         root_path,
         capability: capability.to_string(),
-    }
+    })
 }

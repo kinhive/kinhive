@@ -160,12 +160,6 @@ async fn infer_sync_state(state: &AppState, share_ids: &[String]) -> SyncState {
 pub async fn peers_list(
     State(state): State<std::sync::Arc<AppState>>,
 ) -> Json<Vec<PeerSessionResponse>> {
-    let all_grants = state
-        .ticket_store
-        .all_peer_grants()
-        .await
-        .unwrap_or_default();
-
     let mut peers: Vec<PeerSessionResponse> = Vec::new();
     for peer_id in state.trusted_peers.ids().await {
         let endpoint_id = iroh::EndpointId::from_str(&peer_id).ok();
@@ -175,13 +169,14 @@ pub async fn peers_list(
         };
         let connection_path = infer_connection_path_from_remote_info(remote_info);
 
-        let grants = all_grants.get(&peer_id);
-        let capabilities: Vec<GrantCapability> = grants
-            .map(|g| g.iter().map(|grant| grant.capability).collect())
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(&peer_id)
+            .await
             .unwrap_or_default();
-        let share_ids: Vec<String> = grants
-            .map(|g| g.iter().map(|grant| grant.share_id.clone()).collect())
-            .unwrap_or_default();
+        let capabilities: Vec<GrantCapability> =
+            grants.iter().map(|grant| grant.capability).collect();
+        let share_ids: Vec<String> = grants.iter().map(|grant| grant.share_id.clone()).collect();
 
         let sync_state = infer_sync_state(&state, &share_ids).await;
         let transfer_direction = infer_transfer_direction_from_capabilities(&capabilities);
@@ -246,7 +241,7 @@ pub async fn share_peers(
 
     let grants = state
         .ticket_store
-        .list_grants_for_share(&query.share_id)
+        .projected_peer_grants_for_share(&query.share_id)
         .await
         .unwrap_or_default();
     let mut peers: Vec<SharePeerResponse> = Vec::with_capacity(grants.len());

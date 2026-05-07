@@ -13,7 +13,7 @@ use iroh_docs::{api::DocsApi, store::Query};
 
 use crate::AppState;
 use crate::activity::ActivityEventKind;
-use crate::domain::event_emitter::{emit_one, sync_event};
+use crate::domain::event_emitter::{emit_one, emit_strict, peer_event, sync_event, ticket_event};
 use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
 use crate::mirror_state::PathKind;
@@ -517,49 +517,84 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
         })?
         .ok_or_else(|| AppError::not_found("share not found"))?;
 
-    // Revoke all issued tickets for this share and cascade to entitlements
-    let mut revoked_ticket_ids = Vec::new();
-    if let Ok(tickets) = state.ticket_store.list_issued().await {
-        for t in &tickets {
-            if t.share_id == share_id_str && t.status == TicketStatus::Pending {
-                state
-                    .ticket_store
-                    .revoke_all_entitlements_for_ticket(&t.id)
-                    .await
-                    .ok();
-                revoked_ticket_ids.push(t.id.clone());
-            }
+    let revoked_ticket_ids: Vec<String> = state
+        .ticket_store
+        .list_projected_issued_tickets()
+        .await
+        .map_err(|e| AppError::internal(format!("ticket projection failed: {e}")))?
+        .into_iter()
+        .filter(|ticket| ticket.share_id == share_id_str && ticket.status == TicketStatus::Pending)
+        .map(|ticket| ticket.id)
+        .collect();
+
+    let share_grants = state
+        .ticket_store
+        .projected_peer_grants_for_share(share_id_str)
+        .await
+        .map_err(|e| AppError::internal(format!("peer grant projection failed: {e}")))?;
+    let mut whitelist_revoked_peers = std::collections::BTreeSet::new();
+    for grant in &share_grants {
+        let remaining = state
+            .ticket_store
+            .projected_peer_grants_for_node(&grant.node_id)
+            .await
+            .map_err(|e| AppError::internal(format!("peer grant lookup failed: {e}")))?;
+        let has_other_grants = remaining
+            .iter()
+            .any(|existing| existing.share_id != share_id_str);
+        if !has_other_grants {
+            whitelist_revoked_peers.insert(grant.node_id.clone());
         }
     }
-    state
-        .ticket_store
-        .revoke_all_for_share(share_id_str)
+
+    let mut events = vec![
+        sync_event(
+            share_id_str,
+            SyncEvent::WatcherStopped {
+                share_id: share_id_str.to_owned(),
+            },
+        ),
+        sync_event(
+            share_id_str,
+            SyncEvent::AllStopped {
+                share_id: share_id_str.to_owned(),
+            },
+        ),
+    ];
+    for ticket_id in &revoked_ticket_ids {
+        events.push(ticket_event(
+            ticket_id,
+            crate::domain::ticket_reducer::TicketEvent::Revoked,
+        ));
+    }
+    for grant in &share_grants {
+        events.push(peer_event(
+            &grant.node_id,
+            crate::domain::peer_reducer::PeerEvent::GrantRevoked {
+                node_id: grant.node_id.clone(),
+                share_id: grant.share_id.clone(),
+            },
+        ));
+    }
+    for peer_id in &whitelist_revoked_peers {
+        events.push(peer_event(
+            peer_id,
+            crate::domain::peer_reducer::PeerEvent::WhitelistRevoked {
+                node_id: peer_id.clone(),
+            },
+        ));
+    }
+    emit_strict(&state.ticket_store, &events)
         .await
-        .ok();
+        .map_err(|e| AppError::internal(format!("failed to remove share state: {e}")))?;
 
     // Stop the watcher for this share
     state.watchers.stop_watcher(&share_id).await;
-
-    // ── Dual-write: emit sync stop events ───────────────────────────────
-    {
-        use crate::domain::event_emitter::{emit, sync_event};
-        use crate::domain::sync_reducer::SyncEvent;
-
-        let events = vec![
-            sync_event(
-                share_id_str,
-                SyncEvent::WatcherStopped {
-                    share_id: share_id_str.to_owned(),
-                },
-            ),
-            sync_event(
-                share_id_str,
-                SyncEvent::AllStopped {
-                    share_id: share_id_str.to_owned(),
-                },
-            ),
-        ];
-        emit(&state.ticket_store, &events).await;
+    let _ = state.read_sync.stop_doc(&share_id).await;
+    for peer_id in whitelist_revoked_peers {
+        if let Ok(id) = iroh::EndpointId::from_str(&peer_id) {
+            state.auth.revoke(id);
+        }
     }
 
     // Record activity event
@@ -572,18 +607,6 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
             None,
         )
         .await;
-
-    // ── Dual-write: emit ticket revoked events ──────────────────────────
-    if !revoked_ticket_ids.is_empty() {
-        use crate::domain::event_emitter::{emit, ticket_event};
-        use crate::domain::ticket_reducer::TicketEvent;
-
-        let events: Vec<_> = revoked_ticket_ids
-            .iter()
-            .map(|tid| ticket_event(tid, TicketEvent::Revoked))
-            .collect();
-        emit(&state.ticket_store, &events).await;
-    }
 
     Ok(())
 }
@@ -783,6 +806,24 @@ pub async fn issue_ticket(
         TicketPolicyEngine::generate_permit_policy(&ticket_id, share_id, &constraints, created_ts);
     let constraints_label = constraints_display_label(&constraints);
 
+    if let Ok(Some(existing)) = state
+        .ticket_store
+        .find_projected_issued_ticket_by_string(&ticket_str)
+        .await
+        && !matches!(existing.status, TicketStatus::Pending)
+    {
+        let label = match existing.status {
+            TicketStatus::Claimed => "already fully claimed",
+            TicketStatus::Revoked => "revoked",
+            TicketStatus::Expired => "expired",
+            TicketStatus::Pending => unreachable!(),
+        };
+        return Err(AppError::conflict(format!(
+            "cannot issue new link: the underlying ticket is {label} — \
+             revoke or re-share the folder to generate a fresh ticket",
+        )));
+    }
+
     let stored = StoredIssuedTicket {
         id: ticket_id.clone(),
         share_id: share_id.to_owned(),
@@ -796,29 +837,6 @@ pub async fn issue_ticket(
         cedar_policy: Some(cedar_policy),
     };
 
-    let effective_ticket = state
-        .ticket_store
-        .find_or_create_issued(&stored)
-        .await
-        .map_err(|e| {
-            eprintln!("[shareTicket] Failed to persist ticket: {e}");
-            AppError::internal("failed to store ticket")
-        })?;
-
-    // Guard: the underlying ticket must be pending.
-    if !matches!(effective_ticket.status, TicketStatus::Pending) {
-        let label = match effective_ticket.status {
-            TicketStatus::Claimed => "already fully claimed",
-            TicketStatus::Revoked => "revoked",
-            TicketStatus::Expired => "expired",
-            TicketStatus::Pending => unreachable!(),
-        };
-        return Err(AppError::conflict(format!(
-            "cannot issue new link: the underlying ticket is {label} — \
-             revoke or re-share the folder to generate a fresh ticket",
-        )));
-    }
-
     let count = entitlement_count.max(1);
     let mut entitlements = Vec::with_capacity(count as usize);
     for _ in 0..count {
@@ -831,7 +849,7 @@ pub async fn issue_ticket(
         );
         let ent = crate::entitlement_store::StoredEntitlement {
             entitlement_id: ent_id,
-            issued_ticket_id: effective_ticket.id.clone(),
+            issued_ticket_id: stored.id.clone(),
             grantee_node_id: None,
             status: TicketStatus::Pending,
             max_uses: constraints
@@ -844,19 +862,48 @@ pub async fn issue_ticket(
                 .unwrap_or(1),
             use_count: 0,
             expires_at: expires_at.clone(),
-            created_at: effective_ticket.created_at.clone(),
+            created_at: stored.created_at.clone(),
             cedar_policy: Some(ent_cedar),
         };
-        state
-            .ticket_store
-            .insert_entitlement(&ent)
-            .await
-            .map_err(|e| {
-                eprintln!("[shareTicket] Failed to create entitlement: {e}");
-                AppError::internal("failed to create entitlement")
-            })?;
         entitlements.push(ent);
     }
+
+    let max_uses_per = constraints
+        .iter()
+        .find_map(|constraint| match constraint {
+            crate::ticket_policy::TicketConstraint::MaxUses { max } => Some(*max),
+            #[allow(unreachable_patterns)]
+            _ => None,
+        })
+        .unwrap_or(1);
+
+    let mut events = vec![ticket_event(
+        &stored.id,
+        crate::domain::ticket_reducer::TicketEvent::Issued {
+            ticket_id: stored.id.clone(),
+            share_id: share_id.to_owned(),
+            mode: mode.to_owned(),
+            ticket: ticket_str.clone(),
+            created_at: stored.created_at.clone(),
+            expires_at: expires_at.clone(),
+            constraints: constraints.clone(),
+            cedar_policy: stored.cedar_policy.clone(),
+            entitlement_count: count as u64,
+            max_uses_per_entitlement: max_uses_per,
+        },
+    )];
+    for ent in &entitlements {
+        events.push(ticket_event(
+            &stored.id,
+            crate::domain::ticket_reducer::TicketEvent::EntitlementCreated {
+                entitlement_id: ent.entitlement_id.clone(),
+                max_uses: ent.max_uses,
+            },
+        ));
+    }
+    emit_strict(&state.ticket_store, &events)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to store issued ticket events: {e}")))?;
 
     state
         .record_activity(
@@ -864,57 +911,14 @@ pub async fn issue_ticket(
             format!("Issued {mode} ticket for share {share_id}"),
             Some(share_id.to_owned()),
             None,
-            Some(effective_ticket.id.clone()),
+            Some(stored.id.clone()),
         )
         .await;
 
-    // ── Dual-write: emit events ──────────────────────────────────────────
-    {
-        use crate::domain::event_emitter::{emit, ticket_event};
-        use crate::domain::ticket_reducer::TicketEvent;
-
-        let max_uses_per = constraints
-            .iter()
-            .find_map(|c| match c {
-                crate::ticket_policy::TicketConstraint::MaxUses { max } => Some(*max),
-                #[allow(unreachable_patterns)]
-                _ => None,
-            })
-            .unwrap_or(1);
-
-        let mut events = vec![ticket_event(
-            &effective_ticket.id,
-            TicketEvent::Issued {
-                ticket_id: effective_ticket.id.clone(),
-                share_id: share_id.to_owned(),
-                mode: mode.to_owned(),
-                ticket: ticket_str.clone(),
-                created_at: effective_ticket.created_at.clone(),
-                expires_at: expires_at.clone(),
-                constraints: constraints.clone(),
-                cedar_policy: effective_ticket.cedar_policy.clone(),
-                entitlement_count: count as u64,
-                max_uses_per_entitlement: max_uses_per,
-            },
-        )];
-
-        for ent in &entitlements {
-            events.push(ticket_event(
-                &effective_ticket.id,
-                TicketEvent::EntitlementCreated {
-                    entitlement_id: ent.entitlement_id.clone(),
-                    max_uses: ent.max_uses,
-                },
-            ));
-        }
-
-        emit(&state.ticket_store, &events).await;
-    }
-
     Ok(IssuedTicket {
-        ticket_id: effective_ticket.id,
+        ticket_id: stored.id,
         ticket_string: ticket_str,
-        created_at: effective_ticket.created_at,
+        created_at: stored.created_at,
         expires_at,
         constraints,
         constraints_label,

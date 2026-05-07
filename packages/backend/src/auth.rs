@@ -188,7 +188,7 @@ impl EndpointHooks for AuthHook {
         if let Some(store) = store {
             let node_id = remote_id.to_string();
             let has_grant = store
-                .list_grants_for_node(&node_id)
+                .projected_peer_grants_for_node(&node_id)
                 .await
                 .unwrap_or_default();
             if has_grant.is_empty() {

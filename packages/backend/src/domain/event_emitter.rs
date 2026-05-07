@@ -5,6 +5,18 @@ use crate::domain::events::DomainEvent;
 use crate::store::event_store::EventRecord;
 use crate::store::ticket_store::SqliteTicketStore;
 
+fn to_event_records(events: &[DomainEvent]) -> Vec<EventRecord> {
+    events
+        .iter()
+        .map(|event| EventRecord {
+            stream_id: event.stream_id(),
+            event_type: event.event_type().to_string(),
+            payload: event.payload_json(),
+            metadata: None,
+        })
+        .collect()
+}
+
 /// Emit domain events to the event store.
 ///
 /// This is the dual-write bridge: existing code continues to mutate tables
@@ -17,15 +29,7 @@ pub async fn emit(store: &SqliteTicketStore, events: &[DomainEvent]) {
         return;
     }
 
-    let records: Vec<EventRecord> = events
-        .iter()
-        .map(|e| EventRecord {
-            stream_id: e.stream_id(),
-            event_type: e.event_type().to_string(),
-            payload: e.payload_json(),
-            metadata: None,
-        })
-        .collect();
+    let records = to_event_records(events);
 
     match store.append_events(&records).await {
         Ok(stored) => {
@@ -42,6 +46,23 @@ pub async fn emit(store: &SqliteTicketStore, events: &[DomainEvent]) {
 /// Emit a single domain event.
 pub async fn emit_one(store: &SqliteTicketStore, event: DomainEvent) {
     emit(store, std::slice::from_ref(&event)).await;
+}
+
+/// Emit domain events and fail the caller if append or projection refresh fails.
+pub async fn emit_strict(store: &SqliteTicketStore, events: &[DomainEvent]) -> Result<()> {
+    if events.is_empty() {
+        return Ok(());
+    }
+
+    let records = to_event_records(events);
+    let stored = store.append_events(&records).await?;
+    store.refresh_projection_caches_for_events(&stored).await?;
+    Ok(())
+}
+
+/// Emit a single domain event and fail the caller if persistence fails.
+pub async fn emit_one_strict(store: &SqliteTicketStore, event: DomainEvent) -> Result<()> {
+    emit_strict(store, std::slice::from_ref(&event)).await
 }
 
 /// Helper to build a ticket event.
