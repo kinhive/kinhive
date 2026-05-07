@@ -83,6 +83,7 @@ Notes:
 
 - `prepare-commit-msg` appends SPDD trailer lines when missing.
 - `commit-msg` gate validates trailer correctness (`SPDD`, `Instructions-Read`, `SPDD-Reason` when lightweight).
+- When a work session finishes with repository changes, commit and push the completed work before handing off unless the user explicitly asks to leave it local. Keep commits atomic and include the required SPDD artifact or lightweight waiver so hooks can validate the change.
 
 ```bash
 # Analysis phase
