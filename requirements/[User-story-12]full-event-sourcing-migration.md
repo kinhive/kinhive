@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase B implemented (Phases C–D pending; A.7 blocked on throttle design)
-- Readiness: Phase C ready to start; Phase A.7 blocked
+- State: Phase B implemented (Phases C–D pending; A.7 throttle decision recorded)
+- Readiness: Phase C ready to start; Phase A.7 ready to implement
 - Priority: High (architectural)
 
 ## Background
@@ -66,14 +66,14 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 - Add deduplication (by stream_id + event_type) before calling `emit()` in cascade blocks
 - No new events; no behavior change — reduces event log noise
 
-#### A.7 — Emit SyncEvent::ProgressUpdated _(throttle design required)_
+#### A.7 — Emit SyncEvent::ProgressUpdated _(throttle decision recorded)_
 
 - `sync_read_mirror_once` calls `set_progress()` at multiple points → emit `SyncEvent::ProgressUpdated`
-- Requires throttle strategy: emit only when `processed_items / total_items` crosses a 5% threshold, or at most once per N seconds, to avoid flooding the event log
-- Design decision: store last-emitted progress in `ReadSyncManager` or as a field on the task handle
+- Throttle strategy: emit only when `processed_items / total_items` crosses a 0.05% progress increment, and never emit more than once per second for a share stream
+- Design decision: keep enough per-share throttle state to enforce both the 0.05% progress threshold and one-second cooldown
 - Call site: `share_service::sync_read_mirror_once` (at each `set_progress` call that has a meaningful item count)
 - Tests: verify progress events are emitted and throttled correctly
-- **Blocked by**: throttle design — see `spdd/analysis/GGQPA-XXX-202605060900-[Analysis]-sync-progress-event-throttle.md`
+- Decision recorded in `spdd/analysis/GGQPA-XXX-202605060900-[Analysis]-sync-progress-event-throttle.md`
 
 **Acceptance criteria (Phase A — original items A.1–A.3, all met):**
 
@@ -89,8 +89,8 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 
 **Acceptance criteria (Phase A.7 — ProgressUpdated, separate gate):**
 
-- [ ] Throttle strategy documented and agreed
-- [ ] `SyncEvent::ProgressUpdated` emitted at most once per 5% progress increment
+- [x] Throttle strategy documented and agreed
+- [ ] `SyncEvent::ProgressUpdated` emitted at 0.05% progress increments, capped at once per second per share stream
 - [ ] Event log does not grow unboundedly during a long read-sync
 
 ---

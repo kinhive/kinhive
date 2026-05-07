@@ -4,7 +4,7 @@
 | ------ | ------------------------------------------------------------------------ |
 | ID     | GGQPA-XXX-202605060900-[Analysis]-sync-progress-event-throttle           |
 | Story  | `requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.7 |
-| Status | Open — decision required before implementation                           |
+| Status | Decision recorded — ready for implementation                             |
 | Author | Copilot                                                                  |
 
 ---
@@ -90,10 +90,14 @@ for replay.
 
 ---
 
-## Recommendation
+## Decision
 
-**Option E** (hybrid percentage + always-emit-completion) with a 10% threshold
-and a minimum of 2 s between intermediate events.
+Emit `SyncEvent::ProgressUpdated` when progress crosses each **0.05%**
+increment, capped at **at most once per second** per share stream.
+
+This supersedes the earlier recommendation of Option E (10% threshold with a
+2 s cooldown). The project explicitly prefers finer-grained progress visibility
+while still bounding event-log growth with a time-based cap.
 
 Implementation sketch:
 
@@ -109,7 +113,7 @@ impl ProgressThrottle {
         if total == 0 { return false; }
         let pct = processed as f64 / total as f64;
         let elapsed = self.last_emit_time.elapsed().as_secs_f64();
-        if pct - self.last_emitted_pct >= 0.10 && elapsed >= 2.0 {
+        if pct - self.last_emitted_pct >= 0.0005 && elapsed >= 1.0 {
             self.last_emitted_pct = pct;
             self.last_emit_time = Instant::now();
             true
@@ -125,21 +129,25 @@ down into `sync_read_mirror_once`). Pass `force = true` at completion/error.
 
 ---
 
-## Decision Gate
+## Decision Gate Resolution
 
-Before implementing Phase A.7, answer:
+Resolved choices for Phase A.7:
 
-1. **Throttle location**: Should `ProgressThrottle` live in `ReadSyncManager`
-   (persistent across cycles) or be created per `sync_read_mirror_once` call
-   (resets each cycle)?  
-   → _Recommendation_: `ReadSyncManager` — persists across cycles, gives
-   smoother percentage curve.
+1. **Throttle location**: keep per-share throttle state where it can persist
+   across sync progress updates, preferably in `ReadSyncManager` unless the
+   implementation proves a task-local handle is simpler without losing the
+   one-second cap.
 
-2. **Threshold values**: 10% + 2 s minimum, or different?  
-   → Proposed: **10% threshold, 2 s cooldown, always emit completion/error**.
+2. **Threshold values**: **0.05% progress increments, one-second minimum
+   interval per share stream**.
 
-3. **WatcherStopped scope**: Phase A.4 should be implemented before A.7 so
-   the sync stream has a clean stop event to terminate the progress sequence.
+3. **Completion/error exception**: no separate always-emit exception was chosen
+   in the decision gate. Implementation should follow the 0.05% + one-second
+   policy unless a later requirement explicitly changes completion/error
+   semantics.
+
+4. **WatcherStopped scope**: Phase A.4 has already been implemented, so A.7 is
+   no longer blocked on stop-event lifecycle coverage.
 
 ---
 

@@ -3,7 +3,7 @@
 ## Status
 
 - State: Proposed
-- Readiness: Not ready (decision gate)
+- Readiness: Ready — Storybook initial platform selected
 - Priority: Medium
 
 ## Story
@@ -14,38 +14,41 @@ so that `.tsrx` UI components can be developed and reviewed quickly without full
 
 ## Decision Gate
 
-Preferred direction: start with native Ripple Vite playground, then optionally adopt Storybook when TSRX React plugin maturity is sufficient.
+Decision: adopt Storybook as the initial component preview environment.
+
+Rationale: the project prefers the richer controls/documentation path now, accepting the TSRX/Storybook integration risk instead of starting with a custom native Ripple Vite playground.
 
 ## Acceptance Criteria
 
-- [ ] Team chooses initial platform (native playground vs Storybook path).
+- [x] Team chooses initial platform: Storybook.
 - [ ] Developers can render core components with representative props.
 - [ ] Preview environment has a documented run command and ownership.
 - [ ] Migration path to richer tooling is captured.
 
 ## Delivery Phases
 
-### Phase 1: Minimal Preview Runtime
+### Phase 1: Storybook Preview Runtime
 
-- [ ] Create preview package and route table for component browsing.
+- [ ] Create Storybook configuration for `.tsrx` components.
 - [ ] Render core components with mock data.
-- [ ] Add `pnpm dev:playground` script.
+- [ ] Add documented Storybook run script.
 
 ### Phase 2: Interactive Controls
 
 - [ ] Add prop controls for common input types.
 - [ ] Add theme toggle and viewport presets.
 
-### Phase 3: Optional Storybook Transition
+### Phase 3: Hardening and Docs
 
-- [ ] Re-evaluate `@tsrx/vite-plugin-react` maturity.
-- [ ] Pilot Storybook integration if maturity/risk threshold is met.
+- [ ] Document TSRX/Storybook integration constraints and workarounds.
+- [ ] Capture migration path if Storybook proves incompatible with TSRX.
 
 ## Blockers
 
-- Tooling decision and owner assignment not finalized.
+- Owner assignment not finalized.
 
 ## Related Artifacts
 
 - `packages/web/`
 - `docs/spdd-workflow-reference.md`
+- `spdd/analysis/GGQPA-XXX-202605071100-[Analysis]-storybook-preview-decision.md`
