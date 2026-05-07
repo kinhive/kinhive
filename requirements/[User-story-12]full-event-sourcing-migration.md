@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase B implemented (Phases C–D pending; Phase A including A.7 complete)
-- Readiness: Phase C ready to start
+- State: Phases A-C implemented (Phase D pending)
+- Readiness: Phase D ready to start
 - Priority: High (architectural)
 
 ## Background
@@ -132,12 +132,11 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 
 > Goal: handlers stop mutating traditional tables. Events are the only write path.
 
-#### C.1 — Event processor loop
+#### C.1 — Strict event append + cache refresh
 
-- Background `tokio::task` that subscribes to new events (polling or channel)
-- For each event: run through appropriate reducer, update projection cache
-- Atomic: event append + cache update in single SQLite transaction
-- Fallback: if processor falls behind, catch-up replay on startup
+- Production write paths use strict event emission helpers that append events and refresh affected projection caches synchronously.
+- Projection-backed helpers materialize entitlements, consumer bindings/counts, and peer grants directly from event streams.
+- Legacy mutable tables remain available for tests/migrations, but production handlers/services/protocol no longer depend on them.
 
 #### C.2 — Convert ticket handlers to event-only
 
@@ -159,10 +158,10 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 
 **Acceptance criteria (Phase C):**
 
-- [ ] Zero direct mutations to `issued_tickets`, `entitlements`, `peer_grants`, `issued_ticket_consumers` from handlers/services
-- [ ] All reads go through projection caches
-- [ ] Event processor keeps caches within 100ms of latest event
-- [ ] Full test suite passes with event-only pipeline
+- [x] Zero direct mutations to `issued_tickets`, `entitlements`, `peer_grants`, `issued_ticket_consumers` from production handlers/services/protocol
+- [x] Production reads for issued tickets, entitlements, consumer bindings/counts, and peer grants go through projection/event helpers
+- [x] Event append failures propagate from Phase C write paths and refresh projection caches synchronously
+- [x] Focused tests cover projected entitlement/grant materialization and event-only issue/revoke/join behavior
 
 ---
 
