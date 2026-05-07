@@ -31,6 +31,11 @@ mod ticket_reducer_tests {
             ticket_id: "t1".into(),
             share_id: "s1".into(),
             mode: "Write".into(),
+            ticket: "ticket-string".into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            expires_at: None,
+            constraints: vec![],
+            cedar_policy: None,
             entitlement_count: 2,
             max_uses_per_entitlement: 1,
         };
@@ -744,7 +749,7 @@ mod sync_reducer_tests {
         ));
     }
 
-    /// Spec: requirements/[User-story-12]full-event-sourcing-migration.md § "A.4"
+    /// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
     #[test]
     fn remove_share_stop_sequence_replays_to_stopped() {
         let initial = SyncState::Watching;
@@ -948,7 +953,7 @@ mod event_emission_coverage_tests {
         assert_eq!(ev.event_type(), "GrantCreated");
     }
 
-    /// Spec: requirements/[User-story-12]full-event-sourcing-migration.md § "A.6"
+    /// Spec: specs/authorization.md § "Ticket Revocation Cascade"
     #[test]
     fn cascade_dedup_removes_duplicate_share_ids() {
         let mut sync_stopped_shares = vec![

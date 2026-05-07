@@ -12,7 +12,7 @@ use crate::api_types::{
     TicketRevokeInput,
 };
 use crate::error::AppError;
-use crate::ticket_policy::{TicketPolicyEngine, TicketStatus};
+use crate::ticket_policy::TicketStatus;
 
 #[utoipa::path(
     get,
@@ -57,29 +57,11 @@ pub async fn ticket_revoke(
 ) -> Result<Json<IssuedTicketRecord>, AppError> {
     let ticket = state
         .ticket_store
-        .get_issued_by_id(&input.id)
+        .get_projected_issued_ticket(&input.id)
         .await?
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     if ticket.status == TicketStatus::Pending {
-        // Generate Cedar forbid policy and persist revocation
-        let forbid_policy =
-            TicketPolicyEngine::generate_forbid_policy(&ticket.id, &ticket.share_id);
-        let new_cedar = if let Some(existing) = &ticket.cedar_policy {
-            format!("{existing}\n{forbid_policy}")
-        } else {
-            forbid_policy
-        };
-        state
-            .ticket_store
-            .update_status(&input.id, &TicketStatus::Revoked)
-            .await?;
-        state
-            .ticket_store
-            .update_cedar_policy(&input.id, &new_cedar)
-            .await
-            .ok();
-
         state
             .record_activity(
                 ActivityEventKind::TicketRevoked,
@@ -167,17 +149,6 @@ pub async fn ticket_revoke(
 
             let mut events = vec![ticket_event(&input.id, TicketEvent::Revoked)];
 
-            // Emit per-entitlement events
-            for ent in &entitlements {
-                events.push(ticket_event(
-                    &input.id,
-                    TicketEvent::EntitlementClaimed {
-                        entitlement_id: ent.entitlement_id.clone(),
-                        claimer_node_id: String::new(),
-                    },
-                ));
-            }
-
             // Emit peer grant revocation events
             if !entitlement_ids.is_empty() {
                 for grant in &affected_grants {
@@ -216,7 +187,7 @@ pub async fn ticket_revoke(
     // Re-read to return updated state
     let updated = state
         .ticket_store
-        .get_issued_by_id(&input.id)
+        .get_projected_issued_ticket(&input.id)
         .await?
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
@@ -239,30 +210,13 @@ pub async fn ticket_update_constraints(
 ) -> Result<Json<IssuedTicketRecord>, AppError> {
     let ticket = state
         .ticket_store
-        .get_issued_by_id(&input.id)
+        .get_projected_issued_ticket(&input.id)
         .await?
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     if ticket.status != TicketStatus::Pending {
         return Err(AppError::bad_request("can only update pending tickets"));
     }
-
-    // Regenerate Cedar policy with new constraints
-    let created_ts = chrono::DateTime::parse_from_rfc3339(&ticket.created_at)
-        .map(|dt| dt.timestamp())
-        .unwrap_or(0);
-    let new_cedar = TicketPolicyEngine::generate_permit_policy(
-        &ticket.id,
-        &ticket.share_id,
-        &input.constraints,
-        created_ts,
-    );
-
-    let updated = state
-        .ticket_store
-        .update_constraints(&input.id, &input.constraints, Some(&new_cedar))
-        .await?
-        .ok_or_else(|| AppError::not_found("ticket not found after update"))?;
 
     // ── Dual-write: emit constraints updated event ───────────────────────
     {
@@ -285,5 +239,11 @@ pub async fn ticket_update_constraints(
         .await;
     }
 
-    Ok(Json(IssuedTicketRecord::from(updated)))
+    let projected = state
+        .ticket_store
+        .get_projected_issued_ticket(&input.id)
+        .await?
+        .ok_or_else(|| AppError::not_found("ticket not found after update"))?;
+
+    Ok(Json(IssuedTicketRecord::from(projected)))
 }

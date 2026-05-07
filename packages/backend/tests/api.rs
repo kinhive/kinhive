@@ -8,11 +8,14 @@
 
 use axum::body::Body;
 use backend_rs::entitlement_store::StoredEntitlement;
+use backend_rs::event_emitter::{emit, ticket_event};
 use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
+use backend_rs::ticket_reducer::TicketEvent;
 use backend_rs::ticket_store::StoredIssuedTicket;
 use backend_rs::{AppState, auth::AuthHook, create_app, create_app_with_state};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use rusqlite::Connection;
 use std::future::Future;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -61,6 +64,17 @@ fn post_json(uri: &str, body: impl Into<String>) -> anyhow::Result<Request<Body>
 async fn json_body(resp: axum::response::Response) -> anyhow::Result<serde_json::Value> {
     let bytes = resp.into_body().collect().await?.to_bytes();
     Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn max_uses_from_constraints(constraints: &[TicketConstraint]) -> u64 {
+    constraints
+        .iter()
+        .find_map(|constraint| match constraint {
+            TicketConstraint::MaxUses { max } => Some(*max),
+            #[allow(unreachable_patterns)]
+            _ => None,
+        })
+        .unwrap_or(1)
 }
 
 // ── GET /api/nodeInfo ─────────────────────────────────────────────────────────
@@ -1091,14 +1105,41 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
             share_id: "share-x".to_string(),
             mode: "Read".to_string(),
             ticket: "not-a-valid-iroh-ticket".to_string(),
-            status: TicketStatus::Claimed,
+            status: TicketStatus::Pending,
             created_at: chrono::Utc::now().to_rfc3339(),
             expires_at: None,
-            use_count: 1,
+            use_count: 0,
             constraints: vec![TicketConstraint::MaxUses { max: 1 }],
             cedar_policy: None,
         };
         state.ticket_store.insert_issued(&issued).await?;
+        emit(
+            &state.ticket_store,
+            &[
+                ticket_event(
+                    &issued.id,
+                    TicketEvent::Issued {
+                        ticket_id: issued.id.clone(),
+                        share_id: issued.share_id.clone(),
+                        mode: issued.mode.clone(),
+                        ticket: issued.ticket.clone(),
+                        created_at: issued.created_at.clone(),
+                        expires_at: issued.expires_at.clone(),
+                        constraints: issued.constraints.clone(),
+                        cedar_policy: issued.cedar_policy.clone(),
+                        entitlement_count: 1,
+                        max_uses_per_entitlement: max_uses_from_constraints(&issued.constraints),
+                    },
+                ),
+                ticket_event(
+                    &issued.id,
+                    TicketEvent::ConsumerBound {
+                        consumer_peer_id: "some-other-peer".to_string(),
+                    },
+                ),
+            ],
+        )
+        .await;
         state.ticket_store.insert_entitlement(&StoredEntitlement {
             entitlement_id: "ent-unbound".to_string(),
             issued_ticket_id: "ticket-claimed-unbound".to_string(),
@@ -1136,32 +1177,56 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
             share_id: "share-x".to_string(),
             mode: "Read".to_string(),
             ticket: "not-a-valid-iroh-ticket".to_string(),
-            status: TicketStatus::Claimed,
+            status: TicketStatus::Pending,
             created_at: chrono::Utc::now().to_rfc3339(),
             expires_at: None,
-            use_count: 1,
+            use_count: 0,
             constraints: vec![TicketConstraint::MaxUses { max: 1 }],
             cedar_policy: None,
         };
         state.ticket_store.insert_issued(&issued).await?;
-        state.ticket_store.insert_entitlement(&StoredEntitlement {
-            entitlement_id: "ent-bound".to_string(),
-            issued_ticket_id: "ticket-claimed-bound".to_string(),
-            grantee_node_id: None,
-            status: TicketStatus::Pending,
-            max_uses: 1,
-            use_count: 0,
-            expires_at: None,
-            created_at: chrono::Utc::now().to_rfc3339(),
-            cedar_policy: None,
-        }).await?;
-
         let consumer_peer_id = state.endpoint.id().to_string();
-        let inserted = state
+        emit(
+            &state.ticket_store,
+            &[
+                ticket_event(
+                    &issued.id,
+                    TicketEvent::Issued {
+                        ticket_id: issued.id.clone(),
+                        share_id: issued.share_id.clone(),
+                        mode: issued.mode.clone(),
+                        ticket: issued.ticket.clone(),
+                        created_at: issued.created_at.clone(),
+                        expires_at: issued.expires_at.clone(),
+                        constraints: issued.constraints.clone(),
+                        cedar_policy: issued.cedar_policy.clone(),
+                        entitlement_count: 1,
+                        max_uses_per_entitlement: max_uses_from_constraints(&issued.constraints),
+                    },
+                ),
+                ticket_event(
+                    &issued.id,
+                    TicketEvent::ConsumerBound {
+                        consumer_peer_id: consumer_peer_id.clone(),
+                    },
+                ),
+            ],
+        )
+        .await;
+        state
             .ticket_store
-            .bind_consumer("ticket-claimed-bound", &consumer_peer_id)
+            .insert_entitlement(&StoredEntitlement {
+                entitlement_id: "ent-bound".to_string(),
+                issued_ticket_id: "ticket-claimed-bound".to_string(),
+                grantee_node_id: None,
+                status: TicketStatus::Pending,
+                max_uses: 1,
+                use_count: 0,
+                expires_at: None,
+                created_at: chrono::Utc::now().to_rfc3339(),
+                cedar_policy: None,
+            })
             .await?;
-        assert!(inserted);
 
         let join_resp = app
             .clone()
@@ -1941,7 +2006,7 @@ async fn share_ticket_creates_multiple_entitlements() -> anyhow::Result<()> {
 /// than silently creating unusable entitlements.
 #[tokio::test]
 async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()> {
-    with_app_state(|app, state, _dir| async move {
+    with_app_state(|app, _state, dir| async move {
         // Create a real share so we can issue a real iroh ticket.
         let create_resp = app
             .clone()
@@ -1965,11 +2030,11 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
         let issued = json_body(issue_resp).await?;
         let ticket_id = issued["id"].as_str().unwrap();
 
-        // Manually flip the stored ticket to Claimed (simulating use exhaustion).
-        state
-            .ticket_store
-            .update_status(ticket_id, &TicketStatus::Claimed)
-            .await?;
+        let conn = Connection::open(dir.path().join("tickets.sqlite3"))?;
+        conn.execute(
+            "UPDATE issued_tickets SET status = 'claimed' WHERE id = ?1",
+            [ticket_id],
+        )?;
 
         // A second issuance for the same share must now be rejected.
         let second_resp = app
@@ -2003,7 +2068,7 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
 /// Same as above for revoked tickets.
 #[tokio::test]
 async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()> {
-    with_app_state(|app, state, _dir| async move {
+    with_app_state(|app, _state, dir| async move {
         let create_resp = app
             .clone()
             .oneshot(post_json(
@@ -2025,10 +2090,11 @@ async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()
         let issued = json_body(issue_resp).await?;
         let ticket_id = issued["id"].as_str().unwrap();
 
-        state
-            .ticket_store
-            .update_status(ticket_id, &TicketStatus::Revoked)
-            .await?;
+        let conn = Connection::open(dir.path().join("tickets.sqlite3"))?;
+        conn.execute(
+            "UPDATE issued_tickets SET status = 'revoked' WHERE id = ?1",
+            [ticket_id],
+        )?;
 
         let second_resp = app
             .clone()

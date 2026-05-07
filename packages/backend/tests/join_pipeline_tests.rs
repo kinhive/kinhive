@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicU64;
 use tempfile::{TempDir, tempdir};
 
 use backend_rs::auth::AuthHook;
+use backend_rs::domain::event_emitter::{emit, ticket_event};
 use backend_rs::handlers::join_pipeline::{
     ValidatedLocalTicket, consume_local_ticket, finalize_join, validate_entitlement,
     validate_local_ticket,
@@ -18,6 +19,7 @@ use backend_rs::mirror_state::MirrorStateStore;
 use backend_rs::ticket_policy::{
     TicketConstraint, TicketPolicyEngine, TicketStatus, default_constraints,
 };
+use backend_rs::ticket_reducer::TicketEvent;
 use backend_rs::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
 use backend_rs::trusted_peers::TrustedPeersStore;
 use backend_rs::{AppState, activity::ActivityStore};
@@ -105,7 +107,39 @@ impl TestPipelineState {
 
     /// Insert a sample issued ticket into the store.
     async fn insert_issued(&self, ticket: &StoredIssuedTicket) {
-        self.state.ticket_store.insert_issued(ticket).await.unwrap();
+        let max_uses_per_entitlement = ticket
+            .constraints
+            .iter()
+            .find_map(|constraint| match constraint {
+                TicketConstraint::MaxUses { max } => Some(*max),
+                #[allow(unreachable_patterns)]
+                _ => None,
+            })
+            .unwrap_or(1);
+
+        let mut events = vec![ticket_event(
+            &ticket.id,
+            TicketEvent::Issued {
+                ticket_id: ticket.id.clone(),
+                share_id: ticket.share_id.clone(),
+                mode: ticket.mode.clone(),
+                ticket: ticket.ticket.clone(),
+                created_at: ticket.created_at.clone(),
+                expires_at: ticket.expires_at.clone(),
+                constraints: ticket.constraints.clone(),
+                cedar_policy: ticket.cedar_policy.clone(),
+                entitlement_count: 1,
+                max_uses_per_entitlement,
+            },
+        )];
+
+        if ticket.status == TicketStatus::Revoked {
+            events.push(ticket_event(&ticket.id, TicketEvent::Revoked));
+        } else if ticket.status == TicketStatus::Expired {
+            events.push(ticket_event(&ticket.id, TicketEvent::Expired));
+        }
+
+        emit(&self.state.ticket_store, &events).await;
     }
 }
 
@@ -176,12 +210,6 @@ async fn step1_rejects_revoked_ticket() {
     let mut ticket = sample_issued("t-revoked", "revoked-ticket-str");
     ticket.status = TicketStatus::Revoked;
     ctx.insert_issued(&ticket).await;
-    // Update status in store
-    ctx.state
-        .ticket_store
-        .update_status("t-revoked", &TicketStatus::Revoked)
-        .await
-        .unwrap();
 
     let result = validate_local_ticket(&ctx.state, "revoked-ticket-str").await;
     assert!(result.is_err());
@@ -194,11 +222,6 @@ async fn step1_rejects_expired_ticket() {
     let mut ticket = sample_issued("t-expired", "expired-ticket-str");
     ticket.status = TicketStatus::Expired;
     ctx.insert_issued(&ticket).await;
-    ctx.state
-        .ticket_store
-        .update_status("t-expired", &TicketStatus::Expired)
-        .await
-        .unwrap();
 
     let result = validate_local_ticket(&ctx.state, "expired-ticket-str").await;
     assert!(result.is_err());
@@ -257,11 +280,11 @@ async fn step7_binds_consumer_and_increments_use_count() {
     let result = consume_local_ticket(&ctx.state, &local).await;
     assert_eq!(result, Some("t-new".to_string()));
 
-    // Verify use count incremented
+    // Verify the projection reflects the bound consumer.
     let updated = ctx
         .state
         .ticket_store
-        .get_issued_by_ticket_string("new-ticket-str")
+        .get_projected_issued_ticket("t-new")
         .await
         .unwrap()
         .unwrap();
@@ -288,11 +311,11 @@ async fn step7_claims_ticket_at_max_uses() {
 
     consume_local_ticket(&ctx.state, &local).await;
 
-    // Verify status transitioned to Claimed
+    // Verify the projection transitioned to Claimed
     let updated = ctx
         .state
         .ticket_store
-        .get_issued_by_ticket_string("max-ticket-str")
+        .get_projected_issued_ticket("t-max")
         .await
         .unwrap()
         .unwrap();

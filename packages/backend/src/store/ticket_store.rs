@@ -267,17 +267,6 @@ impl SqliteTicketStore {
         Ok(result)
     }
 
-    pub async fn get_issued_by_ticket_string(
-        &self,
-        ticket_str: &str,
-    ) -> Result<Option<StoredIssuedTicket>> {
-        let conn = self.connection.lock().await;
-        let result = conn
-            .query_row(SQL_ISSUED_BY_TICKET, params![ticket_str], row_to_issued)
-            .optional()?;
-        Ok(result)
-    }
-
     pub async fn list_issued(&self) -> Result<Vec<StoredIssuedTicket>> {
         self.expire_due().await?;
         self.cleanup_expired_unclaimed().await?;
@@ -289,29 +278,6 @@ impl SqliteTicketStore {
         Ok(rows)
     }
 
-    pub async fn update_status(&self, id: &str, new_status: &TicketStatus) -> Result<()> {
-        let conn = self.connection.lock().await;
-        conn.execute(
-            "UPDATE issued_tickets SET status = ?1 WHERE id = ?2",
-            params![status_to_str(new_status), id],
-        )?;
-        Ok(())
-    }
-
-    pub async fn increment_use_count(&self, id: &str) -> Result<u64> {
-        let conn = self.connection.lock().await;
-        conn.execute(
-            "UPDATE issued_tickets SET use_count = use_count + 1 WHERE id = ?1",
-            params![id],
-        )?;
-        let new_count: i64 = conn.query_row(
-            "SELECT use_count FROM issued_tickets WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
-        Ok(new_count as u64)
-    }
-
     pub async fn get_consumer_count(&self, id: &str) -> Result<u64> {
         let conn = self.connection.lock().await;
         let count: i64 = conn.query_row(
@@ -320,57 +286,6 @@ impl SqliteTicketStore {
             |row| row.get(0),
         )?;
         Ok(count as u64)
-    }
-
-    pub async fn is_consumer_bound(&self, id: &str, consumer_peer_id: &str) -> Result<bool> {
-        let conn = self.connection.lock().await;
-        let found: Option<i64> = conn
-            .query_row(
-                "SELECT 1 FROM issued_ticket_consumers WHERE ticket_id = ?1 AND consumer_peer_id = ?2",
-                params![id, consumer_peer_id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        Ok(found.is_some())
-    }
-
-    /// Bind a successful joiner peer identity to a ticket.
-    /// Returns true when newly inserted, false when already bound.
-    pub async fn bind_consumer(&self, id: &str, consumer_peer_id: &str) -> Result<bool> {
-        let conn = self.connection.lock().await;
-        let inserted = conn.execute(
-            "INSERT OR IGNORE INTO issued_ticket_consumers(ticket_id, consumer_peer_id, joined_at)
-             VALUES (?1, ?2, ?3)",
-            params![id, consumer_peer_id, chrono::Utc::now().to_rfc3339()],
-        )?;
-        Ok(inserted > 0)
-    }
-
-    pub async fn update_constraints(
-        &self,
-        id: &str,
-        constraints: &TicketConstraints,
-        cedar_policy: Option<&str>,
-    ) -> Result<Option<StoredIssuedTicket>> {
-        let conn = self.connection.lock().await;
-        conn.execute(
-            "UPDATE issued_tickets SET constraints = ?1, cedar_policy = ?2
-             WHERE id = ?3 AND status = 'pending'",
-            params![constraints_to_json(constraints), cedar_policy, id],
-        )?;
-        let result = conn
-            .query_row(SQL_ISSUED_BY_ID, params![id], row_to_issued)
-            .optional()?;
-        Ok(result)
-    }
-
-    pub async fn update_cedar_policy(&self, id: &str, cedar_policy: &str) -> Result<()> {
-        let conn = self.connection.lock().await;
-        conn.execute(
-            "UPDATE issued_tickets SET cedar_policy = ?1 WHERE id = ?2",
-            params![cedar_policy, id],
-        )?;
-        Ok(())
     }
 
     /// Revoke all pending tickets for a given share.

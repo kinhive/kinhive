@@ -9,10 +9,12 @@ use iroh_docs::DocTicket;
 
 use crate::activity::ActivityEventKind;
 use crate::api_types::Share;
+use crate::domain::event_emitter::{emit_one, load_stream, ticket_event};
+use crate::domain::ticket_reducer::TicketEvent;
 use crate::entitlement_store::StoredEntitlement;
 use crate::error::AppError;
 use crate::fs::RootPathPurpose;
-use crate::ticket_policy::{JoinContext, TicketConstraint, TicketStatus};
+use crate::ticket_policy::{JoinContext, TicketStatus};
 use crate::ticket_store::{StoredIssuedTicket, StoredJoinedTicket};
 use crate::{AppState, SHARE_JOIN_IMPORT_TIMEOUT};
 
@@ -38,6 +40,24 @@ pub struct ImportedDoc {
     pub ticket_peer_ids: Vec<String>,
 }
 
+async fn ticket_has_consumer_binding(
+    state: &AppState,
+    ticket_id: &str,
+    consumer_peer_id: &str,
+) -> bool {
+    let stream_id = format!("ticket:{ticket_id}");
+    let Ok(events) = load_stream(&state.ticket_store, &stream_id).await else {
+        return false;
+    };
+
+    events.into_iter().any(|stored| {
+        matches!(
+            serde_json::from_str::<TicketEvent>(&stored.payload),
+            Ok(TicketEvent::ConsumerBound { consumer_peer_id: bound }) if bound == consumer_peer_id
+        )
+    })
+}
+
 // ── Step 1: Local ticket lookup + Cedar policy ───────────────────────────────
 
 pub async fn validate_local_ticket(
@@ -46,7 +66,7 @@ pub async fn validate_local_ticket(
 ) -> Result<Option<ValidatedLocalTicket>, AppError> {
     let local_record = state
         .ticket_store
-        .get_issued_by_ticket_string(ticket_str)
+        .find_projected_issued_ticket_by_string(ticket_str)
         .await
         .ok()
         .flatten();
@@ -56,11 +76,7 @@ pub async fn validate_local_ticket(
     };
 
     let consumer_peer_id = state.endpoint.id().to_string();
-    let already_bound = state
-        .ticket_store
-        .is_consumer_bound(&record.id, &consumer_peer_id)
-        .await
-        .unwrap_or(false);
+    let already_bound = ticket_has_consumer_binding(state, &record.id, &consumer_peer_id).await;
 
     if matches!(record.status, TicketStatus::Revoked | TicketStatus::Expired)
         || (record.status == TicketStatus::Claimed && !already_bound)
@@ -390,56 +406,26 @@ pub async fn consume_local_ticket(
         return Some(local_ticket.record.id.clone());
     }
 
-    let newly_bound = state
-        .ticket_store
-        .bind_consumer(&local_ticket.record.id, &local_ticket.consumer_peer_id)
-        .await
-        .unwrap_or(false);
-
-    if newly_bound {
-        let new_count = state
-            .ticket_store
-            .increment_use_count(&local_ticket.record.id)
-            .await
-            .unwrap_or(local_ticket.record.use_count + 1);
-
-        let max_uses = local_ticket
-            .record
-            .constraints
-            .iter()
-            .find_map(|c| match c {
-                TicketConstraint::MaxUses { max } => Some(*max),
-                #[allow(unreachable_patterns)]
-                _ => None,
-            });
-
-        if let Some(max) = max_uses
-            && new_count >= max
-        {
-            state
-                .ticket_store
-                .update_status(&local_ticket.record.id, &TicketStatus::Claimed)
-                .await
-                .ok();
-        }
-
-        // ── Dual-write: emit consumer bound event ────────────────────────
-        {
-            use crate::domain::event_emitter::{emit_one, ticket_event};
-            use crate::domain::ticket_reducer::TicketEvent;
-
-            emit_one(
-                &state.ticket_store,
-                ticket_event(
-                    &local_ticket.record.id,
-                    TicketEvent::ConsumerBound {
-                        consumer_peer_id: local_ticket.consumer_peer_id.clone(),
-                    },
-                ),
-            )
-            .await;
-        }
+    if ticket_has_consumer_binding(
+        state,
+        &local_ticket.record.id,
+        &local_ticket.consumer_peer_id,
+    )
+    .await
+    {
+        return Some(local_ticket.record.id.clone());
     }
+
+    emit_one(
+        &state.ticket_store,
+        ticket_event(
+            &local_ticket.record.id,
+            TicketEvent::ConsumerBound {
+                consumer_peer_id: local_ticket.consumer_peer_id.clone(),
+            },
+        ),
+    )
+    .await;
 
     Some(local_ticket.record.id.clone())
 }

@@ -111,7 +111,7 @@ impl EntitlementClaimHandler {
         // Look up the issued ticket by raw string.
         let issued = match self
             .ticket_store
-            .get_issued_by_ticket_string(&req.ticket)
+            .find_projected_issued_ticket_by_string(&req.ticket)
             .await
         {
             Ok(Some(t)) => t,

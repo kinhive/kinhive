@@ -2,6 +2,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::domain::ticket_policy::{TicketConstraints, default_constraints};
+
 use super::reducer::{DomainReducer, ReducerResult};
 
 // ── Ticket State ─────────────────────────────────────────────────────────────
@@ -33,6 +35,16 @@ pub enum TicketEvent {
         ticket_id: String,
         share_id: String,
         mode: String,
+        #[serde(default)]
+        ticket: String,
+        #[serde(default)]
+        created_at: String,
+        #[serde(default)]
+        expires_at: Option<String>,
+        #[serde(default = "default_constraints")]
+        constraints: TicketConstraints,
+        #[serde(default)]
+        cedar_policy: Option<String>,
         entitlement_count: u64,
         max_uses_per_entitlement: u64,
     },

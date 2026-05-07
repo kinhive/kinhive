@@ -11,9 +11,9 @@ use backend_rs::event_store::Snapshot;
 use backend_rs::events::DomainEvent;
 use backend_rs::peer_grant_store::GrantCapability;
 use backend_rs::peer_reducer::{PeerAccessState, PeerEvent};
-use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
+use backend_rs::ticket_policy::{TicketConstraint, TicketStatus, default_constraints};
 use backend_rs::ticket_reducer::{TicketEvent, TicketState};
-use backend_rs::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
+use backend_rs::ticket_store::SqliteTicketStore;
 use iroh::SecretKey;
 use tempfile::{TempDir, tempdir};
 
@@ -37,21 +37,6 @@ async fn append_domain_events(store: &SqliteTicketStore, events: &[DomainEvent])
     Ok(())
 }
 
-fn sample_issued(ticket_id: &str, max_uses: u64) -> StoredIssuedTicket {
-    StoredIssuedTicket {
-        id: ticket_id.to_string(),
-        share_id: "share-1".to_string(),
-        mode: "Read".to_string(),
-        ticket: format!("ticket-string-{ticket_id}"),
-        status: TicketStatus::Pending,
-        created_at: chrono::Utc::now().to_rfc3339(),
-        expires_at: None,
-        use_count: 0,
-        constraints: vec![TicketConstraint::MaxUses { max: max_uses }],
-        cedar_policy: None,
-    }
-}
-
 fn make_peer_id(seed: u8) -> iroh::EndpointId {
     SecretKey::from_bytes(&[seed; 32]).public()
 }
@@ -62,13 +47,6 @@ async fn ticket_state_cache_matches_issued_tickets_after_rebuild() -> Result<()>
     let (store, _dir) = fresh_store().await?;
     let ticket_id = "ticket-projection-1";
 
-    store.insert_issued(&sample_issued(ticket_id, 2)).await?;
-    store.increment_use_count(ticket_id).await?;
-    store.increment_use_count(ticket_id).await?;
-    store
-        .update_status(ticket_id, &TicketStatus::Claimed)
-        .await?;
-
     let events = vec![
         ticket_event(
             ticket_id,
@@ -76,6 +54,11 @@ async fn ticket_state_cache_matches_issued_tickets_after_rebuild() -> Result<()>
                 ticket_id: ticket_id.to_string(),
                 share_id: "share-1".to_string(),
                 mode: "Read".to_string(),
+                ticket: format!("ticket-string-{ticket_id}"),
+                created_at: "2026-01-01T00:00:00Z".to_string(),
+                expires_at: None,
+                constraints: vec![TicketConstraint::MaxUses { max: 2 }],
+                cedar_policy: Some("permit(principal, action, resource);".to_string()),
                 entitlement_count: 1,
                 max_uses_per_entitlement: 2,
             },
@@ -135,10 +118,11 @@ async fn ticket_state_cache_matches_issued_tickets_after_rebuild() -> Result<()>
     );
 
     let issued = store
-        .get_issued_by_id(ticket_id)
+        .get_projected_issued_ticket(ticket_id)
         .await?
-        .expect("issued ticket row");
+        .expect("projected issued ticket");
     assert_eq!(issued.status, TicketStatus::Claimed);
+    assert_eq!(issued.use_count, 2);
 
     Ok(())
 }
@@ -158,6 +142,11 @@ async fn emit_refreshes_ticket_projection_cache_for_claimed_streams() -> Result<
                     ticket_id: ticket_id.to_string(),
                     share_id: "share-1".to_string(),
                     mode: "Read".to_string(),
+                    ticket: format!("ticket-string-{ticket_id}"),
+                    created_at: "2026-01-02T00:00:00Z".to_string(),
+                    expires_at: Some("2026-01-03T00:00:00Z".to_string()),
+                    constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+                    cedar_policy: Some("permit(principal, action, resource);".to_string()),
                     entitlement_count: 1,
                     max_uses_per_entitlement: 1,
                 },
@@ -197,6 +186,128 @@ async fn emit_refreshes_ticket_projection_cache_for_claimed_streams() -> Result<
             max_uses: 1,
         }
     );
+
+    Ok(())
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
+#[tokio::test]
+async fn projected_issued_ticket_contains_full_event_backed_store_fields() -> Result<()> {
+    let (store, _dir) = fresh_store().await?;
+    let ticket_id = "ticket-projection-full";
+    let created_at = "2026-02-01T10:00:00Z";
+    let expires_at = "2026-02-02T10:00:00Z";
+    let constraints = vec![
+        TicketConstraint::MaxUses { max: 3 },
+        TicketConstraint::ExpiresAfter {
+            duration_secs: 86_400,
+        },
+    ];
+    let cedar_policy = "permit(principal, action, resource) when { context.useCount < 3 };";
+
+    emit(
+        &store,
+        &[
+            ticket_event(
+                ticket_id,
+                TicketEvent::Issued {
+                    ticket_id: ticket_id.to_string(),
+                    share_id: "share-projected".to_string(),
+                    mode: "Write".to_string(),
+                    ticket: "ticket://projection-full".to_string(),
+                    created_at: created_at.to_string(),
+                    expires_at: Some(expires_at.to_string()),
+                    constraints: constraints.clone(),
+                    cedar_policy: Some(cedar_policy.to_string()),
+                    entitlement_count: 1,
+                    max_uses_per_entitlement: 3,
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: "ent-projected".to_string(),
+                    max_uses: 3,
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::ConsumerBound {
+                    consumer_peer_id: "peer-projected".to_string(),
+                },
+            ),
+        ],
+    )
+    .await;
+
+    let projected = store
+        .get_projected_issued_ticket(ticket_id)
+        .await?
+        .expect("projected issued ticket");
+    assert_eq!(projected.id, ticket_id);
+    assert_eq!(projected.share_id, "share-projected");
+    assert_eq!(projected.mode, "Write");
+    assert_eq!(projected.ticket, "ticket://projection-full");
+    assert_eq!(projected.status, TicketStatus::Pending);
+    assert_eq!(projected.created_at, created_at);
+    assert_eq!(projected.expires_at.as_deref(), Some(expires_at));
+    assert_eq!(projected.use_count, 1);
+    assert_eq!(projected.constraints, constraints);
+    assert_eq!(projected.cedar_policy.as_deref(), Some(cedar_policy));
+
+    let listed = store.list_projected_issued_tickets().await?;
+    assert_eq!(listed.len(), 1);
+    let listed_ticket = &listed[0];
+    assert_eq!(listed_ticket.id, projected.id);
+    assert_eq!(listed_ticket.ticket, projected.ticket);
+    assert_eq!(listed_ticket.created_at, projected.created_at);
+    assert_eq!(listed_ticket.expires_at, projected.expires_at);
+    assert_eq!(listed_ticket.constraints, projected.constraints);
+    assert_eq!(listed_ticket.cedar_policy, projected.cedar_policy);
+
+    Ok(())
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
+#[tokio::test]
+async fn projected_issued_ticket_preserves_backward_compatibility_for_old_payloads() -> Result<()> {
+    let (store, _dir) = fresh_store().await?;
+    let ticket_id = "ticket-projection-old";
+
+    store
+        .append_events(&[EventRecord {
+            stream_id: format!("ticket:{ticket_id}"),
+            event_type: "TicketIssued".to_string(),
+            payload: serde_json::json!({
+                "Issued": {
+                    "ticket_id": ticket_id,
+                    "share_id": "share-legacy",
+                    "mode": "Read",
+                    "entitlement_count": 1,
+                    "max_uses_per_entitlement": 1
+                }
+            })
+            .to_string(),
+            metadata: None,
+        }])
+        .await?;
+
+    assert_eq!(store.rebuild_ticket_state_cache().await?, 1);
+
+    let projected = store
+        .get_projected_issued_ticket(ticket_id)
+        .await?
+        .expect("projected legacy issued ticket");
+    assert_eq!(projected.id, ticket_id);
+    assert_eq!(projected.share_id, "share-legacy");
+    assert_eq!(projected.mode, "Read");
+    assert_eq!(projected.ticket, "");
+    assert_eq!(projected.status, TicketStatus::Pending);
+    assert_eq!(projected.created_at, "");
+    assert_eq!(projected.expires_at, None);
+    assert_eq!(projected.use_count, 0);
+    assert_eq!(projected.constraints, default_constraints());
+    assert_eq!(projected.cedar_policy, None);
 
     Ok(())
 }
