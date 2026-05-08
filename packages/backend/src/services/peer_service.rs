@@ -44,20 +44,17 @@ pub async fn revoke_peer(
         .map(|grant| grant.share_id)
         .collect();
 
-    let trust_removed = state
-        .trusted_peers
-        .remove(peer_id)
-        .await
-        .map_err(|e| AppError::internal(format!("failed to revoke trusted peer: {e}")))?;
-
-    let grants_removed = affected_shares.len();
-    let whitelist_removed = state
+    let peer_state = state
         .ticket_store
         .load_peer_access_state(peer_id_str)
         .await
         .ok()
-        .flatten()
+        .flatten();
+    let grants_removed = affected_shares.len();
+    let whitelist_removed = peer_state
+        .as_ref()
         .is_some_and(|peer_state| peer_state.whitelisted);
+    let trust_removed = peer_state.is_some_and(|peer_state| peer_state.trusted);
     let revoked = trust_removed || grants_removed > 0 || whitelist_removed;
 
     if revoked {

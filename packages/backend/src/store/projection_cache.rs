@@ -351,6 +351,21 @@ impl SqliteTicketStore {
         Ok(restored)
     }
 
+    pub async fn list_projected_trusted_peers(&self) -> Result<Vec<String>> {
+        let mut peers = Vec::new();
+        for cached in self.list_peer_state_cache_rows().await? {
+            if !cached.state.trusted {
+                continue;
+            }
+
+            let Some(node_id) = cached.stream_id.strip_prefix("peer:") else {
+                continue;
+            };
+            peers.push(node_id.to_owned());
+        }
+        Ok(peers)
+    }
+
     async fn project_ticket_stream(&self, stream_id: &str) -> Result<bool> {
         let Some((state, last_sequence)) = self.replay_ticket_stream(stream_id).await? else {
             return Ok(false);

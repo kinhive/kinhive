@@ -501,18 +501,6 @@ async fn peer_state_cache_matches_legacy_grants_and_auth_after_rebuild() -> Resu
     let peer_id = make_peer_id(11);
     let peer_id_str = peer_id.to_string();
 
-    state
-        .ticket_store
-        .upsert_peer_grant(
-            &peer_id_str,
-            "share-1",
-            GrantCapability::Read,
-            Some("ent-1"),
-        )
-        .await?;
-    state.auth.allow(peer_id);
-    state.trusted_peers.remember_many([peer_id]).await?;
-
     append_domain_events(
         &state.ticket_store,
         &[
@@ -559,11 +547,19 @@ async fn peer_state_cache_matches_legacy_grants_and_auth_after_rebuild() -> Resu
     assert_eq!(
         state
             .ticket_store
-            .list_grants_for_node(&peer_id_str)
+            .projected_peer_grants_for_node(&peer_id_str)
             .await?
             .len(),
         1
     );
+    assert_eq!(
+        state.ticket_store.list_projected_trusted_peers().await?,
+        vec![peer_id_str.clone()]
+    );
+    state
+        .ticket_store
+        .rebuild_auth_whitelist_from_peer_state_cache(&state.auth)
+        .await?;
     assert!(state.auth.is_allowed(&peer_id));
 
     handles.close().await;
@@ -584,7 +580,7 @@ async fn startup_rebuilds_auth_whitelist_from_event_log_with_empty_peer_grants()
     assert_eq!(
         state
             .ticket_store
-            .list_grants_for_node(&peer_id_str)
+            .projected_peer_grants_for_node(&peer_id_str)
             .await?
             .len(),
         0

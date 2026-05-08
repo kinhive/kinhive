@@ -229,38 +229,30 @@ pub async fn import_and_start_sync(
         iroh_docs::Capability::Read(_) => "Read",
     };
 
-    // Trust all nodes from the ticket
+    let events: Vec<_> = ticket_nodes
+        .iter()
+        .flat_map(|node| {
+            let node_id = node.id.to_string();
+            [
+                crate::domain::event_emitter::peer_event(
+                    node_id.clone(),
+                    crate::domain::peer_reducer::PeerEvent::Whitelisted {
+                        node_id: node_id.clone(),
+                    },
+                ),
+                crate::domain::event_emitter::peer_event(
+                    node_id.clone(),
+                    crate::domain::peer_reducer::PeerEvent::TrustAdded { node_id },
+                ),
+            ]
+        })
+        .collect();
+    crate::domain::event_emitter::emit_strict(&state.ticket_store, &events)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to persist peer trust events: {e}")))?;
+
     for node_addr in &ticket_nodes {
         state.auth.allow(node_addr.id);
-    }
-    if let Err(err) = state
-        .trusted_peers
-        .remember_many(ticket_nodes.iter().map(|n| n.id))
-        .await
-    {
-        eprintln!("[shareJoin] Failed to persist trusted peers: {}", err);
-    }
-
-    // ── Dual-write: emit whitelist + trust events ────────────────────────
-    {
-        use crate::domain::event_emitter::{emit, peer_event};
-        use crate::domain::peer_reducer::PeerEvent;
-
-        let events: Vec<_> = ticket_nodes
-            .iter()
-            .flat_map(|n| {
-                let nid = n.id.to_string();
-                let e1 = peer_event(
-                    nid.clone(),
-                    PeerEvent::Whitelisted {
-                        node_id: nid.clone(),
-                    },
-                );
-                let e2 = peer_event(nid.clone(), PeerEvent::TrustAdded { node_id: nid });
-                [e1, e2]
-            })
-            .collect();
-        emit(&state.ticket_store, &events).await;
     }
 
     let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))

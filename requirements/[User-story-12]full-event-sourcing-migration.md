@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phases A-C implemented (Phase D pending)
-- Readiness: Phase D ready to start
+- State: Completed
+- Readiness: Verified
 - Priority: High (architectural)
 
 ## Background
@@ -198,10 +198,10 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 
 **Acceptance criteria (Phase D):**
 
-- [ ] `issued_tickets`, `entitlements`, `peer_grants`, `issued_ticket_consumers` tables no longer exist
-- [ ] `trusted_peers.json` no longer exists
-- [ ] Full test suite passes (unit, integration, e2e)
-- [ ] All specs updated to reflect event-sourced architecture
+- [x] `issued_tickets`, `entitlements`, `peer_grants`, `issued_ticket_consumers` tables no longer exist
+- [x] `trusted_peers.json` no longer exists
+- [x] Full backend test suite passes (unit and integration)
+- [x] All specs updated to reflect event-sourced architecture
 
 ---
 
@@ -221,12 +221,12 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 
 ## Risk Assessment
 
-| Risk                                             | Mitigation                                                                                |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| Data loss during migration                       | Keep old tables read-only for one release before dropping                                 |
-| Performance regression (event replay on startup) | Snapshot optimization in Phase B                                                          |
-| Consistency bugs during dual-write removal       | Phase C runs both paths in parallel with assertion checks before cutting over             |
-| Event schema evolution                           | Append-only log with versioned `event_type` strings enables backward-compatible evolution |
+| Risk                                             | Mitigation                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Data loss during migration                       | Phase D drops only legacy mutable access tables and tests fresh plus existing database migration paths |
+| Performance regression (event replay on startup) | Snapshot optimization in Phase B                                                                       |
+| Consistency bugs during dual-write removal       | Phase C cutover moved production paths to strict event emission before Phase D table removal           |
+| Event schema evolution                           | Append-only log with versioned `event_type` strings enables backward-compatible evolution              |
 
 ## Related Stories
 

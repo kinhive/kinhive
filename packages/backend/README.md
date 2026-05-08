@@ -21,19 +21,17 @@ The backend is organized into specialized modules, each with clear responsibilit
 
 ### Core Modules
 
-| Module                  | Purpose                                                                   | Location                   |
-| ----------------------- | ------------------------------------------------------------------------- | -------------------------- |
-| **`sync`**              | Read-only mirror sync lifecycle (progress tracking, task management)      | `src/sync/`                |
-| **`fs`**                | Filesystem watching and operations                                        | `src/fs/`                  |
-| **`reconciler`**        | Sort-merge reconciliation engine (diff + apply planning)                  | `src/reconciler.rs`        |
-| **`mirror_state`**      | SQLite persistence for mirror entries, conflicts, and config              | `src/mirror_state.rs`      |
-| **`watcher`**           | Filesystem change detection (polling-based, OSmtarget for `notify` crate) | `src/fs/watcher.rs`        |
-| **`auth`**              | Endpoint authentication hooks                                             | `src/auth.rs`              |
-| **`permissions`**       | Peer permission grants                                                    | `src/permissions.rs`       |
-| **`trusted_peers`**     | Persisted peer allowlist                                                  | `src/trusted_peers.rs`     |
-| **`ticket_policy`**     | Cedar Policy authorization engine for ticket/entitlement constraints      | `src/ticket_policy.rs`     |
-| **`ticket_store`**      | SQLite persistence for issued/joined tickets with migration framework     | `src/ticket_store.rs`      |
-| **`entitlement_store`** | Entitlement CRUD extending `SqliteTicketStore` (claim, revoke, expiry)    | `src/entitlement_store.rs` |
+| Module                 | Purpose                                                                  | Location                        |
+| ---------------------- | ------------------------------------------------------------------------ | ------------------------------- |
+| **`sync`**             | Read-only mirror sync lifecycle (progress tracking, task management)     | `src/sync/`                     |
+| **`fs`**               | Filesystem watching and operations                                       | `src/fs/`                       |
+| **`reconciler`**       | Sort-merge reconciliation engine (diff + apply planning)                 | `src/reconciler.rs`             |
+| **`mirror_state`**     | SQLite persistence for mirror entries, conflicts, local configs, authors | `src/store/mirror_state.rs`     |
+| **`auth`**             | Endpoint authentication hooks and in-memory whitelist                    | `src/auth.rs`                   |
+| **`event_store`**      | Append-only domain event log and snapshots                               | `src/store/event_store.rs`      |
+| **`projection_cache`** | Event-sourced ticket and peer access read models                         | `src/store/projection_cache.rs` |
+| **`ticket_policy`**    | Cedar Policy authorization engine for ticket/entitlement constraints     | `src/domain/ticket_policy.rs`   |
+| **`ticket_store`**     | SQLite migration framework plus local joined-ticket records              | `src/store/ticket_store.rs`     |
 
 ### HTTP API
 
@@ -93,10 +91,10 @@ Future constraint types (IP allowlist, geo-restriction, pull-only) are added to 
 
 **Policy lifecycle:**
 
-1. **Issue** → `generate_permit_policy()` produces Cedar text stored in `issued_tickets.cedar_policy`; `generate_entitlement_permit_policy()` produces per-entitlement Cedar text stored in `entitlements.cedar_policy`
-2. **Join** → ticket-level `evaluate_join()` runs first; if an `entitlementId` is provided, `evaluate_entitlement_join()` runs second (both must pass)
-3. **Revoke** → `generate_forbid_policy()` / `generate_entitlement_forbid_policy()` appended to stored policy (Cedar's deny-overrides-permit semantics)
-4. **Update constraints** → `POST /api/tickets/constraints` regenerates and replaces the ticket-level Cedar policy
+1. **Issue** -> `generate_permit_policy()` produces Cedar text carried by the `TicketEvent::Issued` projection; `generate_entitlement_permit_policy()` produces per-entitlement Cedar text materialized from entitlement events
+2. **Join** -> ticket-level `evaluate_join()` runs first; if an `entitlementId` is provided, `evaluate_entitlement_join()` runs second (both must pass)
+3. **Revoke** -> ticket, entitlement, and peer access revocations append domain events; projections expose the current denied state
+4. **Update constraints** -> `POST /api/tickets/constraints` appends a constraint update event and refreshes the projected ticket-level Cedar policy
 
 ```mermaid
 flowchart TD
@@ -109,11 +107,11 @@ flowchart TD
   C --> G
   G -- no --> H[Proceed with Iroh ticket import]
   G -- yes --> I{entitlement status valid?}
-  I -- no → revoked/expired --> F
+  I -- no -> revoked/expired --> F
   I -- yes --> J{grantee_node_id bound?}
   J -- yes, different node --> F
   J -- yes, same node --> K[Evaluate entitlement Cedar policy]
-  J -- no → first claim --> K
+  J -- no -> first claim --> K
   K --> L{entitlement policy allow?}
   L -- no --> F
   L -- yes --> H
@@ -165,7 +163,7 @@ share_join handler:
   3. Calls start_read_sync_background()
          ↓
 Background loop (every 3s):
-  1. Scan local dir → detect collisions
+  1. Scan local dir -> detect collisions
   2. Fetch manifest from peer
   3. Plan reconciliation (sort-merge)
   4. Apply plan via single spawn_blocking thread
@@ -192,18 +190,21 @@ User polls /api/shareSyncProgress (show to UI)
 ### Persistence
 
 - **Mirror state**: `MirrorStateStore` in SQLite
-  - `mirror_entries` — tracked files + hashes
-  - `sync_conflicts` — collision/error records
-  - `read_mirror_configs` — subscribed shares + root paths
-- **Trusted peers**: `TrustedPeersStore` in JSON (`trusted_peers.json`)
+  - `mirror_entries` - tracked files + hashes
+  - `sync_conflicts` - collision/error records
+  - `read_mirror_configs` - subscribed shares + root paths
+  - `space_authors` - per-space author identity mapping
 
-- **Permissions**: `PermissionStore` in JSON (`permissions.json`)
-
-- **Tickets**: `SqliteTicketStore` in SQLite (`tickets.sqlite3`)
-  - `issued_tickets` — issued ticket records with Cedar policy, constraints, use counts
-  - `joined_tickets` — records of shares joined via ticket
-  - `schema_migrations` — applied migration tracking (created by migration 0000)
+- **Tickets and access state**: `SqliteTicketStore` in SQLite (`tickets.sqlite3`)
+  - `events` - authoritative append-only ticket, peer, and sync domain events
+  - `snapshots` - reducer snapshots for long event streams
+  - `ticket_state_cache` - rebuilt projection for issued tickets, entitlements, consumer bindings, and constraints
+  - `peer_state_cache` - rebuilt projection for peer trust, whitelist state, and active grants
+  - `joined_tickets` - local records of shares joined via ticket
+  - `schema_migrations` - applied migration tracking (created by migration 0000)
   - Migrations are auto-discovered from `src/sql/migrations/*.sql` (see [Ticket Policy](#ticket-policy-cedar))
+
+`trusted_peers.json`, `issued_tickets`, `entitlements`, `peer_grants`, and `issued_ticket_consumers` are removed after the Phase D event-sourcing migration. Startup rebuilds trusted and whitelisted peers from `PeerEvent` projections.
 
 ## Key Algorithms
 
@@ -216,7 +217,7 @@ User polls /api/shareSyncProgress (show to UI)
 **Features**:
 
 - O(1) per-step memory (streaming cursor, no materialization)
-- Detects file renames via delete→create detection with buffering
+- Detects file renames via delete->create detection with buffering
 - Configurable rename detection threshold
 - Fault-tolerant: emits reconciliation conflicts without stopping
 
@@ -246,7 +247,7 @@ for action in plan.actions {
 
 **Purpose**: Execute a batch of filesystem operations efficiently.
 
-**Pattern**: Async fetch all bytes → single `spawn_blocking` for all FS ops → async DB updates.
+**Pattern**: Async fetch all bytes -> single `spawn_blocking` for all FS ops -> async DB updates.
 
 **File**: `src/lib.rs::sync_read_mirror_once` (lines ~650-950)
 
@@ -359,10 +360,12 @@ packages/backend/src/
 │   ├── mod.rs                   # Filesystem operations module
 │   └── watcher.rs               # WatcherManager, polling loop
 ├── reconciler.rs                # Sort-merge reconciliation engine
-├── mirror_state.rs              # SQLite: entries, conflicts, read configs
 ├── auth.rs                      # Endpoint auth hooks
-├── permissions.rs               # Peer permission grants
-└── trusted_peers.rs             # Persisted allow list
+├── store/
+│   ├── event_store.rs           # Append-only domain events and snapshots
+│   ├── projection_cache.rs      # Ticket and peer access read models
+│   ├── ticket_store.rs          # Migrations and joined-ticket records
+│   └── mirror_state.rs          # SQLite: entries, conflicts, read configs, authors
 
 packages/backend/tests/
 ├── api.rs                       # HTTP endpoint tests (17 tests)

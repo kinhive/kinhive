@@ -13,22 +13,27 @@ Iroh uses TLS 1.3 with RFC 7250 Raw Public Keys. Each node's Ed25519 keypair is 
 
 <!-- Informed by: docs/03-connection-security.md -->
 
-After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh-gossip), the remote peer's `EndpointId` is checked against an in-memory whitelist:
+After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh-gossip), the remote peer's `EndpointId` can be checked against an in-memory whitelist:
 
-- **Strict mode** (default): Unknown peers are rejected. The only way to admit a peer is via the ticket-join flow with a valid entitlement.
-- **Open mode**: All peers are accepted (used for development/testing).
+- **Open mode** (default): All peers are accepted, while document and entitlement authorization still happen at the ticket/protocol layer.
+- **Strict mode**: Set `IROH_PEER_WHITELIST=strict` to reject peers that are not in the in-memory whitelist.
 - Unmanaged ALPNs always pass through (e.g., custom sub-protocols).
 
 The whitelist check happens after the TLS handshake is complete. An unknown peer can initiate a full 1-RTT handshake and only gets rejected once the handshake finishes.
 
-## § Whitelist Persistence
+## § Whitelist and Trust Persistence
 
-<!-- Informed by: [User-story-6] -->
+<!-- Informed by: [User-story-12] Phase D -->
 
-Whitelisted peer IDs are persisted in `trusted_peers.json`. On startup:
+Peer trust and whitelist state is event-sourced. Runtime no longer reads or writes `trusted_peers.json`.
 
-- All persisted peer IDs are restored to the in-memory whitelist
-- Invalid peer ID strings are skipped with a warning log
+On startup:
+
+1. `SqliteTicketStore` rebuilds `peer_state_cache` by replaying `peer:*` event streams.
+2. `AuthHook` is seeded from projected peers whose state has `whitelisted = true`.
+3. Trusted-peer lists are derived from projected peers whose state has `trusted = true`.
+
+The source events are `PeerEvent::Whitelisted`, `PeerEvent::WhitelistRevoked`, `PeerEvent::TrustAdded`, and `PeerEvent::TrustRemoved`.
 
 ## § Ticket-Based Access
 
@@ -46,12 +51,14 @@ Any holder of the ticket can join the document. The ticket provides transport-le
 
 <!-- Informed by: docs/03-connection-security.md, docs/08-ticket-architecture.md -->
 
-When a share owner issues a ticket, one or more entitlements are created:
+When a share owner issues a ticket, one or more entitlement events are created:
 
 - Each entitlement has a unique random UUID
-- Linked to an `issued_ticket_id` (FK with cascade delete)
-- Starts with `status = pending` and `grantee_node_id = NULL`
-- Can be configured with `max_uses`, `expires_at`, and a per-entitlement Cedar policy
+- It is linked to a ticket stream by `issued_ticket_id`
+- It starts pending with no projected `grantee_node_id`
+- It can be configured with `max_uses`, expiry constraints, and a per-entitlement Cedar policy
+
+Entitlement state is materialized from the event log into ticket projections; the legacy mutable `entitlements` table is removed after Phase D.
 
 ## § Entitlement Claim Flow
 
@@ -59,11 +66,11 @@ When a share owner issues a ticket, one or more entitlements are created:
 
 When a joiner calls `shareJoin` with an `entitlementId`:
 
-1. The entitlement MUST exist, be pending, and not expired/revoked
-2. If `grantee_node_id` is NULL, it is atomically bound to the joiner's nodeId (first-claim binding)
+1. The entitlement MUST exist in the projection, be pending, and not expired/revoked
+2. If `grantee_node_id` is NULL, an `EntitlementClaimed` event binds it to the joiner's nodeId
 3. If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
 4. The entitlement's Cedar policy is evaluated
-5. On success, `use_count` is incremented and status transitions if max reached
+5. On success, projected `use_count` increments and status transitions if max reached
 
 ## § Entitlement Security Properties
 
@@ -81,55 +88,56 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 
 ## § Peer Revocation
 
-<!-- Informed by: [User-story-6] Phase 1 -->
+<!-- Informed by: [User-story-12] Phase D -->
 
 When a peer is revoked via `POST /api/peers/revoke`:
 
-- The peer is removed from the trusted peers store
-- All peer grants for the peer are removed from the grant store
+- Peer grant removal is represented by `PeerEvent::GrantRevoked` and `PeerEvent::AllGrantsRevoked`
+- Whitelist removal is represented by `PeerEvent::WhitelistRevoked`
+- Trust removal is represented by `PeerEvent::TrustRemoved`
 - Any active read-sync tasks for shares previously granted to the peer are stopped
-- The peer is removed from the AuthHook whitelist
+- The peer is removed from the in-memory `AuthHook` whitelist
 - A `PeerRevoked` activity event is recorded
 
 ## § Per-Share Peer Revocation
 
-<!-- Informed by: [User-story-6] Phase 1 -->
+<!-- Informed by: [User-story-12] Phase D -->
 
 When a peer's access to a specific share is revoked via `POST /api/peers/revokeShare`:
 
-- The peer's grant for that specific share is removed
+- The peer's grant for that specific share is revoked through a peer event
 - The read-sync task for the revoked share is stopped
-- If no other grants remain for that peer, the peer is also removed from the whitelist and trusted peers
+- If no other projected grants remain for that peer, whitelist and trust revocation events remove the peer from projected access state
 
 ## § Ticket Revocation Cascade
 
-<!-- Informed by: [User-story-6] Phase 1 -->
+<!-- Informed by: [User-story-12] Phase D -->
 
 When a ticket is revoked via `POST /api/tickets/revoke`:
 
-- All entitlements associated with the ticket are revoked (cascade delete)
-- All peer grants that were created via those entitlements are identified and removed
-- For each affected grant's share, the read-sync task **on this node** is stopped (node-local operation; does not affect remote peers' sync tasks)
-- If a peer has no remaining grants after cascade removal, the peer is also removed from the whitelist
+- Entitlements associated with the ticket are revoked through ticket events
+- Peer grants that were created via those entitlements are identified from projections and revoked through peer events
+- For each affected grant's share, the read-sync task on this node is stopped (node-local operation; does not affect remote peers' sync tasks)
+- If a peer has no remaining projected grants after cascade removal, whitelist and trust events remove that peer from projected access state
 
-> **Note**: Remote peers are not immediately disconnected. Existing connections continue until the peer attempts to reconnect, at which point the whitelist check rejects them. This is an Iroh 0.98.x limitation (no per-peer connection close API).
+> **Note**: Remote peers are not immediately disconnected. Existing connections continue until the peer attempts to reconnect, at which point the whitelist check rejects them in strict mode. This is an Iroh 0.98.x limitation (no per-peer connection close API).
 
 ## § Peer Grant Updates
 
 <!-- Informed by: current implementation -->
 
-A peer's grant capability can be updated (e.g., Read → Write or Write → Read) via `POST /api/peers/grant`. The grant store is updated atomically.
+A peer's grant capability can be updated (e.g., Read -> Write or Write -> Read) via `POST /api/peers/grant`. The update is appended as a peer event and materialized into `peer_state_cache` and grant projections.
 
 ## § Periodic Authorization Enforcement
 
-<!-- Informed by: [User-story-6] Phase 2 -->
+<!-- Informed by: [User-story-6] Phase 2 and [User-story-12] Phase D -->
 
 A background task runs every 10 seconds and enforces continuous authorization:
 
-1. **Entitlement expiry**: Entitlements with `expires_at` in the past (status `pending` or `claimed`) are marked as `expired`.
-2. **Grant cascade**: Peer grants linked to newly-expired entitlements via `granted_via_entitlement_id` are identified and removed.
+1. **Entitlement expiry**: Entitlements whose constraints have expired are represented as expired/revoked by ticket events.
+2. **Grant cascade**: Peer grants linked to newly expired entitlements are identified from projections and removed through peer events.
 3. **Sync task cleanup**: Read-sync tasks for affected shares are stopped (node-local; does not affect remote peers).
-4. **Whitelist cleanup**: Peers with no remaining grants are removed from the AuthHook whitelist.
+4. **Whitelist cleanup**: Peers with no remaining projected grants are removed from the AuthHook whitelist in strict mode.
 5. **Activity logging**: An `EntitlementExpired` activity event is recorded for each expired entitlement.
 
 This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked without manual intervention.
@@ -141,7 +149,7 @@ This ensures that time-limited access (via `ExpiresAfter` constraints) is automa
 Authorization uses multiple independent layers:
 
 1. **TLS identity**: Cryptographic peer authentication (iroh built-in)
-2. **AuthHook whitelist**: In-memory allowlist checked after every handshake
-3. **Peer grant store**: Persistent per-share, per-peer capability records
+2. **AuthHook whitelist**: In-memory allowlist checked after every handshake in strict mode
+3. **Peer grant projection**: Event-sourced per-share, per-peer capability records
 4. **Cedar policy evaluation**: Declarative constraint checking at join time
 5. **Entitlement binding**: Per-claim node binding prevents unauthorized reuse

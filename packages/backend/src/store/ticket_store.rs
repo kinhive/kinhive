@@ -7,17 +7,14 @@ use anyhow::{Context, Result, anyhow};
 use rusqlite::{Connection, OptionalExtension, params};
 use tokio::sync::Mutex;
 
-use crate::ticket_policy::{
-    TicketConstraints, TicketStatus, constraints_to_json, parse_constraints, status_to_str,
-    str_to_status,
-};
+use crate::ticket_policy::TicketConstraints;
 
 // ── Schema versioning / migration ────────────────────────────────────────────
 //
 // Migrations are auto-discovered from `src/sql/migrations/` at startup.
-// Files must be named `<NNNN>_<name>.sql` (e.g. `0001_init.sql`).  The
+// Files must be named `<NNNN>_<name>.sql` (e.g. `0001_init.sql`). The
 // leading digits become the version number; the full stem (without `.sql`)
-// becomes the migration name.  Files are executed in ascending version order.
+// becomes the migration name. Files are executed in ascending version order.
 // No manifest file is required — just drop in a new SQL file.
 
 #[derive(Debug)]
@@ -26,10 +23,6 @@ struct Migration {
     name: String,
     sql: String,
 }
-
-const SQL_ISSUED_BY_ID: &str = "SELECT id, share_id, mode, ticket, status, created_at, expires_at, use_count, constraints, cedar_policy FROM issued_tickets WHERE id = ?1";
-const SQL_ISSUED_BY_TICKET: &str = "SELECT id, share_id, mode, ticket, status, created_at, expires_at, use_count, constraints, cedar_policy FROM issued_tickets WHERE ticket = ?1";
-const SQL_ISSUED_LIST_DESC: &str = "SELECT id, share_id, mode, ticket, status, created_at, expires_at, use_count, constraints, cedar_policy FROM issued_tickets ORDER BY created_at DESC";
 
 fn load_migrations() -> Result<Vec<Migration>> {
     let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/sql/migrations");
@@ -63,7 +56,6 @@ fn load_migrations() -> Result<Vec<Migration>> {
 
     entries.sort_by_key(|(version, _, _)| *version);
 
-    // Detect duplicate version prefixes at startup.
     for window in entries.windows(2) {
         let (v1, name1, _) = &window[0];
         let (v2, name2, _) = &window[1];
@@ -157,7 +149,7 @@ pub struct StoredIssuedTicket {
     pub share_id: String,
     pub mode: String,
     pub ticket: String,
-    pub status: TicketStatus,
+    pub status: crate::ticket_policy::TicketStatus,
     pub created_at: String,
     pub expires_at: Option<String>,
     pub use_count: u64,
@@ -183,7 +175,6 @@ pub struct SqliteTicketStore {
 }
 
 impl SqliteTicketStore {
-    /// Access the underlying connection (for entitlement_store extension).
     pub(crate) async fn connection(&self) -> tokio::sync::MutexGuard<'_, rusqlite::Connection> {
         self.connection.lock().await
     }
@@ -203,137 +194,14 @@ impl SqliteTicketStore {
         })
     }
 
-    // ── Issued ticket operations ─────────────────────────────────────────
-
-    pub async fn insert_issued(&self, ticket: &StoredIssuedTicket) -> Result<()> {
-        let conn = self.connection.lock().await;
-        conn.execute(
-            "INSERT INTO issued_tickets (
-                id, share_id, mode, ticket, status, created_at, expires_at,
-                use_count, constraints, cedar_policy
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![
-                ticket.id,
-                ticket.share_id,
-                ticket.mode,
-                ticket.ticket,
-                status_to_str(&ticket.status),
-                ticket.created_at,
-                ticket.expires_at,
-                ticket.use_count as i64,
-                constraints_to_json(&ticket.constraints),
-                ticket.cedar_policy,
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub async fn find_or_create_issued(
-        &self,
-        ticket: &StoredIssuedTicket,
-    ) -> Result<StoredIssuedTicket> {
-        let conn = self.connection.lock().await;
-        conn.execute(
-            "INSERT OR IGNORE INTO issued_tickets (
-                id, share_id, mode, ticket, status, created_at, expires_at,
-                use_count, constraints, cedar_policy
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![
-                ticket.id,
-                ticket.share_id,
-                ticket.mode,
-                ticket.ticket,
-                status_to_str(&ticket.status),
-                ticket.created_at,
-                ticket.expires_at,
-                ticket.use_count as i64,
-                constraints_to_json(&ticket.constraints),
-                ticket.cedar_policy,
-            ],
-        )?;
-
-        let stored = conn
-            .query_row(SQL_ISSUED_BY_TICKET, params![ticket.ticket], row_to_issued)
-            .optional()?
-            .ok_or_else(|| anyhow!("failed to load issued ticket after insert-or-ignore"))?;
-        Ok(stored)
-    }
-
-    pub async fn get_issued_by_id(&self, id: &str) -> Result<Option<StoredIssuedTicket>> {
-        let conn = self.connection.lock().await;
-        let result = conn
-            .query_row(SQL_ISSUED_BY_ID, params![id], row_to_issued)
-            .optional()?;
-        Ok(result)
-    }
-
-    pub async fn list_issued(&self) -> Result<Vec<StoredIssuedTicket>> {
-        self.expire_due().await?;
-        self.cleanup_expired_unclaimed().await?;
-        let conn = self.connection.lock().await;
-        let mut stmt = conn.prepare(SQL_ISSUED_LIST_DESC)?;
-        let rows = stmt
-            .query_map([], row_to_issued)?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
-    }
-
-    pub async fn get_consumer_count(&self, id: &str) -> Result<u64> {
-        let conn = self.connection.lock().await;
-        let count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM issued_ticket_consumers WHERE ticket_id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
-        Ok(count as u64)
-    }
-
-    /// Revoke all pending tickets for a given share.
-    pub async fn revoke_all_for_share(&self, share_id: &str) -> Result<()> {
-        let conn = self.connection.lock().await;
-        conn.execute(
-            "UPDATE issued_tickets SET status = 'revoked'
-             WHERE share_id = ?1 AND status = 'pending'",
-            params![share_id],
-        )?;
-        Ok(())
-    }
-
-    /// Expire pending tickets whose `expires_at` has passed.
-    async fn expire_due(&self) -> Result<()> {
-        let conn = self.connection.lock().await;
-        let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
-            "UPDATE issued_tickets SET status = 'expired'
-             WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ?1",
-            params![now],
-        )?;
-        Ok(())
-    }
-
-    /// Remove expired tickets that were never used by a successful join.
-    /// Child entitlements are removed automatically via ON DELETE CASCADE.
-    async fn cleanup_expired_unclaimed(&self) -> Result<()> {
-        let conn = self.connection.lock().await;
-        conn.execute(
-            "DELETE FROM issued_tickets
-             WHERE status = 'expired'
-               AND NOT EXISTS (
-                   SELECT 1
-                   FROM joined_tickets
-                   WHERE joined_tickets.issued_ticket_id = issued_tickets.id
-               )",
-            [],
-        )?;
-        Ok(())
-    }
-
     /// Get the next ticket sequence number (max existing id + 1).
     pub async fn next_seq(&self) -> Result<u64> {
         let conn = self.connection.lock().await;
-        let max: Option<i64> = conn
+        let max_event_ticket: Option<i64> = conn
             .query_row(
-                "SELECT MAX(CAST(REPLACE(id, 'ticket-', '') AS INTEGER)) FROM issued_tickets",
+                "SELECT MAX(CAST(REPLACE(SUBSTR(stream_id, 8), 'ticket-', '') AS INTEGER))
+                 FROM events
+                 WHERE stream_id LIKE 'ticket:ticket-%'",
                 [],
                 |row| row.get(0),
             )
@@ -347,11 +215,9 @@ impl SqliteTicketStore {
             )
             .optional()?
             .flatten();
-        let combined = std::cmp::max(max.unwrap_or(0), max_joined.unwrap_or(0));
+        let combined = std::cmp::max(max_event_ticket.unwrap_or(0), max_joined.unwrap_or(0));
         Ok((combined + 1) as u64)
     }
-
-    // ── Joined ticket operations ─────────────────────────────────────────
 
     pub async fn insert_joined(&self, ticket: &StoredJoinedTicket) -> Result<()> {
         let conn = self.connection.lock().await;
@@ -390,25 +256,6 @@ impl SqliteTicketStore {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
-}
-
-// ── Row mapping helpers ──────────────────────────────────────────────────────
-
-fn row_to_issued(row: &rusqlite::Row) -> rusqlite::Result<StoredIssuedTicket> {
-    let status_str: String = row.get(4)?;
-    let constraints_json: String = row.get(8)?;
-    Ok(StoredIssuedTicket {
-        id: row.get(0)?,
-        share_id: row.get(1)?,
-        mode: row.get(2)?,
-        ticket: row.get(3)?,
-        status: str_to_status(&status_str),
-        created_at: row.get(5)?,
-        expires_at: row.get(6)?,
-        use_count: row.get::<_, i64>(7)? as u64,
-        constraints: parse_constraints(&constraints_json),
-        cedar_policy: row.get(9)?,
-    })
 }
 
 pub(crate) fn next_ticket_id(state: &crate::AppState) -> String {

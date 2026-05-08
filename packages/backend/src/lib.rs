@@ -18,7 +18,6 @@ pub use store::mirror_state;
 pub use store::peer_grant_store;
 pub use store::projection_cache;
 pub use store::ticket_store;
-pub use store::trusted_peers;
 
 // Backward-compatible re-export: protocol module moved to protocol/.
 pub use protocol::entitlement_claim;
@@ -45,7 +44,6 @@ use iroh::{Endpoint, endpoint::presets, protocol::Router as IrohRouter};
 use iroh_blobs::{ALPN as BLOBS_ALPN, BlobsProtocol, api::Store as BlobsStore, store::fs::FsStore};
 use iroh_docs::{ALPN as DOCS_ALPN, api::DocsApi, protocol::Docs};
 use iroh_gossip::{ALPN as GOSSIP_ALPN, net::Gossip};
-use trusted_peers::TrustedPeersStore;
 use utoipa::OpenApi;
 
 use activity::{
@@ -90,7 +88,6 @@ pub struct AppState {
     pub auth: AuthHook,
     pub mirror_state: Arc<MirrorStateStore>,
     pub read_sync: Arc<ReadSyncManager>,
-    pub trusted_peers: Arc<TrustedPeersStore>,
     pub ticket_store: Arc<SqliteTicketStore>,
     pub policy_engine: Arc<TicketPolicyEngine>,
     pub activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
@@ -249,8 +246,6 @@ pub async fn create_app_from_endpoint(
         .await?;
 
     let docs_api = Arc::new(docs.api().clone());
-    let trusted_peers =
-        Arc::new(TrustedPeersStore::load(data_dir.join("trusted_peers.json")).await?);
     let mirror_state =
         Arc::new(MirrorStateStore::load(data_dir.join("mirror_state.sqlite3")).await?);
 
@@ -265,17 +260,6 @@ pub async fn create_app_from_endpoint(
     auth_hook.set_grant_store(ticket_store.clone());
 
     ticket_store.rebuild_projection_caches().await?;
-
-    // Restore trusted peers discovered from prior ticket joins.
-    for raw_id in trusted_peers.ids().await {
-        match iroh::EndpointId::from_str(&raw_id) {
-            Ok(id) => auth_hook.allow(id),
-            Err(err) => eprintln!(
-                "[auth] Skipping invalid persisted peer id '{}': {}",
-                raw_id, err
-            ),
-        }
-    }
 
     ticket_store
         .rebuild_auth_whitelist_from_peer_state_cache(&auth_hook)
@@ -334,7 +318,6 @@ pub async fn create_app_from_endpoint(
         auth: auth_hook,
         mirror_state,
         read_sync: read_sync.clone(),
-        trusted_peers,
         ticket_store,
         policy_engine,
         activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::default())),

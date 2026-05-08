@@ -21,7 +21,6 @@ use backend_rs::ticket_policy::{
 };
 use backend_rs::ticket_reducer::TicketEvent;
 use backend_rs::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
-use backend_rs::trusted_peers::TrustedPeersStore;
 use backend_rs::{AppState, activity::ActivityStore};
 
 // ── Test Infrastructure ──────────────────────────────────────────────────────
@@ -61,11 +60,6 @@ impl TestPipelineState {
             .expect("docs");
         let docs_api = Arc::new(docs.api().clone());
 
-        let trusted_peers = Arc::new(
-            TrustedPeersStore::load(path.join("trusted_peers.json"))
-                .await
-                .unwrap(),
-        );
         let mirror_state = Arc::new(
             MirrorStateStore::load(path.join("mirror_state.sqlite3"))
                 .await
@@ -92,7 +86,6 @@ impl TestPipelineState {
             auth: auth_hook,
             mirror_state,
             read_sync,
-            trusted_peers,
             ticket_store,
             policy_engine,
             activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::default())),

@@ -7,7 +7,6 @@
 //! tests are fully isolated and can run in parallel.
 
 use axum::body::Body;
-use backend_rs::entitlement_store::StoredEntitlement;
 use backend_rs::event_emitter::{emit, peer_event, ticket_event};
 use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
 use backend_rs::ticket_reducer::TicketEvent;
@@ -15,7 +14,7 @@ use backend_rs::ticket_store::StoredIssuedTicket;
 use backend_rs::{AppState, auth::AuthHook, create_app, create_app_with_state};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use std::future::Future;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -66,12 +65,15 @@ async fn json_body(resp: axum::response::Response) -> anyhow::Result<serde_json:
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-fn table_row_count(db: &Connection, table: &str) -> anyhow::Result<i64> {
-    Ok(
-        db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-            row.get(0)
-        })?,
-    )
+fn table_exists(db: &Connection, table: &str) -> anyhow::Result<bool> {
+    let found: Option<i64> = db
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.is_some())
 }
 
 fn max_uses_from_constraints(constraints: &[TicketConstraint]) -> u64 {
@@ -895,10 +897,10 @@ async fn share_ticket_writes_only_events_and_projection_state() -> anyhow::Resul
         );
 
         let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
-        assert_eq!(table_row_count(&db, "issued_tickets")?, 0);
-        assert_eq!(table_row_count(&db, "entitlements")?, 0);
-        assert_eq!(table_row_count(&db, "peer_grants")?, 0);
-        assert_eq!(table_row_count(&db, "issued_ticket_consumers")?, 0);
+        assert!(!table_exists(&db, "issued_tickets")?);
+        assert!(!table_exists(&db, "entitlements")?);
+        assert!(!table_exists(&db, "peer_grants")?);
+        assert!(!table_exists(&db, "issued_ticket_consumers")?);
 
         Ok(())
     })
@@ -954,7 +956,7 @@ async fn local_join_uses_projected_consumer_bindings_without_legacy_consumer_row
         );
 
         let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
-        assert_eq!(table_row_count(&db, "issued_ticket_consumers")?, 0);
+        assert!(!table_exists(&db, "issued_ticket_consumers")?);
 
         Ok(())
     })
@@ -1174,18 +1176,34 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
             constraints: vec![TicketConstraint::MaxUses { max: 1 }],
             cedar_policy: None,
         };
-        state.ticket_store.insert_issued(&issued).await?;
-        state.ticket_store.insert_entitlement(&StoredEntitlement {
-            entitlement_id: "ent-fake-1".to_string(),
-            issued_ticket_id: "ticket-1".to_string(),
-            grantee_node_id: None,
-            status: TicketStatus::Pending,
-            max_uses: 1,
-            use_count: 0,
-            expires_at: None,
-            created_at: chrono::Utc::now().to_rfc3339(),
-            cedar_policy: None,
-        }).await?;
+        emit(
+            &state.ticket_store,
+            &[
+                ticket_event(
+                    &issued.id,
+                    TicketEvent::Issued {
+                        ticket_id: issued.id.clone(),
+                        share_id: issued.share_id.clone(),
+                        mode: issued.mode.clone(),
+                        ticket: issued.ticket.clone(),
+                        created_at: issued.created_at.clone(),
+                        expires_at: issued.expires_at.clone(),
+                        constraints: issued.constraints.clone(),
+                        cedar_policy: issued.cedar_policy.clone(),
+                        entitlement_count: 1,
+                        max_uses_per_entitlement: max_uses_from_constraints(&issued.constraints),
+                    },
+                ),
+                ticket_event(
+                    &issued.id,
+                    TicketEvent::EntitlementCreated {
+                        entitlement_id: "ent-fake-1".to_string(),
+                        max_uses: 1,
+                    },
+                ),
+            ],
+        )
+        .await;
 
         let join_resp = app
             .clone()
@@ -1198,7 +1216,7 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
 
         let stored = state
             .ticket_store
-            .get_issued_by_id("ticket-1")
+            .get_projected_issued_ticket("ticket-1")
             .await?
             .expect("ticket should still exist");
         assert_eq!(stored.use_count, 0, "failed join must not consume uses");
@@ -1225,7 +1243,6 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
             constraints: vec![TicketConstraint::MaxUses { max: 1 }],
             cedar_policy: None,
         };
-        state.ticket_store.insert_issued(&issued).await?;
         emit(
             &state.ticket_store,
             &[
@@ -1246,6 +1263,13 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
                 ),
                 ticket_event(
                     &issued.id,
+                    TicketEvent::EntitlementCreated {
+                        entitlement_id: "ent-unbound".to_string(),
+                        max_uses: 1,
+                    },
+                ),
+                ticket_event(
+                    &issued.id,
                     TicketEvent::ConsumerBound {
                         consumer_peer_id: "some-other-peer".to_string(),
                     },
@@ -1253,18 +1277,6 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
             ],
         )
         .await;
-        state.ticket_store.insert_entitlement(&StoredEntitlement {
-            entitlement_id: "ent-unbound".to_string(),
-            issued_ticket_id: "ticket-claimed-unbound".to_string(),
-            grantee_node_id: None,
-            status: TicketStatus::Pending,
-            max_uses: 1,
-            use_count: 0,
-            expires_at: None,
-            created_at: chrono::Utc::now().to_rfc3339(),
-            cedar_policy: None,
-        }).await?;
-
         let join_resp = app
             .clone()
             .oneshot(post_json(
@@ -1297,7 +1309,6 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
             constraints: vec![TicketConstraint::MaxUses { max: 1 }],
             cedar_policy: None,
         };
-        state.ticket_store.insert_issued(&issued).await?;
         let consumer_peer_id = state.endpoint.id().to_string();
         emit(
             &state.ticket_store,
@@ -1472,15 +1483,32 @@ async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<
 }
 
 #[tokio::test]
-async fn startup_restores_persisted_trusted_peers() -> anyhow::Result<()> {
+async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> anyhow::Result<()> {
     let dir = tempdir()?;
     let peer_id = iroh::SecretKey::from_bytes(&[7u8; 32]).public();
 
-    let trusted_path = dir.path().join("trusted_peers.json");
-    let payload = serde_json::json!({
-        "peers": [peer_id.to_string()]
-    });
-    tokio::fs::write(&trusted_path, serde_json::to_vec_pretty(&payload)?).await?;
+    let store =
+        backend_rs::ticket_store::SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+            .await?;
+    emit(
+        &store,
+        &[
+            peer_event(
+                peer_id.to_string(),
+                backend_rs::peer_reducer::PeerEvent::Whitelisted {
+                    node_id: peer_id.to_string(),
+                },
+            ),
+            peer_event(
+                peer_id.to_string(),
+                backend_rs::peer_reducer::PeerEvent::TrustAdded {
+                    node_id: peer_id.to_string(),
+                },
+            ),
+        ],
+    )
+    .await;
+    drop(store);
 
     let (app, handles) = create_app(dir.path().to_path_buf(), AuthHook::new()).await?;
     let node_info_resp = app
@@ -1494,6 +1522,7 @@ async fn startup_restores_persisted_trusted_peers() -> anyhow::Result<()> {
 
     let node_info = json_body(node_info_resp).await?;
     assert_eq!(node_info["whitelistedPeers"], 1);
+    assert!(!dir.path().join("trusted_peers.json").exists());
 
     handles.close().await;
     Ok(())

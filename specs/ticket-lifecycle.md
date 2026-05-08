@@ -12,15 +12,17 @@
 1. The Space must exist (by `docId`)
 2. An iroh `DocTicket` is generated via `doc.share(mode, RelayAndAddresses)`
 3. A Cedar policy is generated from the ticket's constraints
-4. The ticket is persisted with `find_or_create_issued` (idempotent — iroh generates deterministic tickets for the same doc+mode+node)
-5. Entitlement records are created (one or more, per `entitlementCount`)
+4. A `TicketEvent::Issued` event is appended to the event log, then materialized into `ticket_state_cache`
+5. One or more `TicketEvent::EntitlementCreated` events are appended for the requested `entitlementCount`
 6. A `TicketIssued` activity event is recorded
+
+The mutable `issued_tickets`, `entitlements`, and `issued_ticket_consumers` tables are not part of the runtime schema after Phase D. Issued-ticket, entitlement, and consumer-binding reads come from event projections.
 
 ## § Ticket Determinism and Conflict Handling
 
 <!-- Informed by: docs/03-connection-security.md -->
 
-Iroh tickets are deterministic per doc+mode+node under stable network conditions. If a ticket for the same document already exists in the database:
+Iroh tickets are deterministic per doc+mode+node under stable network conditions. If a projected ticket for the same document already exists:
 
 - If the existing ticket is `Pending`: the existing ticket is returned (no duplicate created)
 - If the existing ticket is `Claimed`: return 409 Conflict ("already fully claimed")
@@ -46,9 +48,10 @@ The caller must revoke or re-share the folder to generate a fresh ticket in thes
 
 `POST /api/tickets/revoke` revokes a ticket:
 
-- The ticket status is set to `Revoked`
-- All entitlements for the ticket are cascade-revoked
-- Peers who joined via this ticket's entitlements retain access until separately revoked
+- A `TicketEvent::Revoked` event sets the projected ticket status to `Revoked`
+- Pending projected entitlements for the ticket receive `TicketEvent::EntitlementRevoked`
+- Peer grants created through those entitlements are revoked through `PeerEvent::GrantRevoked`
+- Peers who joined via this ticket's entitlements retain access until separately revoked if no grant-revocation event applies to them
 
 ## § Ticket Constraint System
 
@@ -70,7 +73,7 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 
 - Each entitlement gets a random UUID
 - Has its own Cedar policy (scoped to `principal == Entitlement::"{uuid}"`)
-- Starts pending with no grantee binding
+- Starts pending with no grantee binding in the ticket projection
 - `max_uses` defaults to 1 if not specified via constraints
 
 ## § Entitlement Revocation
@@ -79,8 +82,8 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 
 `POST /api/entitlements/revoke` revokes a specific entitlement:
 
-- The entitlement status is set to `Revoked`
-- Returns 404 if the entitlement does not exist
+- A `TicketEvent::EntitlementRevoked` event sets the projected entitlement status to `Revoked`
+- Returns 404 if the entitlement does not exist in the projection
 
 ## § Entitlement Listing
 
@@ -88,17 +91,17 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 
 `GET /api/entitlements?ticketId=X` lists entitlements for a ticket:
 
-- Returns all entitlements with their current status, grantee, and use count
+- Returns all projected entitlements with their current status, grantee, and use count
 
 ## § Ticket Expiry Cleanup
 
 <!-- Informed by: current implementation -->
 
-Expired tickets are cleaned up automatically:
+Expired tickets are represented by events and projections:
 
-- On `list_issued()`, tickets past their `expires_at` are transitioned to `Expired`
-- Expired, unclaimed tickets are then removed from the database
-- Claimed tickets that have expired are retained for audit
+- Expiry enforcement emits expiry/revocation events for tickets and entitlements whose constraints are no longer satisfied
+- Projection caches expose the current status used by list and join paths
+- Historical events remain in the append-only log for audit and replay
 
 ## § Ticket Constraint Updates
 
@@ -106,8 +109,9 @@ Expired tickets are cleaned up automatically:
 
 `POST /api/tickets/constraints` updates constraints on an existing ticket:
 
-- Replaces the ticket's constraint set
-- Regenerates the Cedar policy
+- Appends a ticket constraint update event
+- Replaces the projected ticket constraint set
+- Regenerates the Cedar policy in the projected ticket state
 - Only works on `Pending` tickets
 
 ## § Space Removal Cascades to Tickets
@@ -116,6 +120,6 @@ Expired tickets are cleaned up automatically:
 
 When a Space is removed:
 
-- All pending tickets for the Space are revoked
-- All entitlements for those tickets are cascade-revoked
-- Claimed/revoked tickets remain in the database for audit
+- All pending projected tickets for the Space are revoked via events
+- Pending entitlements for those tickets are cascade-revoked via events
+- Claimed/revoked ticket history remains in the event log for audit

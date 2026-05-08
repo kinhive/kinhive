@@ -161,7 +161,12 @@ pub async fn peers_list(
     State(state): State<std::sync::Arc<AppState>>,
 ) -> Json<Vec<PeerSessionResponse>> {
     let mut peers: Vec<PeerSessionResponse> = Vec::new();
-    for peer_id in state.trusted_peers.ids().await {
+    let trusted_peers = state
+        .ticket_store
+        .list_projected_trusted_peers()
+        .await
+        .unwrap_or_default();
+    for peer_id in trusted_peers {
         let endpoint_id = iroh::EndpointId::from_str(&peer_id).ok();
         let remote_info = match endpoint_id {
             Some(id) => state.endpoint.remote_info(id).await,
