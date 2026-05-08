@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Volumes are often created as root on rebuild; fix ownership on every start.
+bash "$(dirname "$0")/fix-volume-ownership.sh"
+
 # Verify Docker is available (provided by docker-outside-of-docker feature)
 if command -v docker &> /dev/null; then
 	echo "✓ Docker is ready: $(docker --version)"

@@ -2,8 +2,7 @@
 set -euo pipefail
 
 # Volumes may be created as root; fix ownership before pnpm tries to write into them.
-sudo mkdir -p .pnpm-store node_modules .turbo /commandhistory /usr/local/cargo/registry /usr/local/cargo/git /home/node/.local/share/opencode /home/node/.local/state/opencode /home/node/.cache/opencode /home/node/.local/share/pnpm
-sudo chown -R 1000:1000 .pnpm-store node_modules .turbo /commandhistory /usr/local/cargo/registry /usr/local/cargo/git /home/node/.local/share/opencode /home/node/.local/state/opencode /home/node/.cache/opencode /home/node/.local/share/pnpm
+bash "$(dirname "$0")/fix-volume-ownership.sh"
 
 rustup component add rust-analyzer
 

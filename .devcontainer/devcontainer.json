@@ -22,7 +22,6 @@
 		"source=kinhive-cargo-git,target=/usr/local/cargo/git,type=volume",
 		// OpenCode sessions, state, and cache: preserves agent continuity across rebuilds.
 		// User configuration is installed by dotfiles into /home/node/.config/opencode.
-		"source=kinhive-opencode-data,target=/home/node/.local/share/opencode,type=volume",
 		"source=kinhive-opencode-state,target=/home/node/.local/state/opencode,type=volume",
 		"source=kinhive-opencode-cache,target=/home/node/.cache/opencode,type=volume",
 		// X11 socket mount: enables headed Playwright browser mode when DISPLAY is available (CachyOS host)
