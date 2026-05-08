@@ -12,6 +12,7 @@
 			"*git push*-f*": "deny",
 			"*git push*+*": "deny",
 		},
+		"edit": "allow",
 	},
 	"lsp": {
 		"typescript": {
