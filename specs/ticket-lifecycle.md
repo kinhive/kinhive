@@ -5,7 +5,7 @@
 
 ## § Ticket Issuance
 
-<!-- Informed by: docs/08-ticket-architecture.md, current implementation -->
+<!-- Informed by: docs/08-ticket-architecture.md, [User-story-12] -->
 
 `POST /api/shareTicket` creates a ticket for a Space:
 
@@ -16,7 +16,7 @@
 5. One or more `TicketEvent::EntitlementCreated` events are appended for the requested `entitlementCount`
 6. A `TicketIssued` activity event is recorded
 
-The mutable `issued_tickets`, `entitlements`, and `issued_ticket_consumers` tables are not part of the runtime schema after Phase D. Issued-ticket, entitlement, and consumer-binding reads come from event projections.
+Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
 ## § Ticket Determinism and Conflict Handling
 
@@ -33,7 +33,7 @@ The caller must revoke or re-share the folder to generate a fresh ticket in thes
 
 ## § Ticket Statuses
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12] -->
 
 | Status    | Meaning                        |
 | --------- | ------------------------------ |
@@ -44,7 +44,7 @@ The caller must revoke or re-share the folder to generate a fresh ticket in thes
 
 ## § Ticket Revocation
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12], [User-story-6] -->
 
 `POST /api/tickets/revoke` revokes a ticket:
 
@@ -55,7 +55,7 @@ The caller must revoke or re-share the folder to generate a fresh ticket in thes
 
 ## § Ticket Constraint System
 
-<!-- Informed by: docs/08-ticket-architecture.md, current implementation -->
+<!-- Informed by: docs/08-ticket-architecture.md, [User-story-12] -->
 
 Tickets support composable constraints:
 
@@ -67,7 +67,7 @@ Constraints generate Cedar `when` clauses via `TicketPolicyEngine`.
 
 ## § Entitlement Creation
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12] -->
 
 Each ticket can have multiple entitlements (via `entitlementCount`):
 
@@ -78,7 +78,7 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 
 ## § Entitlement Revocation
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12] -->
 
 `POST /api/entitlements/revoke` revokes a specific entitlement:
 
@@ -87,7 +87,7 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 
 ## § Entitlement Listing
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12] -->
 
 `GET /api/entitlements?ticketId=X` lists entitlements for a ticket:
 
@@ -95,7 +95,7 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 
 ## § Ticket Expiry Cleanup
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12], [User-story-9] -->
 
 Expired tickets are represented by events and projections:
 
@@ -105,7 +105,7 @@ Expired tickets are represented by events and projections:
 
 ## § Ticket Constraint Updates
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12] -->
 
 `POST /api/tickets/constraints` updates constraints on an existing ticket:
 
@@ -116,7 +116,7 @@ Expired tickets are represented by events and projections:
 
 ## § Space Removal Cascades to Tickets
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12], [User-story-3] -->
 
 When a Space is removed:
 

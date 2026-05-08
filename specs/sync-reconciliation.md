@@ -19,7 +19,7 @@ Per-file errors are recorded as conflicts (fault-tolerant — sync continues for
 
 ## § Bidirectional Sync
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-5] -->
 
 For Write-capable Spaces, bidirectional sync combines:
 
@@ -30,7 +30,7 @@ Both are started when a Write-capable Space is created or joined with a root pat
 
 ## § Watcher Behavior
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-5], [User-story-10] -->
 
 The `WatcherManager` spawns one background task per document:
 
@@ -52,13 +52,13 @@ iroh-docs uses CRDT semantics with Last-Write-Wins (LWW) for same key:
 
 ## § Zero-Byte File Handling
 
-<!-- Informed by: current implementation (e2e_sync tests) -->
+<!-- Informed by: docs/01-content-sharing.md, [User-story-8] -->
 
 iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel (`\x00`) in the `file:` doc key instead. The companion `meta:file:` entry carries the truthful file size. The reader writes an empty file when the meta size is 0.
 
 ## § Sync Progress Reporting
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12] -->
 
 `GET /api/shareSyncProgress?shareId=X` reports:
 
@@ -72,7 +72,7 @@ Returns 404 if no sync progress exists for the given share.
 
 ## § Watcher Restoration on Startup
 
-<!-- Informed by: current implementation (lib.rs app factory) -->
+<!-- Informed by: [User-story-5], [User-story-11] -->
 
 On application startup:
 

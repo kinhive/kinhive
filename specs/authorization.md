@@ -23,9 +23,9 @@ The whitelist check happens after the TLS handshake is complete. An unknown peer
 
 ## § Whitelist and Trust Persistence
 
-<!-- Informed by: [User-story-12] Phase D -->
+<!-- Informed by: [User-story-12] -->
 
-Peer trust and whitelist state is event-sourced. Runtime no longer reads or writes `trusted_peers.json`.
+Peer trust and whitelist state is event-sourced and rebuilt from peer projections at startup.
 
 On startup:
 
@@ -58,7 +58,7 @@ When a share owner issues a ticket, one or more entitlement events are created:
 - It starts pending with no projected `grantee_node_id`
 - It can be configured with `max_uses`, expiry constraints, and a per-entitlement Cedar policy
 
-Entitlement state is materialized from the event log into ticket projections; the legacy mutable `entitlements` table is removed after Phase D.
+Entitlement state is materialized from the event log into ticket projections.
 
 ## § Entitlement Claim Flow
 
@@ -88,7 +88,7 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 
 ## § Peer Revocation
 
-<!-- Informed by: [User-story-12] Phase D -->
+<!-- Informed by: [User-story-12], [User-story-6] -->
 
 When a peer is revoked via `POST /api/peers/revoke`:
 
@@ -101,7 +101,7 @@ When a peer is revoked via `POST /api/peers/revoke`:
 
 ## § Per-Share Peer Revocation
 
-<!-- Informed by: [User-story-12] Phase D -->
+<!-- Informed by: [User-story-12], [User-story-6] -->
 
 When a peer's access to a specific share is revoked via `POST /api/peers/revokeShare`:
 
@@ -111,7 +111,7 @@ When a peer's access to a specific share is revoked via `POST /api/peers/revokeS
 
 ## § Ticket Revocation Cascade
 
-<!-- Informed by: [User-story-12] Phase D -->
+<!-- Informed by: [User-story-12], [User-story-6] -->
 
 When a ticket is revoked via `POST /api/tickets/revoke`:
 
@@ -124,13 +124,13 @@ When a ticket is revoked via `POST /api/tickets/revoke`:
 
 ## § Peer Grant Updates
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-12] -->
 
 A peer's grant capability can be updated (e.g., Read -> Write or Write -> Read) via `POST /api/peers/grant`. The update is appended as a peer event and materialized into `peer_state_cache` and grant projections.
 
 ## § Periodic Authorization Enforcement
 
-<!-- Informed by: [User-story-6] Phase 2 and [User-story-12] Phase D -->
+<!-- Informed by: [User-story-6], [User-story-9], [User-story-12] -->
 
 A background task runs every 10 seconds and enforces continuous authorization:
 

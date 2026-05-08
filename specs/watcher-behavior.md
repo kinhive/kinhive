@@ -5,7 +5,7 @@
 
 ## § Watcher Architecture
 
-<!-- Informed by: current implementation (fs/watcher.rs) -->
+<!-- Informed by: [User-story-5], [User-story-11] -->
 
 `WatcherManager` manages one background task per watched Space:
 
@@ -15,7 +15,7 @@
 
 ## § OS-Native Watching with Polling Fallback
 
-<!-- Informed by: current implementation (fs/notify_adapter.rs) -->
+<!-- Informed by: [User-story-10] -->
 
 Each watcher attempts OS-native file watching first:
 
@@ -26,7 +26,7 @@ Each watcher attempts OS-native file watching first:
 
 ## § Change Detection
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-5] -->
 
 On detected changes, the watcher:
 
@@ -38,7 +38,7 @@ On detected changes, the watcher:
 
 ## § Ignore Patterns
 
-<!-- Informed by: current implementation (fs/watcher_config.rs) -->
+<!-- Informed by: [User-story-10] -->
 
 The watcher respects ignore patterns:
 
@@ -48,7 +48,7 @@ The watcher respects ignore patterns:
 
 ## § Watcher Lifecycle
 
-<!-- Informed by: current implementation -->
+<!-- Informed by: [User-story-5], [User-story-11] -->
 
 - **Start**: when a Write-capable Space is created or joined with a root path
 - **Stop**: when a Space is removed
@@ -56,7 +56,7 @@ The watcher respects ignore patterns:
 
 ## § Mount Validation
 
-<!-- Informed by: current implementation (fs/validation.rs) -->
+<!-- Informed by: docs/05-project-structure-and-guidelines.md, specs/ui-components.md -->
 
 Before starting a watcher, the root path is validated:
 

@@ -147,13 +147,13 @@ flowchart TD
 
     S3e --> S4["Step 4: import_and_start_sync()"]
     S4 --> S4a["auth.allow(A.node_id)"]
-    S4a --> S4b["trusted_peers.remember_many([A.id])"]
+    S4a --> S4b["Peer projection keeps owner node trusted/whitelisted"]
     S4b --> S4c["docs.import(ticket)<br/>timeout: 30s"]
     S4c --> S4d["doc.start_sync(ticket.nodes)<br/>→ QUIC CRDT handshake with A"]
     S4c --> S4e["Returns Doc handle"]
 
-    S4e --> S5["Step 5: record_peer_grants()"]
-    S5 --> S5a["Upsert peer_grants table"]
+    S4e --> S5["Step 5: emit peer access events"]
+    S5 --> S5a["Append PeerEvent::GrantCreated"]
     S5 --> S5b["Emit PeerEvent::GrantCreated"]
 
     S5b --> S6["Step 6: setup_root_path()"]
@@ -375,13 +375,11 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     subgraph "tickets.sqlite3"
-        IT["issued_tickets<br/>id, share_id, mode, status,<br/>use_count, ticket, cedar_policy"]
-        ENT["entitlements<br/>id, ticket_id, grantee_node_id,<br/>status, use_count, max_uses"]
-        ITC["issued_ticket_consumers<br/>ticket_id, consumer_peer_id"]
-        PG["peer_grants<br/>node_id, share_id, capability"]
         JT["joined_tickets<br/>id, share_id, ticket, root_path"]
         EV["events (append-only)<br/>stream_id, event_type, payload,<br/>sequence, created_at"]
         SNAP["snapshots<br/>stream_id, state_json,<br/>last_sequence"]
+        TSC["ticket_state_cache<br/>ticket projection read model"]
+        PSC["peer_state_cache<br/>peer access read model"]
     end
 
     subgraph "mirror_state.sqlite3"
@@ -392,16 +390,18 @@ flowchart LR
 
     subgraph "Operations → Tables"
         OP1["create_share"] --> SA
-        OP2["issue_ticket"] --> IT & ENT & EV
-        OP3["share_join"] --> PG & JT & ITC & ENT & EV
+        OP2["issue_ticket"] --> EV & TSC
+        OP3["share_join"] --> JT & EV & TSC & PSC
         OP4["watcher ingest"] --> ME
         OP5["read-sync apply"] --> ME
-        OP6["revoke_ticket"] --> IT & ENT & PG & EV
-        OP7["revoke_peer"] --> PG & EV
+        OP6["revoke_ticket"] --> EV & TSC & PSC
+        OP7["revoke_peer"] --> EV & PSC
     end
 
     style EV fill:#e8f5e9
     style SNAP fill:#e8f5e9
+    style TSC fill:#e8f5e9
+    style PSC fill:#e8f5e9
 ```
 
 ---

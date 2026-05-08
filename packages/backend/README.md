@@ -201,10 +201,10 @@ User polls /api/shareSyncProgress (show to UI)
   - `ticket_state_cache` - rebuilt projection for issued tickets, entitlements, consumer bindings, and constraints
   - `peer_state_cache` - rebuilt projection for peer trust, whitelist state, and active grants
   - `joined_tickets` - local records of shares joined via ticket
-  - `schema_migrations` - applied migration tracking (created by migration 0000)
+  - `schema_migrations` - applied migration tracking (created by `0000_init.sql`)
   - Migrations are auto-discovered from `src/sql/migrations/*.sql` (see [Ticket Policy](#ticket-policy-cedar))
 
-`trusted_peers.json`, `issued_tickets`, `entitlements`, `peer_grants`, and `issued_ticket_consumers` are removed after the Phase D event-sourcing migration. Startup rebuilds trusted and whitelisted peers from `PeerEvent` projections.
+Startup rebuilds trusted and whitelisted peers from `PeerEvent` projections. Ticket and peer access persistence lives in the event log, snapshots, projection caches, and `joined_tickets`.
 
 ## Key Algorithms
 

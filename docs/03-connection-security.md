@@ -127,11 +127,11 @@ produce the same ticket string for the same document.
 
 **Why this is safe:**
 
-1. **Ticket string uniqueness is enforced in storage.** The `issued_tickets`
-   table has a `UNIQUE` constraint on the `ticket` column. If `shareTicket` is
-   called twice for the same doc and the Iroh library returns the same string,
-   the second insert returns `409 CONFLICT` — no duplicate ticket row is
-   created.
+1. **Ticket string uniqueness is enforced by the projected ticket state.**
+   `shareTicket` checks existing projected tickets before emitting new issue
+   events. If Iroh returns the same string for the same share and mode, the
+   existing pending ticket is reused; non-pending projected tickets return
+   `409 CONFLICT`.
 
 2. **Authorization is entitlement-based, not ticket-based.** Even if two peers
    share the same raw Iroh ticket string, each must present a distinct
