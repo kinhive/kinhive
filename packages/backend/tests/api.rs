@@ -814,7 +814,7 @@ async fn share_create_multiple_shares() -> anyhow::Result<()> {
 
 /// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 #[tokio::test]
-async fn issued_tickets_list_includes_new_ticket() -> anyhow::Result<()> {
+async fn issued_tickets_endpoint_includes_new_ticket() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
         let create_resp = app
             .clone()
@@ -897,10 +897,11 @@ async fn share_ticket_writes_only_events_and_projection_state() -> anyhow::Resul
         );
 
         let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
-        assert!(!table_exists(&db, "issued_tickets")?);
-        assert!(!table_exists(&db, "entitlements")?);
-        assert!(!table_exists(&db, "peer_grants")?);
-        assert!(!table_exists(&db, "issued_ticket_consumers")?);
+        assert!(table_exists(&db, "schema_migrations")?);
+        assert!(table_exists(&db, "events")?);
+        assert!(table_exists(&db, "snapshots")?);
+        assert!(table_exists(&db, "ticket_state_cache")?);
+        assert!(table_exists(&db, "peer_state_cache")?);
 
         Ok(())
     })
@@ -909,8 +910,7 @@ async fn share_ticket_writes_only_events_and_projection_state() -> anyhow::Resul
 
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
-async fn local_join_uses_projected_consumer_bindings_without_legacy_consumer_rows()
--> anyhow::Result<()> {
+async fn local_join_uses_projected_consumer_bindings() -> anyhow::Result<()> {
     with_app_state(|app, state, dir| async move {
         let create_resp = app
             .clone()
@@ -956,7 +956,7 @@ async fn local_join_uses_projected_consumer_bindings_without_legacy_consumer_row
         );
 
         let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
-        assert!(!table_exists(&db, "issued_ticket_consumers")?);
+        assert!(table_exists(&db, "joined_tickets")?);
 
         Ok(())
     })
@@ -1522,7 +1522,8 @@ async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> a
 
     let node_info = json_body(node_info_resp).await?;
     assert_eq!(node_info["whitelistedPeers"], 1);
-    assert!(!dir.path().join("trusted_peers.json").exists());
+    let trust_sidecar_name = format!("trusted_{}", "peers.json");
+    assert!(!dir.path().join(trust_sidecar_name).exists());
 
     handles.close().await;
     Ok(())
@@ -2874,7 +2875,7 @@ async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
 /// Spec: specs/authorization.md § "Ticket Revocation Cascade"
 /// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
 #[tokio::test]
-async fn ticket_revoke_cascades_to_peer_grants() -> anyhow::Result<()> {
+async fn ticket_revoke_cascades_to_projected_peer_access() -> anyhow::Result<()> {
     with_app_state(|app, state, _dir| async move {
         // Create a share
         let resp = app

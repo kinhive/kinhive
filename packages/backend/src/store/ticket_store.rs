@@ -12,7 +12,7 @@ use crate::ticket_policy::TicketConstraints;
 // ── Schema versioning / migration ────────────────────────────────────────────
 //
 // Migrations are auto-discovered from `src/sql/migrations/` at startup.
-// Files must be named `<NNNN>_<name>.sql` (e.g. `0001_init.sql`). The
+// Files must be named `<NNNN>_<name>.sql` (e.g. `0000_init.sql`). The
 // leading digits become the version number; the full stem (without `.sql`)
 // becomes the migration name. Files are executed in ascending version order.
 // No manifest file is required — just drop in a new SQL file.

@@ -150,24 +150,34 @@ async fn migrations_are_tracked_in_schema_migrations_table() {
 
     let migrations_dir =
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/sql/migrations");
-    let expected: i64 = std::fs::read_dir(&migrations_dir)
+    let expected: Vec<(u32, String)> = std::fs::read_dir(&migrations_dir)
         .expect("read migrations dir")
         .filter_map(|entry| entry.ok())
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| name.ends_with(".sql"))
+        .filter_map(|entry| {
+            let filename = entry.file_name().into_string().ok()?;
+            let stem = filename.strip_suffix(".sql")?.to_owned();
+            let version = stem
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .parse::<u32>()
+                .ok()?;
+            Some((version, stem))
         })
-        .count() as i64;
+        .collect();
 
     let conn = Connection::open(db_path).unwrap();
-    let applied: i64 = conn
-        .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
-    assert_eq!(applied, expected);
+    for (version, name) in expected {
+        let tracked: Option<String> = conn
+            .query_row(
+                "SELECT name FROM schema_migrations WHERE version = ?1",
+                [version],
+                |row| row.get(0),
+            )
+            .optional()
+            .unwrap();
+        assert_eq!(tracked.as_deref(), Some(name.as_str()));
+    }
 }
 
 #[test]
@@ -202,107 +212,14 @@ fn migration_version_prefixes_are_unique() {
 }
 
 #[tokio::test]
-async fn phase_d_migration_drops_legacy_tables_and_keeps_joined_tickets() {
+async fn init_migration_creates_current_event_sourced_schema() {
     let dir = tempdir().unwrap();
     let db_path = dir.path().join("tickets.sqlite3");
 
     let _store = SqliteTicketStore::load(db_path.clone()).await.unwrap();
     let conn = Connection::open(db_path).unwrap();
 
-    assert!(!table_exists(&conn, "issued_tickets").unwrap());
-    assert!(!table_exists(&conn, "entitlements").unwrap());
-    assert!(!table_exists(&conn, "peer_grants").unwrap());
-    assert!(!table_exists(&conn, "issued_ticket_consumers").unwrap());
-    assert!(table_exists(&conn, "joined_tickets").unwrap());
-    assert!(table_exists(&conn, "events").unwrap());
-    assert!(table_exists(&conn, "snapshots").unwrap());
-    assert!(table_exists(&conn, "ticket_state_cache").unwrap());
-    assert!(table_exists(&conn, "peer_state_cache").unwrap());
-}
-
-#[tokio::test]
-async fn phase_d_migration_upgrades_existing_phase_c_database_without_dropping_joined_tickets() {
-    let dir = tempdir().unwrap();
-    let db_path = dir.path().join("tickets.sqlite3");
-    let migrations_dir =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/sql/migrations");
-
-    {
-        let conn = Connection::open(&db_path).unwrap();
-        for version in 0..=3 {
-            let migration = std::fs::read_to_string(
-                std::fs::read_dir(&migrations_dir)
-                    .expect("read migrations dir")
-                    .filter_map(|entry| entry.ok())
-                    .map(|entry| entry.path())
-                    .find(|path| {
-                        path.file_name()
-                            .and_then(|name| name.to_str())
-                            .is_some_and(|name| name.starts_with(&format!("{version:04}")))
-                    })
-                    .expect("migration file"),
-            )
-            .expect("read migration");
-            conn.execute_batch(&migration).unwrap();
-            conn.execute(
-                "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?1, ?2, ?3)",
-                rusqlite::params![
-                    version,
-                    format!("{version:04}_seeded"),
-                    chrono::Utc::now().to_rfc3339()
-                ],
-            )
-            .unwrap();
-        }
-
-        conn.execute(
-            "INSERT INTO issued_tickets \
-             (id, share_id, mode, ticket, status, created_at, constraints) \
-             VALUES ('ticket-1', 'share-1', 'Read', 'tok-1', 'pending', '2026-01-01T00:00:00Z', '[]')",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO entitlements \
-             (entitlement_id, issued_ticket_id, status, max_uses, use_count, created_at) \
-             VALUES ('ent-1', 'ticket-1', 'pending', 1, 0, '2026-01-01T00:00:00Z')",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO peer_grants \
-             (node_id, share_id, capability, granted_at, updated_at) \
-             VALUES ('peer-1', 'share-1', 'read', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO issued_ticket_consumers \
-             (ticket_id, consumer_peer_id, joined_at) \
-             VALUES ('ticket-1', 'peer-1', '2026-01-01T00:00:00Z')",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO joined_tickets \
-             (id, share_id, ticket, joined_at, root_path, issued_ticket_id) \
-             VALUES ('joined-1', 'share-joined', 'joined-ticket', '2026-01-02T00:00:00Z', '/tmp/joined', 'ticket-1')",
-            [],
-        )
-        .unwrap();
-    }
-
-    let store = SqliteTicketStore::load(db_path.clone()).await.unwrap();
-    let joined = store.list_joined().await.unwrap();
-    assert_eq!(joined.len(), 1);
-    assert_eq!(joined[0].id, "joined-1");
-    drop(store);
-
-    let conn = Connection::open(db_path).unwrap();
-    assert!(!table_exists(&conn, "issued_tickets").unwrap());
-    assert!(!table_exists(&conn, "entitlements").unwrap());
-    assert!(!table_exists(&conn, "peer_grants").unwrap());
-    assert!(!table_exists(&conn, "issued_ticket_consumers").unwrap());
+    assert!(table_exists(&conn, "schema_migrations").unwrap());
     assert!(table_exists(&conn, "joined_tickets").unwrap());
     assert!(table_exists(&conn, "events").unwrap());
     assert!(table_exists(&conn, "snapshots").unwrap());

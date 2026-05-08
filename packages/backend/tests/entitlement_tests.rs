@@ -1,4 +1,4 @@
-//! Event/projection tests for entitlements after Phase D removal of mutable tables.
+//! Event/projection tests for entitlement state rebuilt from ticket events.
 //!
 //! Spec: specs/authorization.md § "Entitlement Model"
 

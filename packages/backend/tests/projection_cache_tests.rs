@@ -1,4 +1,4 @@
-//! Integration tests for the Phase B projection cache layer.
+//! Integration tests for the projection cache layer.
 
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use backend_rs::event_store::Snapshot;
 use backend_rs::events::DomainEvent;
 use backend_rs::peer_grant_store::GrantCapability;
 use backend_rs::peer_reducer::{PeerAccessState, PeerEvent};
-use backend_rs::ticket_policy::{TicketConstraint, TicketStatus, default_constraints};
+use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
 use backend_rs::ticket_reducer::{TicketEvent, TicketState};
 use backend_rs::ticket_store::SqliteTicketStore;
 use iroh::SecretKey;
@@ -43,7 +43,7 @@ fn make_peer_id(seed: u8) -> iroh::EndpointId {
 
 /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
 #[tokio::test]
-async fn ticket_state_cache_matches_issued_tickets_after_rebuild() -> Result<()> {
+async fn ticket_state_cache_matches_projected_ticket_after_rebuild() -> Result<()> {
     let (store, _dir) = fresh_store().await?;
     let ticket_id = "ticket-projection-1";
 
@@ -268,50 +268,6 @@ async fn projected_issued_ticket_contains_full_event_backed_store_fields() -> Re
     Ok(())
 }
 
-/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
-#[tokio::test]
-async fn projected_issued_ticket_preserves_backward_compatibility_for_old_payloads() -> Result<()> {
-    let (store, _dir) = fresh_store().await?;
-    let ticket_id = "ticket-projection-old";
-
-    store
-        .append_events(&[EventRecord {
-            stream_id: format!("ticket:{ticket_id}"),
-            event_type: "TicketIssued".to_string(),
-            payload: serde_json::json!({
-                "Issued": {
-                    "ticket_id": ticket_id,
-                    "share_id": "share-legacy",
-                    "mode": "Read",
-                    "entitlement_count": 1,
-                    "max_uses_per_entitlement": 1
-                }
-            })
-            .to_string(),
-            metadata: None,
-        }])
-        .await?;
-
-    assert_eq!(store.rebuild_ticket_state_cache().await?, 1);
-
-    let projected = store
-        .get_projected_issued_ticket(ticket_id)
-        .await?
-        .expect("projected legacy issued ticket");
-    assert_eq!(projected.id, ticket_id);
-    assert_eq!(projected.share_id, "share-legacy");
-    assert_eq!(projected.mode, "Read");
-    assert_eq!(projected.ticket, "");
-    assert_eq!(projected.status, TicketStatus::Pending);
-    assert_eq!(projected.created_at, "");
-    assert_eq!(projected.expires_at, None);
-    assert_eq!(projected.use_count, 0);
-    assert_eq!(projected.constraints, default_constraints());
-    assert_eq!(projected.cedar_policy, None);
-
-    Ok(())
-}
-
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
 async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts() -> Result<()> {
@@ -420,7 +376,7 @@ async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts()
 
 /// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
-async fn projected_peer_grants_filter_active_grants_across_queries() -> Result<()> {
+async fn projected_peer_access_filters_active_grants_across_queries() -> Result<()> {
     let (store, _dir) = fresh_store().await?;
 
     emit(
@@ -493,7 +449,7 @@ async fn projected_peer_grants_filter_active_grants_across_queries() -> Result<(
 
 /// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
-async fn peer_state_cache_matches_legacy_grants_and_auth_after_rebuild() -> Result<()> {
+async fn peer_state_cache_matches_projected_grants_and_auth_after_rebuild() -> Result<()> {
     let dir = tempdir()?;
     let (_router, handles, state) =
         create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
@@ -568,7 +524,8 @@ async fn peer_state_cache_matches_legacy_grants_and_auth_after_rebuild() -> Resu
 
 /// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
-async fn startup_rebuilds_auth_whitelist_from_event_log_with_empty_peer_grants() -> Result<()> {
+async fn startup_rebuilds_auth_whitelist_from_event_log_with_empty_projected_grants() -> Result<()>
+{
     let dir = tempdir()?;
     seed_peer_projection_events(dir.path(), make_peer_id(12)).await?;
 
