@@ -2,12 +2,54 @@
 	"$schema": "https://opencode.ai/config.json",
 	"permission": {
 		"*": "ask",
+		"external_directory": {
+			"/tmp/*": "allow",
+		},
 		"bash": {
-			"git commit *": "allow",
-			"git push *": "allow",
-			"pnpm format*": "allow",
-			"pnpm build*": "allow",
-			"pnpm exec prettier *": "allow",
+			"*": "allow",
+			"*git push*--force*": "deny",
+			"*git push*--force-with-lease*": "deny",
+			"*git push*-f*": "deny",
+			"*git push*+*": "deny",
+		},
+	},
+	"lsp": {
+		"typescript": {
+			"command": ["pnpm", "exec", "typescript-language-server", "--stdio"],
+			"extensions": [
+				".ts",
+				".tsx",
+				".js",
+				".jsx",
+				".mts",
+				".cts",
+				".mjs",
+				".cjs",
+			],
+		},
+		"biome": {
+			"command": ["pnpm", "exec", "biome", "lsp-proxy"],
+			"extensions": [".js", ".jsx", ".ts", ".tsx", ".css", ".jsonc"],
+		},
+		"ripple": {
+			"command": ["pnpm", "exec", "ripple-language-server", "--stdio"],
+			"extensions": [".tsrx"],
+		},
+		"bash": {
+			"command": ["pnpm", "exec", "bash-language-server", "start"],
+			"extensions": [".sh", ".bash", ".zsh"],
+		},
+		"yaml": {
+			"command": ["pnpm", "exec", "yaml-language-server", "--stdio"],
+			"extensions": [".yaml", ".yml"],
+		},
+		"markdown": {
+			"command": ["/usr/local/bin/marksman", "server"],
+			"extensions": [".md", ".markdown"],
+		},
+		"rust": {
+			"command": ["rust-analyzer"],
+			"extensions": [".rs"],
 		},
 	},
 }
