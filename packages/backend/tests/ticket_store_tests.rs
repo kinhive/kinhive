@@ -1,4 +1,6 @@
 //! Integration tests for the SQLite ticket store and migration surface.
+//!
+//! Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 
 use rusqlite::{Connection, OptionalExtension};
 use tempfile::tempdir;

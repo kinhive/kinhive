@@ -806,22 +806,45 @@ pub async fn issue_ticket(
         TicketPolicyEngine::generate_permit_policy(&ticket_id, share_id, &constraints, created_ts);
     let constraints_label = constraints_display_label(&constraints);
 
-    if let Ok(Some(existing)) = state
+    let existing_ticket = state
         .ticket_store
-        .find_projected_issued_ticket_by_string(&ticket_str)
+        .list_projected_issued_tickets()
         .await
-        && !matches!(existing.status, TicketStatus::Pending)
-    {
-        let label = match existing.status {
-            TicketStatus::Claimed => "already fully claimed",
-            TicketStatus::Revoked => "revoked",
-            TicketStatus::Expired => "expired",
-            TicketStatus::Pending => unreachable!(),
-        };
-        return Err(AppError::conflict(format!(
-            "cannot issue new link: the underlying ticket is {label} — \
-             revoke or re-share the folder to generate a fresh ticket",
-        )));
+        .ok()
+        .and_then(|tickets| {
+            tickets.into_iter().find(|existing| {
+                existing.ticket == ticket_str
+                    || (existing.share_id == share_id && existing.mode == mode)
+            })
+        });
+    if let Some(existing) = existing_ticket {
+        if !matches!(existing.status, TicketStatus::Pending) {
+            let label = match existing.status {
+                TicketStatus::Claimed => "already fully claimed",
+                TicketStatus::Revoked => "revoked",
+                TicketStatus::Expired => "expired",
+                TicketStatus::Pending => unreachable!(),
+            };
+            return Err(AppError::conflict(format!(
+                "cannot issue new link: the underlying ticket is {label} — \
+                 revoke or re-share the folder to generate a fresh ticket",
+            )));
+        }
+
+        let entitlements = state
+            .ticket_store
+            .projected_entitlements_for_ticket(&existing.id)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to load ticket entitlements: {e}")))?;
+        return Ok(IssuedTicket {
+            ticket_id: existing.id,
+            ticket_string: existing.ticket,
+            created_at: existing.created_at,
+            expires_at: existing.expires_at,
+            constraints_label: constraints_display_label(&existing.constraints),
+            constraints: existing.constraints,
+            entitlements,
+        });
     }
 
     let stored = StoredIssuedTicket {

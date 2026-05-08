@@ -8,7 +8,7 @@
 
 ## Background
 
-The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` envelope, dual-write `event_emitter`) was delivered in ES Phases 1–4. Currently events are emitted alongside traditional mutations (dual-write). This story completes the transition: events become the single source of truth, traditional mutable tables are replaced by projection caches rebuilt from the event log.
+The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` envelope, and projection caches) was delivered through ES Phases 1–4 and completed by Phases A–D. Events are now the source of truth for access state, with legacy mutable access tables removed and runtime reads served from projection caches rebuilt from the event log.
 
 ## Business Value
 
@@ -37,7 +37,7 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 - `start_bidirectional_sync` → emit `SyncEvent::WatcherStarted` + `SyncEvent::ReadSyncStarted`
 - `start_read_sync_background` → emit `SyncEvent::ReadSyncStarted`
 - `stop_doc` → emit `SyncEvent::WatcherStopped` / `SyncEvent::ReadSyncStopped`
-- Sync progress updates → emit `SyncEvent::ProgressUpdated` (throttled, e.g. every 5%)
+- Sync progress updates → emit `SyncEvent::ProgressUpdated` (throttled at 0.05% increments and at most once per second)
 - Call sites: `shares.rs`, `peer_service.rs`, `join_pipeline.rs`
 - Tests: integration tests verifying event stream contains sync lifecycle
 
@@ -46,17 +46,17 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 - When `enforce_authorization_once()` expires entitlements → emit `TicketEvent::Expired` for tickets whose last entitlement expires
 - Tests: verify expired ticket produces `TicketEvent::Expired` in event log
 
-#### A.4 — Emit WatcherStopped / AllStopped at explicit stop sites _(remaining gap)_
+#### A.4 — Emit WatcherStopped / AllStopped at explicit stop sites _(implemented)_
 
 - `share_service::remove_share` calls `watchers.stop_watcher()` → emit `SyncEvent::WatcherStopped`
 - After all sync for a share stops → emit `SyncEvent::AllStopped`
 - Call site: `share_service.rs` (`remove_share`)
 - Tests: extend reducer_tests with watcher-stop lifecycle
 
-#### A.5 — Emit GrantCreated in entitlement*claim protocol *(remaining gap)\_
+#### A.5 — Emit GrantCreated in entitlement claim protocol _(implemented)_
 
 - `entitlement_claim::process` upserts a peer grant before whitelisting → emit `PeerEvent::GrantCreated`
-- Currently only `Whitelisted` is emitted; grant creation is silently skipped
+- Implemented with `PeerEvent::GrantCreated` emitted alongside whitelist changes
 - Call site: `protocol/entitlement_claim.rs` (just before `auth.allow`)
 - Tests: verify GrantCreated is emitted alongside Whitelisted in claim flow
 
@@ -225,7 +225,7 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
 | Data loss during migration                       | Phase D drops only legacy mutable access tables and tests fresh plus existing database migration paths |
 | Performance regression (event replay on startup) | Snapshot optimization in Phase B                                                                       |
-| Consistency bugs during dual-write removal       | Phase C cutover moved production paths to strict event emission before Phase D table removal           |
+| Consistency bugs during cutover                  | Phase C moved production paths to strict event emission before Phase D table removal                   |
 | Event schema evolution                           | Append-only log with versioned `event_type` strings enables backward-compatible evolution              |
 
 ## Related Stories

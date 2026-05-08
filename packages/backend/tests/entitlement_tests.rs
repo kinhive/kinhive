@@ -1,4 +1,6 @@
 //! Event/projection tests for entitlements after Phase D removal of mutable tables.
+//!
+//! Spec: specs/authorization.md § "Entitlement Model"
 
 use tempfile::tempdir;
 

@@ -19,11 +19,11 @@ fn to_event_records(events: &[DomainEvent]) -> Vec<EventRecord> {
 
 /// Emit domain events to the event store.
 ///
-/// This is the dual-write bridge: existing code continues to mutate tables
-/// directly, and also calls `emit()` to append to the event log.
+/// This compatibility helper is retained for non-critical emission paths. Phase C+
+/// production write paths use `emit_strict()` so event append and projection refresh
+/// failures propagate to callers.
 ///
-/// Errors from event emission are logged but not propagated — the event
-/// log is an audit/replay facility, not a critical write path (yet).
+/// Errors from this helper are logged but not propagated.
 pub async fn emit(store: &SqliteTicketStore, events: &[DomainEvent]) {
     if events.is_empty() {
         return;
