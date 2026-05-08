@@ -1,22 +1,43 @@
 import { track, effect } from "ripple";
 import { apiDataClient } from "../api-data.mts";
-import type { SyncProgress } from "../api-contracts.mts";
-import type { SharePeer } from "../api-contracts.mts";
-import type { Share, ShareCapability } from "../api-contracts.mts";
+import type {
+	MountInfo,
+	Share,
+	ShareCapability,
+	SharePeer,
+	SyncProgress,
+	TicketConstraint,
+} from "../api-contracts.mts";
+import { resolveMountForPath } from "../utils/mountUtils.mts";
 import { startPolling } from "../utils/polling.mts";
 import { ShareSyncStatus } from "./ShareSyncStatus.tsrx";
 import { SharePeerList } from "./SharePeerList.tsrx";
 
 const TERMINAL_PHASES = new Set(["completed", "error"]);
 
+type ReuseMode = "single" | "reusable" | "limited";
+
+function toDateTimeLocalValue(date: Date): string {
+	const offsetMs = date.getTimezoneOffset() * 60000;
+	return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function defaultExpiryValue(): string {
+	return toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000));
+}
+
 export component ShareDetails(&{
 	shareId,
+	mounts,
 	onClose,
 	onShareRemoved,
+	onTicketIssued,
 }: {
 	shareId: string;
+	mounts: MountInfo[];
 	onClose: () => void;
 	onShareRemoved?: () => void;
+	onTicketIssued?: () => void | Promise<void>;
 }) {
 	let &[share] = track<Share | null>(null);
 	let &[loading] = track(true);
@@ -25,9 +46,74 @@ export component ShareDetails(&{
 	let &[copiedTicket] = track(false);
 	let &[syncProgress] = track<SyncProgress | null>(null);
 	let &[peers] = track<SharePeer[]>([]);
+	let &[selectedMode] = track<ShareCapability>("Read");
+	let &[reuseMode] = track<ReuseMode>("single");
+	let &[maxUses] = track(5);
+	let &[useExpiry] = track(true);
+	let &[expiresAt] = track(defaultExpiryValue());
+	let &[issuing] = track(false);
 	let peerLoadSeq = 0;
 	let &[showRemoveConfirm] = track(false);
 	let &[removing] = track(false);
+
+	function currentMount(): MountInfo | null {
+		return share?.rootPath ? resolveMountForPath(share.rootPath, mounts) : null;
+	}
+
+	function editUnavailableReason(): string | null {
+		if (share?.capability !== "Write") {
+			return "Edit links require a folder you can edit.";
+		}
+
+		const mount = currentMount();
+		if (mount?.isReadOnly) {
+			return `Edit links are off because ${mount.target} is read-only on this device.`;
+		}
+
+		return null;
+	}
+
+	function canIssueEditLink(): boolean {
+		return editUnavailableReason() == null;
+	}
+
+	function buildConstraints(): TicketConstraint[] {
+		const constraints: TicketConstraint[] = [];
+
+		if (reuseMode === "single") {
+			constraints.push({ type: "max_uses", max: 1 });
+		} else if (reuseMode === "limited") {
+			constraints.push({ type: "max_uses", max: Math.max(2, maxUses) });
+		}
+
+		if (useExpiry && expiresAt) {
+			const durationSecs = Math.max(
+				1,
+				Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000),
+			);
+			constraints.push({ type: "expires_after", durationSecs });
+		}
+
+		return constraints;
+	}
+
+	function constraintBadges(): string[] {
+		const badges = [
+			reuseMode === "single"
+				? "Single-use"
+				: reuseMode === "limited"
+					? `${Math.max(2, maxUses)} uses max`
+					: "Reusable",
+		];
+
+		badges.push(
+			useExpiry && expiresAt
+				? `Expires ${new Date(expiresAt).toLocaleString()}`
+				: "No expiry",
+		);
+
+		return badges;
+	}
 
 	async function loadPeers() {
 		const seq = ++peerLoadSeq;
@@ -70,7 +156,7 @@ export component ShareDetails(&{
 			const progress = await apiDataClient.getShareSyncProgress(shareId);
 			syncProgress = progress;
 		} catch {
-			// Ignore; endpoint returns null / 404 when no sync has run yet
+			// Sync progress is optional until a folder has synced at least once.
 		}
 	}
 
@@ -97,15 +183,34 @@ export component ShareDetails(&{
 		}
 	}
 
-	async function generateTicket(mode: ShareCapability) {
+	async function generateTicket() {
+		if (issuing) return;
+		if (selectedMode === "Write" && !canIssueEditLink()) {
+			error = editUnavailableReason();
+			return;
+		}
+
+		issuing = true;
+		error = null;
 		try {
+			const constraints = buildConstraints();
+			const expiresAtValue =
+				useExpiry && expiresAt ? new Date(expiresAt).toISOString() : undefined;
 			const res = await apiDataClient.issueShareTicket(
-				{ docId: shareId, mode },
+				{
+					docId: shareId,
+					mode: selectedMode,
+					expiresAt: expiresAtValue,
+					constraints,
+				},
 			);
 			const entId = res.entitlements[0]?.entitlementId;
 			ticket = entId ? `${res.ticket}#${entId}` : res.ticket;
+			await onTicketIssued?.();
 		} catch (e) {
 			error = (e as Error).message;
+		} finally {
+			issuing = false;
 		}
 	}
 
@@ -129,7 +234,6 @@ export component ShareDetails(&{
 			await apiDataClient.removeShare({ shareId });
 			showRemoveConfirm = false;
 			removing = false;
-			// Notify parent to refresh the share list
 			if (onShareRemoved) {
 				onShareRemoved();
 			}
@@ -160,68 +264,79 @@ export component ShareDetails(&{
 		onClick={onClose}
 	>
 		<div
-			class="bg-(--color-modal-bg) border border-(--color-modal-border) rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-(--shadow-modal)"
+			class="bg-(--color-modal-bg) border border-(--color-modal-border) rounded-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden shadow-(--shadow-modal)"
 			onClick={(e) => e.stopPropagation()}
 		>
 			<div
-				class="flex items-center justify-between p-6 border-b border-(--color-modal-divider)"
+				class="flex items-start justify-between gap-4 p-6 border-b border-(--color-modal-divider) bg-(--color-modal-subtle)"
 			>
-				<h2 class="text-xl font-bold text-(--color-text-heading)">
-					{share?.name || "Folder details"}
-				</h2>
+				<div>
+					<p
+						class="text-xs uppercase tracking-[0.18em] text-(--color-text-label)"
+					>"Folder sharing"</p>
+					<h2 class="text-2xl font-bold text-(--color-text-heading) mt-1">
+						{share?.name || "Folder details"}
+					</h2>
+					<p
+						class="text-sm text-(--color-text-secondary) mt-1"
+					>"Invite people, tune link access, and monitor sync from one place."</p>
+				</div>
 				<button
 					class="text-(--color-text-secondary) hover:text-(--color-text-primary) transition p-2 hover:bg-(--color-surface-hover) rounded"
 					onClick={onClose}
-				>"✕"</button>
+				>"Close"</button>
 			</div>
 
-			<div class="p-6 overflow-y-auto max-h-[calc(90vh-180px)]">
+			<div class="p-6 overflow-y-auto max-h-[calc(90vh-188px)]">
 				if (loading) {
 					<div
 						class="text-center py-12 text-(--color-text-muted)"
-					>"Loading..."</div>
-				} else if (error) {
-					<div
-						class="bg-(--color-danger-bg) border border-(--color-danger-border) text-(--color-danger) p-4 rounded-xl"
-					>
-						<span class="text-xl">"⚠️"</span>
-						<span>{error}</span>
-					</div>
+					>"Loading folder sharing details..."</div>
 				} else {
 					<div class="space-y-6">
-						<div class="grid grid-cols-2 gap-4 text-sm">
-							<div>
-								<div
-									class="text-(--color-text-secondary) mb-1"
-								>"Folder ID"</div>
-								<div
-									class="font-mono text-xs text-(--color-text-muted) break-all"
+						if (error) {
+							<div
+								class="bg-(--color-danger-bg) border border-(--color-danger-border) text-(--color-danger) p-4 rounded-xl text-sm"
+							>
+								{error}
+							</div>
+						}
+
+						<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+							<div
+								class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
+							>
+								<p class="field-label">"Folder ID"</p>
+								<p
+									class="font-mono text-xs text-(--color-text-muted) break-all mt-2"
 								>
 									{share?.id || shareId}
-								</div>
+								</p>
 							</div>
-							<div>
-								<div class="text-(--color-text-secondary) mb-1">"Access"</div>
-								<div
-									class={`font-bold ${
+							<div
+								class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
+							>
+								<p class="field-label">"Your access"</p>
+								<p
+									class={`text-sm font-bold mt-2 ${
 										share?.capability === "Write"
 											? "text-(--color-success)"
 											: "text-(--color-text-muted)"
 									}`}
 								>
-									{share?.capability === "Write" ? "Edit" : "View"}
-								</div>
+									{share?.capability === "Write" ? "Can edit" : "Can view"}
+								</p>
 							</div>
-							if (share?.rootPath) {
-								<div class="col-span-2">
-									<div
-										class="text-(--color-text-secondary) mb-1"
-									>"Local directory"</div>
-									<div class="font-mono text-xs text-(--color-text-muted)">
-										{share.rootPath}
-									</div>
-								</div>
-							}
+							<div
+								class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
+							>
+								<p class="field-label">"Local directory"</p>
+								<p
+									class="font-mono text-xs text-(--color-text-muted) break-all mt-2"
+								>
+									{share?.rootPath || "No local directory recorded"}
+								</p>
+							</div>
 						</div>
 
 						<ShareSyncStatus progress={syncProgress} />
@@ -233,31 +348,133 @@ export component ShareDetails(&{
 						/>
 
 						<div>
+							<div class="mb-3">
+								<div
+									class="text-(--color-text-secondary) mb-1 font-semibold"
+								>"Create invite link"</div>
+								<p
+									class="text-xs text-(--color-text-muted)"
+								>"Choose what this folder link allows before sharing it."</p>
+							</div>
 							<div
-								class="text-(--color-text-secondary) mb-3 font-semibold"
-							>"Links"</div>
-							<div
-								class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-3"
+								class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-4"
 							>
-								<div class="flex gap-2">
-									<button
-										class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-(--color-border) bg-(--color-surface-muted) text-(--color-text-muted) hover:bg-(--color-surface-hover) hover:text-(--color-text-primary) text-xs font-bold tracking-wide transition-all"
-										onClick={() => generateTicket("Read")}
-									>"Get view-only link"</button>
-									if (share?.capability === "Write") {
-										<button
-											class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-(--color-info) hover:opacity-90 text-white text-xs font-bold tracking-wide shadow-lg transition-all"
-											onClick={() => generateTicket("Write")}
-										>"Get edit link"</button>
+								<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+									<label class="space-y-1">
+										<span class="field-label">"Access level"</span>
+										<select
+											class="field-input"
+											value={selectedMode}
+											onInput={(e) => {
+												selectedMode =
+													(e.target as HTMLSelectElement).value as ShareCapability;
+											}}
+											disabled={issuing}
+										>
+											<option value="Read">"View"</option>
+											<option
+												value="Write"
+												disabled={!canIssueEditLink()}
+											>"Edit"</option>
+										</select>
+									</label>
+									<label class="space-y-1">
+										<span class="field-label">"Reuse"</span>
+										<select
+											class="field-input"
+											value={reuseMode}
+											onInput={(e) => {
+												reuseMode =
+													(e.target as HTMLSelectElement).value as ReuseMode;
+											}}
+											disabled={issuing}
+										>
+											<option value="single">"Single-use"</option>
+											<option value="reusable">"Reusable"</option>
+											<option value="limited">"Limited uses"</option>
+										</select>
+									</label>
+									if (reuseMode === "limited") {
+										<label class="space-y-1">
+											<span class="field-label">"Use limit"</span>
+											<input
+												class="field-input"
+												type="number"
+												min="2"
+												max="10000"
+												value={String(maxUses)}
+												onInput={(e) => {
+													maxUses = Number(
+														(e.target as HTMLInputElement).value,
+													) ||
+														5;
+												}}
+												disabled={issuing}
+											/>
+										</label>
 									}
 								</div>
 
-								<textarea
-									class="block w-full min-h-24 px-3 py-2 border border-(--color-border-input) rounded-lg leading-5 bg-(--color-surface-muted) text-(--color-text-muted) placeholder-(--color-text-secondary) focus:outline-none focus:border-(--color-accent-focus) focus:ring-1 focus:ring-(--color-accent-ring) text-xs font-mono"
-									readonly
-									value={ticket}
-									placeholder="Link will appear here..."
-								/>
+								<label
+									class="flex items-center gap-2 text-sm text-(--color-text-primary)"
+								>
+									<input
+										type="checkbox"
+										checked={useExpiry}
+										onInput={(e) => {
+											useExpiry = (e.target as HTMLInputElement).checked;
+										}}
+										disabled={issuing}
+									/>
+									<span>"Expire this link"</span>
+								</label>
+								if (useExpiry) {
+									<label class="block space-y-1 max-w-xs">
+										<span class="field-label">"Expiry"</span>
+										<input
+											class="field-input"
+											type="datetime-local"
+											step="60"
+											value={expiresAt}
+											onInput={(e) => {
+												expiresAt = (e.target as HTMLInputElement).value;
+											}}
+											disabled={issuing}
+										/>
+									</label>
+								}
+
+								<div class="flex flex-wrap gap-2">
+									for (const badge of constraintBadges(); key badge) {
+										<span
+											class="px-2.5 py-1 rounded-full border border-(--color-border-strong) bg-(--color-surface-muted) text-xs font-semibold text-(--color-text-nav)"
+										>
+											{badge}
+										</span>
+									}
+								</div>
+
+								if (editUnavailableReason()) {
+									<p class="text-xs text-(--color-text-muted)">
+										{editUnavailableReason()}
+									</p>
+								}
+
+								<div class="flex flex-col md:flex-row gap-3 md:items-end">
+									<button
+										class="action-secondary md:w-auto"
+										onClick={generateTicket}
+										disabled={issuing}
+									>
+										{issuing ? "Creating link..." : "Create link"}
+									</button>
+									<textarea
+										class="block w-full min-h-24 px-3 py-2 border border-(--color-border-input) rounded-lg leading-5 bg-(--color-surface-muted) text-(--color-text-muted) placeholder-(--color-text-secondary) focus:outline-none focus:border-(--color-accent-focus) focus:ring-1 focus:ring-(--color-accent-ring) text-xs font-mono"
+										readonly
+										value={ticket}
+										placeholder="Your generated link will appear here."
+									/>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -265,24 +482,17 @@ export component ShareDetails(&{
 			</div>
 
 			<div
-				class="p-6 border-t border-(--color-modal-divider) flex gap-3 justify-between"
+				class="p-6 border-t border-(--color-modal-divider) flex flex-col md:flex-row gap-3 justify-between bg-(--color-modal-subtle)"
 			>
-				<button
-					class={`px-4 py-2 rounded-lg text-sm font-bold border transition ${
-						copiedTicket
-							? "border-(--color-success-border) bg-(--color-success-bg) text-(--color-success)"
-							: "border-(--color-border) bg-(--color-surface-muted) text-(--color-text-muted) hover:bg-(--color-surface-hover)"
-					}`}
-					onClick={copyTicket}
-				>
-					{copiedTicket ? "✓ Copied" : "📋 Copy Link"}
+				<button class="action-primary" onClick={copyTicket} disabled={!ticket}>
+					{copiedTicket ? "Copied" : "Copy link"}
 				</button>
 				<button
-					class="px-4 py-2 rounded-lg text-sm font-bold border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 transition"
+					class="action-danger"
 					onClick={() => {
 						showRemoveConfirm = true;
 					}}
-				>"🗑️ Remove Folder"</button>
+				>"Remove folder"</button>
 			</div>
 
 			if (showRemoveConfirm) {
@@ -299,7 +509,7 @@ export component ShareDetails(&{
 						<div class="p-6">
 							<h3
 								class="text-lg font-bold text-(--color-text-heading) mb-2"
-							>"Remove Folder?"</h3>
+							>"Remove folder?"</h3>
 							<p
 								class="text-(--color-text-muted) text-sm mb-4"
 							>"This will disable all active links for this folder. Files on disk will not be deleted."</p>
@@ -308,25 +518,25 @@ export component ShareDetails(&{
 							>
 								<p
 									class="text-xs text-(--color-warning)"
-								>"⚠️ This action cannot be undone."</p>
+								>"This action cannot be undone."</p>
 							</div>
 						</div>
 						<div
 							class="p-6 border-t border-(--color-modal-divider) flex gap-3 justify-end"
 						>
 							<button
-								class="px-4 py-2 rounded-lg text-sm font-bold border border-(--color-border) bg-(--color-surface-muted) text-(--color-text-muted) hover:bg-(--color-surface-hover) transition"
+								class="action-secondary"
 								onClick={() => {
 									showRemoveConfirm = false;
 								}}
 								disabled={removing}
 							>"Cancel"</button>
 							<button
-								class="px-4 py-2 rounded-lg text-sm font-bold border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 transition disabled:opacity-50"
+								class="action-danger disabled:opacity-50"
 								onClick={handleRemoveConfirm}
 								disabled={removing}
 							>
-								{removing ? "⏳ Removing..." : "🗑️ Remove"}
+								{removing ? "Removing..." : "Remove"}
 							</button>
 						</div>
 					</div>

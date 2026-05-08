@@ -1,23 +1,24 @@
 // @vitest-environment happy-dom
-import { mount } from "ripple";
 import { describe, expect, it } from "vitest";
 
+import type {
+	IssuedTicket,
+	JoinedTicket,
+	NodeInfo,
+	Share,
+} from "../../api-contracts.mts";
+import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { OverviewTab } from "../OverviewTab.tsrx";
 
 function mountOverviewTab(props: {
-	shares: { id: string; name: string | null; capability: string }[];
-	nodeInfo: {
-		nodeId: string;
-		nodeAddr: { relayUrl: string; addresses: string[] };
-		activeWatchers: number;
-		whitelistedPeers: number;
-	} | null;
+	shares: Share[];
+	nodeInfo: NodeInfo | null;
 	nodeInfoError: string | null;
-	issuedTickets: { id: string; status: string }[];
-	joinedTickets: { id: string }[];
+	issuedTickets: IssuedTicket[];
+	joinedTickets: JoinedTicket[];
 }) {
 	const target = document.createElement("div");
-	mount(OverviewTab, { target, props });
+	mountComponent(OverviewTab, { target, props });
 	return target;
 }
 
@@ -25,21 +26,66 @@ function mountOverviewTab(props: {
 describe("OverviewTab", () => {
 	const mockNodeInfo = {
 		nodeId: "a".repeat(64),
-		nodeAddr: { relayUrl: "https://relay.example.com", addresses: ["1.2.3.4"] },
+		nodeAddr: {
+			nodeId: "a".repeat(64),
+			relayUrl: "https://relay.example.com",
+			addresses: ["1.2.3.4"],
+		},
 		activeWatchers: 3,
 		whitelistedPeers: 2,
+	} satisfies NodeInfo;
+
+	const mockShare: Share = {
+		id: "s1",
+		name: "share1",
+		capability: "Write",
+		createdAt: null,
+		rootPath: null,
 	};
+
+	const mockIssuedTickets: IssuedTicket[] = [
+		{
+			id: "t1",
+			mode: "Read",
+			status: "pending",
+			shareId: "share1",
+			constraints: [],
+			constraintsLabel: "single use",
+			createdAt: "2024-01-15T10:30:00Z",
+			expiresAt: null,
+			useCount: 0,
+			ticket: "docabc123",
+		},
+		{
+			id: "t2",
+			mode: "Read",
+			status: "revoked",
+			shareId: "share2",
+			constraints: [],
+			constraintsLabel: "single use",
+			createdAt: "2024-01-15T10:30:00Z",
+			expiresAt: null,
+			useCount: 0,
+			ticket: "docdef456",
+		},
+	];
+
+	const mockJoinedTickets: JoinedTicket[] = [
+		{
+			id: "j1",
+			shareId: "share1",
+			joinedAt: "2024-01-15T10:30:00Z",
+			ticket: "token-value",
+		},
+	];
 
 	it("renders metric cards with counts", () => {
 		const el = mountOverviewTab({
-			shares: [{ id: "s1", name: "share1", capability: "Write" }],
+			shares: [mockShare],
 			nodeInfo: null,
 			nodeInfoError: null,
-			issuedTickets: [
-				{ id: "t1", status: "pending" },
-				{ id: "t2", status: "revoked" },
-			],
-			joinedTickets: [{ id: "j1" }],
+			issuedTickets: mockIssuedTickets,
+			joinedTickets: mockJoinedTickets,
 		});
 		// Shares count
 		expect(el.querySelector(".metric-value")?.textContent).toBe("1");

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import type { Component } from "ripple";
-import { flushSync, mount } from "ripple";
+import { flushSync } from "ripple";
 import { describe, expect, it, vi } from "vitest";
 
+import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { CommandPalette } from "../CommandPalette.tsrx";
 
 function mountCommandPalette(props?: {
@@ -11,7 +11,7 @@ function mountCommandPalette(props?: {
 	onOpenJoin?: () => void;
 }) {
 	const target = document.createElement("div");
-	const cleanup = mount(CommandPalette as Component, {
+	const cleanup = mountComponent(CommandPalette, {
 		target,
 		props: {
 			onNavigate: props?.onNavigate ?? vi.fn(),
@@ -60,10 +60,24 @@ describe("CommandPalette", () => {
 		expect(target.textContent).toContain("Go to Status");
 		expect(target.textContent).toContain("Go to Folders");
 		expect(target.textContent).toContain("Go to Links");
+		expect(target.textContent).toContain("Go to Shared with me");
 		expect(target.textContent).toContain("Go to People");
 		expect(target.textContent).toContain("Go to Storage");
 		expect(target.textContent).toContain("Share a Folder");
 		expect(target.textContent).toContain("Join Shared Folder");
+	});
+
+	it("navigates to Shared with me from the command palette", () => {
+		const onNavigate = vi.fn();
+		const { target } = mountCommandPalette({ onNavigate });
+		triggerCommandPalette();
+		flush();
+		const buttons = target.querySelectorAll("button.action-row");
+		const btn = Array.from(buttons).find(
+			(b) => b.textContent?.trim() === "Go to Shared with me",
+		) as HTMLButtonElement;
+		btn.click();
+		expect(onNavigate).toHaveBeenCalledWith("shared");
 	});
 
 	it("closes on Ctrl+K again", () => {

@@ -13,8 +13,16 @@ function phaseLabel(phase: string): string {
 		case "error":
 			return "Sync error";
 		default:
-			return phase;
+			return phase.split("-").map(
+				(word) => word.charAt(0).toUpperCase() + word.slice(1),
+			).join(" ");
 	}
+}
+
+function statusLabel(progress: SyncProgress): string {
+	if (progress.isError) return "Needs attention";
+	if (progress.phase === "completed") return "Up to date";
+	return "Syncing";
 }
 
 function progressPct(p: SyncProgress): number | null {
@@ -40,17 +48,33 @@ export component ShareSyncStatus(&{
 
 		<div class={`border rounded-xl p-4 space-y-2 text-sm ${stateClass}`}>
 			<div class="flex items-center justify-between gap-4">
-				<span
-					class={`font-medium ${
-						progress.isError
-							? "text-(--color-danger)"
-							: progress.phase === "completed"
-								? "text-(--color-success)"
-								: "text-(--color-text-primary)"
-					}`}
-				>
-					{phaseLabel(progress.phase)}
-				</span>
+				<div>
+					<div class="flex items-center gap-2">
+						<span
+							class={`inline-flex w-2.5 h-2.5 rounded-full ${
+								progress.isError
+									? "bg-(--color-danger)"
+									: progress.phase === "completed"
+										? "bg-(--color-success)"
+										: "bg-(--color-accent)"
+							}`}
+						/>
+						<span
+							class={`font-semibold ${
+								progress.isError
+									? "text-(--color-danger)"
+									: progress.phase === "completed"
+										? "text-(--color-success)"
+										: "text-(--color-text-primary)"
+							}`}
+						>
+							{statusLabel(progress)}
+						</span>
+					</div>
+					<p class="text-xs text-(--color-text-secondary) mt-1">
+						{phaseLabel(progress.phase)}
+					</p>
+				</div>
 				if (progress.totalItems != null) {
 					<span class="text-(--color-text-secondary) text-xs tabular-nums">
 						{`${progress.processedItems}/${progress.totalItems}`}
@@ -84,4 +108,20 @@ export component ShareSyncStatus(&{
 			}
 		</div>
 	}
+
+	<div
+		class="border border-(--color-modal-divider) bg-(--color-modal-subtle) rounded-xl p-4 space-y-1 text-sm"
+	>
+		<div class="flex items-center gap-2">
+			<span
+				class="inline-flex w-2.5 h-2.5 rounded-full bg-(--color-text-muted)"
+			/>
+			<span
+				class="font-semibold text-(--color-text-primary)"
+			>"Waiting for sync"</span>
+		</div>
+		<p
+			class="text-xs text-(--color-text-secondary)"
+		>"Sync status will appear here after this folder starts exchanging changes."</p>
+	</div>
 }

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { mount } from "ripple";
 import { describe, expect, it } from "vitest";
 
+import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { MountsTab } from "../MountsTab.tsrx";
 
 function mountMountsTab(props: {
@@ -15,7 +15,7 @@ function mountMountsTab(props: {
 	mountsError: string | null;
 }) {
 	const target = document.createElement("div");
-	mount(MountsTab, { target, props });
+	mountComponent(MountsTab, { target, props });
 	return target;
 }
 

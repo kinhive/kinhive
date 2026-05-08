@@ -10,16 +10,14 @@ import { ShareList } from "./components/ShareList.tsrx";
 import { ShareDetails } from "./components/ShareDetails.tsrx";
 import { CreateShareForm } from "./components/CreateShareForm.tsrx";
 import { JoinShareForm } from "./components/JoinShareForm.tsrx";
-import { IssueTicketForm } from "./components/IssueTicketForm.tsrx";
 import { OverviewTab } from "./components/OverviewTab.tsrx";
 import { TicketsTab } from "./components/TicketsTab.tsrx";
+import { SharedWithMeTab } from "./components/SharedWithMeTab.tsrx";
 import { PeersTab } from "./components/PeersTab.tsrx";
 import { MountsTab } from "./components/MountsTab.tsrx";
 import { CommandPalette } from "./components/CommandPalette.tsrx";
 import { ActivityStream } from "./components/ActivityStream.tsrx";
 import { ThemeToggle } from "./components/ThemeToggle.tsrx";
-import { apiDataClient } from "./api-data.mts";
-import type { TicketConstraint } from "./api-contracts.mts";
 import { apiQueryClient } from "./cache/queryClient.mts";
 import { queryKeys } from "./cache/queryKeys.mts";
 import { pathPicker } from "./utils/pathPicker.mts";
@@ -66,20 +64,7 @@ export component App() {
 			{ queryKey: [...queryKeys.mounts()] },
 		);
 		await refreshTickets();
-		activeTab = "links";
-	}
-
-	async function onIssueTicket(
-		shareId: string,
-		mode: "Read" | "Write",
-		expiresAt?: string,
-		constraints?: TicketConstraint[],
-	) {
-		await apiDataClient.issueShareTicket(
-			{ docId: shareId, mode, expiresAt, constraints },
-		);
-		await refreshTickets();
-		activeTab = "links";
+		activeTab = "shared";
 	}
 
 	<div class="min-h-screen">
@@ -143,6 +128,14 @@ export component App() {
 					>"Links"</button>
 					<button
 						class={`nav-item ${
+							activeTab === "shared" ? "nav-item-active" : ""
+						}`}
+						onClick={() => {
+							activeTab = "shared";
+						}}
+					>"Shared with me"</button>
+					<button
+						class={`nav-item ${
 							activeTab === "people" ? "nav-item-active" : ""
 						}`}
 						onClick={() => {
@@ -176,10 +169,6 @@ export component App() {
 				}
 
 				if (activeTab === "folders") {
-					<div class="space-y-4">
-						<IssueTicketForm {shares} {mounts} {onIssueTicket} />
-					</div>
-
 					<ShareList
 						{shares}
 						{lastError}
@@ -192,11 +181,14 @@ export component App() {
 				if (activeTab === "links") {
 					<TicketsTab
 						{issuedTickets}
-						{joinedTickets}
 						{ticketsError}
 						{shares}
 						onRevokeTicket={revokeIssuedTicket}
 					/>
+				}
+
+				if (activeTab === "shared") {
+					<SharedWithMeTab {joinedTickets} {ticketsError} />
 				}
 
 				if (activeTab === "people") {
@@ -251,9 +243,11 @@ export component App() {
 		if (selectedShareId) {
 			<ShareDetails
 				shareId={selectedShareId}
+				{mounts}
 				onClose={() => {
 					selectedShareId = null;
 				}}
+				onTicketIssued={refreshTickets}
 				onShareRemoved={() => {
 					selectedShareId = null;
 					refreshShares();

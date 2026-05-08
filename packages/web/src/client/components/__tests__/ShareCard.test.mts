@@ -1,0 +1,45 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "vitest";
+
+import { mountComponent } from "../../testUtils/mountComponent.mts";
+import { ShareCard } from "../ShareCard.tsrx";
+
+function mountShareCard(onViewDetails = vi.fn()) {
+	const target = document.createElement("div");
+	mountComponent(ShareCard, {
+		target,
+		props: {
+			share: {
+				id: "share-1",
+				name: "Project Files",
+				capability: "Write",
+				rootPath: "/home/user/project",
+				createdAt: null,
+			},
+			onViewDetails,
+		},
+	});
+	return target;
+}
+
+describe("ShareCard", () => {
+	it("surfaces folder-context sharing actions", () => {
+		const el = mountShareCard();
+		expect(el.textContent).toContain("Project Files");
+		expect(el.textContent).toContain("Share");
+		expect(el.textContent).toContain("Details");
+		expect(el.textContent).toContain(
+			"Manage people, access level, and invite links",
+		);
+	});
+
+	it("opens folder details from Share", () => {
+		const onViewDetails = vi.fn();
+		const el = mountShareCard(onViewDetails);
+		const shareButton = Array.from(el.querySelectorAll("button")).find(
+			(button) => button.textContent?.trim() === "Share",
+		) as HTMLButtonElement;
+		shareButton.click();
+		expect(onViewDetails).toHaveBeenCalledTimes(1);
+	});
+});

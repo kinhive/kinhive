@@ -1,14 +1,12 @@
-import type { IssuedTicket, JoinedTicket, Share } from "../api-contracts.mts";
+import type { IssuedTicket, Share } from "../api-contracts.mts";
 
 export component TicketsTab(&{
 	issuedTickets,
-	joinedTickets,
 	ticketsError,
 	onRevokeTicket,
 	shares,
 }: {
 	issuedTickets: IssuedTicket[];
-	joinedTickets: JoinedTicket[];
 	ticketsError: string | null;
 	onRevokeTicket: (id: string) => void;
 	shares: Share[];
@@ -28,7 +26,14 @@ export component TicketsTab(&{
 			<p class="text-sm text-rose-700">{ticketsError}</p>
 		}
 		if (issuedTickets.length === 0) {
-			<p class="text-sm text-(--color-text-muted)">"No active links yet."</p>
+			<div class="empty-state space-y-2">
+				<p
+					class="text-base font-semibold text-(--color-text-heading)"
+				>"No active outgoing links"</p>
+				<p
+					class="text-sm text-(--color-text-secondary)"
+				>"Open a folder and choose Share to create a view or edit link. Generated links will appear here until disabled or expired."</p>
+			</div>
 		} else {
 			<div class="space-y-2">
 				for (const t of issuedTickets; key t.id) {
@@ -53,35 +58,6 @@ export component TicketsTab(&{
 							}}
 							disabled={t.status !== "pending"}
 						>"Disable"</button>
-					</div>
-				}
-			</div>
-		}
-	</div>
-
-	<div class="panel p-5 space-y-4">
-		<h2
-			class="text-lg font-semibold text-(--color-text-heading)"
-		>"Shared with me"</h2>
-		if (joinedTickets.length === 0) {
-			<p
-				class="text-sm text-(--color-text-muted)"
-			>"Nothing shared with you yet."</p>
-		} else {
-			<div class="space-y-2">
-				for (const t of joinedTickets; key t.id) {
-					<div class="ticket-row">
-						<div>
-							<p class="text-sm font-medium text-(--color-text-heading)">
-								{`Share ${t.shareId}`}
-							</p>
-							<p class="text-xs text-(--color-text-muted)">
-								{`Destination: ${t.rootPath || "none provided"}`}
-							</p>
-						</div>
-						<p class="text-xs text-(--color-text-muted)">
-							{new Date(t.joinedAt).toLocaleString()}
-						</p>
 					</div>
 				}
 			</div>

@@ -42,6 +42,12 @@ export component CommandPalette(&{
 			},
 		},
 		{
+			label: "Go to Shared with me",
+			run: () => {
+				onNavigate("shared");
+			},
+		},
+		{
 			label: "Go to People",
 			run: () => {
 				onNavigate("people");

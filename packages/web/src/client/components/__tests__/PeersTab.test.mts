@@ -1,40 +1,35 @@
 // Spec: specs/authorization.md § "Whitelist Enforcement"
 // @vitest-environment happy-dom
-import { mount } from "ripple";
 import { describe, expect, it, vi } from "vitest";
 
+import type { PeerSession } from "../../api-contracts.mts";
+import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { PeersTab } from "../PeersTab.tsrx";
 
 function mountPeersTab(props: {
-	peers: {
-		peerId: string;
-		connectionPath: string;
-		transferDirection: string;
-		syncState: string;
-		shareCount: number;
-	}[];
+	peers: PeerSession[];
 	peersLoading: boolean;
 	peersError: string | null;
 	onRevokePeer: (peerId: string) => void;
 }) {
 	const target = document.createElement("div");
-	mount(PeersTab, { target, props });
+	mountComponent(PeersTab, { target, props });
 	return target;
 }
 
 describe("PeersTab", () => {
-	const mockPeers = [
+	const mockPeers: PeerSession[] = [
 		{
 			peerId: "b".repeat(64),
 			connectionPath: "relay",
-			transferDirection: "inbound",
+			transferDirection: "download",
 			syncState: "syncing",
 			shareCount: 2,
 		},
 		{
 			peerId: "c".repeat(64),
 			connectionPath: "direct",
-			transferDirection: "outbound",
+			transferDirection: "upload",
 			syncState: "idle",
 			shareCount: 1,
 		},

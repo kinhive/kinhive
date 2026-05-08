@@ -19,7 +19,7 @@
 | --- | -------------------------------------------------------------- | ------ | ---------------------------------------- |
 | 1   | Backend Memory Budgets and Regression Guards                   | 🔶     | Phase 1+2 Implemented (Phase 3 deferred) |
 | 2   | Dependency Upgrade Program and Verification                    | 🔶     | Phase 1 Implemented (Phases 2–4 pending) |
-| 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | 📋     | Proposed                                 |
+| 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     | Done                                     |
 | 4   | Component Preview Environment for TSRX                         | 📋     | Proposed                                 |
 | 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     | Implemented                              |
 | 6   | Continuous Authorization Enforcement Across the Full Stack     | 📋     | Proposed                                 |
@@ -32,4 +32,4 @@
 
 ---
 
-_Last updated: 2026-05-08 20:51 UTC_
+_Last updated: 2026-05-08 20:52 UTC_

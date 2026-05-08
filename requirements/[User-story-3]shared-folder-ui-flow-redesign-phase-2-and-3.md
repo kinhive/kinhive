@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready to start
+- State: Done
+- Readiness: Implemented
 - Priority: Medium
 
 ## Story
@@ -19,28 +19,28 @@ This story tracks only remaining UX/layout and visual-polish work.
 
 ## Acceptance Criteria
 
-- [ ] Sharing actions are discoverable from folder context.
-- [ ] Access management is integrated into folder details.
-- [ ] Link constraints are expressed as user-friendly controls and badges.
-- [ ] Sync state and empty states are understandable for non-technical users.
+- [x] Sharing actions are discoverable from folder context.
+- [x] Access management is integrated into folder details.
+- [x] Link constraints are expressed as user-friendly controls and badges.
+- [x] Sync state and empty states are understandable for non-technical users.
 
 ## Delivery Phases
 
 ### Phase 2: Layout and Interaction Improvements
 
-- [ ] Merge link generation into folder-level Share action.
-- [ ] Show "People with access" inline in folder details.
-- [ ] Make "Copy link" primary action.
-- [ ] Add access-level selector (View/Edit).
-- [ ] Represent constraints (expiry/max uses) with clear toggles and badges.
-- [ ] Surface "Shared with me" section in primary navigation.
+- [x] Merge link generation into folder-level Share action.
+- [x] Show "People with access" inline in folder details.
+- [x] Make "Copy link" primary action.
+- [x] Add access-level selector (View/Edit).
+- [x] Represent constraints (expiry/max uses) with clear toggles and badges.
+- [x] Surface "Shared with me" section in primary navigation.
 
 ### Phase 3: Visual Polish
 
-- [ ] Design sharing modal pattern.
-- [ ] Add user avatars/identicons for connected members.
-- [ ] Replace technical sync state labels with friendly status indicators.
-- [ ] Add high-quality empty states and onboarding cues.
+- [x] Design sharing modal pattern.
+- [x] Add user avatars/identicons for connected members.
+- [x] Replace technical sync state labels with friendly status indicators.
+- [x] Add high-quality empty states and onboarding cues.
 
 ## Out of Scope
 
@@ -50,3 +50,4 @@ This story tracks only remaining UX/layout and visual-polish work.
 
 - `packages/web/src/`
 - `docs/05-project-structure-and-guidelines.md`
+- `spdd/prompt/GGQPA-003-202605081230-[Canvas]-shared-folder-ui-flow-redesign-phase-2-and-3.md`

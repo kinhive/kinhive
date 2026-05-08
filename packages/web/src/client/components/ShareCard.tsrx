@@ -32,6 +32,9 @@ export component ShareCard(&{
 						</span>
 					</div>
 				</div>
+				<p
+					class="text-sm text-(--color-text-secondary) mb-2"
+				>"Manage people, access level, and invite links from this folder."</p>
 
 				<div
 					class="flex items-center gap-2 text-xs font-mono text-(--color-text-secondary) mb-2"
@@ -41,16 +44,21 @@ export component ShareCard(&{
 
 				if (share.rootPath) {
 					<p class="text-xs text-(--color-text-muted) truncate">
-						"Root: "
-
-						{share.rootPath}
+						{`Root: ${share.rootPath}`}
 					</p>
 				}
 			</div>
 
 			<div class="flex gap-2 w-full md:w-auto shrink-0">
 				<button
-					class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-(--color-secondary-border) bg-(--color-secondary-bg) text-(--color-text-heading) text-xs font-semibold"
+					class="action-primary flex-1 md:flex-none"
+					onClick={(e) => {
+						e.stopPropagation();
+						onViewDetails();
+					}}
+				>"Share"</button>
+				<button
+					class="action-secondary flex-1 md:flex-none"
 					onClick={(e) => {
 						e.stopPropagation();
 						onViewDetails();
