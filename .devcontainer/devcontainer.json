@@ -20,8 +20,8 @@
 		// Cargo registry and git caches: major speedup for Rust test/build loops
 		"source=kinhive-cargo-registry,target=/usr/local/cargo/registry,type=volume",
 		"source=kinhive-cargo-git,target=/usr/local/cargo/git,type=volume",
-		// OpenCode config, sessions, state, and cache: preserves agent continuity across rebuilds
-		"source=kinhive-opencode-config,target=/home/node/.config/opencode,type=volume",
+		// OpenCode sessions, state, and cache: preserves agent continuity across rebuilds.
+		// User configuration is installed by dotfiles into /home/node/.config/opencode.
 		"source=kinhive-opencode-data,target=/home/node/.local/share/opencode,type=volume",
 		"source=kinhive-opencode-state,target=/home/node/.local/state/opencode,type=volume",
 		"source=kinhive-opencode-cache,target=/home/node/.cache/opencode,type=volume",
