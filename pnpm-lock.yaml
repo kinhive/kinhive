@@ -28,10 +28,10 @@ importers:
         version: 24.0.4
       '@tsrx/eslint-parser':
         specifier: 0.3.52
-        version: 0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.42(@typescript-eslint/types@8.59.2))
+        version: 0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.52(@typescript-eslint/types@8.59.2))
       '@tsrx/eslint-plugin':
         specifier: 0.3.52
-        version: 0.3.52(@tsrx/eslint-parser@0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.42(@typescript-eslint/types@8.59.2)))(@typescript-eslint/parser@8.59.2(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.3.0(jiti@2.7.0))
+        version: 0.3.52(@tsrx/eslint-parser@0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.52(@typescript-eslint/types@8.59.2)))(@typescript-eslint/parser@8.59.2(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.3.0(jiti@2.7.0))
       '@tsrx/prettier-plugin':
         specifier: 0.3.52
         version: 0.3.52(@typescript-eslint/types@8.59.2)(prettier@3.8.3)
@@ -93,8 +93,8 @@ importers:
   packages/web:
     dependencies:
       '@ripple-ts/vite-plugin':
-        specifier: 0.3.42
-        version: 0.3.42(@typescript-eslint/types@8.59.2)
+        specifier: 0.3.52
+        version: 0.3.52(@typescript-eslint/types@8.59.2)
       '@tanstack/query-core':
         specifier: ^5.100.9
         version: 5.100.9
@@ -102,8 +102,8 @@ importers:
         specifier: ^17.4.2
         version: 17.4.2
       ripple:
-        specifier: 0.3.42
-        version: 0.3.42(@typescript-eslint/types@8.59.2)
+        specifier: 0.3.52
+        version: 0.3.52(@typescript-eslint/types@8.59.2)
       zod:
         specifier: ^4.4.3
         version: 4.4.3
@@ -511,8 +511,8 @@ packages:
     resolution: {integrity: sha512-y+xFx+Zz54Xhr8jUdnLENYnt7Y7GEDL6Q03ga7rTtX8DVwefX9H+hQEPgJp1nda7vdH+wJ9/HBVvyfBuW9x6rA==}
     engines: {node: '>=18.17.0', npm: '>=9.5.0'}
 
-  '@ripple-ts/adapter@0.3.42':
-    resolution: {integrity: sha512-EJ/opqXiLsE2T1ndDj166+mILWT11MGdzyGaI+z1mvHJl/SnErxJ8PH5CA2UKzz6mMroCeePO6liPiFUhpTX2Q==}
+  '@ripple-ts/adapter@0.3.52':
+    resolution: {integrity: sha512-LYcyKjs5CWfz+5t83EuVj7CjxKewu3YY38/JisrtTYJ99cGej2C6TpVd6vB3D8jwH/2ARQpof/iN1V7ZbzBB1Q==}
 
   '@ripple-ts/language-server@0.3.52':
     resolution: {integrity: sha512-RY9cw9d3RvMrJ7VLyecifOFIu7yAnlWqHGFXqaxYdyAmom63krmxt5HD8QXgfRNF+RnhlKmzdN7u+L311ZeXrA==}
@@ -520,8 +520,8 @@ packages:
     peerDependencies:
       typescript: ^5.9.3
 
-  '@ripple-ts/vite-plugin@0.3.42':
-    resolution: {integrity: sha512-LWq4cxd84DsPabCp9kW+0WNFZQU+qZUnNOo22vZ1d6WpLRhs0S9AnRO1U7MKgYITktDY0M8EP6+DEZTsli8uAw==}
+  '@ripple-ts/vite-plugin@0.3.52':
+    resolution: {integrity: sha512-S1HaJPYItjBb6h3h2A/+LpV8VA4+3M3iyyaBGj1D3v1CHUCkeTRXSvyYZxj1qGnXKm2zTrbRgnR8R7gUoPvYRA==}
     hasBin: true
 
   '@rolldown/binding-android-arm64@1.0.0-rc.18':
@@ -785,9 +785,6 @@ packages:
   '@tsconfig/node24@24.0.4':
     resolution: {integrity: sha512-2A933l5P5oCbv6qSxHs7ckKwobs8BDAe9SJ/Xr2Hy+nDlwmLE1GhFh/g/vXGRZWgxBg9nX/5piDtHR9Dkw/XuA==}
 
-  '@tsrx/core@0.0.22':
-    resolution: {integrity: sha512-Qo9YGXM9cj8rwoUwcHlFwAhkyXj/ocEcU2ZLJ7Z5xydMcm5xzDDVgmLJwyNwH0BCN46m4WZMQg4LiVQ6T63GKQ==}
-
   '@tsrx/core@0.1.2':
     resolution: {integrity: sha512-bIcb4ozKvGkhdcq+V1EmkwHDXP91AQMDRqM1mAFMORyhCcsFqr/3h9X4U+rtxT7AFtyA/w8zMQO77pp1w9KByg==}
 
@@ -810,9 +807,6 @@ packages:
     resolution: {integrity: sha512-5ndDCmRYBwZzh0o293+AiZabYkSEGtw1lA5K9BFImxXOtKYb4YyhQC6KV+VNgE3KDaADS4mw/z1I5alx7NaGfw==}
     peerDependencies:
       prettier: '>=2.0.0'
-
-  '@tsrx/ripple@0.0.24':
-    resolution: {integrity: sha512-rp0P108RNngA/T76HQjQZRPn0Y+7H2KebDAKZuFeqAOBJvfL4ML5NRoAkWL/V2IXHYouguvB5x0BLKVUp9BCrQ==}
 
   '@tsrx/ripple@0.1.2':
     resolution: {integrity: sha512-E3aobIZHVTwSge17mZm3x1yD3Cm2Mf2ok5z+djBXDCBM/zbaYxOaHVdoxiCvpRMAVHagDK12xo19eWWK/zxnQA==}
@@ -2040,8 +2034,8 @@ packages:
   rfdc@1.4.1:
     resolution: {integrity: sha512-q1b3N5QkRUWUl7iyylaaj3kOpIT0N2i9MqIEQXP73GVsN9cw3fdx8X63cEmWhJGi2PPCF23Ijp7ktmd39rawIA==}
 
-  ripple@0.3.42:
-    resolution: {integrity: sha512-xvlA/Yx3jptRgI/jU7Fqjgknjz4MSmdqJ1N1rVbwbLnkOXqgohsOq2JO2iHlvHA7OQ1zjuhd2q2Y5QQFraGSyw==}
+  ripple@0.3.52:
+    resolution: {integrity: sha512-/US//H4Ky7seaFQus6Dzx1jyCMj79O7+jTc+BPBnIQi0CoVdHLj9xvAF8B1w7EiMU5c767y3tmVN44/2OtoqxQ==}
 
   rolldown@1.0.0-rc.18:
     resolution: {integrity: sha512-phmyKBpuBdRYDf4hgyynGAYn/rDDe+iZXKVJ7WX5b1zQzpLkP5oJRPGsfJuHdzPMlyyEO/4sPW6yfSx2gf7lVg==}
@@ -2811,7 +2805,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@ripple-ts/adapter@0.3.42': {}
+  '@ripple-ts/adapter@0.3.52': {}
 
   '@ripple-ts/language-server@0.3.52(@tsrx/ripple@0.1.2(@typescript-eslint/types@8.59.2))(@typescript-eslint/types@8.59.2)(@volar/language-service@2.4.28)(typescript@6.0.3)':
     dependencies:
@@ -2832,10 +2826,10 @@ snapshots:
       - '@typescript-eslint/types'
       - '@volar/language-service'
 
-  '@ripple-ts/vite-plugin@0.3.42(@typescript-eslint/types@8.59.2)':
+  '@ripple-ts/vite-plugin@0.3.52(@typescript-eslint/types@8.59.2)':
     dependencies:
-      '@ripple-ts/adapter': 0.3.42
-      '@tsrx/ripple': 0.0.24(@typescript-eslint/types@8.59.2)
+      '@ripple-ts/adapter': 0.3.52
+      '@tsrx/ripple': 0.1.2(@typescript-eslint/types@8.59.2)
     transitivePeerDependencies:
       - '@typescript-eslint/types'
 
@@ -3036,21 +3030,6 @@ snapshots:
 
   '@tsconfig/node24@24.0.4': {}
 
-  '@tsrx/core@0.0.22(@typescript-eslint/types@8.59.2)':
-    dependencies:
-      '@jridgewell/sourcemap-codec': 1.5.5
-      '@noble/hashes': 2.2.0
-      '@sveltejs/acorn-typescript': 1.0.9(acorn@8.16.0)
-      '@types/estree': 1.0.9
-      '@types/estree-jsx': 1.0.5
-      acorn: 8.16.0
-      esrap: 2.2.6(@typescript-eslint/types@8.59.2)
-      is-reference: 3.0.3
-      magic-string: 0.30.21
-      zimmerframe: 1.1.4
-    transitivePeerDependencies:
-      - '@typescript-eslint/types'
-
   '@tsrx/core@0.1.2(@typescript-eslint/types@8.59.2)':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.5.5
@@ -3066,17 +3045,17 @@ snapshots:
     transitivePeerDependencies:
       - '@typescript-eslint/types'
 
-  '@tsrx/eslint-parser@0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.42(@typescript-eslint/types@8.59.2))':
+  '@tsrx/eslint-parser@0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.52(@typescript-eslint/types@8.59.2))':
     dependencies:
       '@tsrx/ripple': 0.1.2(@typescript-eslint/types@8.59.2)
       eslint: 10.3.0(jiti@2.7.0)
-      ripple: 0.3.42(@typescript-eslint/types@8.59.2)
+      ripple: 0.3.52(@typescript-eslint/types@8.59.2)
     transitivePeerDependencies:
       - '@typescript-eslint/types'
 
-  '@tsrx/eslint-plugin@0.3.52(@tsrx/eslint-parser@0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.42(@typescript-eslint/types@8.59.2)))(@typescript-eslint/parser@8.59.2(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.3.0(jiti@2.7.0))':
+  '@tsrx/eslint-plugin@0.3.52(@tsrx/eslint-parser@0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.52(@typescript-eslint/types@8.59.2)))(@typescript-eslint/parser@8.59.2(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.3.0(jiti@2.7.0))':
     dependencies:
-      '@tsrx/eslint-parser': 0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.42(@typescript-eslint/types@8.59.2))
+      '@tsrx/eslint-parser': 0.3.52(@typescript-eslint/types@8.59.2)(eslint@10.3.0(jiti@2.7.0))(ripple@0.3.52(@typescript-eslint/types@8.59.2))
       '@typescript-eslint/parser': 8.59.2(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3)
       eslint: 10.3.0(jiti@2.7.0)
 
@@ -3084,15 +3063,6 @@ snapshots:
     dependencies:
       '@tsrx/core': 0.1.2(@typescript-eslint/types@8.59.2)
       prettier: 3.8.3
-    transitivePeerDependencies:
-      - '@typescript-eslint/types'
-
-  '@tsrx/ripple@0.0.24(@typescript-eslint/types@8.59.2)':
-    dependencies:
-      '@tsrx/core': 0.0.22(@typescript-eslint/types@8.59.2)
-      esrap: 2.2.6(@typescript-eslint/types@8.59.2)
-      is-reference: 3.0.3
-      zimmerframe: 1.1.4
     transitivePeerDependencies:
       - '@typescript-eslint/types'
 
@@ -4251,9 +4221,10 @@ snapshots:
 
   rfdc@1.4.1: {}
 
-  ripple@0.3.42(@typescript-eslint/types@8.59.2):
+  ripple@0.3.52(@typescript-eslint/types@8.59.2):
     dependencies:
-      '@tsrx/ripple': 0.0.24(@typescript-eslint/types@8.59.2)
+      '@tsrx/core': 0.1.2(@typescript-eslint/types@8.59.2)
+      '@tsrx/ripple': 0.1.2(@typescript-eslint/types@8.59.2)
       '@types/estree': 1.0.9
       '@types/estree-jsx': 1.0.5
       clsx: 2.1.1
