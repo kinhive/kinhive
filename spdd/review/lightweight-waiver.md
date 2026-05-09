@@ -153,7 +153,12 @@ Update the entry for each commit where you rely on lightweight flow.
 - Risk check: lint-staged glob change adds `.md` to pre-commit prettier; no runtime impact. Dashboard fix is cosmetic.
 - Follow-up: None.
 
-## 2026-05-09 — Playwright MCP refactor + context7 sync + mcp.json
+## 2026-05-09 — Story 19 Phase 1: minimatch pnpm override
+
+- Scope: package.json (pnpm.overrides), pnpm-lock.yaml, requirements/Story 19
+- Why lightweight: Security remediation — add pnpm.overrides to force minimatch>=10.2.3 for transitive dependency via bash-language-server. No production code changes.
+- Risk check: Override only affects devDependency resolution. bash-language-server tested and working. All minimatch instances now at 10.2.5.
+- Follow-up: Phase 2 (hickory) blocked on Iroh upstream — monitor releases.
 
 - Scope: .vscode/mcp.json (new), .devcontainer/devcontainer.json, .devcontainer/README.md, opencode.jsonc, .github/copilot-instructions.md
 - Why lightweight: Tooling — replace bash wrapper script with direct `npx @playwright/mcp` invocation in MCP configs. Move MCP server definitions from devcontainer.json to `.vscode/mcp.json`. Add context7 usage section to copilot-instructions. No runtime code changes.

@@ -75,5 +75,10 @@
 		"typescript-language-server": "5.1.3",
 		"vitest": "^4.1.5",
 		"yaml-language-server": "1.23.0"
+	},
+	"pnpm": {
+		"overrides": {
+			"minimatch@<10.2.3": ">=10.2.3"
+		}
 	}
 }

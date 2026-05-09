@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Triage complete, remediation paths documented
+- State: Partial
+- Readiness: Phase 1 complete (minimatch override applied); Phase 2 deferred (hickory blocked on Iroh upstream)
 - Priority: Low (no production-exploitable vulnerabilities; all are transitive dependencies)
 
 ## Story
@@ -50,10 +50,10 @@ so that known vulnerabilities in transitive dependencies are addressed or explic
 
 ## Acceptance Criteria
 
-- [ ] minimatch alerts resolved (override or bash-language-server update)
+- [x] minimatch alerts resolved (pnpm.overrides in root package.json: `minimatch@<10.2.3` → `>=10.2.3`)
 - [ ] hickory alerts tracked; Iroh upstream monitored for fix
-- [ ] All resolved alerts dismissed on GitHub with rationale
-- [ ] Remaining unresolvable alerts documented with risk acceptance
+- [ ] All resolved alerts dismissed on GitHub with rationale (requires manual GitHub UI action)
+- [x] Remaining unresolvable alerts documented with risk acceptance (hickory — blocked on Iroh)
 
 ## Phases
 
