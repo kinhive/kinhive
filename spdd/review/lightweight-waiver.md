@@ -152,3 +152,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Bugfix — CI failing on unformatted markdown. Root cause: lint-staged and format-changes.sh excluded `.md` files. Dashboard script wrongly badged "Proposed" stories as ✅ when readiness contained "complete".
 - Risk check: lint-staged glob change adds `.md` to pre-commit prettier; no runtime impact. Dashboard fix is cosmetic.
 - Follow-up: None.
+
+## 2026-05-09 — Playwright MCP refactor + context7 sync + mcp.json
+
+- Scope: .vscode/mcp.json (new), .devcontainer/devcontainer.json, .devcontainer/README.md, opencode.jsonc, .github/copilot-instructions.md
+- Why lightweight: Tooling — replace bash wrapper script with direct `npx @playwright/mcp` invocation in MCP configs. Move MCP server definitions from devcontainer.json to `.vscode/mcp.json`. Add context7 usage section to copilot-instructions. No runtime code changes.
+- Risk check: Zero runtime impact. MCP configs are developer tooling only. Bash script kept for headed-mode fallback.
+- Follow-up: None.

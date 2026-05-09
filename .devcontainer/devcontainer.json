@@ -83,19 +83,7 @@
 				"GitHub.copilot-chat",
 				"bierner.markdown-mermaid",
 				"rust-lang.rust-analyzer"
-			],
-			"mcp": {
-				"servers": {
-					"tsrx": {
-						"command": "npx",
-						"args": ["-y", "@tsrx/mcp"]
-					},
-					"playwright": {
-						"command": "bash",
-						"args": ["scripts/playwright-mcp-devcontainer.sh"]
-					}
-				}
-			}
+			]
 		}
 	}
 }

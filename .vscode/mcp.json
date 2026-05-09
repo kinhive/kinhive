@@ -1,0 +1,19 @@
+{
+	"servers": {
+		"tsrx": {
+			"command": "npx",
+			"args": ["-y", "@tsrx/mcp"]
+		},
+		"playwright": {
+			"command": "npx",
+			"args": [
+				"@playwright/mcp",
+				"--browser",
+				"chrome",
+				"--headless",
+				"--no-sandbox",
+				"--isolated"
+			]
+		}
+	}
+}

@@ -19,7 +19,7 @@
 		"playwright": {
 			"type": "local",
 			"enabled": true,
-			"command": ["bash", "scripts/playwright-mcp-devcontainer.sh"],
+			"command": ["npx", "@playwright/mcp", "--browser", "chrome", "--headless", "--no-sandbox", "--isolated"],
 			"environment": {
 				"PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
 			},

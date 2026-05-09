@@ -49,6 +49,13 @@ The sharing, trust, and content-retrieval logic is intended to become an **indep
 
 See `.github/instructions/web.instructions.md` → "UI Terminology" for the full mapping table and writing conventions.
 
+## Library Documentation Lookup (context7)
+
+- **Always use context7 MCP before relying on model knowledge** for library/framework APIs, configuration, and usage patterns — model training data may be outdated.
+- **Workflow**: First `resolve-library-id` to find the library, then `get-library-docs` to fetch current documentation.
+- **When to use**: checking current API signatures, looking up configuration options, verifying breaking changes between versions, resolving ambiguity about correct usage.
+- **When NOT to use**: for internal/proprietary code or questions about this codebase (use search tools instead).
+
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
 - Formatting: `pnpm format` (Prettier). Linting: `pnpm lint` (ESLint). Both run on commit via lint-staged.
 - For complex tasks, track work as user stories in `requirements/` and design contracts in `spdd/prompt/`. See `docs/spdd-workflow-reference.md`.

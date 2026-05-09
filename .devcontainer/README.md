@@ -67,7 +67,7 @@ Playwright MCP is configured to run **headless by default** inside the devcontai
 
 - No host display server, X11 authorization, or host browser is required for normal MCP use.
 - The browser binary is installed by `post-create.sh` into the mounted Playwright cache at `/ms-playwright`.
-- OpenCode uses the project `opencode.jsonc` MCP server named `playwright`. VS Code uses the same helper script from `devcontainer.json`.
+- Both OpenCode (`opencode.jsonc`) and VS Code (`.vscode/mcp.json`) launch `npx @playwright/mcp` directly with `--headless --no-sandbox --isolated` flags.
 
 Headed mode remains available as an explicit opt-in for local debugging:
 
