@@ -64,7 +64,7 @@ so that security and compatibility improvements land safely with repeatable veri
 
 ### Phase 4: Deferred Exact/Major Candidates
 
-- [ ] `lint-staged` v17: defer until release notes are reviewed and pre-commit hooks are tested locally without bypassing hooks.
+- [x] `lint-staged` v17: upgraded after release-note review confirmed the local Node 24 and Git 2.52 toolchain satisfies the new floors.
 - [x] `@ripple-ts/vite-plugin`/`ripple` 0.3.52: upgraded together after explicit maintainer approval because both are exact-pinned 0.x runtime/compiler dependencies.
 
 ### Phase 5: Tailwind Syntax Modernization
@@ -92,7 +92,15 @@ so that security and compatibility improvements land safely with repeatable veri
   - `pnpm --filter @kinhive/web test:integration`: 1 file, 5 tests passed.
   - `pnpm --filter @kinhive/web build-storybook`: passed.
   - `pnpm exec playwright test test_search_ui.spec.ts`: primary E2E passed.
-  - `pnpm outdated -r`: remaining candidates are `@types/node` v25 and `lint-staged` v17.
+  - `pnpm outdated -r`: remaining candidates were `@types/node` v25 and `lint-staged` v17.
+- 2026-05-09 `lint-staged` follow-up:
+  - `lint-staged` 16.4.0 -> 17.0.3.
+  - v17 requires Node >=22.22.1 and Git >=2.32.0; local verification used Node 24.12.0 and Git 2.52.0.
+  - Existing inline `package.json` lint-staged config avoids the v17 YAML optional dependency migration concern.
+  - `pnpm exec lint-staged`: passed with `package.json` staged, exercising the configured prettier and eslint tasks.
+  - `pnpm lint`: passed.
+  - `pnpm format:check`: passed.
+  - `pnpm outdated -r`: remaining candidate is `@types/node` v25, deferred by the Node 24 runtime criteria above.
 
 ## Out of Scope
 
