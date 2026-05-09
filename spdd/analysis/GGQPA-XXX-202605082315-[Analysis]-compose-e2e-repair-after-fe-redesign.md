@@ -4,7 +4,7 @@
 | ------ | ----------------------------------------------------------------------------------------- |
 | ID     | GGQPA-XXX-202605082315-[Analysis]-compose-e2e-repair-after-fe-redesign                    |
 | Story  | Follow-up to `requirements/[User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md` |
-| Status | Proposed follow-up                                                                        |
+| Status | Local E2E selector repair implemented                                                     |
 | Author | Sisyphus                                                                                  |
 
 ---
@@ -65,3 +65,11 @@ Out of scope:
 - UI copy may still be in flux after the redesign; use role/name selectors, but keep helpers small so updates are localized.
 - Browser tests from inside a devcontainer may fail for networking reasons even when CI would pass; treat local devcontainer failures separately from CI host failures.
 - File sync timing remains asynchronous; assertions should wait for user-visible sync completion or filesystem state rather than fixed sleeps.
+
+## Implementation Note - 2026-05-09
+
+The local `tests/e2e/test_search_ui.spec.ts` suite was repaired against the redesigned UI copy and structure:
+
+- `tests/e2e/test_search_ui.helpers.ts` now waits for the current Folders empty state and opens the redesigned create/join modals by their visible button names.
+- `tests/e2e/test_search_ui.spec.ts` now uses the current details modal close button, invite-link controls, peer-list copy, and a stable Folder ID extraction from the visible details card.
+- Verification passed locally with `pnpm exec playwright test tests/e2e/test_search_ui.spec.ts --project=chromium`, `pnpm test:ci`, `pnpm lint`, `pnpm format:check`, and file diagnostics on the changed Playwright files.

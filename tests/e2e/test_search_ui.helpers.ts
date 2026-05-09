@@ -10,7 +10,10 @@ export async function waitForSharesReady(page: Page) {
 	await page.waitForFunction(
 		() => {
 			const pageText = document.body.textContent || "";
-			return pageText.includes("No shares yet") || pageText.includes("Details");
+			return (
+				pageText.includes("No shared folders yet") ||
+				pageText.includes("Details")
+			);
 		},
 		{ timeout: 10000 },
 	);
@@ -26,7 +29,7 @@ export async function closeShareDetails(page: Page) {
 		return;
 	}
 
-	await page.locator("button", { hasText: "✕" }).first().click();
+	await page.getByRole("button", { name: "Close" }).click();
 	await expect(page.getByText("Folder ID")).not.toBeVisible();
 }
 
@@ -41,7 +44,7 @@ export async function openShareDetails(page: Page, shareName?: string) {
 
 	await expect(card).toBeVisible();
 	await card.getByRole("button", { name: "Details" }).click();
-	await expect(page.locator("button", { hasText: "✕" }).first()).toBeVisible();
+	await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
 	await expect(page.getByText("Folder ID")).toBeVisible({ timeout: 15000 });
 }
 
@@ -78,12 +81,12 @@ export async function createShareViaModal(
 	name: string,
 	rootPath: string,
 ) {
-	await page.getByRole("button", { name: "New Folder" }).click();
+	await page.getByRole("button", { name: "Share a Folder" }).click();
 	await expect(
 		page.getByRole("heading", { name: "New Shared Folder" }),
 	).toBeVisible();
 	await page.getByLabel("Folder Name").fill(name);
-	await page.getByLabel("Local Directory (required)").fill(rootPath);
+	await page.getByLabel("Local Folder (required)").fill(rootPath);
 	await page.getByRole("button", { name: "Create" }).click();
 	await expect(
 		page.getByRole("heading", { name: "New Shared Folder" }),
@@ -96,7 +99,7 @@ export async function joinShareViaModal(
 	ticket: string,
 	rootPath?: string,
 ) {
-	await page.getByRole("button", { name: "Add Shared Folder" }).click();
+	await page.getByRole("button", { name: "Join Shared Folder" }).click();
 	await expect(
 		page.getByRole("heading", { name: "Add Shared Folder" }),
 	).toBeVisible();
