@@ -66,6 +66,15 @@ export const App = () => {
 - **`api.test.ts`** — Type contract tests
 - Run: `pnpm --filter @kinhive/web test:unit`
 
+## Storybook Preview
+
+- Run locally with `pnpm --filter @kinhive/web storybook`
+- Build the static preview with `pnpm --filter @kinhive/web build-storybook`
+- Story files live in `src/client/stories/` and mount real Ripple components with the shared `mountComponent` test helper
+- Storybook uses the web Vite config plus the Ripple plugin; `.tsrx` stories stay as thin wrappers over real components so the preview stays aligned with the app runtime
+- Theme switching is exposed through the Storybook toolbar, and viewport presets come from the `storybook/viewport` addon
+- If Storybook/Vite and TSRX ever diverge, keep the fallback path as story wrappers that mount the real component instead of duplicating component logic
+
 ## Key Conventions
 
 1. **Keep mutations in hooks**: API side effects belong in `.ripple` hook files

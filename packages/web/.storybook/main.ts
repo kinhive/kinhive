@@ -39,6 +39,7 @@ function skipStorybookTsrxTransform(plugin: PluginOption): PluginOption {
 
 const config: StorybookConfig = {
 	stories: ["../src/client/**/*.stories.@(js|mjs|ts|mts)"],
+	addons: ["storybook/viewport"],
 	framework: "@storybook/html-vite",
 	core: {
 		disableTelemetry: true,

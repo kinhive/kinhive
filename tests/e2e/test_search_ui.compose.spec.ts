@@ -10,14 +10,22 @@ import {
 	waitForFile,
 	waitForSharesReady,
 } from "./test_search_ui.helpers.ts";
+import { E2E_TIMEOUTS } from "./e2eTimeouts.ts";
 
 // ── Service URLs ──────────────────────────────────────────────────────────────
 // Override via COMPOSE_PEER1_URL / COMPOSE_PEER2_URL (see compose-e2e.env).
-// Default to compose DNS names so the spec works when Playwright is attached
-// to the kinhive-network (devcontainer); in CI Playwright runs on the host and
-// these vars should be set to http://localhost:3000 / http://localhost:3002.
-const peer1Web = process.env.COMPOSE_PEER1_URL ?? "http://peer-1-web:3000";
-const peer2Web = process.env.COMPOSE_PEER2_URL ?? "http://peer-2-web:3002";
+// Default to localhost for local non-Docker runs; CI can still set explicit URLs.
+// The compose network can override these with peer-1/peer-2 DNS names when needed.
+const peer1Web =
+	process.env.COMPOSE_PEER1_URL ??
+	(process.env.CI === "true"
+		? "http://peer-1-web:3000"
+		: "http://localhost:3000");
+const peer2Web =
+	process.env.COMPOSE_PEER2_URL ??
+	(process.env.CI === "true"
+		? "http://peer-2-web:3002"
+		: "http://localhost:3002");
 
 // ── Bind-mount roots (host side) ─────────────────────────────────────────────────
 // docker-compose.yml mounts:
@@ -31,6 +39,21 @@ const peer1SharedRoot = path.resolve(
 const peer2SyncRoot = path.resolve(
 	process.env.PEER2_SYNC_DIR ?? ".data/compose-e2e/peer-2-sync",
 );
+
+function usesLocalhost(url: string): boolean {
+	const hostname = new URL(url).hostname;
+	return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
+const localPeerPaths = usesLocalhost(peer1Web) && usesLocalhost(peer2Web);
+
+function ownerBackendPath(slug: string): string {
+	return localPeerPaths ? path.join(peer1SharedRoot, slug) : `/shared/${slug}`;
+}
+
+function readerBackendPath(slug: string): string {
+	return localPeerPaths ? path.join(peer2SyncRoot, slug) : `/sync/${slug}`;
+}
 
 test.beforeAll(async () => {
 	await fs.mkdir(peer1SharedRoot, { recursive: true });
@@ -77,23 +100,25 @@ test("compose: create folder and generate link", async ({ page }) => {
 	await createShareViaModal(
 		page,
 		`Compose Ticket ${Date.now()}`,
-		`/shared/${shareSlug}`,
+		ownerBackendPath(shareSlug),
 	);
 	await openShareDetails(page);
 
-	await page.getByRole("button", { name: "Get view-only link" }).click();
+	await page.getByRole("button", { name: "Create link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Link will appear here..."]',
+		'textarea[placeholder="Your generated link will appear here."]',
 	);
 	await expect(ticketTextarea).toBeVisible();
-	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30000 });
+	await expect(ticketTextarea).not.toHaveValue("", {
+		timeout: E2E_TIMEOUTS.ticketTextarea,
+	});
 });
 
 test("compose: syncs a file from peer one into peer two", async ({
 	page,
 	context,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(E2E_TIMEOUTS.pageSyncFile);
 
 	const shareSlug = `compose-sync-${Date.now()}`;
 	const ownerDir = path.join(peer1SharedRoot, shareSlug);
@@ -108,7 +133,7 @@ test("compose: syncs a file from peer one into peer two", async ({
 	await waitForSharesReady(page);
 
 	const shareName = `Compose Sync ${Date.now()}`;
-	await createShareViaModal(page, shareName, `/shared/${shareSlug}`);
+	await createShareViaModal(page, shareName, ownerBackendPath(shareSlug));
 
 	// Write the source file on the host side; the container sees it under /shared.
 	const relativeFilePath = "nested/hello.txt";
@@ -121,11 +146,13 @@ test("compose: syncs a file from peer one into peer two", async ({
 	await sleep(3_500);
 
 	await openShareDetails(page, shareName);
-	await page.getByRole("button", { name: "Get view-only link" }).click();
+	await page.getByRole("button", { name: "Create link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Link will appear here..."]',
+		'textarea[placeholder="Your generated link will appear here."]',
 	);
-	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30_000 });
+	await expect(ticketTextarea).not.toHaveValue("", {
+		timeout: E2E_TIMEOUTS.ticketTextarea,
+	});
 	const ticket = await ticketTextarea.inputValue();
 
 	const peer2 = await context.newPage();
@@ -135,10 +162,12 @@ test("compose: syncs a file from peer one into peer two", async ({
 	await waitForSharesReady(peer2);
 
 	// The container syncs into /sync/<slug> which maps to peer-2-sync/<slug> on host.
-	await joinShareViaModal(peer2, ticket, `/sync/${shareSlug}`);
-	await waitForFile(readerFilePath, 45_000);
+	await joinShareViaModal(peer2, ticket, readerBackendPath(shareSlug));
+	await waitForFile(readerFilePath, E2E_TIMEOUTS.composeSyncFile);
 	await expect
-		.poll(() => fs.readFile(readerFilePath, "utf8"), { timeout: 10_000 })
+		.poll(() => fs.readFile(readerFilePath, "utf8"), {
+			timeout: E2E_TIMEOUTS.composeSyncFile,
+		})
 		.toBe("hello from compose peer one");
 	await peer2.close();
 });

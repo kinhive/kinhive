@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { E2E_TIMEOUTS } from "./e2eTimeouts.ts";
 
 /** Regex matching the expected page title. Use this in both spec files so a
  *  title change only needs to be updated here. */
@@ -15,7 +16,7 @@ export async function waitForSharesReady(page: Page) {
 				pageText.includes("Details")
 			);
 		},
-		{ timeout: 10000 },
+		{ timeout: E2E_TIMEOUTS.waitForSharesReady },
 	);
 }
 
@@ -30,7 +31,9 @@ export async function closeShareDetails(page: Page) {
 	}
 
 	await page.getByRole("button", { name: "Close" }).click();
-	await expect(page.getByText("Folder ID")).not.toBeVisible();
+	await expect(page.getByText("Folder ID")).not.toBeVisible({
+		timeout: E2E_TIMEOUTS.detailsFadeOut,
+	});
 }
 
 export async function openShareDetails(page: Page, shareName?: string) {
@@ -45,7 +48,9 @@ export async function openShareDetails(page: Page, shareName?: string) {
 	await expect(card).toBeVisible();
 	await card.getByRole("button", { name: "Details" }).click();
 	await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
-	await expect(page.getByText("Folder ID")).toBeVisible({ timeout: 15000 });
+	await expect(page.getByText("Folder ID")).toBeVisible({
+		timeout: E2E_TIMEOUTS.openShareDetails,
+	});
 }
 
 // ── Filesystem helpers ────────────────────────────────────────────────────────

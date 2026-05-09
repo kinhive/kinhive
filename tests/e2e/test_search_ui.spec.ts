@@ -13,6 +13,7 @@ import {
 	waitForFile,
 	waitForSharesReady,
 } from "./test_search_ui.helpers.ts";
+import { E2E_TIMEOUTS } from "./e2eTimeouts.ts";
 
 type PeerConfig = {
 	name: string;
@@ -164,7 +165,7 @@ test.beforeAll(async () => {
 			async () =>
 				(await httpOk("http://localhost:3001/api/nodeInfo")) &&
 				(await httpOk("http://localhost:3002/api/nodeInfo")),
-			60_000,
+			E2E_TIMEOUTS.peerServersReady,
 		);
 	} catch (e) {
 		// Best-effort cleanup if startup fails.
@@ -228,11 +229,13 @@ test("create share and generate ticket", async ({ page }) => {
 		'textarea[placeholder="Your generated link will appear here."]',
 	);
 	await expect(ticketTextarea).toBeVisible();
-	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30000 });
+	await expect(ticketTextarea).not.toHaveValue("", {
+		timeout: E2E_TIMEOUTS.ticketTextarea,
+	});
 });
 
 test("join via ticket between two peers", async ({ page, context }) => {
-	test.setTimeout(60_000);
+	test.setTimeout(E2E_TIMEOUTS.pageJoinTicket);
 	await page.goto("/");
 	await page.getByRole("button", { name: "Folders" }).click();
 
@@ -257,7 +260,9 @@ test("join via ticket between two peers", async ({ page, context }) => {
 		'textarea[placeholder="Your generated link will appear here."]',
 	);
 	await expect(ticketTextarea).toBeVisible();
-	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30000 });
+	await expect(ticketTextarea).not.toHaveValue("", {
+		timeout: E2E_TIMEOUTS.ticketTextarea,
+	});
 	const ticketFull = await ticketTextarea.inputValue();
 	const [ticket, entitlementId] = ticketFull.split("#", 2);
 
@@ -295,14 +300,14 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	}
 	await expect
 		.poll(async () => ((await peer2HasShareId()) ? "joined" : "pending"), {
-			timeout: 5_000,
+			timeout: E2E_TIMEOUTS.pageJoinTicket,
 			intervals: [250, 500, 1000],
 		})
 		.toBe("joined");
 });
 
 test("syncs a file from peer one into peer two", async ({ page, context }) => {
-	test.setTimeout(90_000);
+	test.setTimeout(E2E_TIMEOUTS.pageSyncFile);
 
 	const ownerRoot = uniqueTestDir("sync-owner");
 	const readerRoot = uniqueTestDir("sync-reader");
@@ -330,7 +335,9 @@ test("syncs a file from peer one into peer two", async ({ page, context }) => {
 	const ticketTextarea = page.locator(
 		'textarea[placeholder="Your generated link will appear here."]',
 	);
-	await expect(ticketTextarea).not.toHaveValue("", { timeout: 30_000 });
+	await expect(ticketTextarea).not.toHaveValue("", {
+		timeout: E2E_TIMEOUTS.ticketTextarea,
+	});
 	const ticket = await ticketTextarea.inputValue();
 
 	const peer2 = await context.newPage();
@@ -340,10 +347,10 @@ test("syncs a file from peer one into peer two", async ({ page, context }) => {
 		peer2.getByRole("heading", { name: "Shared with me" }),
 	).toBeVisible();
 
-	await waitForFile(readerFilePath, 30_000);
+	await waitForFile(readerFilePath, E2E_TIMEOUTS.fileSyncWait);
 	await expect
 		.poll(() => fs.readFile(readerFilePath, "utf8"), {
-			timeout: 5_000,
+			timeout: E2E_TIMEOUTS.pageSyncFile,
 		})
 		.toBe("hello from peer one");
 	await peer2.close();
