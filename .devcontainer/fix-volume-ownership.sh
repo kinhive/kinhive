@@ -15,6 +15,7 @@ DIRS=(
 	/home/node/.local/share/opencode
 	/home/node/.local/state/opencode
 	/home/node/.cache/opencode
+	/home/node/.cache/ms-playwright
 	/home/node/.local/share/pnpm
 )
 

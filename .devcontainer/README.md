@@ -22,7 +22,7 @@ Root `package.json` owns the npm-based language-server versions. `post-create.sh
 
 Rebuild the devcontainer after changing `.devcontainer/devcontainer.json` or `post-create.sh`; the OpenCode session volumes and newly installed language servers are only guaranteed after a rebuild.
 
-Nine named Docker volumes accelerate rebuild cycles and improve continuity:
+Eight named Docker volumes accelerate rebuild cycles and improve continuity:
 
 | Volume                      | Mount Path                         | Purpose                                       |
 | --------------------------- | ---------------------------------- | --------------------------------------------- |
@@ -32,11 +32,10 @@ Nine named Docker volumes accelerate rebuild cycles and improve continuity:
 | `kinhive-shell-history`  | `/commandhistory/`                 | zsh command history across container restarts |
 | `kinhive-cargo-registry` | `/usr/local/cargo/registry`        | Rust crate registry cache                     |
 | `kinhive-cargo-git`      | `/usr/local/cargo/git`             | Rust git dependency cache                     |
-| `kinhive-opencode-data`  | `/home/node/.local/share/opencode` | OpenCode sessions, messages, auth, logs       |
 | `kinhive-opencode-state` | `/home/node/.local/state/opencode` | OpenCode UI state and prompt history          |
 | `kinhive-opencode-cache` | `/home/node/.cache/opencode`       | OpenCode plugin and runtime caches            |
 
-OpenCode user configuration is installed by dotfiles into `/home/node/.config/opencode`. OpenCode data volumes can include session transcripts, tool logs, and auth state. Treat these Docker volumes as local developer state and do not export or share them.
+OpenCode user configuration is installed by dotfiles into `/home/node/.config/opencode`. The mounted OpenCode volumes only preserve state and cache directories across rebuilds.
 
 **Why volumes matter**: Without them, every rebuild downloads all Node packages and Rust crates again, adding 5–10 minutes to setup time. Volumes are preserved across container stops/restarts and rebuilds.
 
@@ -64,18 +63,19 @@ If errors persist after rebuild:
 
 ## Playwright MCP
 
-Playwright is configured to run in **display-aware mode**:
+Playwright MCP is configured to run **headless by default** inside the devcontainer:
 
-- If your host has a DISPLAY environment variable and X11 socket (`/tmp/.X11-unix`), Playwright launches in headed mode (visible browser window)
-- Otherwise, it falls back to headless mode automatically
+- No host display server, X11 authorization, or host browser is required for normal MCP use.
+- The browser binary is installed by `post-create.sh` into the mounted Playwright cache at `/ms-playwright`.
+- OpenCode uses the project `opencode.jsonc` MCP server named `playwright`. VS Code uses the same helper script from `devcontainer.json`.
 
-This works on:
+Headed mode remains available as an explicit opt-in for local debugging:
 
-- **X11 sessions** (traditional Linux desktop)
-- **CachyOS with manual DISPLAY export**
-- **Wayland** (falls back to headless gracefully)
+```bash
+PLAYWRIGHT_MCP_HEADED=1 bash scripts/playwright-mcp-devcontainer.sh
+```
 
-If you need to force headless mode, edit the MCP args in `devcontainer.json` line 46–50.
+Headed mode uses the optional `/tmp/.X11-unix` bind mount from `devcontainer.json`; your host X server must authorize the container user separately.
 
 ## SPDD Tooling (openspdd)
 
