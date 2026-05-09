@@ -131,3 +131,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Documentation-only — reverse-engineered UI behavior specs from existing frontend tests, added Spec: annotations to all 16 test files. No functional code changes.
 - Risk check: All 111 frontend tests pass unchanged. Spec comments are non-functional.
 - Follow-up: None.
+
+## 2026-05-09 — Bilateral trust analysis, ES instructions, protocol layer vision
+
+- Scope: spdd/analysis/GGQPA-XXX-202605091500-*, requirements/Stories 13-15-17, .github/copilot-instructions.md, .github/instructions/backend.instructions.md, docs/README.md
+- Why lightweight: Strategic analysis + requirements refinement + agent instruction updates. No source code changes, only documentation/analysis/requirements artifacts.
+- Risk check: Zero runtime impact. Analysis documents future direction; Story 14 stages renumbered with bilateral trust stage inserted; backend instructions codify existing event-sourcing pattern already in use.
+- Follow-up: Each Story 14 stage requires full SPDD cycle when implementation begins.

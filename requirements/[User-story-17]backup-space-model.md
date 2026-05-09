@@ -20,6 +20,7 @@ Currently, all peers store and serve content they also consume. There is no conc
 ## Concept
 
 A **Backup Space** is a special ticket mode where the provider stores content without authorship rights:
+
 - Provider receives blobs and verifies hashes but cannot decrypt content
 - Owner sets storage quota; provider enforces it during sync
 - Provider can serve blobs to other authorized peers (multi-source prerequisite)
@@ -65,8 +66,8 @@ A **Backup Space** is a special ticket mode where the provider stores content wi
 
 ## Risk Assessment
 
-| Risk | Severity | Mitigation |
-|------|----------|------------|
-| Encryption key management complexity | High | Use established key derivation (HKDF from Space keypair) |
-| Quota enforcement race conditions | Medium | Atomic quota check + blob write; reject on overflow |
-| Provider storage exhaustion | Low | Provider sets hard limit; rejects beyond allocation |
+| Risk                                 | Severity | Mitigation                                               |
+| ------------------------------------ | -------- | -------------------------------------------------------- |
+| Encryption key management complexity | High     | Use established key derivation (HKDF from Space keypair) |
+| Quota enforcement race conditions    | Medium   | Atomic quota check + blob write; reject on overflow      |
+| Provider storage exhaustion          | Low      | Provider sets hard limit; rejects beyond allocation      |

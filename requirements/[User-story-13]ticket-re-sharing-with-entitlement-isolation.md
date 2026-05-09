@@ -5,7 +5,19 @@
 - State: Proposed
 - Readiness: Analysis complete, security model validated
 - Priority: High (user-facing friction)
-- References: `spdd/analysis/GGQPA-XXX-202605041000-[Analysis]-ticket-re-sharing-without-revocation.md`
+- References:
+  - `spdd/analysis/GGQPA-XXX-202605041000-[Analysis]-ticket-re-sharing-without-revocation.md`
+  - `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`
+
+## Strategic Context
+
+This story is a **tactical fix** for the immediate re-sharing problem. The long-term direction (per analysis GGQPA-XXX-202605091500) is to evolve from ticket-centric sharing to a protocol-layer model where:
+
+- Each peer independently decides whether to share content they hold (no "original owner" concept visible to recipients)
+- Peer discovery uses bilateral, per-space trust (not global trust flags)
+- Iroh DocTickets become an internal transport detail, hidden behind a higher-level "Space Invite"
+
+This story's additive-entitlement approach is compatible with that evolution: entitlements remain the access control primitive in both models.
 
 ## Problem
 
@@ -21,24 +33,25 @@ When a ticket's entitlements are all claimed or the ticket has expired, the owne
 
 ## Security Requirements
 
-1. **No metadata spill**: A new peer receiving a re-shared ticket MUST NOT learn anything about existing peers (node_ids, grant history, claim timestamps).
+1. **No metadata spill**: A new peer receiving a re-shared ticket MUST NOT learn anything about existing peers (node_ids, grant history, claim timestamps) **unless both parties have explicitly opted in to mutual discovery** for that specific space (see bilateral trust model in analysis GGQPA-XXX-202605091500). Default: zero peer knowledge. Future multi-source sync (Story 14) will introduce opt-in peer discovery, but it must never be automatic.
 2. **No cross-node reuse**: A new entitlement MUST be claimable only by the intended recipient's node, not by new machines of already-entitled peers or by anyone who intercepts the link.
 3. **Entitlement isolation**: Each entitlement operates independently — revoking one does not affect others on the same ticket.
 4. **Existing peers unaffected**: Adding new entitlements MUST NOT change the access state of already-claimed entitlements.
+5. **Source independence**: Each sharing peer presents themselves as the source — recipients should not need to know or care who the "original creator" is. The peer who invited you is your source for that space.
 
 ## Security Analysis
 
 ### What a ticket string reveals
 
-| Data | Included | Mitigation |
-|------|----------|------------|
-| Owner's node_id | Yes (in NodeAddr) | Inherent to P2P — necessary for connection |
-| Owner's relay URL | Yes | Inherent; relay sees both parties regardless |
-| Owner's direct IPs | Yes (if available) | Standard P2P behavior |
-| NamespaceId (document ID) | Yes | Needed to join the document |
-| Other peers' node_ids | **No** | iroh-docs 0.98 does not broadcast peer lists |
-| Entitlement IDs of other peers | **No** | Only the owner's event store has this; not in ticket string |
-| Number of existing peers | **No** | Not exposed in ticket or ALPN response |
+| Data                           | Included           | Mitigation                                                  |
+| ------------------------------ | ------------------ | ----------------------------------------------------------- |
+| Owner's node_id                | Yes (in NodeAddr)  | Inherent to P2P — necessary for connection                  |
+| Owner's relay URL              | Yes                | Inherent; relay sees both parties regardless                |
+| Owner's direct IPs             | Yes (if available) | Standard P2P behavior                                       |
+| NamespaceId (document ID)      | Yes                | Needed to join the document                                 |
+| Other peers' node_ids          | **No**             | iroh-docs 0.98 does not broadcast peer lists                |
+| Entitlement IDs of other peers | **No**             | Only the owner's event store has this; not in ticket string |
+| Number of existing peers       | **No**             | Not exposed in ticket or ALPN response                      |
 
 **Key finding**: iroh-docs 0.98 does **not** expose peer membership through sync. Peer B cannot discover Peer A by syncing the same document. The owner learns claimers' node_ids only through TLS handshake during ALPN claim. This provides strong natural isolation between peers.
 
@@ -82,6 +95,7 @@ TicketEvent::ReIssued {
 ### API change
 
 `POST /api/shareTicket` — when an existing ticket is found with status `Claimed` or `Expired`:
+
 - Instead of 409, create new entitlements and emit `ReIssued` event.
 - Ticket status transitions back to `Pending` (has unclaimed entitlements).
 - Existing claimed entitlements remain bound and active.
@@ -146,8 +160,8 @@ The new entitlement ID is a fresh UUID unknown to any existing peer. The ticket 
 
 ## Risk Assessment
 
-| Risk | Severity | Mitigation |
-|------|----------|------------|
-| First-claimer-wins allows interceptor to claim entitlement | Medium | Owner controls link distribution; entitlement IDs are UUIDs (128-bit entropy) |
-| Ticket string in hands of unauthorized party | Low | Ticket alone is insufficient — needs valid entitlement ID to claim |
-| Re-issue of expired ticket after long time | Low | New entitlements get fresh constraints; old expired ones remain expired |
+| Risk                                                       | Severity | Mitigation                                                                    |
+| ---------------------------------------------------------- | -------- | ----------------------------------------------------------------------------- |
+| First-claimer-wins allows interceptor to claim entitlement | Medium   | Owner controls link distribution; entitlement IDs are UUIDs (128-bit entropy) |
+| Ticket string in hands of unauthorized party               | Low      | Ticket alone is insufficient — needs valid entitlement ID to claim            |
+| Re-issue of expired ticket after long time                 | Low      | New entitlements get fresh constraints; old expired ones remain expired       |

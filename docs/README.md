@@ -12,9 +12,9 @@ This directory contains documentation about _how to work on_ the project — not
 
 ## What belongs elsewhere
 
-| Content type | Directory |
-|---|---|
-| Feature designs (unimplemented) | `spdd/analysis/` |
-| Living specifications (current behavior) | `specs/` |
-| User stories and requirements | `requirements/` |
-| REASONS Canvas and prompt artifacts | `spdd/prompt/` |
+| Content type                             | Directory        |
+| ---------------------------------------- | ---------------- |
+| Feature designs (unimplemented)          | `spdd/analysis/` |
+| Living specifications (current behavior) | `specs/`         |
+| User stories and requirements            | `requirements/`  |
+| REASONS Canvas and prompt artifacts      | `spdd/prompt/`   |

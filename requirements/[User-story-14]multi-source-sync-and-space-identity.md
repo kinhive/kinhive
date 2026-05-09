@@ -8,6 +8,7 @@
 - References:
   - `spdd/analysis/GGQPA-XXX-202605031500-[Analysis]-project-assessment-and-trusted-peer-design.md`
   - `spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-package-identity-auth-stack-repo-structure.md`
+  - `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`
 
 ## Problem
 
@@ -57,13 +58,29 @@ This is a large, foundational change. Each stage is independently valuable and s
 
 ---
 
-### Stage 2: Content Provider Registry (medium, core infrastructure)
+### Stage 2: Bilateral Per-Space Trust Model (medium, security prerequisite)
 
-**Goal**: Track which connected peers have which content hashes.
+**Goal**: Replace global `trusted: bool` with per-space, bilateral trust grants.
+
+Current trust is a single boolean per peer. Multi-source sync requires peers to control **which content they serve to whom**, at space granularity.
+
+- New domain type: `TrustGrant { granter, grantee, space_id, capabilities }` where capabilities include `can_discover`, `can_sync_from`, `can_announce_to`
+- Event-sourced: `TrustEvent::SpaceTrustGranted`, `SpaceTrustRevoked`, `SpaceTrustUpdated`
+- **Bilateral rule**: Peer A discovers Peer B on Space X only when BOTH `A→B` and `B→A` trust grants exist for that space
+- Trust negotiation ALPN protocol: peers exchange trust intents on connection
+- Migrate existing global trust to per-space grants (backward-compatible: if global trust exists, treat as trust for all shared spaces)
+
+**Acceptance**: Per-space trust grants event-sourced; bilateral discovery rule enforced; existing global trust migrated; peers without mutual trust cannot discover each other.
+
+---
+
+### Stage 3: Content Provider Registry (medium, core infrastructure)
+
+**Goal**: Track which connected peers have which content hashes, filtered by bilateral trust.
 
 - New `ContentProviderRegistry`: `HashMap<blake3::Hash, Vec<NodeId>>`
 - Populate from iroh-docs entry metadata: when a peer syncs document entries, record that peer as a provider for each entry's content hash
-- Expose `providers_for(hash) → Vec<NodeId>` query
+- Expose `providers_for(hash) → Vec<NodeId>` query, **filtered by bilateral trust** — only return peers where mutual per-space trust exists
 - No download behavior changes yet — registry is observability-only
 - Add metrics/logging for provider availability
 
@@ -71,7 +88,7 @@ This is a large, foundational change. Each stage is independently valuable and s
 
 ---
 
-### Stage 3: Multi-Source Blob Retrieval (large, core feature)
+### Stage 4: Multi-Source Blob Retrieval (large, core feature)
 
 **Goal**: Download blob content from the nearest/fastest available peer, not just the owner.
 
@@ -85,20 +102,20 @@ This is a large, foundational change. Each stage is independently valuable and s
 
 ---
 
-### Stage 4: Provider Announcement Protocol (medium, protocol extension)
+### Stage 5: Provider Announcement Protocol (medium, protocol extension)
 
 **Goal**: Peers announce their content availability to each other.
 
 - Evaluate iroh-gossip for lightweight provider announcements within a Space
 - Alternative: piggyback on iroh-docs sync metadata (entries already contain hashes)
 - Peers advertise newly-downloaded blobs to other connected peers
-- Owner can optionally mark peers as "seeders" (trusted to serve content)
+- Announcements filtered by bilateral per-space trust — only sent to peers with mutual `can_announce_to` grants
 
 **Acceptance**: New content downloads trigger provider announcements; peers discover providers within seconds of content availability.
 
 ---
 
-### Stage 5: Download Scheduling and Prioritization (medium, optimization)
+### Stage 6: Download Scheduling and Prioritization (medium, optimization)
 
 **Goal**: Optimize multi-source downloads for throughput and fairness.
 
@@ -114,16 +131,24 @@ This is a large, foundational change. Each stage is independently valuable and s
 
 ```mermaid
 graph LR
-    S1[Stage 1: Space Concept] --> S2[Stage 2: Provider Registry]
-    S2 --> S3[Stage 3: Multi-Source Retrieval]
-    S3 --> S4[Stage 4: Provider Announcements]
-    S3 --> S5[Stage 5: Download Scheduling]
-    S4 --> S5
+    S1[Stage 1: Space Concept] --> S2[Stage 2: Bilateral Trust]
+    S2 --> S3[Stage 3: Provider Registry]
+    S3 --> S4[Stage 4: Multi-Source Retrieval]
+    S4 --> S5[Stage 5: Provider Announcements]
+    S4 --> S6[Stage 6: Download Scheduling]
+    S5 --> S6
 ```
 
-- Stages 1–2 can be implemented without changing sync behavior
-- Stage 3 is the critical behavior change (requires careful testing)
-- Stages 4–5 are optimizations on top of Stage 3
+- Stages 1–2 can be implemented without changing sync behavior (domain modeling + trust events)
+- Stage 3 adds observability but no download path changes
+- Stage 4 is the critical behavior change (requires careful testing)
+- Stages 5–6 are optimizations on top of Stage 4
+
+## Protocol Independence
+
+The abstractions built in this story (Space identity, bilateral trust, content provider registry, provider announcements) form the core of a **reusable protocol layer** that should eventually be extractable as an independent artifact. Other applications should be able to build on this protocol with Iroh as the reference transport implementation.
+
+Design decisions should favor clean trait boundaries between protocol logic and application-specific concerns (UI, file watching, activity logging). See analysis GGQPA-XXX-202605091500 for the protocol layer architecture.
 
 ## Scope Out
 
@@ -135,16 +160,17 @@ graph LR
 
 ## Risk Assessment
 
-| Risk | Severity | Mitigation |
-|------|----------|------------|
-| iroh-blobs API may not support multi-provider retrieval | High | Verify iroh-blobs API in Stage 2 before committing to Stage 3 |
-| Content hash mismatch from malicious provider | Medium | BLAKE3 verification on all downloads; ban provider on mismatch |
-| Provider registry memory growth with large Spaces | Low | Evict providers not seen recently; cap registry size |
-| iroh 0.98 API may change in future versions | Medium | Pin iroh version; isolate provider logic behind trait boundary |
+| Risk                                                    | Severity | Mitigation                                                     |
+| ------------------------------------------------------- | -------- | -------------------------------------------------------------- |
+| iroh-blobs API may not support multi-provider retrieval | High     | Verify iroh-blobs API in Stage 2 before committing to Stage 3  |
+| Content hash mismatch from malicious provider           | Medium   | BLAKE3 verification on all downloads; ban provider on mismatch |
+| Provider registry memory growth with large Spaces       | Low      | Evict providers not seen recently; cap registry size           |
+| iroh 0.98 API may change in future versions             | Medium   | Pin iroh version; isolate provider logic behind trait boundary |
 
 ## SPDD Gate
 
 Each stage requires full SPDD cycle:
+
 - `/spdd-reasons-canvas` before implementation
 - Co-commit canvas + code
 - `/spdd-code-review` after implementation

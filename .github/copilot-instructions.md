@@ -37,8 +37,13 @@ E2E behavior to preserve:
 
 ## Conventions
 
+- **Event sourcing is the default backend approach.** All state mutations go through domain events (`emit_strict`), domain reducers (pure functions), and projection caches. See `.github/instructions/backend.instructions.md` for details and exceptions.
 - Frontend conventions (Ripple reactivity, `.tsrx` syntax, formatting, linting, accessibility): see `.github/instructions/web.instructions.md`.
 - Keep module boundaries clear: sync lifecycle in `sync`, filesystem concerns in `fs`, persistence in `mirror_state`.
+
+## Protocol Layer Vision
+
+The sharing, trust, and content-retrieval logic is intended to become an **independent protocol layer** extractable as a separate artifact. Design backend changes with clean trait boundaries between protocol concerns (Space identity, bilateral trust, entitlement lifecycle, provider discovery) and application concerns (UI, file watching, activity logging). See `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`.
 
 ## UI Terminology
 

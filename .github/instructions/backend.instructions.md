@@ -6,6 +6,21 @@ applyTo: "packages/backend/**"
 
 # Backend Guidelines
 
+## Event Sourcing (Default Approach)
+
+All backend state mutations MUST go through the event-sourcing pipeline:
+
+1. **Emit domain events** via `emit_strict()` or `emit_one_strict()` — never mutate tables directly.
+2. **Read from projection caches** (`ticket_state_cache`, `peer_state_cache`) — never query legacy mutable tables.
+3. **Use domain reducers** (`TicketReducer`, `PeerReducer`) for state transitions — keep reducers as pure `(State, Event) → (State, Effects)` functions with no I/O.
+4. **New domain areas** must follow the same pattern: define events, reducer, projection cache, and strict emission helpers.
+
+Exceptions (not event-sourced by design):
+- `joined_tickets` table (local join records — not access control state)
+- `mirror_entries`, `sync_conflicts`, `read_mirror_configs` (ephemeral file sync state)
+- `space_authors` table (identity mapping)
+- In-memory activity events (separate observability concern)
+
 ## Boundaries
 
 - Keep sync lifecycle and progress orchestration in src/sync.

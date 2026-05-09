@@ -17,20 +17,20 @@ Redefine `/docs` as **process and contributor documentation only**.
 
 ### Migration Plan
 
-| File | Action | Destination |
-|------|--------|-------------|
-| `01-content-sharing.md` | Move | `spdd/analysis/` (unimplemented design) |
-| `02-backup-space.md` | Move | `spdd/analysis/` (unimplemented design) |
-| `03-connection-security.md` | Merge | `specs/authorization.md` (implemented spec) |
-| `04-iroh-worklog.md` | Delete | Historical, no ongoing value |
-| `05-project-structure-and-guidelines.md` | Keep | Process doc ✓ |
-| `06-openapi-frontend-discovery.md` | Keep | Process doc ✓ |
-| `07-testing-strategy.md` | Keep | Process doc ✓ |
-| `08-ticket-architecture.md` | Merge | `specs/ticket-lifecycle.md` (implemented spec) |
-| `e2e-sync-flow-diagram.md` | Keep | Process/reference doc ✓ |
-| `p2p-media.sharing-architecture.md` | Move | `spdd/analysis/` (design exploration) |
-| `spdd-migration.md` | Keep | Process doc ✓ |
-| `spdd-workflow-reference.md` | Keep | Process doc ✓ |
+| File                                     | Action | Destination                                    |
+| ---------------------------------------- | ------ | ---------------------------------------------- |
+| `01-content-sharing.md`                  | Move   | `spdd/analysis/` (unimplemented design)        |
+| `02-backup-space.md`                     | Move   | `spdd/analysis/` (unimplemented design)        |
+| `03-connection-security.md`              | Merge  | `specs/authorization.md` (implemented spec)    |
+| `04-iroh-worklog.md`                     | Delete | Historical, no ongoing value                   |
+| `05-project-structure-and-guidelines.md` | Keep   | Process doc ✓                                  |
+| `06-openapi-frontend-discovery.md`       | Keep   | Process doc ✓                                  |
+| `07-testing-strategy.md`                 | Keep   | Process doc ✓                                  |
+| `08-ticket-architecture.md`              | Merge  | `specs/ticket-lifecycle.md` (implemented spec) |
+| `e2e-sync-flow-diagram.md`               | Keep   | Process/reference doc ✓                        |
+| `p2p-media.sharing-architecture.md`      | Move   | `spdd/analysis/` (design exploration)          |
+| `spdd-migration.md`                      | Keep   | Process doc ✓                                  |
+| `spdd-workflow-reference.md`             | Keep   | Process doc ✓                                  |
 
 ### Post-migration
 
@@ -39,9 +39,9 @@ Redefine `/docs` as **process and contributor documentation only**.
 
 ## Acceptance Criteria
 
-- [ ] Unimplemented designs moved to `spdd/analysis/`
-- [ ] Implemented specs merged into `specs/`
-- [ ] Historical worklog deleted
-- [ ] Cross-references updated
-- [ ] `docs/` scope definition documented
-- [ ] No broken links in markdown files
+- [x] Unimplemented designs moved to `spdd/analysis/`
+- [x] Implemented specs merged into `specs/`
+- [x] Historical worklog deleted
+- [x] Cross-references updated
+- [x] `docs/` scope definition documented
+- [x] No broken links in markdown files
