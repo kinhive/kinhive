@@ -138,3 +138,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Strategic analysis + requirements refinement + agent instruction updates. No source code changes, only documentation/analysis/requirements artifacts.
 - Risk check: Zero runtime impact. Analysis documents future direction; Story 14 stages renumbered with bilateral trust stage inserted; backend instructions codify existing event-sourcing pattern already in use.
 - Follow-up: Each Story 14 stage requires full SPDD cycle when implementation begins.
+
+## 2026-05-09 — Trust model revision, Story 14 split, vulnerability triage
+
+- Scope: spdd/analysis/GGQPA-XXX-202605091500-*, requirements/Stories 13-14-18-19, .github/copilot-instructions.md
+- Why lightweight: Revised analysis (bilateral→directional trust), split Story 14 Stage 2 into Story 18, created Story 19 for Dependabot triage. No source code changes.
+- Risk check: Zero runtime impact. All changes are requirements/analysis/documentation artifacts.
+- Follow-up: Story 18 requires full SPDD when implementation begins. Story 19 Phase 1 (minimatch override) is a quick fix.

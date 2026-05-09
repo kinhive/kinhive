@@ -34,7 +34,9 @@
 | 15  | Documentation Directory Restructuring                          | ✅     | Completed                                |
 | 16  | Conflict Resolution UI                                         | 📋     | Draft                                    |
 | 17  | Backup Space Model                                             | 📋     | Draft                                    |
+| 18  | Per-Space Directional Trust Model                              | ✅     | Proposed                                 |
+| 19  | Triage and Remediate Dependabot Security Alerts                | ✅     | Proposed                                 |
 
 ---
 
-_Last updated: 2026-05-09 22:56 UTC_
+_Last updated: 2026-05-09 23:16 UTC_

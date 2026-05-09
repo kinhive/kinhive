@@ -58,29 +58,19 @@ This is a large, foundational change. Each stage is independently valuable and s
 
 ---
 
-### Stage 2: Bilateral Per-Space Trust Model (medium, security prerequisite)
+### Stage 2: Per-Space Directional Trust Model → **Moved to Story 18**
 
-**Goal**: Replace global `trusted: bool` with per-space, bilateral trust grants.
-
-Current trust is a single boolean per peer. Multi-source sync requires peers to control **which content they serve to whom**, at space granularity.
-
-- New domain type: `TrustGrant { granter, grantee, space_id, capabilities }` where capabilities include `can_discover`, `can_sync_from`, `can_announce_to`
-- Event-sourced: `TrustEvent::SpaceTrustGranted`, `SpaceTrustRevoked`, `SpaceTrustUpdated`
-- **Bilateral rule**: Peer A discovers Peer B on Space X only when BOTH `A→B` and `B→A` trust grants exist for that space
-- Trust negotiation ALPN protocol: peers exchange trust intents on connection
-- Migrate existing global trust to per-space grants (backward-compatible: if global trust exists, treat as trust for all shared spaces)
-
-**Acceptance**: Per-space trust grants event-sourced; bilateral discovery rule enforced; existing global trust migrated; peers without mutual trust cannot discover each other.
+This stage has been extracted into its own story for independent development. See [User-story-18](./[User-story-18]per-space-directional-trust-model.md).
 
 ---
 
 ### Stage 3: Content Provider Registry (medium, core infrastructure)
 
-**Goal**: Track which connected peers have which content hashes, filtered by bilateral trust.
+**Goal**: Track which connected peers have which content hashes, filtered by directional trust (Story 18).
 
 - New `ContentProviderRegistry`: `HashMap<blake3::Hash, Vec<NodeId>>`
 - Populate from iroh-docs entry metadata: when a peer syncs document entries, record that peer as a provider for each entry's content hash
-- Expose `providers_for(hash) → Vec<NodeId>` query, **filtered by bilateral trust** — only return peers where mutual per-space trust exists
+- Expose `providers_for(hash) → Vec<NodeId>` query, **filtered by directional trust** (Story 18) — only return peers who have granted `can_sync_from` for the relevant space
 - No download behavior changes yet — registry is observability-only
 - Add metrics/logging for provider availability
 
@@ -109,7 +99,7 @@ Current trust is a single boolean per peer. Multi-source sync requires peers to 
 - Evaluate iroh-gossip for lightweight provider announcements within a Space
 - Alternative: piggyback on iroh-docs sync metadata (entries already contain hashes)
 - Peers advertise newly-downloaded blobs to other connected peers
-- Announcements filtered by bilateral per-space trust — only sent to peers with mutual `can_announce_to` grants
+- Announcements filtered by directional per-space trust (Story 18) — only sent to peers with `can_announce_to` grants for that space
 
 **Acceptance**: New content downloads trigger provider announcements; peers discover providers within seconds of content availability.
 
@@ -131,22 +121,23 @@ Current trust is a single boolean per peer. Multi-source sync requires peers to 
 
 ```mermaid
 graph LR
-    S1[Stage 1: Space Concept] --> S2[Stage 2: Bilateral Trust]
-    S2 --> S3[Stage 3: Provider Registry]
+    S1[Stage 1: Space Concept] --> S18[Story 18: Directional Trust]
+    S18 --> S3[Stage 3: Provider Registry]
     S3 --> S4[Stage 4: Multi-Source Retrieval]
     S4 --> S5[Stage 5: Provider Announcements]
     S4 --> S6[Stage 6: Download Scheduling]
     S5 --> S6
 ```
 
-- Stages 1–2 can be implemented without changing sync behavior (domain modeling + trust events)
+- Stage 1 is pure domain modeling (no sync changes)
+- Story 18 (trust model) is a prerequisite but developed as an independent story
 - Stage 3 adds observability but no download path changes
 - Stage 4 is the critical behavior change (requires careful testing)
 - Stages 5–6 are optimizations on top of Stage 4
 
 ## Protocol Independence
 
-The abstractions built in this story (Space identity, bilateral trust, content provider registry, provider announcements) form the core of a **reusable protocol layer** that should eventually be extractable as an independent artifact. Other applications should be able to build on this protocol with Iroh as the reference transport implementation.
+The abstractions built in this story (Space identity, content provider registry, provider announcements) together with the directional trust model (Story 18) form the core of a **reusable protocol layer** that should eventually be extractable as an independent artifact. Other applications should be able to build on this protocol with Iroh as the reference transport implementation.
 
 Design decisions should favor clean trait boundaries between protocol logic and application-specific concerns (UI, file watching, activity logging). See analysis GGQPA-XXX-202605091500 for the protocol layer architecture.
 

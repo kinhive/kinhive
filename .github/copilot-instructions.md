@@ -43,7 +43,7 @@ E2E behavior to preserve:
 
 ## Protocol Layer Vision
 
-The sharing, trust, and content-retrieval logic is intended to become an **independent protocol layer** extractable as a separate artifact. Design backend changes with clean trait boundaries between protocol concerns (Space identity, bilateral trust, entitlement lifecycle, provider discovery) and application concerns (UI, file watching, activity logging). See `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`.
+The sharing, trust, and content-retrieval logic is intended to become an **independent protocol layer** extractable as a separate artifact. Design backend changes with clean trait boundaries between protocol concerns (Space identity, directional trust, entitlement lifecycle, provider discovery) and application concerns (UI, file watching, activity logging). See `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`.
 
 ## UI Terminology
 
