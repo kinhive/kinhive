@@ -8,8 +8,9 @@ use bytes::Bytes;
 use futures_util::stream::{self, StreamExt};
 use iroh_docs::{NamespaceId, api::DocsApi};
 use tokio::sync::Mutex;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
-use tokio::time::{Duration, Instant};
+use tokio::time::{Duration, Instant, timeout};
 
 use super::notify_adapter;
 use super::watcher_config::WatcherRuntimeConfig;
@@ -362,6 +363,29 @@ pub struct WatcherManager {
     watchers: Arc<Mutex<HashMap<NamespaceId, Vec<JoinHandle<()>>>>>,
 }
 
+pub struct WatcherStartup {
+    initial_scan: oneshot::Receiver<Result<(), String>>,
+}
+
+impl WatcherStartup {
+    fn ready() -> Self {
+        let (tx, rx) = oneshot::channel();
+        let _ = tx.send(Ok(()));
+        Self { initial_scan: rx }
+    }
+
+    pub async fn wait_initial_scan(self, wait_for: Duration) -> Result<()> {
+        match timeout(wait_for, self.initial_scan).await {
+            Ok(Ok(Ok(()))) => Ok(()),
+            Ok(Ok(Err(err))) => anyhow::bail!(err),
+            Ok(Err(_)) => {
+                anyhow::bail!("watcher initial scan task ended before reporting readiness")
+            }
+            Err(_) => anyhow::bail!("watcher initial scan timed out after {:?}", wait_for),
+        }
+    }
+}
+
 impl WatcherManager {
     pub fn new(docs: Arc<DocsApi>, mirror_state: Arc<MirrorStateStore>) -> Self {
         Self {
@@ -375,10 +399,14 @@ impl WatcherManager {
     ///
     /// Prefers OS-native events; falls back to incremental polling if notify
     /// setup fails.  No-ops if a watcher for `doc_id` is already running.
-    pub async fn start_watcher(&self, doc_id: NamespaceId, root_path: PathBuf) -> Result<()> {
+    pub async fn start_watcher(
+        &self,
+        doc_id: NamespaceId,
+        root_path: PathBuf,
+    ) -> Result<WatcherStartup> {
         let mut watchers = self.watchers.lock().await;
         if watchers.contains_key(&doc_id) {
-            return Ok(());
+            return Ok(WatcherStartup::ready());
         }
 
         let cfg = WatcherRuntimeConfig::from_env();
@@ -386,6 +414,7 @@ impl WatcherManager {
 
         let docs = self.docs.clone();
         let ms = self.mirror_state.clone();
+        let (initial_scan_tx, initial_scan_rx) = oneshot::channel();
 
         let notify_result = if cfg.force_polling {
             Err(anyhow::anyhow!(
@@ -404,22 +433,24 @@ impl WatcherManager {
                 let docs_for_task = docs.clone();
                 let root = root_path.clone();
                 let ms_for_task = ms.clone();
+                let readiness = initial_scan_tx;
 
                 let ingest_handle = tokio::spawn(async move {
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
 
                     // Initial full scan so the doc is current before event-driven mode.
-                    if let Err(e) = full_scan(
+                    let initial_scan_result = full_scan(
                         &docs_for_task,
                         doc_id,
                         &root,
                         &mut file_states,
                         &ms_for_task,
                     )
-                    .await
-                    {
+                    .await;
+                    if let Err(e) = &initial_scan_result {
                         watcher_log!(doc_id, "initial scan error: {e}");
                     }
+                    let _ = readiness.send(initial_scan_result.map_err(|err| err.to_string()));
 
                     let Ok(doc) = open_doc(&docs_for_task, doc_id).await else {
                         return;
@@ -463,6 +494,7 @@ impl WatcherManager {
                 );
                 let poll_cfg = cfg.clone();
                 let ms_for_poll = ms.clone();
+                let mut readiness = Some(initial_scan_tx);
                 let polling_handle = tokio::spawn(async move {
                     set_low_priority_for_polling(doc_id, poll_cfg.linux_nice_level);
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
@@ -494,6 +526,9 @@ impl WatcherManager {
 
                         match scan_result {
                             Ok(outcome) => {
+                                if let Some(tx) = readiness.take() {
+                                    let _ = tx.send(Ok(()));
+                                }
                                 next_delay = if outcome.changed_entries > 0 {
                                     poll_cfg.poll_min_interval
                                 } else {
@@ -508,6 +543,9 @@ impl WatcherManager {
                                 );
                             }
                             Err(e) => {
+                                if let Some(tx) = readiness.take() {
+                                    let _ = tx.send(Err(e.to_string()));
+                                }
                                 watcher_log!(doc_id, "scan error: {e}");
                                 next_delay = poll_cfg.poll_min_interval;
                             }
@@ -520,7 +558,9 @@ impl WatcherManager {
         };
 
         watchers.insert(doc_id, handles);
-        Ok(())
+        Ok(WatcherStartup {
+            initial_scan: initial_scan_rx,
+        })
     }
 
     /// Abort the watcher for `doc_id`.
@@ -845,6 +885,7 @@ mod tests {
             phase2_parallelism: 8,
             linux_nice_level: 10,
             force_polling: false,
+            initial_scan_timeout: Duration::from_secs(60),
         }
     }
 

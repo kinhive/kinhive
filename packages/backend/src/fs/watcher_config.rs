@@ -31,6 +31,7 @@ use tokio::time::Duration;
 /// | `WATCHER_PHASE2_PARALLELISM` | 8 | 4–16 (max 32) | 8 suits HDD/NFS; 16 is safe on a fast local SSD |
 /// | `WATCHER_LINUX_NICE_LEVEL` | 10 | 5–15 | Keeps polling below interactive workload priority |
 /// | `WATCHER_FORCE_POLLING` | false | true/false | Test and debugging override that skips notify and always uses polling |
+/// | `WATCHER_INITIAL_SCAN_TIMEOUT_SECS` | 60 | 1–600 s | Bounds read-sync gating during startup and write joins |
 ///
 /// ## Cache capacity estimate
 ///
@@ -50,6 +51,7 @@ pub struct WatcherRuntimeConfig {
     pub phase2_parallelism: usize,
     pub linux_nice_level: i32,
     pub force_polling: bool,
+    pub initial_scan_timeout: Duration,
 }
 
 impl WatcherRuntimeConfig {
@@ -71,6 +73,8 @@ impl WatcherRuntimeConfig {
         let phase2_parallelism = env_parse("WATCHER_PHASE2_PARALLELISM").unwrap_or(8_usize);
         let linux_nice_level = env_parse("WATCHER_LINUX_NICE_LEVEL").unwrap_or(10_i32);
         let force_polling = env_parse("WATCHER_FORCE_POLLING").unwrap_or(false);
+        let initial_scan_timeout_secs =
+            env_parse("WATCHER_INITIAL_SCAN_TIMEOUT_SECS").unwrap_or(60_u64);
 
         Self {
             debounce_ms,
@@ -83,6 +87,7 @@ impl WatcherRuntimeConfig {
             phase2_parallelism: phase2_parallelism.clamp(1, 32),
             linux_nice_level,
             force_polling,
+            initial_scan_timeout: Duration::from_secs(initial_scan_timeout_secs.clamp(1, 600)),
         }
     }
 }
@@ -138,6 +143,7 @@ mod tests {
                 ("WATCHER_PHASE2_PARALLELISM", "8"),
                 ("WATCHER_LINUX_NICE_LEVEL", "10"),
                 ("WATCHER_FORCE_POLLING", "false"),
+                ("WATCHER_INITIAL_SCAN_TIMEOUT_SECS", "60"),
             ],
             || {
                 let cfg = WatcherRuntimeConfig::from_env();
@@ -151,6 +157,7 @@ mod tests {
                 assert_eq!(cfg.phase2_parallelism, 8);
                 assert_eq!(cfg.linux_nice_level, 10);
                 assert!(!cfg.force_polling);
+                assert_eq!(cfg.initial_scan_timeout, Duration::from_secs(60));
             },
         );
     }
@@ -169,6 +176,7 @@ mod tests {
                 ("WATCHER_PHASE2_PARALLELISM", "999"),
                 ("WATCHER_LINUX_NICE_LEVEL", "42"),
                 ("WATCHER_FORCE_POLLING", "true"),
+                ("WATCHER_INITIAL_SCAN_TIMEOUT_SECS", "999"),
             ],
             || {
                 let cfg = WatcherRuntimeConfig::from_env();
@@ -182,6 +190,7 @@ mod tests {
                 assert_eq!(cfg.phase2_parallelism, 32);
                 assert_eq!(cfg.linux_nice_level, 42);
                 assert!(cfg.force_polling);
+                assert_eq!(cfg.initial_scan_timeout, Duration::from_secs(600));
             },
         );
     }

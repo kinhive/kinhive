@@ -16,6 +16,7 @@ use crate::activity::ActivityEventKind;
 use crate::domain::event_emitter::{emit_one, emit_strict, peer_event, sync_event, ticket_event};
 use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
+use crate::fs::watcher_config::WatcherRuntimeConfig;
 use crate::mirror_state::PathKind;
 use crate::reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use crate::sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
@@ -466,37 +467,55 @@ pub async fn start_bidirectional_sync(
     root_path: PathBuf,
     label: &str,
 ) {
-    // 1. Read-sync: pull remote doc changes → local FS
+    let share_id = doc_id.to_string();
+
     if let Err(err) = state
         .mirror_state
-        .upsert_read_mirror_root(&doc_id.to_string(), &root_path.to_string_lossy())
+        .upsert_read_mirror_root(&share_id, &root_path.to_string_lossy())
         .await
     {
         eprintln!("[{label}] Failed to persist read mirror root: {err}");
     }
-    start_read_sync_background(state.clone(), doc_id, root_path.clone()).await;
 
-    // 2. Watcher: push local FS changes → doc
-    if let Err(e) = state
+    let watcher_startup = match state
         .watchers
         .start_watcher(doc_id, root_path.clone())
         .await
     {
-        eprintln!("[{label}] Failed to start watcher: {e}");
-    } else {
-        // ── Dual-write: emit WatcherStarted event ────────────────────
-        emit_one(
-            &state.ticket_store,
-            sync_event(
-                doc_id.to_string(),
-                SyncEvent::WatcherStarted {
-                    share_id: doc_id.to_string(),
-                    root_path: root_path.to_string_lossy().into_owned(),
-                },
-            ),
-        )
-        .await;
+        Ok(startup) => startup,
+        Err(err) => {
+            let message = format!("watcher failed to start: {err}");
+            eprintln!("[{label}] {message}");
+            state.read_sync.set_error(&share_id, message).await;
+            return;
+        }
+    };
+
+    // ── Dual-write: emit WatcherStarted event ────────────────────
+    emit_one(
+        &state.ticket_store,
+        sync_event(
+            &share_id,
+            SyncEvent::WatcherStarted {
+                share_id: share_id.clone(),
+                root_path: root_path.to_string_lossy().into_owned(),
+            },
+        ),
+    )
+    .await;
+
+    let initial_scan_timeout = WatcherRuntimeConfig::from_env().initial_scan_timeout;
+    if let Err(err) = watcher_startup
+        .wait_initial_scan(initial_scan_timeout)
+        .await
+    {
+        let message = format!("watcher initial scan failed: {err}");
+        eprintln!("[{label}] {message}");
+        state.read_sync.set_error(&share_id, message).await;
+        return;
     }
+
+    start_read_sync_background(state.clone(), doc_id, root_path.clone()).await;
 }
 
 // ── Share removal ────────────────────────────────────────────────────────────

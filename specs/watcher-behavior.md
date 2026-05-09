@@ -66,7 +66,7 @@ Before starting a watcher, the root path is validated:
 
 ## § Watcher Origin Tracking
 
-<!-- Informed by: [User-story-5] -->
+<!-- Informed by: [User-story-5], [User-story-11] -->
 
 After successfully writing file content and metadata to the iroh document, the watcher also persists the entry in `mirror_state`:
 
@@ -75,6 +75,16 @@ After successfully writing file content and metadata to the iroh document, the w
 - This prevents the read-sync reconciler from redundantly re-downloading files that the watcher itself just pushed.
 - The watcher and read-sync share the same `MirrorStateStore` instance via `Arc`.
 
-### Known Limitation
+### Initial Scan Gate
 
-On the first sync cycle after startup, read-sync may still encounter a brief window where the watcher has not yet completed its initial full scan. Files pushed by the watcher during the full scan are tracked immediately, so subsequent sync cycles see them.
+`WatcherManager::start_watcher()` returns a readiness handle for the initial
+baseline scan:
+
+- OS-native watchers signal readiness after the startup `full_scan()` completes.
+- Polling fallback watchers signal readiness after the first `incremental_scan()` completes.
+- Starting an already-active watcher returns an already-ready handle.
+
+Write-capable Spaces with local roots await this readiness before read-sync is
+started. That guarantees `mirror_state` is populated with files that already
+exist locally before the first read-sync reconciliation pass considers remote
+document entries.

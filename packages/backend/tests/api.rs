@@ -458,6 +458,41 @@ async fn share_create_persists_distinct_per_space_authors() -> anyhow::Result<()
     .await
 }
 
+/// Spec: specs/watcher-behavior.md § "Watcher Origin Tracking"
+#[tokio::test]
+async fn share_create_waits_for_watcher_initial_scan_before_returning() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let root = tempdir()?;
+        std::fs::write(root.path().join("already-local.txt"), b"local content")?;
+
+        let resp = app
+            .oneshot(post_json(
+                "/api/shareCreate",
+                serde_json::json!({
+                    "name": "Initial Scan Gate",
+                    "rootPath": root.path().to_str().expect("utf-8 temp path"),
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().expect("share id").to_owned();
+
+        let entry = state
+            .mirror_state
+            .get_entry(&share_id, "already-local.txt")
+            .await?;
+        assert!(
+            entry.is_some(),
+            "shareCreate should return only after the watcher initial scan records local files"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
 /// Spec: specs/space-identity.md § "Root Path Validation"
 #[tokio::test]
 async fn share_join_rejects_system_mount_download_target() -> anyhow::Result<()> {

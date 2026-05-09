@@ -66,7 +66,7 @@ use handlers::entitlements::{entitlement_revoke, entitlements_list};
 use handlers::meta::{mounts_list, node_info, openapi_json};
 use handlers::shares::{
     share_create, share_join, share_remove, share_sync_progress, share_ticket, shares_list,
-    start_read_sync_background, validate_path,
+    start_bidirectional_sync, start_read_sync_background, validate_path,
 };
 use handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
@@ -281,34 +281,7 @@ pub async fn create_app_from_endpoint(
         )
         .spawn();
 
-    // Re-start file watchers for Write-capable shares whose root paths are
-    // persisted in the local SQLite mirror config (not in the iroh doc, to
-    // avoid leaking the local path to remote peers).
     let watcher_manager = WatcherManager::new(docs_api.clone(), mirror_state.clone());
-    {
-        // Collect Write-capable doc IDs so we know which configs need watchers.
-        let mut write_doc_ids = std::collections::HashSet::new();
-        if let Ok(mut list) = docs_api.list().await {
-            while let Some(Ok((doc_id, capability))) = list.next().await {
-                if matches!(capability, iroh_docs::CapabilityKind::Write) {
-                    write_doc_ids.insert(doc_id);
-                }
-            }
-        }
-
-        if let Ok(configs) = mirror_state.list_read_mirror_configs().await {
-            for cfg in &configs {
-                if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(&cfg.share_id)
-                    && write_doc_ids.contains(&doc_id)
-                    && let Err(e) = watcher_manager
-                        .start_watcher(doc_id, PathBuf::from(&cfg.root_path))
-                        .await
-                {
-                    eprintln!("Failed to restore watcher for {}: {}", cfg.share_id, e);
-                }
-            }
-        }
-    }
 
     let state = Arc::new(AppState {
         endpoint: endpoint.clone(),
@@ -324,13 +297,36 @@ pub async fn create_app_from_endpoint(
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
     });
 
-    // Restore background read-mirror sync workers.
+    // Restore background sync workers. Write-capable spaces go through
+    // start_bidirectional_sync so read-sync waits for the watcher baseline scan.
+    let mut write_doc_ids = std::collections::HashSet::new();
+    if let Ok(mut list) = state.docs.list().await {
+        while let Some(Ok((doc_id, capability))) = list.next().await {
+            if matches!(capability, iroh_docs::CapabilityKind::Write) {
+                write_doc_ids.insert(doc_id);
+            }
+        }
+    }
     if let Ok(configs) = state.mirror_state.list_read_mirror_configs().await {
         for cfg in configs {
             match iroh_docs::NamespaceId::from_str(&cfg.share_id) {
                 Ok(doc_id) => {
-                    start_read_sync_background(state.clone(), doc_id, PathBuf::from(cfg.root_path))
+                    if write_doc_ids.contains(&doc_id) {
+                        start_bidirectional_sync(
+                            state.clone(),
+                            doc_id,
+                            PathBuf::from(cfg.root_path),
+                            "startup",
+                        )
                         .await;
+                    } else {
+                        start_read_sync_background(
+                            state.clone(),
+                            doc_id,
+                            PathBuf::from(cfg.root_path),
+                        )
+                        .await;
+                    }
                 }
                 Err(err) => {
                     eprintln!(

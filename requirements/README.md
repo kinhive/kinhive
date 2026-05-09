@@ -27,9 +27,9 @@
 | 8   | Living Specification Documents for Evergreen Test Traceability | ✅     | Implemented                              |
 | 9   | Smart Entitlement Expiry Enforcement                           | ⏸️     | Proposed (Deferred)                      |
 | 10  | Improve Polling Fallback for File Watchers                     | 📋     | Proposed (revised — polling retained)    |
-| 11  | Gate Sync Behind Watcher Initial Scan Completion               | 📋     | Proposed                                 |
+| 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     | Completed                                |
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     | Completed                                |
 
 ---
 
-_Last updated: 2026-05-09 11:54 UTC_
+_Last updated: 2026-05-09 12:10 UTC_

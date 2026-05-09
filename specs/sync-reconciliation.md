@@ -19,14 +19,21 @@ Per-file errors are recorded as conflicts (fault-tolerant — sync continues for
 
 ## § Bidirectional Sync
 
-<!-- Informed by: [User-story-5] -->
+<!-- Informed by: [User-story-5], [User-story-11] -->
 
 For Write-capable Spaces, bidirectional sync combines:
 
 1. **Watcher** (local→doc): monitors filesystem for changes, writes entries to the iroh document, and records each write in `mirror_state` to prevent read-sync from re-downloading its own writes (see `specs/watcher-behavior.md § Watcher Origin Tracking`)
 2. **Read-sync** (doc→local): pulls remote document changes to local filesystem
 
-Both are started when a Write-capable Space is created or joined with a root path.
+When a Write-capable Space is created, joined, or restored at startup with a
+root path, the watcher starts first and reports when its initial baseline scan
+has completed. Read-sync is started only after that readiness signal succeeds,
+bounded by the configured watcher initial-scan timeout. This prevents read-sync
+from downloading files that already exist locally but have not yet been recorded
+in `mirror_state` by the watcher baseline.
+
+Read-only Spaces are not gated because they do not run a local→doc watcher.
 
 ## § Watcher Behavior
 

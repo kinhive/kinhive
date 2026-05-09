@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready to start
+- State: Completed
+- Readiness: Verified
 - Priority: High (data correctness concern)
 
 ## Story
@@ -61,7 +61,7 @@ sequenceDiagram
 3. **Timeout guard**: Add a configurable timeout (e.g., 60 seconds) so that read-sync isn't blocked indefinitely if the watcher encounters an error during scan.
 4. **Read-only Spaces**: Not affected — they don't have watchers.
 
-### Alternative: Lazy Gate in ReadSync
+### Alternative Considered: Lazy Gate in ReadSync
 
 Instead of blocking read-sync startup, let it start but defer the `applying-plan` phase until watcher signals readiness:
 
@@ -69,18 +69,27 @@ Instead of blocking read-sync startup, let it start but defer the `applying-plan
 - Only the `applying-plan` phase waits for watcher readiness.
 - This parallelizes manifest fetching with the watcher scan.
 
-**This is the preferred approach** — it reduces total startup time while ensuring correctness.
+This alternative can reduce total startup time for very large Spaces, but the
+implemented approach gates read-sync startup itself. That keeps the correctness
+boundary simpler: read-sync never observes a Write-capable Space until the
+watcher baseline has populated `mirror_state` or reported failure.
 
 ## Acceptance Criteria
 
-- [ ] Watcher signals readiness after initial full scan completes.
-- [ ] Read-sync `applying-plan` phase waits for watcher readiness signal on Write-capable Spaces.
-- [ ] Timeout prevents indefinite blocking if watcher scan fails.
-- [ ] Read-only Spaces are not affected (no watcher, no gate).
-- [ ] Startup time for small Spaces is not measurably affected.
-- [ ] No redundant file downloads on first sync after startup.
-- [ ] `specs/watcher-behavior.md` § Watcher Origin Tracking "Known Limitation" removed.
-- [ ] `specs/sync-reconciliation.md` § Bidirectional Sync updated with startup sequencing.
+- [x] Watcher signals readiness after initial full scan completes.
+- [x] Read-sync startup waits for watcher readiness signal on Write-capable Spaces.
+- [x] Timeout prevents indefinite blocking if watcher scan fails.
+- [x] Read-only Spaces are not affected (no watcher, no gate).
+- [x] Startup time for small Spaces is not measurably affected.
+- [x] No redundant file downloads on first sync after startup.
+- [x] `specs/watcher-behavior.md` § Watcher Origin Tracking "Known Limitation" removed.
+- [x] `specs/sync-reconciliation.md` § Bidirectional Sync updated with startup sequencing.
+
+## Verification
+
+- `packages/backend/tests/api.rs::share_create_waits_for_watcher_initial_scan_before_returning` verifies `shareCreate` with an existing local file returns only after the watcher baseline records that file in `mirror_state`.
+- `packages/backend/src/fs/watcher_config.rs::tests::from_env_uses_documented_defaults` verifies the documented initial-scan timeout default.
+- `packages/backend/src/fs/watcher_config.rs::tests::from_env_clamps_invalid_values` verifies timeout clamping.
 
 ## Out of Scope
 
