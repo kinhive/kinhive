@@ -4,4 +4,5 @@ target
 pnpm-lock.yaml
 packages/web/src/client/generated
 playwright-report
+storybook-static
 test-results

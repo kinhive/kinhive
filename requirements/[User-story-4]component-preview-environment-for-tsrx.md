@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready — Storybook initial platform selected
+- State: Partial
+- Readiness: Phase 1 implemented — Storybook preview runtime available
 - Priority: Medium
 
 ## Story
@@ -21,17 +21,17 @@ Rationale: the project prefers the richer controls/documentation path now, accep
 ## Acceptance Criteria
 
 - [x] Team chooses initial platform: Storybook.
-- [ ] Developers can render core components with representative props.
-- [ ] Preview environment has a documented run command and ownership.
-- [ ] Migration path to richer tooling is captured.
+- [x] Developers can render core components with representative props.
+- [x] Preview environment has a documented run command and ownership.
+- [x] Migration path to richer tooling is captured.
 
 ## Delivery Phases
 
 ### Phase 1: Storybook Preview Runtime
 
-- [ ] Create Storybook configuration for `.tsrx` components.
-- [ ] Render core components with mock data.
-- [ ] Add documented Storybook run script.
+- [x] Create Storybook configuration for `.tsrx` components.
+- [x] Render core components with mock data.
+- [x] Add documented Storybook run script.
 
 ### Phase 2: Interactive Controls
 
@@ -50,5 +50,14 @@ Rationale: the project prefers the richer controls/documentation path now, accep
 ## Related Artifacts
 
 - `packages/web/`
+- `packages/web/.storybook/`
+- `packages/web/src/client/stories/`
 - `docs/spdd-workflow-reference.md`
 - `spdd/analysis/GGQPA-XXX-202605071100-[Analysis]-storybook-preview-decision.md`
+
+## Implementation Notes
+
+- Run locally with `pnpm --filter @kinhive/web storybook`.
+- Verify a static preview build with `pnpm --filter @kinhive/web build-storybook`.
+- Initial stories cover `ShareCard` and `SharePeerList` with representative props from existing component tests.
+- Storybook loads the web Vite config, which already includes the Ripple plugin; the Storybook config guards Storybook transforms from re-processing `.tsrx` modules so Ripple remains the only `.tsrx` compiler in the preview pipeline.

@@ -8,6 +8,8 @@
 		"dev": "node --experimental-transform-types src/server.mts",
 		"generate:openapi": "openapi-typescript ${OPENAPI_URL:-http://localhost:46815/api/openapi.json} -o src/client/generated/openapi.d.ts",
 		"lint": "eslint src/ && prettier --check src/ --ignore-path ../../.prettierignore",
+		"storybook": "storybook dev -p 6006",
+		"build-storybook": "storybook build",
 		"test:unit": "vitest --config vitest.config.mts run",
 		"test:integration": "vitest --config vitest.config.mts run src/server.test.mts",
 		"test:functional": "pnpm --dir ../.. test:frontend:functional",
@@ -21,10 +23,12 @@
 		"zod": "^4.3.6"
 	},
 	"devDependencies": {
+		"@storybook/html-vite": "^10.3.6",
 		"@tailwindcss/postcss": "^4.2.2",
 		"autoprefixer": "^10.4.27",
 		"happy-dom": "^20.9.0",
 		"postcss": "^8.5.8",
+		"storybook": "^10.3.6",
 		"tailwindcss": "^4.2.2",
 		"vite": "^8.0.3",
 		"vitest": "^4.1.5"
