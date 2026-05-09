@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase 1 Implemented
-- Readiness: Done (Phase 1 — backwards compat removed)
+- State: Completed
+- Readiness: Verified
 - Priority: Medium
 
 ## Summary
@@ -18,7 +18,7 @@ iroh-docs assigns a single default AuthorId per node via `author_default()`. Thi
 
 If Alice shares Space X with Elaine, and Bob shares Space Y with Elaine, and Alice also contributed to Space Y — Elaine can observe the same AuthorId α in both Space X and Space Y, concluding that the same node (and likely the same person) wrote in both spaces. This leaks social graph information that neither Alice nor Bob intended to reveal.
 
-### Current Implementation
+### Previous Implementation
 
 ```rust
 // In share_service::create_share() and handlers
@@ -26,27 +26,41 @@ let author_id = state.docs.author_default().await.unwrap();
 doc.set_bytes(author_id, "meta:name", ...).await.unwrap();
 ```
 
-The same `author_id` is used for every document write on the node.
+The same `author_id` was used for every document write on the node.
+
+### Current Implementation
+
+Kinhive now creates a fresh iroh-docs `AuthorId` for every Space and persists
+the mapping in the local mirror-state SQLite database. Local metadata writes,
+write-capable joins, file watcher writes, and watcher deletes resolve the
+Space's stored author before writing to iroh-docs. Missing mappings are errors;
+there is no fallback to `author_default()` for Space writes.
 
 ## Acceptance Criteria
 
 ### Phase 1: Per-Space Author Creation
 
-- [ ] When creating a new space (`share_create`), generate a fresh AuthorId via `docs.author_create()` instead of using `author_default()`
-- [ ] Persist the per-space AuthorId mapping in SQLite (new column in mirror_state or new table)
-- [ ] When writing to a space, look up the space's AuthorId from the mapping
-- [ ] Existing spaces continue using `author_default()` (migration is Phase 2)
+- [x] When creating a new space (`share_create`), generate a fresh AuthorId via `docs.author_create()` instead of using `author_default()`
+- [x] Persist the per-space AuthorId mapping in SQLite (`space_authors` table in mirror-state)
+- [x] When writing to a space, look up the space's AuthorId from the mapping
+- [x] Existing spaces do not use a compatibility fallback; missing mappings fail closed so cross-space correlation cannot silently return
 
 ### Phase 2: Author Migration for Existing Spaces
 
-- [ ] On startup, check each space for a stored per-space author
-- [ ] If missing, create one and start using it for new writes
-- [ ] Old entries written with the default author remain readable (AuthorId is per-entry, not per-doc)
+- [x] No automatic fallback migration is retained; all writable spaces must have a stored per-space author before writes start
+- [x] Old entries written with the default author remain readable because AuthorId is per-entry, not per-doc
+- [x] Runtime write paths fail closed on missing mappings rather than generating an implicit replacement during a write
 
 ### Phase 3: Documentation
 
-- [ ] Document the privacy model in `docs/03-connection-security.md`
-- [ ] Add to the security model: "AuthorIds are not correlated across spaces"
+- [x] Document the privacy model in `docs/03-connection-security.md`
+- [x] Add to the security model: "AuthorIds are not correlated across spaces"
+
+## Verification
+
+- `packages/backend/tests/api.rs::share_create_persists_distinct_per_space_authors` verifies two Spaces created by the same node persist different authors and write `meta:name` with the mapped author.
+- `packages/backend/src/store/mirror_state.rs::tests::space_author_upsert_and_lookup` verifies `space_authors` persistence and replacement semantics.
+- `specs/space-identity.md` documents per-space author lookup, storage, and fail-closed behavior.
 
 ## Technical Context
 
@@ -77,9 +91,10 @@ graph LR
 
 - `packages/backend/src/services/share_service.rs` — `create_share()`, any write functions
 - `packages/backend/src/store/mirror_state.rs` — new author mapping persistence
-- `packages/backend/src/handlers/shares.rs` — if any direct author usage remains
-- `packages/backend/src/fs/watcher.rs` — watcher writes use author_default()
-- `packages/backend/src/lib.rs` — app startup author restoration
+- `packages/backend/src/handlers/join_pipeline.rs` — write-capable joins create and persist per-space authors
+- `packages/backend/src/fs/watcher.rs` — watcher writes and deletes resolve the stored per-space author
+- `specs/space-identity.md` — living Space identity specification
+- `docs/03-connection-security.md` — privacy/security model
 
 ## Out of Scope
 

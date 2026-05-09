@@ -400,6 +400,64 @@ async fn share_create_rejects_system_mount_root_path() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/space-identity.md § "Per-Space Author Identity"
+#[tokio::test]
+async fn share_create_persists_distinct_per_space_authors() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let first_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Private Space One","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(first_resp.status(), StatusCode::OK);
+        let first = json_body(first_resp).await?;
+        let first_id = first["id"].as_str().expect("share id").to_owned();
+
+        let second_resp = app
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Private Space Two","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(second_resp.status(), StatusCode::OK);
+        let second = json_body(second_resp).await?;
+        let second_id = second["id"].as_str().expect("share id").to_owned();
+
+        let first_author = state
+            .mirror_state
+            .get_space_author(&first_id)
+            .await?
+            .expect("first space author");
+        let second_author = state
+            .mirror_state
+            .get_space_author(&second_id)
+            .await?
+            .expect("second space author");
+        assert_ne!(first_author, second_author);
+
+        let first_doc_id = iroh_docs::NamespaceId::from_str(&first_id)?;
+        let first_doc = state.docs.open(first_doc_id).await?.expect("first doc");
+        let first_name_entry = first_doc
+            .get_one(iroh_docs::store::Query::single_latest_per_key().key_exact("meta:name"))
+            .await?
+            .expect("first name entry");
+        assert_eq!(first_name_entry.author().to_string(), first_author);
+
+        let second_doc_id = iroh_docs::NamespaceId::from_str(&second_id)?;
+        let second_doc = state.docs.open(second_doc_id).await?.expect("second doc");
+        let second_name_entry = second_doc
+            .get_one(iroh_docs::store::Query::single_latest_per_key().key_exact("meta:name"))
+            .await?
+            .expect("second name entry");
+        assert_eq!(second_name_entry.author().to_string(), second_author);
+
+        Ok(())
+    })
+    .await
+}
+
 /// Spec: specs/space-identity.md § "Root Path Validation"
 #[tokio::test]
 async fn share_join_rejects_system_mount_download_target() -> anyhow::Result<()> {

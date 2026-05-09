@@ -253,6 +253,24 @@ Bob                                   Alice
 
 ## Metadata Leak Prevention
 
+### Per-Space Author Privacy
+
+Iroh-docs entries expose their `AuthorId` to peers who can read a Space. Using
+one node-wide default author for every Space would let a peer with access to
+multiple Spaces correlate writes across those Spaces and infer that they came
+from the same local node.
+
+Kinhive prevents that correlation by creating a fresh iroh-docs `AuthorId`
+for each Space and storing the mapping locally in the mirror-state SQLite
+database. All local writes for that Space, including metadata entries and file
+watcher updates, resolve the Space's stored author before writing. Missing
+author mappings are treated as errors rather than falling back to the node's
+default author.
+
+This means `AuthorId`s are scoped to a Space: a peer may see that one local
+author wrote multiple entries within a Space, but cannot link that author to the
+same user's writes in another Space by comparing iroh-docs author identifiers.
+
 ```
 During capability token verification:
   ✅ DO: Verify token before loading any doc/blob state
@@ -276,6 +294,7 @@ After authentication:
 | ------------------------------------ | ------------------------------ |
 | Ed25519 peer identity via TLS        | ✅ Implemented (iroh built-in) |
 | Whitelist enforcement post-handshake | ✅ Implemented (`auth.rs`)     |
+| Per-Space AuthorId privacy           | ✅ Implemented                 |
 
 ---
 
