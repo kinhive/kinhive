@@ -40,19 +40,15 @@ const peer2SyncRoot = path.resolve(
 	process.env.PEER2_SYNC_DIR ?? ".data/compose-e2e/peer-2-sync",
 );
 
-function usesLocalhost(url: string): boolean {
-	const hostname = new URL(url).hostname;
-	return hostname === "localhost" || hostname === "127.0.0.1";
-}
-
-const localPeerPaths = usesLocalhost(peer1Web) && usesLocalhost(peer2Web);
-
+// Backend always runs inside Docker compose containers, so API paths must use
+// the container mount points regardless of whether Playwright reaches them via
+// localhost (port-forwarding) or Docker DNS names.
 function ownerBackendPath(slug: string): string {
-	return localPeerPaths ? path.join(peer1SharedRoot, slug) : `/shared/${slug}`;
+	return `/shared/${slug}`;
 }
 
 function readerBackendPath(slug: string): string {
-	return localPeerPaths ? path.join(peer2SyncRoot, slug) : `/sync/${slug}`;
+	return `/sync/${slug}`;
 }
 
 test.beforeAll(async () => {

@@ -111,6 +111,13 @@ Update the entry for each commit where you rely on lightweight flow.
 - Risk check: Zero runtime impact. Canvas describes additive emit calls only.
 - Follow-up: Implement Phase A.4–A.6 using the completion canvas; resolve throttle design gate before Phase A.7.
 
+## 2026-05-09 — Fix compose E2E: always use container paths for backend API
+
+- Scope: tests/e2e/test_search_ui.compose.spec.ts
+- Why lightweight: Bugfix — `localPeerPaths` logic sent host filesystem paths to Docker-container backends via API, causing 100% test failure in CI. Root cause is clear, fix is self-contained.
+- Risk check: Only test infrastructure changed; no production code. Container paths (`/shared/`, `/sync/`) are always correct for compose E2E since backends always run inside Docker.
+- Follow-up: None.
+
 ## 2026-05-05 — UI behavior specs + frontend spec annotations
 
 - Scope: specs/ui-components.md, specs/web-infrastructure.md, 13 frontend test files (spec comments only)
