@@ -9,6 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK_ONLY=0
 FORMAT_BACKEND=1
 FORMAT_FRONTEND=1
+FORMAT_MARKDOWN=1
 CHANGED_ONLY=0
 RUN_CLIPPY=1
 CHANGE_SCOPE="working-tree"
@@ -83,7 +84,15 @@ if [ $CHANGED_ONLY -eq 1 ]; then
     fi
   fi
 
-  if [ $FORMAT_FRONTEND -eq 0 ] && [ $FORMAT_BACKEND -eq 0 ]; then
+  if [ $FORMAT_MARKDOWN -eq 1 ]; then
+    if has_changes_matching '\.md$'; then
+      FORMAT_MARKDOWN=1
+    else
+      FORMAT_MARKDOWN=0
+    fi
+  fi
+
+  if [ $FORMAT_FRONTEND -eq 0 ] && [ $FORMAT_BACKEND -eq 0 ] && [ $FORMAT_MARKDOWN -eq 0 ]; then
     echo "No relevant changed files detected in ${CHANGE_SCOPE}; skipping formatter/linter checks."
     exit 0
   fi
@@ -177,6 +186,42 @@ if [ $FORMAT_BACKEND -eq 1 ] && [ $RUN_CLIPPY -eq 1 ]; then
     FAILED=1
   fi
   cd "$SCRIPT_DIR"
+fi
+
+# Markdown formatting with Prettier
+if [ $FORMAT_MARKDOWN -eq 1 ]; then
+  echo ""
+  echo "Markdown (Prettier): Checking formatting..."
+
+  # Collect markdown files — when --changed-only, format only changed .md files
+  if [ $CHANGED_ONLY -eq 1 ]; then
+    if [ "$CHANGE_SCOPE" = "staged" ]; then
+      MD_FILES=$(git diff --name-only --cached | grep '\.md$' || true)
+    else
+      MD_FILES=$(git status --porcelain | awk '{print $2}' | grep '\.md$' || true)
+    fi
+  else
+    MD_FILES="."
+  fi
+
+  if [ -n "$MD_FILES" ]; then
+    if [ $CHECK_ONLY -eq 1 ]; then
+      echo "   Mode: CHECK ONLY (no changes)"
+      if echo "$MD_FILES" | xargs pnpm exec prettier --check 2>/dev/null; then
+        echo "   [OK] All markdown files are properly formatted"
+      else
+        echo "   [FAIL] Markdown formatting issues found. Run locally: pnpm format"
+        FAILED=1
+      fi
+    else
+      echo "   Mode: AUTO-FIX"
+      if echo "$MD_FILES" | xargs pnpm exec prettier --write 2>/dev/null; then
+        echo "   [OK] Markdown formatting complete"
+      else
+        echo "   [WARN] Some issues fixed, please review"
+      fi
+    fi
+  fi
 fi
 
 echo ""

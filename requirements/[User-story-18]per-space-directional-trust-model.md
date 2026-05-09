@@ -55,6 +55,7 @@ struct TrustCaps {
 ### Discovery rule
 
 Carol discovers Bob on Space X when:
+
 1. Bob has issued `TrustGrant { granter: Bob, grantee: Carol, space: X, can_discover: true }`
 2. Bob holds content for Space X
 
@@ -63,6 +64,7 @@ That's it. Carol doesn't need to have granted anything to Bob. Privacy is preser
 ### Announcement scoping
 
 Announcements are scoped to `(space, peer)` pairs:
+
 - Bob announces Space X presence only to peers with `can_announce_to` grants for that space
 - A peer with no `can_announce_to` grants for a space is completely silent about it
 
@@ -150,15 +152,16 @@ graph LR
 
 ## Risk Assessment
 
-| Risk | Severity | Mitigation |
-| ---- | -------- | ---------- |
-| Migration from global trust loses existing access | Medium | Generate grants for all shared spaces during migration; no-data-loss guarantee |
-| Trust negotiation ALPN adds connection overhead | Low | Cache trust state; negotiate lazily on first space interaction |
-| Per-space × per-peer grant matrix scales poorly | Low | Sparse representation; most peers share few spaces |
+| Risk                                              | Severity | Mitigation                                                                     |
+| ------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
+| Migration from global trust loses existing access | Medium   | Generate grants for all shared spaces during migration; no-data-loss guarantee |
+| Trust negotiation ALPN adds connection overhead   | Low      | Cache trust state; negotiate lazily on first space interaction                 |
+| Per-space × per-peer grant matrix scales poorly   | Low      | Sparse representation; most peers share few spaces                             |
 
 ## SPDD Gate
 
 Full SPDD cycle required:
+
 - `/spdd-reasons-canvas` before implementation
 - Co-commit canvas + code
 - `/spdd-code-review` after implementation

@@ -1,7 +1,7 @@
 ---
-description: "Use when editing files that require formatting/linting policy enforcement (TypeScript, JavaScript, CSS, TSRX, and Rust)."
+description: "Use when editing files that require formatting/linting policy enforcement (TypeScript, JavaScript, CSS, TSRX, Rust, and Markdown)."
 name: "Agent Formatting and Linting"
-applyTo: "packages/**"
+applyTo: "**/*.{ts,tsx,mts,js,jsx,css,tsrx,rs,md}"
 ---
 
 # Agent Formatting & Linting Instructions
@@ -98,6 +98,7 @@ This file defines formatting and linting standards that the AI agent should foll
 | `**/*.css`                     | Prettier           | `prettier --write`                  | `prettier --check`            |
 | `**/*.ripple`                  | N/A                | N/A                                 | N/A (migrated to .tsrx)       |
 | `**/*.tsrx`                    | Prettier           | `prettier --write`                  | `prettier --check`            |
+| `**/*.md`                      | Prettier           | `prettier --write`                  | `prettier --check`            |
 | `packages/backend/src/**/*.rs` | cargo fmt + clippy | `cargo fmt`                         | `cargo clippy --`             |
 
 ## Post-Session Verification

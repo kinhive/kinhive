@@ -134,14 +134,21 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ## 2026-05-09 — Bilateral trust analysis, ES instructions, protocol layer vision
 
-- Scope: spdd/analysis/GGQPA-XXX-202605091500-*, requirements/Stories 13-15-17, .github/copilot-instructions.md, .github/instructions/backend.instructions.md, docs/README.md
+- Scope: spdd/analysis/GGQPA-XXX-202605091500-\*, requirements/Stories 13-15-17, .github/copilot-instructions.md, .github/instructions/backend.instructions.md, docs/README.md
 - Why lightweight: Strategic analysis + requirements refinement + agent instruction updates. No source code changes, only documentation/analysis/requirements artifacts.
 - Risk check: Zero runtime impact. Analysis documents future direction; Story 14 stages renumbered with bilateral trust stage inserted; backend instructions codify existing event-sourcing pattern already in use.
 - Follow-up: Each Story 14 stage requires full SPDD cycle when implementation begins.
 
 ## 2026-05-09 — Trust model revision, Story 14 split, vulnerability triage
 
-- Scope: spdd/analysis/GGQPA-XXX-202605091500-*, requirements/Stories 13-14-18-19, .github/copilot-instructions.md
+- Scope: spdd/analysis/GGQPA-XXX-202605091500-\*, requirements/Stories 13-14-18-19, .github/copilot-instructions.md
 - Why lightweight: Revised analysis (bilateral→directional trust), split Story 14 Stage 2 into Story 18, created Story 19 for Dependabot triage. No source code changes.
 - Risk check: Zero runtime impact. All changes are requirements/analysis/documentation artifacts.
 - Follow-up: Story 18 requires full SPDD when implementation begins. Story 19 Phase 1 (minimatch override) is a quick fix.
+
+## 2026-05-09 — Fix CI prettier: add .md to lint-staged, fix dashboard badges
+
+- Scope: package.json, scripts/format-changes.sh, scripts/generate-requirements-dashboard.sh, .github/instructions/agent-formatting.md, requirements/Story 20, 4 unformatted .md files
+- Why lightweight: Bugfix — CI failing on unformatted markdown. Root cause: lint-staged and format-changes.sh excluded `.md` files. Dashboard script wrongly badged "Proposed" stories as ✅ when readiness contained "complete".
+- Risk check: lint-staged glob change adds `.md` to pre-commit prettier; no runtime impact. Dashboard fix is cosmetic.
+- Follow-up: None.

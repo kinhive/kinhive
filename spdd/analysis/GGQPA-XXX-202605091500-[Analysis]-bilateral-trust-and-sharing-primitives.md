@@ -144,7 +144,7 @@ TrustCaps {
 1. **Bob has granted discoverability to Carol for Space X** — Bob has issued `TrustGrant { granter: Bob, grantee: Carol, space: X, can_discover: true }`
 2. **Bob holds content for Space X** — verified by Space membership
 
-**Why directional (not bilateral):** Bilateral trust would prevent a useful scenario: Bob wants to be a source for Carol on Space X, but Carol hasn't set up any trust configuration yet (she may not even know Bob exists). With directional trust, Bob unilaterally opts in to being discoverable by Carol — Carol just needs to accept the connection. Carol's own `can_discover` grants control who can discover *her*, independently.
+**Why directional (not bilateral):** Bilateral trust would prevent a useful scenario: Bob wants to be a source for Carol on Space X, but Carol hasn't set up any trust configuration yet (she may not even know Bob exists). With directional trust, Bob unilaterally opts in to being discoverable by Carol — Carol just needs to accept the connection. Carol's own `can_discover` grants control who can discover _her_, independently.
 
 **Privacy guarantee:** A peer is never discoverable unless they explicitly grant discoverability. Alice cannot reveal Bob to Carol — only Bob can make himself visible to Carol by issuing a trust grant.
 
@@ -266,12 +266,12 @@ The protocol layer naturally supports backup: a storage provider is just a peer 
 
 ## Risks
 
-| Risk                                                       | Severity | Mitigation                                                  |
-| ---------------------------------------------------------- | -------- | ----------------------------------------------------------- |
+| Risk                                                       | Severity | Mitigation                                                                                     |
+| ---------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
 | Bilateral trust negotiation adds latency to peer discovery | Medium   | Cache trust state; announce asynchronously; directional model reduces round-trips vs bilateral |
-| Per-space trust matrix grows with N peers × M spaces       | Low      | Sparse representation; most peers share few spaces          |
-| Protocol extraction delays application features            | Medium   | Build protocol concepts inside the app first, extract later |
-| Iroh API changes break protocol layer                      | Medium   | Isolate behind trait boundaries now                         |
+| Per-space trust matrix grows with N peers × M spaces       | Low      | Sparse representation; most peers share few spaces                                             |
+| Protocol extraction delays application features            | Medium   | Build protocol concepts inside the app first, extract later                                    |
+| Iroh API changes break protocol layer                      | Medium   | Isolate behind trait boundaries now                                                            |
 
 ## Recommended Sequencing
 

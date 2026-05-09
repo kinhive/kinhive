@@ -38,18 +38,20 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
     # Map state + readiness → badge
     notes="$state"
     badge="📋"
-    combined="$state $readiness"
-    if echo "$combined" | grep -qiE 'implemented|done|complete'; then
-        if echo "$combined" | grep -qiE 'phase|partial|deferred|pending'; then
+    state_lower=$(echo "$state" | tr '[:upper:]' '[:lower:]')
+    if echo "$state_lower" | grep -qE 'proposed|draft'; then
+        badge="📋"
+    elif echo "$state_lower" | grep -qiE 'implemented|done|complete'; then
+        if echo "$state_lower $readiness" | grep -qiE 'phase|partial|deferred|pending'; then
             badge="🔶"
         else
             badge="✅"
         fi
-    elif echo "$combined" | grep -qi 'deferred'; then
+    elif echo "$state_lower" | grep -qi 'deferred'; then
         badge="⏸️"
-    elif echo "$combined" | grep -qi 'blocked'; then
+    elif echo "$state_lower" | grep -qi 'blocked'; then
         badge="🚫"
-    elif echo "$combined" | grep -qiE 'not ready|decision gate'; then
+    elif echo "$state_lower" | grep -qiE 'not ready|decision gate'; then
         badge="⏸️"
     fi
 

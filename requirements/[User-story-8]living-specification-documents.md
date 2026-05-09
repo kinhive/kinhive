@@ -73,13 +73,13 @@ These are complementary, not competing. The Canvas implements the spec; tests ve
 
 Based on existing `docs/` content and domain boundaries:
 
-| Spec File                | Source                                              | Domain                                    |
-| ------------------------ | --------------------------------------------------- | ----------------------------------------- |
+| Spec File                | Source                                                                              | Domain                                    |
+| ------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------- |
 | `space-identity.md`      | spdd/analysis/01-content-sharing-design.md, spdd/analysis/02-backup-space-design.md | Space creation, identity, naming          |
-| `authorization.md`       | spdd/analysis/03-connection-security-design.md, User-story-6        | Auth, grants, revocation, Cedar           |
-| `sync-reconciliation.md` | reconciler.rs (historical) (behavioral parts)          | Entry sync, conflict resolution           |
-| `ticket-lifecycle.md`    | spdd/analysis/08-ticket-architecture-design.md                      | Ticket creation, constraints, consumption |
-| `watcher-behavior.md`    | (inline in code)                                    | File watching, ignore patterns, debounce  |
+| `authorization.md`       | spdd/analysis/03-connection-security-design.md, User-story-6                        | Auth, grants, revocation, Cedar           |
+| `sync-reconciliation.md` | reconciler.rs (historical) (behavioral parts)                                       | Entry sync, conflict resolution           |
+| `ticket-lifecycle.md`    | spdd/analysis/08-ticket-architecture-design.md                                      | Ticket creation, constraints, consumption |
+| `watcher-behavior.md`    | (inline in code)                                                                    | File watching, ignore patterns, debounce  |
 
 ## docs/ Migration Plan
 

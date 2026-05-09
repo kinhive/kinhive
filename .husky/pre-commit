@@ -6,6 +6,19 @@ run_step "SPDD pre-commit gate" bash scripts/hooks/precommit-spdd-gate.sh || {
 	exit 1
 }
 
+# Regenerate requirements dashboard BEFORE lint-staged so the output gets
+# formatted and staged together with the other files.
+if git diff --cached --name-only | grep -qE '^requirements/'; then
+	run_step "Requirements dashboard" bash scripts/generate-requirements-dashboard.sh && \
+		git add requirements/README.md
+fi
+
+# Regenerate OpenAPI spec when backend source changes are staged
+if git diff --cached --name-only | grep -qE '^packages/backend/src/'; then
+	run_step "OpenAPI generate" pnpm generate:openapi && \
+		git add packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts
+fi
+
 run_step "lint-staged" pnpm exec lint-staged || {
 	echo "[husky] Hint: run 'pnpm exec lint-staged' locally and stage changes."
 	exit 1
@@ -18,15 +31,3 @@ run_step "Rust clippy" cargo clippy --manifest-path packages/backend/Cargo.toml 
 	echo "[husky] Hint: fix lints before committing, or run 'cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings' locally."
 	exit 1
 }
-
-# Regenerate OpenAPI spec when backend source changes are staged
-if git diff --cached --name-only | grep -qE '^packages/backend/src/'; then
-	run_step "OpenAPI generate" pnpm generate:openapi && \
-		git add packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts
-fi
-
-# Regenerate requirements dashboard when story files change
-if git diff --cached --name-only | grep -qE '^requirements/'; then
-	run_step "Requirements dashboard" bash scripts/generate-requirements-dashboard.sh && \
-		git add requirements/README.md
-fi

@@ -16,6 +16,7 @@ All backend state mutations MUST go through the event-sourcing pipeline:
 4. **New domain areas** must follow the same pattern: define events, reducer, projection cache, and strict emission helpers.
 
 Exceptions (not event-sourced by design):
+
 - `joined_tickets` table (local join records — not access control state)
 - `mirror_entries`, `sync_conflicts`, `read_mirror_configs` (ephemeral file sync state)
 - `space_authors` table (identity mapping)

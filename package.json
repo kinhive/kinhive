@@ -42,6 +42,9 @@
 		"*.{js,jsx,ts,tsx,mjs,mts,cjs,cts,json,css,tsrx}": [
 			"prettier --write",
 			"eslint --fix"
+		],
+		"*.md": [
+			"prettier --write"
 		]
 	},
 	"devDependencies": {
