@@ -47,7 +47,7 @@ so that security and compatibility improvements land safely with repeatable veri
 - [x] Post-refresh discovery:
   - `pnpm outdated --compatible -r`: no remaining semver-compatible workspace updates.
   - `cargo update --manifest-path packages/backend/Cargo.toml --dry-run`: no remaining compatible lockfile updates.
-  - `pnpm outdated -r`: only deferred candidates remain (`@types/node` v25, `lint-staged` v17, `@ripple-ts/vite-plugin` 0.3.52, `ripple` 0.3.52).
+  - `pnpm outdated -r`: deferred candidates after the safe refresh were `@types/node` v25, `lint-staged` v17, `@ripple-ts/vite-plugin` 0.3.52, and `ripple` 0.3.52.
   - `pnpm test:frontend` currently includes the compose Playwright spec and requires peer web services on `localhost:3000`/`3002`; without those services it fails with `ERR_CONNECTION_REFUSED`. Use the explicit frontend verification commands in the log below for local non-compose validation.
 
 ### Phase 2: `vitest` v4 Migration Decision
@@ -65,7 +65,7 @@ so that security and compatibility improvements land safely with repeatable veri
 ### Phase 4: Deferred Exact/Major Candidates
 
 - [ ] `lint-staged` v17: defer until release notes are reviewed and pre-commit hooks are tested locally without bypassing hooks.
-- [ ] `@ripple-ts/vite-plugin`/`ripple` 0.3.52: defer because both are exact-pinned 0.x runtime/compiler dependencies; upgrade together only after a focused Storybook, build, and E2E smoke pass.
+- [x] `@ripple-ts/vite-plugin`/`ripple` 0.3.52: upgraded together after explicit maintainer approval because both are exact-pinned 0.x runtime/compiler dependencies.
 
 ### Phase 5: Tailwind Syntax Modernization
 
@@ -85,6 +85,14 @@ so that security and compatibility improvements land safely with repeatable veri
   - `cargo test --manifest-path packages/backend/Cargo.toml`: passed.
   - `pnpm --filter @kinhive/web build-storybook`: passed.
   - LSP diagnostics: no diagnostics for root `package.json`; package-local `package.json` diagnostics could not run because the Biome executable is not on the LSP server path, and no LSP server is configured for Markdown or TOML.
+- 2026-05-09 Ripple follow-up:
+  - `@ripple-ts/vite-plugin` 0.3.42 -> 0.3.52 and `ripple` 0.3.42 -> 0.3.52.
+  - `pnpm build:web`: passed; production `main.js` increased from about 105 kB to about 373 kB, so bundle size should be watched in future Ripple updates.
+  - `pnpm --filter @kinhive/web test:unit`: 21 files, 120 tests passed.
+  - `pnpm --filter @kinhive/web test:integration`: 1 file, 5 tests passed.
+  - `pnpm --filter @kinhive/web build-storybook`: passed.
+  - `pnpm exec playwright test test_search_ui.spec.ts`: primary E2E passed.
+  - `pnpm outdated -r`: remaining candidates are `@types/node` v25 and `lint-staged` v17.
 
 ## Out of Scope
 
