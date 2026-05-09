@@ -17,20 +17,20 @@
 	},
 	"dependencies": {
 		"@ripple-ts/vite-plugin": "0.3.42",
-		"@tanstack/query-core": "^5.98.0",
-		"dotenv": "^17.4.0",
+		"@tanstack/query-core": "^5.100.9",
+		"dotenv": "^17.4.2",
 		"ripple": "0.3.42",
-		"zod": "^4.3.6"
+		"zod": "^4.4.3"
 	},
 	"devDependencies": {
 		"@storybook/html-vite": "^10.3.6",
-		"@tailwindcss/postcss": "^4.2.2",
-		"autoprefixer": "^10.4.27",
+		"@tailwindcss/postcss": "^4.3.0",
+		"autoprefixer": "^10.5.0",
 		"happy-dom": "^20.9.0",
-		"postcss": "^8.5.8",
+		"postcss": "^8.5.14",
 		"storybook": "^10.3.6",
-		"tailwindcss": "^4.2.2",
-		"vite": "^8.0.3",
+		"tailwindcss": "^4.3.0",
+		"vite": "^8.0.11",
 		"vitest": "^4.1.5"
 	}
 }
