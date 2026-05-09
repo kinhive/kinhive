@@ -75,10 +75,10 @@ Based on existing `docs/` content and domain boundaries:
 
 | Spec File                | Source                                              | Domain                                    |
 | ------------------------ | --------------------------------------------------- | ----------------------------------------- |
-| `space-identity.md`      | docs/01-content-sharing.md, docs/02-backup-space.md | Space creation, identity, naming          |
-| `authorization.md`       | docs/03-connection-security.md, User-story-6        | Auth, grants, revocation, Cedar           |
-| `sync-reconciliation.md` | docs/04-iroh-worklog.md (behavioral parts)          | Entry sync, conflict resolution           |
-| `ticket-lifecycle.md`    | docs/08-ticket-architecture.md                      | Ticket creation, constraints, consumption |
+| `space-identity.md`      | spdd/analysis/01-content-sharing-design.md, spdd/analysis/02-backup-space-design.md | Space creation, identity, naming          |
+| `authorization.md`       | spdd/analysis/03-connection-security-design.md, User-story-6        | Auth, grants, revocation, Cedar           |
+| `sync-reconciliation.md` | reconciler.rs (historical) (behavioral parts)          | Entry sync, conflict resolution           |
+| `ticket-lifecycle.md`    | spdd/analysis/08-ticket-architecture-design.md                      | Ticket creation, constraints, consumption |
 | `watcher-behavior.md`    | (inline in code)                                    | File watching, ignore patterns, debounce  |
 
 ## docs/ Migration Plan

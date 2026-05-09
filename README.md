@@ -368,7 +368,7 @@ Highlights:
 - **Patterns inventory**: [.github/patterns-inventory.md](.github/patterns-inventory.md)
 - **Project structure and guidelines**: [docs/05-project-structure-and-guidelines.md](docs/05-project-structure-and-guidelines.md)
 - **OpenAPI frontend discovery**: [docs/06-openapi-frontend-discovery.md](docs/06-openapi-frontend-discovery.md)
-- **Security model**: [docs/03-connection-security.md](docs/03-connection-security.md)
+- **Security model**: [spdd/analysis/03-connection-security-design.md](spdd/analysis/03-connection-security-design.md)
 
 ## License
 

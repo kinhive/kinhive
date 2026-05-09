@@ -53,7 +53,7 @@ there is no fallback to `author_default()` for Space writes.
 
 ### Phase 3: Documentation
 
-- [x] Document the privacy model in `docs/03-connection-security.md`
+- [x] Document the privacy model in `spdd/analysis/03-connection-security-design.md`
 - [x] Add to the security model: "AuthorIds are not correlated across spaces"
 
 ## Verification
@@ -94,7 +94,7 @@ graph LR
 - `packages/backend/src/handlers/join_pipeline.rs` — write-capable joins create and persist per-space authors
 - `packages/backend/src/fs/watcher.rs` — watcher writes and deletes resolve the stored per-space author
 - `specs/space-identity.md` — living Space identity specification
-- `docs/03-connection-security.md` — privacy/security model
+- `spdd/analysis/03-connection-security-design.md` — privacy/security model
 
 ## Out of Scope
 

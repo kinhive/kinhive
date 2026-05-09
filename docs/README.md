@@ -1,0 +1,20 @@
+# docs/
+
+**Scope: process and contributor documentation only.**
+
+This directory contains documentation about _how to work on_ the project — not what the project _does_.
+
+## What belongs here
+
+- Project structure and guidelines
+- Development workflow references (SPDD, OpenAPI, testing strategy)
+- E2E test flow diagrams and infrastructure docs
+
+## What belongs elsewhere
+
+| Content type | Directory |
+|---|---|
+| Feature designs (unimplemented) | `spdd/analysis/` |
+| Living specifications (current behavior) | `specs/` |
+| User stories and requirements | `requirements/` |
+| REASONS Canvas and prompt artifacts | `spdd/prompt/` |

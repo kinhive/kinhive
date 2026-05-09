@@ -51,7 +51,7 @@ The BitTorrent analogy is "torrent" — an immutable content bundle. We need a t
 | **Archive**    | Familiar for file bundles                     | Implies finality/immutability                        |
 | **Capsule**    | Unique, implies contained + protected         | Unfamiliar, no existing mental model                 |
 
-**Recommendation: "Space"** — it's the term already used in the backup space concept (`docs/02-backup-space.md`), suggests an area that can grow/change, and maps naturally to "Alice's Space", "shared Space", "backup Space". It's deliberately broad enough to cover both sharing and backup use cases without implying immutability.
+**Recommendation: "Space"** — it's the term already used in the backup space concept (`spdd/analysis/02-backup-space-design.md`), suggests an area that can grow/change, and maps naturally to "Alice's Space", "shared Space", "backup Space". It's deliberately broad enough to cover both sharing and backup use cases without implying immutability.
 
 Alternative strong contender: **"Vault"** — if the project leans harder into the security/privacy narrative.
 
@@ -517,7 +517,7 @@ Carol has **one Space X** (single iroh-docs document, merged via CRDT) with **tw
 
 - V1 analysis: `spdd/analysis/GGQPA-XXX-202605031500-[Analysis]-project-assessment-and-trusted-peer-design.md`
 - Auth requirement: `requirements/[User-story-6]continuous-authorization-enforcement.md`
-- Content sharing design: `docs/01-content-sharing.md`
-- Backup space vision: `docs/02-backup-space.md`
-- Ticket architecture: `docs/08-ticket-architecture.md`
-- Connection security: `docs/03-connection-security.md`
+- Content sharing design: `spdd/analysis/01-content-sharing-design.md`
+- Backup space vision: `spdd/analysis/02-backup-space-design.md`
+- Ticket architecture: `spdd/analysis/08-ticket-architecture-design.md`
+- Connection security: `spdd/analysis/03-connection-security-design.md`

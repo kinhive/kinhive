@@ -5,7 +5,7 @@
 
 ## § Ticket Issuance
 
-<!-- Informed by: docs/08-ticket-architecture.md, [User-story-12] -->
+<!-- Informed by: spdd/analysis/08-ticket-architecture-design.md, [User-story-12] -->
 
 `POST /api/shareTicket` creates a ticket for a Space:
 
@@ -20,7 +20,7 @@ Issued-ticket, entitlement, and consumer-binding reads come from event-log proje
 
 ## § Ticket Determinism and Conflict Handling
 
-<!-- Informed by: docs/03-connection-security.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
 Iroh tickets are deterministic per doc+mode+node under stable network conditions. If a projected ticket for the same document already exists:
 
@@ -55,7 +55,7 @@ The caller must revoke or re-share the folder to generate a fresh ticket in thes
 
 ## § Ticket Constraint System
 
-<!-- Informed by: docs/08-ticket-architecture.md, [User-story-12] -->
+<!-- Informed by: spdd/analysis/08-ticket-architecture-design.md, [User-story-12] -->
 
 Tickets support composable constraints:
 

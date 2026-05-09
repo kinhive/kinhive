@@ -5,7 +5,7 @@
 
 ## § Space Is the Core Domain Unit
 
-<!-- Informed by: docs/01-content-sharing.md, analysis V2 -->
+<!-- Informed by: spdd/analysis/01-content-sharing-design.md, analysis V2 -->
 
 A **Space** is a named, mutable, access-controlled content graph. Each Space has:
 
@@ -96,7 +96,7 @@ When a Space is removed:
 
 ## § Capability Levels
 
-<!-- Informed by: docs/01-content-sharing.md -->
+<!-- Informed by: spdd/analysis/01-content-sharing-design.md -->
 
 Two capability levels exist:
 
@@ -115,7 +115,7 @@ Root paths are validated before use:
 
 ## § Local Mirror File Conflict Rule
 
-<!-- Informed by: docs/01-content-sharing.md -->
+<!-- Informed by: spdd/analysis/01-content-sharing-design.md -->
 
 A Read-capability peer may keep local-only files in the same filesystem directory as the synchronized mirror. If the owner later publishes a shared file at the same relative path:
 

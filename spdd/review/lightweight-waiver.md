@@ -111,6 +111,13 @@ Update the entry for each commit where you rely on lightweight flow.
 - Risk check: Zero runtime impact. Canvas describes additive emit calls only.
 - Follow-up: Implement Phase A.4–A.6 using the completion canvas; resolve throttle design gate before Phase A.7.
 
+## 2026-05-09 — New stories (13–17) + docs directory restructuring
+
+- Scope: requirements/ (5 new stories), docs/ (6 files moved/deleted), spdd/analysis/ (5 design docs relocated), specs/ (4 provenance comments updated), .github/ (2 reference updates), README.md, docs/README.md
+- Why lightweight: Requirements documentation + file migration. No runtime code changes. Stories are proposals/drafts. Docs restructuring is file moves + reference updates only.
+- Risk check: Zero runtime impact. No production code changed. All file moves preserve git history. Reference updates are provenance comments and index links.
+- Follow-up: Stories 13–17 will use full SPDD when implementation begins.
+
 ## 2026-05-09 — Fix compose E2E: always use container paths for backend API
 
 - Scope: tests/e2e/test_search_ui.compose.spec.ts

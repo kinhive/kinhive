@@ -155,10 +155,10 @@ Enforcement in this repository:
 - Project quick start and command overview: `README.md`
 - Contributor playbook and structure rules: `docs/05-project-structure-and-guidelines.md`
 - Backend architecture details: `packages/backend/README.md`
-- Security model and trust assumptions: `docs/03-connection-security.md`
+- Security model and trust assumptions: `spdd/analysis/03-connection-security-design.md`
 - OpenAPI frontend discovery workflow: `docs/06-openapi-frontend-discovery.md`
 - SPDD workflow reference (naming, lifecycle, review): `docs/spdd-workflow-reference.md`
-- Design docs (future-facing): `docs/01-content-sharing.md`, `docs/02-backup-space.md`
+- Design docs (future-facing): `spdd/analysis/01-content-sharing-design.md`, `spdd/analysis/02-backup-space-design.md`
 - SPDD migration plan: `docs/spdd-migration.md`
 - Reusable backend norms: `spdd/template/backend-norms.md`
 - Reusable frontend norms: `spdd/template/frontend-norms.md`

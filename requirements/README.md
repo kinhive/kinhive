@@ -29,7 +29,12 @@
 | 10  | Improve Polling Fallback for File Watchers                     | 📋     | Proposed (revised — polling retained)    |
 | 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     | Completed                                |
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     | Completed                                |
+| 13  | Ticket Re-Sharing with Entitlement Isolation                   | ✅     | Proposed                                 |
+| 14  | Multi-Source Sync and Space Identity Model                     | ✅     | Proposed                                 |
+| 15  | Documentation Directory Restructuring                          | ✅     | Completed                                |
+| 16  | Conflict Resolution UI                                         | 📋     | Draft                                    |
+| 17  | Backup Space Model                                             | 📋     | Draft                                    |
 
 ---
 
-_Last updated: 2026-05-09 12:18 UTC_
+_Last updated: 2026-05-09 22:25 UTC_

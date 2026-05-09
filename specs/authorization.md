@@ -5,13 +5,13 @@
 
 ## § Peer Identity via TLS
 
-<!-- Informed by: docs/03-connection-security.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
 Iroh uses TLS 1.3 with RFC 7250 Raw Public Keys. Each node's Ed25519 keypair is its identity. After the QUIC handshake, the remote peer's `EndpointId` is cryptographically established.
 
 ## § Whitelist Enforcement
 
-<!-- Informed by: docs/03-connection-security.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
 After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh-gossip), the remote peer's `EndpointId` can be checked against an in-memory whitelist:
 
@@ -37,7 +37,7 @@ The source events are `PeerEvent::Whitelisted`, `PeerEvent::WhitelistRevoked`, `
 
 ## § Ticket-Based Access
 
-<!-- Informed by: docs/03-connection-security.md, docs/08-ticket-architecture.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md, spdd/analysis/08-ticket-architecture-design.md -->
 
 An iroh `DocTicket` is not addressed to a specific peer. It contains:
 
@@ -49,7 +49,7 @@ Any holder of the ticket can join the document. The ticket provides transport-le
 
 ## § Entitlement Model
 
-<!-- Informed by: docs/03-connection-security.md, docs/08-ticket-architecture.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md, spdd/analysis/08-ticket-architecture-design.md -->
 
 When a share owner issues a ticket, one or more entitlement events are created:
 
@@ -62,7 +62,7 @@ Entitlement state is materialized from the event log into ticket projections.
 
 ## § Entitlement Claim Flow
 
-<!-- Informed by: docs/03-connection-security.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
 When a joiner calls `shareJoin` with an `entitlementId`:
 
@@ -74,7 +74,7 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 
 ## § Entitlement Security Properties
 
-<!-- Informed by: docs/03-connection-security.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
 | Property               | Guarantee                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------- |
@@ -144,7 +144,7 @@ This ensures that time-limited access (via `ExpiresAfter` constraints) is automa
 
 ## § Defence-in-Depth Layers
 
-<!-- Informed by: docs/03-connection-security.md, docs/08-ticket-architecture.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md, spdd/analysis/08-ticket-architecture-design.md -->
 
 Authorization uses multiple independent layers:
 

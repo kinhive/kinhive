@@ -5,7 +5,7 @@
 
 ## § Read-Only Mirror Sync Lifecycle
 
-<!-- Informed by: docs/04-iroh-worklog.md, backend.instructions.md -->
+<!-- Informed by: reconciler.rs (historical), backend.instructions.md -->
 
 Read-sync progresses through phases:
 
@@ -48,7 +48,7 @@ The `WatcherManager` spawns one background task per document:
 
 ## § Reconciliation (LWW Conflict Resolution)
 
-<!-- Informed by: docs/01-content-sharing.md, reconciler.rs -->
+<!-- Informed by: spdd/analysis/01-content-sharing-design.md, reconciler.rs -->
 
 iroh-docs uses CRDT semantics with Last-Write-Wins (LWW) for same key:
 
@@ -59,7 +59,7 @@ iroh-docs uses CRDT semantics with Last-Write-Wins (LWW) for same key:
 
 ## § Zero-Byte File Handling
 
-<!-- Informed by: docs/01-content-sharing.md, [User-story-8] -->
+<!-- Informed by: spdd/analysis/01-content-sharing-design.md, [User-story-8] -->
 
 iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel (`\x00`) in the `file:` doc key instead. The companion `meta:file:` entry carries the truthful file size. The reader writes an empty file when the meta size is 0.
 

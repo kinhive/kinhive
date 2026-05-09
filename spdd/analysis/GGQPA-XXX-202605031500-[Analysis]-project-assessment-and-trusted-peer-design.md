@@ -275,7 +275,7 @@ Carol's UI:
 
 ## Part 4: Future Compatibility — Backup Space Constraints
 
-The backup space feature (docs/02-backup-space.md) requires:
+The backup space feature (spdd/analysis/02-backup-space-design.md) requires:
 
 1. **Client-side encryption**: Blobs encrypted before upload to backup provider
 2. **Pull-only entitlement**: Backup host can only serve blobs, not read them
@@ -392,7 +392,7 @@ Rejected because we're on the iroh stack, not Syncthing's BEP. However, the **co
 
 ## Related Artifacts
 
-- Current design: `docs/01-content-sharing.md` (capability model)
-- Backup space vision: `docs/02-backup-space.md` (encrypted storage)
-- Security model: `docs/03-connection-security.md` (trust assumptions)
-- Ticket architecture: `docs/08-ticket-architecture.md` (entitlement flow)
+- Current design: `spdd/analysis/01-content-sharing-design.md` (capability model)
+- Backup space vision: `spdd/analysis/02-backup-space-design.md` (encrypted storage)
+- Security model: `spdd/analysis/03-connection-security-design.md` (trust assumptions)
+- Ticket architecture: `spdd/analysis/08-ticket-architecture-design.md` (entitlement flow)

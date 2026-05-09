@@ -141,7 +141,7 @@ If Option A is adopted:
 - `specs/ticket-lifecycle.md` § Ticket Determinism and Conflict Handling
 - `packages/backend/src/store/entitlement_store.rs` — `find_or_create_issued`
 - `packages/backend/src/handlers/tickets.rs` — `issue_ticket`
-- `docs/08-ticket-architecture.md`
+- `spdd/analysis/08-ticket-architecture-design.md`
 
 ## Security Analysis: Ticket String Re-Sharing by Claimers
 
