@@ -42,8 +42,8 @@ COPY packages/web/package.json packages/web/
 # from running, which would fail because husky is a devDependency.
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
-# Copy compiled server and built frontend assets
-COPY --from=builder /app/packages/web/dist packages/web/dist
+# Copy server source and built frontend assets
+COPY --from=builder /app/packages/web/src packages/web/src
 COPY --from=builder /app/packages/web/public packages/web/public
 
 ENV WEB_PORT=3000
@@ -54,4 +54,4 @@ EXPOSE 3000
 
 WORKDIR /app/packages/web
 
-CMD ["node", "dist/server.mjs"]
+CMD ["node", "--experimental-transform-types", "src/server.mts"]
