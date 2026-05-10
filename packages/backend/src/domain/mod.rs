@@ -6,3 +6,4 @@ pub mod space;
 pub mod sync_reducer;
 pub mod ticket_policy;
 pub mod ticket_reducer;
+pub mod trust_reducer;

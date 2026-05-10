@@ -98,6 +98,19 @@ pub fn sync_event(
     }
 }
 
+/// Helper to build a trust event.
+///
+/// `trust_pair_id` is `"{granter_node_id}:{grantee_node_id}"`.
+pub fn trust_event(
+    trust_pair_id: impl Into<String>,
+    event: crate::domain::trust_reducer::TrustEvent,
+) -> DomainEvent {
+    DomainEvent::Trust {
+        trust_pair_id: trust_pair_id.into(),
+        event,
+    }
+}
+
 /// Load all events for a stream and return them (convenience wrapper).
 pub async fn load_stream(
     store: &SqliteTicketStore,

@@ -34,10 +34,10 @@
 | 15  | Documentation Directory Restructuring                          | ✅     | Completed                                |
 | 16  | Conflict Resolution UI                                         | 📋     | Draft                                    |
 | 17  | Backup Space Model                                             | 📋     | Draft                                    |
-| 18  | Per-Space Directional Trust Model                              | 📋     | Proposed                                 |
+| 18  | Per-Space Directional Trust Model                              | 📋     | Partial                                  |
 | 19  | Triage and Remediate Dependabot Security Alerts                | 📋     | Partial                                  |
 | 20  | Comprehensive Prettier Enforcement Across All Tools            | 🔶     | Done                                     |
 
 ---
 
-_Last updated: 2026-05-10 00:07 UTC_
+_Last updated: 2026-05-10 00:17 UTC_

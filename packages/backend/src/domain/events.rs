@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::peer_reducer::PeerEvent;
 use super::sync_reducer::SyncEvent;
 use super::ticket_reducer::TicketEvent;
+use super::trust_reducer::TrustEvent;
 
 /// Unified domain event envelope for cross-domain event routing.
 ///
@@ -22,6 +23,11 @@ pub enum DomainEvent {
         share_id: String,
         event: SyncEvent,
     },
+    Trust {
+        /// Stream key: "{granter_node_id}:{grantee_node_id}"
+        trust_pair_id: String,
+        event: TrustEvent,
+    },
 }
 
 impl DomainEvent {
@@ -31,6 +37,7 @@ impl DomainEvent {
             Self::Ticket { ticket_id, .. } => format!("ticket:{ticket_id}"),
             Self::Peer { node_id, .. } => format!("peer:{node_id}"),
             Self::Sync { share_id, .. } => format!("sync:{share_id}"),
+            Self::Trust { trust_pair_id, .. } => format!("trust:{trust_pair_id}"),
         }
     }
 
@@ -65,6 +72,11 @@ impl DomainEvent {
                 SyncEvent::ProgressUpdated { .. } => "SyncProgressUpdated",
                 SyncEvent::AllStopped { .. } => "AllSyncStopped",
             },
+            Self::Trust { event, .. } => match event {
+                TrustEvent::SpaceTrustGranted { .. } => "SpaceTrustGranted",
+                TrustEvent::SpaceTrustUpdated { .. } => "SpaceTrustUpdated",
+                TrustEvent::SpaceTrustRevoked { .. } => "SpaceTrustRevoked",
+            },
         }
     }
 
@@ -74,6 +86,7 @@ impl DomainEvent {
             Self::Ticket { event, .. } => serde_json::to_string(event).unwrap_or_default(),
             Self::Peer { event, .. } => serde_json::to_string(event).unwrap_or_default(),
             Self::Sync { event, .. } => serde_json::to_string(event).unwrap_or_default(),
+            Self::Trust { event, .. } => serde_json::to_string(event).unwrap_or_default(),
         }
     }
 }

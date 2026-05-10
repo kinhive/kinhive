@@ -153,3 +153,33 @@ Authorization uses multiple independent layers:
 3. **Peer grant projection**: Event-sourced per-share, per-peer capability records
 4. **Cedar policy evaluation**: Declarative constraint checking at join time
 5. **Entitlement binding**: Per-claim node binding prevents unauthorized reuse
+
+## § Directional Trust Model
+
+<!-- Informed by: [User-story-18], spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md -->
+
+Trust is **directional, not bilateral**. Each peer independently controls who can discover them and access their content, per-space.
+
+### Trust Grant
+
+A `TrustGrant` represents capabilities that a granter has issued to a grantee for a specific space:
+
+- **`can_discover`**: Grantee can learn about granter's existence on this space
+- **`can_sync_from`**: Grantee can download content from granter for this space
+- **`can_announce_to`**: Granter will announce new content availability to grantee
+
+### Discovery Rule
+
+Carol discovers Bob on Space X when:
+1. Bob has issued a trust grant with `can_discover: true` for Carol on Space X
+2. Bob holds content for Space X
+
+Privacy guarantee: A peer is **never discoverable** unless they explicitly grant discoverability. No third party can reveal a peer's existence.
+
+### Event-Sourced State
+
+Trust state is event-sourced via `TrustEvent` variants (`SpaceTrustGranted`, `SpaceTrustUpdated`, `SpaceTrustRevoked`) through the standard `emit_strict` pipeline. The `TrustReducer` folds events into `TrustState` — a per-space capability map. Trust projections are cached in `trust_state_cache` and rebuilt at startup.
+
+### Per-Space Independence
+
+Trust for Space X does **not** imply trust for Space Y. Each space has independent trust grants.

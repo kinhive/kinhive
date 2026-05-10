@@ -9,6 +9,7 @@ use crate::domain::peer_reducer::{PeerAccessReducer, PeerAccessState, PeerEvent}
 use crate::domain::reducer::DomainReducer;
 use crate::domain::ticket_policy::TicketConstraint;
 use crate::domain::ticket_reducer::{TicketEvent, TicketReducer, TicketState};
+use crate::domain::trust_reducer::{TrustEvent, TrustReducer, TrustState};
 use crate::store::entitlement_store::StoredEntitlement;
 use crate::store::event_store::{Snapshot, StoredEvent};
 use crate::store::peer_grant_store::{GrantCapability, StoredPeerGrant};
@@ -35,19 +36,31 @@ pub struct PeerStateCacheRow {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustStateCacheRow {
+    pub stream_id: String,
+    pub state: TrustState,
+    pub state_json: String,
+    pub last_sequence: i64,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProjectionRebuildStats {
     pub ticket_streams: usize,
     pub peer_streams: usize,
+    pub trust_streams: usize,
 }
 
 impl SqliteTicketStore {
     pub async fn rebuild_projection_caches(&self) -> Result<ProjectionRebuildStats> {
         let ticket_streams = self.rebuild_ticket_state_cache().await?;
         let peer_streams = self.rebuild_peer_state_cache().await?;
+        let trust_streams = self.rebuild_trust_state_cache().await?;
         Ok(ProjectionRebuildStats {
             ticket_streams,
             peer_streams,
+            trust_streams,
         })
     }
 
@@ -73,6 +86,17 @@ impl SqliteTicketStore {
         Ok(rebuilt)
     }
 
+    pub async fn rebuild_trust_state_cache(&self) -> Result<usize> {
+        let stream_ids = self.list_stream_ids("trust:%").await?;
+        let mut rebuilt = 0;
+        for stream_id in stream_ids {
+            if self.project_trust_stream(&stream_id).await? {
+                rebuilt += 1;
+            }
+        }
+        Ok(rebuilt)
+    }
+
     pub async fn refresh_projection_caches_for_events(&self, events: &[StoredEvent]) -> Result<()> {
         let stream_ids: BTreeSet<String> =
             events.iter().map(|event| event.stream_id.clone()).collect();
@@ -81,6 +105,8 @@ impl SqliteTicketStore {
                 self.project_ticket_stream(&stream_id).await?;
             } else if stream_id.starts_with("peer:") {
                 self.project_peer_stream(&stream_id).await?;
+            } else if stream_id.starts_with("trust:") {
+                self.project_trust_stream(&stream_id).await?;
             }
         }
         Ok(())
@@ -648,6 +674,87 @@ impl SqliteTicketStore {
         Ok(Some((state, last_sequence)))
     }
 
+    async fn project_trust_stream(&self, stream_id: &str) -> Result<bool> {
+        let Some((state, last_sequence)) = self.replay_trust_stream(stream_id).await? else {
+            return Ok(false);
+        };
+
+        let state_json = serde_json::to_string(&state)
+            .with_context(|| format!("failed to encode trust state for {stream_id}"))?;
+        self.upsert_trust_state_cache(stream_id, &state_json, last_sequence)
+            .await?;
+
+        if last_sequence > SNAPSHOT_THRESHOLD {
+            self.save_snapshot(&Snapshot {
+                stream_id: stream_id.to_owned(),
+                state: state_json,
+                last_sequence,
+                created_at: String::new(),
+            })
+            .await?;
+        }
+
+        Ok(true)
+    }
+
+    async fn replay_trust_stream(&self, stream_id: &str) -> Result<Option<(TrustState, i64)>> {
+        let snapshot = self.load_typed_snapshot::<TrustState>(stream_id).await?;
+        let (mut state, mut last_sequence) = snapshot.unwrap_or_else(|| (TrustState::empty(), 0));
+        let events = self.load_stream(stream_id, Some(last_sequence)).await?;
+
+        if events.is_empty() && last_sequence == 0 {
+            return Ok(None);
+        }
+
+        for stored in events {
+            let event = decode_trust_event(&stored)?;
+            let (new_state, _) =
+                TrustReducer::reduce(&state, &event).map_err(|err| anyhow!(err))?;
+            state = new_state;
+            last_sequence = stored.sequence;
+        }
+
+        Ok(Some((state, last_sequence)))
+    }
+
+    /// Load trust state for a specific (granter, grantee) pair from the cache.
+    pub async fn load_trust_state_cache(
+        &self,
+        stream_id: &str,
+    ) -> Result<Option<TrustStateCacheRow>> {
+        let conn = self.connection().await;
+        let row = conn
+            .query_row(
+                "SELECT stream_id, state_json, last_sequence, updated_at \
+                 FROM trust_state_cache WHERE stream_id = ?1",
+                params![stream_id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, String>(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+
+        match row {
+            Some((sid, state_json, last_sequence, updated_at)) => {
+                let state = serde_json::from_str(&state_json)
+                    .with_context(|| format!("failed to decode trust cache for {sid}"))?;
+                Ok(Some(TrustStateCacheRow {
+                    stream_id: sid,
+                    state,
+                    state_json,
+                    last_sequence,
+                    updated_at,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
     async fn materialize_peer_grants_for_stream(
         &self,
         stream_id: &str,
@@ -743,6 +850,25 @@ impl SqliteTicketStore {
         let conn = self.connection().await;
         conn.execute(
             "INSERT INTO peer_state_cache (stream_id, state_json, last_sequence, updated_at) \
+             VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
+             ON CONFLICT(stream_id) DO UPDATE SET \
+               state_json = excluded.state_json, \
+               last_sequence = excluded.last_sequence, \
+               updated_at = excluded.updated_at",
+            params![stream_id, state_json, last_sequence],
+        )?;
+        Ok(())
+    }
+
+    async fn upsert_trust_state_cache(
+        &self,
+        stream_id: &str,
+        state_json: &str,
+        last_sequence: i64,
+    ) -> Result<()> {
+        let conn = self.connection().await;
+        conn.execute(
+            "INSERT INTO trust_state_cache (stream_id, state_json, last_sequence, updated_at) \
              VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
              ON CONFLICT(stream_id) DO UPDATE SET \
                state_json = excluded.state_json, \
@@ -862,6 +988,15 @@ fn decode_peer_event(stored: &StoredEvent) -> Result<PeerEvent> {
     serde_json::from_str(&stored.payload).with_context(|| {
         format!(
             "failed to decode peer event {} for {}",
+            stored.event_type, stored.stream_id
+        )
+    })
+}
+
+fn decode_trust_event(stored: &StoredEvent) -> Result<TrustEvent> {
+    serde_json::from_str(&stored.payload).with_context(|| {
+        format!(
+            "failed to decode trust event {} for {}",
             stored.event_type, stored.stream_id
         )
     })

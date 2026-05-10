@@ -2,9 +2,10 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Analysis complete, needs SPDD full cycle
+- State: Partial
+- Readiness: Phase 1 implemented, Phases 2–4 pending
 - Priority: High (security prerequisite for multi-source sync)
+- SPDD Canvas: `spdd/prompt/GGQPA-018-202605091800-[Canvas]-directional-trust-phase1.md`
 - Extracted from: Story 14, Stage 2
 - References:
   - `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`
@@ -125,15 +126,15 @@ enum TrustEvent {
 
 ## Acceptance Criteria
 
-- [ ] `TrustGrant` domain type with `can_discover`, `can_sync_from`, `can_announce_to` capabilities
-- [ ] Event-sourced trust state (grant/revoke/update events through `emit_strict`)
-- [ ] Directional discovery: Bob discoverable by Carol when Bob grants `can_discover`, regardless of Carol's grants to Bob
-- [ ] Per-space granularity: trust for Space X doesn't imply trust for Space Y
+- [x] `TrustGrant` domain type with `can_discover`, `can_sync_from`, `can_announce_to` capabilities
+- [x] Event-sourced trust state (grant/revoke/update events through `emit_strict`)
+- [x] Directional discovery: Bob discoverable by Carol when Bob grants `can_discover`, regardless of Carol's grants to Bob
+- [x] Per-space granularity: trust for Space X doesn't imply trust for Space Y
 - [ ] Announcement scoping: announcements only sent to peers with `can_announce_to` for that space
 - [ ] Global `trusted: bool` migrated to per-space grants
 - [ ] ALPN trust negotiation protocol functional
 - [ ] API endpoints for trust management
-- [ ] No peer discoverable without explicit grant from that peer
+- [x] No peer discoverable without explicit grant from that peer
 
 ## Scope Out
 
