@@ -837,32 +837,102 @@ pub async fn issue_ticket(
             })
         });
     if let Some(existing) = existing_ticket {
-        if !matches!(existing.status, TicketStatus::Pending) {
-            let label = match existing.status {
-                TicketStatus::Claimed => "already fully claimed",
-                TicketStatus::Revoked => "revoked",
-                TicketStatus::Expired => "expired",
-                TicketStatus::Pending => unreachable!(),
-            };
-            return Err(AppError::conflict(format!(
-                "cannot issue new link: the underlying ticket is {label} — \
-                 revoke or re-share the folder to generate a fresh ticket",
-            )));
+        if matches!(existing.status, TicketStatus::Revoked) {
+            return Err(AppError::conflict(
+                "cannot issue new link: the underlying ticket is revoked — \
+                 create a new share to generate a fresh ticket"
+                    .to_string(),
+            ));
         }
 
-        let entitlements = state
-            .ticket_store
-            .projected_entitlements_for_ticket(&existing.id)
+        if matches!(existing.status, TicketStatus::Pending) {
+            let entitlements = state
+                .ticket_store
+                .projected_entitlements_for_ticket(&existing.id)
+                .await
+                .map_err(|e| {
+                    AppError::internal(format!("failed to load ticket entitlements: {e}"))
+                })?;
+            return Ok(IssuedTicket {
+                ticket_id: existing.id,
+                ticket_string: existing.ticket,
+                created_at: existing.created_at,
+                expires_at: existing.expires_at,
+                constraints_label: constraints_display_label(&existing.constraints),
+                constraints: existing.constraints,
+                entitlements,
+            });
+        }
+
+        // Claimed or Expired: re-issue with new entitlements
+        let count = entitlement_count.max(1);
+        let mut new_entitlements = Vec::with_capacity(count as usize);
+        for _ in 0..count {
+            let ent_id = uuid::Uuid::new_v4().to_string();
+            let ent_cedar = TicketPolicyEngine::generate_entitlement_permit_policy(
+                &ent_id,
+                share_id,
+                &constraints,
+                created_ts,
+            );
+            let ent = crate::entitlement_store::StoredEntitlement {
+                entitlement_id: ent_id,
+                issued_ticket_id: existing.id.clone(),
+                grantee_node_id: None,
+                status: TicketStatus::Pending,
+                max_uses: constraints
+                    .iter()
+                    .find_map(|c| match c {
+                        TicketConstraint::MaxUses { max } => Some(*max),
+                        #[allow(unreachable_patterns)]
+                        _ => None,
+                    })
+                    .unwrap_or(1),
+                use_count: 0,
+                expires_at: expires_at.clone(),
+                created_at: created_at.clone(),
+                cedar_policy: Some(ent_cedar),
+            };
+            new_entitlements.push(ent);
+        }
+
+        let mut events = vec![ticket_event(
+            &existing.id,
+            crate::domain::ticket_reducer::TicketEvent::ReIssued {
+                additional_entitlements: count as u64,
+            },
+        )];
+        for ent in &new_entitlements {
+            events.push(ticket_event(
+                &existing.id,
+                crate::domain::ticket_reducer::TicketEvent::EntitlementCreated {
+                    entitlement_id: ent.entitlement_id.clone(),
+                    max_uses: ent.max_uses,
+                },
+            ));
+        }
+        emit_strict(&state.ticket_store, &events)
             .await
-            .map_err(|e| AppError::internal(format!("failed to load ticket entitlements: {e}")))?;
+            .map_err(|e| AppError::internal(format!("failed to store re-issue events: {e}")))?;
+
+        state
+            .record_activity(
+                ActivityEventKind::TicketIssued,
+                format!("Re-issued {mode} ticket for share {share_id} ({count} new entitlements)"),
+                Some(share_id.to_owned()),
+                None,
+                Some(existing.id.clone()),
+            )
+            .await;
+
         return Ok(IssuedTicket {
             ticket_id: existing.id,
             ticket_string: existing.ticket,
             created_at: existing.created_at,
-            expires_at: existing.expires_at,
-            constraints_label: constraints_display_label(&existing.constraints),
-            constraints: existing.constraints,
-            entitlements,
+            expires_at,
+            constraints,
+            constraints_label,
+            entitlements: new_entitlements,
         });
     }
 

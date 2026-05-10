@@ -280,20 +280,24 @@ impl DomainReducer for TicketReducer {
             )),
 
             // ── Expired transitions ──────────────────────────────────────
-            (TicketState::Expired, TicketEvent::ReIssued { .. }) => {
-                // Future: re-issuance from expired state
-                Ok((
-                    TicketState::Pending {
-                        use_count: 0,
-                        max_uses: 1,
-                        entitlement_count: 0,
-                    },
-                    vec![TicketEffect::RecordActivity {
-                        kind: "TicketReIssued".into(),
-                        detail: "from expired state".into(),
-                    }],
-                ))
-            }
+            (
+                TicketState::Expired,
+                TicketEvent::ReIssued {
+                    additional_entitlements,
+                },
+            ) => Ok((
+                TicketState::Pending {
+                    use_count: 0,
+                    max_uses: 1,
+                    entitlement_count: *additional_entitlements,
+                },
+                vec![TicketEffect::RecordActivity {
+                    kind: "TicketReIssued".into(),
+                    detail: format!(
+                        "from expired state, additional_entitlements={additional_entitlements}"
+                    ),
+                }],
+            )),
 
             (TicketState::Revoked, TicketEvent::EntitlementRevoked { .. }) => {
                 Ok((state.clone(), vec![]))

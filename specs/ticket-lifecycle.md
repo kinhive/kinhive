@@ -20,16 +20,29 @@ Issued-ticket, entitlement, and consumer-binding reads come from event-log proje
 
 ## § Ticket Determinism and Conflict Handling
 
-<!-- Informed by: spdd/analysis/03-connection-security-design.md -->
+<!-- Informed by: spdd/analysis/03-connection-security-design.md, [User-story-13] -->
 
 Iroh tickets are deterministic per doc+mode+node under stable network conditions. If a projected ticket for the same document already exists:
 
 - If the existing ticket is `Pending`: the existing ticket is returned (no duplicate created)
-- If the existing ticket is `Claimed`: return 409 Conflict ("already fully claimed")
-- If the existing ticket is `Revoked`: return 409 Conflict ("revoked")
-- If the existing ticket is `Expired`: return 409 Conflict ("expired")
+- If the existing ticket is `Claimed`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` — existing claimed entitlements are unaffected
+- If the existing ticket is `Expired`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` — previously expired entitlements remain expired
+- If the existing ticket is `Revoked`: return 409 Conflict ("revoked") — revocation is terminal and cannot be undone
 
-The caller must revoke or re-share the folder to generate a fresh ticket in these cases.
+## § Re-Issue State Transitions
+
+<!-- Informed by: [User-story-13] -->
+
+When a ticket is re-issued (from `Claimed` or `Expired` state):
+
+1. New entitlements are created with fresh UUIDs and independent Cedar policies
+2. A `TicketEvent::ReIssued { additional_entitlements }` event is emitted
+3. Corresponding `TicketEvent::EntitlementCreated` events are emitted for each new entitlement
+4. The ticket transitions to `Pending` with the new entitlement count
+5. Existing claimed/expired entitlements are preserved — their bindings and status are unchanged
+6. A `TicketIssued` activity event is recorded (with "Re-issued" prefix)
+
+This enables the owner to invite new peers without revoking existing peers' access.
 
 ## § Ticket Statuses
 

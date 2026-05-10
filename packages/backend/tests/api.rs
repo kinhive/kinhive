@@ -2270,7 +2270,7 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
         )
         .await;
 
-        // A second issuance for the same share must now be rejected.
+        // A second issuance for the same share should re-issue with new entitlements.
         let second_resp = app
             .clone()
             .oneshot(post_json(
@@ -2280,16 +2280,27 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
             .await?;
         assert_eq!(
             second_resp.status(),
-            StatusCode::CONFLICT,
-            "should be 409 when underlying ticket is claimed"
+            StatusCode::OK,
+            "should re-issue when underlying ticket is claimed"
         );
-        let body = json_body(second_resp).await?;
-        assert!(
-            body["error"]
-                .as_str()
-                .unwrap_or("")
-                .contains("already fully claimed"),
-            "error message should mention claimed: {body}"
+        let reissued = json_body(second_resp).await?;
+        assert_eq!(
+            reissued["id"].as_str().unwrap(),
+            ticket_id,
+            "re-issued ticket should have same ID"
+        );
+        let new_entitlements = reissued["entitlements"].as_array().unwrap();
+        assert_eq!(
+            new_entitlements.len(),
+            1,
+            "re-issue should create 1 new entitlement"
+        );
+        // New entitlement should be different from the original
+        let new_ent_id = new_entitlements[0]["entitlementId"].as_str().unwrap();
+        let original_ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
+        assert_ne!(
+            new_ent_id, original_ent_id,
+            "new entitlement should be a fresh UUID"
         );
 
         Ok(())
@@ -2346,6 +2357,72 @@ async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()
         assert!(
             body["error"].as_str().unwrap_or("").contains("revoked"),
             "error message should mention revoked: {body}"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Re-Issue State Transitions"
+///
+/// Expired tickets can be re-issued with new entitlements, transitioning
+/// back to Pending. Existing expired entitlements are unaffected.
+#[tokio::test]
+async fn share_ticket_reissues_expired_ticket() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Expired ReIssue Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+        let ticket_id = issued["id"].as_str().unwrap();
+
+        // Expire the ticket
+        emit(
+            &state.ticket_store,
+            &[ticket_event(ticket_id, TicketEvent::Expired)],
+        )
+        .await;
+
+        // Re-issue should succeed
+        let reissue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareTicket",
+                format!(r#"{{"docId":"{}","mode":"Read"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(
+            reissue_resp.status(),
+            StatusCode::OK,
+            "should re-issue when underlying ticket is expired"
+        );
+        let reissued = json_body(reissue_resp).await?;
+        assert_eq!(
+            reissued["id"].as_str().unwrap(),
+            ticket_id,
+            "re-issued ticket should have same ID"
+        );
+        let new_entitlements = reissued["entitlements"].as_array().unwrap();
+        assert_eq!(
+            new_entitlements.len(),
+            1,
+            "re-issue should create 1 new entitlement"
         );
 
         Ok(())

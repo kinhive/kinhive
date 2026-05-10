@@ -2,9 +2,10 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Analysis complete, security model validated
+- State: Partial
+- Readiness: Phase 1 implemented, Phases 2–4 pending
 - Priority: High (user-facing friction)
+- SPDD Canvas: `spdd/prompt/GGQPA-013-202605101200-[Canvas]-ticket-re-sharing-phase1.md`
 - References:
   - `spdd/analysis/GGQPA-XXX-202605041000-[Analysis]-ticket-re-sharing-without-revocation.md`
   - `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`
@@ -143,13 +144,13 @@ The new entitlement ID is a fresh UUID unknown to any existing peer. The ticket 
 
 ## Acceptance Criteria
 
-- [ ] Owner can re-share a fully-claimed ticket without revoking existing access
-- [ ] Owner can re-share an expired ticket to extend invitations
-- [ ] Revoked tickets remain terminal (cannot re-issue)
-- [ ] New entitlements are independent: revoking one does not affect others
+- [x] Owner can re-share a fully-claimed ticket without revoking existing access
+- [x] Owner can re-share an expired ticket to extend invitations
+- [x] Revoked tickets remain terminal (cannot re-issue)
+- [x] New entitlements are independent: revoking one does not affect others
 - [ ] New peer cannot discover existing peers' node_ids through sync or API
 - [ ] Existing peers' sync is uninterrupted during re-issue
-- [ ] `ReIssued` event recorded in event log with new entitlement IDs
+- [x] `ReIssued` event recorded in event log with new entitlement IDs
 - [ ] Frontend shows per-entitlement status and allows individual revocation
 
 ## Scope Out

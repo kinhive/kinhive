@@ -178,7 +178,7 @@ mod ticket_reducer_tests {
             additional_entitlements: 2,
         };
         let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
-        assert_eq!(new_state, pending(0, 1, 0));
+        assert_eq!(new_state, pending(0, 1, 2));
     }
 
     /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
