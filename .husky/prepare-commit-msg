@@ -1,7 +1,0 @@
-#!/bin/sh
-. "$(dirname "$0")/lib/run.sh"
-
-run_step "Prepare commit message SPDD trailer" bash scripts/hooks/prepare-commit-msg-spdd-template.sh "$1" "${2:-}" || {
-	echo "[husky] Hint: ensure commit template contains SPDD trailers."
-	exit 1
-}

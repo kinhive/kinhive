@@ -1,7 +1,0 @@
-#!/bin/sh
-. "$(dirname "$0")/lib/run.sh"
-
-run_step "SPDD + instruction commit message gate" bash scripts/hooks/commitmsg-spdd-instruction-gate.sh "$1" || {
-	echo "[husky] Hint: include SPDD and Instructions-Read lines in commit message."
-	exit 1
-}

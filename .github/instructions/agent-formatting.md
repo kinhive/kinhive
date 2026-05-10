@@ -152,7 +152,7 @@ cargo fmt --manifest-path packages/backend/Cargo.toml --all
 - `.github/copilot-instructions.md` - Main project guidelines
 - `.github/instructions/web.instructions.md` - Web-specific rules and boundaries
 - `.github/instructions/backend.instructions.md` - Backend-specific rules and boundaries
-- `.husky/pre-commit` - Automatic pre-commit formatting hook
+- `lefthook.yml` - Automatic pre-commit formatting/linting hook configuration
 
 This file is the canonical formatting and linting policy.
 

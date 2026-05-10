@@ -6,7 +6,6 @@ dist/
 data/
 .git/
 .github/
-.husky/
 .vscode/
 .idea/
 .devcontainer/

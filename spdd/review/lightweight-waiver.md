@@ -234,3 +234,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: CI config change (action version bumps), requirements-only stories, and analysis document. No application code changes.
 - Risk check: No code changes. CI actions upgraded to Node 24 compatible versions.
 - Follow-up: Story 29 (pre-commit tooling evaluation), enum compatibility implementation story.
+
+## 2026-05-11 — Lefthook migration (Story 29): replace husky + lint-staged
+
+- Scope: package.json, pnpm-lock.yaml, lefthook.yml (new), .husky/ (deleted), .dockerignore, .github/copilot-instructions.md, .github/instructions/agent-formatting.md, .github/instructions/web.instructions.md, requirements/[User-story-29]
+- Why lightweight: Tooling migration — replace husky + lint-staged with lefthook for pre-commit hooks. No runtime code changes. Git hook behavior is identical.
+- Risk check: Zero runtime impact. Hooks call the same scripts/hooks/*.sh files. Prettier/ESLint no longer have extension globs (rely on tools' own configs). All backend tests pass (135+), frontend unit tests pass (122).
+- Follow-up: None.

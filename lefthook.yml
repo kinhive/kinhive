@@ -1,0 +1,51 @@
+pre-commit:
+  commands:
+    spdd-gate:
+      priority: 1
+      run: bash scripts/hooks/precommit-spdd-gate.sh
+      fail_text: "Stage SPDD artifacts or a lightweight waiver before commit."
+
+    requirements-dashboard:
+      priority: 2
+      glob: "requirements/**"
+      run: bash scripts/generate-requirements-dashboard.sh && git add requirements/README.md
+
+    openapi-generate:
+      priority: 3
+      glob: "packages/backend/src/**/*.rs"
+      run: |
+        pnpm generate:openapi &&
+        git add packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts
+
+    prettier:
+      priority: 4
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+
+    eslint:
+      priority: 5
+      run: pnpm exec eslint --fix --no-warn-ignored {staged_files}
+      stage_fixed: true
+
+    rust-fmt:
+      priority: 6
+      glob: "packages/backend/**/*.rs"
+      run: cargo fmt --manifest-path packages/backend/Cargo.toml --all
+      stage_fixed: true
+
+    rust-clippy:
+      priority: 7
+      glob: "packages/backend/**/*.rs"
+      run: cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
+      fail_text: "Fix clippy lints before committing."
+
+prepare-commit-msg:
+  commands:
+    spdd-trailer:
+      run: bash scripts/hooks/prepare-commit-msg-spdd-template.sh {1} {2}
+
+commit-msg:
+  commands:
+    spdd-instruction-gate:
+      run: bash scripts/hooks/commitmsg-spdd-instruction-gate.sh {1}
+      fail_text: "Include SPDD and Instructions-Read lines in commit message."

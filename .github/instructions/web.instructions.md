@@ -40,7 +40,7 @@ applyTo: "packages/web/**"
 - All TypeScript source files in `packages/web/src/` use `.mts` extension (not `.ts`), except generated `.d.ts` declarations.
 - Prettier handles formatting for all frontend files (`.mts`, `.tsrx`, `.css`, `.json`).
 - ESLint handles linting for `.mts` and `.tsrx` files (`typescript-eslint` + `@tsrx/eslint-plugin`).
-- `lint-staged` runs `prettier --write` + `eslint --fix` on commit.
+- `lefthook` runs `prettier --write` + `eslint --fix` on commit via `stage_fixed: true`.
 
 ## UI Terminology
 

@@ -57,7 +57,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 - **When NOT to use**: for internal/proprietary code or questions about this codebase (use search tools instead).
 
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
-- Formatting: `pnpm format` (Prettier). Linting: `pnpm lint` (ESLint). Both run on commit via lint-staged.
+- Formatting: `pnpm format` (Prettier). Linting: `pnpm lint` (ESLint). Both run on commit via lefthook (`stage_fixed: true`).
 - For complex tasks, track work as user stories in `requirements/` and design contracts in `spdd/prompt/`. See `docs/spdd-workflow-reference.md`.
 - Do not defer or ignore pre-existing breakages encountered during work. If a dependency/tooling issue blocks task completion, own and fix it (or implement a concrete workaround in-repo) in the same change set.
 - For backend Rust edits, run `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings` before marking the task complete.
