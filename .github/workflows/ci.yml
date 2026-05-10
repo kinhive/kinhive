@@ -88,6 +88,29 @@ jobs:
       - name: Backend Tests
         run: cargo test --manifest-path packages/backend/Cargo.toml
 
+  memory-budget:
+    name: Memory Budget Guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [rust-quality-test]
+    env:
+      CARGO_INCREMENTAL: 0
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/backend
+
+      - name: Run Memory Budget Tests
+        run: cargo test --manifest-path packages/backend/Cargo.toml -- --ignored memory_budget
+
   full-test-suite:
     name: Full Test Suite
     runs-on: ubuntu-latest

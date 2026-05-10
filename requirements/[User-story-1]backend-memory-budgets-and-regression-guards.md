@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase 1+2 Implemented (Phase 3 deferred)
-- Readiness: Done (Phases 1–2)
+- State: Done
+- Readiness: Done (all phases)
 - Priority: High
 
 ## Story
@@ -46,9 +46,9 @@ so that regressions are detected early and sync remains stable on constrained ma
 
 ### Phase 3: CI Policy
 
-- [ ] Add dedicated memory test job on fixed runner class. _(deferred)_
-- [ ] Set initial budgets from captured baseline. _(deferred)_
-- [ ] Fail build on policy breach. _(deferred)_
+- [x] Add dedicated memory test job on fixed runner class.
+- [x] Set initial budgets from captured baseline (see `RECONCILER_10K_RENAME_BUDGET_KB`, `MIRROR_CURSOR_100K_GROWTH_KB`, `RECONCILER_CURSOR_10K_GROWTH_KB` in `memory_budget.rs`).
+- [x] Fail build on policy breach (budget tests panic on threshold exceeded).
 
 ## Out of Scope
 

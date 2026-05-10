@@ -178,3 +178,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Requirements status update only — audited Phase 1-2 acceptance criteria against existing implementation. Phase 1 revocation cascade already implemented via Story 12 event sourcing. No source code changes.
 - Risk check: Zero runtime impact. Requirements-only update.
 - Follow-up: Phase 2 per-cycle Cedar re-evaluation and Phases 3–5 pending future work.
+
+## 2026-05-10 — Story 1 Phase 3: CI memory budget job
+
+- Scope: .github/workflows/ci.yml, requirements/[User-story-1]
+- Why lightweight: CI config addition — add memory-budget job running `--ignored memory_budget` tests. No runtime code changes.
+- Risk check: New CI job is additive. Runs `#[ignore]` tests already in the repo. Budget constants defined in existing test file.
+- Follow-up: None — Story 1 fully complete.
