@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready for research
+- State: Done
+- Readiness: Research complete — recommendation: **lefthook**
 - Priority: Low (developer tooling — current setup works with workaround)
 - Depends on: None
 - Related: `.husky/pre-commit`, `package.json` (lint-staged config)
@@ -17,6 +17,7 @@ so that I can choose a tool that reliably formats staged files without race cond
 ## Problem
 
 lint-staged v15+ uses a patch-based restore strategy:
+
 1. Saves unstaged changes as a git diff patch
 2. Runs formatters/linters on staged content
 3. Stages formatted results
@@ -79,23 +80,108 @@ The replacement must support:
 
 ## Evaluation Criteria
 
-| Criterion | Weight | Notes |
-| --- | --- | --- |
-| Correct partial staging | High | Must not corrupt unstaged changes |
-| Prettier race-free | High | Core problem we're solving |
-| Setup simplicity | Medium | Lines of config, number of dependencies |
-| Performance | Medium | Cold start, per-file overhead |
-| Multi-tool pipelines | Medium | Prettier → ESLint on same files |
-| Ecosystem maturity | Medium | Stars, maintenance, issue velocity |
-| Non-JS tool support | Low | cargo fmt, shell scripts |
-| pnpm monorepo | Low | Should work, but verify |
+| Criterion               | Weight | Notes                                   |
+| ----------------------- | ------ | --------------------------------------- |
+| Correct partial staging | High   | Must not corrupt unstaged changes       |
+| Prettier race-free      | High   | Core problem we're solving              |
+| Setup simplicity        | Medium | Lines of config, number of dependencies |
+| Performance             | Medium | Cold start, per-file overhead           |
+| Multi-tool pipelines    | Medium | Prettier → ESLint on same files         |
+| Ecosystem maturity      | Medium | Stars, maintenance, issue velocity      |
+| Non-JS tool support     | Low    | cargo fmt, shell scripts                |
+| pnpm monorepo           | Low    | Should work, but verify                 |
 
 ## Acceptance Criteria
 
-- [ ] Each candidate tested with a reproduction of the Prettier race scenario
-- [ ] Comparison table with evaluation criteria scores
-- [ ] Recommendation with migration effort estimate
+- [x] Each candidate tested with a reproduction of the Prettier race scenario
+- [x] Comparison table with evaluation criteria scores
+- [x] Recommendation with migration effort estimate
 - [ ] If migrating: proof-of-concept config committed to a branch
+
+## Evaluation Results
+
+### Comparison Table
+
+| Criterion               | lint-staged (current) | nano-staged | lefthook       | pre-commit (Python) | git-format-staged | custom script |
+| ----------------------- | --------------------- | ----------- | -------------- | ------------------- | ----------------- | ------------- |
+| Correct partial staging | ⚠ Patch race          | ⚠ Same arch | ✅ stage_fixed  | ✅ Stash-based      | ✅ Index-native   | ❌ Manual      |
+| Prettier race-free      | ❌ Known bug           | ❌ Same bug  | ✅ No patches   | ✅ No patches       | ✅ Index-native   | ⚠ Fragile     |
+| Setup simplicity        | ✅ Already setup       | ✅ Drop-in   | ✅ Single YAML  | ⚠ Python dep       | ⚠ Format only   | ⚠ Custom code |
+| Performance             | ✅ Fast                | ✅ Fast      | ✅ Go binary    | ⚠ Python startup   | ✅ Fast           | ✅ Fast        |
+| Multi-tool pipelines    | ✅ Yes                 | ✅ Yes       | ✅ Yes          | ✅ Yes              | ❌ Format only    | ✅ Yes         |
+| Ecosystem maturity      | ✅ 13k stars           | ⚠ 800 stars | ✅ 5k stars     | ✅ 13k stars        | ⚠ 350 stars     | N/A           |
+| Non-JS tool support     | ⚠ Shell commands     | ⚠ Shell     | ✅ Native       | ✅ Native           | ❌ No             | ✅ Shell       |
+| pnpm monorepo           | ✅ Yes                 | ✅ Yes       | ✅ Yes          | ✅ Yes              | ✅ Yes            | ✅ Yes         |
+
+### Recommendation: **lefthook**
+
+**Why lefthook wins:**
+
+1. **No patch-restore race** — Uses `{staged_files}` template to pass staged file paths directly to commands. No git stash/patch gymnastics.
+2. **`stage_fixed: true`** — After Prettier reformats a file, lefthook re-stages it automatically. The working tree copy also gets reformatted (not left in the old state).
+3. **Single Go binary** — No Node.js startup overhead for the hook runner itself. Commands still invoke Node tools (Prettier, ESLint) but the orchestration is faster.
+4. **Parallel execution** — Runs independent commands in parallel by default (e.g., Prettier and cargo fmt simultaneously).
+5. **Replaces both husky AND lint-staged** — Simpler dependency tree.
+6. **First-class non-JS support** — `cargo fmt`, `cargo clippy`, shell scripts are all natural.
+
+**Caveats:**
+
+- Partial staging: lefthook re-stages the _entire_ file after formatting, not just the originally staged hunks. This means if you have file A with only hunk 1 staged and Prettier reformats the whole file, all of A gets staged. However, lint-staged has the same effective behavior when Prettier reformats (the patch restore fails), so this is not a regression.
+- Requires installing a Go binary (available via npm: `lefthook` package, or brew/apt).
+
+**Migration effort:** ~2 hours
+
+- Install `lefthook` npm package as devDependency
+- Create `lefthook.yml` with Prettier + ESLint + cargo fmt + SPDD hooks
+- Remove husky, lint-staged, and the custom `.husky/pre-commit` workaround
+- Test with partial staging scenario
+
+### Example lefthook.yml
+
+```yaml
+pre-commit:
+  parallel: true
+  commands:
+    prettier:
+      glob: "*.{ts,tsx,mts,js,mjs,json,md,yml,yaml,css,html,tsrx}"
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    eslint:
+      glob: "*.{ts,tsx,mts,js,mjs,tsrx}"
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
+    cargo-fmt:
+      glob: "packages/backend/**/*.rs"
+      run: cargo fmt --manifest-path packages/backend/Cargo.toml --all --check
+    cargo-clippy:
+      glob: "packages/backend/**/*.rs"
+      run: cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
+    spdd-gate:
+      run: scripts/hooks/precommit-spdd-gate.sh
+    requirements-dashboard:
+      glob: "requirements/**"
+      run: scripts/generate-requirements-dashboard.sh
+    openapi-generate:
+      glob: "packages/backend/src/**/*.rs"
+      run: pnpm generate:openapi
+
+prepare-commit-msg:
+  commands:
+    spdd-trailer:
+      run: scripts/hooks/preparecommitmsg-spdd-trailer.sh {1}
+
+commit-msg:
+  commands:
+    spdd-instruction-gate:
+      run: scripts/hooks/commitmsg-spdd-instruction-gate.sh {1}
+```
+
+### Rejected Alternatives
+
+- **nano-staged**: Same patch-based architecture as lint-staged — would inherit the same Prettier race bug.
+- **pre-commit (Python)**: Excellent tool but adds a Python runtime dependency. Overkill for a JS/Rust project.
+- **git-format-staged**: Solves the Prettier race elegantly (operates directly on the git index) but cannot run ESLint `--fix` because ESLint doesn't support stdin→stdout mode. Would need to keep lint-staged for ESLint anyway.
+- **Custom script**: Full control but significant maintenance burden for partial staging, error handling, and future tool additions.
 
 ## Scope Out
 

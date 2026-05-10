@@ -26,7 +26,7 @@ jobs:
         if: |
           startsWith(steps.metadata.outputs.update-type, 'version-update:semver-patch') ||
           startsWith(steps.metadata.outputs.update-type, 'version-update:semver-minor')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const pull_number = context.payload.pull_request.number;

@@ -943,6 +943,13 @@
           "status": {
             "$ref": "#/components/schemas/TicketStatus"
           },
+          "ticket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Combined ticket string (`<DocTicket>#<entitlementId>`) that a joiner can\npaste directly.  Only populated when the API returns freshly-issued\nentitlements — omitted for listings/lookups where the raw ticket is not\navailable in context."
+          },
           "useCount": {
             "type": "integer",
             "format": "int64",
@@ -1301,13 +1308,15 @@
       "ShareJoinInput": {
         "type": "object",
         "required": [
-          "ticket",
-          "entitlementId"
+          "ticket"
         ],
         "properties": {
           "entitlementId": {
-            "type": "string",
-            "description": "Entitlement ID to claim during join."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Entitlement ID to claim during join.  Optional when the ticket string\nuses the combined `<DocTicket>#<entitlementId>` format."
           },
           "rootPath": {
             "type": [

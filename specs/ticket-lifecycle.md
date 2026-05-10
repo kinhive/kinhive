@@ -18,6 +18,18 @@
 
 Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
+## § Ticket String Format
+
+<!-- Informed by: spdd/prompt/GGQPA-XXX-202605111400-[Canvas]-app-ticket-embedded-entitlement.md -->
+
+The API uses a combined ticket string format: `<DocTicket>#<entitlementId>`.
+
+**Issuance**: Each entitlement in the `TicketResponse` includes a `ticket` field containing the combined string. The owner copies this single string to share with a joiner.
+
+**Joining**: `POST /api/shareJoin` accepts the combined format in the `ticket` field. The backend parses the string by splitting on the last `#` to extract the raw DocTicket and entitlement ID. The `entitlementId` field in `ShareJoinInput` is optional — if present, it overrides any entitlement ID embedded in the ticket string.
+
+**Wire protocol**: Only the raw DocTicket string is sent over the ALPN entitlement claim protocol. The combined format never leaves the HTTP API boundary.
+
 ## § Ticket Determinism and Conflict Handling
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md, [User-story-13] -->

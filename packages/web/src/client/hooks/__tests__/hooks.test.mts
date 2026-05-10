@@ -107,7 +107,7 @@ describe("useShares", () => {
 		expect(hook.lastError).toBe("create failed");
 	});
 
-	it("joinShare splits ticket#entitlementId correctly", async () => {
+	it("joinShare passes combined ticket string to backend", async () => {
 		const joined = { id: "s-joined" };
 		mockApiDataClient.joinShare.mockResolvedValue(joined);
 		mockApiDataClient.listShares.mockResolvedValue([joined]);
@@ -116,8 +116,7 @@ describe("useShares", () => {
 		await hook.joinShare("ticket-abc#ent-123", "/mirror");
 
 		expect(mockApiDataClient.joinShare).toHaveBeenCalledWith({
-			ticket: "ticket-abc",
-			entitlementId: "ent-123",
+			ticket: "ticket-abc#ent-123",
 			rootPath: "/mirror",
 		});
 	});
@@ -131,7 +130,6 @@ describe("useShares", () => {
 
 		expect(mockApiDataClient.joinShare).toHaveBeenCalledWith({
 			ticket: "ticket-only",
-			entitlementId: undefined,
 			rootPath: undefined,
 		});
 	});

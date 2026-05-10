@@ -34,9 +34,8 @@ export function useShares() {
 
 	async function joinShare(ticketInput: string, rootPath?: string) {
 		try {
-			const [ticket, entitlementId] = ticketInput.split("#", 2);
 			const joined = await apiDataClient.joinShare(
-				{ ticket, entitlementId, rootPath: rootPath || undefined },
+				{ ticket: ticketInput, rootPath: rootPath || undefined },
 			);
 			await refreshShares();
 			return joined;

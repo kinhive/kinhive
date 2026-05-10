@@ -214,8 +214,8 @@ export component ShareDetails(&{
 					constraints,
 				},
 			);
-			const entId = res.entitlements[0]?.entitlementId;
-			ticket = entId ? `${res.ticket}#${entId}` : res.ticket;
+			const entTicket = res.entitlements[0]?.ticket;
+			ticket = entTicket ?? res.ticket;
 			await onTicketIssued?.();
 		} catch (e) {
 			error = (e as Error).message;

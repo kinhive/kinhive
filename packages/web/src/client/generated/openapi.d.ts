@@ -401,6 +401,13 @@ export interface components {
             /** Format: int64 */
             maxUses: number;
             status: components["schemas"]["TicketStatus"];
+            /**
+             * @description Combined ticket string (`<DocTicket>#<entitlementId>`) that a joiner can
+             *     paste directly.  Only populated when the API returns freshly-issued
+             *     entitlements — omitted for listings/lookups where the raw ticket is not
+             *     available in context.
+             */
+            ticket?: string | null;
             /** Format: int64 */
             useCount: number;
         };
@@ -491,8 +498,11 @@ export interface components {
             rootPath?: string | null;
         };
         ShareJoinInput: {
-            /** @description Entitlement ID to claim during join. */
-            entitlementId: string;
+            /**
+             * @description Entitlement ID to claim during join.  Optional when the ticket string
+             *     uses the combined `<DocTicket>#<entitlementId>` format.
+             */
+            entitlementId?: string | null;
             rootPath?: string | null;
             ticket: string;
         };

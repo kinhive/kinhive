@@ -67,7 +67,12 @@ describe("ShareDetails", () => {
 		mockApiDataClient.issueShareTicket.mockResolvedValue({
 			id: "ticket-1",
 			ticket: "generated-token",
-			entitlements: [{ entitlementId: "entitlement-1" }],
+			entitlements: [
+				{
+					entitlementId: "entitlement-1",
+					ticket: "generated-token#entitlement-1",
+				},
+			],
 			constraints: [],
 			constraintsLabel: "single use",
 			createdAt: "2024-01-15T10:30:00Z",

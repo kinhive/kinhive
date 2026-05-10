@@ -56,7 +56,7 @@ describe("apiRestClient", () => {
 		mockErrorResponse();
 
 		await expect(
-			apiRestClient.joinShare({ ticket: "bad-ticket", entitlementId: "ent" }),
+			apiRestClient.joinShare({ ticket: "bad-ticket#ent" }),
 		).rejects.toThrow("API Error: Bad Request invalid payload");
 	});
 });

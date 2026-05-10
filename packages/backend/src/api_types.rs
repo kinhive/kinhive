@@ -79,6 +79,12 @@ pub struct EntitlementRecord {
     pub use_count: u64,
     pub expires_at: Option<String>,
     pub created_at: String,
+    /// Combined ticket string (`<DocTicket>#<entitlementId>`) that a joiner can
+    /// paste directly.  Only populated when the API returns freshly-issued
+    /// entitlements — omitted for listings/lookups where the raw ticket is not
+    /// available in context.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
 }
 
 impl From<StoredEntitlement> for EntitlementRecord {
@@ -92,6 +98,7 @@ impl From<StoredEntitlement> for EntitlementRecord {
             use_count: e.use_count,
             expires_at: e.expires_at,
             created_at: e.created_at,
+            ticket: None,
         }
     }
 }
@@ -208,8 +215,9 @@ fn default_entitlement_count() -> u32 {
 pub struct ShareJoinInput {
     pub ticket: String,
     pub root_path: Option<String>,
-    /// Entitlement ID to claim during join.
-    pub entitlement_id: String,
+    /// Entitlement ID to claim during join.  Optional when the ticket string
+    /// uses the combined `<DocTicket>#<entitlementId>` format.
+    pub entitlement_id: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]

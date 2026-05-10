@@ -115,10 +115,16 @@ pub async fn share_ticket(
     )
     .await?;
 
+    let raw_ticket = &issued.ticket_string;
     let entitlement_records = issued
         .entitlements
         .into_iter()
-        .map(EntitlementRecord::from)
+        .map(|e| {
+            let combined = format!("{raw_ticket}#{}", e.entitlement_id);
+            let mut rec = EntitlementRecord::from(e);
+            rec.ticket = Some(combined);
+            rec
+        })
         .collect();
 
     Ok(Json(TicketResponse {
@@ -150,20 +156,38 @@ pub async fn share_join(
 ) -> Result<Json<Share>, AppError> {
     use super::join_pipeline::*;
 
-    let raw_ticket = input.ticket.clone();
+    // Parse ticket string — supports combined `<DocTicket>#<entitlementId>` format.
+    let (raw_ticket, entitlement_id) = if let Some(pos) = input.ticket.rfind('#') {
+        let doc_part = &input.ticket[..pos];
+        let ent_part = &input.ticket[pos + 1..];
+        if !ent_part.is_empty() {
+            (doc_part.to_string(), ent_part.to_string())
+        } else {
+            // Trailing '#' with no entitlement — require explicit field
+            let eid = input
+                .entitlement_id
+                .ok_or_else(|| AppError::bad_request("missing entitlement_id"))?;
+            (input.ticket, eid)
+        }
+    } else {
+        let eid = input
+            .entitlement_id
+            .ok_or_else(|| AppError::bad_request("missing entitlement_id"))?;
+        (input.ticket, eid)
+    };
 
     // Step 1: Validate local ticket (if issued by this node)
     let local_ticket = validate_local_ticket(&state, &raw_ticket).await?;
 
     // Step 2: Validate entitlement (for local tickets)
     let entitlement = if let Some(ref lt) = local_ticket {
-        Some(validate_entitlement(&state, &input.entitlement_id, lt).await?)
+        Some(validate_entitlement(&state, &entitlement_id, lt).await?)
     } else {
         None
     };
 
     // Parse the iroh ticket
-    let ticket = iroh_docs::DocTicket::from_str(&input.ticket)
+    let ticket = iroh_docs::DocTicket::from_str(&raw_ticket)
         .map_err(|_| AppError::bad_request("invalid ticket"))?;
     if ticket.nodes.is_empty() {
         return Err(AppError::bad_request("ticket contains no nodes"));
@@ -171,7 +195,7 @@ pub async fn share_join(
 
     // Step 3: Claim entitlement remotely (for foreign tickets)
     if local_ticket.is_none() {
-        claim_remote_entitlement(&state, &ticket, &input.ticket, &input.entitlement_id).await?;
+        claim_remote_entitlement(&state, &ticket, &raw_ticket, &entitlement_id).await?;
     }
 
     // Step 4: Import ticket + start sync

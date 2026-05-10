@@ -15,14 +15,14 @@ All enum serialization in the backend uses **JSON via serde_json** — no bincod
 
 ### Where Enums Are Serialized
 
-| Surface | Format | Direction | Unknown Variant Result |
-| --- | --- | --- | --- |
-| Event store (`events` table, `payload` column) | serde_json externally-tagged | Write on emit, Read on replay | **Hard crash** (`serde_json::from_str` fails) |
-| State caches (`*_state_cache`, `state_json`) | serde_json | Write on projection, Read on startup | **Hard crash** |
-| Snapshots (`snapshots`, `data`) | serde_json | Write periodically, Read on startup | Returns `None`, falls back to replay → **crash** |
-| Mirror state (`PathKind`, `ConflictKind`) | Manual `as_str()` / `from_str()` | SQLite strings | **`bail!` on unknown** |
-| HTTP API responses | serde_json | Server → frontend only | **Graceful** (frontend ignores unknowns) |
-| ALPN entitlement protocol | JSON structs (no enums on wire) | Peer ↔ Peer | **Safe** (no enums) |
+| Surface                                        | Format                           | Direction                            | Unknown Variant Result                           |
+| ---------------------------------------------- | -------------------------------- | ------------------------------------ | ------------------------------------------------ |
+| Event store (`events` table, `payload` column) | serde_json externally-tagged     | Write on emit, Read on replay        | **Hard crash** (`serde_json::from_str` fails)    |
+| State caches (`*_state_cache`, `state_json`)   | serde_json                       | Write on projection, Read on startup | **Hard crash**                                   |
+| Snapshots (`snapshots`, `data`)                | serde_json                       | Write periodically, Read on startup  | Returns `None`, falls back to replay → **crash** |
+| Mirror state (`PathKind`, `ConflictKind`)      | Manual `as_str()` / `from_str()` | SQLite strings                       | **`bail!` on unknown**                           |
+| HTTP API responses                             | serde_json                       | Server → frontend only               | **Graceful** (frontend ignores unknowns)         |
+| ALPN entitlement protocol                      | JSON structs (no enums on wire)  | Peer ↔ Peer                          | **Safe** (no enums)                              |
 
 ### Key Insight: Event Store Replay Is the Critical Path
 
@@ -35,6 +35,7 @@ However: **events are NOT currently replicated between peers**. Each peer has it
 ### Cross-Peer Enum Surfaces
 
 The only cross-peer serialized data:
+
 1. **iroh-docs document entries**: Key-value pairs with `author_id` as key prefix and file manifest data as value. These use custom binary formats, not Rust enums.
 2. **ALPN entitlement claim protocol**: `EntitlementClaimRequest` / `EntitlementClaimResponse` — flat structs with `ok: bool`, `error: Option<String>`, `capability: Option<String>`. No enum variants.
 
@@ -61,6 +62,7 @@ pub enum TicketEvent {
 **Effect**: Unknown JSON variants deserialize to `Unknown` instead of crashing. Reducers skip `Unknown` events with a log warning. Projection caches continue working even if the event store contains future variants.
 
 **Targets** (priority order):
+
 1. `TicketEvent` (10 variants, most active)
 2. `PeerEvent` (7 variants)
 3. `SyncEvent` (6 variants)
@@ -71,12 +73,14 @@ pub enum TicketEvent {
 ### Tier 2: Manual Deserialization Fallbacks (Medium)
 
 For enums using manual `as_str()` / `from_str()`:
+
 - `PathKind`: Change `anyhow::bail!` to return a fallback `PathKind::Unknown` variant
 - `ConflictKind`: Same treatment
 
 ### Tier 3: `#[non_exhaustive]` for Match Exhaustiveness (Low)
 
 Add `#[non_exhaustive]` to API-surface enums to force wildcard arms in downstream code:
+
 - `ConnectionPath`, `SyncState` (handler), `ShareCapability`, `TransferDirection`
 - `ReconciliationAction`
 
@@ -85,6 +89,7 @@ This is defensive for future crate extraction but has no runtime effect today.
 ### Tier 4: Future Protocol Hardening (Deferred)
 
 When adding enum-carrying protocol messages (e.g., if the ALPN protocol evolves to include typed commands), use:
+
 - Postcard or similar with length-prefixed variants and version tags
 - Or JSON with `#[serde(other)]` catch-all variants
 - Protocol version negotiation in the ALPN handshake
@@ -92,17 +97,21 @@ When adding enum-carrying protocol messages (e.g., if the ALPN protocol evolves 
 ## Rejected Approaches
 
 ### Integer-Tagged Variants
+
 Using `#[serde(tag = "type")]` with numeric discriminants. Rejected: adds complexity, serde's default externally-tagged JSON is already human-readable and debuggable. `#[serde(other)]` achieves the same tolerance more simply.
 
 ### Versioned Event Schema
+
 Storing a `schema_version` alongside events and dispatching to versioned deserializers. Rejected: over-engineering for the current scale. The `Unknown` variant approach is simpler and sufficient.
 
 ### Protobuf / FlatBuffers
+
 Binary serialization with built-in forward/backward compatibility. Rejected: massive migration effort, loses JSON debuggability. Consider only if the project moves to a high-throughput production scenario.
 
 ## Reducer Impact
 
 When a reducer encounters `Unknown`:
+
 ```rust
 match event {
     TicketEvent::Unknown => {

@@ -45,8 +45,9 @@
 | 26  | Event Stream Archival (Deferred)                               | ⏸️     | Deferred            |
 | 27  | Configurable Backend Tuning Parameters                         | 📋     | Proposed            |
 | 28  | SPDD AI-First Workflow Guardrails                              | 📋     | Proposed            |
-| 29  | Pre-Commit Tooling Evaluation                                  | 📋     | Proposed            |
+| 29  | Pre-Commit Tooling Evaluation                                  | ✅     | Done                |
+| 30  | Cross-Version Enum Compatibility                               | 📋     | Proposed            |
 
 ---
 
-_Last updated: 2026-05-10 12:45 UTC_
+_Last updated: 2026-05-10 13:57 UTC_
