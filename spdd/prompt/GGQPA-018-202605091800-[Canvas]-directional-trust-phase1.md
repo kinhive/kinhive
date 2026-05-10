@@ -94,12 +94,12 @@ Follows the peer_state_cache pattern exactly:
 
 ## S — Summary of Changes
 
-| File                                            | Change                                                                                       |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `src/domain/trust_reducer.rs`                   | NEW: TrustCaps, TrustGrant, TrustState, TrustEvent, TrustEffect, TrustReducer + 7 unit tests |
-| `src/domain/mod.rs`                             | Add `pub mod trust_reducer`                                                                  |
-| `src/domain/events.rs`                          | Add `Trust` variant to `DomainEvent` + stream_id/event_type/payload_json arms                |
-| `src/domain/event_emitter.rs`                   | Add `trust_event()` builder                                                                  |
+| File                                            | Change                                                                                                                                                      |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domain/trust_reducer.rs`                   | NEW: TrustCaps, TrustGrant, TrustState, TrustEvent, TrustEffect, TrustReducer + 7 unit tests                                                                |
+| `src/domain/mod.rs`                             | Add `pub mod trust_reducer`                                                                                                                                 |
+| `src/domain/events.rs`                          | Add `Trust` variant to `DomainEvent` + stream_id/event_type/payload_json arms                                                                               |
+| `src/domain/event_emitter.rs`                   | Add `trust_event()` builder                                                                                                                                 |
 | `src/store/projection_cache.rs`                 | Add TrustStateCacheRow, trust projection/replay/cache methods, routing for `"trust:"` prefix, `trust_caps_for_space()` and `is_discoverable_by()` query API |
-| `src/sql/migrations/0001_trust_state_cache.sql` | NEW: trust_state_cache table + index                                                         |
-| `specs/authorization.md`                        | Add § Directional Trust Model section                                                        |
+| `src/sql/migrations/0001_trust_state_cache.sql` | NEW: trust_state_cache table + index                                                                                                                        |
+| `specs/authorization.md`                        | Add § Directional Trust Model section                                                                                                                       |

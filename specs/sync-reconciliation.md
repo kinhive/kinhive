@@ -95,10 +95,10 @@ When the reconciler encounters a conflict during sync (e.g., a local file blocks
 
 ### Conflict Kinds
 
-| Kind | Description |
-|------|-------------|
+| Kind                           | Description                                                                |
+| ------------------------------ | -------------------------------------------------------------------------- |
 | `incoming_shared_path_blocked` | A local untracked file exists at a path the remote manifest wants to write |
-| `filesystem_apply_error` | A filesystem operation (create/update/delete/rename) failed |
+| `filesystem_apply_error`       | A filesystem operation (create/update/delete/rename) failed                |
 
 ### Conflict Lifecycle
 

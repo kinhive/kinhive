@@ -171,6 +171,7 @@ A `TrustGrant` represents capabilities that a granter has issued to a grantee fo
 ### Discovery Rule
 
 Carol discovers Bob on Space X when:
+
 1. Bob has issued a trust grant with `can_discover: true` for Carol on Space X
 2. Bob holds content for Space X
 

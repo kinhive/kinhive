@@ -1,13 +1,13 @@
 # REASONS Canvas — Story 13 Phase 1: Ticket Re-Sharing Backend
 
-| Field      | Value                                                                                          |
-| ---------- | ---------------------------------------------------------------------------------------------- |
-| Canvas ID  | GGQPA-013-202605101200-[Canvas]-ticket-re-sharing-phase1                                       |
-| Story      | `requirements/[User-story-13]ticket-re-sharing-with-entitlement-isolation.md` Phase 1          |
-| Status     | Implemented                                                                                    |
-| Norms      | `spdd/template/backend-norms.md`                                                               |
-| Safeguards | `spdd/template/global-safeguards.md`                                                           |
-| Analysis   | `spdd/analysis/GGQPA-XXX-202605041000-[Analysis]-ticket-re-sharing-without-revocation.md`      |
+| Field      | Value                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| Canvas ID  | GGQPA-013-202605101200-[Canvas]-ticket-re-sharing-phase1                                  |
+| Story      | `requirements/[User-story-13]ticket-re-sharing-with-entitlement-isolation.md` Phase 1     |
+| Status     | Implemented                                                                               |
+| Norms      | `spdd/template/backend-norms.md`                                                          |
+| Safeguards | `spdd/template/global-safeguards.md`                                                      |
+| Analysis   | `spdd/analysis/GGQPA-XXX-202605041000-[Analysis]-ticket-re-sharing-without-revocation.md` |
 
 ---
 
@@ -35,6 +35,7 @@ When a ticket is fully claimed or expired, allow the owner to issue new entitlem
 ### Service-Level Change
 
 Modified `issue_ticket()` to handle three branches:
+
 1. **Pending** → return existing ticket (unchanged behavior)
 2. **Claimed/Expired** → create new entitlements, emit `ReIssued` + `EntitlementCreated` events, return 200
 3. **Revoked** → return 409 (unchanged, terminal state)
@@ -78,10 +79,10 @@ Fixed `Expired → ReIssued` transition to use `additional_entitlements` from th
 
 ## S — Summary of Changes
 
-| File | Change |
-|------|--------|
-| `src/domain/ticket_reducer.rs` | Fix `Expired → ReIssued` to use event's `additional_entitlements` |
-| `src/services/share_service.rs` | `issue_ticket()`: handle Claimed/Expired states with re-issue flow |
-| `specs/ticket-lifecycle.md` | Update conflict handling, add re-issue section |
-| `tests/api.rs` | Update claimed-ticket test to expect 200, add expired re-issue test |
-| `tests/reducer_tests.rs` | Fix expired re-issue assertion to match new entitlement_count |
+| File                            | Change                                                              |
+| ------------------------------- | ------------------------------------------------------------------- |
+| `src/domain/ticket_reducer.rs`  | Fix `Expired → ReIssued` to use event's `additional_entitlements`   |
+| `src/services/share_service.rs` | `issue_ticket()`: handle Claimed/Expired states with re-issue flow  |
+| `specs/ticket-lifecycle.md`     | Update conflict handling, add re-issue section                      |
+| `tests/api.rs`                  | Update claimed-ticket test to expect 200, add expired re-issue test |
+| `tests/reducer_tests.rs`        | Fix expired re-issue assertion to match new entitlement_count       |

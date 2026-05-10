@@ -35,7 +35,9 @@ export component ShareCard(&{
 						if (conflictCount != null && conflictCount > 0) {
 							<span
 								class="px-2 py-0.5 rounded text-[10px] font-bold border bg-(--color-danger-bg) text-(--color-danger) border-(--color-danger-border)"
-								title={`${conflictCount} sync conflict${conflictCount === 1 ? "" : "s"}`}
+								title={`${conflictCount} sync conflict${
+									conflictCount === 1 ? "" : "s"
+								}`}
 							>
 								{`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`}
 							</span>
