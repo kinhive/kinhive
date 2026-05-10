@@ -171,3 +171,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Tooling — replace bash wrapper script with direct `npx @playwright/mcp` invocation in MCP configs. Move MCP server definitions from devcontainer.json to `.vscode/mcp.json`. Add context7 usage section to copilot-instructions. No runtime code changes.
 - Risk check: Zero runtime impact. MCP configs are developer tooling only. Bash script kept for headed-mode fallback.
 - Follow-up: None.
+
+## 2026-05-10 — Story 6: Status audit and gap documentation
+
+- Scope: requirements/[User-story-6]continuous-authorization-enforcement.md
+- Why lightweight: Requirements status update only — audited Phase 1-2 acceptance criteria against existing implementation. Phase 1 revocation cascade already implemented via Story 12 event sourcing. No source code changes.
+- Risk check: Zero runtime impact. Requirements-only update.
+- Follow-up: Phase 2 per-cycle Cedar re-evaluation and Phases 3–5 pending future work.

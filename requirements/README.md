@@ -22,7 +22,7 @@
 | 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     | Done                                     |
 | 4   | Component Preview Environment for TSRX                         | ✅     | Done                                     |
 | 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     | Implemented                              |
-| 6   | Continuous Authorization Enforcement Across the Full Stack     | 📋     | Proposed                                 |
+| 6   | Continuous Authorization Enforcement Across the Full Stack     | 📋     | Partial                                  |
 | 7   | Per-Space Author Identity to Prevent Cross-Space Correlation   | ✅     | Completed                                |
 | 8   | Living Specification Documents for Evergreen Test Traceability | ✅     | Implemented                              |
 | 9   | Smart Entitlement Expiry Enforcement                           | 📋     | Proposed (Deferred)                      |
@@ -40,4 +40,4 @@
 
 ---
 
-_Last updated: 2026-05-10 00:17 UTC_
+_Last updated: 2026-05-10 00:24 UTC_

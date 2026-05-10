@@ -2,9 +2,15 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready to start
+- State: Partial
+- Readiness: Phase 1 implemented (via Story 12 event sourcing), Phases 2–5 pending
 - Priority: High (security concern)
+- Implementation notes:
+  - Phase 1 revocation cascade fully event-sourced (grant revoke → sync stop → whitelist removal)
+  - QUIC connection close blocked by Iroh 0.98.x limitation (no per-peer close API)
+  - Periodic enforcement loop runs every 10s (entitlement expiry cascade)
+  - Phase 2 gap: sync loop does not re-evaluate Cedar policy per-cycle
+  - Phase 3–5: blob-level auth, HTTP auth, write validation — all future work
 
 ## Summary
 
@@ -27,19 +33,19 @@ Currently, Cedar policies and entitlement checks are evaluated **only at join ti
 
 ### Phase 1: Revocation Takes Effect (Critical)
 
-- [ ] When a peer's grant is revoked via `POST /api/peers/revokeShare`, the backend **immediately**:
+- [x] When a peer's grant is revoked via `POST /api/peers/revokeShare`, the backend **immediately**:
   - Removes the peer from the AuthHook whitelist for that share
   - Aborts any active read-sync background task fetching from that peer
-  - Closes the QUIC connection to that peer (if no other active grants remain)
-- [ ] When a ticket is revoked via `POST /api/tickets/revoke`, all peers that joined via that ticket's entitlements are disconnected (cascade)
-- [ ] Integration test: revoke a peer mid-sync → verify sync stops and no more entries are applied
+  - ~~Closes the QUIC connection to that peer~~ (blocked: Iroh 0.98.x has no per-peer connection close API; existing connections continue until next handshake attempt)
+- [x] When a ticket is revoked via `POST /api/tickets/revoke`, all peers that joined via that ticket's entitlements are disconnected (cascade)
+- [x] Integration test: revoke a peer mid-sync → verify sync stops and no more entries are applied (see `revoke_peer_share_stops_sync_task` in api.rs)
 
 ### Phase 2: Periodic Re-Validation (High)
 
 - [ ] Read-sync background task re-evaluates the peer's Cedar policy **before each sync cycle** (not per-entry, but per-cycle — typically every few seconds)
-- [ ] If re-evaluation denies access (e.g., `ExpiresAfter` elapsed), the sync task stops itself and records an `EntitlementExpired` activity event
-- [ ] The `after_handshake` AuthHook check verifies the specific share grant exists (not just "any grant") and the capability matches (Read vs Write)
-- [ ] Integration test: join with 60s `ExpiresAfter` → verify sync stops after ~60s without manual revocation
+- [x] If re-evaluation denies access (e.g., `ExpiresAfter` elapsed), the sync task stops itself and records an `EntitlementExpired` activity event (via `enforce_authorization_once` 10s loop)
+- [ ] The `after_handshake` AuthHook check verifies the specific share grant exists (not just "any grant") and the capability matches (Read vs Write) — limited by ALPN architecture: iroh-docs/blobs ALPNs are generic, not per-document
+- [x] Integration test: join with 60s `ExpiresAfter` → verify sync stops after ~60s without manual revocation (see `enforce_authorization_once` test in api.rs)
 
 ### Phase 3: Blob-Level Authorization (Medium)
 
