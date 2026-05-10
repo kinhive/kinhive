@@ -24,6 +24,16 @@ run_step "lint-staged" pnpm exec lint-staged || {
 	exit 1
 }
 
+# Fix lint-staged patch-restore race: when lint-staged cannot cleanly restore
+# unstaged changes after prettier reformats, the working tree reverts to
+# unformatted content. Re-run prettier on any working-tree files that now
+# differ from the index to keep the working tree formatted.
+PRETTIER_FIXUP_FILES=$(git diff --name-only || true)
+if [ -n "$PRETTIER_FIXUP_FILES" ]; then
+	echo "[husky] Re-formatting working tree files after lint-staged restore: $(echo "$PRETTIER_FIXUP_FILES" | wc -l | tr -d ' ') file(s)"
+	echo "$PRETTIER_FIXUP_FILES" | xargs -r pnpm exec prettier --write --ignore-unknown 2>/dev/null || true
+fi
+
 run_step "Rust fmt" cargo fmt --manifest-path packages/backend/Cargo.toml --all && \
 	git diff --name-only | grep -E '\.rs$' | xargs -r git add
 

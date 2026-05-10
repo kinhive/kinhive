@@ -41,7 +41,10 @@
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📋     | Proposed            |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📋     | Draft               |
 | 24  | Active Peer Disconnection on Access Revocation                 | 📋     | Proposed            |
+| 25  | Upgrade Iroh to v1.0.0-rc.0                                    | ✅     | Done                |
+| 26  | Event Stream Archival (Deferred)                               | ⏸️     | Deferred            |
+| 27  | Configurable Backend Tuning Parameters                         | 📋     | Proposed            |
 
 ---
 
-_Last updated: 2026-05-10 11:05 UTC_
+_Last updated: 2026-05-10 12:15 UTC_

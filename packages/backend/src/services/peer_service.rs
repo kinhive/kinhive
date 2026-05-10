@@ -117,6 +117,8 @@ pub async fn revoke_peer(
         }
         if whitelist_removed {
             state.auth.revoke(peer_id);
+            // Actively disconnect the revoked peer's QUIC connections.
+            state.auth.disconnect_peer(&peer_id);
         }
 
         state
@@ -204,6 +206,8 @@ pub async fn revoke_peer_share(
         }
         if whitelist_revoked && let Ok(id) = iroh::EndpointId::from_str(peer_id_str) {
             state.auth.revoke(id);
+            // Actively disconnect the revoked peer's QUIC connections.
+            state.auth.disconnect_peer(&id);
         }
     }
 
@@ -409,6 +413,8 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     for peer_id in &whitelist_revoked_peers {
         if let Ok(id) = iroh::EndpointId::from_str(peer_id) {
             state.auth.revoke(id);
+            // Actively disconnect expired peer's QUIC connections.
+            state.auth.disconnect_peer(&id);
         }
     }
 

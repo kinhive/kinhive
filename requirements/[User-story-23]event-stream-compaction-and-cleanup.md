@@ -38,12 +38,12 @@ Current mitigation: projection caches + snapshots already avoid replaying full h
 
 1. **Snapshot threshold**: Already exists — snapshot after N events (currently 100).
 2. **Trim policy**: For terminal-state streams, delete events with `sequence <= snapshot_sequence`. The snapshot becomes the authoritative state.
-3. **Retention period**: Optional grace period (e.g., 30 days after terminal state) before trimming.
+3. **Retention period**: Grace period of **90 days** after terminal state before trimming. Configurable via `EVENT_STREAM_RETENTION_DAYS` environment variable (default: `90`).
 4. **Compaction job**: Periodic background task that identifies trimmable streams and deletes old events.
 
-### Alternative: Stream Archival
+### ~~Alternative: Stream Archival~~ (Extracted → Story 26)
 
-Instead of deleting, move old events to a separate `event_archive` table or export to a file. This preserves audit history without burdening the hot event store.
+Deferred to [Story 26](./[User-story-26]event-stream-archival.md). Not essential for the core compaction strategy.
 
 ## Acceptance Criteria
 

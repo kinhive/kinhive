@@ -22,13 +22,13 @@
 //! Call [`AuthHook::allow`] whenever a new trusted peer is identified.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Arc, RwLock},
 };
 
 use iroh::{
     EndpointId,
-    endpoint::{AfterHandshakeOutcome, ConnectionInfo, EndpointHooks, VarInt},
+    endpoint::{AfterHandshakeOutcome, Connection, EndpointHooks, VarInt, WeakConnectionHandle},
 };
 use iroh_blobs::ALPN as BLOBS_ALPN;
 use iroh_docs::ALPN as DOCS_ALPN;
@@ -56,6 +56,8 @@ pub struct AuthHook {
     managed_alpns: Arc<Vec<Vec<u8>>>,
     /// Optional grant store for defence-in-depth grant checking in Strict mode.
     grant_store: Arc<RwLock<Option<Arc<SqliteTicketStore>>>>,
+    /// Connection registry: tracks active connections per peer for active disconnection.
+    connections: Arc<RwLock<HashMap<EndpointId, Vec<WeakConnectionHandle>>>>,
 }
 
 impl AuthHook {
@@ -89,6 +91,7 @@ impl AuthHook {
             mode,
             managed_alpns: Arc::new(alpns.iter().map(|a| a.to_vec()).collect()),
             grant_store: Arc::new(RwLock::new(None)),
+            connections: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -119,6 +122,38 @@ impl AuthHook {
         set.remove(&id)
     }
 
+    /// Actively disconnect a peer by closing all tracked connections.
+    ///
+    /// Returns the number of connections that were successfully closed.
+    pub fn disconnect_peer(&self, id: &EndpointId) -> usize {
+        let mut conns = self.connections.write().expect("auth connections poisoned");
+        let handles = match conns.remove(id) {
+            Some(h) => h,
+            None => return 0,
+        };
+
+        let mut closed = 0;
+        for weak in handles {
+            if let Some(conn) = weak.upgrade() {
+                conn.close(VarInt::from_u32(403), b"access revoked");
+                closed += 1;
+            }
+        }
+        if closed > 0 {
+            println!("[auth] Disconnected peer {id}: closed {closed} connection(s)");
+        }
+        closed
+    }
+
+    /// Record a connection for a peer (called from `after_handshake`).
+    fn track_connection(&self, id: EndpointId, handle: WeakConnectionHandle) {
+        let mut conns = self.connections.write().expect("auth connections poisoned");
+        let entry = conns.entry(id).or_default();
+        // Prune stale handles while we're here
+        entry.retain(|h| h.upgrade().is_some());
+        entry.push(handle);
+    }
+
     /// Return the number of whitelisted peers.
     pub fn peer_count(&self) -> usize {
         self.whitelist
@@ -147,7 +182,7 @@ impl Default for AuthHook {
 }
 
 impl EndpointHooks for AuthHook {
-    async fn after_handshake(&self, conn: &ConnectionInfo) -> AfterHandshakeOutcome {
+    async fn after_handshake(&self, conn: &Connection) -> AfterHandshakeOutcome {
         let alpn = conn.alpn();
 
         // Only enforce for managed ALPNs; pass others through.
@@ -159,6 +194,8 @@ impl EndpointHooks for AuthHook {
         let alpn_str = String::from_utf8_lossy(alpn);
 
         if self.mode == AuthMode::Open {
+            // Track connection for active disconnection on revocation.
+            self.track_connection(remote_id, conn.weak_handle());
             println!(
                 "[auth] Accepted iroh connection from {} on {} (open mode)",
                 remote_id, alpn_str
@@ -203,6 +240,8 @@ impl EndpointHooks for AuthHook {
             }
         }
 
+        // Track connection for active disconnection on revocation.
+        self.track_connection(remote_id, conn.weak_handle());
         println!(
             "[auth] Accepted iroh connection from {} on {}",
             remote_id, alpn_str
@@ -296,5 +335,29 @@ mod tests {
         assert!(hook.manages_alpn(BLOBS_ALPN));
         assert!(hook.manages_alpn(GOSSIP_ALPN));
         assert!(!hook.manages_alpn(b"/custom/alpn/1"));
+    }
+
+    // ── Connection registry ───────────────────────────────────────────────────
+
+    #[test]
+    fn disconnect_unknown_peer_returns_zero() {
+        let hook = AuthHook::new();
+        let id = make_id(10);
+        assert_eq!(hook.disconnect_peer(&id), 0);
+    }
+
+    #[test]
+    fn revoke_and_disconnect_combination() {
+        let hook = AuthHook::with_mode(AuthMode::Strict);
+        let id = make_id(11);
+        hook.allow(id);
+        assert!(hook.is_allowed(&id));
+
+        // Revoke removes from whitelist
+        assert!(hook.revoke(id));
+        assert!(!hook.is_allowed(&id));
+
+        // Disconnect returns 0 (no tracked connections in unit test)
+        assert_eq!(hook.disconnect_peer(&id), 0);
     }
 }

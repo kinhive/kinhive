@@ -5,6 +5,7 @@
 - State: Partial
 - Readiness: Phase 1 implemented (via Story 12 event sourcing), Phases 2–5 pending
 - Priority: High (security concern)
+- Related: Story 24 (active peer disconnection — implements the "close QUIC connection on revoke" gap from Phase 1)
 - Implementation notes:
   - Phase 1 revocation cascade fully event-sourced (grant revoke → sync stop → whitelist removal)
   - QUIC connection close blocked by Iroh 0.98.x limitation (no per-peer close API)

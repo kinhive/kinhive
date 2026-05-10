@@ -220,3 +220,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Backlog stories — requirements-only, no code changes.
 - Risk check: No code changes.
 - Follow-up: Each story enters SPDD full cycle when implementation starts.
+
+## 2026-05-10 — Iroh v1.0.0-rc.0 upgrade + Story 24 Phase 1 + Stories 25-27
+
+- Scope: packages/backend/Cargo.toml, packages/backend/src/auth.rs, packages/backend/src/services/peer_service.rs, .husky/pre-commit, requirements/
+- Why lightweight: Iroh upgrade is a dependency bump with one trivial API change (ConnectionInfo→Connection). Story 24 adds connection registry (3 methods, 2 unit tests) in existing auth module. Stories 25-27 are requirements-only. Prettier fix is a shell script change.
+- Risk check: cargo fmt ✓, cargo clippy -D warnings ✓, 127+ tests pass (63 unit + 64 integration). No behavioral change for existing features.
+- Follow-up: Story 24 Phases 2-3 (integration test with 2-node setup, deny-list enforcement).
