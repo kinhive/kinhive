@@ -213,3 +213,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Move `loadConflicts()` from the 2s fast polling loop to a separate 10s polling loop. Conflicts change rarely compared to sync progress. Pure performance optimization.
 - Risk check: All 122 frontend unit tests pass. Build succeeds.
 - Follow-up: None.
+
+## 2026-05-10 — Stories 21-24: new requirement drafts
+
+- Scope: requirements/[User-story-21], [User-story-22], [User-story-23], [User-story-24]
+- Why lightweight: Backlog stories — requirements-only, no code changes.
+- Risk check: No code changes.
+- Follow-up: Each story enters SPDD full cycle when implementation starts.

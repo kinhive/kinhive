@@ -37,7 +37,11 @@
 | 18  | Per-Space Directional Trust Model                              | 🔶     | Partial             |
 | 19  | Triage and Remediate Dependabot Security Alerts                | 🔶     | Partial             |
 | 20  | Comprehensive Prettier Enforcement Across All Tools            | ✅     | Done                |
+| 21  | Extend Memory Budget Testing Cases                             | 📋     | Draft               |
+| 22  | Drop minimatch pnpm Override After Dependency Update           | 📋     | Proposed            |
+| 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📋     | Draft               |
+| 24  | Active Peer Disconnection on Access Revocation                 | 📋     | Proposed            |
 
 ---
 
-_Last updated: 2026-05-10 00:49 UTC_
+_Last updated: 2026-05-10 11:05 UTC_
