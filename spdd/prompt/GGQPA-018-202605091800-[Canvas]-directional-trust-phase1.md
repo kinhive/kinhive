@@ -1,12 +1,12 @@
 # REASONS Canvas — Story 18 Phase 1: Directional Trust Domain Model
 
-| Field      | Value                                                                      |
-| ---------- | -------------------------------------------------------------------------- |
-| Canvas ID  | GGQPA-018-202605091800-[Canvas]-directional-trust-phase1                   |
-| Story      | `requirements/[User-story-18]per-space-directional-trust-model.md` Phase 1 |
-| Status     | Implemented                                                                |
-| Norms      | `spdd/template/backend-norms.md`                                           |
-| Safeguards | `spdd/template/global-safeguards.md`                                       |
+| Field      | Value                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------- |
+| Canvas ID  | GGQPA-018-202605091800-[Canvas]-directional-trust-phase1                                    |
+| Story      | `requirements/[User-story-18]per-space-directional-trust-model.md` Phase 1                  |
+| Status     | Implemented                                                                                 |
+| Norms      | `spdd/template/backend-norms.md`                                                            |
+| Safeguards | `spdd/template/global-safeguards.md`                                                        |
 | Analysis   | `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md` |
 
 ---
@@ -26,6 +26,7 @@ Required scope:
 7. `trust_event` builder in `event_emitter.rs`.
 8. `trust_state_cache` projection table + replay + routing in projection_cache.
 9. Migration `0001_trust_state_cache.sql`.
+10. Trust query API: `trust_caps_for_space(granter, grantee, space)` and `is_discoverable_by(granter, grantee, space)` on `ProjectionCache`.
 
 Out of scope: migration from global `trusted: bool` (Phase 2), ALPN protocol (Phase 3), API endpoints (Phase 4).
 
@@ -93,12 +94,12 @@ Follows the peer_state_cache pattern exactly:
 
 ## S — Summary of Changes
 
-| File | Change |
-|------|--------|
-| `src/domain/trust_reducer.rs` | NEW: TrustCaps, TrustGrant, TrustState, TrustEvent, TrustEffect, TrustReducer + 7 unit tests |
-| `src/domain/mod.rs` | Add `pub mod trust_reducer` |
-| `src/domain/events.rs` | Add `Trust` variant to `DomainEvent` + stream_id/event_type/payload_json arms |
-| `src/domain/event_emitter.rs` | Add `trust_event()` builder |
-| `src/store/projection_cache.rs` | Add TrustStateCacheRow, trust projection/replay/cache methods, routing for `"trust:"` prefix |
-| `src/sql/migrations/0001_trust_state_cache.sql` | NEW: trust_state_cache table + index |
-| `specs/authorization.md` | Add § Directional Trust Model section |
+| File                                            | Change                                                                                       |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/domain/trust_reducer.rs`                   | NEW: TrustCaps, TrustGrant, TrustState, TrustEvent, TrustEffect, TrustReducer + 7 unit tests |
+| `src/domain/mod.rs`                             | Add `pub mod trust_reducer`                                                                  |
+| `src/domain/events.rs`                          | Add `Trust` variant to `DomainEvent` + stream_id/event_type/payload_json arms                |
+| `src/domain/event_emitter.rs`                   | Add `trust_event()` builder                                                                  |
+| `src/store/projection_cache.rs`                 | Add TrustStateCacheRow, trust projection/replay/cache methods, routing for `"trust:"` prefix, `trust_caps_for_space()` and `is_discoverable_by()` query API |
+| `src/sql/migrations/0001_trust_state_cache.sql` | NEW: trust_state_cache table + index                                                         |
+| `specs/authorization.md`                        | Add § Directional Trust Model section                                                        |

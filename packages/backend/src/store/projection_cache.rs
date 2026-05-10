@@ -755,6 +755,41 @@ impl SqliteTicketStore {
         }
     }
 
+    /// Query trust capabilities for a specific (granter, grantee) pair on a specific space.
+    ///
+    /// Returns the `TrustCaps` if a grant exists for that space, or `None` if no
+    /// grant has been issued.
+    pub async fn trust_caps_for_space(
+        &self,
+        granter_node_id: &str,
+        grantee_node_id: &str,
+        space_id: &str,
+    ) -> Result<Option<crate::domain::trust_reducer::TrustCaps>> {
+        let stream_id = format!("trust:{granter_node_id}:{grantee_node_id}");
+        let cached = self.load_trust_state_cache(&stream_id).await?;
+        let state = match cached {
+            Some(row) => row.state,
+            None => return Ok(None),
+        };
+        Ok(state.grants.get(space_id).cloned())
+    }
+
+    /// Check if `grantee_node_id` can discover `granter_node_id` on a specific space.
+    ///
+    /// Returns `true` only when the granter has issued a trust grant with
+    /// `can_discover: true` for the grantee on the given space.
+    pub async fn is_discoverable_by(
+        &self,
+        granter_node_id: &str,
+        grantee_node_id: &str,
+        space_id: &str,
+    ) -> Result<bool> {
+        Ok(self
+            .trust_caps_for_space(granter_node_id, grantee_node_id, space_id)
+            .await?
+            .is_some_and(|caps| caps.can_discover))
+    }
+
     async fn materialize_peer_grants_for_stream(
         &self,
         stream_id: &str,
