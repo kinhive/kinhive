@@ -42,4 +42,42 @@ describe("ShareCard", () => {
 		shareButton.click();
 		expect(onViewDetails).toHaveBeenCalledTimes(1);
 	});
+
+	it("shows conflict badge when conflictCount is provided", () => {
+		const target = document.createElement("div");
+		mountComponent(ShareCard, {
+			target,
+			props: {
+				share: {
+					id: "share-1",
+					name: "Conflicted Folder",
+					capability: "Write",
+					rootPath: "/home/user/project",
+					createdAt: null,
+				},
+				conflictCount: 3,
+				onViewDetails: vi.fn(),
+			},
+		});
+		expect(target.textContent).toContain("3 conflicts");
+	});
+
+	it("hides conflict badge when conflictCount is zero", () => {
+		const target = document.createElement("div");
+		mountComponent(ShareCard, {
+			target,
+			props: {
+				share: {
+					id: "share-1",
+					name: "Clean Folder",
+					capability: "Read",
+					rootPath: "/home/user/project",
+					createdAt: null,
+				},
+				conflictCount: 0,
+				onViewDetails: vi.fn(),
+			},
+		});
+		expect(target.textContent).not.toContain("conflict");
+	});
 });

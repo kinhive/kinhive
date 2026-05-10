@@ -43,3 +43,4 @@ export type PeerRevokeInput = Schemas["PeerRevokeInput"];
 export type PeerGrantUpdateInput = Schemas["PeerGrantUpdateInput"];
 export type PeerGrantResponse = Schemas["PeerGrantResponse"];
 export type PeerShareRevokeInput = Schemas["PeerShareRevokeInput"];
+export type SyncConflictRecord = Schemas["SyncConflictRecord"];

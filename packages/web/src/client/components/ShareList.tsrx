@@ -1,5 +1,7 @@
 import { ShareCard } from "./ShareCard.tsrx";
+import { track, effect } from "ripple";
 import type { Share } from "../api-contracts.mts";
+import { apiDataClient } from "../api-data.mts";
 
 export component ShareList(&{
 	shares,
@@ -10,6 +12,30 @@ export component ShareList(&{
 	lastError: string | null;
 	onSelectShare: (shareId: string) => void;
 }) {
+	let &[conflictCounts] = track<Record<string, number>>({});
+
+	async function loadConflictCounts() {
+		const counts: Record<string, number> = {};
+		const results = await Promise.allSettled(
+			shares.map(async (s) => {
+				const conflicts = await apiDataClient.listShareConflicts(s.id);
+				return { id: s.id, count: conflicts.length };
+			}),
+		);
+		results.forEach((r) => {
+			if (r.status === "fulfilled" && r.value.count > 0) {
+				counts[r.value.id] = r.value.count;
+			}
+		});
+		conflictCounts = counts;
+	}
+
+	effect(() => {
+		if (shares.length > 0) {
+			loadConflictCounts();
+		}
+	});
+
 	<div class="grid gap-4">
 		if (shares.length === 0 && (!lastError || lastError === "null")) {
 			<div
@@ -27,6 +53,7 @@ export component ShareList(&{
 			for (const s of shares; key s.id) {
 				<ShareCard
 					share={s}
+					conflictCount={conflictCounts[s.id]}
 					onViewDetails={() => {
 						onSelectShare(s.id);
 					}}

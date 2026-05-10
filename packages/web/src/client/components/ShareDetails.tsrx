@@ -5,6 +5,7 @@ import type {
 	Share,
 	ShareCapability,
 	SharePeer,
+	SyncConflictRecord,
 	SyncProgress,
 	TicketConstraint,
 } from "../api-contracts.mts";
@@ -46,6 +47,7 @@ export component ShareDetails(&{
 	let &[copiedTicket] = track(false);
 	let &[syncProgress] = track<SyncProgress | null>(null);
 	let &[peers] = track<SharePeer[]>([]);
+	let &[conflicts] = track<SyncConflictRecord[]>([]);
 	let &[selectedMode] = track<ShareCapability>("Read");
 	let &[reuseMode] = track<ReuseMode>("single");
 	let &[maxUses] = track(5);
@@ -126,6 +128,14 @@ export component ShareDetails(&{
 			if (seq === peerLoadSeq) {
 				peers = [];
 			}
+		}
+	}
+
+	async function loadConflicts() {
+		try {
+			conflicts = await apiDataClient.listShareConflicts(shareId);
+		} catch {
+			conflicts = [];
 		}
 	}
 
@@ -247,11 +257,13 @@ export component ShareDetails(&{
 	effect(() => {
 		loadShare();
 		loadPeers();
+		loadConflicts();
 		pollSyncProgress();
 
 		return startPolling(() => {
 			refreshShareSilent();
 			loadPeers();
+			loadConflicts();
 			const p = syncProgress;
 			if (!p || !TERMINAL_PHASES.has(p.phase)) {
 				pollSyncProgress();
@@ -340,6 +352,44 @@ export component ShareDetails(&{
 						</div>
 
 						<ShareSyncStatus progress={syncProgress} />
+
+						if (conflicts.length > 0) {
+							<div>
+								<div class="mb-3">
+									<div class="text-(--color-danger) mb-1 font-semibold">
+										{`${conflicts.length} sync conflict${conflicts.length === 1 ? "" : "s"}`}
+									</div>
+									<p class="text-xs text-(--color-text-muted)">
+										"Files that could not be synced automatically."
+									</p>
+								</div>
+								<ul class="space-y-2">
+									for (const c of conflicts; key c.relativePath) {
+										<li
+											class="bg-(--color-danger-bg) border border-(--color-danger-border) rounded-xl p-3 text-sm"
+										>
+											<div class="flex items-start justify-between gap-2">
+												<div class="min-w-0">
+													<p
+														class="font-mono text-xs text-(--color-text-heading) break-all"
+													>
+														{c.relativePath}
+													</p>
+													<p class="text-xs text-(--color-text-muted) mt-1">
+														{c.details}
+													</p>
+												</div>
+												<span
+													class="px-2 py-0.5 rounded text-[10px] font-bold border bg-(--color-danger-bg) text-(--color-danger) border-(--color-danger-border) shrink-0"
+												>
+													{c.kind}
+												</span>
+											</div>
+										</li>
+									}
+								</ul>
+							</div>
+						}
 
 						<SharePeerList
 							{peers}

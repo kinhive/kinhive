@@ -12,6 +12,7 @@ import type {
 	ShareRemoveInput,
 	ShareTicketInput,
 	ShareTicketOutput,
+	SyncConflictRecord,
 	SyncProgress,
 	TicketRevokeInput,
 } from "./api-contracts.mts";
@@ -78,6 +79,12 @@ export const apiDataClient = {
 			queryKeys.shareSyncProgress(shareId),
 			() => apiRestClient.getShareSyncProgress(shareId),
 			2_000,
+		),
+	listShareConflicts: (shareId: string) =>
+		fetchCached<SyncConflictRecord[]>(
+			queryKeys.shareConflicts(shareId),
+			() => apiRestClient.listShareConflicts(shareId),
+			5_000,
 		),
 	createShare: (input: ShareCreateInput) => createShareWithPolicy(input),
 	joinShare: (input: ShareJoinInput) => joinShareWithPolicy(input),

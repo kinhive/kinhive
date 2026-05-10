@@ -17,6 +17,7 @@ import type {
 	ShareRemoveInput,
 	ShareTicketInput,
 	ShareTicketOutput,
+	SyncConflictRecord,
 	SyncProgress,
 	TicketConstraintUpdateInput,
 	TicketRevokeInput,
@@ -58,6 +59,7 @@ export interface ApiRestClient {
 	updatePeerGrant(input: PeerGrantUpdateInput): Promise<PeerGrantResponse>;
 	revokeSharePeer(input: PeerShareRevokeInput): Promise<PeerRevokeResult>;
 	listSharePeers(shareId: string): Promise<SharePeer[]>;
+	listShareConflicts(shareId: string): Promise<SyncConflictRecord[]>;
 }
 
 export const apiRestClient: ApiRestClient = {
@@ -125,4 +127,9 @@ export const apiRestClient: ApiRestClient = {
 		request<SharePeer[]>(`sharePeers?shareId=${encodeURIComponent(shareId)}`, {
 			method: "GET",
 		}),
+	listShareConflicts: (shareId) =>
+		request<SyncConflictRecord[]>(
+			`shareConflicts?shareId=${encodeURIComponent(shareId)}`,
+			{ method: "GET" },
+		),
 };

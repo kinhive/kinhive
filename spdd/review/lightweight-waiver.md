@@ -192,3 +192,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Single read-only API endpoint exposing existing `sync_conflicts` table data. No new domain events, no state mutation, no business logic. Pure query handler.
 - Risk check: All 269 backend tests pass including new conflict endpoint test. `ConflictKind::as_str` visibility widened from private to public (no behavioral change). OpenAPI schema auto-updated.
 - Follow-up: Story 16 Phase 1 frontend (conflict badge + modal) and Phases 2–3 (resolution actions).
+
+## 2026-05-10 — Story 16 Phase 1 frontend: conflict badge + list
+
+- Scope: packages/web/src/client/api-contracts.mts, api-rest.mts, api-data.mts, cache/queryKeys.mts, components/ShareCard.tsrx, ShareList.tsrx, ShareDetails.tsrx, __tests__/ShareCard.test.mts
+- Why lightweight: Frontend wiring of existing backend API (GET /api/shareConflicts). No new backend code, no domain event changes. Adds conflict count badge on ShareCard and conflict list section in ShareDetails modal.
+- Risk check: All 122 frontend unit tests pass including 2 new conflict badge tests. Full build (frontend + backend) succeeds. API contract matches existing OpenAPI schema.
+- Follow-up: Story 16 Phase 2 (conflict resolution actions with POST endpoint and resolution strategies).

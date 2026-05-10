@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: Phase 1 backend complete (API endpoint). Phase 1 frontend + Phase 2-3 pending.
+- Readiness: Phase 1 complete (backend API + frontend conflict badge and list). Phases 2-3 pending.
 - Priority: Medium (UX gap)
 
 ## Problem
@@ -19,8 +19,8 @@ Users need confidence that sync is working correctly. Silent conflicts erode tru
 ### Phase 1: Conflict visibility
 
 - [x] Add `GET /api/shareConflicts?shareId=X` endpoint returning conflict list with metadata (path, kind, details)
-- [ ] Display conflict badge/count on share cards in the Folders tab
-- [ ] Show conflict list in the share details modal
+- [x] Display conflict badge/count on share cards in the Folders tab
+- [x] Show conflict list in the share details modal
 
 ### Phase 2: Conflict resolution actions
 
