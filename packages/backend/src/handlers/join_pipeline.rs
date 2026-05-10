@@ -69,7 +69,7 @@ pub async fn validate_local_ticket(
         return Ok(None);
     };
 
-    let consumer_peer_id = state.endpoint.id().to_string();
+    let consumer_peer_id = state.our_node_id.clone();
     let already_bound = ticket_has_consumer_binding(state, &record.id, &consumer_peer_id).await;
 
     if matches!(record.status, TicketStatus::Revoked | TicketStatus::Expired)
@@ -115,7 +115,7 @@ pub async fn validate_entitlement(
     entitlement_id: &str,
     local_ticket: &ValidatedLocalTicket,
 ) -> Result<ValidatedEntitlement, AppError> {
-    let requester_node_id = state.endpoint.id().to_string();
+    let requester_node_id = state.our_node_id.clone();
 
     let ent = state
         .ticket_store
@@ -231,20 +231,14 @@ pub async fn import_and_start_sync(
 
     let events: Vec<_> = ticket_nodes
         .iter()
-        .flat_map(|node| {
+        .map(|node| {
             let node_id = node.id.to_string();
-            [
-                crate::domain::event_emitter::peer_event(
-                    node_id.clone(),
-                    crate::domain::peer_reducer::PeerEvent::Whitelisted {
-                        node_id: node_id.clone(),
-                    },
-                ),
-                crate::domain::event_emitter::peer_event(
-                    node_id.clone(),
-                    crate::domain::peer_reducer::PeerEvent::TrustAdded { node_id },
-                ),
-            ]
+            crate::domain::event_emitter::peer_event(
+                node_id.clone(),
+                crate::domain::peer_reducer::PeerEvent::Whitelisted {
+                    node_id: node_id.clone(),
+                },
+            )
         })
         .collect();
     crate::domain::event_emitter::emit_strict(&state.ticket_store, &events)
@@ -283,7 +277,7 @@ pub async fn record_peer_grants(
 ) -> Result<(), AppError> {
     let ent_id = entitlement.map(|e| e.entitlement.entitlement_id.clone());
     let share_id_str = imported.doc.id().to_string();
-    let our_node_id = state.endpoint.id().to_string();
+    let our_node_id = state.our_node_id.clone();
     let mut events = Vec::new();
 
     for peer_id in &imported.ticket_peer_ids {

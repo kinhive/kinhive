@@ -80,6 +80,7 @@ impl TestPipelineState {
 
         let state = Arc::new(AppState {
             config: backend_rs::config::AppConfig::default(),
+            our_node_id: endpoint.id().to_string(),
             endpoint,
             docs: docs_api,
             blobs: blobs_store,

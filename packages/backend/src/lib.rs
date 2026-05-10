@@ -84,6 +84,7 @@ pub use handlers::meta::{openapi_json_pretty, openapi_json_value};
 pub struct AppState {
     pub config: AppConfig,
     pub endpoint: Endpoint,
+    pub our_node_id: String,
     pub docs: Arc<DocsApi>,
     pub blobs: BlobsStore,
     pub watchers: WatcherManager,
@@ -301,6 +302,7 @@ pub async fn create_app_from_endpoint(
     let state = Arc::new(AppState {
         config,
         endpoint: endpoint.clone(),
+        our_node_id: endpoint.id().to_string(),
         docs: docs_api,
         blobs: blobs_store,
         watchers: watcher_manager.clone(),

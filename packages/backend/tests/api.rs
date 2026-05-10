@@ -1585,20 +1585,12 @@ async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> a
             .await?;
     emit(
         &store,
-        &[
-            peer_event(
-                peer_id.to_string(),
-                backend_rs::peer_reducer::PeerEvent::Whitelisted {
-                    node_id: peer_id.to_string(),
-                },
-            ),
-            peer_event(
-                peer_id.to_string(),
-                backend_rs::peer_reducer::PeerEvent::TrustAdded {
-                    node_id: peer_id.to_string(),
-                },
-            ),
-        ],
+        &[peer_event(
+            peer_id.to_string(),
+            backend_rs::peer_reducer::PeerEvent::Whitelisted {
+                node_id: peer_id.to_string(),
+            },
+        )],
     )
     .await;
     drop(store);

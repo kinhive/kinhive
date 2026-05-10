@@ -62,8 +62,6 @@ impl DomainEvent {
                 PeerEvent::AllGrantsRevoked { .. } => "AllGrantsRevoked",
                 PeerEvent::Whitelisted { .. } => "PeerWhitelisted",
                 PeerEvent::WhitelistRevoked { .. } => "PeerWhitelistRevoked",
-                PeerEvent::TrustAdded { .. } => "PeerTrustAdded",
-                PeerEvent::TrustRemoved { .. } => "PeerTrustRemoved",
                 PeerEvent::Unknown => "Unknown",
             },
             Self::Sync { event, .. } => match event {

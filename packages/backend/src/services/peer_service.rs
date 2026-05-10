@@ -13,12 +13,11 @@ use crate::ticket_policy::TicketStatus;
 
 // ── Domain result types ──────────────────────────────────────────────────────
 
-/// Result of a full peer revocation (all grants + whitelist + trust).
+/// Result of a full peer revocation (all grants + whitelist).
 pub struct PeerRevocationResult {
     pub revoked: bool,
     pub grants_removed: usize,
     pub whitelist_removed: bool,
-    pub trust_removed: bool,
 }
 
 // ── Service functions ────────────────────────────────────────────────────────
@@ -51,11 +50,8 @@ pub async fn revoke_peer(
         .ok()
         .flatten();
     let grants_removed = affected_shares.len();
-    let whitelist_removed = peer_state
-        .as_ref()
-        .is_some_and(|peer_state| peer_state.whitelisted);
-    let trust_removed = peer_state.is_some_and(|peer_state| peer_state.trusted);
-    let revoked = trust_removed || grants_removed > 0 || whitelist_removed;
+    let whitelist_removed = peer_state.is_some_and(|peer_state| peer_state.whitelisted);
+    let revoked = grants_removed > 0 || whitelist_removed;
 
     if revoked {
         use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, trust_event};
@@ -63,7 +59,7 @@ pub async fn revoke_peer(
         use crate::domain::sync_reducer::SyncEvent;
         use crate::domain::trust_reducer::TrustEvent;
 
-        let our_node_id = state.endpoint.id().to_string();
+        let our_node_id = state.our_node_id.clone();
 
         let mut events: Vec<_> = affected_shares
             .iter()
@@ -113,14 +109,6 @@ pub async fn revoke_peer(
                 },
             ));
         }
-        if trust_removed {
-            events.push(peer_event(
-                peer_id_str,
-                PeerEvent::TrustRemoved {
-                    node_id: peer_id_str.to_owned(),
-                },
-            ));
-        }
         emit_strict(&state.ticket_store, &events)
             .await
             .map_err(|e| AppError::internal(format!("failed to revoke peer events: {e}")))?;
@@ -151,7 +139,6 @@ pub async fn revoke_peer(
         revoked,
         grants_removed,
         whitelist_removed,
-        trust_removed,
     })
 }
 

@@ -378,7 +378,7 @@ impl SqliteTicketStore {
     pub async fn list_projected_trusted_peers(&self) -> Result<Vec<String>> {
         let mut peers = Vec::new();
         for cached in self.list_peer_state_cache_rows().await? {
-            if !cached.state.trusted {
+            if cached.state.active_grants == 0 {
                 continue;
             }
 
@@ -872,8 +872,6 @@ impl SqliteTicketStore {
                 }
                 PeerEvent::Whitelisted { .. }
                 | PeerEvent::WhitelistRevoked { .. }
-                | PeerEvent::TrustAdded { .. }
-                | PeerEvent::TrustRemoved { .. }
                 | PeerEvent::Unknown => {}
             }
         }

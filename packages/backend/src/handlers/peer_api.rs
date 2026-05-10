@@ -204,7 +204,7 @@ pub async fn peers_list(
         let transfer_direction = infer_transfer_direction_from_capabilities(&capabilities);
 
         // Collect per-space trust grants from this peer → us.
-        let our_node_id = state.endpoint.id().to_string();
+        let our_node_id = state.our_node_id.clone();
         let trust_grants = match state
             .ticket_store
             .load_trust_state_cache(&format!("trust:{peer_id}:{our_node_id}"))

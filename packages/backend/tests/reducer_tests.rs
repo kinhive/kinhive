@@ -320,7 +320,6 @@ mod peer_reducer_tests {
         let state = PeerAccessState {
             active_grants: 2,
             whitelisted: true,
-            trusted: true,
         };
         let event = PeerEvent::GrantRevoked {
             node_id: "n1".into(),
@@ -342,7 +341,6 @@ mod peer_reducer_tests {
         let state = PeerAccessState {
             active_grants: 1,
             whitelisted: true,
-            trusted: true,
         };
         let event = PeerEvent::GrantRevoked {
             node_id: "n1".into(),
@@ -364,7 +362,6 @@ mod peer_reducer_tests {
         let state = PeerAccessState {
             active_grants: 5,
             whitelisted: true,
-            trusted: true,
         };
         let event = PeerEvent::AllGrantsRevoked {
             node_id: "n1".into(),
@@ -375,7 +372,6 @@ mod peer_reducer_tests {
             PeerAccessState {
                 active_grants: 0,
                 whitelisted: false,
-                trusted: false,
             }
         );
         assert!(
@@ -412,28 +408,6 @@ mod peer_reducer_tests {
 
     /// Spec: specs/authorization.md § "Whitelist Enforcement"
     #[test]
-    fn trust_toggle() {
-        let state = empty();
-        let (state, _) = PeerAccessReducer::reduce(
-            &state,
-            &PeerEvent::TrustAdded {
-                node_id: "n1".into(),
-            },
-        )
-        .unwrap();
-        assert!(state.trusted);
-        let (state, _) = PeerAccessReducer::reduce(
-            &state,
-            &PeerEvent::TrustRemoved {
-                node_id: "n1".into(),
-            },
-        )
-        .unwrap();
-        assert!(!state.trusted);
-    }
-
-    /// Spec: specs/authorization.md § "Whitelist Enforcement"
-    #[test]
     fn batch_grants_then_revoke_all() {
         let initial = empty();
         let events = vec![
@@ -456,7 +430,6 @@ mod peer_reducer_tests {
         let (final_state, effects) = reduce_batch::<PeerAccessReducer>(&initial, &events).unwrap();
         assert_eq!(final_state.active_grants, 0);
         assert!(!final_state.whitelisted);
-        assert!(!final_state.trusted);
         assert!(
             effects
                 .iter()
@@ -851,32 +824,6 @@ mod event_emission_coverage_tests {
         assert_eq!(ev.event_type(), "PeerWhitelistRevoked");
     }
 
-    /// Spec: specs/authorization.md § "Whitelist Enforcement"
-    #[test]
-    fn trust_added_event_has_correct_stream_and_type() {
-        let ev = peer_event(
-            "node456",
-            PeerEvent::TrustAdded {
-                node_id: "node456".into(),
-            },
-        );
-        assert_eq!(ev.stream_id(), "peer:node456");
-        assert_eq!(ev.event_type(), "PeerTrustAdded");
-    }
-
-    /// Spec: specs/authorization.md § "Whitelist Enforcement"
-    #[test]
-    fn trust_removed_event_has_correct_stream_and_type() {
-        let ev = peer_event(
-            "node456",
-            PeerEvent::TrustRemoved {
-                node_id: "node456".into(),
-            },
-        );
-        assert_eq!(ev.stream_id(), "peer:node456");
-        assert_eq!(ev.event_type(), "PeerTrustRemoved");
-    }
-
     /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
     #[test]
     fn watcher_started_event_has_correct_stream_and_type() {
@@ -1034,12 +981,6 @@ mod event_emission_coverage_tests {
             ),
             peer_event(
                 &node_id,
-                PeerEvent::TrustAdded {
-                    node_id: node_id.clone(),
-                },
-            ),
-            peer_event(
-                &node_id,
                 PeerEvent::GrantCreated {
                     node_id: node_id.clone(),
                     share_id: "s1".into(),
@@ -1048,10 +989,9 @@ mod event_emission_coverage_tests {
                 },
             ),
         ];
-        assert_eq!(events.len(), 3);
+        assert_eq!(events.len(), 2);
         assert_eq!(events[0].event_type(), "PeerWhitelisted");
-        assert_eq!(events[1].event_type(), "PeerTrustAdded");
-        assert_eq!(events[2].event_type(), "GrantCreated");
+        assert_eq!(events[1].event_type(), "GrantCreated");
         // All events are on the same stream
         assert!(events.iter().all(|e| e.stream_id() == "peer:peer_abc"));
     }
@@ -1087,12 +1027,6 @@ mod event_emission_coverage_tests {
                     node_id: node_id.clone(),
                 },
             ),
-            peer_event(
-                &node_id,
-                PeerEvent::TrustRemoved {
-                    node_id: node_id.clone(),
-                },
-            ),
         ];
         let event_types: Vec<&str> = events.iter().map(|e| e.event_type()).collect();
         assert_eq!(
@@ -1102,7 +1036,6 @@ mod event_emission_coverage_tests {
                 "ReadSyncStopped",
                 "AllGrantsRevoked",
                 "PeerWhitelistRevoked",
-                "PeerTrustRemoved",
             ]
         );
     }
@@ -1177,18 +1110,6 @@ mod event_emission_coverage_tests {
             peer_event(
                 "n1",
                 PeerEvent::WhitelistRevoked {
-                    node_id: "n1".into(),
-                },
-            ),
-            peer_event(
-                "n1",
-                PeerEvent::TrustAdded {
-                    node_id: "n1".into(),
-                },
-            ),
-            peer_event(
-                "n1",
-                PeerEvent::TrustRemoved {
                     node_id: "n1".into(),
                 },
             ),

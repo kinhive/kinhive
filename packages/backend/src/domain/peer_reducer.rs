@@ -13,8 +13,6 @@ pub struct PeerAccessState {
     pub active_grants: u64,
     /// Whether the peer is on the QUIC whitelist.
     pub whitelisted: bool,
-    /// Whether the peer is trusted (persisted).
-    pub trusted: bool,
 }
 
 impl PeerAccessState {
@@ -22,7 +20,6 @@ impl PeerAccessState {
         Self {
             active_grants: 0,
             whitelisted: false,
-            trusted: false,
         }
     }
 }
@@ -46,10 +43,6 @@ pub enum PeerEvent {
     Whitelisted { node_id: String },
     /// Peer was removed from the QUIC whitelist.
     WhitelistRevoked { node_id: String },
-    /// Peer was added to the trusted set.
-    TrustAdded { node_id: String },
-    /// Peer was removed from the trusted set.
-    TrustRemoved { node_id: String },
     /// Unknown event from a newer protocol version.
     #[serde(other)]
     Unknown,
@@ -101,7 +94,6 @@ impl DomainReducer for PeerAccessReducer {
                 PeerAccessState {
                     active_grants: state.active_grants + 1,
                     whitelisted: true, // grants imply whitelist
-                    trusted: state.trusted,
                 },
                 vec![],
             )),
@@ -122,7 +114,6 @@ impl DomainReducer for PeerAccessReducer {
                     PeerAccessState {
                         active_grants: new_count,
                         whitelisted: new_count > 0,
-                        trusted: state.trusted,
                     },
                     effects,
                 ))
@@ -132,7 +123,6 @@ impl DomainReducer for PeerAccessReducer {
                 PeerAccessState {
                     active_grants: 0,
                     whitelisted: false,
-                    trusted: false,
                 },
                 vec![
                     PeerEffect::RemoveFromWhitelist {
@@ -156,22 +146,6 @@ impl DomainReducer for PeerAccessReducer {
             PeerEvent::WhitelistRevoked { .. } => Ok((
                 PeerAccessState {
                     whitelisted: false,
-                    ..state.clone()
-                },
-                vec![],
-            )),
-
-            PeerEvent::TrustAdded { .. } => Ok((
-                PeerAccessState {
-                    trusted: true,
-                    ..state.clone()
-                },
-                vec![],
-            )),
-
-            PeerEvent::TrustRemoved { .. } => Ok((
-                PeerAccessState {
-                    trusted: false,
                     ..state.clone()
                 },
                 vec![],

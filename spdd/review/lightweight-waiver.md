@@ -255,3 +255,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Story 6 Phase 2 is a targeted enhancement to existing enforcement loop (adds Cedar policy re-evaluation for Claimed entitlements — 15 lines). Story 31 is a new requirement file only. ActivityStore Default removal is dead code cleanup. Docker CI fix is a one-line `--ignore-scripts` addition matching the runtime stage pattern. All requirement status updates are metadata-only.
 - Risk check: Cedar re-eval uses the same `evaluate_entitlement_join()` path already tested in claim flow. No new APIs or domain concepts. All 277 backend tests pass. Cargo fmt + clippy clean.
 - Follow-up: Story 31 implementation (tracing migration) requires full SPDD when started.
+
+## 2026-05-10 — Remove legacy TrustAdded/TrustRemoved + cache our_node_id
+
+- Scope: packages/backend/src/domain/{peer_reducer.rs, events.rs}, packages/backend/src/handlers/{join_pipeline.rs, meta.rs, peer_api.rs}, packages/backend/src/services/peer_service.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/lib.rs, packages/backend/tests/{api.rs, join_pipeline_tests.rs, projection_cache_tests.rs, reducer_tests.rs}
+- Why lightweight: Removing backward-compat shim explicitly marked "Dual-track" in Phase 2 commit. No new domain concepts — per-space trust (SpaceTrustGranted/Revoked) already covers the use case. `our_node_id` caching is a trivial performance improvement (single field, 5 call sites).
+- Risk check: All 276 backend tests pass (3 removed trust-specific tests account for reduction from 279). No new APIs or external behavior change. Old events in log still deserializable via `serde(other)` fallback.
+- Follow-up: Update specs/authorization.md to remove "Dual-track" reference.

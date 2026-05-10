@@ -475,12 +475,6 @@ async fn peer_state_cache_matches_projected_grants_and_auth_after_rebuild() -> R
                     node_id: peer_id_str.clone(),
                 },
             ),
-            peer_event(
-                peer_id_str.clone(),
-                PeerEvent::TrustAdded {
-                    node_id: peer_id_str.clone(),
-                },
-            ),
         ],
     )
     .await?;
@@ -497,7 +491,6 @@ async fn peer_state_cache_matches_projected_grants_and_auth_after_rebuild() -> R
         PeerAccessState {
             active_grants: 1,
             whitelisted: true,
-            trusted: true,
         }
     );
     assert_eq!(
@@ -551,7 +544,6 @@ async fn startup_rebuilds_auth_whitelist_from_event_log_with_empty_projected_gra
         .await?
         .expect("peer cache row after startup");
     assert!(cached.state.whitelisted);
-    assert!(cached.state.trusted);
 
     handles.close().await;
     Ok(())
@@ -587,7 +579,7 @@ async fn large_peer_streams_save_snapshots_after_threshold() -> Result<()> {
         &store,
         &[peer_event(
             peer_id.clone(),
-            PeerEvent::TrustAdded {
+            PeerEvent::Whitelisted {
                 node_id: peer_id.clone(),
             },
         )],
@@ -606,7 +598,6 @@ async fn large_peer_streams_save_snapshots_after_threshold() -> Result<()> {
         .await?
         .expect("peer cache row after snapshot replay");
     assert!(cached.state.whitelisted);
-    assert!(cached.state.trusted);
 
     Ok(())
 }
@@ -616,20 +607,12 @@ async fn seed_peer_projection_events(data_dir: &Path, peer_id: iroh::EndpointId)
     let peer_id_str = peer_id.to_string();
     append_domain_events(
         &store,
-        &[
-            peer_event(
-                peer_id_str.clone(),
-                PeerEvent::Whitelisted {
-                    node_id: peer_id_str.clone(),
-                },
-            ),
-            peer_event(
-                peer_id_str.clone(),
-                PeerEvent::TrustAdded {
-                    node_id: peer_id_str.clone(),
-                },
-            ),
-        ],
+        &[peer_event(
+            peer_id_str.clone(),
+            PeerEvent::Whitelisted {
+                node_id: peer_id_str.clone(),
+            },
+        )],
     )
     .await?;
     Ok(())

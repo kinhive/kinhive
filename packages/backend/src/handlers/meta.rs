@@ -44,7 +44,7 @@ pub fn openapi_json_pretty() -> anyhow::Result<String> {
     responses((status = 200, description = "Node information", body = NodeInfoResponse))
 )]
 pub async fn node_info(State(state): State<Arc<AppState>>) -> Json<NodeInfoResponse> {
-    let node_id = state.endpoint.id().to_string();
+    let node_id = state.our_node_id.clone();
     let endpoint_addr = state.endpoint.addr();
     let relay_url = endpoint_addr.relay_urls().next().map(|u| u.to_string());
     let addresses: Vec<String> = endpoint_addr.ip_addrs().map(|a| a.to_string()).collect();
