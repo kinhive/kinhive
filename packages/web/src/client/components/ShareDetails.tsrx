@@ -260,15 +260,23 @@ export component ShareDetails(&{
 		loadConflicts();
 		pollSyncProgress();
 
-		return startPolling(() => {
+		const stopFast = startPolling(() => {
 			refreshShareSilent();
 			loadPeers();
-			loadConflicts();
 			const p = syncProgress;
 			if (!p || !TERMINAL_PHASES.has(p.phase)) {
 				pollSyncProgress();
 			}
 		}, 2000);
+
+		const stopConflicts = startPolling(() => {
+			loadConflicts();
+		}, 10_000);
+
+		return () => {
+			stopFast();
+			stopConflicts();
+		};
 	});
 
 	<div
@@ -357,11 +365,13 @@ export component ShareDetails(&{
 							<div>
 								<div class="mb-3">
 									<div class="text-(--color-danger) mb-1 font-semibold">
-										{`${conflicts.length} sync conflict${conflicts.length === 1 ? "" : "s"}`}
+										{`${conflicts.length} sync conflict${
+											conflicts.length === 1 ? "" : "s"
+										}`}
 									</div>
-									<p class="text-xs text-(--color-text-muted)">
-										"Files that could not be synced automatically."
-									</p>
+									<p
+										class="text-xs text-(--color-text-muted)"
+									>"Files that could not be synced automatically."</p>
 								</div>
 								<ul class="space-y-2">
 									for (const c of conflicts; key c.relativePath) {

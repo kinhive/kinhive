@@ -206,3 +206,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Test-only change — add ReIssued variant to the revoked_state_rejects_all_events test to close the "revoked ticket cannot be re-issued" acceptance criterion.
 - Risk check: All 69 backend tests pass. No code changes, only test additions.
 - Follow-up: Story 13 Phase 2 (ALPN claim verification) and Phase 3 (frontend re-share UX).
+
+## 2026-05-10 — Refactor: separate conflict polling from fast sync polling
+
+- Scope: packages/web/src/client/components/ShareDetails.tsrx
+- Why lightweight: Move `loadConflicts()` from the 2s fast polling loop to a separate 10s polling loop. Conflicts change rarely compared to sync progress. Pure performance optimization.
+- Risk check: All 122 frontend unit tests pass. Build succeeds.
+- Follow-up: None.
