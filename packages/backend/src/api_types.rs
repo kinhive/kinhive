@@ -248,3 +248,18 @@ pub struct ShareSyncProgressResponse {
     pub message: String,
     pub is_error: bool,
 }
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareConflictsQuery {
+    pub share_id: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncConflictRecord {
+    pub share_id: String,
+    pub relative_path: String,
+    pub kind: String,
+    pub details: String,
+}

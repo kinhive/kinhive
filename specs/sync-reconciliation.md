@@ -86,3 +86,31 @@ On application startup:
 - All Write-capable Spaces with persisted root paths get their watchers restored
 - All Read-capable Spaces with persisted mirror roots get background read-sync restarted
 - This ensures sync resumes after application restart without manual intervention
+
+## § Conflict Recording
+
+<!-- Informed by: [User-story-16] -->
+
+When the reconciler encounters a conflict during sync (e.g., a local file blocks an incoming shared path, or a filesystem write fails), a conflict is recorded in the `sync_conflicts` table.
+
+### Conflict Kinds
+
+| Kind | Description |
+|------|-------------|
+| `incoming_shared_path_blocked` | A local untracked file exists at a path the remote manifest wants to write |
+| `filesystem_apply_error` | A filesystem operation (create/update/delete/rename) failed |
+
+### Conflict Lifecycle
+
+- Conflicts are created or updated (upserted) when detected during sync
+- Conflicts are cleared when the underlying cause is resolved (e.g., local file removed)
+- Only `active = 1` conflicts are visible via the API
+
+### API
+
+`GET /api/shareConflicts?shareId=X` returns an array of active conflicts for a share:
+
+- `shareId`: which share the conflict belongs to
+- `relativePath`: file path within the share
+- `kind`: conflict type (see table above)
+- `details`: human-readable description of the conflict

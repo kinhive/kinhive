@@ -30,9 +30,9 @@
 | 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     | Completed           |
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     | Completed           |
 | 13  | Ticket Re-Sharing with Entitlement Isolation                   | 📋     | Partial             |
-| 14  | Multi-Source Sync and Space Identity Model                     | 📋     | Proposed            |
+| 14  | Multi-Source Sync and Space Identity Model                     | 📋     | Partial             |
 | 15  | Documentation Directory Restructuring                          | ✅     | Completed           |
-| 16  | Conflict Resolution UI                                         | 📋     | Draft               |
+| 16  | Conflict Resolution UI                                         | 📋     | Partial             |
 | 17  | Backup Space Model                                             | 📋     | Draft               |
 | 18  | Per-Space Directional Trust Model                              | 📋     | Partial             |
 | 19  | Triage and Remediate Dependabot Security Alerts                | 📋     | Partial             |
@@ -40,4 +40,4 @@
 
 ---
 
-_Last updated: 2026-05-10 00:31 UTC_
+_Last updated: 2026-05-10 00:37 UTC_

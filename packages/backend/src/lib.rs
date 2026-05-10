@@ -65,8 +65,8 @@ use ticket_store::SqliteTicketStore;
 use handlers::entitlements::{entitlement_revoke, entitlements_list};
 use handlers::meta::{mounts_list, node_info, openapi_json};
 use handlers::shares::{
-    share_create, share_join, share_remove, share_sync_progress, share_ticket, shares_list,
-    start_bidirectional_sync, start_read_sync_background, validate_path,
+    share_conflicts, share_create, share_join, share_remove, share_sync_progress, share_ticket,
+    shares_list, start_bidirectional_sync, start_read_sync_background, validate_path,
 };
 use handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
@@ -127,7 +127,8 @@ pub struct ServerHandles {
         handlers::shares::share_ticket,
         handlers::shares::share_join,
         handlers::shares::share_remove,
-        handlers::shares::share_sync_progress
+        handlers::shares::share_sync_progress,
+        handlers::shares::share_conflicts
     ),
     components(schemas(
         NodeAddrResponse,
@@ -158,6 +159,7 @@ pub struct ServerHandles {
         ShareJoinInput,
         ShareRemoveInput,
         ShareSyncProgressResponse,
+        SyncConflictRecord,
         TicketResponse,
         TicketConstraint,
         TicketStatus,
@@ -366,6 +368,7 @@ pub async fn create_app_from_endpoint(
         .route("/api/shareJoin", post(share_join))
         .route("/api/shareRemove", post(share_remove))
         .route("/api/shareSyncProgress", get(share_sync_progress))
+        .route("/api/shareConflicts", get(share_conflicts))
         .with_state(state.clone());
 
     Ok((

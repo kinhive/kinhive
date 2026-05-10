@@ -324,6 +324,50 @@
         }
       }
     },
+    "/api/shareConflicts": {
+      "get": {
+        "tags": [
+          "handlers::shares"
+        ],
+        "operationId": "share_conflicts",
+        "parameters": [
+          {
+            "name": "shareId",
+            "in": "query",
+            "description": "Share id to list conflicts for",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active sync conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SyncConflictRecord"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to list conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shareCreate": {
       "post": {
         "tags": [
@@ -1388,6 +1432,29 @@
             ]
           },
           "mode": {
+            "type": "string"
+          }
+        }
+      },
+      "SyncConflictRecord": {
+        "type": "object",
+        "required": [
+          "shareId",
+          "relativePath",
+          "kind",
+          "details"
+        ],
+        "properties": {
+          "details": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "relativePath": {
+            "type": "string"
+          },
+          "shareId": {
             "type": "string"
           }
         }

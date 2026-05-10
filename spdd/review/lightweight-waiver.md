@@ -185,3 +185,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: CI config addition — add memory-budget job running `--ignored memory_budget` tests. No runtime code changes.
 - Risk check: New CI job is additive. Runs `#[ignore]` tests already in the repo. Budget constants defined in existing test file.
 - Follow-up: None — Story 1 fully complete.
+
+## 2026-05-10 — Story 16 Phase 1 backend: conflicts API endpoint
+
+- Scope: packages/backend/src/api_types.rs, packages/backend/src/handlers/shares.rs, packages/backend/src/lib.rs, packages/backend/src/store/mirror_state.rs, packages/backend/tests/api.rs, specs/sync-reconciliation.md, requirements/Story 16
+- Why lightweight: Single read-only API endpoint exposing existing `sync_conflicts` table data. No new domain events, no state mutation, no business logic. Pure query handler.
+- Risk check: All 269 backend tests pass including new conflict endpoint test. `ConflictKind::as_str` visibility widened from private to public (no behavioral change). OpenAPI schema auto-updated.
+- Follow-up: Story 16 Phase 1 frontend (conflict badge + modal) and Phases 2–3 (resolution actions).

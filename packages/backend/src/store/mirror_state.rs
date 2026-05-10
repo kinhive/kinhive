@@ -39,7 +39,7 @@ pub enum ConflictKind {
 }
 
 impl ConflictKind {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             ConflictKind::IncomingSharedPathBlocked => "incoming_shared_path_blocked",
             ConflictKind::FileSystemApplyError => "filesystem_apply_error",

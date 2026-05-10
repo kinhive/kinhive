@@ -6,9 +6,9 @@ use axum::{Json, extract::State};
 
 use crate::AppState;
 use crate::api_types::{
-    EntitlementRecord, Share, ShareCreateInput, ShareJoinInput, ShareRemoveInput,
-    ShareSyncProgressQuery, ShareSyncProgressResponse, ShareTicketInput, TicketResponse,
-    ValidatePathInput, ValidatePathResponse,
+    EntitlementRecord, Share, ShareConflictsQuery, ShareCreateInput, ShareJoinInput,
+    ShareRemoveInput, ShareSyncProgressQuery, ShareSyncProgressResponse, ShareTicketInput,
+    SyncConflictRecord, TicketResponse, ValidatePathInput, ValidatePathResponse,
 };
 use crate::error::AppError;
 use crate::fs::{RootPathPurpose, validate_root_path};
@@ -261,4 +261,36 @@ pub async fn share_remove(
 ) -> Result<Json<serde_json::Value>, AppError> {
     share_service::remove_share(&state, &input.share_id).await?;
     Ok(Json(serde_json::json!({})))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/shareConflicts",
+    params(("shareId" = String, Query, description = "Share id to list conflicts for")),
+    responses(
+        (status = 200, description = "Active sync conflicts", body = [SyncConflictRecord]),
+        (status = 500, description = "Failed to list conflicts", body = ErrorResponse)
+    )
+)]
+pub async fn share_conflicts(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(query): axum::extract::Query<ShareConflictsQuery>,
+) -> Result<Json<Vec<SyncConflictRecord>>, AppError> {
+    let conflicts = state
+        .mirror_state
+        .list_active_conflicts(&query.share_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to list conflicts: {e}")))?;
+
+    Ok(Json(
+        conflicts
+            .into_iter()
+            .map(|c| SyncConflictRecord {
+                share_id: c.share_id,
+                relative_path: c.relative_path,
+                kind: c.kind.as_str().to_owned(),
+                details: c.details,
+            })
+            .collect(),
+    ))
 }

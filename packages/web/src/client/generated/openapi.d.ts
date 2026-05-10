@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shareConflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_conflicts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shareCreate": {
         parameters: {
             query?: never;
@@ -512,6 +528,12 @@ export interface components {
             expiresAt?: string | null;
             mode: string;
         };
+        SyncConflictRecord: {
+            details: string;
+            kind: string;
+            relativePath: string;
+            shareId: string;
+        };
         /** @enum {string} */
         SyncState: "idle" | "syncing" | "completed" | "error";
         /** @description A single constraint that governs ticket usage. */
@@ -849,6 +871,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    share_conflicts: {
+        parameters: {
+            query: {
+                /** @description Share id to list conflicts for */
+                shareId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active sync conflicts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncConflictRecord"][];
+                };
+            };
+            /** @description Failed to list conflicts */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
