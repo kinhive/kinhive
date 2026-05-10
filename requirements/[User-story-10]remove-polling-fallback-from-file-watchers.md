@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed (revised — polling retained)
-- Readiness: Ready to start
+- State: Done
+- Readiness: All acceptance criteria met
 - Priority: High (resource concern)
 
 ## Story
@@ -78,13 +78,13 @@ Removing the polling fallback is safe. For the edge cases, a clear error message
 
 ## Acceptance Criteria
 
-- [ ] Polling min interval raised to 10s default.
-- [ ] Polling max interval raised to 120s default.
-- [ ] Polling loop ensures previous scan completes before starting new one (no overlap).
-- [ ] Warning logged when falling back to polling mode.
-- [ ] Existing notify-path tests continue to pass.
-- [ ] Polling-path tests (e2e_sync) continue to pass.
-- [ ] `specs/watcher-behavior.md` updated to reflect improved polling behavior.
+- [x] Polling min interval raised to 10s default.
+- [x] Polling max interval raised to 120s default.
+- [x] Polling loop ensures previous scan completes before starting new one (no overlap). (Already implemented — verified: scans are serialized in tokio::spawn loop)
+- [x] Warning logged when falling back to polling mode. (Already implemented — `"notify unavailable; falling back to incremental polling: {err}"`)
+- [x] Existing notify-path tests continue to pass.
+- [x] Polling-path tests (e2e_sync) continue to pass.
+- [x] `specs/watcher-behavior.md` updated to reflect improved polling behavior.
 
 ## Out of Scope
 

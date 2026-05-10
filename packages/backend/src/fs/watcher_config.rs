@@ -23,8 +23,8 @@ use tokio::time::Duration;
 /// |---|---|---|---|
 /// | `WATCHER_DEBOUNCE_TIME_MS` | 500 | 200–1000 ms | Absorbs editor burst-writes without visible latency |
 /// | `WATCHER_DEBOUNCE_MAX_EVENTS` | 100 | 32–500 | Triggers flush during bulk copies to bound queue size |
-/// | `WATCHER_POLL_MIN_SECS` | 2 | 1–5 s | Keeps polling responsive without constant disk churn |
-/// | `WATCHER_POLL_MAX_SECS` | 30 | 15–120 s | Backs off under idle load; saves CPU on quiet trees |
+/// | `WATCHER_POLL_MIN_SECS` | 10 | 5–30 s | Keeps polling responsive without constant disk churn |
+/// | `WATCHER_POLL_MAX_SECS` | 120 | 60–300 s | Backs off under idle load; saves CPU on quiet trees |
 /// | `WATCHER_POLL_BACKOFF_FACTOR` | 2 | 2–3 | Exponential; reaches idle steady-state quickly |
 /// | `WATCHER_CACHE_MAX_FILES_PER_DIR` | 5000 | 1000–20000 | Caps per-directory index size |
 /// | `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` | 524288 | 131072–2097152 | Bounds memory for very wide directories |
@@ -63,8 +63,8 @@ impl WatcherRuntimeConfig {
 
         let debounce_ms = env_parse("WATCHER_DEBOUNCE_TIME_MS").unwrap_or(500_u64);
         let debounce_max_events = env_parse("WATCHER_DEBOUNCE_MAX_EVENTS").unwrap_or(100_usize);
-        let poll_min_secs = env_parse("WATCHER_POLL_MIN_SECS").unwrap_or(2_u64);
-        let poll_max_secs = env_parse("WATCHER_POLL_MAX_SECS").unwrap_or(30_u64);
+        let poll_min_secs = env_parse("WATCHER_POLL_MIN_SECS").unwrap_or(10_u64);
+        let poll_max_secs = env_parse("WATCHER_POLL_MAX_SECS").unwrap_or(120_u64);
         let poll_backoff_factor = env_parse("WATCHER_POLL_BACKOFF_FACTOR").unwrap_or(2_u32);
         let cache_max_files_per_dir =
             env_parse("WATCHER_CACHE_MAX_FILES_PER_DIR").unwrap_or(5000_usize);
@@ -135,8 +135,8 @@ mod tests {
             &[
                 ("WATCHER_DEBOUNCE_TIME_MS", "500"),
                 ("WATCHER_DEBOUNCE_MAX_EVENTS", "100"),
-                ("WATCHER_POLL_MIN_SECS", "2"),
-                ("WATCHER_POLL_MAX_SECS", "30"),
+                ("WATCHER_POLL_MIN_SECS", "10"),
+                ("WATCHER_POLL_MAX_SECS", "120"),
                 ("WATCHER_POLL_BACKOFF_FACTOR", "2"),
                 ("WATCHER_CACHE_MAX_FILES_PER_DIR", "5000"),
                 ("WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR", "524288"),
@@ -149,8 +149,8 @@ mod tests {
                 let cfg = WatcherRuntimeConfig::from_env();
                 assert_eq!(cfg.debounce_ms, 500);
                 assert_eq!(cfg.debounce_max_events, 100);
-                assert_eq!(cfg.poll_min_interval, Duration::from_secs(2));
-                assert_eq!(cfg.poll_max_interval, Duration::from_secs(30));
+                assert_eq!(cfg.poll_min_interval, Duration::from_secs(10));
+                assert_eq!(cfg.poll_max_interval, Duration::from_secs(120));
                 assert_eq!(cfg.poll_backoff_factor, 2);
                 assert_eq!(cfg.cache_max_files_per_dir, 5000);
                 assert_eq!(cfg.cache_max_path_bytes_per_dir, 524_288);

@@ -26,7 +26,7 @@
 | 7   | Per-Space Author Identity to Prevent Cross-Space Correlation   | ✅     | Completed                                |
 | 8   | Living Specification Documents for Evergreen Test Traceability | ✅     | Implemented                              |
 | 9   | Smart Entitlement Expiry Enforcement                           | 📋     | Proposed (Deferred)                      |
-| 10  | Improve Polling Fallback for File Watchers                     | 📋     | Proposed (revised — polling retained)    |
+| 10  | Improve Polling Fallback for File Watchers                     | ✅     | Done                                     |
 | 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     | Completed                                |
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     | Completed                                |
 | 13  | Ticket Re-Sharing with Entitlement Isolation                   | 📋     | Proposed                                 |
@@ -40,4 +40,4 @@
 
 ---
 
-_Last updated: 2026-05-10 00:02 UTC_
+_Last updated: 2026-05-10 00:07 UTC_

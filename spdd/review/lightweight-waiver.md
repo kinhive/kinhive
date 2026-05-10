@@ -160,6 +160,13 @@ Update the entry for each commit where you rely on lightweight flow.
 - Risk check: Override only affects devDependency resolution. bash-language-server tested and working. All minimatch instances now at 10.2.5.
 - Follow-up: Phase 2 (hickory) blocked on Iroh upstream — monitor releases.
 
+## 2026-05-09 — Story 10: Raise polling fallback intervals
+
+- Scope: packages/backend/src/fs/watcher_config.rs, packages/backend/src/fs/watcher.rs, specs/watcher-behavior.md, requirements/Story 10
+- Why lightweight: Config default change — raise polling min from 2s→10s, max from 30s→120s. No new behavior, no API changes. Polling loop non-overlap and fallback warning already existed.
+- Risk check: All 255 backend tests pass. E2e tests set their own poll intervals (1s) so unaffected. Spec updated.
+- Follow-up: None.
+
 - Scope: .vscode/mcp.json (new), .devcontainer/devcontainer.json, .devcontainer/README.md, opencode.jsonc, .github/copilot-instructions.md
 - Why lightweight: Tooling — replace bash wrapper script with direct `npx @playwright/mcp` invocation in MCP configs. Move MCP server definitions from devcontainer.json to `.vscode/mcp.json`. Add context7 usage section to copilot-instructions. No runtime code changes.
 - Risk check: Zero runtime impact. MCP configs are developer tooling only. Bash script kept for headed-mode fallback.

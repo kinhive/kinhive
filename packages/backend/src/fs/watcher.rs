@@ -877,8 +877,8 @@ mod tests {
         WatcherRuntimeConfig {
             debounce_ms: 500,
             debounce_max_events: 100,
-            poll_min_interval: Duration::from_secs(2),
-            poll_max_interval: Duration::from_secs(30),
+            poll_min_interval: Duration::from_secs(10),
+            poll_max_interval: Duration::from_secs(120),
             poll_backoff_factor: 2,
             cache_max_files_per_dir: max_files,
             cache_max_path_bytes_per_dir: max_bytes,

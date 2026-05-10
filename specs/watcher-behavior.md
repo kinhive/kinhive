@@ -21,8 +21,9 @@ Each watcher attempts OS-native file watching first:
 
 1. Uses the `notify` crate for OS-level filesystem events
 2. Debounces events with a 500ms window
-3. If OS-native watching fails (unsupported filesystem, permission error), falls back to polling
-4. Polling interval: every 2 seconds
+3. If OS-native watching fails (unsupported filesystem, permission error), falls back to polling with a warning log
+4. Polling uses adaptive backoff: starts at 10 seconds (`WATCHER_POLL_MIN_SECS`), backs off to 120 seconds (`WATCHER_POLL_MAX_SECS`) when idle, resets to minimum on detected changes
+5. Polling scans are serialized — the next poll waits for the previous scan to complete
 
 ## § Change Detection
 
