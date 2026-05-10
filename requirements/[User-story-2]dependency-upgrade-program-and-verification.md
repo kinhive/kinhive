@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase 1 refreshed (Phase 4 pending)
-- Readiness: Done (safe updates verified; deferred candidates documented)
+- State: Done
+- Readiness: All phases complete
 - Priority: Medium
 
 ## Story
@@ -69,7 +69,7 @@ so that security and compatibility improvements land safely with repeatable veri
 
 ### Phase 5: Tailwind Syntax Modernization
 
-- [ ] Migrate shorthand syntax in scoped, testable batches.
+- [x] Audit complete: no legacy syntax found. Project already uses v4-native `@import "tailwindcss"`, `@source` directives, CSS custom properties, `@layer` — no `@apply`, `@screen`, `theme()`, or `tailwind.config.*` files exist.
 
 ## Verification Log
 

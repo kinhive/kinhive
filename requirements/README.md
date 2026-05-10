@@ -18,7 +18,7 @@
 | #   | Story                                                          | Status | Notes                                    |
 | --- | -------------------------------------------------------------- | ------ | ---------------------------------------- |
 | 1   | Backend Memory Budgets and Regression Guards                   | 🔶     | Phase 1+2 Implemented (Phase 3 deferred) |
-| 2   | Dependency Upgrade Program and Verification                    | 📋     | Phase 1 refreshed (Phase 4 pending)      |
+| 2   | Dependency Upgrade Program and Verification                    | 🔶     | Done                                     |
 | 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     | Done                                     |
 | 4   | Component Preview Environment for TSRX                         | ✅     | Done                                     |
 | 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     | Implemented                              |
@@ -40,4 +40,4 @@
 
 ---
 
-_Last updated: 2026-05-10 00:00 UTC_
+_Last updated: 2026-05-10 00:02 UTC_
