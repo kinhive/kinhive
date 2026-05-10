@@ -1,5 +1,6 @@
 pub mod api_types;
 pub mod auth;
+pub mod config;
 pub mod domain;
 pub mod error;
 pub mod fs;
@@ -32,7 +33,7 @@ pub use domain::ticket_policy;
 pub use domain::ticket_reducer;
 pub use handlers::peer_api;
 
-use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64, time::Duration};
+use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64};
 
 use axum::{
     Router,
@@ -51,6 +52,7 @@ use activity::{
 };
 use api_types::*;
 use auth::{AuthHook, AuthMode};
+use config::AppConfig;
 use fs::WatcherManager;
 use mirror_state::MirrorStateStore;
 use peer_api::{
@@ -75,12 +77,11 @@ use services::peer_service;
 
 pub use handlers::meta::{openapi_json_pretty, openapi_json_value};
 
-const SHARE_JOIN_IMPORT_TIMEOUT: Duration = Duration::from_secs(10);
-
 // ── Shared application state ─────────────────────────────────────────────────
 
 #[derive(Clone)]
 pub struct AppState {
+    pub config: AppConfig,
     pub endpoint: Endpoint,
     pub docs: Arc<DocsApi>,
     pub blobs: BlobsStore,
@@ -253,7 +254,16 @@ pub async fn create_app_from_endpoint(
 
     let read_sync = Arc::new(ReadSyncManager::new());
 
-    let ticket_store = Arc::new(SqliteTicketStore::load(data_dir.join("tickets.sqlite3")).await?);
+    let config = AppConfig::from_env();
+    config.log_effective();
+
+    let ticket_store = Arc::new(
+        SqliteTicketStore::load_with_threshold(
+            data_dir.join("tickets.sqlite3"),
+            config.store_snapshot_threshold,
+        )
+        .await?,
+    );
     let policy_engine = Arc::new(TicketPolicyEngine::new().map_err(|e| anyhow::anyhow!(e))?);
     let ticket_seq_start = ticket_store.next_seq().await.unwrap_or(1);
 
@@ -285,7 +295,10 @@ pub async fn create_app_from_endpoint(
 
     let watcher_manager = WatcherManager::new(docs_api.clone(), mirror_state.clone());
 
+    let max_activity_events = config.store_max_activity_events;
+
     let state = Arc::new(AppState {
+        config,
         endpoint: endpoint.clone(),
         docs: docs_api,
         blobs: blobs_store,
@@ -295,7 +308,9 @@ pub async fn create_app_from_endpoint(
         read_sync: read_sync.clone(),
         ticket_store,
         policy_engine,
-        activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::default())),
+        activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::new(
+            max_activity_events,
+        ))),
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
     });
 
@@ -341,9 +356,11 @@ pub async fn create_app_from_endpoint(
     }
 
     // Start periodic authorization enforcement (entitlement expiry cascade).
-    let auth_enforce_handle =
-        peer_service::start_authorization_enforcement_loop(state.clone(), Duration::from_secs(10))
-            .await;
+    let auth_enforce_handle = peer_service::start_authorization_enforcement_loop(
+        state.clone(),
+        state.config.auth_enforcement_interval,
+    )
+    .await;
 
     let app = Router::new()
         .route("/api/openapi.json", get(openapi_json))

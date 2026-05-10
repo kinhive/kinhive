@@ -16,8 +16,6 @@ use crate::store::peer_grant_store::{GrantCapability, StoredPeerGrant};
 use crate::store::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
 use crate::ticket_policy::{TicketPolicyEngine, TicketStatus};
 
-const SNAPSHOT_THRESHOLD: i64 = 100;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TicketStateCacheRow {
     pub stream_id: String,
@@ -402,7 +400,7 @@ impl SqliteTicketStore {
         self.upsert_ticket_state_cache(stream_id, &state_json, last_sequence)
             .await?;
 
-        if last_sequence > SNAPSHOT_THRESHOLD {
+        if last_sequence > self.snapshot_threshold {
             self.save_snapshot(&Snapshot {
                 stream_id: stream_id.to_owned(),
                 state: state_json,
@@ -425,7 +423,7 @@ impl SqliteTicketStore {
         self.upsert_peer_state_cache(stream_id, &state_json, last_sequence)
             .await?;
 
-        if last_sequence > SNAPSHOT_THRESHOLD {
+        if last_sequence > self.snapshot_threshold {
             self.save_snapshot(&Snapshot {
                 stream_id: stream_id.to_owned(),
                 state: state_json,
@@ -687,7 +685,7 @@ impl SqliteTicketStore {
         self.upsert_trust_state_cache(stream_id, &state_json, last_sequence)
             .await?;
 
-        if last_sequence > SNAPSHOT_THRESHOLD {
+        if last_sequence > self.snapshot_threshold {
             self.save_snapshot(&Snapshot {
                 stream_id: stream_id.to_owned(),
                 state: state_json,

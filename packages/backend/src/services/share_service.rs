@@ -158,22 +158,25 @@ pub async fn sync_read_mirror_once(
             "Reading shared manifest from document".to_string(),
         )
         .await;
-    for attempt in 0..50u8 {
+    for attempt in 0..state.config.share_manifest_max_attempts {
         incoming_manifest.clear();
         let query = Query::single_latest_per_key().key_prefix("file:");
-        let stream = match tokio::time::timeout(Duration::from_secs(2), doc.get_many(query)).await {
-            Ok(Ok(stream)) => stream,
-            Ok(Err(err)) => return Err(err),
-            Err(_) => {
-                if attempt == 49 {
-                    break;
+        let stream =
+            match tokio::time::timeout(state.config.share_manifest_timeout, doc.get_many(query))
+                .await
+            {
+                Ok(Ok(stream)) => stream,
+                Ok(Err(err)) => return Err(err),
+                Err(_) => {
+                    if attempt == state.config.share_manifest_max_attempts - 1 {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    continue;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
-                continue;
-            }
-        };
+            };
         tokio::pin!(stream);
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        let deadline = tokio::time::Instant::now() + state.config.share_manifest_timeout;
 
         loop {
             let now = tokio::time::Instant::now();
@@ -204,7 +207,8 @@ pub async fn sync_read_mirror_once(
             });
         }
 
-        if !incoming_manifest.is_empty() || attempt == 49 {
+        if !incoming_manifest.is_empty() || attempt == state.config.share_manifest_max_attempts - 1
+        {
             break;
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -214,7 +218,7 @@ pub async fn sync_read_mirror_once(
 
     let tracked_cursor = state
         .mirror_state
-        .mirrored_entries_cursor(&share_id, 2048)?;
+        .mirrored_entries_cursor(&share_id, state.config.mirror_cursor_batch_size)?;
     let local_extras: std::collections::HashSet<String> = state
         .mirror_state
         .list_local_extra_paths(&share_id)
@@ -288,7 +292,7 @@ pub async fn sync_read_mirror_once(
 
     // Now process all results asynchronously (DB updates)
     let mut processed: u64 = 0;
-    let mut throttle = ReadSyncManager::progress_throttle();
+    let mut throttle = ReadSyncManager::progress_throttle(state.config.sync_progress_throttle);
 
     for result in apply_results {
         match result.kind {
@@ -443,7 +447,7 @@ pub async fn start_read_sync_background(
     state
         .read_sync
         .start_or_replace(doc_id, async move {
-            let mut ticker = ReadSyncManager::sync_interval();
+            let mut ticker = ReadSyncManager::sync_interval(task_state.config.sync_loop_interval);
             loop {
                 ticker.tick().await;
                 if let Err(err) =

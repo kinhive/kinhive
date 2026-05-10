@@ -239,5 +239,12 @@ Update the entry for each commit where you rely on lightweight flow.
 
 - Scope: package.json, pnpm-lock.yaml, lefthook.yml (new), .husky/ (deleted), .dockerignore, .github/copilot-instructions.md, .github/instructions/agent-formatting.md, .github/instructions/web.instructions.md, requirements/[User-story-29]
 - Why lightweight: Tooling migration — replace husky + lint-staged with lefthook for pre-commit hooks. No runtime code changes. Git hook behavior is identical.
-- Risk check: Zero runtime impact. Hooks call the same scripts/hooks/*.sh files. Prettier/ESLint no longer have extension globs (rely on tools' own configs). All backend tests pass (135+), frontend unit tests pass (122).
+- Risk check: Zero runtime impact. Hooks call the same scripts/hooks/\*.sh files. Prettier/ESLint no longer have extension globs (rely on tools' own configs). All backend tests pass (135+), frontend unit tests pass (122).
+- Follow-up: None.
+
+## 2026-05-11 — Story 27 (configurable tuning) + Story 24 (peer disconnection gap) + Prettier fix
+
+- Scope: packages/backend/src/config.rs (new), packages/backend/src/lib.rs, packages/backend/src/sync/progress.rs, packages/backend/src/services/share_service.rs, packages/backend/src/store/activity.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/store/ticket_store.rs, packages/backend/src/handlers/join_pipeline.rs, packages/backend/src/handlers/tickets.rs, packages/backend/tests/join_pipeline_tests.rs, requirements/, spdd/review/, spdd/analysis/
+- Why lightweight: Straightforward configurable parameter extraction (env_or pattern already established in WatcherConfig). Story 24 fix is a single missing `disconnect_peer()` call. Prettier fix is formatting only.
+- Risk check: All 9 parameters have defaults matching previous hardcoded values — zero behavioral change on upgrade. 4 unit tests validate env override, fallback, and clamping. All backend tests pass. Story 24 disconnect gap closed in ticket_revoke handler.
 - Follow-up: None.

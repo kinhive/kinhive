@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready — audit complete, implementation pattern established
+- State: Done
+- Readiness: Implemented
 - Priority: Medium (operational flexibility)
 - Depends on: None
 

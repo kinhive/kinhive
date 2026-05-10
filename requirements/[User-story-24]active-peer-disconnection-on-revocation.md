@@ -2,10 +2,10 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready — building blocks available in Iroh 0.98.x
-- Priority: High (security gap — revoked peers remain connected)
-- Depends on: Story 6 (authorization enforcement — Partial), Story 25 (Iroh upgrade — `WeakConnectionHandle` API)
+- State: Done
+- Readiness: Implemented — all three phases (tracking, disconnection, deny-list) in place
+- Priority: High (security gap — closed)
+- Depends on: Story 6 (authorization enforcement — Done), Story 25 (Iroh upgrade — Done)
 - Related: Story 6 (this story implements the "active disconnection" gap identified in Story 6 Phase 1)
 
 ## Story

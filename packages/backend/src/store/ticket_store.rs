@@ -172,6 +172,8 @@ pub struct StoredJoinedTicket {
 #[derive(Debug)]
 pub struct SqliteTicketStore {
     connection: Arc<Mutex<Connection>>,
+    /// Snapshot threshold for projection caches (events before snapshotting).
+    pub(crate) snapshot_threshold: i64,
 }
 
 impl SqliteTicketStore {
@@ -180,6 +182,10 @@ impl SqliteTicketStore {
     }
 
     pub async fn load(path: PathBuf) -> Result<Self> {
+        Self::load_with_threshold(path, 100).await
+    }
+
+    pub async fn load_with_threshold(path: PathBuf, snapshot_threshold: i64) -> Result<Self> {
         if let Some(parent) = path.parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
@@ -191,6 +197,7 @@ impl SqliteTicketStore {
 
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            snapshot_threshold,
         })
     }
 

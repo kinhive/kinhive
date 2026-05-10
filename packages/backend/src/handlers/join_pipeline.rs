@@ -7,6 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use iroh_docs::DocTicket;
 
+use crate::AppState;
 use crate::activity::ActivityEventKind;
 use crate::api_types::Share;
 use crate::domain::event_emitter::{emit_one_strict, emit_strict, ticket_event};
@@ -16,7 +17,6 @@ use crate::error::AppError;
 use crate::fs::RootPathPurpose;
 use crate::ticket_policy::{JoinContext, TicketStatus};
 use crate::ticket_store::{StoredIssuedTicket, StoredJoinedTicket};
-use crate::{AppState, SHARE_JOIN_IMPORT_TIMEOUT};
 
 // ── Intermediate types ───────────────────────────────────────────────────────
 
@@ -255,7 +255,7 @@ pub async fn import_and_start_sync(
         state.auth.allow(node_addr.id);
     }
 
-    let doc = tokio::time::timeout(SHARE_JOIN_IMPORT_TIMEOUT, state.docs.import(ticket))
+    let doc = tokio::time::timeout(state.config.share_import_timeout, state.docs.import(ticket))
         .await
         .map_err(|_| AppError::timeout("share join timed out"))?
         .map_err(|e| {

@@ -174,19 +174,19 @@ impl ReadSyncManager {
         }
     }
 
-    /// Factory method: return a throttle configured for sync progress updates (750ms min interval).
+    /// Factory method: return a throttle configured for sync progress updates.
     ///
-    /// Use this to limit progress API calls to at most once per 750ms,
-    /// reducing UI update churn.
-    pub fn progress_throttle() -> ProgressThrottle {
-        ProgressThrottle::new(Duration::from_millis(750))
+    /// Use this to limit progress API calls to at most once per the configured
+    /// interval, reducing UI update churn.
+    pub fn progress_throttle(interval: Duration) -> ProgressThrottle {
+        ProgressThrottle::new(interval)
     }
 
-    /// Factory method: return an interval ticker for the sync loop (3 seconds, delay-on-miss).
+    /// Factory method: return an interval ticker for the sync loop (delay-on-miss).
     ///
     /// Used by the background sync loop to call `sync_read_mirror_once()` periodically.
-    pub fn sync_interval() -> tokio::time::Interval {
-        let mut ticker = interval(Duration::from_secs(3));
+    pub fn sync_interval(period: Duration) -> tokio::time::Interval {
+        let mut ticker = interval(period);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         ticker
     }

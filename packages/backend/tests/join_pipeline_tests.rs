@@ -79,6 +79,7 @@ impl TestPipelineState {
         auth_hook.set_grant_store(ticket_store.clone());
 
         let state = Arc::new(AppState {
+            config: backend_rs::config::AppConfig::default(),
             endpoint,
             docs: docs_api,
             blobs: blobs_store,
@@ -88,7 +89,7 @@ impl TestPipelineState {
             read_sync,
             ticket_store,
             policy_engine,
-            activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::default())),
+            activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::new(200))),
             ticket_seq: Arc::new(AtomicU64::new(1)),
         });
 

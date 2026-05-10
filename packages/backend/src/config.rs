@@ -1,0 +1,273 @@
+//! Central runtime configuration for operationally-relevant tuning parameters.
+//!
+//! All settings have hardcoded defaults that can be overridden via environment
+//! variables.  See [`AppConfig::from_env`] for the full list.
+//!
+//! Invalid values silently fall back to defaults (`parse().ok()`), matching the
+//! established [`WatcherRuntimeConfig`](crate::fs::watcher_config::WatcherRuntimeConfig) pattern.
+
+use std::env;
+use std::time::Duration;
+
+/// Parse an environment variable into a typed value, returning `None` on
+/// missing or invalid input.
+fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
+    env::var(key).ok()?.parse::<T>().ok()
+}
+
+/// Runtime configuration loaded from environment variables at startup.
+///
+/// ## Environment Variables
+///
+/// | Variable | Default | Unit | Description |
+/// |---|---|---|---|
+/// | `SYNC_LOOP_INTERVAL_SECS` | 3 | seconds | Main sync loop polling interval |
+/// | `SYNC_PROGRESS_THROTTLE_MS` | 750 | milliseconds | Min interval between progress SSE updates |
+/// | `AUTH_ENFORCEMENT_INTERVAL_SECS` | 10 | seconds | Periodic entitlement expiry check interval |
+/// | `SHARE_IMPORT_TIMEOUT_SECS` | 10 | seconds | Timeout for iroh-docs document import |
+/// | `SHARE_MANIFEST_TIMEOUT_SECS` | 2 | seconds | Timeout per manifest fetch attempt |
+/// | `SHARE_MANIFEST_MAX_ATTEMPTS` | 50 | count | Max manifest fetch retry attempts |
+/// | `STORE_MAX_ACTIVITY_EVENTS` | 200 | count | Max in-memory activity events |
+/// | `STORE_SNAPSHOT_THRESHOLD` | 100 | count | Events before projection snapshot |
+/// | `MIRROR_CURSOR_BATCH_SIZE` | 2048 | count | Mirror cursor page size |
+#[derive(Clone, Debug)]
+pub struct AppConfig {
+    // ── Sync timing ──────────────────────────────────────────────────────
+    /// Main sync loop polling interval.
+    pub sync_loop_interval: Duration,
+    /// Min interval between progress SSE updates.
+    pub sync_progress_throttle: Duration,
+
+    // ── Authorization ────────────────────────────────────────────────────
+    /// Periodic entitlement expiry check interval.
+    pub auth_enforcement_interval: Duration,
+
+    // ── Share joining ────────────────────────────────────────────────────
+    /// Timeout for iroh-docs document import.
+    pub share_import_timeout: Duration,
+    /// Timeout per manifest fetch attempt.
+    pub share_manifest_timeout: Duration,
+    /// Max manifest fetch retry attempts.
+    pub share_manifest_max_attempts: u8,
+
+    // ── Store tuning ─────────────────────────────────────────────────────
+    /// Max in-memory activity events.
+    pub store_max_activity_events: usize,
+    /// Events before projection snapshot.
+    pub store_snapshot_threshold: i64,
+
+    // ── Mirror ───────────────────────────────────────────────────────────
+    /// Mirror cursor page size.
+    pub mirror_cursor_batch_size: usize,
+}
+
+impl AppConfig {
+    /// Load configuration from environment variables, falling back to defaults.
+    pub fn from_env() -> Self {
+        let sync_loop_interval_secs = env_parse::<u64>("SYNC_LOOP_INTERVAL_SECS").unwrap_or(3);
+        let sync_progress_throttle_ms =
+            env_parse::<u64>("SYNC_PROGRESS_THROTTLE_MS").unwrap_or(750);
+        let auth_enforcement_interval_secs =
+            env_parse::<u64>("AUTH_ENFORCEMENT_INTERVAL_SECS").unwrap_or(10);
+        let share_import_timeout_secs = env_parse::<u64>("SHARE_IMPORT_TIMEOUT_SECS").unwrap_or(10);
+        let share_manifest_timeout_secs =
+            env_parse::<u64>("SHARE_MANIFEST_TIMEOUT_SECS").unwrap_or(2);
+        let share_manifest_max_attempts =
+            env_parse::<u8>("SHARE_MANIFEST_MAX_ATTEMPTS").unwrap_or(50);
+        let store_max_activity_events =
+            env_parse::<usize>("STORE_MAX_ACTIVITY_EVENTS").unwrap_or(200);
+        let store_snapshot_threshold = env_parse::<i64>("STORE_SNAPSHOT_THRESHOLD").unwrap_or(100);
+        let mirror_cursor_batch_size =
+            env_parse::<usize>("MIRROR_CURSOR_BATCH_SIZE").unwrap_or(2048);
+
+        Self {
+            sync_loop_interval: Duration::from_secs(sync_loop_interval_secs.max(1)),
+            sync_progress_throttle: Duration::from_millis(sync_progress_throttle_ms.max(50)),
+            auth_enforcement_interval: Duration::from_secs(auth_enforcement_interval_secs.max(1)),
+            share_import_timeout: Duration::from_secs(share_import_timeout_secs.max(1)),
+            share_manifest_timeout: Duration::from_secs(share_manifest_timeout_secs.max(1)),
+            share_manifest_max_attempts: share_manifest_max_attempts.max(1),
+            store_max_activity_events: store_max_activity_events.max(1),
+            store_snapshot_threshold: store_snapshot_threshold.max(1),
+            mirror_cursor_batch_size: mirror_cursor_batch_size.max(1),
+        }
+    }
+
+    /// Log the effective configuration at startup.
+    pub fn log_effective(&self) {
+        println!("[config] Effective configuration:");
+        println!(
+            "[config]   SYNC_LOOP_INTERVAL_SECS = {}",
+            self.sync_loop_interval.as_secs()
+        );
+        println!(
+            "[config]   SYNC_PROGRESS_THROTTLE_MS = {}",
+            self.sync_progress_throttle.as_millis()
+        );
+        println!(
+            "[config]   AUTH_ENFORCEMENT_INTERVAL_SECS = {}",
+            self.auth_enforcement_interval.as_secs()
+        );
+        println!(
+            "[config]   SHARE_IMPORT_TIMEOUT_SECS = {}",
+            self.share_import_timeout.as_secs()
+        );
+        println!(
+            "[config]   SHARE_MANIFEST_TIMEOUT_SECS = {}",
+            self.share_manifest_timeout.as_secs()
+        );
+        println!(
+            "[config]   SHARE_MANIFEST_MAX_ATTEMPTS = {}",
+            self.share_manifest_max_attempts
+        );
+        println!(
+            "[config]   STORE_MAX_ACTIVITY_EVENTS = {}",
+            self.store_max_activity_events
+        );
+        println!(
+            "[config]   STORE_SNAPSHOT_THRESHOLD = {}",
+            self.store_snapshot_threshold
+        );
+        println!(
+            "[config]   MIRROR_CURSOR_BATCH_SIZE = {}",
+            self.mirror_cursor_batch_size
+        );
+    }
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            sync_loop_interval: Duration::from_secs(3),
+            sync_progress_throttle: Duration::from_millis(750),
+            auth_enforcement_interval: Duration::from_secs(10),
+            share_import_timeout: Duration::from_secs(10),
+            share_manifest_timeout: Duration::from_secs(2),
+            share_manifest_max_attempts: 50,
+            store_max_activity_events: 200,
+            store_snapshot_threshold: 100,
+            mirror_cursor_batch_size: 2048,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Mutex, OnceLock};
+
+    fn env_lock() -> &'static Mutex<()> {
+        static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        ENV_LOCK.get_or_init(|| Mutex::new(()))
+    }
+
+    fn with_env_overrides(vars: &[(&str, &str)], f: impl FnOnce()) {
+        let _guard = env_lock().lock().expect("env lock poisoned");
+
+        let mut saved: Vec<(String, Option<String>)> = Vec::new();
+        for (k, v) in vars {
+            saved.push(((*k).to_string(), std::env::var(k).ok()));
+            unsafe {
+                std::env::set_var(k, v);
+            }
+        }
+
+        f();
+
+        for (k, old) in saved {
+            match old {
+                Some(v) => unsafe { std::env::set_var(&k, &v) },
+                None => unsafe { std::env::remove_var(&k) },
+            }
+        }
+    }
+
+    #[test]
+    fn defaults_match_hardcoded_values() {
+        let cfg = AppConfig::default();
+        assert_eq!(cfg.sync_loop_interval, Duration::from_secs(3));
+        assert_eq!(cfg.sync_progress_throttle, Duration::from_millis(750));
+        assert_eq!(cfg.auth_enforcement_interval, Duration::from_secs(10));
+        assert_eq!(cfg.share_import_timeout, Duration::from_secs(10));
+        assert_eq!(cfg.share_manifest_timeout, Duration::from_secs(2));
+        assert_eq!(cfg.share_manifest_max_attempts, 50);
+        assert_eq!(cfg.store_max_activity_events, 200);
+        assert_eq!(cfg.store_snapshot_threshold, 100);
+        assert_eq!(cfg.mirror_cursor_batch_size, 2048);
+    }
+
+    #[test]
+    fn env_overrides_are_applied() {
+        with_env_overrides(
+            &[
+                ("SYNC_LOOP_INTERVAL_SECS", "5"),
+                ("SYNC_PROGRESS_THROTTLE_MS", "1000"),
+                ("AUTH_ENFORCEMENT_INTERVAL_SECS", "30"),
+                ("SHARE_IMPORT_TIMEOUT_SECS", "20"),
+                ("SHARE_MANIFEST_TIMEOUT_SECS", "5"),
+                ("SHARE_MANIFEST_MAX_ATTEMPTS", "100"),
+                ("STORE_MAX_ACTIVITY_EVENTS", "500"),
+                ("STORE_SNAPSHOT_THRESHOLD", "250"),
+                ("MIRROR_CURSOR_BATCH_SIZE", "4096"),
+            ],
+            || {
+                let cfg = AppConfig::from_env();
+                assert_eq!(cfg.sync_loop_interval, Duration::from_secs(5));
+                assert_eq!(cfg.sync_progress_throttle, Duration::from_millis(1000));
+                assert_eq!(cfg.auth_enforcement_interval, Duration::from_secs(30));
+                assert_eq!(cfg.share_import_timeout, Duration::from_secs(20));
+                assert_eq!(cfg.share_manifest_timeout, Duration::from_secs(5));
+                assert_eq!(cfg.share_manifest_max_attempts, 100);
+                assert_eq!(cfg.store_max_activity_events, 500);
+                assert_eq!(cfg.store_snapshot_threshold, 250);
+                assert_eq!(cfg.mirror_cursor_batch_size, 4096);
+            },
+        );
+    }
+
+    #[test]
+    fn invalid_values_fall_back_to_defaults() {
+        with_env_overrides(
+            &[
+                ("SYNC_LOOP_INTERVAL_SECS", "not-a-number"),
+                ("SHARE_MANIFEST_MAX_ATTEMPTS", "abc"),
+                ("STORE_SNAPSHOT_THRESHOLD", ""),
+            ],
+            || {
+                let cfg = AppConfig::from_env();
+                assert_eq!(cfg.sync_loop_interval, Duration::from_secs(3));
+                assert_eq!(cfg.share_manifest_max_attempts, 50);
+                assert_eq!(cfg.store_snapshot_threshold, 100);
+            },
+        );
+    }
+
+    #[test]
+    fn values_are_clamped_to_minimums() {
+        with_env_overrides(
+            &[
+                ("SYNC_LOOP_INTERVAL_SECS", "0"),
+                ("SYNC_PROGRESS_THROTTLE_MS", "0"),
+                ("AUTH_ENFORCEMENT_INTERVAL_SECS", "0"),
+                ("SHARE_IMPORT_TIMEOUT_SECS", "0"),
+                ("SHARE_MANIFEST_TIMEOUT_SECS", "0"),
+                ("SHARE_MANIFEST_MAX_ATTEMPTS", "0"),
+                ("STORE_MAX_ACTIVITY_EVENTS", "0"),
+                ("STORE_SNAPSHOT_THRESHOLD", "0"),
+                ("MIRROR_CURSOR_BATCH_SIZE", "0"),
+            ],
+            || {
+                let cfg = AppConfig::from_env();
+                assert_eq!(cfg.sync_loop_interval, Duration::from_secs(1));
+                assert_eq!(cfg.sync_progress_throttle, Duration::from_millis(50));
+                assert_eq!(cfg.auth_enforcement_interval, Duration::from_secs(1));
+                assert_eq!(cfg.share_import_timeout, Duration::from_secs(1));
+                assert_eq!(cfg.share_manifest_timeout, Duration::from_secs(1));
+                assert_eq!(cfg.share_manifest_max_attempts, 1);
+                assert_eq!(cfg.store_max_activity_events, 1);
+                assert_eq!(cfg.store_snapshot_threshold, 1);
+                assert_eq!(cfg.mirror_cursor_batch_size, 1);
+            },
+        );
+    }
+}

@@ -139,6 +139,7 @@ pub async fn ticket_revoke(
         for peer_id in &whitelist_revoked_peers {
             if let Ok(id) = iroh::EndpointId::from_str(peer_id) {
                 state.auth.revoke(id);
+                state.auth.disconnect_peer(&id);
             }
         }
 

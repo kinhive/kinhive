@@ -8,7 +8,6 @@ use utoipa::ToSchema;
 use crate::AppState;
 
 static ACTIVITY_SEQ: AtomicU64 = AtomicU64::new(1);
-const MAX_ACTIVITY_EVENTS: usize = 200;
 
 #[derive(Serialize, ToSchema, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
@@ -37,13 +36,21 @@ pub struct ActivityEvent {
 #[derive(Default)]
 pub struct ActivityStore {
     events: Vec<ActivityEvent>,
+    max_events: usize,
 }
 
 impl ActivityStore {
+    pub fn new(max_events: usize) -> Self {
+        Self {
+            events: Vec::new(),
+            max_events,
+        }
+    }
+
     pub fn push(&mut self, event: ActivityEvent) {
         self.events.insert(0, event);
-        if self.events.len() > MAX_ACTIVITY_EVENTS {
-            self.events.truncate(MAX_ACTIVITY_EVENTS);
+        if self.events.len() > self.max_events {
+            self.events.truncate(self.max_events);
         }
     }
 
