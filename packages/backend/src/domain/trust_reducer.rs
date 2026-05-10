@@ -69,6 +69,9 @@ pub struct TrustState {
     pub grants: HashMap<String, TrustCaps>,
 }
 
+/// Sentinel space_id for wildcard trust grants that apply to all spaces.
+pub const WILDCARD_SPACE: &str = "*";
+
 impl TrustState {
     pub fn empty() -> Self {
         Self {
@@ -76,25 +79,50 @@ impl TrustState {
         }
     }
 
+    /// Resolve effective capabilities for a specific space.
+    ///
+    /// Returns the union of the space-specific grant (if any) and the wildcard
+    /// grant (if any). See specs/authorization.md § "Wildcard Trust".
+    pub fn effective_caps(&self, space_id: &str) -> TrustCaps {
+        let specific = self.grants.get(space_id);
+        let wildcard = self.grants.get(WILDCARD_SPACE);
+        match (specific, wildcard) {
+            (Some(s), Some(w)) => TrustCaps {
+                can_discover: s.can_discover || w.can_discover,
+                can_sync_from: s.can_sync_from || w.can_sync_from,
+                can_announce_to: s.can_announce_to || w.can_announce_to,
+            },
+            (Some(s), None) => s.clone(),
+            (None, Some(w)) => w.clone(),
+            (None, None) => TrustCaps::none(),
+        }
+    }
+
     /// Check if the grantee can discover the granter on a specific space.
     pub fn can_discover(&self, space_id: &str) -> bool {
-        self.grants
-            .get(space_id)
-            .is_some_and(|caps| caps.can_discover)
+        self.effective_caps(space_id).can_discover
     }
 
     /// Check if the grantee can sync from the granter on a specific space.
     pub fn can_sync_from(&self, space_id: &str) -> bool {
-        self.grants
-            .get(space_id)
-            .is_some_and(|caps| caps.can_sync_from)
+        self.effective_caps(space_id).can_sync_from
     }
 
     /// Check if the granter will announce to the grantee on a specific space.
     pub fn can_announce_to(&self, space_id: &str) -> bool {
+        self.effective_caps(space_id).can_announce_to
+    }
+
+    /// Whether this peer has any trust relationship (specific or wildcard).
+    pub fn has_any_trust(&self) -> bool {
+        self.grants.values().any(|caps| caps.has_any())
+    }
+
+    /// Whether this peer has a wildcard trust grant.
+    pub fn has_wildcard_trust(&self) -> bool {
         self.grants
-            .get(space_id)
-            .is_some_and(|caps| caps.can_announce_to)
+            .get(WILDCARD_SPACE)
+            .is_some_and(|caps| caps.has_any())
     }
 }
 

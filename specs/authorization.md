@@ -185,9 +185,48 @@ Trust state is event-sourced via `TrustEvent` variants (`SpaceTrustGranted`, `Sp
 
 - **On share join**: When a peer joins a share, `SpaceTrustGranted` events are emitted for each provider+space pair. The provider is the granter, the joiner is the grantee. Default capabilities: `can_discover: true, can_sync_from: true, can_announce_to: false`.
 - **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside the existing grant revocation events.
-- **Dual-track**: Legacy `PeerEvent::TrustAdded`/`TrustRemoved` continue to be emitted alongside the new per-space events for backward compatibility.
+- **Manual trust**: A user can grant trust to a peer directly (without any active space relationship). This enables "trusted contacts" — peers who can later be given permissions or auto-trusted on future spaces.
 - **API**: The `/api/peers` response includes per-space `trustGrants` for each peer.
 
 ### Per-Space Independence
 
 Trust for Space X does **not** imply trust for Space Y. Each space has independent trust grants.
+
+### Wildcard Trust
+
+A trust grant with `space_id: "*"` is a **wildcard grant**. It applies to all spaces — present and future — that the granter holds or will hold.
+
+#### Semantics
+
+- Wildcard grants are evaluated **in addition to** per-space grants.
+- When checking capabilities for Space X, the effective capabilities are the union of any Space X-specific grant and the wildcard grant.
+- Wildcard grants use the same `TrustCaps` structure (`can_discover`, `can_sync_from`, `can_announce_to`).
+- A wildcard grant does **not** automatically create per-space events. It is a single grant that is resolved at query time.
+
+#### Use Cases
+
+1. **Trusted contacts**: Trust a peer before sharing any spaces. When a space is later shared, the wildcard grant already covers it — no additional trust event needed.
+2. **Auto-accept**: A peer with wildcard `can_sync_from: true` can pull content from any current or future space without per-space approval.
+3. **Organization trust**: Grant wildcard trust to all members of a known organization, so new spaces are automatically accessible.
+
+#### Resolution Order
+
+When resolving effective capabilities for (granter, grantee, space_id):
+
+1. Look up specific grant for `space_id`
+2. Look up wildcard grant for `"*"`
+3. Effective caps = union (logical OR per field) of both
+
+#### Revocation
+
+- Revoking a wildcard grant (`SpaceTrustRevoked { space_id: "*" }`) removes only the wildcard — per-space grants remain.
+- Revoking a specific space grant does not affect the wildcard. The wildcard still provides baseline capabilities.
+- To fully untrust a peer, revoke both the wildcard and all per-space grants.
+
+#### Spaceless Trust (Peer-Level)
+
+A wildcard trust grant with `space_id: "*"` effectively represents "I trust this peer" without requiring any shared spaces. This is the mechanism for:
+
+- Adding "trusted users" who have no active spaces yet
+- Pre-authorizing peers for future content
+- Expressing a relationship that exists independently of content

@@ -262,3 +262,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Removing backward-compat shim explicitly marked "Dual-track" in Phase 2 commit. No new domain concepts — per-space trust (SpaceTrustGranted/Revoked) already covers the use case. `our_node_id` caching is a trivial performance improvement (single field, 5 call sites).
 - Risk check: All 276 backend tests pass (3 removed trust-specific tests account for reduction from 279). No new APIs or external behavior change. Old events in log still deserializable via `serde(other)` fallback.
 - Follow-up: Update specs/authorization.md to remove "Dual-track" reference.
+
+## 2026-05-10 — Codify wildcard trust concept (space_id="\*")
+
+- Scope: packages/backend/src/domain/trust_reducer.rs, specs/authorization.md, packages/backend/tests/reducer_tests.rs
+- Why lightweight: Codifying a design concept into an existing spec + adding a constant and 4 helper methods. No new domain events, API endpoints, or behavioral changes to existing flows. The wildcard resolution is purely additive — existing per-space queries delegate to `effective_caps()` which returns the same results when no wildcard grant exists.
+- Risk check: All 282 backend tests pass (6 new wildcard tests). Zero change to existing event emission or projection logic. Spec update replaces stale "Dual-track" reference.
+- Follow-up: Full SPDD when implementing wildcard trust API endpoint or UI for manual trust granting.
