@@ -195,6 +195,9 @@ mod ticket_reducer_tests {
                 entitlement_id: "e".into(),
                 max_uses: 1,
             },
+            TicketEvent::ReIssued {
+                additional_entitlements: 1,
+            },
         ];
         for event in &events {
             let err = TicketReducer::reduce(&state, event).unwrap_err();

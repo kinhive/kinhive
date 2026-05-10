@@ -195,7 +195,14 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ## 2026-05-10 — Story 16 Phase 1 frontend: conflict badge + list
 
-- Scope: packages/web/src/client/api-contracts.mts, api-rest.mts, api-data.mts, cache/queryKeys.mts, components/ShareCard.tsrx, ShareList.tsrx, ShareDetails.tsrx, __tests__/ShareCard.test.mts
+- Scope: packages/web/src/client/api-contracts.mts, api-rest.mts, api-data.mts, cache/queryKeys.mts, components/ShareCard.tsrx, ShareList.tsrx, ShareDetails.tsrx, **tests**/ShareCard.test.mts
 - Why lightweight: Frontend wiring of existing backend API (GET /api/shareConflicts). No new backend code, no domain event changes. Adds conflict count badge on ShareCard and conflict list section in ShareDetails modal.
 - Risk check: All 122 frontend unit tests pass including 2 new conflict badge tests. Full build (frontend + backend) succeeds. API contract matches existing OpenAPI schema.
 - Follow-up: Story 16 Phase 2 (conflict resolution actions with POST endpoint and resolution strategies).
+
+## 2026-05-10 — Story 13 Phase 4: test hardening — revoked rejects ReIssued
+
+- Scope: packages/backend/tests/reducer_tests.rs
+- Why lightweight: Test-only change — add ReIssued variant to the revoked_state_rejects_all_events test to close the "revoked ticket cannot be re-issued" acceptance criterion.
+- Risk check: All 69 backend tests pass. No code changes, only test additions.
+- Follow-up: Story 13 Phase 2 (ALPN claim verification) and Phase 3 (frontend re-share UX).
