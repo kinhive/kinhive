@@ -39,14 +39,20 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
     notes="$state"
     badge="📋"
     state_lower=$(echo "$state" | tr '[:upper:]' '[:lower:]')
-    if echo "$state_lower" | grep -qE 'proposed|draft'; then
-        badge="📋"
-    elif echo "$state_lower" | grep -qiE 'implemented|done|complete'; then
-        if echo "$state_lower $readiness" | grep -qiE 'phase|partial|deferred|pending'; then
+    if echo "$state_lower" | grep -qi 'partial'; then
+        badge="🔶"
+    elif echo "$state_lower" | grep -qiE '^done$|^done |^completed$|^completed '; then
+        badge="✅"
+    elif echo "$state_lower" | grep -qiE 'implemented|complete'; then
+        # "Implemented" or "Completed" with qualifiers — check for partial indicators
+        readiness_lower=$(echo "$readiness" | tr '[:upper:]' '[:lower:]')
+        if echo "$readiness_lower" | grep -qiE 'partial|deferred|pending|not'; then
             badge="🔶"
         else
             badge="✅"
         fi
+    elif echo "$state_lower" | grep -qE 'proposed|draft'; then
+        badge="📋"
     elif echo "$state_lower" | grep -qi 'deferred'; then
         badge="⏸️"
     elif echo "$state_lower" | grep -qi 'blocked'; then

@@ -17,27 +17,27 @@
 
 | #   | Story                                                          | Status | Notes               |
 | --- | -------------------------------------------------------------- | ------ | ------------------- |
-| 1   | Backend Memory Budgets and Regression Guards                   | 🔶     | Done                |
-| 2   | Dependency Upgrade Program and Verification                    | 🔶     | Done                |
+| 1   | Backend Memory Budgets and Regression Guards                   | ✅     | Done                |
+| 2   | Dependency Upgrade Program and Verification                    | ✅     | Done                |
 | 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     | Done                |
 | 4   | Component Preview Environment for TSRX                         | ✅     | Done                |
 | 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     | Implemented         |
-| 6   | Continuous Authorization Enforcement Across the Full Stack     | 📋     | Partial             |
+| 6   | Continuous Authorization Enforcement Across the Full Stack     | 🔶     | Partial             |
 | 7   | Per-Space Author Identity to Prevent Cross-Space Correlation   | ✅     | Completed           |
 | 8   | Living Specification Documents for Evergreen Test Traceability | ✅     | Implemented         |
 | 9   | Smart Entitlement Expiry Enforcement                           | 📋     | Proposed (Deferred) |
 | 10  | Improve Polling Fallback for File Watchers                     | ✅     | Done                |
 | 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     | Completed           |
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     | Completed           |
-| 13  | Ticket Re-Sharing with Entitlement Isolation                   | 📋     | Partial             |
-| 14  | Multi-Source Sync and Space Identity Model                     | 📋     | Partial             |
+| 13  | Ticket Re-Sharing with Entitlement Isolation                   | 🔶     | Partial             |
+| 14  | Multi-Source Sync and Space Identity Model                     | 🔶     | Partial             |
 | 15  | Documentation Directory Restructuring                          | ✅     | Completed           |
-| 16  | Conflict Resolution UI                                         | 📋     | Partial             |
+| 16  | Conflict Resolution UI                                         | 🔶     | Partial             |
 | 17  | Backup Space Model                                             | 📋     | Draft               |
-| 18  | Per-Space Directional Trust Model                              | 📋     | Partial             |
-| 19  | Triage and Remediate Dependabot Security Alerts                | 📋     | Partial             |
-| 20  | Comprehensive Prettier Enforcement Across All Tools            | 🔶     | Done                |
+| 18  | Per-Space Directional Trust Model                              | 🔶     | Partial             |
+| 19  | Triage and Remediate Dependabot Security Alerts                | 🔶     | Partial             |
+| 20  | Comprehensive Prettier Enforcement Across All Tools            | ✅     | Done                |
 
 ---
 
-_Last updated: 2026-05-10 00:37 UTC_
+_Last updated: 2026-05-10 00:40 UTC_
