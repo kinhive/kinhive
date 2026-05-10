@@ -142,7 +142,7 @@ type TicketResponse = {
 	id: string;
 	ticket: string;
 	status: string;
-	entitlements: { entitlementId: string; status: string }[];
+	entitlements: { entitlementId: string; ticket: string; status: string }[];
 };
 
 type IssuedTicket = {
@@ -584,8 +584,7 @@ describe("backend E2E", () => {
 			PEER2_URL,
 			"/api/shareJoin",
 			{
-				ticket: ticket.ticket,
-				entitlementId: entId,
+				ticket: `${ticket.ticket}#${entId}`,
 				rootPath: readerRoot,
 			},
 		);
@@ -637,7 +636,7 @@ describe("backend E2E", () => {
 		const { status, data } = await apiPost<{ error: string }>(
 			PEER2_URL,
 			"/api/shareJoin",
-			{ ticket: ticket.ticket, entitlementId: entId },
+			{ ticket: `${ticket.ticket}#${entId}` },
 		);
 		expect(status).toBe(403);
 		expect((data as { error: string }).error).toMatch(
@@ -675,8 +674,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -723,8 +721,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -766,8 +763,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -813,8 +809,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -854,8 +849,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -888,8 +882,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		const { data: joined } = await apiPost<Share>(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: writerRoot,
 		});
 		expect(joined.capability).toBe("Write");
@@ -924,8 +917,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -990,8 +982,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -1046,8 +1037,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -1134,7 +1124,7 @@ describe("backend E2E", () => {
 		const { status, data } = await apiPost<{ error: string }>(
 			PEER2_URL,
 			"/api/shareJoin",
-			{ ticket: ticket.ticket, entitlementId: entId },
+			{ ticket: `${ticket.ticket}#${entId}` },
 		);
 		expect(status).toBe(403);
 		expect((data as { error: string }).error).toMatch(/unavailable/i);
@@ -1215,8 +1205,7 @@ describe("backend E2E", () => {
 		const readerRoot1 = uniqueTestDir("multi-join-reader1");
 		await ensureCleanDir(readerRoot1);
 		const { status: s1 } = await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: ent1,
+			ticket: `${ticket.ticket}#${ent1}`,
 			rootPath: readerRoot1,
 		});
 		expect(s1).toBe(200);
@@ -1224,8 +1213,7 @@ describe("backend E2E", () => {
 		const readerRoot2 = uniqueTestDir("multi-join-reader2");
 		await ensureCleanDir(readerRoot2);
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: ent2,
+			ticket: `${ticket.ticket}#${ent2}`,
 			rootPath: readerRoot2,
 		});
 
@@ -1259,8 +1247,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		await apiPost(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: readerRoot,
 		});
 
@@ -1311,8 +1298,7 @@ describe("backend E2E", () => {
 		const entId = ticket.entitlements[0].entitlementId;
 
 		const { data: joined } = await apiPost<Share>(PEER2_URL, "/api/shareJoin", {
-			ticket: ticket.ticket,
-			entitlementId: entId,
+			ticket: `${ticket.ticket}#${entId}`,
 			rootPath: writerRoot,
 		});
 		expect(joined.capability).toBe("Write");

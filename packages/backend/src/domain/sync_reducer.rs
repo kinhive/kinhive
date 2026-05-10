@@ -22,6 +22,9 @@ pub enum SyncState {
     Bidirectional,
     /// Sync stopped (share removed or revoked).
     Stopped,
+    /// Unknown state from a newer protocol version.
+    #[serde(other)]
+    Unknown,
 }
 
 // ── Sync Events ──────────────────────────────────────────────────────────────
@@ -44,6 +47,9 @@ pub enum SyncEvent {
     },
     /// All sync activity stopped (share removed/revoked).
     AllStopped { share_id: String },
+    /// Unknown event from a newer protocol version.
+    #[serde(other)]
+    Unknown,
 }
 
 // ── Sync Effects ─────────────────────────────────────────────────────────────
@@ -192,6 +198,16 @@ impl DomainReducer for SyncReducer {
                 SyncState::Idle,
                 SyncEvent::WatcherStopped { .. } | SyncEvent::ReadSyncStopped { .. },
             ) => Ok((SyncState::Idle, vec![])),
+
+            // ── Unknown variants (forward-compat) ────────────────────────
+            (_, SyncEvent::Unknown) => {
+                tracing::warn!("skipping unknown SyncEvent variant");
+                Ok((state.clone(), vec![]))
+            }
+            (SyncState::Unknown, _) => {
+                tracing::warn!("reducer invoked on Unknown SyncState, no-op");
+                Ok((state.clone(), vec![]))
+            }
 
             // ── Catch-all for invalid transitions ────────────────────────
             _ => Err(SyncReducerError {

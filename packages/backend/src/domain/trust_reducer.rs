@@ -122,6 +122,9 @@ pub enum TrustEvent {
         grantee_node_id: String,
         space_id: String,
     },
+    /// Unknown event from a newer protocol version.
+    #[serde(other)]
+    Unknown,
 }
 
 // ── Trust Effects ────────────────────────────────────────────────────────────
@@ -218,6 +221,11 @@ impl DomainReducer for TrustReducer {
                         ),
                     }],
                 ))
+            }
+
+            TrustEvent::Unknown => {
+                tracing::warn!("skipping unknown TrustEvent variant");
+                Ok((state.clone(), vec![]))
             }
         }
     }

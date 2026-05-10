@@ -498,12 +498,8 @@ export interface components {
             rootPath?: string | null;
         };
         ShareJoinInput: {
-            /**
-             * @description Entitlement ID to claim during join.  Optional when the ticket string
-             *     uses the combined `<DocTicket>#<entitlementId>` format.
-             */
-            entitlementId?: string | null;
             rootPath?: string | null;
+            /** @description Combined ticket string in `<DocTicket>#<entitlementId>` format. */
             ticket: string;
         };
         SharePeerResponse: {

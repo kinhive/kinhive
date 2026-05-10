@@ -1311,13 +1311,6 @@
           "ticket"
         ],
         "properties": {
-          "entitlementId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Entitlement ID to claim during join.  Optional when the ticket string\nuses the combined `<DocTicket>#<entitlementId>` format."
-          },
           "rootPath": {
             "type": [
               "string",
@@ -1325,7 +1318,8 @@
             ]
           },
           "ticket": {
-            "type": "string"
+            "type": "string",
+            "description": "Combined ticket string in `<DocTicket>#<entitlementId>` format."
           }
         }
       },

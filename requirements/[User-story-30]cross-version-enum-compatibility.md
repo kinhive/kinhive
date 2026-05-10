@@ -34,10 +34,12 @@ Add `#[serde(other)]` catch-all `Unknown` variant to event and state enums:
 6. `SyncState` (domain) — 5 variants + `Unknown`
 
 Reducer changes:
+
 - Each reducer's `apply` method gets a wildcard arm: `Unknown => { tracing::warn!(...); (state, vec![]) }`
 - Projection cache decoders skip `Unknown` events with a log warning
 
 Test coverage:
+
 - Round-trip test: serialize `Unknown` → JSON → deserialize → verify variant
 - Replay test: inject an event with a fabricated unknown variant name → verify projection rebuild succeeds
 
@@ -49,6 +51,7 @@ Test coverage:
 ### Tier 3: API Surface `#[non_exhaustive]`
 
 Add `#[non_exhaustive]` to API-facing enums for future crate extraction:
+
 - `ConnectionPath`, `SyncState` (handler), `ShareCapability`, `TransferDirection`
 - `ReconciliationAction`
 - Add wildcard arms to all `match` statements on these enums

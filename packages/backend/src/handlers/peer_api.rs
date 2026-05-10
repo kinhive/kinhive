@@ -11,6 +11,7 @@ use crate::{AppState, peer_grant_store::GrantCapability};
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ConnectionPath {
     Unknown,
     Direct,
@@ -19,6 +20,7 @@ pub enum ConnectionPath {
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum SyncState {
     Idle,
     Syncing,
@@ -28,6 +30,7 @@ pub enum SyncState {
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum TransferDirection {
     Idle,
     Upload,
@@ -69,6 +72,7 @@ pub struct SharePeerResponse {
 }
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ShareCapability {
     Read,
     Write,

@@ -13,6 +13,8 @@ use tokio::sync::Mutex;
 pub enum PathKind {
     Mirrored,
     LocalExtra,
+    /// Unknown path kind from a newer protocol version.
+    Unknown,
 }
 
 impl PathKind {
@@ -20,6 +22,7 @@ impl PathKind {
         match self {
             PathKind::Mirrored => "mirrored",
             PathKind::LocalExtra => "local_extra",
+            PathKind::Unknown => "unknown",
         }
     }
 
@@ -27,7 +30,10 @@ impl PathKind {
         match value {
             "mirrored" => Ok(PathKind::Mirrored),
             "local_extra" => Ok(PathKind::LocalExtra),
-            _ => anyhow::bail!("unknown path kind: {}", value),
+            other => {
+                tracing::warn!(kind = other, "unknown path kind, treating as Unknown");
+                Ok(PathKind::Unknown)
+            }
         }
     }
 }
@@ -36,6 +42,8 @@ impl PathKind {
 pub enum ConflictKind {
     IncomingSharedPathBlocked,
     FileSystemApplyError,
+    /// Unknown conflict kind from a newer protocol version.
+    Unknown,
 }
 
 impl ConflictKind {
@@ -43,6 +51,7 @@ impl ConflictKind {
         match self {
             ConflictKind::IncomingSharedPathBlocked => "incoming_shared_path_blocked",
             ConflictKind::FileSystemApplyError => "filesystem_apply_error",
+            ConflictKind::Unknown => "unknown",
         }
     }
 
@@ -50,7 +59,10 @@ impl ConflictKind {
         match value {
             "incoming_shared_path_blocked" => Ok(ConflictKind::IncomingSharedPathBlocked),
             "filesystem_apply_error" => Ok(ConflictKind::FileSystemApplyError),
-            _ => anyhow::bail!("unknown conflict kind: {}", value),
+            other => {
+                tracing::warn!(kind = other, "unknown conflict kind, treating as Unknown");
+                Ok(ConflictKind::Unknown)
+            }
         }
     }
 }

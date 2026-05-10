@@ -213,11 +213,9 @@ fn default_entitlement_count() -> u32 {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareJoinInput {
+    /// Combined ticket string in `<DocTicket>#<entitlementId>` format.
     pub ticket: String,
     pub root_path: Option<String>,
-    /// Entitlement ID to claim during join.  Optional when the ticket string
-    /// uses the combined `<DocTicket>#<entitlementId>` format.
-    pub entitlement_id: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]

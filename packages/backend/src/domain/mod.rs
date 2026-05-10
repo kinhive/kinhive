@@ -1,3 +1,4 @@
+pub mod app_ticket;
 pub mod event_emitter;
 pub mod events;
 pub mod peer_reducer;

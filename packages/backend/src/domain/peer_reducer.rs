@@ -50,6 +50,9 @@ pub enum PeerEvent {
     TrustAdded { node_id: String },
     /// Peer was removed from the trusted set.
     TrustRemoved { node_id: String },
+    /// Unknown event from a newer protocol version.
+    #[serde(other)]
+    Unknown,
 }
 
 // ── Peer Access Effects ──────────────────────────────────────────────────────
@@ -173,6 +176,11 @@ impl DomainReducer for PeerAccessReducer {
                 },
                 vec![],
             )),
+
+            PeerEvent::Unknown => {
+                tracing::warn!("skipping unknown PeerEvent variant");
+                Ok((state.clone(), vec![]))
+            }
         }
     }
 }

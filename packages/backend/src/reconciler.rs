@@ -127,6 +127,7 @@ pub struct IncomingManifestEntry {
 
 /// An action the reconciler recommends applying to the local mirror.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum ReconciliationAction {
     /// Download and materialise a new file that the owner just published.
     Create {

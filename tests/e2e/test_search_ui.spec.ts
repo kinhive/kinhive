@@ -264,7 +264,6 @@ test("join via ticket between two peers", async ({ page, context }) => {
 		timeout: E2E_TIMEOUTS.ticketTextarea,
 	});
 	const ticketFull = await ticketTextarea.inputValue();
-	const [ticket, entitlementId] = ticketFull.split("#", 2);
 
 	// Join from a separate peer (second web server on a different port).
 	const peer2 = await context.newPage();
@@ -275,7 +274,7 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	const joinRes = await peer2.request.post(
 		"http://localhost:3002/api/shareJoin",
 		{
-			data: { ticket, entitlementId },
+			data: { ticket: ticketFull },
 		},
 	);
 	const joinJson = (await joinRes.json()) as { id?: string } | null;

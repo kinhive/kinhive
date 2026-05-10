@@ -36,6 +36,7 @@ sequenceDiagram
 ## Scope
 
 ### In scope
+
 - Add `ticket: Option<String>` to `EntitlementRecord` (combined string, populated on issuance)
 - Parse combined format in `share_join` handler (split on last `#`)
 - Make `entitlement_id` optional in `ShareJoinInput`
@@ -43,6 +44,7 @@ sequenceDiagram
 - Update frontend to send combined string as-is (no client-side split)
 
 ### Out of scope
+
 - Protocol changes (ALPN format unchanged)
 - Custom ticket prefix (e.g., `app:` prefix) — not needed since `#` separator is unambiguous
 - Multi-entitlement UI (only first entitlement's ticket shown currently)

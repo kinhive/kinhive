@@ -120,7 +120,8 @@ pub async fn share_ticket(
         .entitlements
         .into_iter()
         .map(|e| {
-            let combined = format!("{raw_ticket}#{}", e.entitlement_id);
+            let combined =
+                crate::domain::app_ticket::format_app_ticket(raw_ticket, &e.entitlement_id);
             let mut rec = EntitlementRecord::from(e);
             rec.ticket = Some(combined);
             rec
@@ -155,26 +156,12 @@ pub async fn share_join(
     Json(input): Json<ShareJoinInput>,
 ) -> Result<Json<Share>, AppError> {
     use super::join_pipeline::*;
+    use crate::domain::app_ticket::parse_app_ticket;
 
-    // Parse ticket string — supports combined `<DocTicket>#<entitlementId>` format.
-    let (raw_ticket, entitlement_id) = if let Some(pos) = input.ticket.rfind('#') {
-        let doc_part = &input.ticket[..pos];
-        let ent_part = &input.ticket[pos + 1..];
-        if !ent_part.is_empty() {
-            (doc_part.to_string(), ent_part.to_string())
-        } else {
-            // Trailing '#' with no entitlement — require explicit field
-            let eid = input
-                .entitlement_id
-                .ok_or_else(|| AppError::bad_request("missing entitlement_id"))?;
-            (input.ticket, eid)
-        }
-    } else {
-        let eid = input
-            .entitlement_id
-            .ok_or_else(|| AppError::bad_request("missing entitlement_id"))?;
-        (input.ticket, eid)
-    };
+    // Parse ticket string — requires combined `<DocTicket>#<entitlementId>` format.
+    let parsed = parse_app_ticket(&input.ticket)?;
+    let raw_ticket = parsed.doc_ticket;
+    let entitlement_id = parsed.entitlement_id;
 
     // Step 1: Validate local ticket (if issued by this node)
     let local_ticket = validate_local_ticket(&state, &raw_ticket).await?;

@@ -522,7 +522,7 @@ async fn share_join_rejects_system_mount_download_target() -> anyhow::Result<()>
             let join_resp = joiner_app
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id, "rootPath": "/proc" }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}"), "rootPath": "/proc" }).to_string(),
                 )?)
                 .await?;
 
@@ -591,7 +591,7 @@ async fn peers_list_includes_joined_peer() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}") }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -720,7 +720,7 @@ async fn peer_revoke_removes_peer_from_list() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}") }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -788,7 +788,7 @@ async fn share_peers_lists_joined_peer_with_capability() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}") }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -1034,7 +1034,7 @@ async fn local_join_uses_projected_consumer_bindings() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/shareJoin",
-                serde_json::json!({ "ticket": ticket_str, "entitlementId": entitlement_id })
+                serde_json::json!({ "ticket": format!("{ticket_str}#{entitlement_id}") })
                     .to_string(),
             )?)
             .await?;
@@ -1127,7 +1127,7 @@ async fn joined_tickets_list_records_successful_join() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}") }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -1242,7 +1242,7 @@ async fn share_join_rejects_locally_revoked_ticket() -> anyhow::Result<()> {
         let join_resp = app
             .oneshot(post_json(
                 "/api/shareJoin",
-                serde_json::json!({ "ticket": ticket_value, "entitlementId": ent_id }).to_string(),
+                serde_json::json!({ "ticket": format!("{ticket_value}#{ent_id}") }).to_string(),
             )?)
             .await?;
         assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
@@ -1302,7 +1302,7 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/shareJoin",
-                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket", "entitlementId": "ent-fake-1" }).to_string(),
+                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket#ent-fake-1" }).to_string(),
             )?)
             .await?;
         assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
@@ -1374,7 +1374,7 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/shareJoin",
-                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket", "entitlementId": "ent-unbound" }).to_string(),
+                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket#ent-unbound" }).to_string(),
             )?)
             .await?;
         assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
@@ -1442,7 +1442,7 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
             .clone()
             .oneshot(post_json(
                 "/api/shareJoin",
-                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket", "entitlementId": "ent-bound" }).to_string(),
+                serde_json::json!({ "ticket": "not-a-valid-iroh-ticket#ent-bound" }).to_string(),
             )?)
             .await?;
         assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
@@ -1562,7 +1562,7 @@ async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<
         let join_resp = app
             .oneshot(post_json(
                 "/api/shareJoin",
-                serde_json::json!({ "ticket": ticket.to_string(), "entitlementId": ent_id })
+                serde_json::json!({ "ticket": format!("{}#{ent_id}", ticket.to_string()) })
                     .to_string(),
             )?)
             .await?;
@@ -1653,7 +1653,7 @@ async fn read_joined_share_rejects_runtime_writes() -> anyhow::Result<()> {
             let join_resp = joiner_app
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}") }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -1713,7 +1713,7 @@ async fn write_joined_share_allows_runtime_writes() -> anyhow::Result<()> {
             let join_resp = joiner_app
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}") }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -1782,8 +1782,7 @@ async fn read_join_with_root_path_starts_background_sync_and_reports_progress() 
                 .oneshot(post_json(
                     "/api/shareJoin",
                     serde_json::json!({
-                        "ticket": ticket,
-                        "entitlementId": ent_id,
+                        "ticket": format!("{ticket}#{ent_id}"),
                         "rootPath": mirror_root.to_string_lossy().to_string()
                     })
                     .to_string(),
@@ -2064,7 +2063,7 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}") }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -2650,10 +2649,7 @@ async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Resul
             .clone()
             .oneshot(post_json(
                 "/api/shareJoin",
-                format!(
-                    r#"{{"ticket":"{}","entitlementId":"{}"}}"#,
-                    ticket_b_str, ent_a_id
-                ),
+                serde_json::json!({ "ticket": format!("{ticket_b_str}#{ent_a_id}") }).to_string(),
             )?)
             .await?;
         assert_eq!(
@@ -2704,7 +2700,7 @@ async fn peer_grant_update_changes_capability() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket, "entitlementId": ent_id }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket}#{ent_id}") }).to_string(),
                 )?)
                 .await?;
             assert_eq!(join_resp.status(), StatusCode::OK);
@@ -2830,7 +2826,7 @@ async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket_a, "entitlementId": ent_a }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket_a}#{ent_a}") }).to_string(),
                 )?)
                 .await?;
 
@@ -2852,7 +2848,7 @@ async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/shareJoin",
-                    serde_json::json!({ "ticket": ticket_b, "entitlementId": ent_b }).to_string(),
+                    serde_json::json!({ "ticket": format!("{ticket_b}#{ent_b}") }).to_string(),
                 )?)
                 .await?;
 

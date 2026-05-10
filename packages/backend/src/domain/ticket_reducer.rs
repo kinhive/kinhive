@@ -23,12 +23,15 @@ pub enum TicketState {
     Revoked,
     /// Ticket expired (past expiry time).
     Expired,
+    /// Unknown variant from a newer protocol version.
+    #[serde(other)]
+    Unknown,
 }
 
 // ── Ticket Events ────────────────────────────────────────────────────────────
 
 /// Domain events that can occur in the ticket lifecycle.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TicketEvent {
     /// A new ticket was issued for a share.
     Issued {
@@ -65,6 +68,9 @@ pub enum TicketEvent {
     Expired,
     /// Ticket re-activated with additional entitlements (future: ticket re-sharing).
     ReIssued { additional_entitlements: u64 },
+    /// Unknown event from a newer protocol version.
+    #[serde(other)]
+    Unknown,
 }
 
 // ── Ticket Effects ───────────────────────────────────────────────────────────
@@ -321,6 +327,16 @@ impl DomainReducer for TicketReducer {
                 state: "Claimed".into(),
                 event: format!("{event:?}"),
             }),
+
+            // ── Unknown variants (forward-compat) ────────────────────────
+            (_, TicketEvent::Unknown) => {
+                tracing::warn!("skipping unknown TicketEvent variant");
+                Ok((state.clone(), vec![]))
+            }
+            (TicketState::Unknown, _) => {
+                tracing::warn!("reducer invoked on Unknown TicketState, no-op");
+                Ok((state.clone(), vec![]))
+            }
         }
     }
 }
@@ -331,18 +347,67 @@ impl TicketState {
     pub fn use_count(&self) -> u64 {
         match self {
             Self::Pending { use_count, .. } | Self::Claimed { use_count, .. } => *use_count,
-            Self::Revoked | Self::Expired => 0,
+            Self::Revoked | Self::Expired | Self::Unknown => 0,
         }
     }
 
     pub fn max_uses(&self) -> u64 {
         match self {
             Self::Pending { max_uses, .. } | Self::Claimed { max_uses, .. } => *max_uses,
-            Self::Revoked | Self::Expired => 0,
+            Self::Revoked | Self::Expired | Self::Unknown => 0,
         }
     }
 
     pub fn is_terminal(&self) -> bool {
         matches!(self, Self::Revoked | Self::Expired)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::reducer::DomainReducer;
+
+    /// Spec: specs/ticket-lifecycle.md § "Cross-Version Enum Compatibility"
+    #[test]
+    fn unknown_event_deserializes_from_future_variant() {
+        // Simulate a JSON payload from a newer version with an unknown event type.
+        let json = r#""FutureEventVariantThatDoesNotExist""#;
+        let event: TicketEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(event, TicketEvent::Unknown);
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Cross-Version Enum Compatibility"
+    #[test]
+    fn unknown_state_deserializes_from_future_variant() {
+        let json = r#""SomeNewState""#;
+        let state: TicketState = serde_json::from_str(json).unwrap();
+        assert_eq!(state, TicketState::Unknown);
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Cross-Version Enum Compatibility"
+    #[test]
+    fn reducer_skips_unknown_event_without_error() {
+        let state = TicketState::Pending {
+            use_count: 0,
+            max_uses: 1,
+            entitlement_count: 1,
+        };
+        let result = TicketReducer::reduce(&state, &TicketEvent::Unknown);
+        assert!(result.is_ok());
+        let (new_state, effects) = result.unwrap();
+        assert_eq!(new_state, state); // state unchanged
+        assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Cross-Version Enum Compatibility"
+    #[test]
+    fn reducer_no_ops_on_unknown_state() {
+        let state = TicketState::Unknown;
+        let event = TicketEvent::Revoked;
+        let result = TicketReducer::reduce(&state, &event);
+        assert!(result.is_ok());
+        let (new_state, _) = result.unwrap();
+        assert_eq!(new_state, TicketState::Unknown);
     }
 }

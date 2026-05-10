@@ -313,6 +313,7 @@ fn reconciler_handles_complex_multifile_scenario() {
                 to_path: relative_path,
                 ..
             } => relative_path,
+            _ => return false,
         };
         path == "bob_personal_notes.txt"
     });

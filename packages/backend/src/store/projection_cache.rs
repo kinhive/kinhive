@@ -591,7 +591,10 @@ impl SqliteTicketStore {
                         ));
                     }
                 }
-                TicketEvent::Revoked | TicketEvent::Expired | TicketEvent::ReIssued { .. } => {}
+                TicketEvent::Revoked
+                | TicketEvent::Expired
+                | TicketEvent::ReIssued { .. }
+                | TicketEvent::Unknown => {}
             }
         }
 
@@ -836,7 +839,8 @@ impl SqliteTicketStore {
                 PeerEvent::Whitelisted { .. }
                 | PeerEvent::WhitelistRevoked { .. }
                 | PeerEvent::TrustAdded { .. }
-                | PeerEvent::TrustRemoved { .. } => {}
+                | PeerEvent::TrustRemoved { .. }
+                | PeerEvent::Unknown => {}
             }
         }
 
@@ -1043,6 +1047,7 @@ fn ticket_status_from_state(state: &TicketState) -> TicketStatus {
         TicketState::Claimed { .. } => TicketStatus::Claimed,
         TicketState::Revoked => TicketStatus::Revoked,
         TicketState::Expired => TicketStatus::Expired,
+        TicketState::Unknown => TicketStatus::Revoked, // treat unknown as terminal
     }
 }
 
@@ -1051,6 +1056,6 @@ fn ticket_use_count_from_state(state: &TicketState) -> Option<u64> {
         TicketState::Pending { use_count, .. } | TicketState::Claimed { use_count, .. } => {
             Some(*use_count)
         }
-        TicketState::Revoked | TicketState::Expired => None,
+        TicketState::Revoked | TicketState::Expired | TicketState::Unknown => None,
     }
 }

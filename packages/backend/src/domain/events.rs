@@ -54,6 +54,7 @@ impl DomainEvent {
                 TicketEvent::Revoked => "TicketRevoked",
                 TicketEvent::Expired => "TicketExpired",
                 TicketEvent::ReIssued { .. } => "TicketReIssued",
+                TicketEvent::Unknown => "Unknown",
             },
             Self::Peer { event, .. } => match event {
                 PeerEvent::GrantCreated { .. } => "GrantCreated",
@@ -63,6 +64,7 @@ impl DomainEvent {
                 PeerEvent::WhitelistRevoked { .. } => "PeerWhitelistRevoked",
                 PeerEvent::TrustAdded { .. } => "PeerTrustAdded",
                 PeerEvent::TrustRemoved { .. } => "PeerTrustRemoved",
+                PeerEvent::Unknown => "Unknown",
             },
             Self::Sync { event, .. } => match event {
                 SyncEvent::WatcherStarted { .. } => "WatcherStarted",
@@ -71,11 +73,13 @@ impl DomainEvent {
                 SyncEvent::ReadSyncStopped { .. } => "ReadSyncStopped",
                 SyncEvent::ProgressUpdated { .. } => "SyncProgressUpdated",
                 SyncEvent::AllStopped { .. } => "AllSyncStopped",
+                SyncEvent::Unknown => "Unknown",
             },
             Self::Trust { event, .. } => match event {
                 TrustEvent::SpaceTrustGranted { .. } => "SpaceTrustGranted",
                 TrustEvent::SpaceTrustUpdated { .. } => "SpaceTrustUpdated",
                 TrustEvent::SpaceTrustRevoked { .. } => "SpaceTrustRevoked",
+                TrustEvent::Unknown => "Unknown",
             },
         }
     }
