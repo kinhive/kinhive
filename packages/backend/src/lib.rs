@@ -31,6 +31,7 @@ pub use domain::reducer;
 pub use domain::sync_reducer;
 pub use domain::ticket_policy;
 pub use domain::ticket_reducer;
+pub use domain::trust_reducer;
 pub use handlers::peer_api;
 
 use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64};

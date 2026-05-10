@@ -634,3 +634,169 @@ async fn seed_peer_projection_events(data_dir: &Path, peer_id: iroh::EndpointId)
     .await?;
     Ok(())
 }
+
+// ── Per-space directional trust tests ────────────────────────────────────────
+
+/// Spec: specs/authorization.md § "Directional Trust Model"
+#[tokio::test]
+async fn space_trust_grant_and_revoke_lifecycle() -> Result<()> {
+    use backend_rs::event_emitter::trust_event;
+    use backend_rs::trust_reducer::{TrustCaps, TrustEvent};
+
+    let (store, _dir) = fresh_store().await?;
+
+    let granter = "node_alice";
+    let grantee = "node_carol";
+    let space_x = "space_x";
+    let space_y = "space_y";
+    let pair_id = format!("{granter}:{grantee}");
+
+    // Grant trust for space_x and space_y
+    append_domain_events(
+        &store,
+        &[
+            trust_event(
+                pair_id.clone(),
+                TrustEvent::SpaceTrustGranted {
+                    granter_node_id: granter.into(),
+                    grantee_node_id: grantee.into(),
+                    space_id: space_x.into(),
+                    capabilities: TrustCaps {
+                        can_discover: true,
+                        can_sync_from: true,
+                        can_announce_to: false,
+                    },
+                },
+            ),
+            trust_event(
+                pair_id.clone(),
+                TrustEvent::SpaceTrustGranted {
+                    granter_node_id: granter.into(),
+                    grantee_node_id: grantee.into(),
+                    space_id: space_y.into(),
+                    capabilities: TrustCaps {
+                        can_discover: true,
+                        can_sync_from: false,
+                        can_announce_to: false,
+                    },
+                },
+            ),
+        ],
+    )
+    .await?;
+
+    assert_eq!(store.rebuild_trust_state_cache().await?, 1);
+
+    // Verify per-space capabilities
+    let caps_x = store
+        .trust_caps_for_space(granter, grantee, space_x)
+        .await?
+        .expect("should have caps for space_x");
+    assert!(caps_x.can_discover);
+    assert!(caps_x.can_sync_from);
+    assert!(!caps_x.can_announce_to);
+
+    let caps_y = store
+        .trust_caps_for_space(granter, grantee, space_y)
+        .await?
+        .expect("should have caps for space_y");
+    assert!(caps_y.can_discover);
+    assert!(!caps_y.can_sync_from);
+
+    // Verify is_discoverable_by
+    assert!(store.is_discoverable_by(granter, grantee, space_x).await?);
+    assert!(store.is_discoverable_by(granter, grantee, space_y).await?);
+    assert!(
+        !store
+            .is_discoverable_by(granter, grantee, "space_z")
+            .await?
+    );
+
+    // Verify list_trust_grants_from
+    let grants_from_alice = store.list_trust_grants_from(granter).await?;
+    assert_eq!(grants_from_alice.len(), 1);
+    assert_eq!(grants_from_alice[0].0, grantee);
+    assert_eq!(grants_from_alice[0].1.grants.len(), 2);
+
+    // Revoke space_x trust
+    append_domain_events(
+        &store,
+        &[trust_event(
+            pair_id.clone(),
+            TrustEvent::SpaceTrustRevoked {
+                granter_node_id: granter.into(),
+                grantee_node_id: grantee.into(),
+                space_id: space_x.into(),
+            },
+        )],
+    )
+    .await?;
+
+    assert_eq!(store.rebuild_trust_state_cache().await?, 1);
+
+    // space_x revoked, space_y still active
+    assert!(
+        store
+            .trust_caps_for_space(granter, grantee, space_x)
+            .await?
+            .is_none()
+    );
+    assert!(
+        store
+            .trust_caps_for_space(granter, grantee, space_y)
+            .await?
+            .is_some()
+    );
+
+    // list_trust_grants_from still returns the pair (space_y remains)
+    let grants = store.list_trust_grants_from(granter).await?;
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].1.grants.len(), 1);
+
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Directional Trust Model"
+#[tokio::test]
+async fn space_trust_directionality() -> Result<()> {
+    use backend_rs::event_emitter::trust_event;
+    use backend_rs::trust_reducer::{TrustCaps, TrustEvent};
+
+    let (store, _dir) = fresh_store().await?;
+
+    // Alice grants Carol trust on space_x
+    append_domain_events(
+        &store,
+        &[trust_event(
+            "alice:carol",
+            TrustEvent::SpaceTrustGranted {
+                granter_node_id: "alice".into(),
+                grantee_node_id: "carol".into(),
+                space_id: "space_x".into(),
+                capabilities: TrustCaps {
+                    can_discover: true,
+                    can_sync_from: true,
+                    can_announce_to: false,
+                },
+            },
+        )],
+    )
+    .await?;
+
+    store.rebuild_trust_state_cache().await?;
+
+    // Carol can discover Alice on space_x
+    assert!(
+        store
+            .is_discoverable_by("alice", "carol", "space_x")
+            .await?
+    );
+    // But Alice cannot discover Carol (no reverse grant)
+    assert!(
+        !store
+            .is_discoverable_by("carol", "alice", "space_x")
+            .await?
+    );
+
+    Ok(())
+}

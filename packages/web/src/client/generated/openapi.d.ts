@@ -479,6 +479,8 @@ export interface components {
             shareCount: number;
             syncState: components["schemas"]["SyncState"];
             transferDirection: components["schemas"]["TransferDirection"];
+            /** @description Per-space trust capabilities for this peer. */
+            trustGrants?: components["schemas"]["SpaceTrustInfo"][];
         };
         PeerShareRevokeInput: {
             peerId: string;
@@ -533,6 +535,13 @@ export interface components {
             entitlementCount?: number;
             expiresAt?: string | null;
             mode: string;
+        };
+        /** @description Per-space trust capabilities granted by a peer. */
+        SpaceTrustInfo: {
+            canAnnounceTo: boolean;
+            canDiscover: boolean;
+            canSyncFrom: boolean;
+            spaceId: string;
         };
         SyncConflictRecord: {
             details: string;

@@ -181,6 +181,13 @@ Privacy guarantee: A peer is **never discoverable** unless they explicitly grant
 
 Trust state is event-sourced via `TrustEvent` variants (`SpaceTrustGranted`, `SpaceTrustUpdated`, `SpaceTrustRevoked`) through the standard `emit_strict` pipeline. The `TrustReducer` folds events into `TrustState` — a per-space capability map. Trust projections are cached in `trust_state_cache` and rebuilt at startup.
 
+### Trust Grant Lifecycle
+
+- **On share join**: When a peer joins a share, `SpaceTrustGranted` events are emitted for each provider+space pair. The provider is the granter, the joiner is the grantee. Default capabilities: `can_discover: true, can_sync_from: true, can_announce_to: false`.
+- **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside the existing grant revocation events.
+- **Dual-track**: Legacy `PeerEvent::TrustAdded`/`TrustRemoved` continue to be emitted alongside the new per-space events for backward compatibility.
+- **API**: The `/api/peers` response includes per-space `trustGrants` for each peer.
+
 ### Per-Space Independence
 
 Trust for Space X does **not** imply trust for Space Y. Each space has independent trust grants.

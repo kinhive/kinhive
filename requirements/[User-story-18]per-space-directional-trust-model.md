@@ -3,9 +3,11 @@
 ## Status
 
 - State: Partial
-- Readiness: Phase 1 implemented, Phases 2–4 pending
+- Readiness: Phases 1–2 implemented, Phases 3–4 pending
 - Priority: High (security prerequisite for multi-source sync)
-- SPDD Canvas: `spdd/prompt/GGQPA-018-202605091800-[Canvas]-directional-trust-phase1.md`
+- SPDD Canvas:
+  - Phase 1: `spdd/prompt/GGQPA-018-202605091800-[Canvas]-directional-trust-phase1.md`
+  - Phase 2: `spdd/prompt/GGQPA-018-202605112000-[Canvas]-directional-trust-phase2.md`
 - Extracted from: Story 14, Stage 2
 - References:
   - `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`
@@ -131,7 +133,7 @@ enum TrustEvent {
 - [x] Directional discovery: Bob discoverable by Carol when Bob grants `can_discover`, regardless of Carol's grants to Bob
 - [x] Per-space granularity: trust for Space X doesn't imply trust for Space Y
 - [ ] Announcement scoping: announcements only sent to peers with `can_announce_to` for that space
-- [ ] Global `trusted: bool` migrated to per-space grants
+- [x] Global `trusted: bool` augmented with per-space grants (dual-track: both emitted on join/revoke)
 - [ ] ALPN trust negotiation protocol functional
 - [ ] API endpoints for trust management
 - [x] No peer discoverable without explicit grant from that peer

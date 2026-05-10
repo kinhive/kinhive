@@ -46,6 +46,19 @@ pub struct PeerSessionResponse {
     pub connection_path: ConnectionPath,
     pub sync_state: SyncState,
     pub transfer_direction: TransferDirection,
+    /// Per-space trust capabilities for this peer.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub trust_grants: Vec<SpaceTrustInfo>,
+}
+
+/// Per-space trust capabilities granted by a peer.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceTrustInfo {
+    pub space_id: String,
+    pub can_discover: bool,
+    pub can_sync_from: bool,
+    pub can_announce_to: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -190,12 +203,34 @@ pub async fn peers_list(
         let sync_state = infer_sync_state(&state, &share_ids).await;
         let transfer_direction = infer_transfer_direction_from_capabilities(&capabilities);
 
+        // Collect per-space trust grants from this peer → us.
+        let our_node_id = state.endpoint.id().to_string();
+        let trust_grants = match state
+            .ticket_store
+            .load_trust_state_cache(&format!("trust:{peer_id}:{our_node_id}"))
+            .await
+        {
+            Ok(Some(cached)) => cached
+                .state
+                .grants
+                .into_iter()
+                .map(|(space_id, caps)| SpaceTrustInfo {
+                    space_id,
+                    can_discover: caps.can_discover,
+                    can_sync_from: caps.can_sync_from,
+                    can_announce_to: caps.can_announce_to,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+
         peers.push(PeerSessionResponse {
             share_count: share_ids.len(),
             peer_id,
             connection_path,
             sync_state,
             transfer_direction,
+            trust_grants,
         });
     }
 

@@ -1230,6 +1230,13 @@
           },
           "transferDirection": {
             "$ref": "#/components/schemas/TransferDirection"
+          },
+          "trustGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpaceTrustInfo"
+            },
+            "description": "Per-space trust capabilities for this peer."
           }
         }
       },
@@ -1435,6 +1442,30 @@
             ]
           },
           "mode": {
+            "type": "string"
+          }
+        }
+      },
+      "SpaceTrustInfo": {
+        "type": "object",
+        "description": "Per-space trust capabilities granted by a peer.",
+        "required": [
+          "spaceId",
+          "canDiscover",
+          "canSyncFrom",
+          "canAnnounceTo"
+        ],
+        "properties": {
+          "canAnnounceTo": {
+            "type": "boolean"
+          },
+          "canDiscover": {
+            "type": "boolean"
+          },
+          "canSyncFrom": {
+            "type": "boolean"
+          },
+          "spaceId": {
             "type": "string"
           }
         }

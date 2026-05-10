@@ -283,6 +283,7 @@ pub async fn record_peer_grants(
 ) -> Result<(), AppError> {
     let ent_id = entitlement.map(|e| e.entitlement.entitlement_id.clone());
     let share_id_str = imported.doc.id().to_string();
+    let our_node_id = state.endpoint.id().to_string();
     let mut events = Vec::new();
 
     for peer_id in &imported.ticket_peer_ids {
@@ -303,6 +304,22 @@ pub async fn record_peer_grants(
                 share_id: share_id_str.clone(),
                 capability: imported.capability.to_string(),
                 entitlement_id: ent_id.clone(),
+            },
+        ));
+
+        // Per-space directional trust: the provider (peer_id) grants us trust
+        // to discover and sync this space.
+        events.push(crate::domain::event_emitter::trust_event(
+            format!("{peer_id}:{our_node_id}"),
+            crate::domain::trust_reducer::TrustEvent::SpaceTrustGranted {
+                granter_node_id: peer_id.clone(),
+                grantee_node_id: our_node_id.clone(),
+                space_id: share_id_str.clone(),
+                capabilities: crate::domain::trust_reducer::TrustCaps {
+                    can_discover: true,
+                    can_sync_from: true,
+                    can_announce_to: false,
+                },
             },
         ));
     }

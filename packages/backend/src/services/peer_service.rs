@@ -58,20 +58,35 @@ pub async fn revoke_peer(
     let revoked = trust_removed || grants_removed > 0 || whitelist_removed;
 
     if revoked {
-        use crate::domain::event_emitter::{emit_strict, peer_event, sync_event};
+        use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, trust_event};
         use crate::domain::peer_reducer::PeerEvent;
         use crate::domain::sync_reducer::SyncEvent;
+        use crate::domain::trust_reducer::TrustEvent;
+
+        let our_node_id = state.endpoint.id().to_string();
 
         let mut events: Vec<_> = affected_shares
             .iter()
-            .map(|share_id| {
-                peer_event(
-                    peer_id_str,
-                    PeerEvent::GrantRevoked {
-                        node_id: peer_id_str.to_owned(),
-                        share_id: share_id.clone(),
-                    },
-                )
+            .flat_map(|share_id| {
+                vec![
+                    peer_event(
+                        peer_id_str,
+                        PeerEvent::GrantRevoked {
+                            node_id: peer_id_str.to_owned(),
+                            share_id: share_id.clone(),
+                        },
+                    ),
+                    // Per-space directional trust: revoke the provider's trust
+                    // grant for this space.
+                    trust_event(
+                        format!("{peer_id_str}:{our_node_id}"),
+                        TrustEvent::SpaceTrustRevoked {
+                            granter_node_id: peer_id_str.to_owned(),
+                            grantee_node_id: our_node_id.clone(),
+                            space_id: share_id.clone(),
+                        },
+                    ),
+                ]
             })
             .collect();
         for share_id in &affected_shares {
