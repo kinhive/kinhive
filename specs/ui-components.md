@@ -51,6 +51,40 @@ Dashboard tab displaying aggregate metrics and device status.
 
 ---
 
+## Share Card
+
+Displays a single shared folder with capability badge and actions.
+
+### Capability Badge
+
+- Shows "EDIT" badge (green) when `capability` is `Write`.
+- Shows "VIEW" badge (neutral) when `capability` is `Read`.
+
+### Conflict Badge
+
+- When `conflictCount` is greater than zero, displays a danger-styled badge with the count and "conflict(s)" label.
+- When `conflictCount` is zero or not provided, no conflict badge is shown.
+
+### Actions
+
+- "Share" and "Details" buttons both invoke `onViewDetails`.
+
+---
+
+## Share Details
+
+Modal for managing a specific shared folder.
+
+### Sync Conflicts
+
+- Loads sync conflicts for the share from `GET /api/shareConflicts?shareId=X`.
+- When conflicts exist, displays a count heading and a list of conflict items.
+- Each conflict item shows `relativePath`, `details`, and a `kind` badge.
+- Conflict list refreshes on the same 2-second polling interval as peer/sync data.
+- When no conflicts exist, the conflict section is hidden.
+
+---
+
 ## Tickets Tab
 
 Displays issued and joined tickets with management actions.
