@@ -132,10 +132,7 @@ fn run_migrations(conn: &Connection) -> Result<()> {
     }
 
     if !applied_now.is_empty() {
-        eprintln!(
-            "[ticket_store] Applied migrations: {}",
-            applied_now.join(", ")
-        );
+        tracing::info!(migrations = %applied_now.join(", "), "applied ticket store migrations");
     }
 
     Ok(())

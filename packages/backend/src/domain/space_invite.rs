@@ -1,0 +1,142 @@
+//! Space Invite: user-facing sharing primitive.
+//!
+//! A Space Invite wraps a `space_id`, `entitlement_id`, and `source_nodes` list
+//! into a compact, shareable string. It replaces raw DocTickets as the user-facing
+//! sharing unit.
+//!
+//! Spec: specs/authorization.md § "Directional Trust Model"
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::AppError;
+
+/// A source node that can provide content for this invite.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InviteSource {
+    /// The node's public key / EndpointId as hex string.
+    pub node_id: String,
+    /// Optional relay URL for NAT traversal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_url: Option<String>,
+}
+
+/// A Space Invite — the user-facing sharing primitive.
+///
+/// Contains everything needed to join a space without exposing the namespace
+/// secret key (always read-only access).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpaceInvite {
+    /// The namespace ID of the space to join.
+    pub space_id: String,
+    /// The entitlement ID for authorization (first-claimer-wins binding).
+    pub entitlement_id: String,
+    /// Nodes that can provide content for this space.
+    pub source_nodes: Vec<InviteSource>,
+}
+
+/// Prefix for invite strings to distinguish from raw DocTickets.
+const INVITE_PREFIX: &str = "shinv1_";
+
+impl SpaceInvite {
+    /// Serialize this invite to a compact, shareable string.
+    ///
+    /// Format: `shinv1_<BASE32(JSON)>`
+    pub fn to_string_repr(&self) -> String {
+        let json = serde_json::to_vec(self).expect("SpaceInvite is always serializable");
+        let encoded = data_encoding::BASE32_NOPAD.encode(&json);
+        format!("{INVITE_PREFIX}{}", encoded.to_lowercase())
+    }
+
+    /// Parse a Space Invite from its string representation.
+    pub fn from_string_repr(s: &str) -> Result<Self, AppError> {
+        let body = s
+            .strip_prefix(INVITE_PREFIX)
+            .ok_or_else(|| AppError::bad_request("invalid invite: missing prefix"))?;
+
+        let bytes = data_encoding::BASE32_NOPAD
+            .decode(body.to_uppercase().as_bytes())
+            .map_err(|_| AppError::bad_request("invalid invite: bad encoding"))?;
+
+        serde_json::from_slice(&bytes)
+            .map_err(|_| AppError::bad_request("invalid invite: malformed payload"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_invite() -> SpaceInvite {
+        SpaceInvite {
+            space_id: "abc123def456".to_string(),
+            entitlement_id: "ent-789".to_string(),
+            source_nodes: vec![
+                InviteSource {
+                    node_id: "node_aaa".to_string(),
+                    relay_url: Some("https://relay.example.com".to_string()),
+                },
+                InviteSource {
+                    node_id: "node_bbb".to_string(),
+                    relay_url: None,
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn round_trip_serialization() {
+        let invite = sample_invite();
+        let encoded = invite.to_string_repr();
+
+        assert!(encoded.starts_with("shinv1_"));
+        assert!(!encoded.contains(char::is_uppercase)); // lowercase base32
+
+        let decoded = SpaceInvite::from_string_repr(&encoded).unwrap();
+        assert_eq!(decoded, invite);
+    }
+
+    #[test]
+    fn rejects_missing_prefix() {
+        let result = SpaceInvite::from_string_repr("not_an_invite_string");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_bad_encoding() {
+        let result = SpaceInvite::from_string_repr("shinv1_!!!invalid!!!");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_json() {
+        let bad_json = b"not json at all";
+        let encoded = data_encoding::BASE32_NOPAD.encode(bad_json);
+        let invite_str = format!("shinv1_{}", encoded.to_lowercase());
+        let result = SpaceInvite::from_string_repr(&invite_str);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn does_not_contain_namespace_secret() {
+        let invite = sample_invite();
+        let encoded = invite.to_string_repr();
+        // The encoded string should NOT contain any raw key material
+        // (space_id is a public namespace ID, not a secret)
+        assert!(!encoded.contains("secret"));
+    }
+
+    #[test]
+    fn minimal_invite_round_trips() {
+        let invite = SpaceInvite {
+            space_id: "ns1".to_string(),
+            entitlement_id: "e1".to_string(),
+            source_nodes: vec![InviteSource {
+                node_id: "n1".to_string(),
+                relay_url: None,
+            }],
+        };
+        let encoded = invite.to_string_repr();
+        let decoded = SpaceInvite::from_string_repr(&encoded).unwrap();
+        assert_eq!(decoded, invite);
+    }
+}

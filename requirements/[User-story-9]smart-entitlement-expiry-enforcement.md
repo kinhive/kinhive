@@ -2,7 +2,7 @@
 
 ## Status
 
-- State: Proposed (Deferred)
+- State: Deferred
 - Readiness: Not ready — requires event-sourcing infrastructure first
 - Priority: Low
 - Depends on: Event-sourcing adoption (when started)

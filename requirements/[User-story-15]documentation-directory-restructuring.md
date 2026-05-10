@@ -2,7 +2,7 @@
 
 ## Status
 
-- State: Completed
+- State: Done
 - Readiness: Implemented
 - Priority: Low (hygiene)
 - References: `spdd/analysis/GGQPA-XXX-202605041300-[Analysis]-docs-directory-restructuring.md`

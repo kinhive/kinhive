@@ -1,3 +1,5 @@
+#![warn(clippy::print_stdout, clippy::print_stderr)]
+
 pub mod api_types;
 pub mod auth;
 pub mod config;
@@ -28,6 +30,7 @@ pub use domain::event_emitter;
 pub use domain::events;
 pub use domain::peer_reducer;
 pub use domain::reducer;
+pub use domain::space_invite;
 pub use domain::sync_reducer;
 pub use domain::ticket_policy;
 pub use domain::ticket_reducer;
@@ -349,10 +352,7 @@ pub async fn create_app_from_endpoint(
                     }
                 }
                 Err(err) => {
-                    eprintln!(
-                        "[read-sync] Skipping invalid persisted share id '{}': {}",
-                        cfg.share_id, err
-                    );
+                    tracing::warn!(share_id = %cfg.share_id, error = %err, "skipping invalid persisted share id");
                 }
             }
         }
@@ -407,6 +407,16 @@ pub async fn create_app_from_endpoint(
 /// Run the production server (reads config from environment).
 pub async fn run() -> anyhow::Result<()> {
     use tokio::net::TcpListener;
+    use tracing_subscriber::EnvFilter;
+
+    // Initialize tracing subscriber with RUST_LOG env filter.
+    // Default: info for backend_rs, warn for dependencies.
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("backend_rs=info,warn")),
+        )
+        .init();
 
     let workspace_root = std::env::current_dir()?;
     let _ = dotenvy::from_filename(workspace_root.join("packages/backend/.env.local"));
@@ -435,14 +445,12 @@ pub async fn run() -> anyhow::Result<()> {
     let auth_hook = AuthHook::with_mode(auth_mode);
     match auth_mode {
         AuthMode::Open => {
-            println!(
-                "[auth] Open mode – iroh peer connections accepted; capability validation handled by iroh-docs."
+            tracing::info!(
+                "auth: open mode \u{2014} iroh connections accepted, capability validation by iroh-docs"
             );
         }
         AuthMode::Strict => {
-            println!(
-                "[auth] Strict mode – peers must be admitted via ticket join (IROH_PEER_WHITELIST=strict)."
-            );
+            tracing::info!("auth: strict mode \u{2014} peers must be admitted via ticket join");
         }
     }
     let (app, handles) = create_app(data_dir, auth_hook).await?;
@@ -452,7 +460,7 @@ pub async fn run() -> anyhow::Result<()> {
         .parse::<u16>()
         .unwrap();
     let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
-    println!("Backend API server listening on http://localhost:{}", port);
+    tracing::info!(port, "backend API server listening");
 
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
@@ -462,7 +470,7 @@ pub async fn run() -> anyhow::Result<()> {
         })
         .await?;
 
-    println!("Shutting down...");
+    tracing::info!("shutting down");
     handles.close().await;
 
     Ok(())

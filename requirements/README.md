@@ -5,50 +5,55 @@
 
 ## Status Legend
 
-| Badge | Meaning                                        |
-| ----- | ---------------------------------------------- |
-| ✅    | **Done** — all phases implemented              |
-| 🔶    | **Partial** — some phases done, more remaining |
-| 📋    | **Proposed** — ready to start                  |
-| 🚫    | **Blocked** — waiting on dependency            |
-| ⏸️    | **Deferred** — intentionally postponed         |
+| Badge | Meaning                                         |
+| ----- | ----------------------------------------------- |
+| ✅    | **Done** — all phases implemented               |
+| 🔶    | **Partial** — some phases done, more remaining  |
+| 📐    | **Defined** — specified and ready to implement  |
+| 📝    | **Draft** — needs refinement before work starts |
+| 🚫    | **Blocked** — waiting on dependency             |
+| ⏸️    | **Deferred** — intentionally postponed (prefix) |
+
+> ⏸️ combines with other icons: ⏸️📐 = defined but deferred, ⏸️📝 = draft and deferred.
 
 ## Story Index
 
-| #   | Story                                                          | Status | Notes               |
-| --- | -------------------------------------------------------------- | ------ | ------------------- |
-| 1   | Backend Memory Budgets and Regression Guards                   | ✅     | Done                |
-| 2   | Dependency Upgrade Program and Verification                    | ✅     | Done                |
-| 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     | Done                |
-| 4   | Component Preview Environment for TSRX                         | ✅     | Done                |
-| 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     | Implemented         |
-| 6   | Continuous Authorization Enforcement Across the Full Stack     | 🔶     | Partial             |
-| 7   | Per-Space Author Identity to Prevent Cross-Space Correlation   | ✅     | Completed           |
-| 8   | Living Specification Documents for Evergreen Test Traceability | ✅     | Implemented         |
-| 9   | Smart Entitlement Expiry Enforcement                           | 📋     | Proposed (Deferred) |
-| 10  | Improve Polling Fallback for File Watchers                     | ✅     | Done                |
-| 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     | Completed           |
-| 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     | Completed           |
-| 13  | Ticket Re-Sharing with Entitlement Isolation                   | 🔶     | Partial             |
-| 14  | Multi-Source Sync and Space Identity Model                     | 🔶     | Partial             |
-| 15  | Documentation Directory Restructuring                          | ✅     | Completed           |
-| 16  | Conflict Resolution UI                                         | 🔶     | Partial             |
-| 17  | Backup Space Model                                             | 📋     | Draft               |
-| 18  | Per-Space Directional Trust Model                              | 🔶     | Partial             |
-| 19  | Triage and Remediate Dependabot Security Alerts                | 🔶     | Partial             |
-| 20  | Comprehensive Prettier Enforcement Across All Tools            | ✅     | Done                |
-| 21  | Extend Memory Budget Testing Cases                             | 📋     | Draft               |
-| 22  | Drop minimatch pnpm Override After Dependency Update           | 📋     | Proposed            |
-| 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📋     | Draft               |
-| 24  | Active Peer Disconnection on Access Revocation                 | ✅     | Done                |
-| 25  | Upgrade Iroh to v1.0.0-rc.0                                    | ✅     | Done                |
-| 26  | Event Stream Archival (Deferred)                               | ⏸️     | Deferred            |
-| 27  | Configurable Backend Tuning Parameters                         | ✅     | Done                |
-| 28  | SPDD AI-First Workflow Guardrails                              | 📋     | Proposed            |
-| 29  | Pre-Commit Tooling Evaluation                                  | ✅     | Done                |
-| 30  | Cross-Version Enum Compatibility                               | ✅     | Done                |
-| 31  | Structured Logging Migration (println → tracing)               | 📋     | Proposed            |
+| #   | Story                                                          | Status |
+| --- | -------------------------------------------------------------- | ------ |
+| 1   | Backend Memory Budgets and Regression Guards                   | ✅     |
+| 2   | Dependency Upgrade Program and Verification                    | ✅     |
+| 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     |
+| 4   | Component Preview Environment for TSRX                         | ✅     |
+| 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     |
+| 6   | Continuous Authorization Enforcement Across the Full Stack     | 🔶     |
+| 7   | Per-Space Author Identity to Prevent Cross-Space Correlation   | ✅     |
+| 8   | Living Specification Documents for Evergreen Test Traceability | ✅     |
+| 9   | Smart Entitlement Expiry Enforcement                           | ⏸️📐   |
+| 10  | Improve Polling Fallback for File Watchers                     | ✅     |
+| 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     |
+| 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     |
+| 13  | Ticket Re-Sharing with Entitlement Isolation                   | 🔶     |
+| 14  | Multi-Source Sync and Space Identity Model                     | 🔶     |
+| 15  | Documentation Directory Restructuring                          | ✅     |
+| 16  | Conflict Resolution UI                                         | 🔶     |
+| 17  | Backup Space Model                                             | 📝     |
+| 18  | Per-Space Directional Trust Model                              | 🔶     |
+| 19  | Triage and Remediate Dependabot Security Alerts                | 🔶     |
+| 20  | Comprehensive Prettier Enforcement Across All Tools            | ✅     |
+| 21  | Extend Memory Budget Testing Cases                             | 📝     |
+| 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
+| 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📝     |
+| 24  | Active Peer Disconnection on Access Revocation                 | ✅     |
+| 25  | Upgrade Iroh to v1.0.0-rc.0                                    | ✅     |
+| 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
+| 27  | Configurable Backend Tuning Parameters                         | ✅     |
+| 28  | SPDD AI-First Workflow Guardrails                              | 📐     |
+| 29  | Pre-Commit Tooling Evaluation                                  | ✅     |
+| 30  | Cross-Version Enum Compatibility                               | ✅     |
+| 31  | Structured Logging Migration (println → tracing)               | ✅     |
+| 32  | Space Invite as User-Facing Primitive                          | 🔶     |
+| 33  | Granular Trust Scope Patterns                                  | 📝     |
 
 ---
 
-_Last updated: 2026-05-10 19:44 UTC_
+_Last updated: 2026-05-10 22:10 UTC_

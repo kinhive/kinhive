@@ -112,7 +112,7 @@ impl AuthHook {
     pub fn allow(&self, id: EndpointId) {
         let mut set = self.whitelist.write().expect("auth whitelist poisoned");
         if set.insert(id) {
-            println!("[auth] Whitelisted peer: {}", id);
+            tracing::info!(peer_id = %id, "whitelisted peer");
         }
     }
 
@@ -140,7 +140,7 @@ impl AuthHook {
             }
         }
         if closed > 0 {
-            println!("[auth] Disconnected peer {id}: closed {closed} connection(s)");
+            tracing::info!(peer_id = %id, closed, "disconnected peer");
         }
         closed
     }
@@ -196,19 +196,13 @@ impl EndpointHooks for AuthHook {
         if self.mode == AuthMode::Open {
             // Track connection for active disconnection on revocation.
             self.track_connection(remote_id, conn.weak_handle());
-            println!(
-                "[auth] Accepted iroh connection from {} on {} (open mode)",
-                remote_id, alpn_str
-            );
+            tracing::debug!(peer_id = %remote_id, alpn = %alpn_str, "accepted connection (open mode)");
             return AfterHandshakeOutcome::accept();
         }
 
         let ok = self.is_allowed(&remote_id);
         if !ok {
-            println!(
-                "[auth] REJECTED iroh connection from unknown peer {} on {}",
-                remote_id, alpn_str
-            );
+            tracing::warn!(peer_id = %remote_id, alpn = %alpn_str, "rejected connection: unknown peer");
             return AfterHandshakeOutcome::Reject {
                 error_code: VarInt::from_u32(403),
                 reason: b"peer not whitelisted".to_vec(),
@@ -229,10 +223,7 @@ impl EndpointHooks for AuthHook {
                 .await
                 .unwrap_or_default();
             if has_grant.is_empty() {
-                println!(
-                    "[auth] REJECTED peer {} on {} — no active grants",
-                    remote_id, alpn_str
-                );
+                tracing::warn!(peer_id = %remote_id, alpn = %alpn_str, "rejected connection: no active grants");
                 return AfterHandshakeOutcome::Reject {
                     error_code: VarInt::from_u32(403),
                     reason: b"no active grants".to_vec(),
@@ -242,10 +233,7 @@ impl EndpointHooks for AuthHook {
 
         // Track connection for active disconnection on revocation.
         self.track_connection(remote_id, conn.weak_handle());
-        println!(
-            "[auth] Accepted iroh connection from {} on {}",
-            remote_id, alpn_str
-        );
+        tracing::debug!(peer_id = %remote_id, alpn = %alpn_str, "accepted connection");
         AfterHandshakeOutcome::accept()
     }
 }

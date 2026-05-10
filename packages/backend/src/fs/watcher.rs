@@ -78,13 +78,13 @@ struct CachedDir {
 
 macro_rules! watcher_log {
     ($doc_id:expr, $($arg:tt)*) => {
-        eprintln!("[WatcherManager][doc={}] {}", $doc_id, format_args!($($arg)*));
+        tracing::info!(doc_id = %$doc_id, "{}", format_args!($($arg)*));
     };
 }
 
 macro_rules! watcher_log_global {
     ($($arg:tt)*) => {
-        eprintln!("[WatcherManager] {}", format_args!($($arg)*));
+        tracing::info!("{}", format_args!($($arg)*));
     };
 }
 

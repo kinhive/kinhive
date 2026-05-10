@@ -2,7 +2,7 @@
 
 ## Status
 
-- State: Proposed
+- State: Defined
 - Readiness: Ready to check on next dependency update cycle
 - Priority: Low (housekeeping)
 - Depends on: Story 19 (Dependabot triage — Phase 1 complete)

@@ -1,9 +1,12 @@
 # User Story 32: Space Invite as User-Facing Primitive
 
-**Status**: Ready for Development  
-**Priority**: High  
-**Depends on**: Story 18 (per-space directional trust) ✅, Story 13 (additive entitlements) ✅  
-**Sequence**: Step 3 of bilateral trust analysis recommended sequencing
+## Status
+
+- State: Partial
+- Readiness: Phase 1 done, Phases 2–4 remaining
+- Priority: High
+- Depends on: Story 18 (per-space directional trust) ✅, Story 13 (additive entitlements) ✅
+- Sequence: Step 3 of bilateral trust analysis recommended sequencing
 
 ## Story
 
@@ -42,11 +45,15 @@ Currently the `/api/shareCreate` and `/api/shareJoin` endpoints deal directly wi
 - [ ] Emits `PeerEvent::GrantCreated` for the peer state
 - [ ] Returns the same result as current `shareJoin` (joined share info)
 
-### AC-4: Backward compatibility
+### AC-4: Replace legacy share endpoints
 
-- [ ] Existing `/api/shareJoin` with raw DocTicket strings continues to work
-- [ ] Existing `/api/shareCreate` continues to work (returns DocTicket for power users)
-- [ ] The new invite API is an _alternative_ path, not a replacement yet
+- [ ] `POST /api/shareCreate` is removed — replaced by `POST /api/invites/create`
+- [ ] `POST /api/shareJoin` is removed — replaced by `POST /api/invites/redeem`
+- [ ] Frontend updated to use new invite endpoints exclusively
+- [ ] Legacy DocTicket string format no longer accepted by any public endpoint
+- [ ] Migration note: raw DocTickets remain an internal implementation detail (constructed at join time from invite data)
+
+> **Note**: During implementation phases 1–3, legacy endpoints may coexist temporarily to keep the system functional. AC-4 is satisfied when Phase 4 (removal) is complete. Do not ship without completing removal.
 
 ### AC-5: Wildcard trust integration
 
@@ -58,7 +65,6 @@ Currently the `/api/shareCreate` and `/api/shareJoin` endpoints deal directly wi
 - Write capability delegation (content authoring by non-owners)
 - Multi-source invite resolution (trying multiple source_nodes in order) — future enhancement
 - Invite revocation/expiry beyond existing entitlement expiry
-- UI changes (handled in a separate frontend story)
 - Protocol-layer extraction (step 4 in sequence)
 
 ## Technical Notes
@@ -88,3 +94,9 @@ Currently the `/api/shareCreate` and `/api/shareJoin` endpoints deal directly wi
 - `POST /api/invites/redeem`
 - Constructs DocTicket internally, runs join pipeline
 - Integration test with full round-trip (create → redeem)
+
+### Phase 4: Remove legacy endpoints
+
+- Remove `/api/shareCreate` and `/api/shareJoin`
+- Update frontend to use invite endpoints
+- Remove DocTicket serialization from public API surface

@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready — tracing crate already a dependency, pattern established in domain reducers
+- State: Done
+- Readiness: Complete — all println/eprintln migrated to tracing macros
 - Priority: Medium (observability improvement)
 - Depends on: None
 

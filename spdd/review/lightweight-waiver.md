@@ -269,3 +269,17 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Codifying a design concept into an existing spec + adding a constant and 4 helper methods. No new domain events, API endpoints, or behavioral changes to existing flows. The wildcard resolution is purely additive — existing per-space queries delegate to `effective_caps()` which returns the same results when no wildcard grant exists.
 - Risk check: All 282 backend tests pass (6 new wildcard tests). Zero change to existing event emission or projection logic. Spec update replaces stale "Dual-track" reference.
 - Follow-up: Full SPDD when implementing wildcard trust API endpoint or UI for manual trust granting.
+
+## 2026-05-10 — Requirements dashboard UX + state normalization + Story 33 draft
+
+- Scope: scripts/generate-requirements-dashboard.sh, requirements/ (state normalization across 8 stories, new Story 33 draft, README.md regen)
+- Why lightweight: Dashboard script rewrite (icon UX, removed Notes column) + story state normalization (Completed→Done, Proposed→Defined/Draft split). No runtime code changes.
+- Risk check: Zero runtime impact. Documentation and tooling only.
+- Follow-up: None.
+
+## 2026-05-10 — Story 32 Phase 1 (SpaceInvite type) + Story 31 (println→tracing migration)
+
+- Scope: packages/backend/Cargo.toml, Cargo.lock, packages/backend/src/ (domain/space_invite.rs new, domain/mod.rs, lib.rs, auth.rs, config.rs, protocol/entitlement_claim.rs, services/share_service.rs, services/peer_service.rs, store/ticket_store.rs, handlers/join_pipeline.rs, fs/watcher.rs, fs/notify_adapter.rs), requirements/ (Story 31 Done, Story 32 Partial)
+- Why lightweight: Story 32 Phase 1 is a pure domain type with no API endpoints (serialization + unit tests). Story 31 is a mechanical 1:1 replacement of println/eprintln→tracing macros with no behavior change.
+- Risk check: All 72 backend tests pass. Clippy + fmt clean. No new API endpoints. No behavior changes — same messages, structured format. Lint attr prevents regression.
+- Follow-up: Story 32 Phases 2–4 (endpoint, handler, legacy removal) will use full SPDD.

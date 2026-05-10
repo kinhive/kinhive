@@ -478,7 +478,7 @@ pub async fn start_bidirectional_sync(
         .upsert_read_mirror_root(&share_id, &root_path.to_string_lossy())
         .await
     {
-        eprintln!("[{label}] Failed to persist read mirror root: {err}");
+        tracing::error!(label, error = %err, "failed to persist read mirror root");
     }
 
     let watcher_startup = match state
@@ -489,7 +489,7 @@ pub async fn start_bidirectional_sync(
         Ok(startup) => startup,
         Err(err) => {
             let message = format!("watcher failed to start: {err}");
-            eprintln!("[{label}] {message}");
+            tracing::error!(label, "{message}");
             state.read_sync.set_error(&share_id, message).await;
             return;
         }
@@ -514,7 +514,7 @@ pub async fn start_bidirectional_sync(
         .await
     {
         let message = format!("watcher initial scan failed: {err}");
-        eprintln!("[{label}] {message}");
+        tracing::error!(label, "{message}");
         state.read_sync.set_error(&share_id, message).await;
         return;
     }
@@ -535,7 +535,7 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
         .open(share_id)
         .await
         .map_err(|e| {
-            eprintln!("[shareRemove] Failed to open doc: {}", e);
+            tracing::error!(error = %e, "failed to open doc for removal");
             AppError::not_found("share not found")
         })?
         .ok_or_else(|| AppError::not_found("share not found"))?;
@@ -796,7 +796,7 @@ pub async fn issue_ticket(
         .open(doc_id)
         .await
         .map_err(|e| {
-            eprintln!("[shareTicket] Failed to open doc: {e}");
+            tracing::error!(error = %e, "failed to open doc for ticket generation");
             AppError::bad_request("share not found")
         })?
         .ok_or_else(|| AppError::bad_request("share not found"))?;
@@ -813,7 +813,7 @@ pub async fn issue_ticket(
         )
         .await
         .map_err(|e| {
-            eprintln!("[shareTicket] Failed to generate ticket: {e}");
+            tracing::error!(error = %e, "failed to generate ticket");
             AppError::internal("failed to generate ticket")
         })?;
 

@@ -36,32 +36,43 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
     readiness=$(echo "$status_block" | grep -m1 'Readiness:' | sed 's/.*Readiness: //')
 
     # Map state + readiness → badge
-    notes="$state"
-    badge="📋"
+    badge="📐"
     state_lower=$(echo "$state" | tr '[:upper:]' '[:lower:]')
+    deferred=""
+
+    # Check for deferred indicator (can combine with other states)
+    if echo "$state_lower" | grep -qi 'deferred'; then
+        deferred="⏸️"
+    fi
+
     if echo "$state_lower" | grep -qi 'partial'; then
         badge="🔶"
-    elif echo "$state_lower" | grep -qiE '^done$|^done |^completed$|^completed '; then
+    elif echo "$state_lower" | grep -qiE '^done$|^done |^completed$|^completed |^implemented$|^implemented '; then
         badge="✅"
-    elif echo "$state_lower" | grep -qiE 'implemented|complete'; then
+    elif echo "$state_lower" | grep -qiE 'complete|implement'; then
         # "Implemented" or "Completed" with qualifiers — check for partial indicators
         readiness_lower=$(echo "$readiness" | tr '[:upper:]' '[:lower:]')
-        if echo "$readiness_lower" | grep -qiE 'partial|deferred|pending|not'; then
+        if echo "$readiness_lower" | grep -qiE 'partial|pending|not'; then
             badge="🔶"
         else
             badge="✅"
         fi
-    elif echo "$state_lower" | grep -qE 'proposed|draft'; then
-        badge="📋"
-    elif echo "$state_lower" | grep -qi 'deferred'; then
-        badge="⏸️"
+    elif echo "$state_lower" | grep -qE '^draft'; then
+        badge="📝"
+    elif echo "$state_lower" | grep -qE 'proposed|defined|ready'; then
+        badge="📐"
     elif echo "$state_lower" | grep -qi 'blocked'; then
         badge="🚫"
     elif echo "$state_lower" | grep -qiE 'not ready|decision gate'; then
-        badge="⏸️"
+        badge="📝"
     fi
 
-    ROWS+=("| $num | $title | $badge | $notes |")
+    # Combine deferred with non-done states
+    if [ -n "$deferred" ] && [ "$badge" != "✅" ]; then
+        badge="${deferred}${badge}"
+    fi
+
+    ROWS+=("| $num | $title | $badge |")
 done
 
 # ── Sort rows by story number ─────────────────────────────────────────────────
@@ -79,18 +90,21 @@ cat > "$OUTPUT" << 'HEADER'
 
 ## Status Legend
 
-| Badge | Meaning                                        |
-| ----- | ---------------------------------------------- |
-| ✅    | **Done** — all phases implemented              |
-| 🔶    | **Partial** — some phases done, more remaining |
-| 📋    | **Proposed** — ready to start                  |
-| 🚫    | **Blocked** — waiting on dependency            |
-| ⏸️    | **Deferred** — intentionally postponed         |
+| Badge | Meaning                                          |
+| ----- | ------------------------------------------------ |
+| ✅    | **Done** — all phases implemented                |
+| 🔶    | **Partial** — some phases done, more remaining   |
+| 📐    | **Defined** — specified and ready to implement   |
+| 📝    | **Draft** — needs refinement before work starts  |
+| 🚫    | **Blocked** — waiting on dependency              |
+| ⏸️    | **Deferred** — intentionally postponed (prefix)  |
+
+> ⏸️ combines with other icons: ⏸️📐 = defined but deferred, ⏸️📝 = draft and deferred.
 
 ## Story Index
 
-| #   | Story                                          | Status | Notes                                   |
-| --- | ---------------------------------------------- | ------ | --------------------------------------- |
+| #   | Story                                          | Status |
+| --- | ---------------------------------------------- | ------ |
 HEADER
 
 for row in "${SORTED[@]}"; do

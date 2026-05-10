@@ -269,7 +269,7 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     let tickets = match state.ticket_store.list_projected_issued_tickets().await {
         Ok(tickets) => tickets,
         Err(e) => {
-            eprintln!("[auth-enforce] Failed to list projected tickets: {e}");
+            tracing::error!(error = %e, "failed to list projected tickets");
             return 0;
         }
     };
@@ -285,10 +285,7 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         {
             Ok(entitlements) => entitlements,
             Err(e) => {
-                eprintln!(
-                    "[auth-enforce] Failed to project entitlements for ticket {}: {e}",
-                    ticket.id
-                );
+                tracing::error!(error = %e, ticket_id = %ticket.id, "failed to project entitlements for ticket");
                 continue;
             }
         };
@@ -338,9 +335,9 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         return 0;
     }
 
-    println!(
-        "[auth-enforce] Expired {} entitlements, cascading to grants",
-        expired_ent_ids.len()
+    tracing::info!(
+        expired_count = expired_ent_ids.len(),
+        "expired entitlements, cascading to grants"
     );
 
     // Step 2: find grants linked to those expired entitlements.
@@ -351,7 +348,7 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     {
         Ok(grants) => grants,
         Err(e) => {
-            eprintln!("[auth-enforce] Failed to list grants for expired entitlements: {e}");
+            tracing::error!(error = %e, "failed to list grants for expired entitlements");
             return 0;
         }
     };
@@ -427,7 +424,7 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     if !events.is_empty()
         && let Err(e) = emit_strict(&state.ticket_store, &events).await
     {
-        eprintln!("[auth-enforce] Failed to persist expiration events: {e}");
+        tracing::error!(error = %e, "failed to persist expiration events");
         return 0;
     }
 
@@ -461,7 +458,7 @@ pub async fn start_authorization_enforcement_loop(
             ticker.tick().await;
             let removed = enforce_authorization_once(&state).await;
             if removed > 0 {
-                println!("[auth-enforce] Cascade-removed {removed} grants in this cycle");
+                tracing::info!(removed, "cascade-removed grants in enforcement cycle");
             }
         }
     })

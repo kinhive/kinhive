@@ -122,7 +122,7 @@ pub async fn validate_entitlement(
         .projected_entitlement_by_id(entitlement_id)
         .await
         .map_err(|e| {
-            eprintln!("[shareJoin] entitlement lookup error: {e}");
+            tracing::error!(error = %e, "entitlement lookup error during join");
             AppError::internal("entitlement lookup failed")
         })?
         .ok_or_else(|| AppError::bad_request("entitlement not found"))?;
@@ -253,12 +253,12 @@ pub async fn import_and_start_sync(
         .await
         .map_err(|_| AppError::timeout("share join timed out"))?
         .map_err(|e| {
-            eprintln!("[shareJoin] Failed to import ticket: {}", e);
+            tracing::error!(error = %e, "failed to import ticket");
             AppError::bad_request("failed to import ticket")
         })?;
 
     if let Err(err) = doc.start_sync(ticket_nodes).await {
-        eprintln!("[shareJoin] Failed to start doc sync: {}", err);
+        tracing::error!(error = %err, "failed to start doc sync");
     }
 
     Ok(ImportedDoc {
@@ -376,7 +376,7 @@ pub async fn setup_root_path(
                 .upsert_read_mirror_root(&doc_id.to_string(), path)
                 .await
             {
-                eprintln!("[shareJoin] Failed to persist read mirror root: {}", err);
+                tracing::error!(error = %err, "failed to persist read mirror root");
             }
             super::shares::start_read_sync_background(state.clone(), doc_id, PathBuf::from(path))
                 .await;

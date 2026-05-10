@@ -114,7 +114,7 @@ impl EntitlementClaimHandler {
             Ok(Some(t)) => t,
             Ok(None) => return EntitlementClaimResponse::deny("ticket not issued by this node"),
             Err(e) => {
-                eprintln!("[entitlement-claim] ticket lookup error: {e}");
+                tracing::error!(error = %e, "ticket lookup error");
                 return EntitlementClaimResponse::deny("ticket lookup failed");
             }
         };
@@ -132,7 +132,7 @@ impl EntitlementClaimHandler {
             Ok(Some(e)) => e,
             Ok(None) => return EntitlementClaimResponse::deny("entitlement not found"),
             Err(e) => {
-                eprintln!("[entitlement-claim] entitlement lookup error: {e}");
+                tracing::error!(error = %e, "entitlement lookup error");
                 return EntitlementClaimResponse::deny("entitlement lookup failed");
             }
         };
@@ -166,7 +166,7 @@ impl EntitlementClaimHandler {
         {
             Ok(grant) => grant,
             Err(e) => {
-                eprintln!("[entitlement-claim] grant lookup failed: {e}");
+                tracing::error!(error = %e, "grant lookup failed");
                 return EntitlementClaimResponse::deny("grant lookup failed");
             }
         };
@@ -211,7 +211,7 @@ impl EntitlementClaimHandler {
 
         if let Err(e) = crate::domain::event_emitter::emit_strict(&self.ticket_store, &events).await
         {
-            eprintln!("[entitlement-claim] failed to persist claim events: {e}");
+            tracing::error!(error = %e, "failed to persist claim events");
             return EntitlementClaimResponse::deny("claim persistence failed");
         }
 

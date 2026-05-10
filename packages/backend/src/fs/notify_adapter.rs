@@ -315,10 +315,7 @@ pub fn start_debounced_watcher(
                             if state.len() >= max_pending_changes {
                                 let changes = state.flush_all();
                                 if !changes.is_empty() {
-                                    eprintln!(
-                                        "[NotifyAdapter] debounce_flush_reason=max_pending event_count={}",
-                                        changes.len()
-                                    );
+                                    tracing::debug!(flush_reason = "max_pending", event_count = changes.len(), "debounce flush");
                                 }
                                 for change in changes {
                                     if debounced_tx.send(change).await.is_err() {
@@ -328,7 +325,7 @@ pub fn start_debounced_watcher(
                             }
                         }
                         Some(Err(e)) => {
-                            eprintln!("[NotifyAdapter] Watch error: {e}");
+                            tracing::error!(error = %e, "watch error");
                         }
                         None => return, // raw sender dropped → watcher gone
                     }
@@ -337,10 +334,7 @@ pub fn start_debounced_watcher(
                 _ = tokio::time::sleep(wait) => {
                     let changes = state.flush_ready();
                     if !changes.is_empty() {
-                        eprintln!(
-                            "[NotifyAdapter] debounce_flush_reason=deadline event_count={}",
-                            changes.len()
-                        );
+                        tracing::debug!(flush_reason = "deadline", event_count = changes.len(), "debounce flush");
                     }
                     for change in changes {
                         if debounced_tx.send(change).await.is_err() {

@@ -2,7 +2,7 @@
 
 ## Status
 
-- State: Proposed
+- State: Defined
 - Readiness: Ready for SPDD analysis — workflow model agreed, implementation details need design
 - Priority: Medium (developer experience, AI alignment, long-term artifact hygiene)
 - Depends on: Story 8 (living specification documents)

@@ -95,42 +95,17 @@ impl AppConfig {
 
     /// Log the effective configuration at startup.
     pub fn log_effective(&self) {
-        println!("[config] Effective configuration:");
-        println!(
-            "[config]   SYNC_LOOP_INTERVAL_SECS = {}",
-            self.sync_loop_interval.as_secs()
-        );
-        println!(
-            "[config]   SYNC_PROGRESS_THROTTLE_MS = {}",
-            self.sync_progress_throttle.as_millis()
-        );
-        println!(
-            "[config]   AUTH_ENFORCEMENT_INTERVAL_SECS = {}",
-            self.auth_enforcement_interval.as_secs()
-        );
-        println!(
-            "[config]   SHARE_IMPORT_TIMEOUT_SECS = {}",
-            self.share_import_timeout.as_secs()
-        );
-        println!(
-            "[config]   SHARE_MANIFEST_TIMEOUT_SECS = {}",
-            self.share_manifest_timeout.as_secs()
-        );
-        println!(
-            "[config]   SHARE_MANIFEST_MAX_ATTEMPTS = {}",
-            self.share_manifest_max_attempts
-        );
-        println!(
-            "[config]   STORE_MAX_ACTIVITY_EVENTS = {}",
-            self.store_max_activity_events
-        );
-        println!(
-            "[config]   STORE_SNAPSHOT_THRESHOLD = {}",
-            self.store_snapshot_threshold
-        );
-        println!(
-            "[config]   MIRROR_CURSOR_BATCH_SIZE = {}",
-            self.mirror_cursor_batch_size
+        tracing::info!(
+            sync_loop_interval_secs = self.sync_loop_interval.as_secs(),
+            sync_progress_throttle_ms = self.sync_progress_throttle.as_millis() as u64,
+            auth_enforcement_interval_secs = self.auth_enforcement_interval.as_secs(),
+            share_import_timeout_secs = self.share_import_timeout.as_secs(),
+            share_manifest_timeout_secs = self.share_manifest_timeout.as_secs(),
+            share_manifest_max_attempts = self.share_manifest_max_attempts,
+            store_max_activity_events = self.store_max_activity_events,
+            store_snapshot_threshold = self.store_snapshot_threshold,
+            mirror_cursor_batch_size = self.mirror_cursor_batch_size,
+            "effective configuration"
         );
     }
 }
