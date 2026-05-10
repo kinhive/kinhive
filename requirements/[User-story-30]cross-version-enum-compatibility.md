@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Ready — analysis complete, implementation plan defined
+- State: Done
+- Readiness: Fully implemented in commit 1c4b4ee
 - Priority: High (data integrity — prevents crash on downgrade or future protocol evolution)
 - Depends on: None
 - Related: `spdd/analysis/GGQPA-XXX-202605101200-[Analysis]-cross-version-enum-compatibility.md`

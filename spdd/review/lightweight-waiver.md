@@ -248,3 +248,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Straightforward configurable parameter extraction (env_or pattern already established in WatcherConfig). Story 24 fix is a single missing `disconnect_peer()` call. Prettier fix is formatting only.
 - Risk check: All 9 parameters have defaults matching previous hardcoded values — zero behavioral change on upgrade. 4 unit tests validate env override, fallback, and clamping. All backend tests pass. Story 24 disconnect gap closed in ticket_revoke handler.
 - Follow-up: None.
+
+## 2026-05-11 — Story 6 Phase 2 (Cedar re-eval) + Story 13/30 status + Story 31 + Docker CI fix + refactors
+
+- Scope: packages/backend/src/services/peer_service.rs, packages/backend/src/store/activity.rs, packages/web/Dockerfile, requirements/[User-story-6], requirements/[User-story-13], requirements/[User-story-30], requirements/[User-story-31] (new)
+- Why lightweight: Story 6 Phase 2 is a targeted enhancement to existing enforcement loop (adds Cedar policy re-evaluation for Claimed entitlements — 15 lines). Story 31 is a new requirement file only. ActivityStore Default removal is dead code cleanup. Docker CI fix is a one-line `--ignore-scripts` addition matching the runtime stage pattern. All requirement status updates are metadata-only.
+- Risk check: Cedar re-eval uses the same `evaluate_entitlement_join()` path already tested in claim flow. No new APIs or domain concepts. All 277 backend tests pass. Cargo fmt + clippy clean.
+- Follow-up: Story 31 implementation (tracing migration) requires full SPDD when started.

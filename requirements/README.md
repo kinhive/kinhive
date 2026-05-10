@@ -46,8 +46,9 @@
 | 27  | Configurable Backend Tuning Parameters                         | ✅     | Done                |
 | 28  | SPDD AI-First Workflow Guardrails                              | 📋     | Proposed            |
 | 29  | Pre-Commit Tooling Evaluation                                  | ✅     | Done                |
-| 30  | Cross-Version Enum Compatibility                               | 📋     | Proposed            |
+| 30  | Cross-Version Enum Compatibility                               | ✅     | Done                |
+| 31  | Structured Logging Migration (println → tracing)               | 📋     | Proposed            |
 
 ---
 
-_Last updated: 2026-05-10 17:36 UTC_
+_Last updated: 2026-05-10 19:30 UTC_

@@ -33,7 +33,6 @@ pub struct ActivityEvent {
     ticket_id: Option<String>,
 }
 
-#[derive(Default)]
 pub struct ActivityStore {
     events: Vec<ActivityEvent>,
     max_events: usize,

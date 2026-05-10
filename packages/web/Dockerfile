@@ -15,7 +15,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/web/package.json packages/web/
 
 # Install dependencies (frozen for reproducibility)
-RUN pnpm install --frozen-lockfile
+# --ignore-scripts prevents the root `prepare` lifecycle hook (lefthook install)
+# from running, which would fail because git is not available in the build image.
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Copy source and build static assets
 COPY packages/web packages/web

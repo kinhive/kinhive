@@ -257,9 +257,10 @@ pub async fn update_peer_grant(
 /// Run one cycle of periodic authorization enforcement.
 ///
 /// 1. Expires entitlements past their `expires_at` deadline.
-/// 2. Finds peer grants linked to newly-expired entitlements.
-/// 3. Cascades: remove grants, stop sync tasks, remove from whitelist.
-/// 4. Records `EntitlementExpired` activity events.
+/// 2. Re-evaluates Cedar policies for claimed entitlements with `currentTimestamp`.
+/// 3. Finds peer grants linked to newly-expired/denied entitlements.
+/// 4. Cascades: remove grants, stop sync tasks, remove from whitelist.
+/// 5. Records `EntitlementExpired` activity events.
 ///
 /// Returns the number of grants that were cascade-removed.
 pub async fn enforce_authorization_once(state: &AppState) -> usize {
@@ -271,6 +272,7 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         }
     };
 
+    let now_ts = chrono::Utc::now().timestamp();
     let mut expired_ent_ids = Vec::new();
     let mut expired_ticket_ids = Vec::new();
     for ticket in &tickets {
@@ -294,6 +296,28 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
             if entitlement.status == TicketStatus::Expired {
                 has_expired = true;
                 expired_ent_ids.push(entitlement.entitlement_id.clone());
+            } else if entitlement.status == TicketStatus::Claimed {
+                // Re-evaluate Cedar policy for claimed entitlements.
+                if let Some(ref cedar_policy) = entitlement.cedar_policy {
+                    let ctx = crate::ticket_policy::JoinContext {
+                        current_timestamp: now_ts,
+                        use_count: entitlement.use_count,
+                    };
+                    let decision = state.policy_engine.evaluate_entitlement_join(
+                        &entitlement.entitlement_id,
+                        &ticket.share_id,
+                        cedar_policy,
+                        &ctx,
+                    );
+                    if !decision.allowed {
+                        has_expired = true;
+                        expired_ent_ids.push(entitlement.entitlement_id.clone());
+                    } else {
+                        all_expired = false;
+                    }
+                } else {
+                    all_expired = false;
+                }
             } else {
                 all_expired = false;
             }

@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: Phase 1 implemented, Phases 2–4 pending
+- Readiness: Phases 1, 2, 4 implemented. Phase 3 (frontend UX) pending.
 - Priority: High (user-facing friction)
 - SPDD Canvas: `spdd/prompt/GGQPA-013-202605101200-[Canvas]-ticket-re-sharing-phase1.md`
 - References:
