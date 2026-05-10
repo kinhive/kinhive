@@ -271,7 +271,7 @@ export component ShareDetails(&{
 
 		const stopConflicts = startPolling(() => {
 			loadConflicts();
-		}, 10_000);
+		}, 10000);
 
 		return () => {
 			stopFast();
