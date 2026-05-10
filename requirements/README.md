@@ -44,7 +44,9 @@
 | 25  | Upgrade Iroh to v1.0.0-rc.0                                    | ✅     | Done                |
 | 26  | Event Stream Archival (Deferred)                               | ⏸️     | Deferred            |
 | 27  | Configurable Backend Tuning Parameters                         | 📋     | Proposed            |
+| 28  | SPDD AI-First Workflow Guardrails                              | 📋     | Proposed            |
+| 29  | Pre-Commit Tooling Evaluation                                  | 📋     | Proposed            |
 
 ---
 
-_Last updated: 2026-05-10 12:15 UTC_
+_Last updated: 2026-05-10 12:45 UTC_

@@ -227,3 +227,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Iroh upgrade is a dependency bump with one trivial API change (ConnectionInfo→Connection). Story 24 adds connection registry (3 methods, 2 unit tests) in existing auth module. Stories 25-27 are requirements-only. Prettier fix is a shell script change.
 - Risk check: cargo fmt ✓, cargo clippy -D warnings ✓, 127+ tests pass (63 unit + 64 integration). No behavioral change for existing features.
 - Follow-up: Story 24 Phases 2-3 (integration test with 2-node setup, deny-list enforcement).
+
+## 2026-05-10 — CI action upgrades + Stories 28-29 + enum analysis
+
+- Scope: .github/workflows/ci.yml, requirements/, spdd/analysis/
+- Why lightweight: CI config change (action version bumps), requirements-only stories, and analysis document. No application code changes.
+- Risk check: No code changes. CI actions upgraded to Node 24 compatible versions.
+- Follow-up: Story 29 (pre-commit tooling evaluation), enum compatibility implementation story.
