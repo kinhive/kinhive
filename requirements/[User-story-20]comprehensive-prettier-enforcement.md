@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Phase 1 Implemented
-- Readiness: Phase 1 done (lint-staged + format-changes.sh); Phase 2 proposed
+- State: Done
+- Readiness: Phase 1 implemented; Phase 2 resolved (pre-commit lint-staged deemed sufficient)
 - Priority: High (CI keeps failing on unformatted markdown)
 
 ## Problem
@@ -71,8 +71,8 @@ Options to close the gap:
 - [x] `format-changes.sh` detects and formats changed markdown files
 - [x] `agent-formatting.md` documents markdown formatting requirements
 - [x] Dashboard script correctly badges "Proposed" stories as 📋 not ✅
-- [ ] CI passes on next push (formatting issues resolved)
-- [ ] Phase 2 decision documented (pre-commit deemed sufficient)
+- [x] CI passes on next push (formatting issues resolved)
+- [x] Phase 2 decision documented (pre-commit deemed sufficient — see Phase 2 section above)
 
 ## Scope Out
 

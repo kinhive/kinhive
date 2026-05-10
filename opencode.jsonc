@@ -19,7 +19,15 @@
 		"playwright": {
 			"type": "local",
 			"enabled": true,
-			"command": ["npx", "@playwright/mcp", "--browser", "chrome", "--headless", "--no-sandbox", "--isolated"],
+			"command": [
+				"npx",
+				"@playwright/mcp",
+				"--browser",
+				"chrome",
+				"--headless",
+				"--no-sandbox",
+				"--isolated",
+			],
 			"environment": {
 				"PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
 			},
