@@ -1,2 +1,3 @@
+pub mod invite_service;
 pub mod peer_service;
 pub mod share_service;

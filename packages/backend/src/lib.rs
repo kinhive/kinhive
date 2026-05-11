@@ -69,6 +69,7 @@ use ticket_policy::{TicketConstraint, TicketPolicyEngine, TicketStatus};
 use ticket_store::SqliteTicketStore;
 
 use handlers::entitlements::{entitlement_revoke, entitlements_list};
+use handlers::invites::invite_create;
 use handlers::meta::{mounts_list, node_info, openapi_json};
 use handlers::shares::{
     share_conflicts, share_create, share_join, share_remove, share_sync_progress, share_ticket,
@@ -134,7 +135,8 @@ pub struct ServerHandles {
         handlers::shares::share_join,
         handlers::shares::share_remove,
         handlers::shares::share_sync_progress,
-        handlers::shares::share_conflicts
+        handlers::shares::share_conflicts,
+        handlers::invites::invite_create
     ),
     components(schemas(
         NodeAddrResponse,
@@ -167,6 +169,8 @@ pub struct ServerHandles {
         ShareSyncProgressResponse,
         SyncConflictRecord,
         TicketResponse,
+        InviteCreateInput,
+        InviteCreateResponse,
         TicketConstraint,
         TicketStatus,
         ErrorResponse
@@ -389,6 +393,7 @@ pub async fn create_app_from_endpoint(
         .route("/api/shareRemove", post(share_remove))
         .route("/api/shareSyncProgress", get(share_sync_progress))
         .route("/api/shareConflicts", get(share_conflicts))
+        .route("/api/invites/create", post(invite_create))
         .with_state(state.clone());
 
     Ok((

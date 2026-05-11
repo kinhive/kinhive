@@ -269,3 +269,29 @@ pub struct SyncConflictRecord {
     pub kind: String,
     pub details: String,
 }
+
+// ── Invite types ─────────────────────────────────────────────────────────────
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteCreateInput {
+    /// The space (share) ID to create an invite for.
+    pub space_id: String,
+    /// Optional expiry timestamp (RFC 3339).
+    pub expires_at: Option<String>,
+    /// Optional ticket constraints (defaults apply if omitted).
+    pub constraints: Option<TicketConstraints>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteCreateResponse {
+    /// The compact invite string to share with the joiner.
+    pub invite: String,
+    /// The entitlement ID embedded in this invite.
+    pub entitlement_id: String,
+    /// Timestamp when the invite was created.
+    pub created_at: String,
+    /// Optional expiry timestamp.
+    pub expires_at: Option<String>,
+}

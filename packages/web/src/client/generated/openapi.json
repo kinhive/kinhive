@@ -116,6 +116,56 @@
         }
       }
     },
+    "/api/invites/create": {
+      "post": {
+        "tags": [
+          "handlers::invites"
+        ],
+        "operationId": "invite_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Created invite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/mounts": {
       "get": {
         "tags": [
@@ -976,6 +1026,65 @@
         "properties": {
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "InviteCreateInput": {
+        "type": "object",
+        "required": [
+          "spaceId"
+        ],
+        "properties": {
+          "constraints": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Vec",
+                "description": "Optional ticket constraints (defaults apply if omitted)."
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional expiry timestamp (RFC 3339)."
+          },
+          "spaceId": {
+            "type": "string",
+            "description": "The space (share) ID to create an invite for."
+          }
+        }
+      },
+      "InviteCreateResponse": {
+        "type": "object",
+        "required": [
+          "invite",
+          "entitlementId",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "description": "Timestamp when the invite was created."
+          },
+          "entitlementId": {
+            "type": "string",
+            "description": "The entitlement ID embedded in this invite."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional expiry timestamp."
+          },
+          "invite": {
+            "type": "string",
+            "description": "The compact invite string to share with the joiner."
           }
         }
       },

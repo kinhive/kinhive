@@ -290,3 +290,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Watcher macro fix is a logging-only change (structured fields instead of format_args). Em-dash replacement is cosmetic. Story 33 update is requirements-only (design decision documentation).
 - Risk check: All tests pass. No behavior changes - only log output format affected. Clippy clean.
 - Follow-up: None.
+
+## 2026-05-11 - Story 32 Phase 2 (invite creation endpoint) + Stories 34-35 drafts
+
+- Scope: packages/backend/src/{api_types.rs, handlers/invites.rs, services/invite_service.rs, handlers/mod.rs, services/mod.rs, lib.rs}, packages/backend/tests/api.rs, requirements/ (Stories 34, 35 new drafts)
+- Why lightweight: Phase 2 is a thin endpoint + service wrapping existing issue_ticket infrastructure. No new domain events - reuses existing entitlement creation flow. Stories 34/35 are documentation only.
+- Risk check: All 295 backend tests pass (2 new invite tests). Clippy + fmt clean. No behavior changes to existing endpoints.
+- Follow-up: Story 32 Phase 3 (redemption endpoint) and Phase 4 (legacy removal) will use full SPDD.

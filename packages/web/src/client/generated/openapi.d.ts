@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invites/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["invite_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mounts": {
         parameters: {
             query?: never;
@@ -417,6 +433,23 @@ export interface components {
         ErrorResponse: {
             error: string;
         };
+        InviteCreateInput: {
+            constraints?: null | components["schemas"]["Vec"];
+            /** @description Optional expiry timestamp (RFC 3339). */
+            expiresAt?: string | null;
+            /** @description The space (share) ID to create an invite for. */
+            spaceId: string;
+        };
+        InviteCreateResponse: {
+            /** @description Timestamp when the invite was created. */
+            createdAt: string;
+            /** @description The entitlement ID embedded in this invite. */
+            entitlementId: string;
+            /** @description Optional expiry timestamp. */
+            expiresAt?: string | null;
+            /** @description The compact invite string to share with the joiner. */
+            invite: string;
+        };
         IssuedTicketRecord: {
             constraints: components["schemas"]["Vec"];
             constraintsLabel: string;
@@ -693,6 +726,48 @@ export interface operations {
             };
             /** @description Entitlement not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invite_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Created invite */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteCreateResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
