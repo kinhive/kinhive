@@ -13,7 +13,7 @@ pub mod services;
 pub mod store;
 pub mod sync;
 
-// Backward-compatible re-exports: persistence modules moved to store/.
+// Public API re-exports: convenience aliases for common submodules.
 pub use store::activity;
 pub use store::entitlement_store;
 pub use store::event_store;
@@ -22,10 +22,8 @@ pub use store::peer_grant_store;
 pub use store::projection_cache;
 pub use store::ticket_store;
 
-// Backward-compatible re-export: protocol module moved to protocol/.
 pub use protocol::entitlement_claim;
 
-// Backward-compatible re-exports: modules moved to their home directories.
 pub use domain::event_emitter;
 pub use domain::events;
 pub use domain::peer_reducer;
@@ -73,8 +71,8 @@ use handlers::entitlements::{entitlement_revoke, entitlements_list};
 use handlers::invites::{invite_create, invite_list, invite_redeem};
 use handlers::meta::{content_providers_list, mounts_list, node_info, openapi_json};
 use handlers::shares::{
-    share_conflicts, share_create, share_join, share_remove, share_sync_progress, share_ticket,
-    shares_list, start_bidirectional_sync, start_read_sync_background, validate_path,
+    share_conflicts, share_create, share_remove, share_sync_progress, shares_list,
+    start_bidirectional_sync, start_read_sync_background, validate_path,
 };
 use handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
@@ -169,7 +167,6 @@ pub struct ServerHandles {
         ShareRemoveInput,
         ShareSyncProgressResponse,
         SyncConflictRecord,
-        TicketResponse,
         InviteCreateInput,
         InviteCreateResponse,
         InviteListItem,
@@ -413,18 +410,6 @@ pub async fn create_app_from_endpoint(
         },
         state,
     ))
-}
-
-/// Add legacy share routes (shareTicket, shareJoin) for backward-compatible tests.
-///
-/// These routes are removed from the production API (see Story 32, AC-4).
-/// Test code can call this to add them back to the router when needed.
-pub fn with_legacy_share_routes(app: Router, state: Arc<AppState>) -> Router {
-    let legacy = Router::new()
-        .route("/api/shareTicket", post(share_ticket))
-        .route("/api/shareJoin", post(share_join))
-        .with_state(state);
-    app.merge(legacy)
 }
 
 /// Run the production server (reads config from environment).

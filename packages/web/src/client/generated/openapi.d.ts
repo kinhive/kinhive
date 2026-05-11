@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contentProviders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["content_providers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/entitlements": {
         parameters: {
             query?: never;
@@ -531,6 +547,13 @@ export interface components {
             peerId: string;
             shareId: string;
         };
+        /** @description Snapshot of provider stats for a single space. */
+        ProviderStats: {
+            space_id: string;
+            total_hashes: number;
+            total_provider_entries: number;
+            unique_providers: number;
+        };
         Share: {
             capability: string;
             createdAt?: string | null;
@@ -596,18 +619,6 @@ export interface components {
             constraints: components["schemas"]["Vec"];
             id: string;
         };
-        TicketResponse: {
-            constraints: components["schemas"]["Vec"];
-            constraintsLabel: string;
-            createdAt: string;
-            entitlements: components["schemas"]["EntitlementRecord"][];
-            expiresAt?: string | null;
-            id: string;
-            status: components["schemas"]["TicketStatus"];
-            ticket: string;
-            /** Format: int64 */
-            useCount: number;
-        };
         TicketRevokeInput: {
             id: string;
         };
@@ -662,6 +673,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityEvent"][];
+                };
+            };
+        };
+    };
+    content_providers_list: {
+        parameters: {
+            query?: {
+                /** @description Optional space ID to filter stats */
+                spaceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Content provider statistics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderStats"][];
                 };
             };
         };

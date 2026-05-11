@@ -136,20 +136,6 @@ pub struct MountInfoResponse {
     pub is_read_only: bool,
 }
 
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct TicketResponse {
-    pub id: String,
-    pub ticket: String,
-    pub status: TicketStatus,
-    pub created_at: String,
-    pub expires_at: Option<String>,
-    pub use_count: u64,
-    pub constraints: TicketConstraints,
-    pub constraints_label: String,
-    pub entitlements: Vec<EntitlementRecord>,
-}
-
 // ── Share types ──────────────────────────────────────────────────────────────
 
 #[derive(Serialize, ToSchema)]
@@ -191,30 +177,6 @@ pub struct EntitlementListQuery {
 #[serde(rename_all = "camelCase")]
 pub struct ShareCreateInput {
     pub name: String,
-    pub root_path: Option<String>,
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ShareTicketInput {
-    pub doc_id: String,
-    pub mode: String,
-    pub expires_at: Option<String>,
-    pub constraints: Option<TicketConstraints>,
-    /// Number of entitlements to create (default 1).
-    #[serde(default = "default_entitlement_count")]
-    pub entitlement_count: u32,
-}
-
-fn default_entitlement_count() -> u32 {
-    1
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ShareJoinInput {
-    /// Combined ticket string in `<DocTicket>#<entitlementId>` format.
-    pub ticket: String,
     pub root_path: Option<String>,
 }
 

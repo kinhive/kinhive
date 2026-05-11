@@ -32,8 +32,8 @@
 | 10  | Improve Polling Fallback for File Watchers                     | ✅     |
 | 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     |
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     |
-| 13  | Ticket Re-Sharing with Entitlement Isolation                   | 🔶     |
-| 14  | Multi-Source Sync and Space Identity Model                     | 🔶     |
+| 13  | Ticket Re-Sharing with Entitlement Isolation                   | ✅     |
+| 14  | Multi-Source Sync and Space Identity Model                     | 📐     |
 | 15  | Documentation Directory Restructuring                          | ✅     |
 | 16  | Conflict Resolution UI                                         | 🔶     |
 | 17  | Backup Space Model                                             | 📝     |
@@ -55,7 +55,8 @@
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
 | 34  | Distributed Tracing and Span Instrumentation                   | 📝     |
 | 35  | Consistent Project Identity and Naming                         | 📝     |
+| 36  | Remove Legacy Backward Compatibility Shims                     | 📐     |
 
 ---
 
-_Last updated: 2026-05-11 18:15 UTC_
+_Last updated: 2026-05-11 21:24 UTC_

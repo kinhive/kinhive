@@ -4,9 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
 use axum::{Router, body::Body, response::Response};
-use backend_rs::{
-    AppState, ServerHandles, auth::AuthHook, create_app_from_endpoint, with_legacy_share_routes,
-};
+use backend_rs::{AppState, ServerHandles, auth::AuthHook, create_app_from_endpoint};
 use http::Request;
 use http_body_util::BodyExt;
 use tempfile::{TempDir, tempdir};
@@ -31,8 +29,6 @@ impl TestNode {
             .await?;
         let (app, handles, state) =
             create_app_from_endpoint(data_dir.path().to_path_buf(), auth_hook, endpoint).await?;
-        // Add legacy routes for backward-compatible tests (shareTicket, shareJoin).
-        let app = with_legacy_share_routes(app, state.clone());
         Ok(Self {
             app,
             state,

@@ -32,6 +32,40 @@
         }
       }
     },
+    "/api/contentProviders": {
+      "get": {
+        "tags": [
+          "handlers::meta"
+        ],
+        "operationId": "content_providers_list",
+        "parameters": [
+          {
+            "name": "spaceId",
+            "in": "query",
+            "description": "Optional space ID to filter stats",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Content provider statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderStats"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/entitlements": {
       "get": {
         "tags": [
@@ -1422,6 +1456,33 @@
           }
         }
       },
+      "ProviderStats": {
+        "type": "object",
+        "description": "Snapshot of provider stats for a single space.",
+        "required": [
+          "space_id",
+          "total_hashes",
+          "total_provider_entries",
+          "unique_providers"
+        ],
+        "properties": {
+          "space_id": {
+            "type": "string"
+          },
+          "total_hashes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_provider_entries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unique_providers": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "Share": {
         "type": "object",
         "required": [
@@ -1673,56 +1734,6 @@
           },
           "id": {
             "type": "string"
-          }
-        }
-      },
-      "TicketResponse": {
-        "type": "object",
-        "required": [
-          "id",
-          "ticket",
-          "status",
-          "createdAt",
-          "useCount",
-          "constraints",
-          "constraintsLabel",
-          "entitlements"
-        ],
-        "properties": {
-          "constraints": {
-            "$ref": "#/components/schemas/Vec"
-          },
-          "constraintsLabel": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "entitlements": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EntitlementRecord"
-            }
-          },
-          "expiresAt": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/TicketStatus"
-          },
-          "ticket": {
-            "type": "string"
-          },
-          "useCount": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
           }
         }
       },

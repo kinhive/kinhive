@@ -5,12 +5,12 @@ incremental Rust compilation (which was found too flaky in this codebase).
 
 ## Current Bottlenecks
 
-| Phase | Typical Duration | Bottleneck |
-|-------|-----------------|------------|
-| Rust compilation (clean) | ~4-6 min | Full rebuild every CI run |
-| Integration tests | ~13s | Iroh endpoint startup per test |
-| Link time | ~20-30s per binary | Default linker (ld) |
-| Docker image build | ~8-10 min | No layer caching for deps |
+| Phase                    | Typical Duration   | Bottleneck                     |
+| ------------------------ | ------------------ | ------------------------------ |
+| Rust compilation (clean) | ~4-6 min           | Full rebuild every CI run      |
+| Integration tests        | ~13s               | Iroh endpoint startup per test |
+| Link time                | ~20-30s per binary | Default linker (ld)            |
+| Docker image build       | ~8-10 min          | No layer caching for deps      |
 
 ## Recommendations
 
@@ -54,7 +54,7 @@ compilation artifacts are reused:
 
 #### 4. Optimize dev profile dependencies
 
-Heavy deps (e.g., rusqlite, iroh-*) benefit from optimization even in dev:
+Heavy deps (e.g., rusqlite, iroh-\*) benefit from optimization even in dev:
 
 ```toml
 [profile.dev.package."*"]
@@ -145,8 +145,11 @@ full clippy:
 
 ```json
 {
-  "rust-analyzer.check.command": "check",
-  "rust-analyzer.check.extraArgs": ["--manifest-path", "packages/backend/Cargo.toml"]
+	"rust-analyzer.check.command": "check",
+	"rust-analyzer.check.extraArgs": [
+		"--manifest-path",
+		"packages/backend/Cargo.toml"
+	]
 }
 ```
 
@@ -161,13 +164,13 @@ full clippy:
 
 ## Estimated Impact
 
-| Change | Time Saved | Confidence |
-|--------|-----------|------------|
-| mold linker | 10-15s per build | High |
-| cargo-nextest | 5-10s per test run | High |
-| rust-cache | 2-4 min per CI run | High |
-| dev profile opt | 5-8s per test run | Medium |
-| sccache | 1-2 min per CI run | Medium |
-| cargo-chef | 4-6 min per Docker build | High |
+| Change          | Time Saved               | Confidence |
+| --------------- | ------------------------ | ---------- |
+| mold linker     | 10-15s per build         | High       |
+| cargo-nextest   | 5-10s per test run       | High       |
+| rust-cache      | 2-4 min per CI run       | High       |
+| dev profile opt | 5-8s per test run        | Medium     |
+| sccache         | 1-2 min per CI run       | Medium     |
+| cargo-chef      | 4-6 min per Docker build | High       |
 
 Combined: **3-7 minute reduction** per CI pipeline (from ~10 min to ~4-6 min).

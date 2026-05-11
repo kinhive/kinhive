@@ -523,28 +523,26 @@ async fn zero_byte_and_nonempty_files_sync_together() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Joining with a Write ticket starts a watcher on node B (active watcher count
-/// increments when rootPath is plumbed through the ticket's embedded meta:rootPath).
-/// Without a stored rootPath on the doc this just verifies the share appears with
-/// Write capability — the watcher only starts when rootPath is present.
+/// Joining via an invite produces a Read capability share on node B.
+/// The invite system only supports Read mode.
 #[tokio::test(flavor = "multi_thread")]
-async fn write_ticket_join_returns_write_capability() -> anyhow::Result<()> {
+async fn invite_join_returns_read_capability() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
     let node_b = TestNode::start().await?;
 
-    let share = create_share(&node_a, "e2e-write", None).await?;
+    let share = create_share(&node_a, "e2e-read-invite", None).await?;
     let share_id = share["id"].as_str().unwrap();
 
     let GeneratedTicket {
         ticket,
         entitlement_id: ent_id,
-    } = generate_ticket(&node_a, share_id, "Write").await?;
+    } = generate_ticket(&node_a, share_id, "Read").await?;
     let (status, joined) = join_share_raw(&node_b, &ticket, &ent_id, None).await?;
 
-    assert_eq!(status, StatusCode::OK, "write ticket join should succeed");
+    assert_eq!(status, StatusCode::OK, "invite join should succeed");
     assert_eq!(
-        joined["capability"], "Write",
-        "joined share should carry Write capability"
+        joined["capability"], "Read",
+        "joined share should carry Read capability"
     );
 
     node_a.close().await;
@@ -740,13 +738,12 @@ async fn foreign_ticket_join_rejects_unknown_entitlement() -> anyhow::Result<()>
     let GeneratedTicket { ticket, .. } = generate_ticket(&node_a, share_id, "Read").await?;
     cross_whitelist(&node_a, &node_b);
 
-    let (status, body) = join_share_raw(
-        &node_b,
-        &ticket,
-        "00000000-0000-0000-0000-000000000000",
-        None,
-    )
-    .await?;
+    // Parse the invite and replace the entitlement_id with a bogus one.
+    let mut invite = backend_rs::space_invite::SpaceInvite::from_string_repr(&ticket)?;
+    invite.entitlement_id = "00000000-0000-0000-0000-000000000000".to_string();
+    let modified = invite.to_string_repr();
+
+    let (status, body) = join_share_raw(&node_b, &modified, "ignored", None).await?;
     assert_eq!(
         status,
         StatusCode::FORBIDDEN,
@@ -786,7 +783,13 @@ async fn foreign_ticket_join_rejects_entitlement_from_other_ticket() -> anyhow::
     } = generate_ticket(&node_a, share_two_id, "Read").await?;
     cross_whitelist(&node_a, &node_b);
 
-    let (status, body) = join_share_raw(&node_b, &ticket_one, &ent_two, None).await?;
+    // Construct a modified invite: take invite for share_one but swap in
+    // ent_two (which belongs to a different ticket/share).
+    let mut invite = backend_rs::space_invite::SpaceInvite::from_string_repr(&ticket_one)?;
+    invite.entitlement_id = ent_two;
+    let modified = invite.to_string_repr();
+
+    let (status, body) = join_share_raw(&node_b, &modified, "ignored", None).await?;
     assert_eq!(
         status,
         StatusCode::FORBIDDEN,
@@ -837,75 +840,45 @@ async fn foreign_ticket_join_rejects_revoked_entitlement() -> anyhow::Result<()>
     Ok(())
 }
 
-// ── Multi-entitlement-per-ticket use cases ──────────────────────────────────
+// ── Multi-invite use cases ───────────────────────────────────────────────────
 //
-// Why multiple entitlements per ticket exist:
-//   A single ticket string is the *transport* artefact (carries just the
-//   doc id + node addr + capability seal).  Each entitlement is the *grant*
-//   bound atomically to one consumer node id.  Issuing a ticket with N
-//   entitlements means: "give the same logical share to up to N distinct
-//   peers, each binding tracked independently for revoke/audit/policy".
-//   Use cases:
-//     • Onboarding a small workgroup with one OOB ticket distribution.
-//     • Issuing N "single-use" device admissions; each device claims its
-//       own entitlement, leaving the others untouched.
-//     • Differentiated revocation: revoke one device without invalidating
-//       the others or having to re-issue the ticket.
+// In the invite model each `/api/invites/create` call is idempotent while the
+// underlying ticket is Pending.  Once claimed, a subsequent create re-issues
+// with a fresh entitlement.  These tests exercise that lifecycle.
 
-/// Two distinct nodes can each claim a separate entitlement from the same
-/// ticket and both end up with the share.
+/// Two distinct nodes each join with their own invite for the same share.
+/// Each node gets a separate share so the invites have independent entitlements.
 #[tokio::test(flavor = "multi_thread")]
-async fn multi_entitlement_ticket_two_distinct_joiners() -> anyhow::Result<()> {
-    use tower::ServiceExt;
-
+async fn two_node_join_with_separate_invites() -> anyhow::Result<()> {
     let node_owner = TestNode::start().await?;
     let node_b = TestNode::start().await?;
     let node_c = TestNode::start().await?;
 
-    let share = create_share(&node_owner, "e2e-multi-ent", None).await?;
-    let share_id = share["id"].as_str().unwrap();
+    let share_b = create_share(&node_owner, "e2e-multi-invite-b", None).await?;
+    let share_b_id = share_b["id"].as_str().unwrap();
+    let share_c = create_share(&node_owner, "e2e-multi-invite-c", None).await?;
+    let share_c_id = share_c["id"].as_str().unwrap();
 
-    let resp = node_owner
-        .app
-        .clone()
-        .oneshot(crate::support::post_json(
-            "/api/shareTicket",
-            serde_json::json!({
-                "docId": share_id,
-                "mode": "Read",
-                "entitlementCount": 2,
-            })
-            .to_string(),
-        )?)
-        .await?;
-    assert_eq!(resp.status(), StatusCode::OK);
-    let json = crate::support::json_body(resp).await?;
-    let ticket = json["ticket"].as_str().unwrap().to_string();
-    let ents = json["entitlements"].as_array().unwrap();
-    assert_eq!(
-        ents.len(),
-        2,
-        "shareTicket should return 2 entitlements; got {json}"
-    );
-    let ent_b = ents[0]["entitlementId"].as_str().unwrap().to_string();
-    let ent_c = ents[1]["entitlementId"].as_str().unwrap().to_string();
-    assert_ne!(ent_b, ent_c, "entitlement ids must be distinct");
+    let gen_b = generate_ticket(&node_owner, share_b_id, "Read").await?;
+    let gen_c = generate_ticket(&node_owner, share_c_id, "Read").await?;
 
     cross_whitelist(&node_owner, &node_b);
     cross_whitelist(&node_owner, &node_c);
 
-    let (status_b, body_b) = join_share_raw(&node_b, &ticket, &ent_b, None).await?;
+    let (status_b, body_b) =
+        join_share_raw(&node_b, &gen_b.ticket, &gen_b.entitlement_id, None).await?;
     assert_eq!(
         status_b,
         StatusCode::OK,
-        "B should join with its own entitlement; body = {body_b}"
+        "B should join with first invite; body = {body_b}"
     );
 
-    let (status_c, body_c) = join_share_raw(&node_c, &ticket, &ent_c, None).await?;
+    let (status_c, body_c) =
+        join_share_raw(&node_c, &gen_c.ticket, &gen_c.entitlement_id, None).await?;
     assert_eq!(
         status_c,
         StatusCode::OK,
-        "C should join with its own entitlement; body = {body_c}"
+        "C should join with second invite; body = {body_c}"
     );
 
     node_owner.close().await;
@@ -914,48 +887,33 @@ async fn multi_entitlement_ticket_two_distinct_joiners() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// An entitlement that has already been claimed by another node must not be
-/// re-claimable by a different node, even when the ticket itself is shared.
+/// An invite that has already been claimed by one node must not be
+/// re-claimable by a different node.
 #[tokio::test(flavor = "multi_thread")]
-async fn multi_entitlement_ticket_prevents_reuse_by_other_node() -> anyhow::Result<()> {
-    use tower::ServiceExt;
-
+async fn invite_prevents_reuse_by_other_node() -> anyhow::Result<()> {
     let node_owner = TestNode::start().await?;
     let node_b = TestNode::start().await?;
     let node_c = TestNode::start().await?;
 
-    let share = create_share(&node_owner, "e2e-multi-ent-reuse", None).await?;
+    let share = create_share(&node_owner, "e2e-invite-reuse", None).await?;
     let share_id = share["id"].as_str().unwrap();
 
-    let resp = node_owner
-        .app
-        .clone()
-        .oneshot(crate::support::post_json(
-            "/api/shareTicket",
-            serde_json::json!({
-                "docId": share_id,
-                "mode": "Read",
-                "entitlementCount": 2,
-            })
-            .to_string(),
-        )?)
-        .await?;
-    let json = crate::support::json_body(resp).await?;
-    let ticket = json["ticket"].as_str().unwrap().to_string();
-    let ents = json["entitlements"].as_array().unwrap();
-    let ent_first = ents[0]["entitlementId"].as_str().unwrap().to_string();
+    let invite = generate_ticket(&node_owner, share_id, "Read").await?;
 
     cross_whitelist(&node_owner, &node_b);
     cross_whitelist(&node_owner, &node_c);
 
-    let (status_b, _) = join_share_raw(&node_b, &ticket, &ent_first, None).await?;
+    let (status_b, _) =
+        join_share_raw(&node_b, &invite.ticket, &invite.entitlement_id, None).await?;
     assert_eq!(status_b, StatusCode::OK);
 
-    let (status_c, body_c) = join_share_raw(&node_c, &ticket, &ent_first, None).await?;
+    // Second node tries to use the same invite → should be denied
+    let (status_c, body_c) =
+        join_share_raw(&node_c, &invite.ticket, &invite.entitlement_id, None).await?;
     assert_eq!(
         status_c,
         StatusCode::FORBIDDEN,
-        "second node must not be able to reuse a claimed entitlement; body = {body_c}"
+        "second node must not be able to reuse a claimed invite; body = {body_c}"
     );
 
     node_owner.close().await;
@@ -964,25 +922,35 @@ async fn multi_entitlement_ticket_prevents_reuse_by_other_node() -> anyhow::Resu
     Ok(())
 }
 
-// ─── bidirectional sync tests ────────────────────────────────────────────────
+// ─── read-only invite sync tests ─────────────────────────────────────────────
 
-/// When node B joins with a Write ticket and a rootPath, a watcher starts on
-/// B's side. Files created by B should be ingested and eventually sync to A.
+/// When node B joins with a Read invite and a rootPath, files created by B
+/// must NOT sync back to A — the invite system only grants Read capability.
 ///
-/// Spec: specs/sync-reconciliation.md § "Bidirectional Sync"
+/// Spec: specs/sync-reconciliation.md § "Read-Only Sync"
 #[tokio::test(flavor = "multi_thread")]
-async fn write_joiner_file_syncs_to_owner() -> anyhow::Result<()> {
+async fn read_invite_joiner_file_does_not_sync_to_owner() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
     let node_b = TestNode::start().await?;
 
     let root_a = tempfile::tempdir()?;
-    let share = create_share(&node_a, "e2e-bidir", Some(root_a.path().to_str().unwrap())).await?;
+    // Seed A with a file so we know sync works in the owner→joiner direction
+    tokio::fs::write(root_a.path().join("from-a.txt"), b"owner file").await?;
+
+    let share = create_share(
+        &node_a,
+        "e2e-read-noback",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
     let share_id = share["id"].as_str().unwrap();
+
+    tokio::time::sleep(Duration::from_secs(3)).await;
 
     let GeneratedTicket {
         ticket,
         entitlement_id: ent_id,
-    } = generate_ticket(&node_a, share_id, "Write").await?;
+    } = generate_ticket(&node_a, share_id, "Read").await?;
 
     cross_whitelist(&node_a, &node_b);
 
@@ -997,44 +965,44 @@ async fn write_joiner_file_syncs_to_owner() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(joined["capability"], "Write");
+    assert_eq!(joined["capability"], "Read");
 
-    // Give B's watcher time to start
-    tokio::time::sleep(Duration::from_secs(2)).await;
-
-    // Node B creates a file in its watched directory
-    tokio::fs::write(root_b_path.join("from-b.txt"), b"hello from node B").await?;
-
-    // Wait for B's watcher to ingest and push to Iroh doc, then A picks it up
-    let expected_a = root_a.path().join("from-b.txt");
-    wait_until(Duration::from_secs(45), Duration::from_secs(1), || {
-        let expected_a = expected_a.clone();
-        async move { Ok(expected_a.exists()) }
+    // Wait for A's file to arrive on B (proves sync channel works)
+    wait_until(Duration::from_secs(60), Duration::from_secs(1), || {
+        let p = root_b_path.join("from-a.txt");
+        async move { Ok(p.exists()) }
     })
     .await
-    .map_err(|_| anyhow::anyhow!("from-b.txt did not appear in A's rootPath within 45s"))?;
+    .map_err(|_| anyhow::anyhow!("from-a.txt did not appear in B's rootPath within 60s"))?;
 
-    let content = tokio::fs::read(&expected_a).await?;
-    assert_eq!(content, b"hello from node B");
+    // Node B creates a file locally
+    tokio::fs::write(root_b_path.join("from-b.txt"), b"hello from B").await?;
+
+    // Give ample time — the file must NOT appear on A
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert!(
+        !root_a.path().join("from-b.txt").exists(),
+        "Read-mode joiner's file must not sync back to owner"
+    );
 
     node_a.close().await;
     node_b.close().await;
     Ok(())
 }
 
-/// Both nodes write different files concurrently in a bidirectional share.
-/// Both files should eventually appear in both root paths.
+/// Owner writes a file after joiner has connected via Read invite.
+/// The file should appear on B's side (owner→joiner direction works).
 ///
-/// Spec: specs/sync-reconciliation.md § "Bidirectional Sync"
+/// Spec: specs/sync-reconciliation.md § "Read-Only Sync"
 #[tokio::test(flavor = "multi_thread")]
-async fn bidirectional_concurrent_writes_both_visible() -> anyhow::Result<()> {
+async fn read_invite_owner_write_syncs_to_joiner() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
     let node_b = TestNode::start().await?;
 
     let root_a = tempfile::tempdir()?;
     let share = create_share(
         &node_a,
-        "e2e-bidir-conc",
+        "e2e-read-fwd",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
@@ -1043,7 +1011,7 @@ async fn bidirectional_concurrent_writes_both_visible() -> anyhow::Result<()> {
     let GeneratedTicket {
         ticket,
         entitlement_id: ent_id,
-    } = generate_ticket(&node_a, share_id, "Write").await?;
+    } = generate_ticket(&node_a, share_id, "Read").await?;
 
     cross_whitelist(&node_a, &node_b);
 
@@ -1058,28 +1026,21 @@ async fn bidirectional_concurrent_writes_both_visible() -> anyhow::Result<()> {
     .await?;
     assert_eq!(status, StatusCode::OK);
 
-    // Give watchers time to start on both sides
+    // Give sync time to establish
     tokio::time::sleep(Duration::from_secs(2)).await;
 
-    // Both nodes write files concurrently
-    tokio::fs::write(root_a.path().join("from-a.txt"), b"A's file").await?;
-    tokio::fs::write(root_b.path().join("from-b.txt"), b"B's file").await?;
+    // Owner writes a file after joiner is connected
+    tokio::fs::write(root_a.path().join("late-file.txt"), b"late write").await?;
 
-    // Wait for both files to appear on both sides
-    let file_a_on_b = root_b.path().join("from-a.txt");
-    let file_b_on_a = root_a.path().join("from-b.txt");
-
-    wait_until(Duration::from_secs(45), Duration::from_secs(1), || {
-        let a = file_a_on_b.clone();
-        let b = file_b_on_a.clone();
-        async move { Ok(a.exists() && b.exists()) }
+    let target = root_b.path().join("late-file.txt");
+    wait_until(Duration::from_secs(60), Duration::from_secs(1), || {
+        let t = target.clone();
+        async move { Ok(t.exists()) }
     })
     .await
-    .map_err(|_| anyhow::anyhow!("concurrent files did not appear on both sides within 45s"))?;
+    .map_err(|_| anyhow::anyhow!("late-file.txt did not appear in B's rootPath within 60s"))?;
 
-    // Verify content
-    assert_eq!(tokio::fs::read(&file_a_on_b).await?, b"A's file");
-    assert_eq!(tokio::fs::read(&file_b_on_a).await?, b"B's file");
+    assert_eq!(tokio::fs::read(&target).await?, b"late write");
 
     node_a.close().await;
     node_b.close().await;

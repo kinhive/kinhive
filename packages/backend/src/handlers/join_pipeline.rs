@@ -150,9 +150,12 @@ pub async fn validate_entitlement(
 
     if let Some(ref cedar_text) = ent.cedar_policy {
         let now_ts = chrono::Utc::now().timestamp();
+        // If the entitlement is already claimed by this same node (rejoin),
+        // report use_count as 0 so the Cedar policy doesn't block the rejoin.
+        let is_rejoin = ent.grantee_node_id.as_deref() == Some(&requester_node_id);
         let ctx = JoinContext {
             current_timestamp: now_ts,
-            use_count: ent.use_count,
+            use_count: if is_rejoin { 0 } else { ent.use_count },
         };
         let decision = state.policy_engine.evaluate_entitlement_join(
             &ent.entitlement_id,

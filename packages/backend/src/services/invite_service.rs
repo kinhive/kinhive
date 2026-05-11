@@ -47,12 +47,9 @@ pub async fn create_invite(
         .ok_or_else(|| AppError::internal("ticket issued with no entitlements"))?;
 
     // Build source node info from our endpoint.
-    let relay_url = state
-        .endpoint
-        .addr()
-        .relay_urls()
-        .next()
-        .map(|u| u.to_string());
+    let addr = state.endpoint.addr();
+    let relay_url = addr.relay_urls().next().map(|u| u.to_string());
+    let direct_addresses: Vec<String> = addr.ip_addrs().map(|a| a.to_string()).collect();
 
     let invite = SpaceInvite {
         space_id: space_id.to_string(),
@@ -60,6 +57,7 @@ pub async fn create_invite(
         source_nodes: vec![InviteSource {
             node_id: state.our_node_id.clone(),
             relay_url,
+            direct_addresses,
         }],
     };
 
@@ -97,6 +95,14 @@ pub async fn redeem_invite(
                     .map_err(|_| AppError::bad_request("invalid relay_url in invite"))?;
                 addr = addr.with_relay_url(relay);
             }
+            let direct: Vec<std::net::SocketAddr> = src
+                .direct_addresses
+                .iter()
+                .filter_map(|a| a.parse().ok())
+                .collect();
+            for da in direct {
+                addr = addr.with_ip_addr(da);
+            }
             Ok(addr)
         })
         .collect::<Result<Vec<_>, AppError>>()?;
@@ -112,14 +118,25 @@ pub async fn redeem_invite(
     let ticket = iroh_docs::DocTicket::new(capability, nodes);
     let ticket_str = ticket.to_string();
 
-    // 4. Claim entitlement remotely
-    claim_remote_entitlement(state, &ticket, &ticket_str, &invite.entitlement_id).await?;
+    // 4. Check if this is a local invite (issued by this node).
+    //    If so, validate locally rather than attempting remote ALPN claim.
+    let local_ticket = validate_local_ticket(state, &ticket_str).await?;
+    let local_entitlement = if let Some(ref lt) = local_ticket {
+        Some(validate_entitlement(state, &invite.entitlement_id, lt).await?)
+    } else {
+        None
+    };
+
+    if local_ticket.is_none() {
+        // Remote invite: claim entitlement via ALPN protocol
+        claim_remote_entitlement(state, &ticket, &ticket_str, &invite.entitlement_id).await?;
+    }
 
     // 5. Import ticket + start sync
     let imported = import_and_start_sync(state, ticket).await?;
 
-    // 6. Record peer grants (no local entitlement info)
-    record_peer_grants(state, &imported, None).await?;
+    // 6. Record peer grants
+    record_peer_grants(state, &imported, local_entitlement.as_ref()).await?;
 
     // 7. Setup root path + watcher/read-sync
     let root_path = setup_root_path(
@@ -130,15 +147,22 @@ pub async fn redeem_invite(
     )
     .await?;
 
-    // 8. Finalize — record joined ticket, activity
+    // 8. Consume local ticket (if applicable)
+    let consumed_ticket_id = if let Some(ref lt) = local_ticket {
+        consume_local_ticket(state, lt).await?
+    } else {
+        None
+    };
+
+    // 9. Finalize — record joined ticket, activity
     let share = finalize_join(
         state,
         imported.doc.id(),
         ticket_str,
         root_path,
         imported.capability,
-        None, // no local ticket to consume
-        None, // no local entitlement
+        consumed_ticket_id,
+        local_entitlement.as_ref(),
     )
     .await?;
 

@@ -1,19 +1,17 @@
 //! Share handlers: CRUD, ticket issuance, join, sync progress.
 
-use std::{path::PathBuf, str::FromStr, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use axum::{Json, extract::State};
 
 use crate::AppState;
 use crate::api_types::{
-    EntitlementRecord, Share, ShareConflictsQuery, ShareCreateInput, ShareJoinInput,
-    ShareRemoveInput, ShareSyncProgressQuery, ShareSyncProgressResponse, ShareTicketInput,
-    SyncConflictRecord, TicketResponse, ValidatePathInput, ValidatePathResponse,
+    Share, ShareConflictsQuery, ShareCreateInput, ShareRemoveInput, ShareSyncProgressQuery,
+    ShareSyncProgressResponse, SyncConflictRecord, ValidatePathInput, ValidatePathResponse,
 };
 use crate::error::AppError;
 use crate::fs::{RootPathPurpose, validate_root_path};
 use crate::services::share_service;
-use crate::ticket_policy::TicketStatus;
 
 use crate::api_types::ErrorResponse;
 
@@ -89,137 +87,6 @@ pub async fn share_create(
         root_path: created.root_path,
         capability: "Write".to_string(),
     }))
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/shareTicket",
-    request_body = ShareTicketInput,
-    responses(
-        (status = 200, description = "Generated share ticket", body = TicketResponse),
-        (status = 400, description = "Bad request", body = ErrorResponse),
-        (status = 500, description = "Failed to generate ticket", body = ErrorResponse)
-    )
-)]
-pub async fn share_ticket(
-    State(state): State<Arc<AppState>>,
-    Json(input): Json<ShareTicketInput>,
-) -> Result<Json<TicketResponse>, AppError> {
-    let issued = share_service::issue_ticket(
-        &state,
-        &input.doc_id,
-        &input.mode,
-        input.expires_at,
-        input.constraints,
-        input.entitlement_count,
-    )
-    .await?;
-
-    let raw_ticket = &issued.ticket_string;
-    let entitlement_records = issued
-        .entitlements
-        .into_iter()
-        .map(|e| {
-            let combined =
-                crate::domain::app_ticket::format_app_ticket(raw_ticket, &e.entitlement_id);
-            let mut rec = EntitlementRecord::from(e);
-            rec.ticket = Some(combined);
-            rec
-        })
-        .collect();
-
-    Ok(Json(TicketResponse {
-        id: issued.ticket_id,
-        ticket: issued.ticket_string,
-        status: TicketStatus::Pending,
-        created_at: issued.created_at,
-        expires_at: issued.expires_at,
-        use_count: 0,
-        constraints: issued.constraints,
-        constraints_label: issued.constraints_label,
-        entitlements: entitlement_records,
-    }))
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/shareJoin",
-    request_body = ShareJoinInput,
-    responses(
-        (status = 200, description = "Joined share", body = Share),
-        (status = 400, description = "Bad request", body = ErrorResponse),
-        (status = 408, description = "Join timed out", body = ErrorResponse)
-    )
-)]
-pub async fn share_join(
-    State(state): State<Arc<AppState>>,
-    Json(input): Json<ShareJoinInput>,
-) -> Result<Json<Share>, AppError> {
-    use super::join_pipeline::*;
-    use crate::domain::app_ticket::parse_app_ticket;
-
-    // Parse ticket string — requires combined `<DocTicket>#<entitlementId>` format.
-    let parsed = parse_app_ticket(&input.ticket)?;
-    let raw_ticket = parsed.doc_ticket;
-    let entitlement_id = parsed.entitlement_id;
-
-    // Step 1: Validate local ticket (if issued by this node)
-    let local_ticket = validate_local_ticket(&state, &raw_ticket).await?;
-
-    // Step 2: Validate entitlement (for local tickets)
-    let entitlement = if let Some(ref lt) = local_ticket {
-        Some(validate_entitlement(&state, &entitlement_id, lt).await?)
-    } else {
-        None
-    };
-
-    // Parse the iroh ticket
-    let ticket = iroh_docs::DocTicket::from_str(&raw_ticket)
-        .map_err(|_| AppError::bad_request("invalid ticket"))?;
-    if ticket.nodes.is_empty() {
-        return Err(AppError::bad_request("ticket contains no nodes"));
-    }
-
-    // Step 3: Claim entitlement remotely (for foreign tickets)
-    if local_ticket.is_none() {
-        claim_remote_entitlement(&state, &ticket, &raw_ticket, &entitlement_id).await?;
-    }
-
-    // Step 4: Import ticket + start sync
-    let imported = import_and_start_sync(&state, ticket).await?;
-
-    // Step 5: Record peer grants
-    record_peer_grants(&state, &imported, entitlement.as_ref()).await?;
-
-    // Step 6: Setup root path + watcher/read-sync
-    let root_path = setup_root_path(
-        state.clone(),
-        imported.doc.id(),
-        imported.capability,
-        input.root_path,
-    )
-    .await?;
-
-    // Step 7: Consume local ticket
-    let consumed_ticket_id = if let Some(ref lt) = local_ticket {
-        consume_local_ticket(&state, lt).await?
-    } else {
-        None
-    };
-
-    // Step 8: Finalize — claim entitlement, record joined ticket, activity
-    let share = finalize_join(
-        &state,
-        imported.doc.id(),
-        raw_ticket,
-        root_path,
-        imported.capability,
-        consumed_ticket_id,
-        entitlement.as_ref(),
-    )
-    .await?;
-
-    Ok(Json(share))
 }
 
 #[utoipa::path(

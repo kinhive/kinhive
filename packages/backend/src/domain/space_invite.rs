@@ -18,6 +18,9 @@ pub struct InviteSource {
     /// Optional relay URL for NAT traversal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
+    /// Direct socket addresses (for LAN/local connections without relay).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub direct_addresses: Vec<String>,
 }
 
 /// A Space Invite — the user-facing sharing primitive.
@@ -74,10 +77,12 @@ mod tests {
                 InviteSource {
                     node_id: "node_aaa".to_string(),
                     relay_url: Some("https://relay.example.com".to_string()),
+                    direct_addresses: vec![],
                 },
                 InviteSource {
                     node_id: "node_bbb".to_string(),
                     relay_url: None,
+                    direct_addresses: vec![],
                 },
             ],
         }
@@ -133,6 +138,7 @@ mod tests {
             source_nodes: vec![InviteSource {
                 node_id: "n1".to_string(),
                 relay_url: None,
+                direct_addresses: vec![],
             }],
         };
         let encoded = invite.to_string_repr();
