@@ -49,3 +49,9 @@ commit-msg:
     spdd-instruction-gate:
       run: bash scripts/hooks/commitmsg-spdd-instruction-gate.sh {1}
       fail_text: "Include SPDD and Instructions-Read lines in commit message."
+
+pre-push:
+  commands:
+    advisory-spdd-lint:
+      run: bash scripts/hooks/advisory-spdd-lint.sh
+      fail_text: ""

@@ -36,4 +36,20 @@ if [ "$mode" = "lightweight" ]; then
   fi
 fi
 
+# --- Optional advisory trailers (warn, don't block) ---
+
+# SPDD-Prompt: path — validate referenced file exists on disk
+spdd_prompt="$(printf '%s\n' "$msg" | sed -nE 's/^SPDD-Prompt: (.+)$/\1/p' | head -n1)"
+if [ -n "$spdd_prompt" ] && [ ! -f "$spdd_prompt" ]; then
+  echo "[commit-msg-gate] WARNING: SPDD-Prompt references '$spdd_prompt' which does not exist on disk."
+fi
+
+# Behavior-Changed: yes — advise if specs/ not staged
+behavior_changed="$(printf '%s\n' "$msg" | sed -nE 's/^Behavior-Changed: (.+)$/\1/p' | head -n1)"
+if [ "$behavior_changed" = "yes" ]; then
+  if ! printf '%s\n' "$staged_files" | grep -qE '^specs/'; then
+    echo "[commit-msg-gate] WARNING: Behavior-Changed: yes but no specs/ file staged. Consider updating specs/."
+  fi
+fi
+
 exit 0

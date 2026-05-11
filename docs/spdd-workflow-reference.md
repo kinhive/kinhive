@@ -1,6 +1,99 @@
 # SPDD Workflow Reference
 
-This document covers naming conventions, file lifecycle, git conventions, and the review workflow for SPDD artifacts.
+This document is the **canonical source** for the SPDD workflow. Other files (`.github/copilot-instructions.md`, path-specific instructions) should link here for process details rather than duplicating them.
+
+## Artifact Roles
+
+| Artifact         | Role                                                     | Mutability                                               |
+| ---------------- | -------------------------------------------------------- | -------------------------------------------------------- |
+| `requirements/`  | Business intent, backlog history                         | Append/supersede; don't rewrite historical intent        |
+| `specs/`         | Current observable behavior — test and review contract   | Update in the same change as behavior                    |
+| `spdd/analysis/` | Durable context, research, decision rationale            | Add new analysis when assumptions change                 |
+| `spdd/prompt/`   | REASONS Canvas — implementation contract for AI builders | Living; update via `/spdd-prompt-update` or `/spdd-sync` |
+| `spdd/review/`   | Temporary alignment/drift review reports                 | Ephemeral; delete after findings resolved                |
+| `spdd/archive/`  | Inactive SPDD artifacts retained for audit               | Never used for active truth                              |
+| `spdd/template/` | Reusable norms and safeguards for canvas generation      | Update as conventions evolve                             |
+
+### Relationship between `specs/` and `spdd/prompt/`
+
+- **`specs/`** describe _what the system currently does_ — observable behavior.
+- **`spdd/prompt/`** describe _how to build or modify a feature_ — implementation contract.
+- Both are authoritative for their purpose. Neither replaces the other.
+- When behavior changes, both must be updated in the same commit.
+
+## Classify → Implement → Review
+
+Before making edits, classify the task:
+
+```mermaid
+flowchart TD
+    START["New task"] --> CLASSIFY{"SPDD full or lightweight?"}
+    CLASSIFY -->|Full| IDENTIFY["Identify related artifacts:<br/>requirements/ + specs/ + spdd/prompt/"]
+    CLASSIFY -->|Lightweight| WAIVER["Add entry to lightweight-waiver.md"]
+    IDENTIFY --> BEHAVIOR{"New behavior?"}
+    BEHAVIOR -->|Yes| SPEC["Update specs/ + canvas before/alongside code"]
+    BEHAVIOR -->|No refactor| CODE["Change code → /spdd-sync"]
+    SPEC --> IMPL["Implement"]
+    CODE --> IMPL
+    IMPL --> REVIEW["/spdd-code-review"]
+    REVIEW --> MERGE["Resolve findings → merge → delete review"]
+    WAIVER --> IMPL_L["Implement + commit"]
+```
+
+### When to use Full SPDD
+
+- New features with business logic spanning multiple modules
+- Architectural changes or new domain concepts
+- Changes to sync, reconciliation, permission, or API contract logic
+
+### When to use Lightweight SPDD
+
+- Bug fixes with clear root cause
+- Formatting/linting fixes
+- Documentation-only changes
+- One-off scripts or tooling tweaks
+- Dependency updates within semver
+
+## Review Lifecycle
+
+1. **Created**: After `/spdd-code-review` for full SPDD changes.
+2. **Active**: While findings are unresolved — blocking merge.
+3. **Resolved**: All findings addressed in code. Two options:
+   - **Delete** the review file (default for routine reviews).
+   - **Archive** to `spdd/archive/` if insights are durable.
+4. Prefer a separate AI reviewer from the builder when practical.
+
+## Archive Rules
+
+`spdd/archive/` is created only when the first artifact is archived.
+
+### What goes to archive
+
+- Completed review reports with durable insights
+- Obsolete analysis superseded by newer analysis
+- Canvas for features that shipped and are unlikely to change
+
+### What stays active
+
+- All `specs/` files (always current behavior)
+- All `spdd/prompt/` files for features under active development
+- All `spdd/template/` files
+
+### Archive process
+
+1. Move file to `spdd/archive/`
+2. Add front-matter: `Archived: YYYY-MM-DD` and `Superseded-By: <path>` (if applicable)
+3. Update any links pointing to the archived file
+
+## Guideline Audit
+
+To prevent agent instructions from growing unbounded:
+
+1. Before adding new always-on guidance, identify the current canonical location for that topic.
+2. Prefer replacing or consolidating older instructions over appending another section.
+3. Path-specific instructions link to this document for SPDD workflow rules — they don't repeat them.
+4. Periodic audit: remove stale instructions that no longer apply to the codebase.
+5. Any new instruction must state what it replaces or why it must be additive.
 
 ## File Naming Convention
 

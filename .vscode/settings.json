@@ -80,6 +80,7 @@
 		"grep": true,
 		"find": true,
 		"wc": true,
-		"stat": true
+		"stat": true,
+		"git push": true
 	}
 }

@@ -1479,9 +1479,7 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
                 serde_json::json!({ "invite": invite_str }).to_string(),
             )?)
             .await?;
-        let status = join_resp.status();
-        let body = json_body(join_resp).await?;
-        assert_eq!(status, StatusCode::OK, "rejoin should succeed, got: {body}");
+        assert_eq!(join_resp.status(), StatusCode::OK);
 
         Ok(())
     })

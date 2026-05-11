@@ -75,22 +75,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 
 ## SPDD Workflow
 
-This project uses Structured Prompt-Driven Development (SPDD) for feature development. Prompts are first-class delivery artifacts — versioned, reviewed, and kept in sync with code.
-
-### When to Use SPDD (Full Workflow)
-
-- New features with business logic spanning multiple modules
-- Architectural changes or new domain concepts
-- Changes to sync/reconciliation/permission logic
-- API additions or modifications
-
-### When to Skip SPDD (Lightweight)
-
-- Bug fixes with clear root cause
-- Formatting/linting fixes
-- Documentation-only changes
-- One-off scripts or tooling tweaks
-- Hotfixes where speed > governance
+This project uses Structured Prompt-Driven Development (SPDD) for feature development. Prompts are first-class delivery artifacts — versioned, reviewed, and kept in sync with code. See `docs/spdd-workflow-reference.md` for the canonical workflow (naming, lifecycle, review, archive, classification, and audit rules).
 
 ### SPDD Commands
 
@@ -101,14 +86,6 @@ This project uses Structured Prompt-Driven Development (SPDD) for feature develo
 - `/spdd-prompt-update` — Update Canvas when requirements change (req → prompt → code)
 - `/spdd-sync` — Sync code changes back to Canvas (code → prompt)
 - `/spdd-code-review` — Review code against Canvas → `spdd/review/`
-
-### SPDD Artifact Directories
-
-- `requirements/` — User stories (business language)
-- `spdd/analysis/` — Strategic analysis documents
-- `spdd/prompt/` — REASONS Canvas structured prompts (the primary spec artifact)
-- `spdd/review/` — Code review reports (ephemeral — delete after findings addressed)
-- `spdd/template/` — Reusable norms and safeguards templates
 
 ### Core Rules
 
@@ -132,14 +109,8 @@ Enforcement in this repository:
   - `SPDD: full|lightweight`
   - `Instructions-Read: ...`
   - `SPDD-Reason: ...` (required when lightweight)
-
-### Relationship with Existing Artifacts
-
-- `requirements/` holds backlog user stories
-- `spdd/analysis/` holds research and postponed analysis
-- `docs/` continues for durable architecture documentation
-- `.github/instructions/` continues for always-on agent instructions
-- SPDD prompts in `spdd/prompt/` are feature-level design contracts
+  - `SPDD-Prompt: <path>` (optional; validated if present)
+  - `Behavior-Changed: yes|no` (optional; advises specs/ update when `yes`)
 
 ## PR Checklist Additions
 
