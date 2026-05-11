@@ -295,3 +295,28 @@ pub struct InviteCreateResponse {
     /// Optional expiry timestamp.
     pub expires_at: Option<String>,
 }
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteListQuery {
+    /// The space (share) ID to list invites for.
+    pub space_id: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteListItem {
+    pub entitlement_id: String,
+    pub status: String,
+    pub created_at: String,
+    pub expires_at: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteRedeemInput {
+    /// The invite string to redeem (starts with `shinv1_`).
+    pub invite: String,
+    /// Optional root path for synced content.
+    pub root_path: Option<String>,
+}

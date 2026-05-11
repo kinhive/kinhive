@@ -206,16 +206,14 @@ export component ShareDetails(&{
 			const constraints = buildConstraints();
 			const expiresAtValue =
 				useExpiry && expiresAt ? new Date(expiresAt).toISOString() : undefined;
-			const res = await apiDataClient.issueShareTicket(
+			const res = await apiDataClient.createInvite(
 				{
-					docId: shareId,
-					mode: selectedMode,
+					spaceId: shareId,
 					expiresAt: expiresAtValue,
 					constraints,
 				},
 			);
-			const entTicket = res.entitlements[0]?.ticket;
-			ticket = entTicket ?? res.ticket;
+			ticket = res.invite;
 			await onTicketIssued?.();
 		} catch (e) {
 			error = (e as Error).message;

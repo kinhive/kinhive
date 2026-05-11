@@ -69,7 +69,7 @@ use ticket_policy::{TicketConstraint, TicketPolicyEngine, TicketStatus};
 use ticket_store::SqliteTicketStore;
 
 use handlers::entitlements::{entitlement_revoke, entitlements_list};
-use handlers::invites::invite_create;
+use handlers::invites::{invite_create, invite_list, invite_redeem};
 use handlers::meta::{mounts_list, node_info, openapi_json};
 use handlers::shares::{
     share_conflicts, share_create, share_join, share_remove, share_sync_progress, share_ticket,
@@ -131,12 +131,12 @@ pub struct ServerHandles {
         handlers::entitlements::entitlement_revoke,
         handlers::shares::share_create,
         handlers::shares::validate_path,
-        handlers::shares::share_ticket,
-        handlers::shares::share_join,
         handlers::shares::share_remove,
         handlers::shares::share_sync_progress,
         handlers::shares::share_conflicts,
-        handlers::invites::invite_create
+        handlers::invites::invite_create,
+        handlers::invites::invite_list,
+        handlers::invites::invite_redeem
     ),
     components(schemas(
         NodeAddrResponse,
@@ -163,14 +163,14 @@ pub struct ServerHandles {
         ShareCreateInput,
         ValidatePathInput,
         ValidatePathResponse,
-        ShareTicketInput,
-        ShareJoinInput,
         ShareRemoveInput,
         ShareSyncProgressResponse,
         SyncConflictRecord,
         TicketResponse,
         InviteCreateInput,
         InviteCreateResponse,
+        InviteListItem,
+        InviteRedeemInput,
         TicketConstraint,
         TicketStatus,
         ErrorResponse
@@ -388,12 +388,12 @@ pub async fn create_app_from_endpoint(
         .route("/api/entitlements/revoke", post(entitlement_revoke))
         .route("/api/shareCreate", post(share_create))
         .route("/api/validatePath", post(validate_path))
-        .route("/api/shareTicket", post(share_ticket))
-        .route("/api/shareJoin", post(share_join))
         .route("/api/shareRemove", post(share_remove))
         .route("/api/shareSyncProgress", get(share_sync_progress))
         .route("/api/shareConflicts", get(share_conflicts))
         .route("/api/invites/create", post(invite_create))
+        .route("/api/invites/list", get(invite_list))
+        .route("/api/invites/redeem", post(invite_redeem))
         .with_state(state.clone());
 
     Ok((
@@ -407,6 +407,18 @@ pub async fn create_app_from_endpoint(
         },
         state,
     ))
+}
+
+/// Add legacy share routes (shareTicket, shareJoin) for backward-compatible tests.
+///
+/// These routes are removed from the production API (see Story 32, AC-4).
+/// Test code can call this to add them back to the router when needed.
+pub fn with_legacy_share_routes(app: Router, state: Arc<AppState>) -> Router {
+    let legacy = Router::new()
+        .route("/api/shareTicket", post(share_ticket))
+        .route("/api/shareJoin", post(share_join))
+        .with_state(state);
+    app.merge(legacy)
 }
 
 /// Run the production server (reads config from environment).

@@ -166,6 +166,120 @@
         }
       }
     },
+    "/api/invites/list": {
+      "get": {
+        "tags": [
+          "handlers::invites"
+        ],
+        "operationId": "invite_list",
+        "parameters": [
+          {
+            "name": "spaceId",
+            "in": "query",
+            "description": "Space ID to list invites for",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of invites for the space",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InviteListItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invites/redeem": {
+      "post": {
+        "tags": [
+          "handlers::invites"
+        ],
+        "operationId": "invite_redeem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRedeemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Joined share",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Share"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/mounts": {
       "get": {
         "tags": [
@@ -458,56 +572,6 @@
         }
       }
     },
-    "/api/shareJoin": {
-      "post": {
-        "tags": [
-          "handlers::shares"
-        ],
-        "operationId": "share_join",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ShareJoinInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Joined share",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Share"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "408": {
-            "description": "Join timed out",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/sharePeers": {
       "get": {
         "tags": [
@@ -618,56 +682,6 @@
           },
           "404": {
             "description": "No sync progress found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/shareTicket": {
-      "post": {
-        "tags": [
-          "handlers::shares"
-        ],
-        "operationId": "share_ticket",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ShareTicketInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Generated share ticket",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TicketResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Failed to generate ticket",
             "content": {
               "application/json": {
                 "schema": {
@@ -1088,6 +1102,50 @@
           }
         }
       },
+      "InviteListItem": {
+        "type": "object",
+        "required": [
+          "entitlementId",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "entitlementId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "InviteRedeemInput": {
+        "type": "object",
+        "required": [
+          "invite"
+        ],
+        "properties": {
+          "invite": {
+            "type": "string",
+            "description": "The invite string to redeem (starts with `shinv1_`)."
+          },
+          "rootPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional root path for synced content."
+          }
+        }
+      },
       "IssuedTicketRecord": {
         "type": "object",
         "required": [
@@ -1421,24 +1479,6 @@
           }
         }
       },
-      "ShareJoinInput": {
-        "type": "object",
-        "required": [
-          "ticket"
-        ],
-        "properties": {
-          "rootPath": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "ticket": {
-            "type": "string",
-            "description": "Combined ticket string in `<DocTicket>#<entitlementId>` format."
-          }
-        }
-      },
       "SharePeerResponse": {
         "type": "object",
         "required": [
@@ -1514,43 +1554,6 @@
             "minimum": 0
           },
           "updatedAt": {
-            "type": "string"
-          }
-        }
-      },
-      "ShareTicketInput": {
-        "type": "object",
-        "required": [
-          "docId",
-          "mode"
-        ],
-        "properties": {
-          "constraints": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Vec"
-              }
-            ]
-          },
-          "docId": {
-            "type": "string"
-          },
-          "entitlementCount": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Number of entitlements to create (default 1).",
-            "minimum": 0
-          },
-          "expiresAt": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "mode": {
             "type": "string"
           }
         }

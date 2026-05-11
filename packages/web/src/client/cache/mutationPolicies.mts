@@ -1,5 +1,8 @@
 import type {
 	ActivityEvent,
+	InviteCreateInput,
+	InviteCreateResponse,
+	InviteRedeemInput,
 	IssuedTicket,
 	JoinedTicket,
 	PeerGrantResponse,
@@ -9,11 +12,8 @@ import type {
 	PeerShareRevokeInput,
 	Share,
 	ShareCreateInput,
-	ShareJoinInput,
 	SharePeer,
 	ShareRemoveInput,
-	ShareTicketInput,
-	ShareTicketOutput,
 	TicketRevokeInput,
 } from "../api-contracts.mts";
 import { apiRestClient } from "../api-rest.mts";
@@ -65,7 +65,7 @@ export const mutationPolicyMap = {
 			];
 		},
 	},
-	joinShare: {
+	redeemInvite: {
 		metadata: {
 			hints: ["shares", "tickets.joined", "activity", "peers"],
 			highRisk: true,
@@ -157,7 +157,7 @@ export const mutationPolicyMap = {
 			return [queryKeys.peers(), queryKeys.sharePeers(input.shareId)];
 		},
 	},
-	issueShareTicket: {
+	createInvite: {
 		metadata: {
 			hints: ["tickets.issued", "activity"],
 		},
@@ -185,7 +185,7 @@ function optimisticCreateShare(input: ShareCreateInput): Rollback {
 	]);
 }
 
-function optimisticJoinShare(input: ShareJoinInput): Rollback {
+function optimisticRedeemInvite(input: InviteRedeemInput): Rollback {
 	const optimisticShare: Share = {
 		id: `optimistic:join:${Date.now()}`,
 		name: "Joining share...",
@@ -200,7 +200,7 @@ function optimisticJoinShare(input: ShareJoinInput): Rollback {
 
 	const optimisticJoinedTicket: JoinedTicket = {
 		id: `optimistic:ticket:${Date.now()}`,
-		ticket: input.ticket,
+		ticket: input.invite,
 		shareId: optimisticShare.id,
 		joinedAt: new Date().toISOString(),
 		rootPath: input.rootPath ?? null,
@@ -272,12 +272,14 @@ export function createShareWithPolicy(input: ShareCreateInput): Promise<Share> {
 	});
 }
 
-export function joinShareWithPolicy(input: ShareJoinInput): Promise<Share> {
+export function redeemInviteWithPolicy(
+	input: InviteRedeemInput,
+): Promise<Share> {
 	return runMutation({
-		name: "joinShare",
+		name: "redeemInvite",
 		variables: input,
-		execute: (variables) => apiRestClient.joinShare(variables),
-		optimistic: optimisticJoinShare,
+		execute: (variables) => apiRestClient.redeemInvite(variables),
+		optimistic: optimisticRedeemInvite,
 	});
 }
 
@@ -332,13 +334,13 @@ export function updatePeerGrantWithPolicy(
 	});
 }
 
-export function issueShareTicketWithPolicy(
-	input: ShareTicketInput,
-): Promise<ShareTicketOutput> {
+export function createInviteWithPolicy(
+	input: InviteCreateInput,
+): Promise<InviteCreateResponse> {
 	return runMutation({
-		name: "issueShareTicket",
+		name: "createInvite",
 		variables: input,
-		execute: (variables) => apiRestClient.issueShareTicket(variables),
+		execute: (variables) => apiRestClient.createInvite(variables),
 	});
 }
 

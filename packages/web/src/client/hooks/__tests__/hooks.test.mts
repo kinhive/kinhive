@@ -30,6 +30,7 @@ const mockApiDataClient = {
 	listShares: vi.fn(),
 	createShare: vi.fn(),
 	joinShare: vi.fn(),
+	redeemInvite: vi.fn(),
 	removeShare: vi.fn(),
 	listIssuedTickets: vi.fn(),
 	listJoinedTickets: vi.fn(),
@@ -107,29 +108,29 @@ describe("useShares", () => {
 		expect(hook.lastError).toBe("create failed");
 	});
 
-	it("joinShare passes combined ticket string to backend", async () => {
+	it("joinShare passes invite string to backend", async () => {
 		const joined = { id: "s-joined" };
-		mockApiDataClient.joinShare.mockResolvedValue(joined);
+		mockApiDataClient.redeemInvite.mockResolvedValue(joined);
 		mockApiDataClient.listShares.mockResolvedValue([joined]);
 
 		const hook = useShares();
-		await hook.joinShare("ticket-abc#ent-123", "/mirror");
+		await hook.joinShare("shinv1_abc123", "/mirror");
 
-		expect(mockApiDataClient.joinShare).toHaveBeenCalledWith({
-			ticket: "ticket-abc#ent-123",
+		expect(mockApiDataClient.redeemInvite).toHaveBeenCalledWith({
+			invite: "shinv1_abc123",
 			rootPath: "/mirror",
 		});
 	});
 
-	it("joinShare works without entitlement id", async () => {
-		mockApiDataClient.joinShare.mockResolvedValue({ id: "s-j" });
+	it("joinShare works without root path", async () => {
+		mockApiDataClient.redeemInvite.mockResolvedValue({ id: "s-j" });
 		mockApiDataClient.listShares.mockResolvedValue([]);
 
 		const hook = useShares();
-		await hook.joinShare("ticket-only");
+		await hook.joinShare("shinv1_invite");
 
-		expect(mockApiDataClient.joinShare).toHaveBeenCalledWith({
-			ticket: "ticket-only",
+		expect(mockApiDataClient.redeemInvite).toHaveBeenCalledWith({
+			invite: "shinv1_invite",
 			rootPath: undefined,
 		});
 	});

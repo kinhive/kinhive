@@ -11,7 +11,9 @@ use backend_rs::event_emitter::{emit, peer_event, ticket_event};
 use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
 use backend_rs::ticket_reducer::TicketEvent;
 use backend_rs::ticket_store::StoredIssuedTicket;
-use backend_rs::{AppState, auth::AuthHook, create_app, create_app_with_state};
+use backend_rs::{
+    AppState, auth::AuthHook, create_app, create_app_with_state, with_legacy_share_routes,
+};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use rusqlite::{Connection, OptionalExtension};
@@ -31,7 +33,24 @@ where
     Fut: Future<Output = anyhow::Result<()>>,
 {
     let dir = tempdir()?;
-    let (router, handles) = create_app(dir.path().to_path_buf(), AuthHook::new()).await?;
+    let (router, handles, state) =
+        create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
+    let router = with_legacy_share_routes(router, state);
+    let result = f(router, dir).await;
+    handles.close().await;
+    result
+}
+
+/// Same as [`with_app`] but includes legacy shareTicket/shareJoin routes.
+async fn with_app_legacy<F, Fut>(f: F) -> anyhow::Result<()>
+where
+    F: FnOnce(axum::Router, tempfile::TempDir) -> Fut,
+    Fut: Future<Output = anyhow::Result<()>>,
+{
+    let dir = tempdir()?;
+    let (router, handles, state) =
+        create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
+    let router = with_legacy_share_routes(router, state);
     let result = f(router, dir).await;
     handles.close().await;
     result
@@ -45,6 +64,7 @@ where
     let dir = tempdir()?;
     let (router, handles, state) =
         create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
+    let router = with_legacy_share_routes(router, state.clone());
     let result = f(router, state, dir).await;
     handles.close().await;
     result

@@ -11,7 +11,7 @@ const mockApiDataClient = vi.hoisted(() => ({
 	getShareSyncProgress: vi.fn(),
 	revokeSharePeer: vi.fn(),
 	updatePeerGrant: vi.fn(),
-	issueShareTicket: vi.fn(),
+	createInvite: vi.fn(),
 	removeShare: vi.fn(),
 }));
 
@@ -64,21 +64,11 @@ describe("ShareDetails", () => {
 		]);
 		mockApiDataClient.listSharePeers.mockResolvedValue([]);
 		mockApiDataClient.getShareSyncProgress.mockResolvedValue(null);
-		mockApiDataClient.issueShareTicket.mockResolvedValue({
-			id: "ticket-1",
-			ticket: "generated-token",
-			entitlements: [
-				{
-					entitlementId: "entitlement-1",
-					ticket: "generated-token#entitlement-1",
-				},
-			],
-			constraints: [],
-			constraintsLabel: "single use",
+		mockApiDataClient.createInvite.mockResolvedValue({
+			invite: "shinv1_generated_invite",
+			entitlementId: "entitlement-1",
 			createdAt: "2024-01-15T10:30:00Z",
 			expiresAt: null,
-			status: "pending",
-			useCount: 0,
 		});
 		Object.defineProperty(navigator, "clipboard", {
 			value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -108,10 +98,9 @@ describe("ShareDetails", () => {
 		createButton.click();
 		await flushAsync();
 
-		expect(mockApiDataClient.issueShareTicket).toHaveBeenCalledWith(
+		expect(mockApiDataClient.createInvite).toHaveBeenCalledWith(
 			expect.objectContaining({
-				docId: "share-1",
-				mode: "Read",
+				spaceId: "share-1",
 				constraints: expect.arrayContaining([
 					expect.objectContaining({ type: "max_uses", max: 1 }),
 					expect.objectContaining({ type: "expires_after" }),
@@ -121,7 +110,7 @@ describe("ShareDetails", () => {
 		expect(onTicketIssued).toHaveBeenCalled();
 		expect(
 			(target.querySelector("textarea") as HTMLTextAreaElement).value,
-		).toBe("generated-token#entitlement-1");
+		).toBe("shinv1_generated_invite");
 
 		const copyButton = Array.from(target.querySelectorAll("button")).find(
 			(button) => button.textContent?.trim() === "Copy link",
@@ -129,7 +118,7 @@ describe("ShareDetails", () => {
 		copyButton.click();
 		await flushAsync();
 		expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-			"generated-token#entitlement-1",
+			"shinv1_generated_invite",
 		);
 	});
 });

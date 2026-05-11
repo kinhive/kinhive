@@ -775,6 +775,53 @@ pub struct IssuedTicket {
     pub entitlements: Vec<crate::entitlement_store::StoredEntitlement>,
 }
 
+/// Create a batch of entitlement records for a ticket.
+fn create_entitlement_batch(
+    ticket_id: &str,
+    share_id: &str,
+    count: u32,
+    constraints: &[crate::ticket_policy::TicketConstraint],
+    expires_at: &Option<String>,
+    created_at: &str,
+    created_ts: i64,
+) -> Vec<crate::entitlement_store::StoredEntitlement> {
+    use crate::ticket_policy::{TicketConstraint, TicketPolicyEngine};
+
+    let count = count.max(1) as usize;
+    let max_uses = constraints
+        .iter()
+        .find_map(|c| match c {
+            TicketConstraint::MaxUses { max } => Some(*max),
+            #[allow(unreachable_patterns)]
+            _ => None,
+        })
+        .unwrap_or(1);
+    let constraints_vec: Vec<_> = constraints.to_vec();
+
+    (0..count)
+        .map(|_| {
+            let ent_id = uuid::Uuid::new_v4().to_string();
+            let cedar = TicketPolicyEngine::generate_entitlement_permit_policy(
+                &ent_id,
+                share_id,
+                &constraints_vec,
+                created_ts,
+            );
+            crate::entitlement_store::StoredEntitlement {
+                entitlement_id: ent_id,
+                issued_ticket_id: ticket_id.to_string(),
+                grantee_node_id: None,
+                status: TicketStatus::Pending,
+                max_uses,
+                use_count: 0,
+                expires_at: expires_at.clone(),
+                created_at: created_at.to_string(),
+                cedar_policy: Some(cedar),
+            }
+        })
+        .collect()
+}
+
 /// Issue a share ticket: generate iroh ticket, Cedar policy, and entitlement records.
 pub async fn issue_ticket(
     state: &AppState,
@@ -785,7 +832,7 @@ pub async fn issue_ticket(
     entitlement_count: u32,
 ) -> Result<IssuedTicket, AppError> {
     use crate::ticket_policy::{
-        TicketConstraint, TicketPolicyEngine, constraints_display_label, default_constraints,
+        TicketPolicyEngine, constraints_display_label, default_constraints,
     };
 
     let doc_id = iroh_docs::NamespaceId::from_str(share_id)
@@ -870,35 +917,15 @@ pub async fn issue_ticket(
 
         // Claimed or Expired: re-issue with new entitlements
         let count = entitlement_count.max(1);
-        let mut new_entitlements = Vec::with_capacity(count as usize);
-        for _ in 0..count {
-            let ent_id = uuid::Uuid::new_v4().to_string();
-            let ent_cedar = TicketPolicyEngine::generate_entitlement_permit_policy(
-                &ent_id,
-                share_id,
-                &constraints,
-                created_ts,
-            );
-            let ent = crate::entitlement_store::StoredEntitlement {
-                entitlement_id: ent_id,
-                issued_ticket_id: existing.id.clone(),
-                grantee_node_id: None,
-                status: TicketStatus::Pending,
-                max_uses: constraints
-                    .iter()
-                    .find_map(|c| match c {
-                        TicketConstraint::MaxUses { max } => Some(*max),
-                        #[allow(unreachable_patterns)]
-                        _ => None,
-                    })
-                    .unwrap_or(1),
-                use_count: 0,
-                expires_at: expires_at.clone(),
-                created_at: created_at.clone(),
-                cedar_policy: Some(ent_cedar),
-            };
-            new_entitlements.push(ent);
-        }
+        let new_entitlements = create_entitlement_batch(
+            &existing.id,
+            share_id,
+            count,
+            &constraints,
+            &expires_at,
+            &created_at,
+            created_ts,
+        );
 
         let mut events = vec![ticket_event(
             &existing.id,
@@ -954,35 +981,15 @@ pub async fn issue_ticket(
     };
 
     let count = entitlement_count.max(1);
-    let mut entitlements = Vec::with_capacity(count as usize);
-    for _ in 0..count {
-        let ent_id = uuid::Uuid::new_v4().to_string();
-        let ent_cedar = TicketPolicyEngine::generate_entitlement_permit_policy(
-            &ent_id,
-            share_id,
-            &constraints,
-            created_ts,
-        );
-        let ent = crate::entitlement_store::StoredEntitlement {
-            entitlement_id: ent_id,
-            issued_ticket_id: stored.id.clone(),
-            grantee_node_id: None,
-            status: TicketStatus::Pending,
-            max_uses: constraints
-                .iter()
-                .find_map(|c| match c {
-                    TicketConstraint::MaxUses { max } => Some(*max),
-                    #[allow(unreachable_patterns)]
-                    _ => None,
-                })
-                .unwrap_or(1),
-            use_count: 0,
-            expires_at: expires_at.clone(),
-            created_at: stored.created_at.clone(),
-            cedar_policy: Some(ent_cedar),
-        };
-        entitlements.push(ent);
-    }
+    let entitlements = create_entitlement_batch(
+        &stored.id,
+        share_id,
+        count,
+        &constraints,
+        &expires_at,
+        &stored.created_at,
+        created_ts,
+    );
 
     let max_uses_per = constraints
         .iter()

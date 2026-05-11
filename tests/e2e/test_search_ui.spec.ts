@@ -272,9 +272,9 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	await waitForSharesReady(peer2);
 
 	const joinRes = await peer2.request.post(
-		"http://localhost:3002/api/shareJoin",
+		"http://localhost:3002/api/invites/redeem",
 		{
-			data: { ticket: ticketFull },
+			data: { invite: ticketFull },
 		},
 	);
 	const joinJson = (await joinRes.json()) as { id?: string } | null;

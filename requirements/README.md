@@ -51,11 +51,11 @@
 | 29  | Pre-Commit Tooling Evaluation                                  | ✅     |
 | 30  | Cross-Version Enum Compatibility                               | ✅     |
 | 31  | Structured Logging Migration (println → tracing)               | ✅     |
-| 32  | Space Invite as User-Facing Primitive                          | 🔶     |
+| 32  | Space Invite as User-Facing Primitive                          | ✅     |
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
 | 34  | Distributed Tracing and Span Instrumentation                   | 📝     |
 | 35  | Consistent Project Identity and Naming                         | 📝     |
 
 ---
 
-_Last updated: 2026-05-11 17:30 UTC_
+_Last updated: 2026-05-11 18:15 UTC_

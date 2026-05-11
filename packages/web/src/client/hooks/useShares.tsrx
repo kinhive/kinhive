@@ -32,10 +32,10 @@ export function useShares() {
 		}
 	}
 
-	async function joinShare(ticketInput: string, rootPath?: string) {
+	async function joinShare(inviteInput: string, rootPath?: string) {
 		try {
-			const joined = await apiDataClient.joinShare(
-				{ ticket: ticketInput, rootPath: rootPath || undefined },
+			const joined = await apiDataClient.redeemInvite(
+				{ invite: inviteInput, rootPath: rootPath || undefined },
 			);
 			await refreshShares();
 			return joined;

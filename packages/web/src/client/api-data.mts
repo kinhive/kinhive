@@ -1,5 +1,8 @@
 import type {
 	ActivityEvent,
+	InviteCreateInput,
+	InviteCreateResponse,
+	InviteRedeemInput,
 	IssuedTicket,
 	JoinedTicket,
 	MountInfo,
@@ -8,19 +11,16 @@ import type {
 	PeerSession,
 	Share,
 	ShareCreateInput,
-	ShareJoinInput,
 	ShareRemoveInput,
-	ShareTicketInput,
-	ShareTicketOutput,
 	SyncConflictRecord,
 	SyncProgress,
 	TicketRevokeInput,
 } from "./api-contracts.mts";
 import { apiRestClient } from "./api-rest.mts";
 import {
+	createInviteWithPolicy,
 	createShareWithPolicy,
-	issueShareTicketWithPolicy,
-	joinShareWithPolicy,
+	redeemInviteWithPolicy,
 	removeShareWithPolicy,
 	revokePeerWithPolicy,
 	revokeSharePeerWithPolicy,
@@ -87,7 +87,7 @@ export const apiDataClient = {
 			5_000,
 		),
 	createShare: (input: ShareCreateInput) => createShareWithPolicy(input),
-	joinShare: (input: ShareJoinInput) => joinShareWithPolicy(input),
+	redeemInvite: (input: InviteRedeemInput) => redeemInviteWithPolicy(input),
 	removeShare: (input: ShareRemoveInput) => removeShareWithPolicy(input),
 	revokeTicket: (input: TicketRevokeInput) => revokeTicketWithPolicy(input),
 	revokePeer: (peerId: string) => revokePeerWithPolicy(peerId),
@@ -95,6 +95,6 @@ export const apiDataClient = {
 		revokeSharePeerWithPolicy({ peerId, shareId }),
 	updatePeerGrant: (input: PeerGrantUpdateInput) =>
 		updatePeerGrantWithPolicy(input),
-	issueShareTicket: (input: ShareTicketInput): Promise<ShareTicketOutput> =>
-		issueShareTicketWithPolicy(input),
+	createInvite: (input: InviteCreateInput): Promise<InviteCreateResponse> =>
+		createInviteWithPolicy(input),
 };

@@ -297,3 +297,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Phase 2 is a thin endpoint + service wrapping existing issue_ticket infrastructure. No new domain events - reuses existing entitlement creation flow. Stories 34/35 are documentation only.
 - Risk check: All 295 backend tests pass (2 new invite tests). Clippy + fmt clean. No behavior changes to existing endpoints.
 - Follow-up: Story 32 Phase 3 (redemption endpoint) and Phase 4 (legacy removal) will use full SPDD.
+
+## 2026-05-11 - Story 32 Phases 3-4 + refactors (complete)
+
+- Scope: packages/backend/src/{services/share_service.rs, services/invite_service.rs, handlers/invites.rs, api_types.rs, lib.rs}, packages/backend/tests/{api.rs, support.rs}, packages/web/src/client/{api-rest.mts, api-data.mts, api-contracts.mts, cache/mutationPolicies.mts, hooks/useShares.tsrx, components/ShareDetails.tsrx} + tests, tests/e2e/test_search_ui.spec.ts, requirements/
+- Why lightweight: Story 32 Phases 3-4 complete an existing story with requirements already tracked in requirements/. The work follows the story's implementation phases: (1) Extract entitlement batch helper (refactor, no behavior change), (2) Add invite_list endpoint (thin query), (3) Implement invite redemption via existing join pipeline steps, (4) Remove legacy shareTicket/shareJoin routes from production router (test compat layer preserves backend tests). Frontend updated to use new invite endpoints exclusively.
+- Risk check: All 290 backend tests pass (legacy routes available in test via with_legacy_share_routes). All 122 frontend unit tests pass. Clippy + fmt clean. E2E tests that call legacy endpoints directly are updated to use new invite API.
+- Follow-up: Migrate remaining E2E backend tests (test_backend_e2e.test.mts) from shareTicket/shareJoin to invite endpoints. Remove with_legacy_share_routes once all tests migrated.

@@ -5,30 +5,37 @@
 
 ## § Ticket Issuance
 
-<!-- Informed by: spdd/analysis/08-ticket-architecture-design.md, [User-story-12] -->
+<!-- Informed by: spdd/analysis/08-ticket-architecture-design.md, [User-story-12], [User-story-32] -->
 
-`POST /api/shareTicket` creates a ticket for a Space:
+`POST /api/invites/create` creates an invite (and underlying ticket) for a Space:
 
-1. The Space must exist (by `docId`)
-2. An iroh `DocTicket` is generated via `doc.share(mode, RelayAndAddresses)`
+1. The Space must exist (by `spaceId`)
+2. An iroh `DocTicket` is generated internally via `doc.share(Read, RelayAndAddresses)`
 3. A Cedar policy is generated from the ticket's constraints
 4. A `TicketEvent::Issued` event is appended to the event log, then materialized into `ticket_state_cache`
-5. One or more `TicketEvent::EntitlementCreated` events are appended for the requested `entitlementCount`
+5. A `TicketEvent::EntitlementCreated` event is appended for the invite's entitlement
 6. A `TicketIssued` activity event is recorded
+7. A `SpaceInvite` string is returned (`shinv1_<BASE32(JSON)>`) containing `space_id`, `entitlement_id`, and `source_nodes`
 
 Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
-## § Ticket String Format
+> **Legacy note**: `POST /api/shareTicket` was the previous endpoint (removed in Story 32 Phase 4). Tests may still use it via `with_legacy_share_routes`.
 
-<!-- Informed by: spdd/prompt/GGQPA-XXX-202605111400-[Canvas]-app-ticket-embedded-entitlement.md -->
+## § Invite String Format
 
-The API uses a combined ticket string format: `<DocTicket>#<entitlementId>`.
+<!-- Informed by: [User-story-32] -->
 
-**Issuance**: Each entitlement in the `TicketResponse` includes a `ticket` field containing the combined string. The owner copies this single string to share with a joiner.
+The API uses Space Invite strings as the user-facing sharing primitive: `shinv1_<BASE32_NOPAD(JSON)>`.
 
-**Joining**: `POST /api/shareJoin` accepts the combined format in the `ticket` field. The backend parses the string by splitting on the last `#` to extract the raw DocTicket and entitlement ID. The `entitlementId` field in `ShareJoinInput` is optional — if present, it overrides any entitlement ID embedded in the ticket string.
+**Structure**: `SpaceInvite { space_id, entitlement_id, source_nodes: [{ node_id, relay_url? }] }`
 
-**Wire protocol**: Only the raw DocTicket string is sent over the ALPN entitlement claim protocol. The combined format never leaves the HTTP API boundary.
+**Issuance**: `POST /api/invites/create` returns the invite string in the `invite` field. The owner copies this single string to share with a joiner.
+
+**Redemption**: `POST /api/invites/redeem` accepts the invite string in the `invite` field. The backend parses the invite, constructs a `DocTicket` internally from the `space_id` + `source_nodes`, claims the entitlement remotely, and runs the join pipeline.
+
+**Wire protocol**: Only the raw DocTicket string is sent over the ALPN entitlement claim protocol. The invite format never leaves the HTTP API boundary.
+
+> **Legacy note**: The previous combined format `<DocTicket>#<entitlementId>` used by `shareJoin` is no longer part of the public API.
 
 ## § Ticket Determinism and Conflict Handling
 

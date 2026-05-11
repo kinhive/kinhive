@@ -146,7 +146,7 @@ describe("apiRestClient fetch layer", () => {
 		mockErrorResponse();
 
 		await expect(
-			apiRestClient.joinShare({ ticket: "bad-ticket#ent" }),
+			apiRestClient.redeemInvite({ invite: "shinv1_bad" }),
 		).rejects.toThrow("API Error: Bad Request invalid payload");
 	});
 

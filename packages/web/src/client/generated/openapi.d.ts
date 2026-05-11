@@ -68,6 +68,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invites/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["invite_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invites/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["invite_redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mounts": {
         parameters: {
             query?: never;
@@ -212,22 +244,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/shareJoin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["share_join"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sharePeers": {
         parameters: {
             query?: never;
@@ -270,22 +286,6 @@ export interface paths {
         get: operations["share_sync_progress"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/shareTicket": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["share_ticket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -450,6 +450,18 @@ export interface components {
             /** @description The compact invite string to share with the joiner. */
             invite: string;
         };
+        InviteListItem: {
+            createdAt: string;
+            entitlementId: string;
+            expiresAt?: string | null;
+            status: string;
+        };
+        InviteRedeemInput: {
+            /** @description The invite string to redeem (starts with `shinv1_`). */
+            invite: string;
+            /** @description Optional root path for synced content. */
+            rootPath?: string | null;
+        };
         IssuedTicketRecord: {
             constraints: components["schemas"]["Vec"];
             constraintsLabel: string;
@@ -532,11 +544,6 @@ export interface components {
             name: string;
             rootPath?: string | null;
         };
-        ShareJoinInput: {
-            rootPath?: string | null;
-            /** @description Combined ticket string in `<DocTicket>#<entitlementId>` format. */
-            ticket: string;
-        };
         SharePeerResponse: {
             capability: components["schemas"]["ShareCapability"];
             connectionPath: components["schemas"]["ConnectionPath"];
@@ -557,17 +564,6 @@ export interface components {
             /** Format: int64 */
             totalItems?: number | null;
             updatedAt: string;
-        };
-        ShareTicketInput: {
-            constraints?: null | components["schemas"]["Vec"];
-            docId: string;
-            /**
-             * Format: int32
-             * @description Number of entitlements to create (default 1).
-             */
-            entitlementCount?: number;
-            expiresAt?: string | null;
-            mode: string;
         };
         /** @description Per-space trust capabilities granted by a peer. */
         SpaceTrustInfo: {
@@ -759,6 +755,98 @@ export interface operations {
             };
             /** @description Bad request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invite_list: {
+        parameters: {
+            query: {
+                /** @description Space ID to list invites for */
+                spaceId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of invites for the space */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteListItem"][];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invite_redeem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteRedeemInput"];
+            };
+        };
+        responses: {
+            /** @description Joined share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1030,48 +1118,6 @@ export interface operations {
             };
         };
     };
-    share_join: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ShareJoinInput"];
-            };
-        };
-        responses: {
-            /** @description Joined share */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Share"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Join timed out */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     share_peers: {
         parameters: {
             query: {
@@ -1160,48 +1206,6 @@ export interface operations {
             };
             /** @description No sync progress found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    share_ticket: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ShareTicketInput"];
-            };
-        };
-        responses: {
-            /** @description Generated share ticket */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TicketResponse"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Failed to generate ticket */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };

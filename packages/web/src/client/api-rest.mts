@@ -1,5 +1,9 @@
 import type {
 	ActivityEvent,
+	InviteCreateInput,
+	InviteCreateResponse,
+	InviteListItem,
+	InviteRedeemInput,
 	IssuedTicket,
 	JoinedTicket,
 	MountInfo,
@@ -12,11 +16,8 @@ import type {
 	PeerShareRevokeInput,
 	Share,
 	ShareCreateInput,
-	ShareJoinInput,
 	SharePeer,
 	ShareRemoveInput,
-	ShareTicketInput,
-	ShareTicketOutput,
 	SyncConflictRecord,
 	SyncProgress,
 	TicketConstraintUpdateInput,
@@ -42,9 +43,10 @@ export interface ApiRestClient {
 	getNodeInfo(): Promise<NodeInfo>;
 	listShares(): Promise<Share[]>;
 	createShare(input: ShareCreateInput): Promise<Share>;
-	joinShare(input: ShareJoinInput): Promise<Share>;
+	redeemInvite(input: InviteRedeemInput): Promise<Share>;
 	removeShare(input: ShareRemoveInput): Promise<void>;
-	issueShareTicket(input: ShareTicketInput): Promise<ShareTicketOutput>;
+	createInvite(input: InviteCreateInput): Promise<InviteCreateResponse>;
+	listInvites(spaceId: string): Promise<InviteListItem[]>;
 	getShareSyncProgress(shareId: string): Promise<SyncProgress | null>;
 	listMounts(): Promise<MountInfo[]>;
 	listActivity(): Promise<ActivityEvent[]>;
@@ -70,8 +72,8 @@ export const apiRestClient: ApiRestClient = {
 			method: "POST",
 			body: JSON.stringify(input),
 		}),
-	joinShare: (input) =>
-		request<Share>("shareJoin", {
+	redeemInvite: (input) =>
+		request<Share>("invites/redeem", {
 			method: "POST",
 			body: JSON.stringify(input),
 		}),
@@ -81,11 +83,16 @@ export const apiRestClient: ApiRestClient = {
 			body: JSON.stringify(input),
 		});
 	},
-	issueShareTicket: (input) =>
-		request<ShareTicketOutput>("shareTicket", {
+	createInvite: (input) =>
+		request<InviteCreateResponse>("invites/create", {
 			method: "POST",
 			body: JSON.stringify(input),
 		}),
+	listInvites: (spaceId) =>
+		request<InviteListItem[]>(
+			`invites/list?spaceId=${encodeURIComponent(spaceId)}`,
+			{ method: "GET" },
+		),
 	getShareSyncProgress: (shareId) =>
 		request<SyncProgress | null>(
 			`shareSyncProgress?shareId=${encodeURIComponent(shareId)}`,

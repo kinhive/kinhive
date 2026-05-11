@@ -5,7 +5,7 @@ import type { IssuedTicket, PeerSession, Share } from "../api-contracts.mts";
 import { apiRestClient } from "../api-rest.mts";
 import {
 	createShareWithPolicy,
-	joinShareWithPolicy,
+	redeemInviteWithPolicy,
 	removeShareWithPolicy,
 	revokePeerWithPolicy,
 	revokeTicketWithPolicy,
@@ -117,17 +117,16 @@ describe("mutation policies", () => {
 		).toEqual(peers);
 	});
 
-	it("optimistically adds joined-ticket entry and rolls back joinShare on failure", async () => {
+	it("optimistically adds joined-ticket entry and rolls back redeemInvite on failure", async () => {
 		seed(queryKeys.shares(), [] as Share[]);
 		seed(queryKeys.ticketsJoined(), []);
-		vi.spyOn(apiRestClient, "joinShare").mockRejectedValue(
+		vi.spyOn(apiRestClient, "redeemInvite").mockRejectedValue(
 			new Error("join failed"),
 		);
 
 		await expect(
-			joinShareWithPolicy({
-				ticket: "tok",
-				entitlementId: "ent",
+			redeemInviteWithPolicy({
+				invite: "shinv1_test",
 				rootPath: "/tmp",
 			}),
 		).rejects.toThrow("join failed");

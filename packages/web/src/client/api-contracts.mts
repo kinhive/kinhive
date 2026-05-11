@@ -32,12 +32,11 @@ export type SharePeer = Schemas["SharePeerResponse"];
 export type PeerRevokeResult = Schemas["PeerRevokeResponse"];
 
 export type ShareCreateInput = Schemas["ShareCreateInput"];
-export type ShareJoinInput = Schemas["ShareJoinInput"];
 export type ShareRemoveInput = Schemas["ShareRemoveInput"];
-export type ShareTicketInput = Omit<Schemas["ShareTicketInput"], "mode"> & {
-	mode: "Read" | "Write";
-};
-export type ShareTicketOutput = Schemas["TicketResponse"];
+export type InviteCreateInput = Schemas["InviteCreateInput"];
+export type InviteCreateResponse = Schemas["InviteCreateResponse"];
+export type InviteRedeemInput = Schemas["InviteRedeemInput"];
+export type InviteListItem = Schemas["InviteListItem"];
 export type TicketRevokeInput = Schemas["TicketRevokeInput"];
 export type PeerRevokeInput = Schemas["PeerRevokeInput"];
 export type PeerGrantUpdateInput = Schemas["PeerGrantUpdateInput"];

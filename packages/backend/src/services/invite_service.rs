@@ -1,13 +1,15 @@
-//! Invite service: business logic for creating Space Invites.
+//! Invite service: business logic for creating and redeeming Space Invites.
 //!
 //! A Space Invite wraps a ticket + entitlement into a compact shareable string,
 //! decoupling the user-facing sharing model from iroh DocTicket internals.
 //!
 //! Spec: specs/authorization.md § "Directional Trust Model"
 
+use std::str::FromStr;
 use std::sync::Arc;
 
 use crate::AppState;
+use crate::api_types::Share;
 use crate::domain::space_invite::{InviteSource, SpaceInvite};
 use crate::error::AppError;
 use crate::services::share_service;
@@ -67,4 +69,78 @@ pub async fn create_invite(
         created_at: issued.created_at,
         expires_at: issued.expires_at,
     })
+}
+
+/// Redeem a Space Invite: parse the invite, claim the entitlement remotely,
+/// import the document, and join the space.
+pub async fn redeem_invite(
+    state: &Arc<AppState>,
+    invite_string: &str,
+    root_path: Option<String>,
+) -> Result<Share, AppError> {
+    use crate::handlers::join_pipeline::*;
+
+    // 1. Parse the invite string
+    let invite = SpaceInvite::from_string_repr(invite_string)?;
+
+    // 2. Build EndpointAddr list from invite source nodes
+    let nodes: Vec<iroh::EndpointAddr> = invite
+        .source_nodes
+        .iter()
+        .map(|src| {
+            let id = iroh::EndpointId::from_str(&src.node_id)
+                .map_err(|_| AppError::bad_request("invalid node_id in invite"))?;
+            let mut addr = iroh::EndpointAddr::new(id);
+            if let Some(ref url) = src.relay_url {
+                let relay = url
+                    .parse::<iroh::RelayUrl>()
+                    .map_err(|_| AppError::bad_request("invalid relay_url in invite"))?;
+                addr = addr.with_relay_url(relay);
+            }
+            Ok(addr)
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
+
+    if nodes.is_empty() {
+        return Err(AppError::bad_request("invite contains no source nodes"));
+    }
+
+    // 3. Build a DocTicket with Read capability
+    let namespace_id = iroh_docs::NamespaceId::from_str(&invite.space_id)
+        .map_err(|_| AppError::bad_request("invalid space_id in invite"))?;
+    let capability = iroh_docs::Capability::Read(namespace_id);
+    let ticket = iroh_docs::DocTicket::new(capability, nodes);
+    let ticket_str = ticket.to_string();
+
+    // 4. Claim entitlement remotely
+    claim_remote_entitlement(state, &ticket, &ticket_str, &invite.entitlement_id).await?;
+
+    // 5. Import ticket + start sync
+    let imported = import_and_start_sync(state, ticket).await?;
+
+    // 6. Record peer grants (no local entitlement info)
+    record_peer_grants(state, &imported, None).await?;
+
+    // 7. Setup root path + watcher/read-sync
+    let root_path = setup_root_path(
+        state.clone(),
+        imported.doc.id(),
+        imported.capability,
+        root_path,
+    )
+    .await?;
+
+    // 8. Finalize — record joined ticket, activity
+    let share = finalize_join(
+        state,
+        imported.doc.id(),
+        ticket_str,
+        root_path,
+        imported.capability,
+        None, // no local ticket to consume
+        None, // no local entitlement
+    )
+    .await?;
+
+    Ok(share)
 }
