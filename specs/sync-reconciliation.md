@@ -114,3 +114,46 @@ When the reconciler encounters a conflict during sync (e.g., a local file blocks
 - `relativePath`: file path within the share
 - `kind`: conflict type (see table above)
 - `details`: human-readable description of the conflict
+
+## § Content Provider Registry
+
+<!-- Informed by: [User-story-14] Stage 3 -->
+
+The `ContentProviderRegistry` tracks which peers are known to have which content
+hashes for each Space. It is an in-memory data structure rebuilt from sync state
+on each sync cycle — no persistence required.
+
+### Population
+
+During `sync_read_mirror_once()`, after fetching the manifest from the remote
+document, all peers with grants for the space are registered as providers for
+the manifest's content hashes. This uses `projected_peer_grants_for_share()` to
+identify granted peers.
+
+### Data Model
+
+- Key: `(space_id, content_hash)` → Set of NodeIds
+- Rebuilt on each sync cycle (not persisted)
+- Thread-safe via `Arc<RwLock<...>>`
+
+### Queries
+
+- `providers_for(space_id, hash)` → all known providers (unfiltered)
+- `stats_for_space(space_id)` → `ProviderStats { total_hashes, total_provider_entries, unique_providers }`
+- `all_stats()` → stats for all spaces
+
+### Observability Endpoint
+
+`GET /api/contentProviders?spaceId=X` returns provider statistics:
+
+- If `spaceId` is provided: stats for that single space
+- If omitted: stats for all spaces
+
+This endpoint is observability-only — it does not trigger any download behavior.
+
+### Trust Filtering (Future — Stage 4)
+
+When multi-source download is implemented (Stage 4), the registry will expose a
+trust-filtered query that intersects provider sets with `can_sync_from` grants
+from the directional trust model. Only peers who have explicitly granted
+`can_sync_from` for the relevant space will be considered as download sources.

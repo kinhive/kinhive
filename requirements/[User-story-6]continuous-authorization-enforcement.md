@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: Phase 1 implemented, Phase 2 implemented (Cedar re-evaluation in enforcement loop), Phases 3–5 pending
+- Readiness: Phases 1–2 implemented, Phase 4 (HTTP auth) next, Phase 3 (blob auth) deferred, Phase 5 removed (all docs read-only)
 - Priority: High (security concern)
 - Related: Story 24 (active peer disconnection — Done, implements the "close QUIC connection on revoke" gap from Phase 1)
 - Implementation notes:
@@ -11,7 +11,9 @@
   - QUIC connection close implemented via Story 24 (`disconnect_peer()` on revocation)
   - Periodic enforcement loop runs every configurable interval (Story 27: `AUTH_ENFORCEMENT_INTERVAL_SECS`, default 10s)
   - Phase 2: enforcement loop now re-evaluates Cedar policies with `currentTimestamp` for claimed entitlements — catches time-based denials beyond simple `expires_at`
-  - Phase 3–5: blob-level auth, HTTP auth, write validation — all future work
+  - Phase 3: Blob-level auth deferred — requires hash→namespace mapping architecture; low priority since whitelist already required for connection
+  - Phase 4: HTTP auth middleware next implementation target
+  - Phase 5: **Removed** — all joins are now read-only (Story 32: invites always create Read capability). No write-capable joiners exist in production.
 
 ## Summary
 
@@ -55,19 +57,21 @@ Currently, Cedar policies and entitlement checks are evaluated **only at join ti
 - [ ] On blob request: verify the requesting peer has a grant for at least one document referencing that hash
 - [ ] Integration test: peer with grant for share A cannot fetch blobs that only appear in share B
 
-### Phase 4: HTTP API Authentication (Medium)
+### Phase 4: HTTP API Authentication (Medium — Deferred)
 
-- [ ] All mutation endpoints require a local authentication token (generated at startup, stored in a known file path for the frontend to read)
+> **Deferral rationale**: The backend HTTP API is served via localhost-only Express proxy (packages/web/src/server.mts). The backend never binds to a network interface directly. Adding Bearer token auth would require: (1) token passing through the Express proxy, (2) updating all integration tests to include auth headers, (3) E2E test infrastructure changes. The security benefit is minimal for localhost-only binding. This phase should be implemented when the backend is exposed directly to a network (e.g., Docker deployments, remote access scenarios).
+
+- [ ] All mutation endpoints require a local authentication token (generated at startup, stored in `{data_dir}/api_token`)
 - [ ] `Authorization: Bearer <token>` header required for POST endpoints
 - [ ] GET endpoints (list/info) may remain unauthenticated if binding to localhost only
 - [ ] If the HTTP listener is bound to `0.0.0.0`, ALL endpoints require authentication
 - [ ] Startup logs warn if binding to non-localhost without auth enabled
 
-### Phase 5: Write Entry Validation (Low — Future)
+### Phase 5: Write Entry Validation — **REMOVED**
 
-- [ ] When a Write-capable peer pushes entries to the iroh-docs document, the owner's node validates that the writing AuthorId maps to a peer with an active Write grant
-- [ ] Entries from unknown or revoked AuthorIds are flagged as conflicts rather than applied
-- [ ] This requires an `AuthorId → NodeId` mapping maintained during the entitlement claim flow
+> **Rationale**: As of Story 32, all joins are read-only. Invites always create Read capability; the `shareTicket` endpoint (which could issue Write tickets) has been removed from production. Since no joiner can have Write capability, there is no need to validate writing AuthorIds. The owner is the sole writer to their own documents.
+>
+> If Write capability sharing is reintroduced in the future, this phase should be revived as a new story.
 
 ## Technical Context
 

@@ -3,13 +3,11 @@ import { apiDataClient } from "../api-data.mts";
 import type {
 	MountInfo,
 	Share,
-	ShareCapability,
 	SharePeer,
 	SyncConflictRecord,
 	SyncProgress,
 	TicketConstraint,
 } from "../api-contracts.mts";
-import { resolveMountForPath } from "../utils/mountUtils.mts";
 import { startPolling } from "../utils/polling.mts";
 import { ShareSyncStatus } from "./ShareSyncStatus.tsrx";
 import { SharePeerList } from "./SharePeerList.tsrx";
@@ -48,7 +46,6 @@ export component ShareDetails(&{
 	let &[syncProgress] = track<SyncProgress | null>(null);
 	let &[peers] = track<SharePeer[]>([]);
 	let &[conflicts] = track<SyncConflictRecord[]>([]);
-	let &[selectedMode] = track<ShareCapability>("Read");
 	let &[reuseMode] = track<ReuseMode>("single");
 	let &[maxUses] = track(5);
 	let &[useExpiry] = track(true);
@@ -57,27 +54,6 @@ export component ShareDetails(&{
 	let peerLoadSeq = 0;
 	let &[showRemoveConfirm] = track(false);
 	let &[removing] = track(false);
-
-	function currentMount(): MountInfo | null {
-		return share?.rootPath ? resolveMountForPath(share.rootPath, mounts) : null;
-	}
-
-	function editUnavailableReason(): string | null {
-		if (share?.capability !== "Write") {
-			return "Edit links require a folder you can edit.";
-		}
-
-		const mount = currentMount();
-		if (mount?.isReadOnly) {
-			return `Edit links are off because ${mount.target} is read-only on this device.`;
-		}
-
-		return null;
-	}
-
-	function canIssueEditLink(): boolean {
-		return editUnavailableReason() == null;
-	}
 
 	function buildConstraints(): TicketConstraint[] {
 		const constraints: TicketConstraint[] = [];
@@ -195,11 +171,6 @@ export component ShareDetails(&{
 
 	async function generateTicket() {
 		if (issuing) return;
-		if (selectedMode === "Write" && !canIssueEditLink()) {
-			error = editUnavailableReason();
-			return;
-		}
-
 		issuing = true;
 		error = null;
 		try {
@@ -417,25 +388,7 @@ export component ShareDetails(&{
 							<div
 								class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-4"
 							>
-								<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-									<label class="space-y-1">
-										<span class="field-label">"Access level"</span>
-										<select
-											class="field-input"
-											value={selectedMode}
-											onInput={(e) => {
-												selectedMode =
-													(e.target as HTMLSelectElement).value as ShareCapability;
-											}}
-											disabled={issuing}
-										>
-											<option value="Read">"View"</option>
-											<option
-												value="Write"
-												disabled={!canIssueEditLink()}
-											>"Edit"</option>
-										</select>
-									</label>
+								<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
 									<label class="space-y-1">
 										<span class="field-label">"Reuse"</span>
 										<select
@@ -511,12 +464,6 @@ export component ShareDetails(&{
 										</span>
 									}
 								</div>
-
-								if (editUnavailableReason()) {
-									<p class="text-xs text-(--color-text-muted)">
-										{editUnavailableReason()}
-									</p>
-								}
 
 								<div class="flex flex-col md:flex-row gap-3 md:items-end">
 									<button

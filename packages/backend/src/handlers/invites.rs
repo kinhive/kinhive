@@ -52,28 +52,21 @@ pub async fn invite_list(
     State(state): State<Arc<AppState>>,
     axum::extract::Query(query): axum::extract::Query<InviteListQuery>,
 ) -> Result<Json<Vec<InviteListItem>>, AppError> {
-    let tickets = state
+    let entitlements = state
         .ticket_store
-        .list_projected_issued_tickets()
+        .projected_entitlements_for_space(&query.space_id)
         .await
-        .map_err(|e| AppError::internal(format!("failed to list tickets: {e}")))?;
+        .map_err(|e| AppError::internal(format!("failed to list entitlements: {e}")))?;
 
-    let mut items = Vec::new();
-    for ticket in tickets.into_iter().filter(|t| t.share_id == query.space_id) {
-        let ents = state
-            .ticket_store
-            .projected_entitlements_for_ticket(&ticket.id)
-            .await
-            .map_err(|e| AppError::internal(format!("failed to list entitlements: {e}")))?;
-        for ent in ents {
-            items.push(InviteListItem {
-                entitlement_id: ent.entitlement_id,
-                status: format!("{:?}", ent.status),
-                created_at: ent.created_at,
-                expires_at: ent.expires_at,
-            });
-        }
-    }
+    let items = entitlements
+        .into_iter()
+        .map(|ent| InviteListItem {
+            entitlement_id: ent.entitlement_id,
+            status: format!("{:?}", ent.status),
+            created_at: ent.created_at,
+            expires_at: ent.expires_at,
+        })
+        .collect();
 
     Ok(Json(items))
 }

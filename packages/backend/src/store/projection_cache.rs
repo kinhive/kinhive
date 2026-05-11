@@ -153,6 +153,25 @@ impl SqliteTicketStore {
         Ok(tickets)
     }
 
+    /// List all entitlements for a given space, across all tickets for that space.
+    /// Uses the projection cache (event-sourced read model).
+    pub async fn projected_entitlements_for_space(
+        &self,
+        space_id: &str,
+    ) -> Result<Vec<StoredEntitlement>> {
+        let stream_ids = self.list_stream_ids("ticket:%").await?;
+        let mut entitlements = Vec::new();
+        for stream_id in stream_ids {
+            if let Some(projection) = self.materialize_ticket_projection(&stream_id).await?
+                && projection.ticket.share_id == space_id
+            {
+                entitlements.extend(projection.entitlements);
+            }
+        }
+        entitlements.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(entitlements)
+    }
+
     pub async fn projected_entitlements_for_ticket(
         &self,
         ticket_id: &str,

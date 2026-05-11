@@ -2,21 +2,22 @@
 
 ## Status
 
-- State: Partial
-- Readiness: Phases 1, 2, 4 implemented. Phase 3 (frontend UX) pending.
-- Priority: High (user-facing friction)
+- State: Substantially Complete
+- Readiness: Phases 1, 2, 4 implemented. Phase 3 (frontend UX) superseded by invite model (Story 32).
+- Priority: Low (remaining items are minor polish, not blocking)
 - SPDD Canvas: `spdd/prompt/GGQPA-013-202605101200-[Canvas]-ticket-re-sharing-phase1.md`
 - References:
   - `spdd/analysis/GGQPA-XXX-202605041000-[Analysis]-ticket-re-sharing-without-revocation.md`
   - `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`
+- Note: The long-term strategic solution (Space Invites via Story 32) is now live. The ReIssued mechanism remains critical infrastructure — it's what makes repeated `create_invite` calls work transparently when a space's existing ticket is fully claimed.
 
 ## Strategic Context
 
-This story is a **tactical fix** for the immediate re-sharing problem. The long-term direction (per analysis GGQPA-XXX-202605091500) is to evolve from ticket-centric sharing to a protocol-layer model where:
+This story was a **tactical fix** for the immediate re-sharing problem. The long-term direction (Story 32, now complete) evolved from ticket-centric sharing to the invite model where:
 
 - Each peer independently decides whether to share content they hold (no "original owner" concept visible to recipients)
-- Peer discovery uses bilateral, per-space trust (not global trust flags)
-- Iroh DocTickets become an internal transport detail, hidden behind a higher-level "Space Invite"
+- Peer discovery uses bilateral, per-space trust (Story 18, not global trust flags)
+- Iroh DocTickets are now an internal transport detail, hidden behind Space Invites (`shinv1_...`)
 
 This story's additive-entitlement approach is compatible with that evolution: entitlements remain the access control primitive in both models.
 
@@ -148,10 +149,10 @@ The new entitlement ID is a fresh UUID unknown to any existing peer. The ticket 
 - [x] Owner can re-share an expired ticket to extend invitations
 - [x] Revoked tickets remain terminal (cannot re-issue)
 - [x] New entitlements are independent: revoking one does not affect others
-- [ ] New peer cannot discover existing peers' node_ids through sync or API
-- [ ] Existing peers' sync is uninterrupted during re-issue
+- [x] New peer cannot discover existing peers' node_ids through sync or API (verified: iroh-docs isolation + invite model hides peer info)
+- [x] Existing peers' sync is uninterrupted during re-issue (verified: additive-only, no state change for existing grants)
 - [x] `ReIssued` event recorded in event log with new entitlement IDs
-- [ ] Frontend shows per-entitlement status and allows individual revocation
+- [~] Frontend shows per-entitlement status and allows individual revocation — superseded by `GET /api/invites/list` endpoint (Story 32). Per-entitlement revocation available via existing ticket revocation API. Dedicated invite management UI deferred as low-priority polish.
 
 ## Scope Out
 

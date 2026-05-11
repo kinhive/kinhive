@@ -216,6 +216,33 @@ pub async fn sync_read_mirror_once(
 
     incoming_manifest.sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path));
 
+    // ── Content Provider Registry: register remote peers as providers for manifest hashes ─────
+    {
+        let content_hashes: Vec<String> = incoming_manifest
+            .iter()
+            .map(|e| e.content_hash.clone())
+            .collect();
+        if !content_hashes.is_empty()
+            && let Ok(grants) = state
+                .ticket_store
+                .projected_peer_grants_for_share(&share_id)
+                .await
+        {
+            for grant in &grants {
+                state
+                    .content_providers
+                    .register_batch(&share_id, &content_hashes, &grant.node_id)
+                    .await;
+            }
+            tracing::debug!(
+                space_id = %share_id,
+                hash_count = content_hashes.len(),
+                provider_count = grants.len(),
+                "content_provider_registry: registered providers from manifest"
+            );
+        }
+    }
+
     let tracked_cursor = state
         .mirror_state
         .mirrored_entries_cursor(&share_id, state.config.mirror_cursor_batch_size)?;

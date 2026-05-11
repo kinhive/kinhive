@@ -64,13 +64,14 @@ use peer_api::{
     PeerSessionResponse, PeerShareRevokeInput, ShareCapability, SharePeerResponse,
     peer_grant_update, peer_revoke, peer_share_revoke, peers_list, share_peers,
 };
+use store::content_provider_registry::ContentProviderRegistry;
 use sync::ReadSyncManager;
 use ticket_policy::{TicketConstraint, TicketPolicyEngine, TicketStatus};
 use ticket_store::SqliteTicketStore;
 
 use handlers::entitlements::{entitlement_revoke, entitlements_list};
 use handlers::invites::{invite_create, invite_list, invite_redeem};
-use handlers::meta::{mounts_list, node_info, openapi_json};
+use handlers::meta::{content_providers_list, mounts_list, node_info, openapi_json};
 use handlers::shares::{
     share_conflicts, share_create, share_join, share_remove, share_sync_progress, share_ticket,
     shares_list, start_bidirectional_sync, start_read_sync_background, validate_path,
@@ -99,6 +100,7 @@ pub struct AppState {
     pub policy_engine: Arc<TicketPolicyEngine>,
     pub activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
     pub ticket_seq: Arc<AtomicU64>,
+    pub content_providers: ContentProviderRegistry,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -116,6 +118,7 @@ pub struct ServerHandles {
         handlers::meta::openapi_json,
         handlers::meta::node_info,
         handlers::meta::mounts_list,
+        handlers::meta::content_providers_list,
         activity::activity_list,
         peer_api::peers_list,
         peer_api::peer_revoke,
@@ -173,7 +176,8 @@ pub struct ServerHandles {
         InviteRedeemInput,
         TicketConstraint,
         TicketStatus,
-        ErrorResponse
+        ErrorResponse,
+        store::content_provider_registry::ProviderStats
     )),
     tags(
         (name = "api", description = "Kinhive backend HTTP API")
@@ -322,6 +326,7 @@ pub async fn create_app_from_endpoint(
             max_activity_events,
         ))),
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
+        content_providers: ContentProviderRegistry::new(),
     });
 
     // Restore background sync workers. Write-capable spaces go through
@@ -373,6 +378,7 @@ pub async fn create_app_from_endpoint(
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/nodeInfo", get(node_info))
         .route("/api/mounts", get(mounts_list))
+        .route("/api/contentProviders", get(content_providers_list))
         .route("/api/activity", get(activity_list))
         .route("/api/peers", get(peers_list))
         .route("/api/peers/revoke", post(peer_revoke))

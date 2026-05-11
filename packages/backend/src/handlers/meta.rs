@@ -1,13 +1,15 @@
-//! Metadata and utility handlers: OpenAPI schema, node info, mount listing.
+//! Metadata and utility handlers: OpenAPI schema, node info, mount listing, content provider stats.
 
 use std::sync::Arc;
 
+use axum::extract::Query;
 use axum::{Json, extract::State};
 
 use crate::AppState;
 use crate::api_types::{ErrorResponse, MountInfoResponse, NodeAddrResponse, NodeInfoResponse};
 use crate::error::AppError;
 use crate::fs::{MountDescriptor, load_mount_descriptors};
+use crate::store::content_provider_registry::ProviderStats;
 
 use crate::ApiDoc;
 
@@ -88,4 +90,32 @@ pub async fn mounts_list() -> Result<Json<Vec<MountInfoResponse>>, AppError> {
         load_mounts().map_err(|e| AppError::internal(format!("failed to inspect mounts: {e}")))?;
 
     Ok(Json(mounts))
+}
+
+// ── Content provider registry ─────────────────────────────────────────────────
+
+#[derive(serde::Deserialize)]
+pub struct ContentProvidersQuery {
+    #[serde(rename = "spaceId")]
+    pub space_id: Option<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/contentProviders",
+    params(("spaceId" = Option<String>, Query, description = "Optional space ID to filter stats")),
+    responses(
+        (status = 200, description = "Content provider statistics", body = [ProviderStats]),
+    )
+)]
+pub async fn content_providers_list(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<ContentProvidersQuery>,
+) -> Json<Vec<ProviderStats>> {
+    let stats = if let Some(space_id) = &query.space_id {
+        vec![state.content_providers.stats_for_space(space_id).await]
+    } else {
+        state.content_providers.all_stats().await
+    };
+    Json(stats)
 }

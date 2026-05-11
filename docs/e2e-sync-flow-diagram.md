@@ -1,10 +1,18 @@
-# E2E Sync Flow: `write_joiner_file_syncs_to_owner`
+# E2E Sync Flow: Owner-to-Joiner File Sync via Space Invite
 
-> Full operational trace of bidirectional sync between two peers (Node A = owner, Node B = joiner with Write access).
+> Full operational trace of sync between two peers (Node A = owner, Node B = joiner via Space Invite).
+> Updated: May 2026 — reflects invite-based sharing (Story 32), per-space directional trust (Story 18), and event-sourced state management.
 
 ## Overview
 
-This document traces **every step** the application performs when Node B joins Node A's share with write access, creates a file, and that file syncs back to Node A. It covers HTTP handlers, QUIC transport, Iroh CRDT sync, filesystem watchers, reconciliation, and the entitlement-claim ALPN protocol.
+This document traces **every step** the application performs when Node B joins Node A's share via a Space Invite, and files sync from owner to joiner. It covers HTTP handlers, QUIC transport, Iroh CRDT sync, filesystem watchers, reconciliation, the entitlement-claim ALPN protocol, and event emission.
+
+**Key architectural facts:**
+
+- All joins are **read-only** (invites always create Read capability)
+- Sharing uses **Space Invites** (`shinv1_...`) not raw DocTickets
+- State mutations flow through **domain events** → **reducers** → **projection caches**
+- Per-space **directional trust** is emitted at join time (SpaceTrustGranted)
 
 ---
 
@@ -26,38 +34,39 @@ sequenceDiagram
     A_HTTP->>A_Iroh: docs.author_create() → per-space AuthorId
     A_HTTP->>A_FS: start watcher + read-sync
 
-    Note over Test,B_FS: Phase 2 — Issue Ticket
-    Test->>A_HTTP: POST /api/shareTicket {docId, mode: Write}
-    A_HTTP->>A_Iroh: doc.share(Write) → DocTicket
-    A_HTTP-->>Test: {ticket, entitlements[]}
+    Note over Test,B_FS: Phase 2 — Create Space Invite
+    Test->>A_HTTP: POST /api/invites/create {spaceId}
+    A_HTTP->>A_Iroh: doc.share(Read) → DocTicket (internal)
+    A_HTTP-->>Test: {invite: "shinv1_...", entitlementId}
 
     Note over Test,B_FS: Phase 3 — Cross-Whitelist (test-only)
     Test->>A_Iroh: auth.allow(B.node_id)
     Test->>B_Iroh: auth.allow(A.node_id)
 
-    Note over Test,B_FS: Phase 4 — Join Share on Node B
-    Test->>B_HTTP: POST /api/shareJoin {ticket, entitlementId, rootPath}
+    Note over Test,B_FS: Phase 4 — Redeem Invite on Node B
+    Test->>B_HTTP: POST /api/invites/redeem {invite: "shinv1_...", rootPath}
+    B_HTTP->>B_HTTP: Parse SpaceInvite → space_id, entitlement_id, source_nodes
+    B_HTTP->>B_HTTP: Build DocTicket(Read, namespace_id, nodes)
     B_HTTP->>A_Iroh: QUIC/ALPN "entitlement-claim:0"
     A_Iroh-->>B_HTTP: {ok: true}
     B_HTTP->>B_Iroh: docs.import(ticket) → Doc
     B_Iroh->>A_Iroh: doc.start_sync(nodes) [QUIC CRDT]
-    B_HTTP->>B_Iroh: docs.author_create() → per-space AuthorId
-    B_HTTP->>B_FS: start watcher + read-sync
+    B_HTTP->>B_FS: start read-sync background
 
-    Note over Test,B_FS: Phase 5 — Node B Writes File
-    Test->>B_FS: fs::write("from-b.txt", "hello from node B")
-    B_FS->>B_Iroh: doc.set_bytes(author, "file:from-b.txt", bytes)
-    B_Iroh->>A_Iroh: QUIC CRDT sync (background)
+    Note over Test,B_FS: Phase 5 — Node A Writes File (owner writes)
+    Test->>A_FS: fs::write("hello.txt", "hello world")
+    A_FS->>A_Iroh: doc.set_bytes(author, "file:hello.txt", bytes)
+    A_Iroh->>B_Iroh: QUIC CRDT sync (background)
 
-    Note over Test,B_FS: Phase 6 — Node A Read-Sync Pulls
-    A_Iroh-->>A_FS: read-sync loop wakes (6s interval)
-    A_FS->>A_Iroh: Query doc for "file:*" entries
-    A_FS->>A_Iroh: blobs.get_bytes(hash)
-    A_FS->>A_FS: fs::write(root_a/"from-b.txt", bytes)
+    Note over Test,B_FS: Phase 6 — Node B Read-Sync Pulls
+    B_Iroh-->>B_FS: read-sync loop wakes (6s interval)
+    B_FS->>B_Iroh: Query doc for "file:*" entries
+    B_FS->>B_Iroh: blobs.get_bytes(hash)
+    B_FS->>B_FS: fs::write(root_b/"hello.txt", bytes)
 
     Note over Test,B_FS: Phase 7 — Verification
-    Test->>A_FS: poll: root_a/"from-b.txt".exists()?
-    A_FS-->>Test: file content == "hello from node B" ✓
+    Test->>B_FS: poll: root_b/"hello.txt".exists()?
+    B_FS-->>Test: file content == "hello world" ✓
 ```
 
 ---
@@ -92,105 +101,102 @@ flowchart TD
 
 ---
 
-## Diagram 3: Ticket Issuance (Phase 2) — Internal Detail
+## Diagram 3: Invite Creation (Phase 2) — Event-Sourced
 
 ```mermaid
 flowchart TD
-    A["POST /api/shareTicket {docId, mode}"] --> B[share_ticket handler]
-    B --> C[issue_ticket service]
-    C --> D["doc.share(ShareMode::Write,<br/>AddrInfoOptions::RelayAndAddresses)"]
-    D --> E["DocTicket{namespace_id, nodes[], capability}"]
-    C --> F["Generate Cedar policy<br/>(ticket_id, share_id, constraints)"]
-    C --> G["Create StoredEntitlement<br/>(UUID, status:Pending, max_uses:1)"]
-    C --> H["ticket_store.insert_ticket()"]
-    C --> I["ticket_store.insert_entitlements()"]
-    C --> J{"Dual-write: emit events"}
-    J --> K["TicketEvent::Issued"]
-    J --> L["TicketEvent::EntitlementCreated"]
-    C --> M["activity.record(TicketIssued)"]
-    C --> N["Return TicketResponse{ticket, entitlements[]}"]
+    A["POST /api/invites/create {spaceId}"] --> B[invite_create handler]
+    B --> C[invite_service::create_invite]
+    C --> D["Delegate to issue_ticket(Read)"]
+    D --> E["doc.share(Read, RelayAndAddresses)"]
+    E --> F["DocTicket{namespace_id, nodes[], Read}"]
+    D --> G["Generate Cedar policy<br/>(ticket_id, share_id, constraints)"]
+    D --> H{"Existing ticket for space?"}
+    H -->|"Pending"| I["Return existing entitlement"]
+    H -->|"Claimed/Expired"| J["Emit TicketEvent::ReIssued"]
+    H -->|"None"| K["Emit TicketEvent::Issued"]
+    J --> L["Emit TicketEvent::EntitlementCreated"]
+    K --> L
+    L --> M["emit_strict() → events table + projection cache"]
+    C --> N["Build SpaceInvite{space_id, entitlement_id, source_nodes}"]
+    N --> O["Serialize: shinv1_ + BASE32_NOPAD(JSON)"]
+    C --> P["Return CreatedInvite{invite_string, entitlement_id}"]
 
-    style D fill:#fff3e0
-    style F fill:#fce4ec
+    style M fill:#e8f5e9
+    style J fill:#e8f5e9
     style K fill:#e8f5e9
     style L fill:#e8f5e9
 ```
 
-**Ticket wire format:** Base32-encoded Iroh DocTicket containing:
+**Invite string format:** `shinv1_<BASE32_NOPAD(JSON)>`
 
-- Doc NamespaceId (32 bytes)
-- ShareMode (Read or Write)
-- Node addresses (direct IP + relay addresses)
-- Cryptographic capability seal
-
----
-
-## Diagram 4: Join Pipeline (Phase 4) — Full 8-Step Pipeline
-
-```mermaid
-flowchart TD
-    A["POST /api/shareJoin<br/>{ticket, entitlementId, rootPath}"] --> B[share_join handler]
-
-    B --> S1["Step 1: validate_local_ticket()<br/>Check if ticket is in B's own store"]
-    S1 -->|"Not found (foreign ticket)"| S2
-
-    S2["Step 2: Parse DocTicket<br/>Decode base32 → nodes[], capability"]
-    S2 --> S3
-
-    S3["Step 3: claim_remote_entitlement()"]
-    S3 --> S3a["Connect to A via QUIC"]
-    S3a --> S3b["Open ALPN 'entitlement-claim:0'"]
-    S3b --> S3c["Send {ticket_str, entitlement_id}"]
-    S3c --> S3d{"A validates:<br/>entitlement exists?<br/>status == Pending?<br/>Cedar policy allows?"}
-    S3d -->|OK| S3e["A responds {ok: true}"]
-    S3d -->|Fail| S3f["A responds {ok: false, error}"]
-
-    S3e --> S4["Step 4: import_and_start_sync()"]
-    S4 --> S4a["auth.allow(A.node_id)"]
-    S4a --> S4b["Peer projection keeps owner node trusted/whitelisted"]
-    S4b --> S4c["docs.import(ticket)<br/>timeout: 30s"]
-    S4c --> S4d["doc.start_sync(ticket.nodes)<br/>→ QUIC CRDT handshake with A"]
-    S4c --> S4e["Returns Doc handle"]
-
-    S4e --> S5["Step 5: emit peer access events"]
-    S5 --> S5a["Append PeerEvent::GrantCreated"]
-    S5 --> S5b["Emit PeerEvent::GrantCreated"]
-
-    S5b --> S6["Step 6: setup_root_path()"]
-    S6 --> S6a{"capability == Write?"}
-    S6a -->|Write| S6b["author_create() → per-space AuthorId"]
-    S6b --> S6c["upsert_space_author()"]
-    S6c --> S6d["start_bidirectional_sync()"]
-    S6d --> S6e["Start watcher + read-sync"]
-    S6a -->|Read| S6f["upsert_read_mirror_root()"]
-    S6f --> S6g["start_read_sync_background()"]
-
-    S6e --> S7["Step 7: consume_local_ticket()"]
-    S7 --> S7a["(skipped — foreign ticket)"]
-
-    S7a --> S8["Step 8: finalize_join()"]
-    S8 --> S8a["ticket_store.claim_entitlement(ent_id, B.id)"]
-    S8a --> S8b["Emit TicketEvent::EntitlementClaimed"]
-    S8b --> S8c["Insert joined_tickets row"]
-    S8c --> S8d["activity.record(ShareJoined)"]
-    S8d --> S8e["Return Share{id, capability:Write, root_path}"]
-
-    style S3 fill:#fff3e0
-    style S3b fill:#fff3e0
-    style S4c fill:#e1f5fe
-    style S4d fill:#e1f5fe
-    style S5b fill:#e8f5e9
-    style S6b fill:#e1f5fe
-    style S8b fill:#e8f5e9
+```json
+{
+	"space_id": "<NamespaceId hex>",
+	"entitlement_id": "<UUID>",
+	"source_nodes": [
+		{ "node_id": "<Ed25519 pubkey>", "relay_url": "https://..." }
+	]
+}
 ```
 
 ---
 
-## Diagram 5: File Write → Iroh Doc Ingestion (Phase 5)
+## Diagram 4: Invite Redemption (Phase 4) — Full Pipeline
 
 ```mermaid
 flowchart TD
-    A["fs::write(root_b/from-b.txt, 17 bytes)"]
+    A["POST /api/invites/redeem<br/>{invite: 'shinv1_...', rootPath}"] --> B[invite_redeem handler]
+    B --> C[invite_service::redeem_invite]
+
+    C --> S1["Step 1: Parse SpaceInvite<br/>Decode BASE32 → space_id, entitlement_id, source_nodes"]
+    S1 --> S2["Step 2: Build DocTicket<br/>Capability::Read(namespace_id) + EndpointAddrs from source_nodes"]
+    S2 --> S3
+
+    S3["Step 3: claim_remote_entitlement()"]
+    S3 --> S3a["Connect to source node via QUIC"]
+    S3a --> S3b["Open ALPN 'entitlement-claim:0'"]
+    S3b --> S3c["Send {ticket_str, entitlement_id}"]
+    S3c --> S3d{"Source validates:<br/>entitlement exists?<br/>status == Pending?<br/>Cedar policy allows?"}
+    S3d -->|OK| S3e["Source responds {ok: true}"]
+    S3d -->|Fail| S3f["Source responds {ok: false, error}"]
+
+    S3e --> S4["Step 4: import_and_start_sync()"]
+    S4 --> S4a["auth.allow(source.node_id)"]
+    S4a --> S4b["docs.import(ticket) timeout: 30s"]
+    S4b --> S4c["doc.start_sync(nodes)<br/>→ QUIC CRDT handshake"]
+
+    S4c --> S5["Step 5: record_peer_grants()"]
+    S5 --> S5a["Emit PeerEvent::GrantCreated"]
+    S5 --> S5b["Emit TrustEvent::SpaceTrustGranted<br/>{can_discover, can_sync_from}"]
+    S5 --> S5c["emit_strict() → event log + projections"]
+
+    S5c --> S6["Step 6: setup_root_path()"]
+    S6 --> S6a["Always Read (invite model)"]
+    S6a --> S6b["upsert_read_mirror_root()"]
+    S6b --> S6c["start_read_sync_background()"]
+
+    S6c --> S7["Step 7: finalize_join()"]
+    S7 --> S7a["Insert joined_tickets row<br/>(not event-sourced — local record)"]
+    S7a --> S7b["activity.record(ShareJoined)"]
+    S7b --> S7c["Return Share{id, capability:Read, root_path}"]
+
+    style S3 fill:#fff3e0
+    style S3b fill:#fff3e0
+    style S4b fill:#e1f5fe
+    style S4c fill:#e1f5fe
+    style S5a fill:#e8f5e9
+    style S5b fill:#e8f5e9
+    style S5c fill:#e8f5e9
+```
+
+---
+
+## Diagram 5: File Write → Iroh Doc Ingestion (Owner Side)
+
+```mermaid
+flowchart TD
+    A["fs::write(root_a/hello.txt, 11 bytes)"]
     A --> B{"Detection method"}
 
     B -->|"notify (preferred)"| C["OS inotify/FSEvents<br/>500ms debounce"]
@@ -199,17 +205,17 @@ flowchart TD
     C --> E[Watcher event loop receives batch]
     D --> E
 
-    E --> F["ingest_file(from-b.txt)"]
-    F --> G["Read file bytes (17 bytes, non-empty)"]
+    E --> F["ingest_file(hello.txt)"]
+    F --> G["Read file bytes (11 bytes, non-empty)"]
     G --> H{"Empty file?"}
     H -->|"size == 0"| I["Sentinel: write 0x00 byte"]
     H -->|"size > 0"| J["Use raw bytes"]
 
     J --> K["Resolve per-space AuthorId<br/>mirror_state.get_space_author(share_id)"]
-    K --> L["doc.set_bytes(author, 'file:from-b.txt', bytes)<br/>→ Iroh hashes content, stores blob"]
-    L --> M["doc.set_bytes(author, 'meta:file:from-b.txt',<br/>{size: 17, mtimeMs: timestamp})"]
+    K --> L["doc.set_bytes(author, 'file:hello.txt', bytes)<br/>→ Iroh hashes content, stores blob"]
+    L --> M["doc.set_bytes(author, 'meta:file:hello.txt',<br/>{size: 11, mtimeMs: timestamp})"]
     M --> N["Get content hash from doc entry"]
-    N --> O["mirror_state.upsert_entry(<br/>share_id, 'from-b.txt',<br/>PathKind::Mirrored, hash, revision)"]
+    N --> O["mirror_state.upsert_entry(<br/>share_id, 'hello.txt',<br/>PathKind::Mirrored, hash, revision)"]
     O --> P["Update in-memory file_states cache"]
 
     style K fill:#e1f5fe
@@ -219,27 +225,27 @@ flowchart TD
 
 ---
 
-## Diagram 6: QUIC CRDT Sync — Iroh Protocol (Between Phases 5 and 6)
+## Diagram 6: QUIC CRDT Sync — Iroh Protocol
 
 ```mermaid
 sequenceDiagram
-    participant B_Doc as Node B<br/>(Iroh Doc Replica)
+    participant A_Doc as Node A<br/>(Iroh Doc — Write replica)
     participant QUIC as QUIC Transport<br/>(iroh-net)
-    participant A_Doc as Node A<br/>(Iroh Doc Replica)
+    participant B_Doc as Node B<br/>(Iroh Doc — Read replica)
 
-    Note over B_Doc,A_Doc: After B writes "file:from-b.txt" to its local doc replica
+    Note over A_Doc,B_Doc: After A writes "file:hello.txt" to its local doc replica
 
-    B_Doc->>QUIC: Namespace sync message<br/>(new entries since last sync)
-    QUIC->>A_Doc: Deliver via QUIC stream
+    A_Doc->>QUIC: Namespace sync message<br/>(new entries since last sync)
+    QUIC->>B_Doc: Deliver via QUIC stream
 
-    Note over A_Doc: A's doc replica now has<br/>"file:from-b.txt" entry<br/>(hash pointer to blob)
+    Note over B_Doc: B's doc replica now has<br/>"file:hello.txt" entry<br/>(hash pointer to blob)
 
-    A_Doc->>QUIC: Request blob by hash<br/>(iroh-blobs protocol)
-    QUIC->>B_Doc: Blob request
-    B_Doc-->>QUIC: Blob data (17 bytes)
-    QUIC-->>A_Doc: Deliver blob
+    B_Doc->>QUIC: Request blob by hash<br/>(iroh-blobs protocol)
+    QUIC->>A_Doc: Blob request
+    A_Doc-->>QUIC: Blob data (11 bytes)
+    QUIC-->>B_Doc: Deliver blob
 
-    Note over A_Doc: A now has both the<br/>doc entry AND the blob data<br/>in its local store
+    Note over B_Doc: B now has both the<br/>doc entry AND the blob data<br/>in its local store
 ```
 
 **Protocol stack:**
@@ -254,7 +260,7 @@ sequenceDiagram
 
 ---
 
-## Diagram 7: Read-Sync Loop — A Pulls B's Changes (Phase 6)
+## Diagram 7: Read-Sync Loop — B Pulls A's Changes (Phase 6)
 
 ```mermaid
 flowchart TD
@@ -262,11 +268,11 @@ flowchart TD
     A --> B["sync_read_mirror_once()"]
 
     B --> C["Phase: discovering-local-state"]
-    C --> D["Walk root_a directory<br/>→ find pre-existing files<br/>→ mark as LocalExtra"]
+    C --> D["Walk root_b directory<br/>→ find pre-existing files<br/>→ mark as LocalExtra"]
 
     D --> E["Phase: fetching-manifest"]
     E --> F["Query doc: key_prefix('file:')<br/>→ single_latest_per_key()"]
-    F --> G["Build incoming_manifest:<br/>[{path: 'from-b.txt', hash, revision}]"]
+    F --> G["Build incoming_manifest:<br/>[{path: 'hello.txt', hash, revision}]"]
     G --> H["Query doc: key_prefix('meta:file:')<br/>→ size metadata"]
 
     H --> I["Phase: applying-plan"]
@@ -274,17 +280,17 @@ flowchart TD
     J --> K{"Compare incoming vs tracked"}
 
     K --> L["plan_reconciliation()"]
-    L --> M["Action: Create{<br/>  path: 'from-b.txt',<br/>  content_hash,<br/>  revision<br/>}"]
+    L --> M["Action: Create{<br/>  path: 'hello.txt',<br/>  content_hash,<br/>  revision<br/>}"]
 
-    M --> N["Fetch blob content:<br/>blobs.get_bytes(hash) → 17 bytes"]
-    N --> O["Build FsApplyWork{<br/>  action: Create,<br/>  bytes: Some(17_bytes)<br/>}"]
+    M --> N["Fetch blob content:<br/>blobs.get_bytes(hash) → 11 bytes"]
+    N --> O["Build FsApplyWork{<br/>  action: Create,<br/>  bytes: Some(11_bytes)<br/>}"]
 
     O --> P["spawn_blocking: apply_batch()"]
     P --> Q["Create parent dirs if needed"]
-    Q --> R["fs::write(root_a/from-b.txt, 17_bytes)"]
-    R --> S["FsApplyResult{<br/>  path: 'from-b.txt',<br/>  kind: Success<br/>}"]
+    Q --> R["fs::write(root_b/hello.txt, 11_bytes)"]
+    R --> S["FsApplyResult{<br/>  path: 'hello.txt',<br/>  kind: Success<br/>}"]
 
-    S --> T["mirror_state.upsert_entry(<br/>share_id, 'from-b.txt',<br/>Mirrored, hash, revision)"]
+    S --> T["mirror_state.upsert_entry(<br/>share_id, 'hello.txt',<br/>Mirrored, hash, revision)"]
 
     T --> U["Phase: completed"]
 
@@ -300,45 +306,45 @@ flowchart TD
 
 ```mermaid
 graph LR
-    subgraph "Node B (Joiner)"
-        B_FS["Filesystem<br/>(from-b.txt)"]
-        B_Watch["Watcher"]
-        B_Doc["Iroh Doc<br/>(CRDT replica)"]
-        B_Blob["Iroh Blob Store"]
+    subgraph "Node A (Owner — Write)"
+        A_FS["Filesystem<br/>(hello.txt)"]
+        A_Watch["Watcher"]
+        A_Doc["Iroh Doc<br/>(Write replica)"]
+        A_Blob["Iroh Blob Store"]
     end
 
     subgraph "Wire"
         QUIC["QUIC Transport<br/>(encrypted UDP)"]
     end
 
-    subgraph "Node A (Owner)"
-        A_Doc["Iroh Doc<br/>(CRDT replica)"]
-        A_Blob["Iroh Blob Store"]
-        A_Sync["Read-Sync<br/>Loop"]
-        A_Recon["Reconciler"]
-        A_FS["Filesystem<br/>(from-b.txt)"]
+    subgraph "Node B (Joiner — Read)"
+        B_Doc["Iroh Doc<br/>(Read replica)"]
+        B_Blob["Iroh Blob Store"]
+        B_Sync["Read-Sync<br/>Loop"]
+        B_Recon["Reconciler"]
+        B_FS["Filesystem<br/>(hello.txt)"]
     end
 
-    B_FS -->|"inotify/poll"| B_Watch
-    B_Watch -->|"doc.set_bytes()"| B_Doc
-    B_Doc -->|"hash blob"| B_Blob
-    B_Doc -->|"iroh-docs CRDT"| QUIC
-    B_Blob -->|"iroh-blobs"| QUIC
-    QUIC -->|"iroh-docs CRDT"| A_Doc
-    QUIC -->|"iroh-blobs"| A_Blob
-    A_Sync -->|"query doc"| A_Doc
-    A_Sync -->|"get_bytes(hash)"| A_Blob
-    A_Sync -->|"plan"| A_Recon
-    A_Recon -->|"apply batch"| A_FS
+    A_FS -->|"inotify/poll"| A_Watch
+    A_Watch -->|"doc.set_bytes()"| A_Doc
+    A_Doc -->|"hash blob"| A_Blob
+    A_Doc -->|"iroh-docs CRDT"| QUIC
+    A_Blob -->|"iroh-blobs"| QUIC
+    QUIC -->|"iroh-docs CRDT"| B_Doc
+    QUIC -->|"iroh-blobs"| B_Blob
+    B_Sync -->|"query doc"| B_Doc
+    B_Sync -->|"get_bytes(hash)"| B_Blob
+    B_Sync -->|"plan"| B_Recon
+    B_Recon -->|"apply batch"| B_FS
 
     style QUIC fill:#fff3e0
-    style B_Doc fill:#e1f5fe
     style A_Doc fill:#e1f5fe
+    style B_Doc fill:#e1f5fe
 ```
 
 ---
 
-## Diagram 9: Entitlement Claim ALPN Handshake (Phase 4, Step 3)
+## Diagram 9: Entitlement Claim ALPN Handshake
 
 ```mermaid
 sequenceDiagram
@@ -346,7 +352,7 @@ sequenceDiagram
     participant Net as QUIC Connection
     participant A as Node A (Owner)
 
-    B->>Net: Connect to A's endpoint<br/>(address from ticket)
+    B->>Net: Connect to A's endpoint<br/>(address from invite source_nodes)
     Net->>A: QUIC handshake<br/>(TLS 1.3, Ed25519 identity)
 
     B->>Net: Open ALPN stream<br/>protocol: "entitlement-claim:0"
@@ -355,13 +361,16 @@ sequenceDiagram
     B->>A: JSON request:<br/>{ticket_str, entitlement_id}
 
     Note over A: Validation checks:
-    A->>A: 1. Entitlement exists in DB?
+    A->>A: 1. Entitlement exists in projection cache?
     A->>A: 2. Status == Pending?
     A->>A: 3. Belongs to this ticket?
     A->>A: 4. Cedar policy allows B's node_id?
 
     alt All checks pass
-        A->>A: Mark entitlement grantee_node_id = B.id
+        A->>A: Emit TicketEvent::EntitlementClaimed
+        A->>A: Emit PeerEvent::GrantCreated
+        A->>A: Emit TrustEvent::SpaceTrustGranted
+        A->>A: auth.allow(B.node_id)
         A-->>B: JSON response: {ok: true}
     else Any check fails
         A-->>B: JSON response: {ok: false, error: "reason"}
@@ -370,55 +379,98 @@ sequenceDiagram
 
 ---
 
-## Diagram 10: SQLite Persistence — What Gets Written Where
+## Diagram 10: Event-Sourced Persistence
 
 ```mermaid
 flowchart LR
-    subgraph "tickets.sqlite3"
-        JT["joined_tickets<br/>id, share_id, ticket, root_path"]
-        EV["events (append-only)<br/>stream_id, event_type, payload,<br/>sequence, created_at"]
+    subgraph "tickets.sqlite3 (Event-Sourced)"
+        EV["events (append-only log)<br/>stream_id, event_type, payload,<br/>sequence, created_at"]
         SNAP["snapshots<br/>stream_id, state_json,<br/>last_sequence"]
-        TSC["ticket_state_cache<br/>ticket projection read model"]
-        PSC["peer_state_cache<br/>peer access read model"]
+        TSC["ticket_state_cache<br/>(TicketReducer projection)"]
+        PSC["peer_state_cache<br/>(PeerReducer projection)"]
+        TRSC["trust_state_cache<br/>(TrustReducer projection)"]
+        JT["joined_tickets<br/>(local-only, NOT event-sourced)"]
     end
 
-    subgraph "mirror_state.sqlite3"
+    subgraph "mirror_state.sqlite3 (Ephemeral Sync State)"
         ME["mirror_entries<br/>share_id, relative_path,<br/>kind, content_hash, revision"]
         SA["space_authors<br/>share_id, author_id"]
         RMC["read_mirror_configs<br/>share_id, root_path"]
     end
 
-    subgraph "Operations → Tables"
-        OP1["create_share"] --> SA
-        OP2["issue_ticket"] --> EV & TSC
-        OP3["share_join"] --> JT & EV & TSC & PSC
-        OP4["watcher ingest"] --> ME
-        OP5["read-sync apply"] --> ME
-        OP6["revoke_ticket"] --> EV & TSC & PSC
-        OP7["revoke_peer"] --> EV & PSC
+    subgraph "Event Streams"
+        TS["ticket:ticket-N<br/>Issued → EntitlementCreated<br/>→ EntitlementClaimed → ReIssued"]
+        PS["peer:node_id<br/>GrantCreated → GrantRevoked"]
+        TRS["trust:granter:grantee<br/>SpaceTrustGranted → SpaceTrustRevoked"]
     end
 
+    TS -->|"emit_strict()"| EV
+    PS -->|"emit_strict()"| EV
+    TRS -->|"emit_strict()"| EV
+    EV -->|"TicketReducer::reduce()"| TSC
+    EV -->|"PeerReducer::reduce()"| PSC
+    EV -->|"TrustReducer::reduce()"| TRSC
+    EV -->|"snapshot at threshold"| SNAP
+
     style EV fill:#e8f5e9
-    style SNAP fill:#e8f5e9
     style TSC fill:#e8f5e9
     style PSC fill:#e8f5e9
+    style TRSC fill:#e8f5e9
+    style SNAP fill:#e8f5e9
+```
+
+**Event sourcing flow:**
+
+1. Business logic calls `emit_strict(store, events)` — never mutates tables directly
+2. Events appended atomically to `events` table
+3. Projection caches rebuilt via reducers (pure `(State, Event) → (State, Effects)`)
+4. Readers query projection caches, never the event log directly
+5. Snapshots taken at configurable threshold for fast replay
+
+---
+
+## Diagram 11: Authorization Enforcement Loop
+
+```mermaid
+flowchart TD
+    A["enforce_authorization_once()<br/>runs every 10s (configurable)"]
+    A --> B["List all issued tickets<br/>(from ticket_state_cache)"]
+    B --> C["For each ticket's entitlements:"]
+    C --> D{"Status?"}
+    D -->|"Expired"| E["Mark for cascade"]
+    D -->|"Claimed + has Cedar policy"| F["Re-evaluate Cedar<br/>with currentTimestamp"]
+    D -->|"Pending"| G["Skip"]
+    F --> H{"Cedar verdict?"}
+    H -->|"Allow"| G
+    H -->|"Deny"| E
+
+    E --> I["Find peer grants linked<br/>to affected entitlements"]
+    I --> J["Emit PeerEvent::GrantRevoked"]
+    J --> K["stop_doc(share_id)"]
+    K --> L["auth.revoke(peer_node_id)"]
+    L --> M["auth.disconnect_peer(peer_node_id)<br/>→ close QUIC (VarInt 403)"]
+    M --> N["Record EntitlementExpired activity"]
+
+    style J fill:#e8f5e9
+    style M fill:#fce4ec
 ```
 
 ---
 
 ## Timing Profile (Typical)
 
-| Step                           | Duration   | Bottleneck           |
-| ------------------------------ | ---------- | -------------------- |
-| Share creation                 | <100ms     | Iroh doc create      |
-| Ticket issuance                | <100ms     | Cedar policy gen     |
-| Entitlement claim (ALPN)       | <50ms      | QUIC round-trip      |
-| Ticket import + sync start     | 1-5s       | QUIC CRDT handshake  |
-| Watcher initial scan           | <100ms     | Empty dir            |
-| File write detection (notify)  | <500ms     | Debounce window      |
-| File write detection (polling) | 1-2s       | Poll interval        |
-| Iroh CRDT propagation          | <1s        | QUIC background sync |
-| Read-sync loop wake            | 0-6s       | 6s polling interval  |
-| Reconciliation + file write    | <100ms     | 17 bytes trivial     |
-| **Total (notify path)**        | **~3-7s**  |                      |
-| **Total (polling path)**       | **~5-10s** |                      |
+| Step                           | Duration   | Bottleneck            |
+| ------------------------------ | ---------- | --------------------- |
+| Share creation                 | <100ms     | Iroh doc create       |
+| Invite creation                | <100ms     | Cedar policy gen      |
+| Entitlement claim (ALPN)       | <50ms      | QUIC round-trip       |
+| Ticket import + sync start     | 1-5s       | QUIC CRDT handshake   |
+| Watcher initial scan           | <100ms     | Empty dir             |
+| File write detection (notify)  | <500ms     | Debounce window       |
+| File write detection (polling) | 1-2s       | Poll interval         |
+| Iroh CRDT propagation          | <1s        | QUIC background sync  |
+| Read-sync loop wake            | 0-6s       | 6s polling interval   |
+| Reconciliation + file write    | <100ms     | Small files           |
+| Auth enforcement cycle         | 10s        | Configurable interval |
+| **Total (notify path)**        | **~3-7s**  |                       |
+| **Total (polling path)**       | **~5-10s** |                       |

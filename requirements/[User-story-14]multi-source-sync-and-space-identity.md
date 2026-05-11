@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Partial
-- Readiness: Stage 1 complete (Space struct exists), Stage 2 extracted to Story 18. Stages 3–6 blocked on Story 18 completion.
+- State: In Progress
+- Readiness: Stage 1 complete (Space struct exists), Stage 2 extracted to Story 18 (Phases 1-2 done). Stage 3 complete (Content Provider Registry). Stages 4–6 ready for implementation.
 - Priority: Medium (foundational architecture)
 - References:
   - `spdd/analysis/GGQPA-XXX-202605031500-[Analysis]-project-assessment-and-trusted-peer-design.md`

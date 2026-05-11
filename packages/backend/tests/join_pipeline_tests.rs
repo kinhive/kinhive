@@ -92,6 +92,8 @@ impl TestPipelineState {
             policy_engine,
             activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::new(200))),
             ticket_seq: Arc::new(AtomicU64::new(1)),
+            content_providers:
+                backend_rs::store::content_provider_registry::ContentProviderRegistry::new(),
         });
 
         Self {

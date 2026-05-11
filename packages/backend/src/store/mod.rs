@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod content_provider_registry;
 pub mod entitlement_store;
 pub mod event_store;
 pub mod mirror_state;
