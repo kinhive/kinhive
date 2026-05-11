@@ -446,11 +446,11 @@ pub async fn run() -> anyhow::Result<()> {
     match auth_mode {
         AuthMode::Open => {
             tracing::info!(
-                "auth: open mode \u{2014} iroh connections accepted, capability validation by iroh-docs"
+                "auth: open mode - iroh connections accepted, capability validation by iroh-docs"
             );
         }
         AuthMode::Strict => {
-            tracing::info!("auth: strict mode \u{2014} peers must be admitted via ticket join");
+            tracing::info!("auth: strict mode - peers must be admitted via ticket join");
         }
     }
     let (app, handles) = create_app(data_dir, auth_hook).await?;

@@ -282,4 +282,11 @@ Update the entry for each commit where you rely on lightweight flow.
 - Scope: packages/backend/Cargo.toml, Cargo.lock, packages/backend/src/ (domain/space_invite.rs new, domain/mod.rs, lib.rs, auth.rs, config.rs, protocol/entitlement_claim.rs, services/share_service.rs, services/peer_service.rs, store/ticket_store.rs, handlers/join_pipeline.rs, fs/watcher.rs, fs/notify_adapter.rs), requirements/ (Story 31 Done, Story 32 Partial)
 - Why lightweight: Story 32 Phase 1 is a pure domain type with no API endpoints (serialization + unit tests). Story 31 is a mechanical 1:1 replacement of println/eprintln→tracing macros with no behavior change.
 - Risk check: All 72 backend tests pass. Clippy + fmt clean. No new API endpoints. No behavior changes — same messages, structured format. Lint attr prevents regression.
-- Follow-up: Story 32 Phases 2–4 (endpoint, handler, legacy removal) will use full SPDD.
+- Follow-up: Story 32 Phases 2-4 (endpoint, handler, legacy removal) will use full SPDD.
+
+## 2026-05-11 - Structured logging refinement + Story 33 Cedar design decision
+
+- Scope: packages/backend/src/fs/watcher.rs, packages/backend/src/lib.rs, requirements/[User-story-33]
+- Why lightweight: Watcher macro fix is a logging-only change (structured fields instead of format_args). Em-dash replacement is cosmetic. Story 33 update is requirements-only (design decision documentation).
+- Risk check: All tests pass. No behavior changes - only log output format affected. Clippy clean.
+- Follow-up: None.

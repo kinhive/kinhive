@@ -78,13 +78,25 @@ struct CachedDir {
 
 macro_rules! watcher_log {
     ($doc_id:expr, $($arg:tt)*) => {
-        tracing::info!(doc_id = %$doc_id, "{}", format_args!($($arg)*));
+        tracing::info!(doc_id = %$doc_id, $($arg)*);
     };
 }
 
 macro_rules! watcher_log_global {
     ($($arg:tt)*) => {
-        tracing::info!("{}", format_args!($($arg)*));
+        tracing::info!($($arg)*);
+    };
+}
+
+macro_rules! watcher_warn {
+    ($doc_id:expr, $($arg:tt)*) => {
+        tracing::warn!(doc_id = %$doc_id, $($arg)*);
+    };
+}
+
+macro_rules! watcher_warn_global {
+    ($($arg:tt)*) => {
+        tracing::warn!($($arg)*);
     };
 }
 
@@ -105,10 +117,10 @@ fn set_low_priority_for_polling(doc_id: NamespaceId, nice_level: i32) {
         // Best-effort process niceness reduction for background polling work.
         let rc = unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, nice_level) };
         if rc != 0 {
-            watcher_log!(
+            watcher_warn!(
                 doc_id,
-                "unable to set low-priority niceness: {}",
-                std::io::Error::last_os_error()
+                error = %std::io::Error::last_os_error(),
+                "unable to set low-priority niceness"
             );
         }
     }
@@ -208,7 +220,7 @@ async fn ingest_file(
     let raw = match tokio::fs::read(full_path).await {
         Ok(r) => r,
         Err(e) => {
-            watcher_log_global!("failed to read {}: {e}", full_path.display());
+            watcher_warn_global!(path = %full_path.display(), error = %e, "failed to read file");
             return Ok(());
         }
     };
@@ -225,7 +237,7 @@ async fn ingest_file(
         .set_bytes(ctx.author, Bytes::from(file_key.into_bytes()), content)
         .await
     {
-        watcher_log_global!("failed to set content for {rel_path}: {err}");
+        watcher_warn_global!(path = %rel_path, error = %err, "failed to set content");
         return Ok(());
     }
 
@@ -244,7 +256,7 @@ async fn ingest_file(
         )
         .await
     {
-        watcher_log_global!("failed to set metadata for {rel_path}: {err}");
+        watcher_warn_global!(path = %rel_path, error = %err, "failed to set metadata");
         return Ok(());
     }
 
@@ -270,7 +282,7 @@ async fn ingest_file(
             )
             .await
         {
-            watcher_log_global!("failed to update mirror_state for {rel_path}: {e}");
+            watcher_warn_global!(path = %rel_path, error = %e, "failed to update mirror_state");
         }
     }
 
@@ -294,20 +306,20 @@ async fn remove_from_doc(
         .del(ctx.author, Bytes::from(file_key.into_bytes()))
         .await
     {
-        watcher_log_global!("failed to delete content key for {rel_path}: {err}");
+        watcher_warn_global!(path = %rel_path, error = %err, "failed to delete content key");
     }
     if let Err(err) = ctx
         .doc
         .del(ctx.author, Bytes::from(meta_key.into_bytes()))
         .await
     {
-        watcher_log_global!("failed to delete metadata key for {rel_path}: {err}");
+        watcher_warn_global!(path = %rel_path, error = %err, "failed to delete metadata key");
     }
     file_states.remove(rel_path);
     if let Err(e) = ctx.mirror_state.delete_entry(ctx.share_id, rel_path).await {
-        watcher_log_global!("failed to delete mirror_state for {rel_path}: {e}");
+        watcher_warn_global!(path = %rel_path, error = %e, "failed to delete mirror_state");
     }
-    watcher_log_global!("removed file from doc: {}", rel_path);
+    watcher_log_global!(path = %rel_path, "removed file from doc");
     Ok(())
 }
 
@@ -448,7 +460,7 @@ impl WatcherManager {
                     )
                     .await;
                     if let Err(e) = &initial_scan_result {
-                        watcher_log!(doc_id, "initial scan error: {e}");
+                        watcher_warn!(doc_id, error = %e, "initial scan error");
                     }
                     let _ = readiness.send(initial_scan_result.map_err(|err| err.to_string()));
 
@@ -478,7 +490,7 @@ impl WatcherManager {
                         if let Err(e) =
                             ingest_single_path(&ctx, &root, &change.path, &mut file_states).await
                         {
-                            watcher_log!(doc_id, "ingest error for {:?}: {e}", change.path);
+                            watcher_warn!(doc_id, path = ?change.path, error = %e, "ingest error");
                         }
                     }
                 });
@@ -488,9 +500,10 @@ impl WatcherManager {
             }
 
             Err(notify_err) => {
-                watcher_log!(
+                watcher_warn!(
                     doc_id,
-                    "notify unavailable; falling back to incremental polling: {notify_err}"
+                    error = %notify_err,
+                    "notify unavailable; falling back to incremental polling"
                 );
                 let poll_cfg = cfg.clone();
                 let ms_for_poll = ms.clone();
@@ -516,11 +529,11 @@ impl WatcherManager {
                         .await;
                         let elapsed = scan_started.elapsed();
                         if elapsed > next_delay {
-                            watcher_log!(
+                            watcher_warn!(
                                 doc_id,
-                                "warning: polling scan took {:?}, exceeding current interval {:?}; scans remain serialized",
-                                elapsed,
-                                next_delay
+                                elapsed_ms = elapsed.as_millis() as u64,
+                                interval_ms = next_delay.as_millis() as u64,
+                                "polling scan exceeded current interval; scans remain serialized"
                             );
                         }
 
@@ -536,17 +549,17 @@ impl WatcherManager {
                                 };
                                 watcher_log!(
                                     doc_id,
-                                    "scan_duration_ms={} changed_entries={} next_interval_ms={}",
-                                    elapsed.as_millis(),
-                                    outcome.changed_entries,
-                                    next_delay.as_millis()
+                                    scan_duration_ms = elapsed.as_millis() as u64,
+                                    changed_entries = outcome.changed_entries,
+                                    next_interval_ms = next_delay.as_millis() as u64,
+                                    "poll scan complete"
                                 );
                             }
                             Err(e) => {
                                 if let Some(tx) = readiness.take() {
                                     let _ = tx.send(Err(e.to_string()));
                                 }
-                                watcher_log!(doc_id, "scan error: {e}");
+                                watcher_warn!(doc_id, error = %e, "scan error");
                                 next_delay = poll_cfg.poll_min_interval;
                             }
                         }
@@ -753,7 +766,7 @@ async fn incremental_scan(
         let mut rd = match tokio::fs::read_dir(&dir).await {
             Ok(rd) => rd,
             Err(e) => {
-                watcher_log!(doc_id, "read_dir {}: {e}", dir.display());
+                watcher_warn!(doc_id, path = %dir.display(), error = %e, "read_dir failed");
                 dir_cache.remove(&dir);
                 continue;
             }
@@ -798,7 +811,7 @@ async fn incremental_scan(
         let is_truncated =
             apply_direct_file_cache_limits(&mut direct_files, &mut direct_files_bytes, cfg);
         if is_truncated && !cache_limit_warned {
-            watcher_log!(
+            watcher_warn!(
                 doc_id,
                 "cache limit reached; some directories are too wide for full direct-file caching"
             );
