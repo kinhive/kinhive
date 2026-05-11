@@ -56,7 +56,11 @@
 | 34  | Distributed Tracing and Span Instrumentation                   | 📝     |
 | 35  | Consistent Project Identity and Naming                         | 📝     |
 | 36  | Remove Legacy Backward Compatibility Shims                     | 📐     |
+| 37  | Split `api.rs` Integration Tests into Logical Modules          | 📐     |
+| 38  | Adopt `mold` Linker for Faster Rust Link Times                 | 📐     |
+| 39  | Adopt `cargo-nextest` for Test Execution                       | 📐     |
+| 40  | CI Performance Improvements (Remaining Items)                  | 📐     |
 
 ---
 
-_Last updated: 2026-05-11 21:24 UTC_
+_Last updated: 2026-05-11 21:45 UTC_

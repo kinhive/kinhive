@@ -318,3 +318,10 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Pure legacy removal + test migration — no new business logic. Removes `with_legacy_share_routes()`, `share_ticket()`, `share_join()`, and associated types (`ShareTicketInput`, `ShareJoinInput`, `TicketResponse`). Migrates all test files from removed `/api/shareTicket` and `/api/shareJoin` endpoints to `/api/invites/create` and `/api/invites/redeem`. Adds `direct_addresses` to SpaceInvite for relay-free test connectivity. Fixes entitlement rejoin Cedar policy for bound consumers. Updates Write-mode tests to Read-mode (invites are always Read).
 - Risk check: All 297 backend tests pass. Clippy + fmt clean. No new features — strictly subtractive (legacy removal) + additive (direct_addresses field, rejoin policy fix).
 - Follow-up: Phase 4 (replace `list_projected_trusted_peers()` with per-space trust queries) and Phase 5 (stale spec fixes) remain for a future commit.
+
+## 2026-05-11 — Stories 37-40: Storify api.rs splitting and CI performance improvements
+
+- Scope: requirements/[User-story-37], requirements/[User-story-38], requirements/[User-story-39], requirements/[User-story-40]
+- Why lightweight: Requirements-only — four new user stories created from existing analysis docs. No runtime code changes.
+- Risk check: Zero runtime impact. Pure documentation.
+- Follow-up: Each story will use full or lightweight SPDD when implemented.
