@@ -16,7 +16,6 @@ if ! command -v marksman &> /dev/null; then
 fi
 
 pnpm install
-pnpm exec husky
 
 # Install openspdd CLI for Structured Prompt-Driven Development
 if ! command -v openspdd &> /dev/null; then

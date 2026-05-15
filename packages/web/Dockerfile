@@ -16,7 +16,7 @@ COPY packages/web/package.json packages/web/
 
 # Install dependencies (frozen for reproducibility)
 # --ignore-scripts prevents the root `prepare` lifecycle hook (lefthook install)
-# from running, which would fail because git is not available in the build image.
+# from running, which would fail because there is no .git directory in the build image.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Copy source and build static assets
@@ -40,8 +40,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/web/package.json packages/web/
 
 # Install production dependencies only
-# --ignore-scripts prevents the root `prepare` lifecycle hook (husky install)
-# from running, which would fail because husky is a devDependency.
+# --ignore-scripts prevents the root `prepare` lifecycle hook (lefthook install)
+# from running, which would fail because lefthook is a devDependency.
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
 # Copy server source and built frontend assets
