@@ -14,10 +14,7 @@ pub async fn generate_ticket(
 ) -> anyhow::Result<GeneratedTicket> {
     let json = issue_ticket(node, doc_id, mode).await?;
     let ticket = json["invite"].as_str().unwrap().to_owned();
-    let entitlement_id = json["entitlements"][0]["entitlementId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let entitlement_id = json["entitlementId"].as_str().unwrap().to_owned();
     Ok(GeneratedTicket {
         ticket,
         entitlement_id,

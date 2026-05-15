@@ -60,7 +60,9 @@
 | 38  | Adopt `mold` Linker for Faster Rust Link Times                 | 📐     |
 | 39  | Adopt `cargo-nextest` for Test Execution                       | 📐     |
 | 40  | CI Performance Improvements (Remaining Items)                  | 📐     |
+| 41  | Tree-Sitter Based Advisory SPDD Lint                           | 📝     |
+| 42  | Lightweight Waiver Archiving                                   | ✅     |
 
 ---
 
-_Last updated: 2026-05-11 21:45 UTC_
+_Last updated: 2026-05-15 22:33 UTC_

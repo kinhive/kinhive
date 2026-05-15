@@ -81,6 +81,18 @@ pub async fn redeem_invite(
     // 1. Parse the invite string
     let invite = SpaceInvite::from_string_repr(invite_string)?;
 
+    // Reject self-joins: if this node is one of the source nodes in the invite,
+    // the owner is trying to join their own share — which is nonsensical.
+    let is_self_join = invite
+        .source_nodes
+        .iter()
+        .any(|src| src.node_id == state.our_node_id);
+    if is_self_join {
+        return Err(AppError::bad_request(
+            "cannot join your own share (self-join)",
+        ));
+    }
+
     // 2. Build EndpointAddr list from invite source nodes
     let nodes: Vec<iroh::EndpointAddr> = invite
         .source_nodes

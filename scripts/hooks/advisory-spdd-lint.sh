@@ -1,16 +1,11 @@
 #!/bin/sh
 # Advisory SPDD lint — warns about potential workflow gaps.
-# Opt-in: Only runs when ADVISORY_SPDD_LINT=1 is set.
-# Non-blocking: Always exits 0.
+# Always enabled. Non-blocking: always exits 0.
 #
 # Checks:
 # 1. Behavior-likely changes (new routes, changed validation) without specs/ staged
-# 2. Lightweight classification touching high-risk domains (sync, auth, entitlements)
+# 2. Lightweight classification touching high-risk domains (only when commit msg available)
 set -eu
-
-if [ "${ADVISORY_SPDD_LINT:-0}" != "1" ]; then
-  exit 0
-fi
 
 staged_files="$(git diff --cached --name-only --diff-filter=ACMR)"
 diff_content="$(git diff --cached -U0)"
@@ -48,6 +43,12 @@ if [ -f "$commit_msg_file" ]; then
       echo "  Consider using SPDD: full for these changes."
     fi
   fi
+fi
+
+# --- Check 3: AST-based structural change detection (tree-sitter) ---
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if command -v node >/dev/null 2>&1; then
+  node "$SCRIPT_DIR/advisory-spdd-lint-ast.mjs" --staged 2>/dev/null || true
 fi
 
 exit 0

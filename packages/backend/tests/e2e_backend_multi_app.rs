@@ -28,7 +28,7 @@ async fn invite_join_reports_read_capability_in_share_peers() -> anyhow::Result<
 
     let issued = issue_ticket(&owner, &share_id, "Read").await?;
     let invite = issued["invite"].as_str().unwrap();
-    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
+    let ent_id = issued["entitlementId"].as_str().unwrap();
 
     let (status, joined) = join_share_raw(&joiner, invite, ent_id, None).await?;
     assert_eq!(status, StatusCode::OK, "join should succeed for invite");
@@ -67,7 +67,7 @@ async fn read_ticket_does_not_allow_joiner_to_owner_file_sync() -> anyhow::Resul
 
     let issued = issue_ticket(&owner, share_id, "Read").await?;
     let invite = issued["invite"].as_str().unwrap();
-    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
+    let ent_id = issued["entitlementId"].as_str().unwrap();
 
     cross_whitelist(&owner, &joiner);
 
@@ -113,7 +113,7 @@ async fn share_peers_becomes_empty_after_peer_revoke() -> anyhow::Result<()> {
 
     let issued = issue_ticket(&owner, &share_id, "Read").await?;
     let invite = issued["invite"].as_str().unwrap();
-    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
+    let ent_id = issued["entitlementId"].as_str().unwrap();
 
     let (join_status, _) = join_share_raw(&joiner, invite, ent_id, None).await?;
     assert_eq!(join_status, StatusCode::OK);
@@ -180,7 +180,7 @@ async fn read_ticket_syncs_file_content_and_subsequent_owner_updates() -> anyhow
 
     let issued = issue_ticket(&owner, &share_id, "Read").await?;
     let invite = issued["invite"].as_str().unwrap();
-    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
+    let ent_id = issued["entitlementId"].as_str().unwrap();
 
     cross_whitelist(&owner, &reader);
     let (status, joined) = join_share_raw(
@@ -239,7 +239,7 @@ async fn invite_join_with_root_path_allows_local_file_creation() -> anyhow::Resu
 
     let issued = issue_ticket(&owner, &share_id, "Read").await?;
     let invite = issued["invite"].as_str().unwrap();
-    let ent_id = issued["entitlements"][0]["entitlementId"].as_str().unwrap();
+    let ent_id = issued["entitlementId"].as_str().unwrap();
 
     cross_whitelist(&owner, &reader);
 

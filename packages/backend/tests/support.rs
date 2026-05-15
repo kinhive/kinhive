@@ -1,12 +1,17 @@
 #![allow(dead_code)]
 
+use std::future::Future;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
 use axum::{Router, body::Body, response::Response};
-use backend_rs::{AppState, ServerHandles, auth::AuthHook, create_app_from_endpoint};
+use backend_rs::ticket_policy::TicketConstraint;
+use backend_rs::{
+    AppState, ServerHandles, auth::AuthHook, create_app_from_endpoint, create_app_with_state,
+};
 use http::Request;
 use http_body_util::BodyExt;
+use rusqlite::{Connection, OptionalExtension};
 use tempfile::{TempDir, tempdir};
 
 pub struct TestNode {
@@ -76,4 +81,54 @@ where
         }
         tokio::time::sleep(step).await;
     }
+}
+
+/// Context-manager style helper: spins up a fresh Iroh node, runs `f`, then
+/// always closes the endpoint gracefully — even if `f` returns early via `?`.
+pub async fn with_app<F, Fut>(f: F) -> Result<()>
+where
+    F: FnOnce(Router, TempDir) -> Fut,
+    Fut: Future<Output = Result<()>>,
+{
+    let dir = tempdir()?;
+    let (router, handles, _state) =
+        create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
+    let result = f(router, dir).await;
+    handles.close().await;
+    result
+}
+
+pub async fn with_app_state<F, Fut>(f: F) -> Result<()>
+where
+    F: FnOnce(Router, Arc<AppState>, TempDir) -> Fut,
+    Fut: Future<Output = Result<()>>,
+{
+    let dir = tempdir()?;
+    let (router, handles, state) =
+        create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
+    let result = f(router, state, dir).await;
+    handles.close().await;
+    result
+}
+
+pub fn table_exists(db: &Connection, table: &str) -> Result<bool> {
+    let found: Option<i64> = db
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.is_some())
+}
+
+pub fn max_uses_from_constraints(constraints: &[TicketConstraint]) -> u64 {
+    constraints
+        .iter()
+        .find_map(|constraint| match constraint {
+            TicketConstraint::MaxUses { max } => Some(*max),
+            #[allow(unreachable_patterns)]
+            _ => None,
+        })
+        .unwrap_or(1)
 }

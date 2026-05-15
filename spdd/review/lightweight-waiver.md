@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-15 — Stories 37-42 + self-join guard + CI improvements
+
+- Scope: packages/backend/tests/**, packages/backend/src/services/invite_service.rs, scripts/hooks/**, scripts/archive-waiver-entries.sh, .cargo/config.toml, .config/nextest.toml, .devcontainer/\*\*, lefthook.yml, package.json, requirements/[User-story-41], requirements/[User-story-42]
+- Why lightweight: CI/DX tooling (mold linker, nextest, api.rs split, tree-sitter advisory lint, waiver archiving) + one-line guard bugfix (self-join rejection). No new domain concepts or external API surface changes.
+- Risk check: All 365 backend tests pass. Self-join is a simple guard with dedicated integration test. AST lint is advisory-only (always exits 0). Archiving is manual-run utility.
+- Follow-up: None required.
+
 ## 2026-05-02 — Multi-session refactoring + SPDD tooling bootstrap
 
 - Scope: packages/backend, packages/web, scripts/hooks, .husky, .github/copilot-instructions.md
@@ -54,13 +61,6 @@ Update the entry for each commit where you rely on lightweight flow.
 - Why lightweight: Analysis document only — evaluates 4 approaches for test→requirement traceability, recommends living specs with SPDD integration. Includes AuthorId cross-space correlation privacy finding. No runtime code changes.
 - Risk check: Pure documentation; zero runtime impact.
 - Follow-up: Create `specs/` directory and initial spec files when implementing the recommended approach.
-
-## 2025-07-04 — Dependency safe updates (Phase 1) + frontend test fixes
-
-- Scope: pnpm-lock.yaml, Cargo.lock, package.json, packages/web/src/client/components/**tests**/CommandPalette.test.mts, packages/web/src/client/components/**tests**/TicketsTab.test.mts, requirements/[User-story-2], docs/07-testing-strategy.md
-- Why lightweight: Phase 1 safe patch/minor dependency updates within semver compatibility. Frontend test fixes are pre-existing breakages (label drift + missing prop), not new behavior changes.
-- Risk check: All updates within semver ranges. Full build + backend tests (181 pass) + frontend unit tests (111 pass) + clippy clean. No API changes.
-- Follow-up: vitest v4 (Phase 2), @types/node v25 (Phase 3), Tailwind syntax (Phase 4) tracked as separate decisions.
 
 ## 2026-05-04 — Stories, analyses, and spec clarifications (no code changes)
 

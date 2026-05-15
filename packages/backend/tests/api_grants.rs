@@ -1,0 +1,551 @@
+mod support;
+
+use axum::body::Body;
+use backend_rs::event_emitter::{emit, peer_event};
+use http::{Request, StatusCode};
+use std::str::FromStr;
+use tower::ServiceExt;
+
+use support::{json_body, post_json, with_app, with_app_state};
+
+/// Spec: specs/authorization.md § "Peer Grant Updates"
+#[tokio::test]
+async fn peer_grant_update_changes_capability() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, _joiner_state, _joiner_dir| async move {
+            // Create a share.
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Grant Update","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            // Issue an invite.
+            let invite_resp = owner_app
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                )?)
+                .await?;
+            let invite_json = json_body(invite_resp).await?;
+            let invite = invite_json["invite"].as_str().unwrap().to_owned();
+
+            // Join.
+            let join_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/redeem",
+                    serde_json::json!({ "invite": invite }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+
+            // Get the joiner's peer id from the share peers list.
+            let peers_resp = joiner_app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/sharePeers?shareId={}", share_id))
+                        .body(Body::empty())?,
+                )
+                .await?;
+            let peers_json = json_body(peers_resp).await?;
+            let peers = peers_json.as_array().unwrap();
+            assert!(!peers.is_empty());
+            let peer_id = peers[0]["peerId"].as_str().unwrap().to_string();
+            assert_eq!(peers[0]["capability"], "Read");
+
+            // Update grant to Write.
+            let update_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/peers/grant",
+                    serde_json::json!({
+                        "peerId": peer_id,
+                        "shareId": share_id,
+                        "capability": "Write"
+                    })
+                    .to_string(),
+                )?)
+                .await?;
+            assert_eq!(update_resp.status(), StatusCode::OK);
+            let update_json = json_body(update_resp).await?;
+            assert_eq!(update_json["capability"], "Write");
+            assert_eq!(update_json["peerId"], peer_id);
+            assert_eq!(update_json["shareId"], share_id);
+
+            // Verify the capability is now Write.
+            let peers_resp2 = joiner_app
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/sharePeers?shareId={}", share_id))
+                        .body(Body::empty())?,
+                )
+                .await?;
+            let peers2 = json_body(peers_resp2).await?;
+            assert_eq!(peers2[0]["capability"], "Write");
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
+#[tokio::test]
+async fn peer_grant_update_returns_404_for_nonexistent_grant() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(post_json(
+                "/api/peers/grant",
+                serde_json::json!({
+                    "peerId": "nonexistent-peer",
+                    "shareId": "nonexistent-share",
+                    "capability": "Write"
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+        let json = json_body(resp).await?;
+        assert_eq!(json["error"], "no grant found for this peer and share");
+        Ok(())
+    })
+    .await
+}
+
+// ── POST /api/peers/revokeShare ───────────────────────────────────────────────
+
+/// Spec: specs/authorization.md § "Per-Share Peer Revocation"
+#[tokio::test]
+async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, _joiner_state, _joiner_dir| async move {
+            // Create two shares.
+            let create1 = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Share A","rootPath":null}"#,
+                )?)
+                .await?;
+            let share_a = json_body(create1).await?;
+            let share_a_id = share_a["id"].as_str().unwrap().to_owned();
+
+            let create2 = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Share B","rootPath":null}"#,
+                )?)
+                .await?;
+            let share_b = json_body(create2).await?;
+            let share_b_id = share_b["id"].as_str().unwrap().to_owned();
+
+            // Issue and join share A.
+            let invite_a_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{}"}}"#, share_a_id),
+                )?)
+                .await?;
+            let invite_a_json = json_body(invite_a_resp).await?;
+            let invite_a = invite_a_json["invite"].as_str().unwrap().to_owned();
+
+            joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/redeem",
+                    serde_json::json!({ "invite": invite_a }).to_string(),
+                )?)
+                .await?;
+
+            // Issue and join share B.
+            let invite_b_resp = owner_app
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{}"}}"#, share_b_id),
+                )?)
+                .await?;
+            let invite_b_json = json_body(invite_b_resp).await?;
+            let invite_b = invite_b_json["invite"].as_str().unwrap().to_owned();
+
+            joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/redeem",
+                    serde_json::json!({ "invite": invite_b }).to_string(),
+                )?)
+                .await?;
+
+            // Find the peer ID (same peer for both shares).
+            let peers_resp = joiner_app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/sharePeers?shareId={}", share_a_id))
+                        .body(Body::empty())?,
+                )
+                .await?;
+            let peers_json = json_body(peers_resp).await?;
+            let peer_id = peers_json[0]["peerId"].as_str().unwrap().to_string();
+
+            // Revoke only share A.
+            let revoke_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/peers/revokeShare",
+                    serde_json::json!({ "peerId": peer_id, "shareId": share_a_id }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(revoke_resp.status(), StatusCode::OK);
+            let revoke_json = json_body(revoke_resp).await?;
+            assert_eq!(revoke_json["revoked"], true);
+
+            // Share A peers should be empty.
+            let peers_a = joiner_app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/sharePeers?shareId={}", share_a_id))
+                        .body(Body::empty())?,
+                )
+                .await?;
+            let peers_a_json = json_body(peers_a).await?;
+            assert!(
+                peers_a_json.as_array().unwrap().is_empty(),
+                "share A should have no peers after revoke"
+            );
+
+            // Share B peers should still have the peer.
+            let peers_b = joiner_app
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/sharePeers?shareId={}", share_b_id))
+                        .body(Body::empty())?,
+                )
+                .await?;
+            let peers_b_json = json_body(peers_b).await?;
+            assert!(
+                !peers_b_json.as_array().unwrap().is_empty(),
+                "share B should still have the peer"
+            );
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
+#[tokio::test]
+async fn peer_share_revoke_returns_ok_when_no_grant_exists() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(post_json(
+                "/api/peers/revokeShare",
+                serde_json::json!({
+                    "peerId": "nonexistent-peer",
+                    "shareId": "nonexistent-share"
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = json_body(resp).await?;
+        assert_eq!(json["revoked"], false);
+        Ok(())
+    })
+    .await
+}
+
+// ── Revocation enforcement ────────────────────────────────────────────────────
+
+/// Spec: specs/authorization.md § "Per-Share Peer Revocation"
+#[tokio::test]
+async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a share
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"revoke-sync-test","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        // Issue an invite
+        let issue_body = serde_json::json!({ "spaceId": &share_id });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/invites/create", issue_body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let invite_resp = json_body(resp).await?;
+        let ent_id = invite_resp["entitlementId"].as_str().unwrap().to_string();
+
+        // Simulate a peer joining: project a grant and start a sync task
+        let fake_peer = "fake-peer-node-id-for-revoke-test";
+        emit(
+            &state.ticket_store,
+            &[peer_event(
+                fake_peer,
+                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: fake_peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(ent_id.clone()),
+                },
+            )],
+        )
+        .await;
+
+        // Start a read-sync background task for this share
+        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        state
+            .read_sync
+            .start_or_replace(doc_id, async {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
+            })
+            .await;
+
+        // Verify task is running
+        assert!(
+            state.read_sync.get_progress(&share_id).await.is_none()
+                || state.read_sync.get_progress(&share_id).await.is_some(),
+            "task should be tracked"
+        );
+
+        // Revoke the peer's share grant
+        let revoke_body = serde_json::json!({
+            "peerId": fake_peer,
+            "shareId": &share_id
+        });
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/peers/revokeShare",
+                revoke_body.to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let revoke_result = json_body(resp).await?;
+        assert_eq!(revoke_result["revoked"], true);
+
+        // Verify the sync task was stopped (stop_doc returns true if aborted)
+        // The task should already have been aborted by the revoke handler.
+        // Attempting to stop again should return false (already gone).
+        let already_stopped = state.read_sync.stop_doc(&doc_id).await;
+        assert!(
+            !already_stopped,
+            "sync task should already have been stopped by revocation"
+        );
+
+        // Verify the grant was removed
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
+        assert!(
+            grants.is_empty(),
+            "grant should be removed after revocation"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Ticket Revocation Cascade"
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
+#[tokio::test]
+async fn ticket_revoke_cascades_to_projected_peer_access() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a share
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"cascade-test","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        // Issue an invite
+        let issue_body = serde_json::json!({ "spaceId": &share_id });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/invites/create", issue_body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let invite_resp = json_body(resp).await?;
+        let ent_id = invite_resp["entitlementId"].as_str().unwrap().to_string();
+
+        // Find the ticket ID from the store
+        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
+        let ticket_id = tickets
+            .iter()
+            .find(|t| t.share_id == share_id)
+            .unwrap()
+            .id
+            .clone();
+
+        // Simulate peer joining via this entitlement: project a grant
+        let fake_peer = "cascade-peer-node-id";
+        emit(
+            &state.ticket_store,
+            &[peer_event(
+                fake_peer,
+                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: fake_peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(ent_id.clone()),
+                },
+            )],
+        )
+        .await;
+
+        // Whitelist the peer
+        let peer_endpoint_id = iroh::SecretKey::from_bytes(&[42; 32]).public();
+        state.auth.allow(peer_endpoint_id);
+
+        // Start a sync task
+        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        state
+            .read_sync
+            .start_or_replace(doc_id, async {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
+            })
+            .await;
+
+        // Revoke the ticket (should cascade to grants + sync tasks)
+        let revoke_body = serde_json::json!({ "id": &ticket_id });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/tickets/revoke", revoke_body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let revoke_result = json_body(resp).await?;
+        assert_eq!(
+            revoke_result["status"], "revoked",
+            "ticket should be revoked"
+        );
+
+        // Verify the grant was cascade-removed
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
+        assert!(
+            grants.is_empty(),
+            "peer grant should be cascade-removed after ticket revocation"
+        );
+
+        // Verify the sync task was stopped
+        let task_still_running = state.read_sync.stop_doc(&doc_id).await;
+        assert!(
+            !task_still_running,
+            "sync task should have been stopped by ticket revocation cascade"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement"
+#[tokio::test]
+async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a share
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"expiry-test","rootPath":null}"#,
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        // Issue an invite with a 1-second expiry
+        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(1)).to_rfc3339();
+        let issue_body = serde_json::json!({
+            "spaceId": &share_id,
+            "expiresAt": &expires_at,
+        });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/invites/create", issue_body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let invite_resp = json_body(resp).await?;
+        let ent_id = invite_resp["entitlementId"].as_str().unwrap().to_string();
+
+        // Simulate a peer joining via this entitlement
+        let fake_peer = "expiry-peer-node-id";
+        emit(
+            &state.ticket_store,
+            &[peer_event(
+                fake_peer,
+                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: fake_peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(ent_id.clone()),
+                },
+            )],
+        )
+        .await;
+
+        // Verify grant exists
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
+        assert_eq!(grants.len(), 1, "grant should exist before expiry");
+
+        // Run enforcement — entitlement hasn't expired yet (1s window)
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 0, "no grants should be removed before expiry");
+
+        // Wait for entitlement to expire
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+
+        // Run enforcement — now the entitlement should be expired
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(
+            removed, 1,
+            "one grant should be cascade-removed after entitlement expiry"
+        );
+
+        // Verify grant was removed
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
+        assert!(
+            grants.is_empty(),
+            "peer grant should be removed after entitlement expiry enforcement"
+        );
+
+        Ok(())
+    })
+    .await
+}

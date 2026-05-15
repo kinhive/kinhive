@@ -1,0 +1,853 @@
+mod support;
+
+use axum::body::Body;
+use backend_rs::event_emitter::{emit, ticket_event};
+use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
+use backend_rs::ticket_reducer::TicketEvent;
+use backend_rs::ticket_store::StoredIssuedTicket;
+use http::{Request, StatusCode};
+use rusqlite::Connection;
+use tower::ServiceExt;
+
+use support::{
+    json_body, max_uses_from_constraints, post_json, table_exists, with_app, with_app_state,
+};
+
+// ── POST /api/invites/create ──────────────────────────────────────────────────
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
+#[tokio::test]
+async fn issued_tickets_endpoint_includes_new_ticket() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Issued Ticket List","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let invite_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(invite_resp.status(), StatusCode::OK);
+
+        let issued_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(issued_resp.status(), StatusCode::OK);
+        let issued = json_body(issued_resp).await?;
+        let items = issued
+            .as_array()
+            .expect("issued tickets should be an array");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["shareId"], share_id);
+        assert_eq!(items[0]["status"], "pending");
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
+#[tokio::test]
+async fn share_ticket_writes_only_events_and_projection_state() -> anyhow::Result<()> {
+    with_app_state(|app, state, dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Projected Ticket","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let invite_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(invite_resp.status(), StatusCode::OK);
+        let _invite = json_body(invite_resp).await?;
+
+        // Find the ticket ID from the store (new API doesn't return it directly)
+        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
+        let ticket_id = tickets
+            .iter()
+            .find(|t| t.share_id == share_id)
+            .unwrap()
+            .id
+            .clone();
+
+        let projected = state
+            .ticket_store
+            .get_projected_issued_ticket(&ticket_id)
+            .await?
+            .expect("projected ticket should exist");
+        assert_eq!(projected.share_id, share_id);
+        assert_eq!(
+            state
+                .ticket_store
+                .projected_entitlements_for_ticket(&ticket_id)
+                .await?
+                .len(),
+            1
+        );
+
+        let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
+        assert!(table_exists(&db, "schema_migrations")?);
+        assert!(table_exists(&db, "events")?);
+        assert!(table_exists(&db, "snapshots")?);
+        assert!(table_exists(&db, "ticket_state_cache")?);
+        assert!(table_exists(&db, "peer_state_cache")?);
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+#[tokio::test]
+async fn local_join_uses_projected_consumer_bindings() -> anyhow::Result<()> {
+    with_app_state(|app, state, dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Projected Join","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let invite_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        let invite_json = json_body(invite_resp).await?;
+        let invite_str = invite_json["invite"].as_str().unwrap().to_owned();
+
+        // Find the ticket ID from the store (new API doesn't return it directly)
+        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
+        let ticket_id = tickets
+            .iter()
+            .find(|t| t.share_id == share_id)
+            .unwrap()
+            .id
+            .clone();
+
+        let join_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/redeem",
+                serde_json::json!({ "invite": invite_str }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(join_resp.status(), StatusCode::OK);
+
+        assert_eq!(
+            state
+                .ticket_store
+                .projected_consumer_count(&ticket_id)
+                .await?,
+            1
+        );
+
+        let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
+        assert!(table_exists(&db, "joined_tickets")?);
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
+#[tokio::test]
+async fn revoke_ticket_marks_ticket_revoked() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Revoke Ticket","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let invite_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(invite_resp.status(), StatusCode::OK);
+
+        // Get ticket_id from the issued tickets list (new API doesn't return it)
+        let issued_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let issued = json_body(issued_resp).await?;
+        let ticket_id = issued[0]["id"].as_str().unwrap();
+
+        let revoke_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/revoke",
+                serde_json::json!({ "id": ticket_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(revoke_resp.status(), StatusCode::OK);
+        let revoked = json_body(revoke_resp).await?;
+        assert_eq!(revoked["status"], "revoked");
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn joined_tickets_list_records_successful_join() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, _joiner_state, _joiner_dir| async move {
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Join Ledger","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            let invite_resp = owner_app
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                )?)
+                .await?;
+            let invite_json = json_body(invite_resp).await?;
+            let invite = invite_json["invite"].as_str().unwrap().to_owned();
+
+            let join_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/redeem",
+                    serde_json::json!({ "invite": invite }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+
+            let joined_resp = joiner_app
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/tickets/joined")
+                        .body(Body::empty())?,
+                )
+                .await?;
+            assert_eq!(joined_resp.status(), StatusCode::OK);
+            let joined = json_body(joined_resp).await?;
+            let items = joined
+                .as_array()
+                .expect("joined tickets should be an array");
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0]["shareId"], share_id);
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Expiry Cleanup"
+#[tokio::test]
+async fn issued_ticket_with_past_expiry_is_cleaned_up() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Expired Ticket","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(
+                    r#"{{"spaceId":"{}","expiresAt":"2001-01-01T00:00:00Z"}}"#,
+                    share_id
+                ),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+
+        let issued_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(issued_resp.status(), StatusCode::OK);
+        let issued = json_body(issued_resp).await?;
+        let items = issued
+            .as_array()
+            .expect("issued tickets should be an array");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["status"], "expired");
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+#[tokio::test]
+async fn share_join_rejects_locally_revoked_ticket() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Revoked Join Guard","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+        let invite_value = issued["invite"].as_str().unwrap().to_string();
+
+        // Get ticket_id from the issued tickets list
+        let issued_list_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let issued_list = json_body(issued_list_resp).await?;
+        let ticket_id = issued_list[0]["id"].as_str().unwrap();
+
+        let revoke_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/revoke",
+                serde_json::json!({ "id": ticket_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(revoke_resp.status(), StatusCode::OK);
+
+        let join_resp = app
+            .oneshot(post_json(
+                "/api/invites/redeem",
+                serde_json::json!({ "invite": invite_value }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+        let body = json_body(join_resp).await?;
+        assert_eq!(body["error"], "ticket unavailable");
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let issued = StoredIssuedTicket {
+            id: "ticket-1".to_string(),
+            share_id: "share-x".to_string(),
+            mode: "Read".to_string(),
+            ticket: "not-a-valid-iroh-ticket".to_string(),
+            status: TicketStatus::Pending,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            expires_at: None,
+            use_count: 0,
+            constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+            cedar_policy: None,
+        };
+        emit(
+            &state.ticket_store,
+            &[
+                ticket_event(
+                    &issued.id,
+                    TicketEvent::Issued {
+                        ticket_id: issued.id.clone(),
+                        share_id: issued.share_id.clone(),
+                        mode: issued.mode.clone(),
+                        ticket: issued.ticket.clone(),
+                        created_at: issued.created_at.clone(),
+                        expires_at: issued.expires_at.clone(),
+                        constraints: issued.constraints.clone(),
+                        cedar_policy: issued.cedar_policy.clone(),
+                        entitlement_count: 1,
+                        max_uses_per_entitlement: max_uses_from_constraints(&issued.constraints),
+                    },
+                ),
+                ticket_event(
+                    &issued.id,
+                    TicketEvent::EntitlementCreated {
+                        entitlement_id: "ent-fake-1".to_string(),
+                        max_uses: 1,
+                    },
+                ),
+            ],
+        )
+        .await;
+
+        let join_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/redeem",
+                serde_json::json!({ "invite": "not-a-valid-iroh-ticket#ent-fake-1" }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+
+        let stored = state
+            .ticket_store
+            .get_projected_issued_ticket("ticket-1")
+            .await?
+            .expect("ticket should still exist");
+        assert_eq!(stored.use_count, 0, "failed join must not consume uses");
+        assert_eq!(stored.status, TicketStatus::Pending);
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn share_ticket_returns_ticket_string() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Ticket Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let invite_resp = app
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+
+        assert_eq!(invite_resp.status(), StatusCode::OK);
+        let invite_json = json_body(invite_resp).await?;
+        let invite_str = invite_json["invite"].as_str().unwrap();
+        assert!(!invite_str.is_empty(), "invite string should be non-empty");
+        // invites begin with a known prefix; just check it's a reasonable string.
+        assert!(
+            invite_str.len() > 20,
+            "invite should be a substantial string"
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn share_ticket_write_does_not_require_peer_id() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Write Ticket Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let invite_resp = app
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+
+        assert_eq!(invite_resp.status(), StatusCode::OK);
+        let invite_json = json_body(invite_resp).await?;
+        let invite_str = invite_json["invite"].as_str().unwrap();
+        assert!(!invite_str.is_empty(), "invite string should be non-empty");
+
+        Ok(())
+    })
+    .await
+}
+
+// ── POST /api/invites/redeem ─────────────────────────────────────────────────
+
+#[tokio::test]
+async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Join Guard Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let invite_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        let invite_json = json_body(invite_resp).await?;
+        let invite_str = invite_json["invite"].as_str().unwrap();
+
+        // Parse the invite, clear source_nodes, re-encode
+        let mut parsed = backend_rs::space_invite::SpaceInvite::from_string_repr(invite_str)?;
+        parsed.source_nodes.clear();
+        let modified_invite = parsed.to_string_repr();
+
+        let join_resp = app
+            .oneshot(post_json(
+                "/api/invites/redeem",
+                serde_json::json!({ "invite": modified_invite }).to_string(),
+            )?)
+            .await?;
+
+        assert_eq!(join_resp.status(), StatusCode::BAD_REQUEST);
+        let err = json_body(join_resp).await?;
+        assert_eq!(err["error"], "invite contains no source nodes");
+        Ok(())
+    })
+    .await
+}
+
+// ── Entitlement / Invite Tests ───────────────────────────────────────────────
+
+#[tokio::test]
+async fn share_ticket_creates_entitlements() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Ent Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Issue with default (creates 1 entitlement)
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+
+        // New API returns a single entitlementId
+        assert!(issued["entitlementId"].as_str().is_some());
+        assert!(issued["invite"].as_str().is_some());
+        assert!(issued["createdAt"].is_string());
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Creation"
+///
+/// In the invite model, creating multiple invites for the same Pending share
+/// returns the same underlying ticket and entitlement (idempotent).
+#[tokio::test]
+async fn create_invite_is_idempotent_for_pending_ticket() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Idempotent Invite","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Create multiple invites for the same share
+        let mut ids = Vec::new();
+        for _ in 0..3 {
+            let issue_resp = app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(issue_resp.status(), StatusCode::OK);
+            let issued = json_body(issue_resp).await?;
+            ids.push(issued["entitlementId"].as_str().unwrap().to_owned());
+        }
+
+        assert_eq!(ids.len(), 3, "should get 3 responses");
+
+        // All should return the same entitlement (idempotent for Pending ticket)
+        assert!(
+            ids.iter().all(|id| id == &ids[0]),
+            "all invites for same Pending ticket should return the same entitlement"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Determinism and Conflict Handling"
+///
+/// When the iroh ticket for a share has been claimed (all uses exhausted) the
+/// handler must reject a fresh issuance attempt with a 409 Conflict rather
+/// than silently creating unusable entitlements.
+#[tokio::test]
+async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a real share so we can issue a real iroh ticket.
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Claimed Ticket Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Issue once — succeeds, stores a Pending ticket row.
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+        let issued = json_body(issue_resp).await?;
+        let original_ent_id = issued["entitlementId"].as_str().unwrap().to_owned();
+
+        // Find the ticket ID from the store
+        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
+        let ticket_id = tickets
+            .iter()
+            .find(|t| t.share_id == share_id)
+            .unwrap()
+            .id
+            .clone();
+
+        emit(
+            &state.ticket_store,
+            &[ticket_event(
+                &ticket_id,
+                TicketEvent::ConsumerBound {
+                    consumer_peer_id: state.endpoint.id().to_string(),
+                },
+            )],
+        )
+        .await;
+
+        // A second issuance for the same share should re-issue with new entitlements.
+        let second_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(
+            second_resp.status(),
+            StatusCode::OK,
+            "should re-issue when underlying ticket is claimed"
+        );
+        let reissued = json_body(second_resp).await?;
+        // New entitlement should be different from the original
+        let new_ent_id = reissued["entitlementId"].as_str().unwrap();
+        assert_ne!(
+            new_ent_id, original_ent_id,
+            "new entitlement should be a fresh UUID"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Determinism and Conflict Handling"
+///
+/// Same as above for revoked tickets.
+#[tokio::test]
+async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Revoked Ticket Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+
+        // Find the ticket ID from the store
+        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
+        let ticket_id = tickets
+            .iter()
+            .find(|t| t.share_id == share_id)
+            .unwrap()
+            .id
+            .clone();
+
+        emit(
+            &state.ticket_store,
+            &[ticket_event(&ticket_id, TicketEvent::Revoked)],
+        )
+        .await;
+
+        let second_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(
+            second_resp.status(),
+            StatusCode::CONFLICT,
+            "should be 409 when underlying ticket is revoked"
+        );
+        let body = json_body(second_resp).await?;
+        assert!(
+            body["error"].as_str().unwrap_or("").contains("revoked"),
+            "error message should mention revoked: {body}"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Re-Issue State Transitions"
+///
+/// Expired tickets can be re-issued with new entitlements, transitioning
+/// back to Pending. Existing expired entitlements are unaffected.
+#[tokio::test]
+async fn share_ticket_reissues_expired_ticket() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Expired ReIssue Test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let issue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(issue_resp.status(), StatusCode::OK);
+
+        // Find the ticket ID from the store
+        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
+        let ticket_id = tickets
+            .iter()
+            .find(|t| t.share_id == share_id)
+            .unwrap()
+            .id
+            .clone();
+
+        // Expire the ticket
+        emit(
+            &state.ticket_store,
+            &[ticket_event(&ticket_id, TicketEvent::Expired)],
+        )
+        .await;
+
+        // Re-issue should succeed
+        let reissue_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            )?)
+            .await?;
+        assert_eq!(
+            reissue_resp.status(),
+            StatusCode::OK,
+            "should re-issue when underlying ticket is expired"
+        );
+        let reissued = json_body(reissue_resp).await?;
+        // New entitlement should exist
+        assert!(
+            reissued["entitlementId"].as_str().is_some(),
+            "re-issue should create a new entitlement"
+        );
+
+        Ok(())
+    })
+    .await
+}

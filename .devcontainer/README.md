@@ -35,6 +35,8 @@ Eight named Docker volumes accelerate rebuild cycles and improve continuity:
 | `kinhive-opencode-state` | `/home/node/.local/state/opencode` | OpenCode UI state and prompt history          |
 | `kinhive-opencode-cache` | `/home/node/.cache/opencode`       | OpenCode plugin and runtime caches            |
 
+The Copilot CLI cache at `/home/node/.cache/copilot` is created and owned by `node` in the Docker image because the Copilot feature's own `postStartCommand` runs before this repository's `post-start.sh`.
+
 OpenCode user configuration is installed by dotfiles into `/home/node/.config/opencode`. The mounted OpenCode volumes only preserve state and cache directories across rebuilds.
 
 **Why volumes matter**: Without them, every rebuild downloads all Node packages and Rust crates again, adding 5–10 minutes to setup time. Volumes are preserved across container stops/restarts and rebuilds.
@@ -52,13 +54,13 @@ EACCES: permission denied, mkdir '/workspaces/kinhive/.pnpm-store/v10'
 **Solution**: `post-create.sh` transfers ownership before dependency installation:
 
 ```bash
-sudo chown -R 1000:1000 .pnpm-store node_modules .turbo /commandhistory /usr/local/cargo/registry /usr/local/cargo/git /home/node/.local/share/opencode /home/node/.local/state/opencode /home/node/.cache/opencode
+sudo chown -R 1000:1000 .pnpm-store node_modules .turbo /commandhistory /usr/local/cargo/registry /usr/local/cargo/git /home/node/.local/share/opencode /home/node/.local/state/opencode /home/node/.cache/opencode /home/node/.cache/copilot
 ```
 
 If errors persist after rebuild:
 
 1. Manually open a terminal in the container
-2. Run: `sudo chown -R 1000:1000 /workspaces/kinhive/.pnpm-store /workspaces/kinhive/node_modules /home/node/.local/share/opencode /home/node/.local/state/opencode /home/node/.cache/opencode`
+2. Run: `sudo chown -R 1000:1000 /workspaces/kinhive/.pnpm-store /workspaces/kinhive/node_modules /home/node/.local/share/opencode /home/node/.local/state/opencode /home/node/.cache/opencode /home/node/.cache/copilot`
 3. Retry your command (e.g., `pnpm install`)
 
 ## Playwright MCP

@@ -8,7 +8,7 @@ pre-commit:
     requirements-dashboard:
       priority: 2
       glob: "requirements/**"
-      run: bash scripts/generate-requirements-dashboard.sh && git add requirements/README.md
+      run: bash scripts/hooks/story-status-check.sh && bash scripts/generate-requirements-dashboard.sh && git add requirements/README.md
 
     openapi-generate:
       priority: 3
@@ -36,8 +36,12 @@ pre-commit:
     rust-clippy:
       priority: 7
       glob: "packages/backend/**/*.rs"
-      run: cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
+      run: cargo clippy --manifest-path packages/backend/Cargo.toml --tests -- -D warnings
       fail_text: "Fix clippy lints before committing."
+
+    advisory-spdd-lint:
+      priority: 8
+      run: bash scripts/hooks/advisory-spdd-lint.sh
 
 prepare-commit-msg:
   commands:
@@ -49,9 +53,3 @@ commit-msg:
     spdd-instruction-gate:
       run: bash scripts/hooks/commitmsg-spdd-instruction-gate.sh {1}
       fail_text: "Include SPDD and Instructions-Read lines in commit message."
-
-pre-push:
-  commands:
-    advisory-spdd-lint:
-      run: bash scripts/hooks/advisory-spdd-lint.sh
-      fail_text: ""
