@@ -247,16 +247,16 @@ pub async fn sync_read_mirror_once(
         }
 
         // Register blob hashes in the blob auth index for per-blob authorization.
+        // Use replace_share to atomically update the index — this evicts stale
+        // hashes from files that were deleted since the last sync cycle.
         let blob_hashes: Vec<iroh_blobs::Hash> = incoming_manifest
             .iter()
             .filter_map(|e| iroh_blobs::Hash::from_str(&e.content_hash).ok())
             .collect();
-        if !blob_hashes.is_empty() {
-            state
-                .blob_share_index
-                .register_batch(&blob_hashes, &share_id)
-                .await;
-        }
+        state
+            .blob_share_index
+            .replace_share(&share_id, &blob_hashes)
+            .await;
     }
 
     let tracked_cursor = state

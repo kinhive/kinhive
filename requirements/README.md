@@ -23,19 +23,20 @@
 | 14  | Multi-Source Sync and Space Identity Model                     | 🔶     |
 | 18  | Per-Space Directional Trust Model                              | 🔶     |
 | 28  | SPDD AI-First Workflow Guardrails                              | 🔶     |
+| 45  | BlobShareIndex Scalability Optimizations                       | 🔶     |
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
+| 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
 | 44  | Test Categorization and Selective Execution                    | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
-| 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📝     |
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
 | 34  | Distributed Tracing and Span Instrumentation                   | 📝     |
 | 35  | Consistent Project Identity and Naming                         | 📝     |
-| 45  | BlobShareIndex Scalability Optimizations                       | 📝     |
 | 6   | Continuous Authorization Enforcement Across the Full Stack     | ⏸️🔶   |
 | 19  | Triage and Remediate Dependabot Security Alerts                | ⏸️🔶   |
 | 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
 | 40  | CI Performance Improvements (Remaining Items)                  | ⏸️🔶   |
+| 46  | BlobShareIndex Bounded Memory (SQLite-Backed)                  | ⏸️📝   |
 | 1   | Backend Memory Budgets and Regression Guards                   | ✅     |
 | 2   | Dependency Upgrade Program and Verification                    | ✅     |
 | 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     |
@@ -68,4 +69,4 @@
 
 ---
 
-_Last updated: 2026-05-16 21:13 UTC_
+_Last updated: 2026-05-16 22:01 UTC_

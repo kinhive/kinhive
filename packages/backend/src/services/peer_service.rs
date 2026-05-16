@@ -22,6 +22,15 @@ pub struct PeerRevocationResult {
 
 // ── Service functions ────────────────────────────────────────────────────────
 
+/// List all peers that have at least one active grant.
+pub async fn list_peers_with_grants(state: &AppState) -> Result<Vec<String>, AppError> {
+    state
+        .ticket_store
+        .list_projected_peers_with_grants()
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
 /// Fully revoke a peer: remove from trusted peers, revoke all grants, stop
 /// affected sync tasks, and remove from the auth whitelist.
 pub async fn revoke_peer(

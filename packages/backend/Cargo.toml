@@ -24,6 +24,7 @@ cedar-policy = "4.9"
 
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
+smallvec = "1.15"
 tokio = { version = "1.50.0", features = ["full", "rt-multi-thread"] }
 tower-http = { version = "0.6.8", features = ["cors"] }
 tracing = "0.1.44"

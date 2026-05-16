@@ -5,3 +5,4 @@ pub mod meta;
 pub mod peer_api;
 pub mod shares;
 pub mod tickets;
+pub mod trust;

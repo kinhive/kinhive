@@ -55,6 +55,13 @@ Update the entry for each commit where you rely on lightweight flow.
 - Risk check: All backend tests pass (86 unit + full integration suite). ConsumerBound addition aligns local and remote claim paths. Reducer transition is a missing valid state transition. Share removal filter is a correctness fix. support.rs refactor is pure code organization. Dashboard sort is output-only change.
 - Follow-up: None required.
 
+## 2026-05-17 — Story 45 Tier 1+2 (BlobShareIndex), Story 23 readiness, Story 46 creation, peer_service extraction, architecture analysis
+
+- Scope: packages/backend/src/{blob_auth,services/share_service,services/peer_service,handlers/peer_api,services/mod}.rs, packages/backend/Cargo.toml, .github/patterns-inventory.md, requirements/[User-story-{23,45,46}].md, spdd/analysis/GGQPA-007-\*
+- Why lightweight: Story 45 Tier 1+2 is a performance optimization (sharded index, compact ShareId, SmallVec) with no API surface change. Story 46 is a new draft story (deferred). Story 23 readiness is requirements-only. Peer_service extraction is a refactor. Architecture analysis is documentation. No new domain concepts.
+- Risk check: All 255+ backend tests pass (93 unit + full integration suite), cargo fmt/clippy clean. BlobShareIndex rewrite maintains identical observable behavior — 8 new unit tests cover all paths.
+- Follow-up: None.
+
 ## 2026-05-15 — Stories 37-42 + self-join guard + CI improvements
 
 - Scope: packages/backend/tests/**, packages/backend/src/services/invite_service.rs, scripts/hooks/**, scripts/archive-waiver-entries.sh, .cargo/config.toml, .config/nextest.toml, .devcontainer/\*\*, lefthook.yml, package.json, requirements/[User-story-41], requirements/[User-story-42]

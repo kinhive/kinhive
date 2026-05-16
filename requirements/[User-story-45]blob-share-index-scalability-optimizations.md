@@ -2,10 +2,10 @@
 
 ## Status
 
-- State: Draft
-- Readiness: Analysis complete (see `spdd/analysis/GGQPA-006-202605161900-[Analysis]-blob-share-index-scalability.md`), implementation not yet prioritized
-- Priority: Low (current usage well within bounds; monitor via memory budget tests)
-- Related: Story 6 (blob auth), Story 1 (memory budgets)
+- State: Partial
+- Readiness: Tier 1 and Tier 2 core implemented, memory budget test pending
+- Priority: Medium (shares with >100K files like node_modules are realistic)
+- Related: Story 6 (blob auth), Story 1 (memory budgets), Story 46 (Tier 3, deferred)
 
 ## Story
 
@@ -17,6 +17,8 @@ so that the backend does not consume excessive RAM or degrade in performance.
 
 The `BlobShareIndex` in `blob_auth.rs` uses an in-memory `HashMap<Hash, HashSet<String>>` that grows unboundedly with the number of tracked blob hashes. At ~228 bytes per entry, this is acceptable for small deployments (<50K files, <15 MB) but could reach 500+ MB for power users with 2M+ files across 20+ shares.
 
+Realistic scale: a single share containing `node_modules` can easily exceed 100K files. Users sharing development directories will hit this routinely.
+
 Additional concerns:
 
 - No eviction: deleted files leave stale hashes in the index until restart
@@ -25,36 +27,32 @@ Additional concerns:
 
 ## Acceptance Criteria
 
-### Tier 1: Deregistration (implement with Story 6 Phase 3 completion)
+### Tier 1: Stale Hash Eviction
 
 - [x] `deregister_share(share_id)` removes all entries for a share when it is removed
-- [ ] Stale hash eviction: when sync discovers a hash is no longer in a share, remove it from the index
-- [ ] Unit tests for deregistration
+- [x] `replace_share(share_id, hashes)` atomically replaces all hashes for a share during sync (evicts stale hashes from deleted files)
+- [x] Unit tests for stale hash eviction
 
-### Tier 2: Compact Representation (implement when scale pressure observed)
+### Tier 2: Compact Representation
 
-- [ ] Use `NamespaceId` (32 bytes) instead of `String` (52 bytes) as share identifier
-- [ ] Use `SmallVec<[NamespaceId; 1]>` instead of `HashSet` for the common single-share case
-- [ ] Sharded RwLock (N=16 shards by first hash byte) to reduce write contention
+- [x] Use a fixed 32-byte share identifier instead of `String` (52 bytes)
+- [x] Use `SmallVec<[ShareId; 1]>` instead of `HashSet` for the common single-share case
+- [x] Sharded RwLock (N=16 shards by first hash byte) to reduce write contention
 - [ ] Memory budget test covers BlobShareIndex contribution to RSS
-
-### Tier 3: Bounded Memory (implement if RSS exceeds budget)
-
-- [ ] Bloom filter pre-check before HashMap lookup
-- [ ] Disk-backed index (SQLite or mmap) for cold entries
-- [ ] LRU eviction for entries not accessed within N minutes
 
 ## Technical Notes
 
 - Current per-entry cost: ~228 bytes (32-byte hash + HashMap overhead + HashSet + String)
+- After Tier 2: ~100 bytes per entry (32-byte hash + HashMap overhead + SmallVec + 32-byte ID)
 - Break-even for Tier 2: ~50K entries (saves ~1 MB for compact IDs, more for SmallVec)
 - Sharding reduces p99 latency under concurrent access but adds complexity
-- Bloom filter: false positive rate of 1% at 10 bits/element → 2.5 MB for 2M entries
+- `replace_share()` is O(N) where N = total entries, but runs once per sync cycle per share
 
 ## Dependencies
 
 - Story 6 Phase 3 (blob auth) — completed
 - Story 1 (memory budgets) — provides regression guard
+- Story 46 (Tier 3: bounded memory) — follow-up for SQLite-backed index
 
 ## Effort Estimate
 

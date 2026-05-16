@@ -179,9 +179,7 @@ pub async fn peers_list(
     State(state): State<std::sync::Arc<AppState>>,
 ) -> Json<Vec<PeerSessionResponse>> {
     let mut peers: Vec<PeerSessionResponse> = Vec::new();
-    let trusted_peers = state
-        .ticket_store
-        .list_projected_peers_with_grants()
+    let trusted_peers = crate::services::peer_service::list_peers_with_grants(&state)
         .await
         .unwrap_or_default();
     for peer_id in trusted_peers {

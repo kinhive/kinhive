@@ -12,8 +12,15 @@
 //!
 //! A [`BlobShareIndex`] maps blob hashes → set of share IDs that reference
 //! them. It is populated during sync when doc entries are discovered.
+//!
+//! ## Tier 2 Optimizations
+//!
+//! - Share IDs stored as fixed 32-byte arrays instead of heap-allocated Strings.
+//! - `SmallVec<[ShareId; 1]>` for the common single-share case (no heap alloc).
+//! - 16-shard RwLock to reduce write contention during batch registration.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::hash::DefaultHasher;
 use std::sync::Arc;
 
 use iroh::EndpointId;
@@ -21,53 +28,207 @@ use iroh_blobs::Hash;
 use iroh_blobs::provider::events::{
     AbortReason, ConnectMode, EventMask, EventSender, ObserveMode, ProviderMessage, RequestMode,
 };
+use smallvec::SmallVec;
 use tokio::sync::RwLock;
 use tracing::{debug, warn};
 
 use crate::ticket_store::SqliteTicketStore;
 
-// ── BlobShareIndex ───────────────────────────────────────────────────────────
+// ── Compact Share ID ─────────────────────────────────────────────────────────
+
+/// Fixed 32-byte share identifier — avoids heap allocation of String (52+ bytes).
+///
+/// Share IDs in this codebase are hex-encoded iroh namespace IDs. We store the
+/// raw bytes to save ~20 bytes per entry. Conversion is done at the boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ShareId([u8; 32]);
+
+impl ShareId {
+    /// Create a ShareId from a string share identifier.
+    /// Decodes hex if the string is a 64-char hex-encoded ID, otherwise
+    /// falls back to a stable hash of the string.
+    pub fn from_share_id(s: &str) -> Self {
+        // Try to decode as hex (64 hex chars = 32 bytes)
+        if s.len() == 64
+            && let Ok(bytes) = Self::decode_hex(s)
+        {
+            return Self(bytes);
+        }
+        // Fallback: hash the string to get a stable 32-byte ID
+        use std::hash::{Hash as StdHash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        s.hash(&mut hasher);
+        let h = hasher.finish();
+        let mut bytes = [0u8; 32];
+        bytes[..8].copy_from_slice(&h.to_le_bytes());
+        // Include more of the string to avoid collisions
+        let s_bytes = s.as_bytes();
+        let copy_len = s_bytes.len().min(24);
+        bytes[8..8 + copy_len].copy_from_slice(&s_bytes[..copy_len]);
+        Self(bytes)
+    }
+
+    fn decode_hex(s: &str) -> Result<[u8; 32], ()> {
+        let mut bytes = [0u8; 32];
+        let s = s.as_bytes();
+        for i in 0..32 {
+            let hi = Self::hex_nibble(s[i * 2]).ok_or(())?;
+            let lo = Self::hex_nibble(s[i * 2 + 1]).ok_or(())?;
+            bytes[i] = (hi << 4) | lo;
+        }
+        Ok(bytes)
+    }
+
+    fn hex_nibble(b: u8) -> Option<u8> {
+        match b {
+            b'0'..=b'9' => Some(b - b'0'),
+            b'a'..=b'f' => Some(b - b'a' + 10),
+            b'A'..=b'F' => Some(b - b'A' + 10),
+            _ => None,
+        }
+    }
+}
+
+// ── Sharded BlobShareIndex ───────────────────────────────────────────────────
+
+const SHARD_COUNT: usize = 16;
+
+type ShardMap = HashMap<Hash, SmallVec<[ShareId; 1]>>;
 
 /// Maps blob hashes to the set of share IDs that reference them.
 ///
-/// Populated during sync when document entries are discovered.
-#[derive(Debug, Default, Clone)]
+/// Uses 16 shards (partitioned by first byte of hash) to reduce RwLock
+/// contention. Share IDs use a compact 32-byte representation instead of
+/// heap-allocated Strings.
+#[derive(Debug, Clone)]
 pub struct BlobShareIndex {
-    inner: Arc<RwLock<HashMap<Hash, HashSet<String>>>>,
+    shards: Arc<[RwLock<ShardMap>; SHARD_COUNT]>,
+}
+
+impl Default for BlobShareIndex {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl BlobShareIndex {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            shards: Arc::new(std::array::from_fn(|_| RwLock::new(HashMap::new()))),
+        }
+    }
+
+    fn shard_index(hash: &Hash) -> usize {
+        hash.as_bytes()[0] as usize % SHARD_COUNT
     }
 
     /// Register that `hash` appears in `share_id`.
     pub async fn register(&self, hash: Hash, share_id: &str) {
-        let mut map = self.inner.write().await;
-        map.entry(hash).or_default().insert(share_id.to_string());
+        let sid = ShareId::from_share_id(share_id);
+        let idx = Self::shard_index(&hash);
+        let mut shard = self.shards[idx].write().await;
+        let entry = shard.entry(hash).or_default();
+        if !entry.contains(&sid) {
+            entry.push(sid);
+        }
     }
 
     /// Register multiple hashes for a share.
     pub async fn register_batch(&self, hashes: &[Hash], share_id: &str) {
-        let mut map = self.inner.write().await;
+        let sid = ShareId::from_share_id(share_id);
+
+        // Group hashes by shard to minimize lock acquisitions.
+        let mut by_shard: [Vec<Hash>; SHARD_COUNT] = std::array::from_fn(|_| Vec::new());
         for hash in hashes {
-            map.entry(*hash).or_default().insert(share_id.to_string());
+            by_shard[Self::shard_index(hash)].push(*hash);
+        }
+
+        for (i, shard_hashes) in by_shard.iter().enumerate() {
+            if shard_hashes.is_empty() {
+                continue;
+            }
+            let mut shard = self.shards[i].write().await;
+            for hash in shard_hashes {
+                let entry = shard.entry(*hash).or_default();
+                if !entry.contains(&sid) {
+                    entry.push(sid);
+                }
+            }
         }
     }
 
-    /// Get the set of share IDs that reference a given hash.
-    pub async fn shares_for_hash(&self, hash: &Hash) -> HashSet<String> {
-        let map = self.inner.read().await;
-        map.get(hash).cloned().unwrap_or_default()
+    /// Atomically replace all hashes for a share. Removes stale entries from
+    /// deleted files and adds new ones. This is the primary mechanism for
+    /// stale hash eviction (Tier 1).
+    pub async fn replace_share(&self, share_id: &str, hashes: &[Hash]) {
+        let sid = ShareId::from_share_id(share_id);
+
+        // Group new hashes by shard.
+        let mut new_by_shard: [Vec<Hash>; SHARD_COUNT] = std::array::from_fn(|_| Vec::new());
+        for hash in hashes {
+            new_by_shard[Self::shard_index(hash)].push(*hash);
+        }
+
+        // Process each shard: remove stale entries, add new ones.
+        for (i, new_hashes) in new_by_shard.iter().enumerate() {
+            let mut shard = self.shards[i].write().await;
+
+            // Build a set of new hashes for O(1) lookup.
+            let new_set: std::collections::HashSet<&Hash> = new_hashes.iter().collect();
+
+            // Remove this share from hashes no longer in the manifest.
+            shard.retain(|hash, shares| {
+                if new_set.contains(hash) {
+                    return true; // Will be handled in the add pass.
+                }
+                shares.retain(|s| s != &sid);
+                !shares.is_empty()
+            });
+
+            // Add the share to all new hashes.
+            for hash in new_hashes {
+                let entry = shard.entry(*hash).or_default();
+                if !entry.contains(&sid) {
+                    entry.push(sid);
+                }
+            }
+        }
+    }
+
+    /// Get the set of share IDs (as hex strings) that reference a given hash.
+    pub async fn shares_for_hash(&self, hash: &Hash) -> Vec<ShareId> {
+        let idx = Self::shard_index(hash);
+        let shard = self.shards[idx].read().await;
+        shard.get(hash).cloned().unwrap_or_default().into_vec()
+    }
+
+    /// Check if any share references this hash. More efficient than
+    /// `shares_for_hash` when you only need a boolean answer.
+    pub async fn is_tracked(&self, hash: &Hash) -> bool {
+        let idx = Self::shard_index(hash);
+        let shard = self.shards[idx].read().await;
+        shard.contains_key(hash)
     }
 
     /// Remove all entries associated with a share (called on share removal).
     pub async fn deregister_share(&self, share_id: &str) {
-        let mut map = self.inner.write().await;
-        map.retain(|_hash, shares| {
-            shares.remove(share_id);
-            !shares.is_empty()
-        });
+        let sid = ShareId::from_share_id(share_id);
+        for shard_lock in self.shards.iter() {
+            let mut shard = shard_lock.write().await;
+            shard.retain(|_hash, shares| {
+                shares.retain(|s| s != &sid);
+                !shares.is_empty()
+            });
+        }
+    }
+
+    /// Total number of unique hashes tracked across all shards.
+    pub async fn hash_count(&self) -> usize {
+        let mut total = 0;
+        for shard_lock in self.shards.iter() {
+            total += shard_lock.read().await.len();
+        }
+        total
     }
 }
 
@@ -232,7 +393,11 @@ async fn check_blob_access(
         }
     };
     for share_id in &shares {
-        if peer_grants.iter().any(|g| g.share_id == *share_id) {
+        let share_id_compact = *share_id;
+        if peer_grants
+            .iter()
+            .any(|g| ShareId::from_share_id(&g.share_id) == share_id_compact)
+        {
             return true;
         }
     }
@@ -254,7 +419,7 @@ mod tests {
         index.register(hash, "share-a").await;
         let shares = index.shares_for_hash(&hash).await;
         assert_eq!(shares.len(), 1);
-        assert!(shares.contains("share-a"));
+        assert!(shares.contains(&ShareId::from_share_id("share-a")));
 
         index.register(hash, "share-b").await;
         let shares = index.shares_for_hash(&hash).await;
@@ -267,8 +432,18 @@ mod tests {
         let hashes = vec![Hash::from([1u8; 32]), Hash::from([2u8; 32])];
 
         index.register_batch(&hashes, "share-x").await;
-        assert!(index.shares_for_hash(&hashes[0]).await.contains("share-x"));
-        assert!(index.shares_for_hash(&hashes[1]).await.contains("share-x"));
+        assert!(
+            index
+                .shares_for_hash(&hashes[0])
+                .await
+                .contains(&ShareId::from_share_id("share-x"))
+        );
+        assert!(
+            index
+                .shares_for_hash(&hashes[1])
+                .await
+                .contains(&ShareId::from_share_id("share-x"))
+        );
     }
 
     #[tokio::test]
@@ -281,14 +456,89 @@ mod tests {
         index.register(hash_a, "share-b").await;
         index.register(hash_b, "share-a").await;
 
-        // Deregister share-a: hash_a should still have share-b, hash_b should be gone
         index.deregister_share("share-a").await;
 
         let shares_a = index.shares_for_hash(&hash_a).await;
         assert_eq!(shares_a.len(), 1);
-        assert!(shares_a.contains("share-b"));
+        assert!(shares_a.contains(&ShareId::from_share_id("share-b")));
 
-        // hash_b was only in share-a, should be completely removed
         assert!(index.shares_for_hash(&hash_b).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn replace_share_evicts_stale_hashes() {
+        let index = BlobShareIndex::new();
+        let hash_a = Hash::from([1u8; 32]);
+        let hash_b = Hash::from([2u8; 32]);
+        let hash_c = Hash::from([3u8; 32]);
+
+        // Initial sync: share-x has hash_a and hash_b
+        index.register_batch(&[hash_a, hash_b], "share-x").await;
+        assert_eq!(index.hash_count().await, 2);
+
+        // Second sync: share-x now has hash_b and hash_c (hash_a was deleted)
+        index.replace_share("share-x", &[hash_b, hash_c]).await;
+
+        // hash_a should be gone (stale)
+        assert!(index.shares_for_hash(&hash_a).await.is_empty());
+        // hash_b should still be tracked
+        assert!(
+            index
+                .shares_for_hash(&hash_b)
+                .await
+                .contains(&ShareId::from_share_id("share-x"))
+        );
+        // hash_c should be added
+        assert!(
+            index
+                .shares_for_hash(&hash_c)
+                .await
+                .contains(&ShareId::from_share_id("share-x"))
+        );
+        assert_eq!(index.hash_count().await, 2);
+    }
+
+    #[tokio::test]
+    async fn replace_share_preserves_other_shares() {
+        let index = BlobShareIndex::new();
+        let hash = Hash::from([1u8; 32]);
+
+        // hash is in both share-a and share-b
+        index.register(hash, "share-a").await;
+        index.register(hash, "share-b").await;
+
+        // Replace share-a with no hashes (share-a no longer has this hash)
+        index.replace_share("share-a", &[]).await;
+
+        // hash should still be tracked for share-b
+        let shares = index.shares_for_hash(&hash).await;
+        assert_eq!(shares.len(), 1);
+        assert!(shares.contains(&ShareId::from_share_id("share-b")));
+    }
+
+    #[tokio::test]
+    async fn sharding_distributes_hashes() {
+        let index = BlobShareIndex::new();
+        // Create hashes that map to different shards (different first bytes)
+        for i in 0u8..32 {
+            let mut bytes = [0u8; 32];
+            bytes[0] = i;
+            let hash = Hash::from(bytes);
+            index.register(hash, "share-1").await;
+        }
+        assert_eq!(index.hash_count().await, 32);
+    }
+
+    #[tokio::test]
+    async fn duplicate_register_is_idempotent() {
+        let index = BlobShareIndex::new();
+        let hash = Hash::from([1u8; 32]);
+
+        index.register(hash, "share-a").await;
+        index.register(hash, "share-a").await;
+        index.register(hash, "share-a").await;
+
+        let shares = index.shares_for_hash(&hash).await;
+        assert_eq!(shares.len(), 1);
     }
 }

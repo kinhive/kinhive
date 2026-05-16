@@ -24,6 +24,7 @@ pub use store::projection_cache;
 pub use store::ticket_store;
 
 pub use protocol::entitlement_claim;
+use protocol::trust_announce;
 
 pub use domain::event_emitter;
 pub use domain::events;
@@ -40,7 +41,7 @@ use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64};
 
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 
 use futures_util::StreamExt;
@@ -79,6 +80,7 @@ use handlers::shares::{
 use handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
 };
+use handlers::trust::{trust_discoverable, trust_grant, trust_grants_list, trust_revoke};
 use services::peer_service;
 
 pub use handlers::meta::{openapi_json_pretty, openapi_json_value};
@@ -326,6 +328,13 @@ pub async fn create_app_from_endpoint(
             entitlement_claim::ENTITLEMENT_CLAIM_ALPN,
             entitlement_handler,
         )
+        .accept(
+            trust_announce::TRUST_ANNOUNCE_ALPN,
+            Arc::new(trust_announce::TrustAnnounceHandler::new(
+                ticket_store.clone(),
+                endpoint.id().to_string(),
+            )),
+        )
         .spawn();
 
     let watcher_manager = WatcherManager::new(docs_api.clone(), mirror_state.clone());
@@ -426,6 +435,10 @@ pub async fn create_app_from_endpoint(
         .route("/api/invites/create", post(invite_create))
         .route("/api/invites/list", get(invite_list))
         .route("/api/invites/redeem", post(invite_redeem))
+        .route("/api/trust/grant", post(trust_grant))
+        .route("/api/trust/grant", delete(trust_revoke))
+        .route("/api/trust/grants", get(trust_grants_list))
+        .route("/api/trust/discoverable", get(trust_discoverable))
         .with_state(state.clone());
 
     Ok((

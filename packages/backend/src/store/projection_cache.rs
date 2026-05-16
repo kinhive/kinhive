@@ -800,9 +800,37 @@ impl SqliteTicketStore {
         }
     }
 
-    /// Query trust capabilities for a specific (granter, grantee) pair on a specific space.
-    ///
-    /// Returns the `TrustCaps` if a grant exists for that space, or `None` if no
+    /// List all trust state cache rows (for discovery queries).
+    pub async fn list_all_trust_state_cache_rows(&self) -> Result<Vec<TrustStateCacheRow>> {
+        let conn = self.connection().await;
+        let mut stmt = conn.prepare(
+            "SELECT stream_id, state_json, last_sequence, updated_at FROM trust_state_cache",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let mut result = Vec::new();
+        for (stream_id, state_json, last_sequence, updated_at) in rows {
+            let state: crate::domain::trust_reducer::TrustState = serde_json::from_str(&state_json)
+                .with_context(|| format!("failed to decode trust cache for {stream_id}"))?;
+            result.push(TrustStateCacheRow {
+                stream_id,
+                state,
+                state_json,
+                last_sequence,
+                updated_at,
+            });
+        }
+        Ok(result)
+    }
     /// grant has been issued.
     pub async fn trust_caps_for_space(
         &self,
