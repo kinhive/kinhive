@@ -26,6 +26,7 @@
 //! - This module continues to serve as the public API and type definitions.
 
 pub mod apply;
+pub mod multi_source_download;
 pub mod progress;
 
 pub use apply::{FsApplyResultKind, FsApplyWork, apply_batch};

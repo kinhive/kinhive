@@ -22,6 +22,12 @@ pub struct ContentProviderRegistry {
     inner: Arc<RwLock<RegistryInner>>,
 }
 
+impl std::fmt::Debug for ContentProviderRegistry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ContentProviderRegistry").finish()
+    }
+}
+
 #[derive(Default)]
 struct RegistryInner {
     /// (space_id, content_hash) → Set of NodeIds known to have this blob.

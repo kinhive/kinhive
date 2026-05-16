@@ -318,8 +318,14 @@ pub async fn sync_read_mirror_once(
                 if action_rel.and_then(|r| meta_sizes.get(r)).copied() == Some(0) {
                     Some(Bytes::new())
                 } else {
-                    let hash = iroh_blobs::Hash::from_str(content_hash)?;
-                    Some(state.blobs.get_bytes(hash).await?)
+                    Some(
+                        crate::sync::multi_source_download::get_bytes_multi_source(
+                            state,
+                            &share_id,
+                            content_hash,
+                        )
+                        .await?,
+                    )
                 }
             }
             crate::reconciler::ReconciliationAction::Delete { .. } => None,

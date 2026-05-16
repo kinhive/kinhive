@@ -23,6 +23,7 @@ pub use store::peer_grant_store;
 pub use store::projection_cache;
 pub use store::ticket_store;
 
+use protocol::content_announce;
 pub use protocol::entitlement_claim;
 use protocol::trust_announce;
 
@@ -317,6 +318,8 @@ pub async fn create_app_from_endpoint(
     let (blob_event_sender, blob_auth_handle) =
         blob_auth::create_blob_auth_sender(blob_share_index.clone(), ticket_store.clone());
 
+    let content_providers = ContentProviderRegistry::new();
+
     let iroh_router = IrohRouter::builder(endpoint.clone())
         .accept(
             BLOBS_ALPN,
@@ -333,6 +336,12 @@ pub async fn create_app_from_endpoint(
             Arc::new(trust_announce::TrustAnnounceHandler::new(
                 ticket_store.clone(),
                 endpoint.id().to_string(),
+            )),
+        )
+        .accept(
+            content_announce::CONTENT_ANNOUNCE_ALPN,
+            Arc::new(content_announce::ContentAnnounceHandler::new(
+                content_providers.clone(),
             )),
         )
         .spawn();
@@ -357,7 +366,7 @@ pub async fn create_app_from_endpoint(
             max_activity_events,
         ))),
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
-        content_providers: ContentProviderRegistry::new(),
+        content_providers,
         blob_share_index,
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
     });
