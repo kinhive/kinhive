@@ -419,7 +419,7 @@ impl SqliteTicketStore {
         Ok(restored)
     }
 
-    pub async fn list_projected_trusted_peers(&self) -> Result<Vec<String>> {
+    pub async fn list_projected_peers_with_grants(&self) -> Result<Vec<String>> {
         let mut peers = Vec::new();
         for cached in self.list_peer_state_cache_rows().await? {
             if cached.state.active_grants == 0 {

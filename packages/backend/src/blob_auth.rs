@@ -60,6 +60,15 @@ impl BlobShareIndex {
         let map = self.inner.read().await;
         map.get(hash).cloned().unwrap_or_default()
     }
+
+    /// Remove all entries associated with a share (called on share removal).
+    pub async fn deregister_share(&self, share_id: &str) {
+        let mut map = self.inner.write().await;
+        map.retain(|_hash, shares| {
+            shares.remove(share_id);
+            !shares.is_empty()
+        });
+    }
 }
 
 // ── Connection tracking ──────────────────────────────────────────────────────
@@ -260,5 +269,26 @@ mod tests {
         index.register_batch(&hashes, "share-x").await;
         assert!(index.shares_for_hash(&hashes[0]).await.contains("share-x"));
         assert!(index.shares_for_hash(&hashes[1]).await.contains("share-x"));
+    }
+
+    #[tokio::test]
+    async fn deregister_share_removes_entries() {
+        let index = BlobShareIndex::new();
+        let hash_a = Hash::from([1u8; 32]);
+        let hash_b = Hash::from([2u8; 32]);
+
+        index.register(hash_a, "share-a").await;
+        index.register(hash_a, "share-b").await;
+        index.register(hash_b, "share-a").await;
+
+        // Deregister share-a: hash_a should still have share-b, hash_b should be gone
+        index.deregister_share("share-a").await;
+
+        let shares_a = index.shares_for_hash(&hash_a).await;
+        assert_eq!(shares_a.len(), 1);
+        assert!(shares_a.contains("share-b"));
+
+        // hash_b was only in share-a, should be completely removed
+        assert!(index.shares_for_hash(&hash_b).await.is_empty());
     }
 }

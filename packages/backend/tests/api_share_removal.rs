@@ -2,6 +2,7 @@ mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
+use iroh_blobs::Hash;
 use tempfile::tempdir;
 use tower::ServiceExt;
 
@@ -302,6 +303,78 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
             Ok(())
         })
         .await
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Blob-Level Authorization"
+#[tokio::test]
+async fn remove_share_cleans_blob_share_index() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a share
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"BlobIndexTest","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Manually register some hashes in the blob share index
+        let hash_a = Hash::from([1u8; 32]);
+        let hash_b = Hash::from([2u8; 32]);
+        state
+            .blob_share_index
+            .register_batch(&[hash_a, hash_b], &share_id)
+            .await;
+
+        // Verify hashes are indexed
+        assert!(
+            !state
+                .blob_share_index
+                .shares_for_hash(&hash_a)
+                .await
+                .is_empty()
+        );
+        assert!(
+            !state
+                .blob_share_index
+                .shares_for_hash(&hash_b)
+                .await
+                .is_empty()
+        );
+
+        // Remove the share
+        let remove_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareRemove",
+                serde_json::json!({ "shareId": share_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(remove_resp.status(), StatusCode::OK);
+
+        // Verify hashes are cleaned up
+        assert!(
+            state
+                .blob_share_index
+                .shares_for_hash(&hash_a)
+                .await
+                .is_empty(),
+            "blob_share_index should be cleaned after share removal"
+        );
+        assert!(
+            state
+                .blob_share_index
+                .shares_for_hash(&hash_b)
+                .await
+                .is_empty(),
+            "blob_share_index should be cleaned after share removal"
+        );
+
+        Ok(())
     })
     .await
 }

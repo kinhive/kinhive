@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-16 — Story 36 completion, blob auth cleanup, dashboard fixes, story status updates
+
+- Scope: packages/backend/src/{blob_auth,handlers/peer_api,services/share_service,store/projection_cache}.rs, packages/backend/tests/{api_share_removal,projection_cache_tests}.rs, .github/{workflows/ci.yml,copilot-instructions.md}, scripts/generate-requirements-dashboard.sh, specs/authorization.md, requirements/[User-story-{28,36,37,38,39,41,45}].md, spdd/analysis/GGQPA-006-\*
+- Why lightweight: Multi-story housekeeping — Story 36 completion (rename list_projected_trusted_peers→list_projected_peers_with_grants, fix stale TrustAdded/TrustRemoved spec references), blob auth deregister_share + integration test (Story 6 refactor follow-up), dashboard script fix for deferred+partial detection, story status updates (28→Partial, 37/38/39/41→Done), new draft Story 45 + scalability analysis. No new domain concepts.
+- Risk check: All backend tests pass (89 unit + full integration suite), cargo fmt/clippy clean. Rename is a safe refactor (3 call sites). Spec updates align docs with actual PeerEvent variants. Dashboard fix is output-only.
+- Follow-up: None.
+
 ## 2026-05-16 — Blob auth, bulk conflict resolve, CI consolidation, readiness enforcement
 
 - Scope: packages/backend/src/{blob_auth.rs (NEW),lib.rs,api_types.rs,handlers/shares.rs,services/share_service.rs}, packages/backend/tests/join_pipeline_tests.rs, packages/web/src/client/{api-contracts.mts,api-data.mts,api-rest.mts,cache/mutationPolicies.mts,components/ShareDetails.tsrx}, .github/{workflows/ci.yml,copilot-instructions.md}, Cargo.toml, docs/spdd-workflow-reference.md, scripts/generate-requirements-dashboard.sh, requirements/[User-story-{6,16,40,43}].md

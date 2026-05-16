@@ -502,7 +502,10 @@ async fn peer_state_cache_matches_projected_grants_and_auth_after_rebuild() -> R
         1
     );
     assert_eq!(
-        state.ticket_store.list_projected_trusted_peers().await?,
+        state
+            .ticket_store
+            .list_projected_peers_with_grants()
+            .await?,
         vec![peer_id_str.clone()]
     );
     state

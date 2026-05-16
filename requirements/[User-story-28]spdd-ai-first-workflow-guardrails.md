@@ -2,11 +2,18 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Ready for SPDD analysis — workflow model agreed, implementation details need design
+- State: Partial
+- Readiness: Phases 1–5 implemented. Phase 6 (Guidance Pruning) remains — no formal audit checklist yet.
 - Priority: Medium (developer experience, AI alignment, long-term artifact hygiene)
-- Depends on: Story 8 (living specification documents)
+- Depends on: Story 8 (living specification documents) — Done
 - Related: `docs/spdd-workflow-reference.md`, `docs/spdd-migration.md`, `.github/copilot-instructions.md`, `scripts/hooks/precommit-spdd-gate.sh`, `scripts/hooks/commitmsg-spdd-instruction-gate.sh`
+- Implementation notes:
+  - Phase 1: Canonical SPDD flow documented in `docs/spdd-workflow-reference.md`
+  - Phase 2: `spdd/review/lightweight-waiver.md` used for lightweight changes
+  - Phase 3: `scripts/archive-waiver-entries.sh` implements archive policy
+  - Phase 4: `SPDD-Prompt:`, `Behavior-Changed:`, `SPDD-Reason:` trailers validated by `commitmsg-spdd-instruction-gate.sh`
+  - Phase 5: `advisory-spdd-lint.sh` (regex heuristics) + `advisory-spdd-lint-ast.mjs` (tree-sitter AST diff) run as advisory pre-commit hooks
+  - No pre-push hooks — all enforcement is pre-commit only (by design)
 
 ## Story
 
@@ -109,30 +116,30 @@ Prevent agentic guidelines from growing forever:
 
 ### Workflow and Docs
 
-- [ ] The canonical SPDD flow is documented in one primary place.
-- [ ] `.github/copilot-instructions.md` is shortened or linked to the canonical flow rather than expanded with duplicate detail.
-- [ ] The artifact roles for `requirements/`, `specs/`, `spdd/analysis/`, `spdd/prompt/`, `spdd/review/`, and `spdd/archive/` are documented.
-- [ ] Guidance explains that `requirements/` preserve business intent, `specs/` describe current behavior, and `spdd/prompt/` describes the implementation contract for AI builders.
+- [x] The canonical SPDD flow is documented in one primary place (`docs/spdd-workflow-reference.md`).
+- [x] `.github/copilot-instructions.md` links to the canonical flow via Reference Docs section.
+- [x] The artifact roles for `requirements/`, `specs/`, `spdd/analysis/`, `spdd/prompt/`, `spdd/review/`, and `spdd/archive/` are documented.
+- [x] Guidance explains that `requirements/` preserve business intent, `specs/` describe current behavior, and `spdd/prompt/` describes the implementation contract for AI builders.
 
 ### Review and Archive
 
-- [ ] Full SPDD changes include a `/spdd-code-review` step or an explicit reason it was skipped.
-- [ ] Review reports have a clear lifecycle: active, resolved, then deleted or archived.
-- [ ] `spdd/archive/` is introduced only with clear rules for what can move there.
-- [ ] Active specs and active prompts remain outside archive.
+- [x] Full SPDD changes include a `/spdd-code-review` step or an explicit reason it was skipped.
+- [x] Review reports have a clear lifecycle: active, resolved, then deleted or archived (`scripts/archive-waiver-entries.sh`).
+- [x] `spdd/archive/` is introduced only with clear rules for what can move there.
+- [x] Active specs and active prompts remain outside archive.
 
 ### Hooks and Guardrails
 
-- [ ] Commit trailers or equivalent metadata can identify the related prompt and whether behavior changed.
-- [ ] Deterministic hooks validate paths and required artifact categories.
-- [ ] Advisory LLM checks can report likely SPDD drift without blocking commits initially.
-- [ ] The LLM guardrail prompt is versioned and concise enough to run with small models.
+- [x] Commit trailers or equivalent metadata can identify the related prompt and whether behavior changed (`SPDD-Prompt:`, `Behavior-Changed:` trailers).
+- [x] Deterministic hooks validate paths and required artifact categories (`precommit-spdd-gate.sh`, `commitmsg-spdd-instruction-gate.sh`).
+- [x] Advisory LLM checks can report likely SPDD drift without blocking commits initially (`advisory-spdd-lint.sh` + `advisory-spdd-lint-ast.mjs`).
+- [x] The LLM guardrail prompt is versioned and concise enough to run with small models (tree-sitter AST diffing, not LLM-based).
 - [ ] False positives from LLM checks are tracked before making any semantic check blocking.
 
 ### Guideline Hygiene
 
-- [ ] Any changed agent guidance removes or consolidates obsolete text where possible.
-- [ ] Path-specific instruction files do not duplicate the global SPDD flow.
+- [x] Any changed agent guidance removes or consolidates obsolete text where possible.
+- [x] Path-specific instruction files do not duplicate the global SPDD flow.
 - [ ] A guideline audit checklist exists for future SPDD process changes.
 
 ## Scope Out

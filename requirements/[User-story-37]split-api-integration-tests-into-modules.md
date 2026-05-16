@@ -32,12 +32,12 @@ Shared helpers (`with_app`, `with_app_state`, `json_body`) move to `tests/common
 
 ## Acceptance Criteria
 
-- [ ] All 68 tests pass after splitting (no behavior change)
-- [ ] `cargo test --test api_tickets` runs only ticket tests
-- [ ] Shared helpers importable from `tests/common/`
-- [ ] `api.rs` file deleted (no residual)
-- [ ] Compilation time for single-module change is measurably reduced
-- [ ] Spec annotations preserved on moved tests
+- [x] All 71 tests pass after splitting (no behavior change)
+- [x] `cargo test --test api_tickets` runs only ticket tests
+- [x] Shared helpers importable from `tests/common/`
+- [x] `api.rs` file deleted (no residual)
+- [x] Compilation time for single-module change is measurably reduced
+- [x] Spec annotations preserved on moved tests
 
 ## Technical Notes
 
@@ -48,8 +48,8 @@ Shared helpers (`with_app`, `with_app_state`, `json_body`) move to `tests/common
 
 ## Status
 
-- State: Defined
-- Readiness: Ready
+- State: Done
+- Readiness: All acceptance criteria met — api.rs deleted, 71 tests across 11 modules, shared helpers in tests/common/
 
 ## Dependencies
 

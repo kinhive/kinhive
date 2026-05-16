@@ -181,7 +181,7 @@ pub async fn peers_list(
     let mut peers: Vec<PeerSessionResponse> = Vec::new();
     let trusted_peers = state
         .ticket_store
-        .list_projected_trusted_peers()
+        .list_projected_peers_with_grants()
         .await
         .unwrap_or_default();
     for peer_id in trusted_peers {

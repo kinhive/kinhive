@@ -42,20 +42,22 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
     # Map state + readiness → badge
     badge="📐"
     state_lower=$(echo "$state" | tr '[:upper:]' '[:lower:]')
+    readiness_lower=$(echo "$readiness" | tr '[:upper:]' '[:lower:]')
     deferred=""
 
-    # Check for deferred indicator (can combine with other states)
+    # Check for deferred indicator in state OR readiness (can combine with other states)
     if echo "$state_lower" | grep -qi 'deferred'; then
+        deferred="⏸️"
+    elif echo "$readiness_lower" | grep -qi 'deferred'; then
         deferred="⏸️"
     fi
 
-    if echo "$state_lower" | grep -qi 'partial'; then
+    if echo "$state_lower" | grep -qiE 'partial|in progress'; then
         badge="🔶"
     elif echo "$state_lower" | grep -qiE '^done$|^done |^completed$|^completed |^implemented$|^implemented '; then
         badge="✅"
     elif echo "$state_lower" | grep -qiE 'complete|implement'; then
         # "Implemented" or "Completed" with qualifiers — check for partial indicators
-        readiness_lower=$(echo "$readiness" | tr '[:upper:]' '[:lower:]')
         if echo "$readiness_lower" | grep -qiE 'partial|pending|not'; then
             badge="🔶"
         else

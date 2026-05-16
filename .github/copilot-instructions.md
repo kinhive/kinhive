@@ -121,6 +121,7 @@ Enforcement in this repository:
 - If a PR changes observable behavior, the corresponding `specs/` section must be updated in the same PR.
 - New tests must include a `Spec:` annotation pointing to the relevant spec section (e.g., `/// Spec: specs/authorization.md § "Whitelist Enforcement"`).
 - Every user story in `requirements/` MUST have a `## Status` section with both `State:` and `Readiness:` lines. The dashboard generator enforces this — commits are blocked if `Readiness:` is missing.
+- The `Readiness:` line should mention "deferred" for items that are intentionally postponed. The dashboard generator uses this to combine the ⏸️ prefix with the primary badge (e.g., ⏸️🔶 = partial + deferred items).
 
 ## Terminal Auto-Approve
 

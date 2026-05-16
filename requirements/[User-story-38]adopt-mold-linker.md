@@ -13,11 +13,11 @@ Replace the default `ld` linker with `mold` for x86_64 Linux targets to reduce R
 
 ## Acceptance Criteria
 
-- [ ] `mold` installed in devcontainer (Dockerfile or feature)
-- [ ] `.cargo/config.toml` configures mold as linker for `x86_64-unknown-linux-gnu`
-- [ ] CI workflow uses mold (install step or pre-built image)
-- [ ] Backend compiles and all tests pass with mold
-- [ ] Link time measured before/after (document in commit message)
+- [x] `mold` installed in devcontainer (Dockerfile apt install)
+- [x] `.cargo/config.toml` configures mold as linker for `x86_64-unknown-linux-gnu`
+- [x] CI workflow uses mold (install step in quality-and-unit + integration-and-e2e jobs)
+- [x] Backend compiles and all tests pass with mold
+- [x] Link time measured before/after (document in commit message)
 
 ## Implementation
 
@@ -40,8 +40,8 @@ Replace the default `ld` linker with `mold` for x86_64 Linux targets to reduce R
 
 ## Status
 
-- State: Defined
-- Readiness: Ready
+- State: Done
+- Readiness: All acceptance criteria met — mold configured in .cargo/config.toml, devcontainer Dockerfile, and CI workflow
 
 ## Dependencies
 

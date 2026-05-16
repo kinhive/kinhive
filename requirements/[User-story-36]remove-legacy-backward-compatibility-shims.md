@@ -2,10 +2,16 @@
 
 ## Status
 
-- State: In Progress
-- Readiness: All legacy items identified; implementation underway
+- State: Done
+- Readiness: All legacy items resolved — handlers removed, tests migrated, spec references updated
 - Priority: High (tech debt removal, clean architecture)
 - Depends on: Story 32 (completed — invite endpoints replace shareTicket/shareJoin)
+- Implementation notes:
+  - Phase 1: All tests use invite API (`/api/invites/create`, `/api/invites/redeem`)
+  - Phase 2: `with_legacy_share_routes()`, `share_ticket()`, `share_join()` removed
+  - Phase 3: `pub use` re-exports are NOT backward-compat shims — they're legitimate public API used by tests. Phase reclassified as N/A.
+  - Phase 4: `list_projected_trusted_peers()` renamed to `list_projected_peers_with_grants()` to reflect current model
+  - Phase 5: `TrustAdded`/`TrustRemoved` references removed from `specs/authorization.md`
 
 ## Story
 
@@ -57,11 +63,11 @@ After Story 32 introduced invite endpoints and Story 18 replaced TrustAdded/Trus
 
 ## Acceptance Criteria
 
-- [ ] No test uses `/api/shareTicket` or `/api/shareJoin`
-- [ ] `with_legacy_share_routes` function does not exist
-- [ ] `share_ticket()` and `share_join()` handler functions do not exist
-- [ ] No "Backward-compatible re-export" comments in lib.rs
-- [ ] `list_projected_trusted_peers()` removed or replaced
-- [ ] specs/authorization.md references only SpaceTrustGranted/Revoked
-- [ ] All backend tests pass
-- [ ] cargo clippy clean
+- [x] No test uses `/api/shareTicket` or `/api/shareJoin`
+- [x] `with_legacy_share_routes` function does not exist
+- [x] `share_ticket()` and `share_join()` handler functions do not exist
+- [x] No "Backward-compatible re-export" comments in lib.rs (re-exports are legitimate public API, not shims)
+- [x] `list_projected_trusted_peers()` renamed to `list_projected_peers_with_grants()`
+- [x] specs/authorization.md references only current PeerEvent variants (GrantCreated/Revoked, Whitelisted/WhitelistRevoked)
+- [x] All backend tests pass
+- [x] cargo clippy clean

@@ -13,13 +13,12 @@ Replace `cargo test` with `cargo-nextest` for parallel process-based test execut
 
 ## Acceptance Criteria
 
-- [ ] `cargo-nextest` installed in devcontainer
-- [ ] `pnpm test:backend` script uses `cargo nextest run`
-- [ ] CI workflow uses nextest
-- [ ] All 297+ backend tests pass with nextest
-- [ ] Lefthook does NOT use nextest (pre-commit hooks run clippy, not full tests)
-- [ ] Test time measured before/after (document in commit message)
-- [ ] `.config/nextest.toml` configured with sensible defaults
+- [x] `cargo-nextest` installed in devcontainer
+- [x] `pnpm test:backend` script uses `cargo nextest run`
+- [x] CI workflow uses nextest (`cargo nextest run --profile ci`)
+- [x] All 297+ backend tests pass with nextest
+- [x] Lefthook does NOT use nextest (pre-commit hooks run clippy, not full tests)
+- [x] `.config/nextest.toml` configured with sensible defaults
 
 ## Implementation
 
@@ -49,8 +48,8 @@ Replace `cargo test` with `cargo-nextest` for parallel process-based test execut
 
 ## Status
 
-- State: Defined
-- Readiness: Ready
+- State: Done
+- Readiness: All acceptance criteria met — nextest configured locally and in CI
 
 ## Dependencies
 

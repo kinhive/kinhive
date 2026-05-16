@@ -31,9 +31,9 @@ On startup:
 
 1. `SqliteTicketStore` rebuilds `peer_state_cache` by replaying `peer:*` event streams.
 2. `AuthHook` is seeded from projected peers whose state has `whitelisted = true`.
-3. Trusted-peer lists are derived from projected peers whose state has `trusted = true`.
+3. Peer lists are derived from projected peers whose state has active grants (grant count > 0).
 
-The source events are `PeerEvent::Whitelisted`, `PeerEvent::WhitelistRevoked`, `PeerEvent::TrustAdded`, and `PeerEvent::TrustRemoved`.
+The source events are `PeerEvent::GrantCreated`, `PeerEvent::GrantRevoked`, `PeerEvent::AllGrantsRevoked`, `PeerEvent::Whitelisted`, and `PeerEvent::WhitelistRevoked`.
 
 ## § Ticket-Based Access
 
@@ -94,7 +94,6 @@ When a peer is revoked via `POST /api/peers/revoke`:
 
 - Peer grant removal is represented by `PeerEvent::GrantRevoked` and `PeerEvent::AllGrantsRevoked`
 - Whitelist removal is represented by `PeerEvent::WhitelistRevoked`
-- Trust removal is represented by `PeerEvent::TrustRemoved`
 - Any active read-sync tasks for shares previously granted to the peer are stopped
 - The peer is removed from the in-memory `AuthHook` whitelist
 - A `PeerRevoked` activity event is recorded

@@ -79,7 +79,7 @@ jobs:
 
       # --- Unit tests ---
       - name: Rust Unit Tests
-        run: cargo test --manifest-path packages/backend/Cargo.toml --lib
+        run: cargo nextest run --manifest-path packages/backend/Cargo.toml --lib
 
       - name: Rust Memory Budget Tests
         run: cargo test --manifest-path packages/backend/Cargo.toml -- --ignored memory_budget
@@ -123,6 +123,9 @@ jobs:
       - name: Install mold linker
         run: sudo apt-get update && sudo apt-get install -y mold
 
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@nextest
+
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
@@ -149,7 +152,7 @@ jobs:
         run: pnpm exec playwright install-deps chromium
 
       - name: Backend Integration Tests
-        run: cargo test --manifest-path packages/backend/Cargo.toml --test '*'
+        run: cargo nextest run --manifest-path packages/backend/Cargo.toml --profile ci --test '*'
 
       - name: Run CI Test Suite
         run: pnpm test:ci

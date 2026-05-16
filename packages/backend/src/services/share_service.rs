@@ -772,6 +772,12 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
         }
     }
 
+    // Clean up blob share index for this share
+    state.blob_share_index.deregister_share(share_id_str).await;
+
+    // Remove content providers for this share
+    state.content_providers.remove_space(share_id_str).await;
+
     // Record activity event
     state
         .record_activity(

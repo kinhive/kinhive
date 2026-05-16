@@ -20,17 +20,10 @@
 
 | #   | Story                                                          | Status |
 | --- | -------------------------------------------------------------- | ------ |
-| 6   | Continuous Authorization Enforcement Across the Full Stack     | 🔶     |
+| 14  | Multi-Source Sync and Space Identity Model                     | 🔶     |
 | 18  | Per-Space Directional Trust Model                              | 🔶     |
-| 19  | Triage and Remediate Dependabot Security Alerts                | 🔶     |
-| 40  | CI Performance Improvements (Remaining Items)                  | 🔶     |
-| 14  | Multi-Source Sync and Space Identity Model                     | 📐     |
+| 28  | SPDD AI-First Workflow Guardrails                              | 🔶     |
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
-| 28  | SPDD AI-First Workflow Guardrails                              | 📐     |
-| 36  | Remove Legacy Backward Compatibility Shims                     | 📐     |
-| 37  | Split `api.rs` Integration Tests into Logical Modules          | 📐     |
-| 38  | Adopt `mold` Linker for Faster Rust Link Times                 | 📐     |
-| 39  | Adopt `cargo-nextest` for Test Execution                       | 📐     |
 | 44  | Test Categorization and Selective Execution                    | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
@@ -38,8 +31,11 @@
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
 | 34  | Distributed Tracing and Span Instrumentation                   | 📝     |
 | 35  | Consistent Project Identity and Naming                         | 📝     |
-| 41  | Tree-Sitter Based Advisory SPDD Lint                           | 📝     |
+| 45  | BlobShareIndex Scalability Optimizations                       | 📝     |
+| 6   | Continuous Authorization Enforcement Across the Full Stack     | ⏸️🔶   |
+| 19  | Triage and Remediate Dependabot Security Alerts                | ⏸️🔶   |
 | 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
+| 40  | CI Performance Improvements (Remaining Items)                  | ⏸️🔶   |
 | 1   | Backend Memory Budgets and Regression Guards                   | ✅     |
 | 2   | Dependency Upgrade Program and Verification                    | ✅     |
 | 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     |
@@ -62,9 +58,14 @@
 | 30  | Cross-Version Enum Compatibility                               | ✅     |
 | 31  | Structured Logging Migration (println → tracing)               | ✅     |
 | 32  | Space Invite as User-Facing Primitive                          | ✅     |
+| 36  | Remove Legacy Backward Compatibility Shims                     | ✅     |
+| 37  | Split `api.rs` Integration Tests into Logical Modules          | ✅     |
+| 38  | Adopt `mold` Linker for Faster Rust Link Times                 | ✅     |
+| 39  | Adopt `cargo-nextest` for Test Execution                       | ✅     |
+| 41  | Tree-Sitter Based Advisory SPDD Lint                           | ✅     |
 | 42  | Lightweight Waiver Archiving                                   | ✅     |
 | 43  | CI Minutes Budget Reduction                                    | ✅     |
 
 ---
 
-_Last updated: 2026-05-16 20:29 UTC_
+_Last updated: 2026-05-16 21:13 UTC_

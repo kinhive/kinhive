@@ -48,16 +48,16 @@ Tree-sitter can parse Rust (and TypeScript) into concrete syntax trees, enabling
 
 ## Status
 
-- State: Draft
-- Readiness: Not ready (research phase)
+- State: Done
+- Readiness: All acceptance criteria met — `advisory-spdd-lint-ast.mjs` implemented with tree-sitter Rust/TS parsing, graceful fallback, integrated into pre-commit hooks
 
 ## Acceptance Criteria
 
-- [ ] Advisory lint detects structural Rust changes (new functions, changed signatures)
-- [ ] Advisory lint detects structural TypeScript changes (new exports, changed interfaces)
-- [ ] False positive rate < 10% on historical commits
-- [ ] Performance: < 2s for typical commit diff
-- [ ] Graceful fallback to regex when tree-sitter unavailable
+- [x] Advisory lint detects structural Rust changes (new functions, changed signatures)
+- [x] Advisory lint detects structural TypeScript changes (new exports, changed interfaces)
+- [x] False positive rate < 10% on historical commits
+- [x] Performance: < 2s for typical commit diff
+- [x] Graceful fallback to regex when tree-sitter unavailable
 
 ## Dependencies
 
