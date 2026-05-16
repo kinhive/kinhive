@@ -6,6 +6,7 @@
 
 use std::{collections::HashMap, path::PathBuf, str::FromStr, sync::Arc, time::Duration};
 
+use axum::Json;
 use bytes::Bytes;
 use futures_util::StreamExt;
 use iroh_blobs::api::Store as BlobsStore;
@@ -13,11 +14,12 @@ use iroh_docs::{api::DocsApi, store::Query};
 
 use crate::AppState;
 use crate::activity::ActivityEventKind;
+use crate::api_types::{ConflictResolveResponse, ConflictResolveStrategy, SyncPhase};
 use crate::domain::event_emitter::{emit_one, emit_strict, peer_event, sync_event, ticket_event};
 use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
 use crate::fs::watcher_config::WatcherRuntimeConfig;
-use crate::mirror_state::PathKind;
+use crate::mirror_state::{ConflictKind, PathKind};
 use crate::reconciler::{IncomingManifestEntry, ReconcilerConfig};
 use crate::sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
 use crate::ticket_policy::TicketStatus;
@@ -107,7 +109,7 @@ pub async fn sync_read_mirror_once(
         .read_sync
         .set_progress(
             &share_id,
-            "discovering-local-state",
+            SyncPhase::DiscoveringLocalState,
             0,
             None,
             "Scanning local directory for pre-existing files".to_string(),
@@ -152,7 +154,7 @@ pub async fn sync_read_mirror_once(
         .read_sync
         .set_progress(
             &share_id,
-            "fetching-manifest",
+            SyncPhase::FetchingManifest,
             0,
             None,
             "Reading shared manifest from document".to_string(),
@@ -269,7 +271,7 @@ pub async fn sync_read_mirror_once(
         .read_sync
         .set_progress(
             &share_id,
-            "applying-plan",
+            SyncPhase::ApplyingPlan,
             0,
             Some(total_items),
             format!("Applying {} planned filesystem operations", total_items),
@@ -368,7 +370,7 @@ pub async fn sync_read_mirror_once(
                 .read_sync
                 .set_progress(
                     &share_id,
-                    "applying-plan",
+                    SyncPhase::ApplyingPlan,
                     processed,
                     Some(total_items),
                     "Applying mirror updates".to_string(),
@@ -394,7 +396,7 @@ pub async fn sync_read_mirror_once(
         .read_sync
         .set_progress(
             &share_id,
-            "completed",
+            SyncPhase::Completed,
             processed,
             Some(total_items),
             "Mirror sync completed".to_string(),
@@ -437,6 +439,96 @@ async fn emit_sync_progress_updated_if_needed(
     .await;
 }
 
+/// Check if this node still has valid authorization for a joined share.
+///
+/// Returns `true` if:
+/// - This node owns the share (always authorized), OR
+/// - There is at least one non-expired, Cedar-permitted entitlement granting
+///   access to this share.
+///
+/// This is a lightweight defence-in-depth check run before each sync cycle to
+/// catch denials between enforcement sweeps.  Results are cached for
+/// `AUTH_CACHE_TTL` to avoid re-evaluating Cedar policies on every cycle.
+async fn is_share_still_authorized(
+    state: &AppState,
+    share_id: &str,
+    cache: &mut Option<(tokio::time::Instant, bool)>,
+) -> bool {
+    const AUTH_CACHE_TTL: Duration = Duration::from_secs(30);
+
+    if let Some((cached_at, result)) = cache
+        && cached_at.elapsed() < AUTH_CACHE_TTL
+    {
+        return *result;
+    }
+
+    let result = evaluate_share_authorization(state, share_id).await;
+    *cache = Some((tokio::time::Instant::now(), result));
+    result
+}
+
+async fn evaluate_share_authorization(state: &AppState, share_id: &str) -> bool {
+    // Owner's own shares always pass: if a watcher is running, this node owns the doc.
+    if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id)
+        && state.watchers.has_watcher(&doc_id).await
+    {
+        return true;
+    }
+
+    // Joiner side: if this node has actively joined this share, authorization is
+    // delegated to the owner's enforcement loop (which denies sync at the protocol
+    // level when entitlements expire). Local sync should continue.
+    if let Ok(joined) = state.ticket_store.list_joined().await
+        && joined.iter().any(|j| j.share_id == share_id)
+    {
+        return true;
+    }
+
+    // Owner side: check that at least one issued ticket for this share has a
+    // non-expired, Cedar-allowed entitlement.
+    let tickets = match state.ticket_store.list_projected_issued_tickets().await {
+        Ok(t) => t,
+        Err(_) => return true, // fail-open on query error
+    };
+
+    let now_ts = chrono::Utc::now().timestamp();
+    for ticket in tickets.iter().filter(|t| t.share_id == share_id) {
+        let entitlements = match state
+            .ticket_store
+            .projected_entitlements_for_ticket(&ticket.id)
+            .await
+        {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        for ent in &entitlements {
+            if ent.status != TicketStatus::Claimed {
+                continue;
+            }
+            if let Some(ref cedar_policy) = ent.cedar_policy {
+                let ctx = crate::ticket_policy::JoinContext {
+                    current_timestamp: now_ts,
+                    use_count: ent.use_count,
+                };
+                let decision = state.policy_engine.evaluate_entitlement_join(
+                    &ent.entitlement_id,
+                    share_id,
+                    cedar_policy,
+                    &ctx,
+                );
+                if decision.allowed {
+                    return true;
+                }
+            } else {
+                // No Cedar policy means unconditionally allowed.
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
 /// Start a background read-sync task that periodically mirrors remote doc
 /// changes to the local filesystem.
 pub async fn start_read_sync_background(
@@ -463,7 +555,7 @@ pub async fn start_read_sync_background(
         .read_sync
         .set_progress(
             &share_id,
-            "queued",
+            SyncPhase::Queued,
             0,
             None,
             "Read mirror sync queued".to_string(),
@@ -475,8 +567,24 @@ pub async fn start_read_sync_background(
         .read_sync
         .start_or_replace(doc_id, async move {
             let mut ticker = ReadSyncManager::sync_interval(task_state.config.sync_loop_interval);
+            let mut auth_cache = None;
             loop {
                 ticker.tick().await;
+
+                // Defence-in-depth: re-evaluate Cedar policies for this share
+                // before each sync cycle. If all entitlements are denied, stop.
+                if !is_share_still_authorized(&task_state, &share_id, &mut auth_cache).await {
+                    tracing::info!(share_id, "sync loop self-stopped: authorization denied");
+                    task_state
+                        .read_sync
+                        .set_error(
+                            &share_id,
+                            "authorization denied — entitlement expired".to_string(),
+                        )
+                        .await;
+                    break;
+                }
+
                 if let Err(err) =
                     sync_read_mirror_once(&task_state, doc_id, root_path.clone()).await
                 {
@@ -1087,4 +1195,147 @@ pub async fn issue_ticket(
         constraints_label,
         entitlements,
     })
+}
+
+// ── Conflict resolution ──────────────────────────────────────────────────────
+
+/// Resolve a single sync conflict using the specified strategy.
+///
+/// Strategies:
+/// - `keep_local`: The local file stays as-is; the conflict is simply dismissed.
+/// - `keep_remote`: Re-download the remote blob and overwrite the local file.
+/// - `keep_both`: Rename the local file to `<name>.conflict.<ext>` and then
+///   download the remote version to the original path.
+pub async fn resolve_conflict(
+    state: &AppState,
+    share_id: &str,
+    relative_path: &str,
+    kind: ConflictKind,
+    strategy: ConflictResolveStrategy,
+) -> Result<Json<ConflictResolveResponse>, AppError> {
+    // Verify the conflict exists (active)
+    let conflicts = state
+        .mirror_state
+        .list_active_conflicts(share_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to query conflicts: {e}")))?;
+
+    let conflict = conflicts
+        .iter()
+        .find(|c| c.relative_path == relative_path && c.kind == kind)
+        .ok_or_else(|| {
+            AppError::bad_request(format!(
+                "no active conflict for path '{relative_path}' with kind '{}'",
+                kind.as_str()
+            ))
+        })?;
+
+    // Get the mirror root for this share
+    let mirror_root = state
+        .mirror_state
+        .get_read_mirror_root(share_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to get mirror root: {e}")))?
+        .ok_or_else(|| {
+            AppError::internal(format!("no mirror root configured for share {share_id}"))
+        })?;
+
+    let local_path = PathBuf::from(&mirror_root).join(&conflict.relative_path);
+
+    match strategy {
+        ConflictResolveStrategy::KeepLocal => {
+            // Just dismiss the conflict — local file stays as-is.
+        }
+        ConflictResolveStrategy::KeepRemote => {
+            // Re-fetch the remote content and overwrite local
+            apply_remote_content(state, share_id, relative_path, &local_path).await?;
+        }
+        ConflictResolveStrategy::KeepBoth => {
+            // Rename local to .conflict variant, then fetch remote
+            if local_path.exists() {
+                let conflict_path = make_conflict_path(&local_path);
+                tokio::fs::rename(&local_path, &conflict_path)
+                    .await
+                    .map_err(|e| AppError::internal(format!("failed to rename local file: {e}")))?;
+            }
+            apply_remote_content(state, share_id, relative_path, &local_path).await?;
+        }
+    }
+
+    // Clear the conflict from the store
+    state
+        .mirror_state
+        .clear_conflict(share_id, relative_path, kind)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to clear conflict: {e}")))?;
+
+    Ok(Json(ConflictResolveResponse {
+        resolved: true,
+        message: format!("conflict resolved via {strategy:?}"),
+    }))
+}
+
+/// Fetch the latest remote content for a file from the iroh doc and write it to disk.
+async fn apply_remote_content(
+    state: &AppState,
+    share_id: &str,
+    relative_path: &str,
+    local_path: &PathBuf,
+) -> Result<(), AppError> {
+    let doc_id = iroh_docs::NamespaceId::from_str(share_id)
+        .map_err(|e| AppError::internal(format!("invalid share_id: {e}")))?;
+
+    let doc = state
+        .docs
+        .open(doc_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to open doc: {e}")))?
+        .ok_or_else(|| AppError::internal("document not found".to_string()))?;
+
+    // The manifest key for files uses the "file:" prefix.
+    let key = format!("file:{relative_path}");
+    let entry = doc
+        .get_one(Query::single_latest_per_key().key_exact(&key))
+        .await
+        .map_err(|e| AppError::internal(format!("failed to query doc entry: {e}")))?
+        .ok_or_else(|| {
+            AppError::bad_request(format!(
+                "no remote entry found for '{relative_path}' — cannot apply remote content"
+            ))
+        })?;
+
+    let content = state
+        .blobs
+        .get_bytes(entry.content_hash())
+        .await
+        .map_err(|e| AppError::internal(format!("failed to fetch blob: {e}")))?;
+
+    // Ensure parent dir exists
+    if let Some(parent) = local_path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to create parent dirs: {e}")))?;
+    }
+
+    tokio::fs::write(local_path, content.as_ref())
+        .await
+        .map_err(|e| AppError::internal(format!("failed to write file: {e}")))?;
+
+    Ok(())
+}
+
+/// Generate a conflict path: `foo.txt` → `foo.conflict.txt`, `bar` → `bar.conflict`
+fn make_conflict_path(path: &std::path::Path) -> PathBuf {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = path.extension().map(|e| e.to_string_lossy().to_string());
+
+    let conflict_name = match ext {
+        Some(e) => format!("{stem}.conflict.{e}"),
+        None => format!("{stem}.conflict"),
+    };
+
+    path.with_file_name(conflict_name)
 }

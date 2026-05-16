@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: Phase 1 complete (backend API + frontend conflict badge and list). Phases 2-3 pending.
+- Readiness: Phases 1-2 complete (backend API, frontend conflict visibility, per-conflict resolution UI with keep_local/keep_remote/keep_both). Phase 3 (bulk/auto-resolution) pending.
 - Priority: Medium (UX gap)
 
 ## Problem
@@ -24,12 +24,12 @@ Users need confidence that sync is working correctly. Silent conflicts erode tru
 
 ### Phase 2: Conflict resolution actions
 
-- Add `POST /api/shares/:shareId/conflicts/:id/resolve` endpoint with strategy (keep_local, keep_remote, keep_both)
-- Implement resolution strategies in reconciler:
-  - `keep_local`: mark remote entry as resolved, keep local file
-  - `keep_remote`: re-download remote blob, overwrite local
-  - `keep_both`: rename local to `file.conflict.txt`, download remote as `file.txt`
-- UI buttons for each resolution strategy per conflict
+- [x] Add `POST /api/shareConflicts/resolve` endpoint with strategy (keep_local, keep_remote, keep_both) — `ConflictResolveInput` / `ConflictResolveResponse` types
+- [x] Implement resolution strategies in `share_service::resolve_conflict()`:
+  - `keep_local`: mark conflict resolved, keep local file
+  - `keep_remote`: re-download remote blob via `apply_remote_content()`, overwrite local
+  - `keep_both`: rename local to `file.conflict.ext`, download remote as original path
+- [x] UI buttons for each resolution strategy per conflict in ShareDetails.tsrx
 
 ### Phase 3: Bulk and auto-resolution
 
@@ -38,8 +38,8 @@ Users need confidence that sync is working correctly. Silent conflicts erode tru
 
 ## Acceptance Criteria
 
-- [ ] Conflicts visible in UI with file path, type, and timestamps
-- [ ] User can resolve individual conflicts with keep_local/keep_remote/keep_both
+- [x] Conflicts visible in UI with file path, type, and timestamps
+- [x] User can resolve individual conflicts with keep_local/keep_remote/keep_both
 - [ ] Resolved conflicts removed from list; resolution recorded in event log
 - [ ] Conflict count badge updates after resolution
 

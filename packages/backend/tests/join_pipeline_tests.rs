@@ -15,6 +15,7 @@ use backend_rs::handlers::join_pipeline::{
     ValidatedLocalTicket, consume_local_ticket, finalize_join, validate_entitlement,
     validate_local_ticket,
 };
+use backend_rs::handlers::peer_api::ShareCapability;
 use backend_rs::mirror_state::MirrorStateStore;
 use backend_rs::ticket_policy::{
     TicketConstraint, TicketPolicyEngine, TicketStatus, default_constraints,
@@ -335,7 +336,7 @@ async fn step8_records_joined_ticket_and_activity() {
         doc_id,
         "raw-ticket-string".to_string(),
         Some("/tmp/test-root".to_string()),
-        "Read",
+        ShareCapability::Read,
         Some("t-consumed".to_string()),
         None,
     )
@@ -343,7 +344,7 @@ async fn step8_records_joined_ticket_and_activity() {
     .unwrap();
 
     assert_eq!(share.id, doc_id.to_string());
-    assert_eq!(share.capability, "Read");
+    assert_eq!(share.capability, ShareCapability::Read);
     assert_eq!(share.root_path, Some("/tmp/test-root".to_string()));
 
     // Verify a joined record was stored

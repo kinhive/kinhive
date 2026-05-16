@@ -1,5 +1,7 @@
 import type {
 	ActivityEvent,
+	ConflictResolveInput,
+	ConflictResolveResponse,
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteRedeemInput,
@@ -97,4 +99,7 @@ export const apiDataClient = {
 		updatePeerGrantWithPolicy(input),
 	createInvite: (input: InviteCreateInput): Promise<InviteCreateResponse> =>
 		createInviteWithPolicy(input),
+	resolveConflict: (
+		input: ConflictResolveInput,
+	): Promise<ConflictResolveResponse> => apiRestClient.resolveConflict(input),
 };

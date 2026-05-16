@@ -96,6 +96,7 @@ Phase 6: Guidance Pruning (docs consolidation)
 ### Phase 2: Review Usage
 
 1. Create `spdd/template/review-report.md`:
+
    ```markdown
    # Code Review: [Canvas Name]
 
@@ -111,6 +112,7 @@ Phase 6: Guidance Pruning (docs consolidation)
 
    Resolved by commit [hash]. Delete this file after merge.
    ```
+
 2. Add "Review Lifecycle" section to `docs/spdd-workflow-reference.md`:
    - Created after `/spdd-code-review` for full SPDD
    - Active while findings unresolved

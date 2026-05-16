@@ -6,7 +6,7 @@ use http::{Request, StatusCode};
 use std::str::FromStr;
 use tower::ServiceExt;
 
-use common::support::{json_body, post_json, with_app, with_app_state};
+use common::support::{json_body, post_json, wait_until, with_app, with_app_state};
 
 /// Spec: specs/authorization.md § "Peer Grant Updates"
 #[tokio::test]
@@ -184,6 +184,35 @@ async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
                 .await?;
 
             // Find the peer ID (same peer for both shares).
+            // Peers appear asynchronously, so wait for discovery.
+            let joiner_app_poll = joiner_app.clone();
+            let share_a_id_poll = share_a_id.clone();
+            wait_until(
+                std::time::Duration::from_secs(5),
+                std::time::Duration::from_millis(100),
+                {
+                    let app = joiner_app_poll.clone();
+                    let sid = share_a_id_poll.clone();
+                    move || {
+                        let app = app.clone();
+                        let sid = sid.clone();
+                        async move {
+                            let resp = app
+                                .oneshot(
+                                    Request::builder()
+                                        .uri(format!("/api/sharePeers?shareId={}", sid))
+                                        .body(Body::empty())?,
+                                )
+                                .await?;
+                            let json = json_body(resp).await?;
+                            Ok(!json.as_array().unwrap().is_empty())
+                        }
+                    }
+                },
+            )
+            .await
+            .expect("peer should appear for share A");
+
             let peers_resp = joiner_app
                 .clone()
                 .oneshot(
@@ -194,6 +223,33 @@ async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
                 .await?;
             let peers_json = json_body(peers_resp).await?;
             let peer_id = peers_json[0]["peerId"].as_str().unwrap().to_string();
+
+            // Wait for the peer to appear on share B too before proceeding.
+            wait_until(
+                std::time::Duration::from_secs(5),
+                std::time::Duration::from_millis(100),
+                {
+                    let app = joiner_app.clone();
+                    let sid = share_b_id.clone();
+                    move || {
+                        let app = app.clone();
+                        let sid = sid.clone();
+                        async move {
+                            let resp = app
+                                .oneshot(
+                                    Request::builder()
+                                        .uri(format!("/api/sharePeers?shareId={}", sid))
+                                        .body(Body::empty())?,
+                                )
+                                .await?;
+                            let json = json_body(resp).await?;
+                            Ok(!json.as_array().unwrap().is_empty())
+                        }
+                    }
+                },
+            )
+            .await
+            .expect("peer should appear for share B");
 
             // Revoke only share A.
             let revoke_resp = joiner_app
@@ -525,19 +581,26 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
         let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 0, "no grants should be removed before expiry");
 
-        // Wait for entitlement to expire. The background enforcement loop (deadline-
-        // aware) will fire at the expiry. Give it extra time for scheduling tolerance.
-        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-
-        // Verify grant was removed (by the enforcement loop or an explicit call)
-        let grants = state
-            .ticket_store
-            .projected_peer_grants_for_node(fake_peer)
-            .await?;
-        assert!(
-            grants.is_empty(),
-            "peer grant should be removed after entitlement expiry enforcement"
-        );
+        // Poll until the enforcement loop removes the grant (deadline-aware).
+        let poll_state = state.clone();
+        let poll_peer = fake_peer.to_string();
+        wait_until(
+            std::time::Duration::from_secs(5),
+            std::time::Duration::from_millis(100),
+            move || {
+                let s = poll_state.clone();
+                let p = poll_peer.clone();
+                async move {
+                    Ok(s.ticket_store
+                        .projected_peer_grants_for_node(&p)
+                        .await
+                        .unwrap_or_default()
+                        .is_empty())
+                }
+            },
+        )
+        .await
+        .expect("grant should be removed after entitlement expiry enforcement");
 
         Ok(())
     })
@@ -601,18 +664,26 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
             )
             .await;
 
-        // Wait for the expiry window + small tolerance
-        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-
-        // Verify that enforcement has already fired (grant removed)
-        let grants = state
-            .ticket_store
-            .projected_peer_grants_for_node(fake_peer)
-            .await?;
-        assert!(
-            grants.is_empty(),
-            "enforcement loop should fire at deadline, not at fallback interval"
-        );
+        // Poll until enforcement has fired (grant removed at deadline).
+        let poll_state = state.clone();
+        let poll_peer = fake_peer.to_string();
+        wait_until(
+            std::time::Duration::from_secs(5),
+            std::time::Duration::from_millis(100),
+            move || {
+                let s = poll_state.clone();
+                let p = poll_peer.clone();
+                async move {
+                    Ok(s.ticket_store
+                        .projected_peer_grants_for_node(&p)
+                        .await
+                        .unwrap_or_default()
+                        .is_empty())
+                }
+            },
+        )
+        .await
+        .expect("enforcement loop should fire at deadline, not at fallback interval");
 
         enforcement_handle.abort();
         Ok(())

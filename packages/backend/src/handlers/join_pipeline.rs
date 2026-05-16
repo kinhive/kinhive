@@ -15,6 +15,7 @@ use crate::domain::ticket_reducer::TicketEvent;
 use crate::entitlement_store::StoredEntitlement;
 use crate::error::AppError;
 use crate::fs::RootPathPurpose;
+use crate::handlers::peer_api::ShareCapability;
 use crate::ticket_policy::{JoinContext, TicketStatus};
 use crate::ticket_store::{StoredIssuedTicket, StoredJoinedTicket};
 
@@ -36,7 +37,7 @@ pub struct ValidatedEntitlement {
 /// Result of importing and syncing the document (step 4).
 pub struct ImportedDoc {
     pub doc: iroh_docs::api::Doc,
-    pub capability: &'static str,
+    pub capability: ShareCapability,
     pub ticket_peer_ids: Vec<String>,
 }
 
@@ -228,8 +229,8 @@ pub async fn import_and_start_sync(
     let ticket_peer_ids: Vec<String> = ticket.nodes.iter().map(|n| n.id.to_string()).collect();
 
     let capability = match ticket.capability {
-        iroh_docs::Capability::Write(_) => "Write",
-        iroh_docs::Capability::Read(_) => "Read",
+        iroh_docs::Capability::Write(_) => ShareCapability::Write,
+        iroh_docs::Capability::Read(_) => ShareCapability::Read,
     };
 
     let events: Vec<_> = ticket_nodes
@@ -299,7 +300,10 @@ pub async fn record_peer_grants(
             crate::domain::peer_reducer::PeerEvent::GrantCreated {
                 node_id: peer_id.clone(),
                 share_id: share_id_str.clone(),
-                capability: imported.capability.to_string(),
+                capability: match imported.capability {
+                    ShareCapability::Read => "Read".to_string(),
+                    ShareCapability::Write => "Write".to_string(),
+                },
                 entitlement_id: ent_id.clone(),
             },
         ));
@@ -335,7 +339,7 @@ pub async fn record_peer_grants(
 pub async fn setup_root_path(
     state: Arc<AppState>,
     doc_id: iroh_docs::NamespaceId,
-    capability: &str,
+    capability: ShareCapability,
     input_root_path: Option<String>,
 ) -> Result<Option<String>, AppError> {
     // Always honour the joiner's requested root path. The previous behaviour
@@ -354,7 +358,7 @@ pub async fn setup_root_path(
     }
 
     if let Some(ref path) = root_path {
-        if capability == "Write" {
+        if capability == ShareCapability::Write {
             // Generate a per-space author for the joiner so their writes are
             // attributable to a space-scoped identity (no cross-space correlation).
             let author_id = state.docs.author_create().await.map_err(|e| {
@@ -431,7 +435,7 @@ pub async fn finalize_join(
     doc_id: iroh_docs::NamespaceId,
     raw_ticket: String,
     root_path: Option<String>,
-    capability: &str,
+    capability: ShareCapability,
     consumed_ticket_id: Option<String>,
     entitlement: Option<&ValidatedEntitlement>,
 ) -> Result<Share, AppError> {
@@ -480,6 +484,6 @@ pub async fn finalize_join(
         name: None,
         created_at: None,
         root_path,
-        capability: capability.to_string(),
+        capability,
     })
 }

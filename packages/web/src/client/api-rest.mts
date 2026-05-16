@@ -1,5 +1,7 @@
 import type {
 	ActivityEvent,
+	ConflictResolveInput,
+	ConflictResolveResponse,
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteListItem,
@@ -62,6 +64,9 @@ export interface ApiRestClient {
 	revokeSharePeer(input: PeerShareRevokeInput): Promise<PeerRevokeResult>;
 	listSharePeers(shareId: string): Promise<SharePeer[]>;
 	listShareConflicts(shareId: string): Promise<SyncConflictRecord[]>;
+	resolveConflict(
+		input: ConflictResolveInput,
+	): Promise<ConflictResolveResponse>;
 }
 
 export const apiRestClient: ApiRestClient = {
@@ -139,4 +144,9 @@ export const apiRestClient: ApiRestClient = {
 			`shareConflicts?shareId=${encodeURIComponent(shareId)}`,
 			{ method: "GET" },
 		),
+	resolveConflict: (input) =>
+		request<ConflictResolveResponse>("conflicts/resolve", {
+			method: "POST",
+			body: JSON.stringify(input),
+		}),
 };

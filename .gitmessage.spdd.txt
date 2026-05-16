@@ -1,11 +1,7 @@
-# <type>(<scope>): <subject>
-#
-# What changed and why:
-# -
-#
-# Validation:
-# -
+# ── Title (50 chars max) ──────────────────────────
 
-SPDD: lightweight
-Instructions-Read: backend.instructions, services.instructions, web.instructions
-SPDD-Reason: targeted maintenance change; full SPDD flow not required
+# ── Body (wrap at 72 chars) ───────────────────────
+
+# ── SPDD Trailers (required by commit-msg hook) ──
+# SPDD: full|lightweight
+# Instructions-Read: AGENTS.md, <other files you read>

@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conflicts/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["conflict_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contentProviders": {
         parameters: {
             query?: never;
@@ -420,6 +436,23 @@ export interface components {
         /** @enum {string} */
         ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired";
         /** @enum {string} */
+        ConflictKind: "incoming_shared_path_blocked" | "file_system_apply_error" | "unknown";
+        ConflictResolveInput: {
+            kind: components["schemas"]["ConflictKind"];
+            relativePath: string;
+            shareId: string;
+            strategy: components["schemas"]["ConflictResolveStrategy"];
+        };
+        ConflictResolveResponse: {
+            message: string;
+            resolved: boolean;
+        };
+        /**
+         * @description Resolution strategy for a sync conflict.
+         * @enum {string}
+         */
+        ConflictResolveStrategy: "keep_local" | "keep_remote" | "keep_both";
+        /** @enum {string} */
         ConnectionPath: "unknown" | "direct" | "relay";
         EntitlementListQuery: {
             ticketId: string;
@@ -470,7 +503,7 @@ export interface components {
             createdAt: string;
             entitlementId: string;
             expiresAt?: string | null;
-            status: string;
+            status: components["schemas"]["TicketStatus"];
         };
         InviteRedeemInput: {
             /** @description The invite string to redeem (starts with `shinv1_`). */
@@ -484,7 +517,7 @@ export interface components {
             createdAt: string;
             expiresAt?: string | null;
             id: string;
-            mode: string;
+            mode: components["schemas"]["ShareCapability"];
             shareId: string;
             status: components["schemas"]["TicketStatus"];
             ticket: string;
@@ -516,6 +549,11 @@ export interface components {
             nodeId: string;
             whitelistedPeers: number;
         };
+        /**
+         * @description Purpose for root-path validation.
+         * @enum {string}
+         */
+        PathPurpose: "source" | "target";
         PeerGrantResponse: {
             capability: components["schemas"]["ShareCapability"];
             peerId: string;
@@ -555,7 +593,7 @@ export interface components {
             unique_providers: number;
         };
         Share: {
-            capability: string;
+            capability: components["schemas"]["ShareCapability"];
             createdAt?: string | null;
             id: string;
             name?: string | null;
@@ -580,7 +618,7 @@ export interface components {
         ShareSyncProgressResponse: {
             isError: boolean;
             message: string;
-            phase: string;
+            phase: components["schemas"]["SyncPhase"];
             /** Format: int64 */
             processedItems: number;
             shareId: string;
@@ -597,10 +635,15 @@ export interface components {
         };
         SyncConflictRecord: {
             details: string;
-            kind: string;
+            kind: components["schemas"]["ConflictKind"];
             relativePath: string;
             shareId: string;
         };
+        /**
+         * @description Sync phase for read-mirror synchronization progress.
+         * @enum {string}
+         */
+        SyncPhase: "queued" | "discovering-local-state" | "fetching-manifest" | "applying-plan" | "completed" | "error";
         /** @enum {string} */
         SyncState: "idle" | "syncing" | "completed" | "error";
         /** @description A single constraint that governs ticket usage. */
@@ -630,7 +673,7 @@ export interface components {
         /** @enum {string} */
         TransferDirection: "idle" | "upload" | "download" | "bidirectional";
         ValidatePathInput: {
-            purpose: string;
+            purpose: components["schemas"]["PathPurpose"];
             rootPath: string;
         };
         ValidatePathResponse: {
@@ -673,6 +716,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityEvent"][];
+                };
+            };
+        };
+    };
+    conflict_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConflictResolveInput"];
+            };
+        };
+        responses: {
+            /** @description Conflict resolved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictResolveResponse"];
+                };
+            };
+            /** @description Invalid strategy or conflict not found */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resolution failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

@@ -32,6 +32,7 @@
 | 38  | Adopt `mold` Linker for Faster Rust Link Times                 | 📐     |
 | 39  | Adopt `cargo-nextest` for Test Execution                       | 📐     |
 | 40  | CI Performance Improvements (Remaining Items)                  | 📐     |
+| 43  | CI Minutes Budget Reduction                                    | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📝     |
@@ -65,4 +66,4 @@
 
 ---
 
-_Last updated: 2026-05-16 00:56 UTC_
+_Last updated: 2026-05-16 19:06 UTC_

@@ -1,82 +1,82 @@
 import type { Share } from "../api-contracts.mts";
 
 export component ShareCard(&{
-	share,
-	conflictCount,
-	onViewDetails,
+  share,
+  conflictCount,
+  onViewDetails,
 }: {
-	share: Share;
-	conflictCount?: number;
-	onViewDetails: () => void;
+  share: Share;
+  conflictCount?: number;
+  onViewDetails: () => void;
 }) {
-	<div
-		class="group rounded-2xl border border-(--color-border-strong) bg-(--color-row-bg) p-4 transition-all duration-200 hover:shadow-(--shadow-card-hover) cursor-pointer"
-		onClick={onViewDetails}
-	>
-		<div class="flex flex-col md:flex-row gap-4 items-start md:items-center">
-			<div class="flex-1 min-w-0 w-full">
-				<div class="flex items-center gap-3 mb-1.5">
-					<h3
-						class="text-lg font-semibold text-(--color-text-heading) leading-snug truncate"
-						title={share.name || share.id}
-					>
-						{share.name || "Unnamed Folder"}
-					</h3>
-					<div class="flex gap-2 shrink-0">
-						<span
-							class={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-								share.capability === "Write"
-									? "bg-(--color-success-bg) text-(--color-success) border-(--color-success-border)"
-									: "bg-(--color-secondary-bg) text-(--color-text-nav) border-(--color-border-strong)"
-							}`}
-						>
-							{share.capability === "Write" ? "EDIT" : "VIEW"}
-						</span>
-						if (conflictCount != null && conflictCount > 0) {
-							<span
-								class="px-2 py-0.5 rounded text-[10px] font-bold border bg-(--color-danger-bg) text-(--color-danger) border-(--color-danger-border)"
-								title={`${conflictCount} sync conflict${
-									conflictCount === 1 ? "" : "s"
-								}`}
-							>
-								{`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`}
-							</span>
-						}
-					</div>
-				</div>
-				<p
-					class="text-sm text-(--color-text-secondary) mb-2"
-				>"Manage people, access level, and invite links from this folder."</p>
+  <div
+    class="group rounded-2xl border border-(--color-border-strong) bg-(--color-row-bg) p-4 transition-all duration-200 hover:shadow-(--shadow-card-hover) cursor-pointer"
+    onClick={onViewDetails}
+  >
+    <div class="flex flex-col md:flex-row gap-4 items-start md:items-center">
+      <div class="flex-1 min-w-0 w-full">
+        <div class="flex items-center gap-3 mb-1.5">
+          <h3
+            class="text-lg font-semibold text-(--color-text-heading) leading-snug truncate"
+            title={share.name || share.id}
+          >
+            {share.name || "Unnamed Folder"}
+          </h3>
+          <div class="flex gap-2 shrink-0">
+            <span
+              class={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                share.capability === "Write"
+                  ? "bg-(--color-success-bg) text-(--color-success) border-(--color-success-border)"
+                  : "bg-(--color-secondary-bg) text-(--color-text-nav) border-(--color-border-strong)"
+              }`}
+            >
+              {share.capability === "Write" ? "EDIT" : "VIEW"}
+            </span>
+            if (conflictCount != null && conflictCount > 0) {
+              <span
+                class="px-2 py-0.5 rounded text-[10px] font-bold border bg-(--color-danger-bg) text-(--color-danger) border-(--color-danger-border)"
+                title={`${conflictCount} sync conflict${
+                  conflictCount === 1 ? "" : "s"
+                }`}
+              >
+                {`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`}
+              </span>
+            }
+          </div>
+        </div>
+        <p
+          class="text-sm text-(--color-text-secondary) mb-2"
+        >"Manage people, access level, and invite links from this folder."</p>
 
-				<div
-					class="flex items-center gap-2 text-xs font-mono text-(--color-text-secondary) mb-2"
-				>
-					<span class="truncate">{share.id}</span>
-				</div>
+        <div
+          class="flex items-center gap-2 text-xs font-mono text-(--color-text-secondary) mb-2"
+        >
+          <span class="truncate">{share.id}</span>
+        </div>
 
-				if (share.rootPath) {
-					<p class="text-xs text-(--color-text-muted) truncate">
-						{`Root: ${share.rootPath}`}
-					</p>
-				}
-			</div>
+        if (share.rootPath) {
+          <p class="text-xs text-(--color-text-muted) truncate">
+            {`Root: ${share.rootPath}`}
+          </p>
+        }
+      </div>
 
-			<div class="flex gap-2 w-full md:w-auto shrink-0">
-				<button
-					class="action-primary flex-1 md:flex-none"
-					onClick={(e) => {
-						e.stopPropagation();
-						onViewDetails();
-					}}
-				>"Share"</button>
-				<button
-					class="action-secondary flex-1 md:flex-none"
-					onClick={(e) => {
-						e.stopPropagation();
-						onViewDetails();
-					}}
-				>"Details"</button>
-			</div>
-		</div>
-	</div>
+      <div class="flex gap-2 w-full md:w-auto shrink-0">
+        <button
+          class="action-primary flex-1 md:flex-none"
+          onClick={(e) => {
+            e.stopPropagation();
+            onViewDetails();
+          }}
+        >"Share"</button>
+        <button
+          class="action-secondary flex-1 md:flex-none"
+          onClick={(e) => {
+            e.stopPropagation();
+            onViewDetails();
+          }}
+        >"Details"</button>
+      </div>
+    </div>
+  </div>
 }

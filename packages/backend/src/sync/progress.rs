@@ -18,6 +18,8 @@ use tokio::{
     time::{MissedTickBehavior, interval},
 };
 
+use crate::api_types::SyncPhase;
+
 /// Snapshot of a single share's sync progress at a point in time.
 ///
 /// Exported via `GET /api/shareSyncProgress?shareId=<id>` for UI polling.
@@ -25,8 +27,8 @@ use tokio::{
 pub struct SyncProgress {
     /// Share ID (namespace) being synced
     pub share_id: String,
-    /// Current phase: `discovering-local-state`, `fetching-manifest`, `applying-plan`, `completed`, or `error`
-    pub phase: String,
+    /// Current phase of the sync lifecycle
+    pub phase: SyncPhase,
     /// Number of items processed so far (e.g., files written)
     pub processed_items: u64,
     /// Total items to process (if known), or `None` during discovery
@@ -68,7 +70,7 @@ impl ReadSyncManager {
     pub async fn set_progress(
         &self,
         share_id: &str,
-        phase: &str,
+        phase: SyncPhase,
         processed_items: u64,
         total_items: Option<u64>,
         message: String,
@@ -78,7 +80,7 @@ impl ReadSyncManager {
             share_id.to_string(),
             SyncProgress {
                 share_id: share_id.to_string(),
-                phase: phase.to_string(),
+                phase,
                 processed_items,
                 total_items,
                 updated_at: std::time::SystemTime::now(),
@@ -95,7 +97,7 @@ impl ReadSyncManager {
             share_id.to_string(),
             SyncProgress {
                 share_id: share_id.to_string(),
-                phase: "error".to_string(),
+                phase: SyncPhase::Error,
                 processed_items: 0,
                 total_items: None,
                 updated_at: std::time::SystemTime::now(),

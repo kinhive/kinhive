@@ -50,8 +50,8 @@ impl Space {
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned()),
             capability: match self.capability {
-                CapabilityKind::Write => "Write".to_string(),
-                CapabilityKind::Read => "Read".to_string(),
+                CapabilityKind::Write => crate::handlers::peer_api::ShareCapability::Write,
+                CapabilityKind::Read => crate::handlers::peer_api::ShareCapability::Read,
             },
         }
     }

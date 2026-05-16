@@ -71,8 +71,8 @@ use handlers::entitlements::{entitlement_revoke, entitlements_list};
 use handlers::invites::{invite_create, invite_list, invite_redeem};
 use handlers::meta::{content_providers_list, mounts_list, node_info, openapi_json};
 use handlers::shares::{
-    share_conflicts, share_create, share_remove, share_sync_progress, shares_list,
-    start_bidirectional_sync, start_read_sync_background, validate_path,
+    conflict_resolve, share_conflicts, share_create, share_remove, share_sync_progress,
+    shares_list, start_bidirectional_sync, start_read_sync_background, validate_path,
 };
 use handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
@@ -137,6 +137,7 @@ pub struct ServerHandles {
         handlers::shares::share_remove,
         handlers::shares::share_sync_progress,
         handlers::shares::share_conflicts,
+        handlers::shares::conflict_resolve,
         handlers::invites::invite_create,
         handlers::invites::invite_list,
         handlers::invites::invite_redeem
@@ -169,6 +170,12 @@ pub struct ServerHandles {
         ShareRemoveInput,
         ShareSyncProgressResponse,
         SyncConflictRecord,
+        ConflictResolveInput,
+        ConflictResolveResponse,
+        ConflictResolveStrategy,
+        SyncPhase,
+        PathPurpose,
+        mirror_state::ConflictKind,
         InviteCreateInput,
         InviteCreateResponse,
         InviteListItem,
@@ -397,6 +404,7 @@ pub async fn create_app_from_endpoint(
         .route("/api/shareRemove", post(share_remove))
         .route("/api/shareSyncProgress", get(share_sync_progress))
         .route("/api/shareConflicts", get(share_conflicts))
+        .route("/api/conflicts/resolve", post(conflict_resolve))
         .route("/api/invites/create", post(invite_create))
         .route("/api/invites/list", get(invite_list))
         .route("/api/invites/redeem", post(invite_redeem))

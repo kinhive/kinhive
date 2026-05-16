@@ -163,8 +163,8 @@ async fn invite_list_returns_entitlements_for_space() -> anyhow::Result<()> {
             .iter()
             .map(|i| i["status"].as_str().unwrap())
             .collect();
-        assert!(statuses.contains(&"Pending"));
-        assert!(statuses.contains(&"Claimed"));
+        assert!(statuses.contains(&"pending"));
+        assert!(statuses.contains(&"claimed"));
 
         Ok(())
     })

@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use axum::{Json, extract::State};
 
+use crate::api_types::SyncPhase;
 use crate::error::AppError;
 use crate::services::peer_service;
 use serde::{Deserialize, Serialize};
@@ -84,7 +85,7 @@ pub struct SharePeerResponse {
     pub transfer_direction: TransferDirection,
 }
 
-#[derive(Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ShareCapability {
     Read,
@@ -154,7 +155,7 @@ async fn infer_sync_state(state: &AppState, share_ids: &[String]) -> SyncState {
         if progress.is_error {
             return SyncState::Error;
         }
-        if progress.phase == "completed" {
+        if progress.phase == SyncPhase::Completed {
             saw_completed = true;
             continue;
         }
@@ -278,7 +279,7 @@ pub async fn share_peers(
     let share_progress = state.read_sync.get_progress(&query.share_id).await;
     let sync_state = match share_progress {
         Some(ref progress) if progress.is_error => SyncState::Error,
-        Some(ref progress) if progress.phase == "completed" => SyncState::Completed,
+        Some(ref progress) if progress.phase == SyncPhase::Completed => SyncState::Completed,
         Some(_) => SyncState::Syncing,
         None => SyncState::Idle,
     };

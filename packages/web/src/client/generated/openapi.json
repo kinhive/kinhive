@@ -32,6 +32,56 @@
         }
       }
     },
+    "/api/conflicts/resolve": {
+      "post": {
+        "tags": [
+          "handlers::shares"
+        ],
+        "operationId": "conflict_resolve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConflictResolveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Conflict resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid strategy or conflict not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Resolution failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contentProviders": {
       "get": {
         "tags": [
@@ -982,6 +1032,61 @@
           "entitlement_expired"
         ]
       },
+      "ConflictKind": {
+        "type": "string",
+        "enum": [
+          "incoming_shared_path_blocked",
+          "file_system_apply_error",
+          "unknown"
+        ]
+      },
+      "ConflictResolveInput": {
+        "type": "object",
+        "required": [
+          "shareId",
+          "relativePath",
+          "kind",
+          "strategy"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ConflictKind"
+          },
+          "relativePath": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/ConflictResolveStrategy"
+          }
+        }
+      },
+      "ConflictResolveResponse": {
+        "type": "object",
+        "required": [
+          "resolved",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConflictResolveStrategy": {
+        "type": "string",
+        "description": "Resolution strategy for a sync conflict.",
+        "enum": [
+          "keep_local",
+          "keep_remote",
+          "keep_both"
+        ]
+      },
       "ConnectionPath": {
         "type": "string",
         "enum": [
@@ -1157,7 +1262,7 @@
             ]
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/TicketStatus"
           }
         }
       },
@@ -1213,7 +1318,7 @@
             "type": "string"
           },
           "mode": {
-            "type": "string"
+            "$ref": "#/components/schemas/ShareCapability"
           },
           "shareId": {
             "type": "string"
@@ -1337,6 +1442,14 @@
             "minimum": 0
           }
         }
+      },
+      "PathPurpose": {
+        "type": "string",
+        "description": "Purpose for root-path validation.",
+        "enum": [
+          "source",
+          "target"
+        ]
       },
       "PeerGrantResponse": {
         "type": "object",
@@ -1491,7 +1604,7 @@
         ],
         "properties": {
           "capability": {
-            "type": "string"
+            "$ref": "#/components/schemas/ShareCapability"
           },
           "createdAt": {
             "type": [
@@ -1596,7 +1709,7 @@
             "type": "string"
           },
           "phase": {
-            "type": "string"
+            "$ref": "#/components/schemas/SyncPhase"
           },
           "processedItems": {
             "type": "integer",
@@ -1656,7 +1769,7 @@
             "type": "string"
           },
           "kind": {
-            "type": "string"
+            "$ref": "#/components/schemas/ConflictKind"
           },
           "relativePath": {
             "type": "string"
@@ -1665,6 +1778,18 @@
             "type": "string"
           }
         }
+      },
+      "SyncPhase": {
+        "type": "string",
+        "description": "Sync phase for read-mirror synchronization progress.",
+        "enum": [
+          "queued",
+          "discovering-local-state",
+          "fetching-manifest",
+          "applying-plan",
+          "completed",
+          "error"
+        ]
       },
       "SyncState": {
         "type": "string",
@@ -1775,7 +1900,7 @@
         ],
         "properties": {
           "purpose": {
-            "type": "string"
+            "$ref": "#/components/schemas/PathPurpose"
           },
           "rootPath": {
             "type": "string"

@@ -1,66 +1,66 @@
 import type { IssuedTicket, Share } from "../api-contracts.mts";
 
 export component TicketsTab(&{
-	issuedTickets,
-	ticketsError,
-	onRevokeTicket,
-	shares,
+  issuedTickets,
+  ticketsError,
+  onRevokeTicket,
+  shares,
 }: {
-	issuedTickets: IssuedTicket[];
-	ticketsError: string | null;
-	onRevokeTicket: (id: string) => void;
-	shares: Share[];
+  issuedTickets: IssuedTicket[];
+  ticketsError: string | null;
+  onRevokeTicket: (id: string) => void;
+  shares: Share[];
 }) {
-	const sharesById = new Map(shares.map((share) => [share.id, share]));
+  const sharesById = new Map(shares.map((share) => [share.id, share]));
 
-	function shareName(shareId: string): string {
-		const s = sharesById.get(shareId);
-		return s?.name ?? s?.rootPath ?? shareId.slice(0, 8);
-	}
+  function shareName(shareId: string): string {
+    const s = sharesById.get(shareId);
+    return s?.name ?? s?.rootPath ?? shareId.slice(0, 8);
+  }
 
-	<div class="panel p-5 space-y-4">
-		<h2
-			class="text-lg font-semibold text-(--color-text-heading)"
-		>"Active Links"</h2>
-		if (ticketsError) {
-			<p class="text-sm text-rose-700">{ticketsError}</p>
-		}
-		if (issuedTickets.length === 0) {
-			<div class="empty-state space-y-2">
-				<p
-					class="text-base font-semibold text-(--color-text-heading)"
-				>"No active outgoing links"</p>
-				<p
-					class="text-sm text-(--color-text-secondary)"
-				>"Open a folder and choose Share to create a view or edit link. Generated links will appear here until disabled or expired."</p>
-			</div>
-		} else {
-			<div class="space-y-2">
-				for (const t of issuedTickets; key t.id) {
-					<div class="ticket-row">
-						<div class="min-w-0">
-							<p class="text-sm font-medium text-(--color-text-heading)">
-								{`${t.mode === "Read" ? "View-only" : "Edit"} link · ${
-									t.status === "pending" ? "active" : t.status
-								} · ${t.constraintsLabel}`}
-							</p>
-							<p class="text-xs text-(--color-text-muted)">
-								{`Folder: ${shareName(t.shareId)} · Uses: ${t.useCount}`}
-							</p>
-							<p class="text-xs font-mono text-(--color-text-muted) truncate">
-								{t.ticket.slice(0, 16) + "…"}
-							</p>
-						</div>
-						<button
-							class="action-danger"
-							onClick={() => {
-								onRevokeTicket(t.id);
-							}}
-							disabled={t.status !== "pending"}
-						>"Disable"</button>
-					</div>
-				}
-			</div>
-		}
-	</div>
+  <div class="panel p-5 space-y-4">
+    <h2
+      class="text-lg font-semibold text-(--color-text-heading)"
+    >"Active Links"</h2>
+    if (ticketsError) {
+      <p class="text-sm text-rose-700">{ticketsError}</p>
+    }
+    if (issuedTickets.length === 0) {
+      <div class="empty-state space-y-2">
+        <p
+          class="text-base font-semibold text-(--color-text-heading)"
+        >"No active outgoing links"</p>
+        <p
+          class="text-sm text-(--color-text-secondary)"
+        >"Open a folder and choose Share to create a view or edit link. Generated links will appear here until disabled or expired."</p>
+      </div>
+    } else {
+      <div class="space-y-2">
+        for (const t of issuedTickets; key t.id) {
+          <div class="ticket-row">
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-(--color-text-heading)">
+                {`${t.mode === "Read" ? "View-only" : "Edit"} link · ${
+                  t.status === "pending" ? "active" : t.status
+                } · ${t.constraintsLabel}`}
+              </p>
+              <p class="text-xs text-(--color-text-muted)">
+                {`Folder: ${shareName(t.shareId)} · Uses: ${t.useCount}`}
+              </p>
+              <p class="text-xs font-mono text-(--color-text-muted) truncate">
+                {t.ticket.slice(0, 16) + "…"}
+              </p>
+            </div>
+            <button
+              class="action-danger"
+              onClick={() => {
+                onRevokeTicket(t.id);
+              }}
+              disabled={t.status !== "pending"}
+            >"Disable"</button>
+          </div>
+        }
+      </div>
+    }
+  </div>
 }

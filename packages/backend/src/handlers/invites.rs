@@ -62,7 +62,7 @@ pub async fn invite_list(
         .into_iter()
         .map(|ent| InviteListItem {
             entitlement_id: ent.entitlement_id,
-            status: format!("{:?}", ent.status),
+            status: ent.status,
             created_at: ent.created_at,
             expires_at: ent.expires_at,
         })

@@ -4,30 +4,30 @@ import { apiDataClient } from "../api-data.mts";
 import { startPolling } from "../utils/polling.mts";
 
 export function useNodeInfo() {
-	const nodeInfo = track<NodeInfo | null>(null);
-	const nodeInfoError = track<string | null>(null);
+  const nodeInfo = track<NodeInfo | null>(null);
+  const nodeInfoError = track<string | null>(null);
 
-	async function refreshNodeInfo() {
-		try {
-			const info = await apiDataClient.getNodeInfo();
-			nodeInfo.value = info;
-			nodeInfoError.value = null;
-		} catch (e) {
-			nodeInfoError.value = (e as Error).message;
-		}
-	}
+  async function refreshNodeInfo() {
+    try {
+      const info = await apiDataClient.getNodeInfo();
+      nodeInfo.value = info;
+      nodeInfoError.value = null;
+    } catch (e) {
+      nodeInfoError.value = (e as Error).message;
+    }
+  }
 
-	effect(() => {
-		return startPolling(refreshNodeInfo, 8000);
-	});
+  effect(() => {
+    return startPolling(refreshNodeInfo, 8000);
+  });
 
-	return {
-		get nodeInfo() {
-			return nodeInfo.value;
-		},
-		get nodeInfoError() {
-			return nodeInfoError.value;
-		},
-		refreshNodeInfo,
-	};
+  return {
+    get nodeInfo() {
+      return nodeInfo.value;
+    },
+    get nodeInfoError() {
+      return nodeInfoError.value;
+    },
+    refreshNodeInfo,
+  };
 }

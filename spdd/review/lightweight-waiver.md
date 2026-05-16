@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-16 — Enum-ification, conflict resolution, auth TTL cache, .tsrx formatting
+
+- Scope: packages/backend/src/{api_types,handlers/_,services/share_service,sync/progress,domain/space,store/mirror_state,lib}.rs, packages/backend/tests/{api_grants,api_invites,join_pipeline_tests}.rs, packages/web/src/client/{api-contracts.mts,generated/openapi.d.ts,components/_.tsrx,hooks/\*.tsrx,App.tsrx}, .prettierrc.json, .gitmessage.spdd.txt, requirements/[User-story-{6,16,43}].md
+- Why lightweight: Multiple targeted improvements — enum-ification of string-typed API fields (mode→ShareCapability, status→TicketStatus, phase→SyncPhase, etc.), conflict resolution endpoint + UI buttons, auth TTL cache for sync loop, .tsrx 2-space formatting config, flaky test fix (wait_until polling), story status updates, CI minutes story creation, git template update. No new domain concepts.
+- Risk check: All 249 backend tests pass, cargo fmt/clippy clean, web build succeeds. Wire format changes (InviteListItem.status lowercase, enum-typed fields) are intentional and tests updated. OpenAPI types regenerated.
+- Follow-up: Update specs/authorization.md for auth cache behavior. Story 43 (CI minutes) is planning only.
+
 ## 2026-05-16 — User Story 9: Smart entitlement expiry enforcement
 
 - Scope: packages/backend/src/lib.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/services/peer_service.rs, packages/backend/src/services/share_service.rs, packages/backend/tests/api_grants.rs, packages/backend/tests/join_pipeline_tests.rs, specs/authorization.md, requirements/[User-story-9]

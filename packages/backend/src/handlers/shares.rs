@@ -6,11 +6,13 @@ use axum::{Json, extract::State};
 
 use crate::AppState;
 use crate::api_types::{
-    Share, ShareConflictsQuery, ShareCreateInput, ShareRemoveInput, ShareSyncProgressQuery,
-    ShareSyncProgressResponse, SyncConflictRecord, ValidatePathInput, ValidatePathResponse,
+    ConflictResolveInput, ConflictResolveResponse, PathPurpose, Share, ShareConflictsQuery,
+    ShareCreateInput, ShareRemoveInput, ShareSyncProgressQuery, ShareSyncProgressResponse,
+    SyncConflictRecord, ValidatePathInput, ValidatePathResponse,
 };
 use crate::error::AppError;
 use crate::fs::{RootPathPurpose, validate_root_path};
+use crate::handlers::peer_api::ShareCapability;
 use crate::services::share_service;
 
 use crate::api_types::ErrorResponse;
@@ -85,7 +87,7 @@ pub async fn share_create(
         name: Some(created.name),
         created_at: Some(created.created_at),
         root_path: created.root_path,
-        capability: "Write".to_string(),
+        capability: ShareCapability::Write,
     }))
 }
 
@@ -101,15 +103,9 @@ pub async fn share_create(
 pub async fn validate_path(
     Json(input): Json<ValidatePathInput>,
 ) -> Result<Json<ValidatePathResponse>, AppError> {
-    let purpose = match input.purpose.as_str() {
-        "source" => RootPathPurpose::ShareSource,
-        "target" => RootPathPurpose::DownloadTarget,
-        _ => {
-            return Ok(Json(ValidatePathResponse {
-                valid: false,
-                reason: Some("Invalid purpose".to_string()),
-            }));
-        }
+    let purpose = match input.purpose {
+        PathPurpose::Source => RootPathPurpose::ShareSource,
+        PathPurpose::Target => RootPathPurpose::DownloadTarget,
     };
 
     match validate_root_path(PathBuf::from(&input.root_path).as_path(), purpose) {
@@ -166,9 +162,33 @@ pub async fn share_conflicts(
             .map(|c| SyncConflictRecord {
                 share_id: c.share_id,
                 relative_path: c.relative_path,
-                kind: c.kind.as_str().to_owned(),
+                kind: c.kind,
                 details: c.details,
             })
             .collect(),
     ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/conflicts/resolve",
+    request_body = ConflictResolveInput,
+    responses(
+        (status = 200, description = "Conflict resolved", body = ConflictResolveResponse),
+        (status = 400, description = "Invalid strategy or conflict not found", body = ErrorResponse),
+        (status = 500, description = "Resolution failed", body = ErrorResponse)
+    )
+)]
+pub async fn conflict_resolve(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<ConflictResolveInput>,
+) -> Result<Json<ConflictResolveResponse>, AppError> {
+    share_service::resolve_conflict(
+        &state,
+        &input.share_id,
+        &input.relative_path,
+        input.kind,
+        input.strategy,
+    )
+    .await
 }

@@ -10,7 +10,7 @@
   - Phase 1 revocation cascade fully event-sourced (grant revoke → sync stop → whitelist removal)
   - QUIC connection close implemented via Story 24 (`disconnect_peer()` on revocation)
   - Periodic enforcement loop runs every configurable interval (Story 27: `AUTH_ENFORCEMENT_INTERVAL_SECS`, default 10s)
-  - Phase 2: enforcement loop now re-evaluates Cedar policies with `currentTimestamp` for claimed entitlements — catches time-based denials beyond simple `expires_at`
+  - Phase 2: enforcement loop + read-sync pre-cycle auth check both re-evaluate Cedar policies with `currentTimestamp` — catches time-based denials. Pre-cycle check uses 30s TTL cache to avoid redundant evaluations.
   - Phase 3: Blob-level auth deferred — requires hash→namespace mapping architecture; low priority since whitelist already required for connection
   - Phase 4: HTTP auth middleware next implementation target
   - Phase 5: **Removed** — all joins are now read-only (Story 32: invites always create Read capability). No write-capable joiners exist in production.
@@ -45,7 +45,7 @@ Currently, Cedar policies and entitlement checks are evaluated **only at join ti
 
 ### Phase 2: Periodic Re-Validation (High)
 
-- [ ] Read-sync background task re-evaluates the peer's Cedar policy **before each sync cycle** (not per-entry, but per-cycle — typically every few seconds)
+- [x] Read-sync background task re-evaluates the peer's Cedar policy **before each sync cycle** (not per-entry, but per-cycle — typically every few seconds). Results cached with 30s TTL via `is_share_still_authorized()`.
 - [x] If re-evaluation denies access (e.g., `ExpiresAfter` elapsed), the sync task stops itself and records an `EntitlementExpired` activity event (via `enforce_authorization_once` 10s loop)
 - [ ] The `after_handshake` AuthHook check verifies the specific share grant exists (not just "any grant") and the capability matches (Read vs Write) — limited by ALPN architecture: iroh-docs/blobs ALPNs are generic, not per-document
 - [x] Integration test: join with 60s `ExpiresAfter` → verify sync stops after ~60s without manual revocation (see `enforce_authorization_once` test in api.rs)

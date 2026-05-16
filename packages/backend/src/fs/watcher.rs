@@ -407,6 +407,11 @@ impl WatcherManager {
         }
     }
 
+    /// Returns `true` if a watcher is currently running for the given document.
+    pub async fn has_watcher(&self, doc_id: &NamespaceId) -> bool {
+        self.watchers.lock().await.contains_key(doc_id)
+    }
+
     /// Start a watcher for `doc_id` rooted at `root_path`.
     ///
     /// Prefers OS-native events; falls back to incremental polling if notify

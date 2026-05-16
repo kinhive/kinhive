@@ -4,8 +4,54 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::entitlement_store::StoredEntitlement;
+use crate::handlers::peer_api::ShareCapability;
+use crate::mirror_state::ConflictKind;
 use crate::ticket_policy::{TicketConstraints, TicketStatus, constraints_display_label};
 use crate::ticket_store::{StoredIssuedTicket, StoredJoinedTicket};
+
+// ── Shared enums ─────────────────────────────────────────────────────────────
+
+/// Resolution strategy for a sync conflict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictResolveStrategy {
+    KeepLocal,
+    KeepRemote,
+    KeepBoth,
+}
+
+/// Sync phase for read-mirror synchronization progress.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum SyncPhase {
+    Queued,
+    DiscoveringLocalState,
+    FetchingManifest,
+    ApplyingPlan,
+    Completed,
+    Error,
+}
+
+impl SyncPhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SyncPhase::Queued => "queued",
+            SyncPhase::DiscoveringLocalState => "discovering-local-state",
+            SyncPhase::FetchingManifest => "fetching-manifest",
+            SyncPhase::ApplyingPlan => "applying-plan",
+            SyncPhase::Completed => "completed",
+            SyncPhase::Error => "error",
+        }
+    }
+}
+
+/// Purpose for root-path validation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PathPurpose {
+    Source,
+    Target,
+}
 
 // ── Ticket records ───────────────────────────────────────────────────────────
 
@@ -14,7 +60,7 @@ use crate::ticket_store::{StoredIssuedTicket, StoredJoinedTicket};
 pub struct IssuedTicketRecord {
     pub id: String,
     pub share_id: String,
-    pub mode: String,
+    pub mode: ShareCapability,
     pub ticket: String,
     pub status: TicketStatus,
     pub created_at: String,
@@ -38,10 +84,14 @@ pub struct JoinedTicketRecord {
 impl From<StoredIssuedTicket> for IssuedTicketRecord {
     fn from(t: StoredIssuedTicket) -> Self {
         let label = constraints_display_label(&t.constraints);
+        let mode = match t.mode.as_str() {
+            "Write" => ShareCapability::Write,
+            _ => ShareCapability::Read,
+        };
         Self {
             id: t.id,
             share_id: t.share_id,
-            mode: t.mode,
+            mode,
             ticket: t.ticket,
             status: t.status,
             created_at: t.created_at,
@@ -145,7 +195,7 @@ pub struct Share {
     pub name: Option<String>,
     pub created_at: Option<String>,
     pub root_path: Option<String>,
-    pub capability: String,
+    pub capability: ShareCapability,
 }
 
 // ── Request/input types ──────────────────────────────────────────────────────
@@ -183,7 +233,7 @@ pub struct ShareCreateInput {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ValidatePathInput {
-    pub purpose: String,
+    pub purpose: PathPurpose,
     pub root_path: String,
 }
 
@@ -209,7 +259,7 @@ pub struct ShareSyncProgressQuery {
 #[serde(rename_all = "camelCase")]
 pub struct ShareSyncProgressResponse {
     pub share_id: String,
-    pub phase: String,
+    pub phase: SyncPhase,
     pub processed_items: u64,
     pub total_items: Option<u64>,
     pub updated_at: String,
@@ -228,8 +278,24 @@ pub struct ShareConflictsQuery {
 pub struct SyncConflictRecord {
     pub share_id: String,
     pub relative_path: String,
-    pub kind: String,
+    pub kind: ConflictKind,
     pub details: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictResolveInput {
+    pub share_id: String,
+    pub relative_path: String,
+    pub kind: ConflictKind,
+    pub strategy: ConflictResolveStrategy,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictResolveResponse {
+    pub resolved: bool,
+    pub message: String,
 }
 
 // ── Invite types ─────────────────────────────────────────────────────────────
@@ -269,7 +335,7 @@ pub struct InviteListQuery {
 #[serde(rename_all = "camelCase")]
 pub struct InviteListItem {
     pub entitlement_id: String,
-    pub status: String,
+    pub status: TicketStatus,
     pub created_at: String,
     pub expires_at: Option<String>,
 }
