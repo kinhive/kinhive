@@ -78,6 +78,9 @@ jobs:
         run: pnpm build:web
 
       # --- Unit tests ---
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@nextest
+
       - name: Rust Unit Tests
         run: cargo nextest run --manifest-path packages/backend/Cargo.toml --lib
 

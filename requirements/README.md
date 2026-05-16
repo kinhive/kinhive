@@ -32,6 +32,13 @@
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
 | 34  | Distributed Tracing and Span Instrumentation                   | 📝     |
 | 35  | Consistent Project Identity and Naming                         | 📝     |
+| 47  | SQLite VACUUM on Idle                                          | 📝     |
+| 48  | Standardize Event Emission on emit_strict                      | 📝     |
+| 49  | Transaction Wrapping for Multi-Event Batches                   | 📝     |
+| 50  | Repository Abstraction for Projection Caches                   | 📝     |
+| 51  | Service Layer Consolidation for Revocation Logic               | 📝     |
+| 52  | Event Schema Versioning                                        | 📝     |
+| 53  | Trust Management UI                                            | 📝     |
 | 6   | Continuous Authorization Enforcement Across the Full Stack     | ⏸️🔶   |
 | 19  | Triage and Remediate Dependabot Security Alerts                | ⏸️🔶   |
 | 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
@@ -69,4 +76,4 @@
 
 ---
 
-_Last updated: 2026-05-16 22:01 UTC_
+_Last updated: 2026-05-16 23:02 UTC_

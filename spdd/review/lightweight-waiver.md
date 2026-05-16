@@ -55,6 +55,13 @@ Update the entry for each commit where you rely on lightweight flow.
 - Risk check: All backend tests pass (86 unit + full integration suite). ConsumerBound addition aligns local and remote claim paths. Reducer transition is a missing valid state transition. Share removal filter is a correctness fix. support.rs refactor is pure code organization. Dashboard sort is output-only change.
 - Follow-up: None required.
 
+## 2026-05-17 — CI fix (nextest), Stories 47-53, Story 23 revision, GGQPA-008 analysis
+
+- Scope: .github/workflows/ci.yml, requirements/[User-story-{23,47,48,49,50,51,52,53}].md, spdd/analysis/GGQPA-008-\*
+- Why lightweight: CI bugfix (missing cargo-nextest install step), new draft user stories (requirements-only), Story 23 requirement revision (idle/on-demand triggers), trust ACK strategy analysis. No code changes in this scope — code changes are covered by SPDD full (Story 14 Stages 4-6 with Canvases).
+- Risk check: CI fix is a one-line step addition. Stories are requirements documents only. Analysis is documentation.
+- Follow-up: None.
+
 ## 2026-05-17 — Story 45 Tier 1+2 (BlobShareIndex), Story 23 readiness, Story 46 creation, peer_service extraction, architecture analysis
 
 - Scope: packages/backend/src/{blob_auth,services/share_service,services/peer_service,handlers/peer_api,services/mod}.rs, packages/backend/Cargo.toml, .github/patterns-inventory.md, requirements/[User-story-{23,45,46}].md, spdd/analysis/GGQPA-007-\*
