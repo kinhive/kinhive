@@ -1,5 +1,5 @@
 use super::issue_ticket_helper::issue_ticket;
-use crate::support::TestNode;
+use super::support::TestNode;
 
 pub struct GeneratedTicket {
     /// The invite string (shinv1_…) used for joining.

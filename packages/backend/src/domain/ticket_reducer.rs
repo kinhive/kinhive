@@ -238,6 +238,27 @@ impl DomainReducer for TicketReducer {
                 Ok((state.clone(), vec![]))
             }
 
+            (TicketState::Claimed { .. }, TicketEvent::Revoked) => Ok((
+                TicketState::Revoked,
+                vec![
+                    TicketEffect::CascadeRevokeEntitlements {
+                        ticket_id: String::new(),
+                    },
+                    TicketEffect::UpdateCedarPolicy {
+                        ticket_id: String::new(),
+                    },
+                    TicketEffect::RecordActivity {
+                        kind: "TicketRevoked".into(),
+                        detail: "revoked from claimed state".into(),
+                    },
+                ],
+            )),
+
+            (TicketState::Claimed { .. }, TicketEvent::ConsumerBound { .. }) => {
+                // Already claimed — additional consumer bindings are no-ops for state.
+                Ok((state.clone(), vec![]))
+            }
+
             (TicketState::Pending { .. }, TicketEvent::Issued { .. }) => {
                 // Idempotent: ticket already issued
                 Ok((state.clone(), vec![]))

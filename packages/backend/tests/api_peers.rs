@@ -1,10 +1,10 @@
-mod support;
+mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use support::{json_body, post_json, with_app, with_app_state};
+use common::support::{json_body, post_json, with_app, with_app_state};
 
 // ── GET /api/peers ───────────────────────────────────────────────────────────
 

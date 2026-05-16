@@ -74,10 +74,7 @@
 			"minimatch@<10.2.3": ">=10.2.3"
 		},
 		"onlyBuiltDependencies": [
-			"lefthook",
-			"tree-sitter-rust",
-			"tree-sitter-typescript",
-			"tree-sitter-javascript"
+			"lefthook"
 		]
 	}
 }

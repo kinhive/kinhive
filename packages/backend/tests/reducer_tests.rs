@@ -207,13 +207,36 @@ mod ticket_reducer_tests {
 
     /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
     #[test]
-    fn claimed_rejects_non_reissue_events() {
+    fn claimed_can_be_revoked() {
         let state = TicketState::Claimed {
             use_count: 3,
             max_uses: 3,
         };
-        let err = TicketReducer::reduce(&state, &TicketEvent::Revoked).unwrap_err();
-        assert!(matches!(err, TicketReducerError::InvalidTransition { .. }));
+        let (new_state, effects) = TicketReducer::reduce(&state, &TicketEvent::Revoked).unwrap();
+        assert_eq!(new_state, TicketState::Revoked);
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, TicketEffect::CascadeRevokeEntitlements { .. }))
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn claimed_consumer_bound_is_noop() {
+        let state = TicketState::Claimed {
+            use_count: 1,
+            max_uses: 1,
+        };
+        let (new_state, effects) = TicketReducer::reduce(
+            &state,
+            &TicketEvent::ConsumerBound {
+                consumer_peer_id: "p2".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(new_state, state);
+        assert!(effects.is_empty());
     }
 
     /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
@@ -227,6 +250,54 @@ mod ticket_reducer_tests {
         let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
         assert_eq!(new_state, state);
         assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+    #[test]
+    fn remote_claim_event_sequence_transitions_correctly() {
+        // Simulates the ALPN handler emitting EntitlementClaimed then ConsumerBound
+        let initial = pending(0, 1, 1);
+
+        // EntitlementClaimed is a no-op on ticket state
+        let (after_claim, effects) = TicketReducer::reduce(
+            &initial,
+            &TicketEvent::EntitlementClaimed {
+                entitlement_id: "e1".into(),
+                claimer_node_id: "remote-peer".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(after_claim, initial);
+        assert!(effects.is_empty());
+
+        // ConsumerBound transitions Pending → Claimed (max_uses=1)
+        let (after_bind, effects) = TicketReducer::reduce(
+            &after_claim,
+            &TicketEvent::ConsumerBound {
+                consumer_peer_id: "remote-peer".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            after_bind,
+            TicketState::Claimed {
+                use_count: 1,
+                max_uses: 1
+            }
+        );
+        assert!(effects.iter().any(
+            |e| matches!(e, TicketEffect::RecordActivity { kind, .. } if kind == "TicketClaimed")
+        ));
+
+        // Revoked from Claimed state works
+        let (after_revoke, effects) =
+            TicketReducer::reduce(&after_bind, &TicketEvent::Revoked).unwrap();
+        assert_eq!(after_revoke, TicketState::Revoked);
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, TicketEffect::CascadeRevokeEntitlements { .. }))
+        );
     }
 
     /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"

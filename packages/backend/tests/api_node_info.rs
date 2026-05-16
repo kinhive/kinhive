@@ -1,10 +1,10 @@
 //! Node identity endpoint tests.
 
-mod support;
+mod common;
 
 use axum::body::Body;
+use common::support::{json_body, with_app};
 use http::{Request, StatusCode};
-use support::{json_body, with_app};
 use tower::ServiceExt;
 
 // ── GET /api/nodeInfo ─────────────────────────────────────────────────────────

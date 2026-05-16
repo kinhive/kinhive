@@ -132,6 +132,7 @@ Enforcement in this repository:
 - Do not wait for `pnpm dev:*` commands to terminate; they are long-running servers.
 - Avoid dev/test port mixing when running local servers and Playwright together.
 - Do not add a Playwright `webServer` section unless test orchestration strategy is intentionally changed.
+- **Never use `--no-verify` with `git commit`.** Pre-commit hooks enforce critical invariants (SPDD gate, formatting, dashboard regen). If hooks fail, fix the root cause.
 
 ## Reference Docs
 

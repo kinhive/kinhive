@@ -2,7 +2,7 @@ use axum::body::Body;
 use http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use crate::support::{TestNode, json_body};
+use super::support::{TestNode, json_body};
 
 pub async fn get_sync_progress(
     node: &TestNode,

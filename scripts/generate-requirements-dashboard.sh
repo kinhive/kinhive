@@ -72,12 +72,23 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
         badge="${deferred}${badge}"
     fi
 
-    ROWS+=("| $num | $title | $badge |")
+    # Map badge to sort priority (lower = higher on the list)
+    sort_priority=3 # default: Draft
+    case "$badge" in
+        *⏸️*) sort_priority=5 ;; # Deferred (check first — deferred combines with others)
+        *🔶*) sort_priority=1 ;; # Partial
+        *📐*) sort_priority=2 ;; # Defined / Ready to implement
+        *📝*) sort_priority=3 ;; # Draft
+        *🚫*) sort_priority=4 ;; # Blocked
+        *✅*) sort_priority=6 ;; # Done
+    esac
+
+    ROWS+=("${sort_priority}|${num}| $num | $title | $badge |")
 done
 
-# ── Sort rows by story number ─────────────────────────────────────────────────
+# ── Sort rows by state priority, then by story number ─────────────────────────
 
-IFS=$'\n' SORTED=($(printf '%s\n' "${ROWS[@]}" | sort -t'|' -k2 -n))
+IFS=$'\n' SORTED=($(printf '%s\n' "${ROWS[@]}" | sort -t'|' -k1,1n -k2,2n | sed 's/^[0-9]*|[0-9]*//'))
 unset IFS
 
 # ── Generate README ───────────────────────────────────────────────────────────

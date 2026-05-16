@@ -33,7 +33,7 @@ The API uses Space Invite strings as the user-facing sharing primitive: `shinv1_
 
 **Redemption**: `POST /api/invites/redeem` accepts the invite string in the `invite` field. The backend parses the invite, constructs a `DocTicket` internally from the `space_id` + `source_nodes`, claims the entitlement remotely, and runs the join pipeline.
 
-**Wire protocol**: Only the raw DocTicket string is sent over the ALPN entitlement claim protocol. The invite format never leaves the HTTP API boundary.
+**Wire protocol**: Only the raw DocTicket string is sent over the ALPN entitlement claim protocol. The invite format never leaves the HTTP API boundary. On successful claim, the owner's ALPN handler emits both `EntitlementClaimed` (marks entitlement grantee) and `ConsumerBound` (increments ticket use count) events.
 
 > **Legacy note**: The previous combined format `<DocTicket>#<entitlementId>` used by `shareJoin` is no longer part of the public API.
 
@@ -81,6 +81,7 @@ This enables the owner to invite new peers without revoking existing peers' acce
 `POST /api/tickets/revoke` revokes a ticket:
 
 - A `TicketEvent::Revoked` event sets the projected ticket status to `Revoked`
+- Revocation is valid from both `Pending` and `Claimed` states (e.g., share removal revokes all active tickets regardless of claim status)
 - Pending projected entitlements for the ticket receive `TicketEvent::EntitlementRevoked`
 - Peer grants created through those entitlements are revoked through `PeerEvent::GrantRevoked`
 - Peers who joined via this ticket's entitlements retain access until separately revoked if no grant-revocation event applies to them

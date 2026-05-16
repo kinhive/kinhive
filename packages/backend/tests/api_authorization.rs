@@ -1,4 +1,4 @@
-mod support;
+mod common;
 
 use axum::body::Body;
 use backend_rs::event_emitter::{emit, peer_event, ticket_event};
@@ -9,7 +9,7 @@ use std::str::FromStr;
 use tempfile::tempdir;
 use tower::ServiceExt;
 
-use support::{json_body, post_json, with_app, with_app_state};
+use common::support::{json_body, post_json, with_app, with_app_state};
 
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]

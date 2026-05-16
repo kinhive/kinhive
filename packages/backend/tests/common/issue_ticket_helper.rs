@@ -1,6 +1,6 @@
 use tower::ServiceExt;
 
-use crate::support::{TestNode, json_body, post_json};
+use super::support::{TestNode, json_body, post_json};
 
 /// Issue an invite for a share via the `/api/invites/create` endpoint.
 ///

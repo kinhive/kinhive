@@ -188,6 +188,12 @@ impl EntitlementClaimHandler {
                     claimer_node_id: remote_node_id.clone(),
                 },
             ));
+            events.push(crate::domain::event_emitter::ticket_event(
+                &ent.issued_ticket_id,
+                crate::domain::ticket_reducer::TicketEvent::ConsumerBound {
+                    consumer_peer_id: remote_node_id.clone(),
+                },
+            ));
         }
         if existing_grant.is_none() {
             events.push(crate::domain::event_emitter::peer_event(

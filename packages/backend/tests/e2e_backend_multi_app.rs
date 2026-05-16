@@ -4,7 +4,6 @@
 //! through backend HTTP APIs only (no frontend involved).
 
 mod common;
-mod support;
 
 use std::time::Duration;
 
@@ -12,8 +11,8 @@ use common::issue_ticket_helper::issue_ticket;
 use common::peer_auth::cross_whitelist;
 use common::share_peers_query::list_share_peers;
 use common::share_ticket_flow::{create_share, join_share_raw};
+use common::support::{TestNode, post_json, wait_until};
 use http::StatusCode;
-use support::{TestNode, post_json, wait_until};
 use tower::ServiceExt;
 
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"

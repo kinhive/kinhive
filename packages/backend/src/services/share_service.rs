@@ -573,7 +573,10 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
         .await
         .map_err(|e| AppError::internal(format!("ticket projection failed: {e}")))?
         .into_iter()
-        .filter(|ticket| ticket.share_id == share_id_str && ticket.status == TicketStatus::Pending)
+        .filter(|ticket| {
+            ticket.share_id == share_id_str
+                && matches!(ticket.status, TicketStatus::Pending | TicketStatus::Claimed)
+        })
         .map(|ticket| ticket.id)
         .collect();
 

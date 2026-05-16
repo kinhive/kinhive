@@ -1,11 +1,11 @@
-mod support;
+mod common;
 
 use axum::body::Body;
 use backend_rs::event_emitter::{emit_strict, ticket_event};
 use http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use support::{json_body, post_json, with_app, with_app_state};
+use common::support::{json_body, post_json, with_app, with_app_state};
 
 /// Spec: specs/authorization.md § "Directional Trust Model"
 #[tokio::test]

@@ -1,4 +1,4 @@
-mod support;
+mod common;
 
 use axum::body::Body;
 use backend_rs::event_emitter::{emit, ticket_event};
@@ -9,7 +9,7 @@ use http::{Request, StatusCode};
 use rusqlite::Connection;
 use tower::ServiceExt;
 
-use support::{
+use common::support::{
     json_body, max_uses_from_constraints, post_json, table_exists, with_app, with_app_state,
 };
 
@@ -120,61 +120,77 @@ async fn share_ticket_writes_only_events_and_projection_state() -> anyhow::Resul
 }
 
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn local_join_uses_projected_consumer_bindings() -> anyhow::Result<()> {
-    with_app_state(|app, state, dir| async move {
-        let create_resp = app
-            .clone()
-            .oneshot(post_json(
-                "/api/shareCreate",
-                r#"{"name":"Projected Join","rootPath":null}"#,
-            )?)
-            .await?;
-        let created = json_body(create_resp).await?;
-        let share_id = created["id"].as_str().unwrap().to_owned();
+    use common::support::TestNode;
 
-        let invite_resp = app
-            .clone()
-            .oneshot(post_json(
-                "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
-            )?)
-            .await?;
-        let invite_json = json_body(invite_resp).await?;
-        let invite_str = invite_json["invite"].as_str().unwrap().to_owned();
+    let owner = TestNode::start().await?;
+    let joiner = TestNode::start().await?;
 
-        // Find the ticket ID from the store (new API doesn't return it directly)
-        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
-        let ticket_id = tickets
-            .iter()
-            .find(|t| t.share_id == share_id)
-            .unwrap()
-            .id
-            .clone();
+    // Owner creates share + invite
+    let create_resp = owner
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/shareCreate",
+            r#"{"name":"Projected Join","rootPath":null}"#,
+        )?)
+        .await?;
+    let created = json_body(create_resp).await?;
+    let share_id = created["id"].as_str().unwrap().to_owned();
 
-        let join_resp = app
-            .clone()
-            .oneshot(post_json(
-                "/api/invites/redeem",
-                serde_json::json!({ "invite": invite_str }).to_string(),
-            )?)
-            .await?;
-        assert_eq!(join_resp.status(), StatusCode::OK);
+    let invite_resp = owner
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/invites/create",
+            format!(r#"{{"spaceId":"{}"}}"#, share_id),
+        )?)
+        .await?;
+    let invite_json = json_body(invite_resp).await?;
+    let invite_str = invite_json["invite"].as_str().unwrap().to_owned();
 
-        assert_eq!(
-            state
-                .ticket_store
-                .projected_consumer_count(&ticket_id)
-                .await?,
-            1
-        );
+    // Find ticket ID on the owner
+    let tickets = owner
+        .state
+        .ticket_store
+        .list_projected_issued_tickets()
+        .await?;
+    let ticket_id = tickets
+        .iter()
+        .find(|t| t.share_id == share_id)
+        .unwrap()
+        .id
+        .clone();
 
-        let db = Connection::open(dir.path().join("tickets.sqlite3"))?;
-        assert!(table_exists(&db, "joined_tickets")?);
+    // Joiner redeems the invite
+    let join_resp = joiner
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/invites/redeem",
+            serde_json::json!({ "invite": invite_str }).to_string(),
+        )?)
+        .await?;
+    assert_eq!(join_resp.status(), StatusCode::OK);
 
-        Ok(())
-    })
-    .await
+    // Verify owner's projected consumer count incremented
+    assert_eq!(
+        owner
+            .state
+            .ticket_store
+            .projected_consumer_count(&ticket_id)
+            .await?,
+        1
+    );
+
+    // Verify joiner has joined_tickets table
+    let db = Connection::open(joiner.path().join("tickets.sqlite3"))?;
+    assert!(table_exists(&db, "joined_tickets")?);
+
+    owner.close().await;
+    joiner.close().await;
+    Ok(())
 }
 
 /// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"

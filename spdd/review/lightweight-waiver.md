@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-16 — CI fix (ConsumerBound in ALPN handler) + support.rs refactor + dashboard sort
+
+- Scope: packages/backend/src/protocol/entitlement_claim.rs, packages/backend/src/domain/ticket_reducer.rs, packages/backend/src/services/share_service.rs, packages/backend/src/services/invite_service.rs, packages/backend/tests/\*\*, package.json, scripts/generate-requirements-dashboard.sh, requirements/README.md
+- Why lightweight: Bug fix (ALPN handler missing ConsumerBound event + Claimed→Revoked reducer transition + share removal filter), test infrastructure refactor (support.rs → common/support.rs), and tooling improvement (dashboard sort order). No new domain concepts or external API surface changes.
+- Risk check: All backend tests pass (86 unit + full integration suite). ConsumerBound addition aligns local and remote claim paths. Reducer transition is a missing valid state transition. Share removal filter is a correctness fix. support.rs refactor is pure code organization. Dashboard sort is output-only change.
+- Follow-up: None required.
+
 ## 2026-05-15 — Stories 37-42 + self-join guard + CI improvements
 
 - Scope: packages/backend/tests/**, packages/backend/src/services/invite_service.rs, scripts/hooks/**, scripts/archive-waiver-entries.sh, .cargo/config.toml, .config/nextest.toml, .devcontainer/\*\*, lefthook.yml, package.json, requirements/[User-story-41], requirements/[User-story-42]

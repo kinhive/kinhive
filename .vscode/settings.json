@@ -81,7 +81,8 @@
 		"find": true,
 		"wc": true,
 		"stat": true,
-		"git push": true
+		"git push": true,
+		"git add": true
 	},
 	"[toml]": {
 		"editor.defaultFormatter": "tamasfe.even-better-toml"

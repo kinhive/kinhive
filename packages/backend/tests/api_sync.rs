@@ -1,10 +1,10 @@
-mod support;
+mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use support::{json_body, post_json, with_app_state};
+use common::support::{json_body, post_json, with_app_state};
 
 #[tokio::test]
 async fn read_join_with_root_path_starts_background_sync_and_reports_progress() -> anyhow::Result<()>

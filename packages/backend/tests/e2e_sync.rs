@@ -27,13 +27,12 @@
 //!   used because real QUIC handshakes can take a moment in resource-limited CI.
 
 mod common;
-mod support;
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use common::support::{TestNode, post_json, wait_until};
 use http::StatusCode;
-use support::{TestNode, wait_until};
 
 use common::peer_auth::cross_whitelist;
 use common::share_list_query::list_shares;
@@ -821,7 +820,7 @@ async fn foreign_ticket_join_rejects_revoked_entitlement() -> anyhow::Result<()>
     let revoke_resp = node_a
         .app
         .clone()
-        .oneshot(crate::support::post_json(
+        .oneshot(post_json(
             "/api/entitlements/revoke",
             serde_json::json!({ "entitlementId": ent_id }).to_string(),
         )?)

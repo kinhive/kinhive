@@ -2,7 +2,7 @@ use axum::body::Body;
 use http::Request;
 use tower::ServiceExt;
 
-use crate::support::{TestNode, json_body};
+use super::support::{TestNode, json_body};
 
 pub async fn list_share_peers(
     node: &TestNode,

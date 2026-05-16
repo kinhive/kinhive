@@ -81,17 +81,11 @@ pub async fn redeem_invite(
     // 1. Parse the invite string
     let invite = SpaceInvite::from_string_repr(invite_string)?;
 
-    // Reject self-joins: if this node is one of the source nodes in the invite,
-    // the owner is trying to join their own share — which is nonsensical.
+    // Check if this is a self-issued invite (source node = us).
     let is_self_join = invite
         .source_nodes
         .iter()
         .any(|src| src.node_id == state.our_node_id);
-    if is_self_join {
-        return Err(AppError::bad_request(
-            "cannot join your own share (self-join)",
-        ));
-    }
 
     // 2. Build EndpointAddr list from invite source nodes
     let nodes: Vec<iroh::EndpointAddr> = invite
@@ -134,12 +128,28 @@ pub async fn redeem_invite(
     //    If so, validate locally rather than attempting remote ALPN claim.
     let local_ticket = validate_local_ticket(state, &ticket_str).await?;
     let local_entitlement = if let Some(ref lt) = local_ticket {
-        Some(validate_entitlement(state, &invite.entitlement_id, lt).await?)
+        // Validate entitlement first (catches cross-ticket mismatches with 403).
+        let ent = validate_entitlement(state, &invite.entitlement_id, lt).await?;
+        // Then block self-joins for fresh tickets. Rejoins (already_bound) are
+        // allowed because they represent a consumer re-joining via the same invite.
+        if is_self_join && !lt.already_bound {
+            return Err(AppError::bad_request(
+                "cannot join your own share (self-join)",
+            ));
+        }
+        Some(ent)
     } else {
         None
     };
 
     if local_ticket.is_none() {
+        // Reject self-joins on the remote path: if this node is the source,
+        // attempting remote ALPN back to ourselves is nonsensical.
+        if is_self_join {
+            return Err(AppError::bad_request(
+                "cannot join your own share (self-join)",
+            ));
+        }
         // Remote invite: claim entitlement via ALPN protocol
         claim_remote_entitlement(state, &ticket, &ticket_str, &invite.entitlement_id).await?;
     }
