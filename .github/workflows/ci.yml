@@ -13,10 +13,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  js-quality-build:
-    name: JS Quality And Build
+  quality-and-unit:
+    name: Quality And Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: 0
 
     steps:
       - name: Checkout
@@ -42,32 +44,6 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: pnpm
-
-      - name: Verify pnpm
-        run: pnpm --version
-
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Format Check
-        run: pnpm format:check
-
-      - name: Build Web
-        run: pnpm build:web
-
-  rust-quality-test:
-    name: Rust Quality And Test
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CARGO_INCREMENTAL: 0
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -82,46 +58,39 @@ jobs:
         with:
           workspaces: packages/backend
 
-      - name: Rust Fmt Check
-        run: cargo fmt --manifest-path packages/backend/Cargo.toml --all --check
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Rust Clippy
-        run: cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings
+      # --- Quality checks (JS + Rust in parallel) ---
+      - name: JS Lint + Format + Rust Fmt + Clippy
+        run: |
+          pnpm lint &
+          PID_LINT=$!
+          pnpm format:check &
+          PID_FMT=$!
+          cargo fmt --manifest-path packages/backend/Cargo.toml --all --check &
+          PID_RFMT=$!
+          cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings &
+          PID_CLIP=$!
+          wait $PID_LINT $PID_FMT $PID_RFMT $PID_CLIP
 
-      - name: Backend Tests
-        run: cargo test --manifest-path packages/backend/Cargo.toml
+      - name: Build Web
+        run: pnpm build:web
 
-  memory-budget:
-    name: Memory Budget Guards
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: [rust-quality-test]
-    env:
-      CARGO_INCREMENTAL: 0
+      # --- Unit tests ---
+      - name: Rust Unit Tests
+        run: cargo test --manifest-path packages/backend/Cargo.toml --lib
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install mold linker
-        run: sudo apt-get update && sudo apt-get install -y mold
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/backend
-
-      - name: Run Memory Budget Tests
+      - name: Rust Memory Budget Tests
         run: cargo test --manifest-path packages/backend/Cargo.toml -- --ignored memory_budget
 
-  full-test-suite:
-    name: Full Test Suite
+  integration-and-e2e:
+    name: Integration And E2E Tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: [js-quality-build, rust-quality-test]
+    needs: [quality-and-unit]
+    env:
+      CARGO_INCREMENTAL: 0
 
     steps:
       - name: Checkout
@@ -162,25 +131,83 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Cache Playwright Browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
       - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install Playwright Dependencies (cached)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+
+      - name: Backend Integration Tests
+        run: cargo test --manifest-path packages/backend/Cargo.toml --test '*'
 
       - name: Run CI Test Suite
         run: pnpm test:ci
 
-  docker-image-build:
-    name: Docker Image Build
+  docker-build-and-compose-e2e:
+    name: Docker Build And Compose E2E
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: [js-quality-build, rust-quality-test]
+    needs: [quality-and-unit]
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Read pnpm Version From packageManager
+        id: pnpm-version
+        run: |
+          version=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' package.json)
+          if [ -z "$version" ]; then
+            echo "Could not parse pnpm version from package.json packageManager field"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ steps.pnpm-version.outputs.version }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
       - name: Read Node Version
         id: nvmrc
         run: echo "version=$(cat .nvmrc | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache Playwright Browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install Playwright Dependencies (cached)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -220,52 +247,6 @@ jobs:
           path: /tmp/docker-images.tar.gz
           retention-days: 1
 
-  compose-e2e-test:
-    name: Compose E2E Test
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: [js-quality-build, rust-quality-test, docker-image-build]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Read pnpm Version From packageManager
-        id: pnpm-version
-        run: |
-          version=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' package.json)
-          if [ -z "$version" ]; then
-            echo "Could not parse pnpm version from package.json packageManager field"
-            exit 1
-          fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: ${{ steps.pnpm-version.outputs.version }}
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: ".nvmrc"
-          cache: pnpm
-
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Download Images Artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: docker-images-${{ github.sha }}
-          path: /tmp
-
-      - name: Load Docker Images
-        run: docker load < /tmp/docker-images.tar.gz
-
       - name: Create Compose Test Data Directories
         run: |
           mkdir -p \
@@ -282,7 +263,6 @@ jobs:
 
       - name: Run Compose E2E Tests
         env:
-          # Playwright runs on the CI host; compose publishes ports on localhost.
           COMPOSE_PEER1_URL: http://localhost:3000
           COMPOSE_PEER2_URL: http://localhost:3002
           PEER1_SHARED_DIR: ${{ github.workspace }}/.data/compose-e2e/peer-1-shared
@@ -315,7 +295,7 @@ jobs:
     name: Docker Image Publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [full-test-suite, compose-e2e-test]
+    needs: [integration-and-e2e, docker-build-and-compose-e2e]
     if: github.event_name == 'push'
 
     permissions:

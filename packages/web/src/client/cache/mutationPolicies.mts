@@ -1,5 +1,6 @@
 import type {
 	ActivityEvent,
+	BulkConflictResolveInput,
 	ConflictResolveInput,
 	InviteCreateInput,
 	InviteCreateResponse,
@@ -173,6 +174,15 @@ export const mutationPolicyMap = {
 		},
 		resolveInvalidateKeys: ({ variables }) => {
 			const input = variables as ConflictResolveInput;
+			return [queryKeys.shareConflicts(input.shareId), queryKeys.activity()];
+		},
+	},
+	resolveAllConflicts: {
+		metadata: {
+			hints: ["conflicts", "activity"],
+		},
+		resolveInvalidateKeys: ({ variables }) => {
+			const input = variables as BulkConflictResolveInput;
 			return [queryKeys.shareConflicts(input.shareId), queryKeys.activity()];
 		},
 	},
@@ -361,6 +371,16 @@ export function resolveConflictWithPolicy(
 		name: "resolveConflict",
 		variables: input,
 		execute: (variables) => apiRestClient.resolveConflict(variables),
+	});
+}
+
+export function resolveAllConflictsWithPolicy(
+	input: BulkConflictResolveInput,
+): Promise<import("../api-contracts.mts").BulkConflictResolveResponse> {
+	return runMutation({
+		name: "resolveAllConflicts",
+		variables: input,
+		execute: (variables) => apiRestClient.resolveAllConflicts(variables),
 	});
 }
 

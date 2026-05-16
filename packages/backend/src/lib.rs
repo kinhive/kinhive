@@ -2,6 +2,7 @@
 
 pub mod api_types;
 pub mod auth;
+pub mod blob_auth;
 pub mod config;
 pub mod domain;
 pub mod error;
@@ -71,8 +72,9 @@ use handlers::entitlements::{entitlement_revoke, entitlements_list};
 use handlers::invites::{invite_create, invite_list, invite_redeem};
 use handlers::meta::{content_providers_list, mounts_list, node_info, openapi_json};
 use handlers::shares::{
-    conflict_resolve, share_conflicts, share_create, share_remove, share_sync_progress,
-    shares_list, start_bidirectional_sync, start_read_sync_background, validate_path,
+    conflict_resolve, conflict_resolve_all, share_conflicts, share_create, share_remove,
+    share_sync_progress, shares_list, start_bidirectional_sync, start_read_sync_background,
+    validate_path,
 };
 use handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
@@ -99,6 +101,7 @@ pub struct AppState {
     pub activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
     pub ticket_seq: Arc<AtomicU64>,
     pub content_providers: ContentProviderRegistry,
+    pub blob_share_index: blob_auth::BlobShareIndex,
     /// Notifies the enforcement task when a new entitlement with an expiry is created.
     pub expiry_notify: Arc<tokio::sync::Notify>,
 }
@@ -110,6 +113,7 @@ pub struct ServerHandles {
     pub read_sync: Arc<ReadSyncManager>,
     iroh_router: IrohRouter,
     auth_enforce_handle: tokio::task::JoinHandle<()>,
+    blob_auth_handle: tokio::task::JoinHandle<()>,
 }
 
 #[derive(OpenApi)]
@@ -138,6 +142,7 @@ pub struct ServerHandles {
         handlers::shares::share_sync_progress,
         handlers::shares::share_conflicts,
         handlers::shares::conflict_resolve,
+        handlers::shares::conflict_resolve_all,
         handlers::invites::invite_create,
         handlers::invites::invite_list,
         handlers::invites::invite_redeem
@@ -173,6 +178,8 @@ pub struct ServerHandles {
         ConflictResolveInput,
         ConflictResolveResponse,
         ConflictResolveStrategy,
+        BulkConflictResolveInput,
+        BulkConflictResolveResponse,
         SyncPhase,
         PathPurpose,
         mirror_state::ConflictKind,
@@ -215,6 +222,7 @@ impl AppState {
 impl ServerHandles {
     pub async fn close(self) {
         self.auth_enforce_handle.abort();
+        self.blob_auth_handle.abort();
         self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
         let _ = self.iroh_router.shutdown().await;
@@ -302,8 +310,16 @@ pub async fn create_app_from_endpoint(
         ticket_store.clone(),
         auth_hook.clone(),
     ));
+    // Create blob-level authorization handler.
+    let blob_share_index = blob_auth::BlobShareIndex::new();
+    let (blob_event_sender, blob_auth_handle) =
+        blob_auth::create_blob_auth_sender(blob_share_index.clone(), ticket_store.clone());
+
     let iroh_router = IrohRouter::builder(endpoint.clone())
-        .accept(BLOBS_ALPN, Arc::new(BlobsProtocol::new(&blobs_store, None)))
+        .accept(
+            BLOBS_ALPN,
+            Arc::new(BlobsProtocol::new(&blobs_store, Some(blob_event_sender))),
+        )
         .accept(GOSSIP_ALPN, Arc::new(gossip.clone()))
         .accept(DOCS_ALPN, Arc::new(docs.clone()))
         .accept(
@@ -333,6 +349,7 @@ pub async fn create_app_from_endpoint(
         ))),
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
         content_providers: ContentProviderRegistry::new(),
+        blob_share_index,
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
     });
 
@@ -405,6 +422,7 @@ pub async fn create_app_from_endpoint(
         .route("/api/shareSyncProgress", get(share_sync_progress))
         .route("/api/shareConflicts", get(share_conflicts))
         .route("/api/conflicts/resolve", post(conflict_resolve))
+        .route("/api/conflicts/resolve-all", post(conflict_resolve_all))
         .route("/api/invites/create", post(invite_create))
         .route("/api/invites/list", get(invite_list))
         .route("/api/invites/redeem", post(invite_redeem))
@@ -418,6 +436,7 @@ pub async fn create_app_from_endpoint(
             read_sync,
             iroh_router,
             auth_enforce_handle,
+            blob_auth_handle,
         },
         state,
     ))

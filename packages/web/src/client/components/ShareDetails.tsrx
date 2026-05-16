@@ -137,6 +137,16 @@ export component ShareDetails(&{
     }
   }
 
+  async function resolveAllConflicts(strategy: ConflictResolveInput["strategy"]) {
+    try {
+      await apiDataClient.resolveAllConflicts({ shareId, strategy });
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      await loadConflicts();
+    }
+  }
+
   async function loadShare() {
     loading = true;
     error = null;
@@ -363,6 +373,18 @@ export component ShareDetails(&{
                   <p
                     class="text-xs text-(--color-text-muted)"
                   >"Files that could not be synced automatically."</p>
+                  if (conflicts.length > 1) {
+                    <div class="flex gap-2 mt-2">
+                      <button
+                        class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
+                        onClick={() => resolveAllConflicts("keep_local")}
+                      >"Resolve All — Keep Local"</button>
+                      <button
+                        class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
+                        onClick={() => resolveAllConflicts("keep_remote")}
+                      >"Resolve All — Keep Remote"</button>
+                    </div>
+                  }
                 </div>
                 <ul class="space-y-2">
                   for (const c of conflicts; key c.relativePath) {

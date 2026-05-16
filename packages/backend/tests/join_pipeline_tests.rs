@@ -95,6 +95,7 @@ impl TestPipelineState {
             ticket_seq: Arc::new(AtomicU64::new(1)),
             content_providers:
                 backend_rs::store::content_provider_registry::ContentProviderRegistry::new(),
+            blob_share_index: backend_rs::blob_auth::BlobShareIndex::new(),
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
         });
 

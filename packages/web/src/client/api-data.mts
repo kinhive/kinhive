@@ -1,5 +1,7 @@
 import type {
 	ActivityEvent,
+	BulkConflictResolveInput,
+	BulkConflictResolveResponse,
 	ConflictResolveInput,
 	ConflictResolveResponse,
 	InviteCreateInput,
@@ -24,6 +26,7 @@ import {
 	createShareWithPolicy,
 	redeemInviteWithPolicy,
 	removeShareWithPolicy,
+	resolveAllConflictsWithPolicy,
 	resolveConflictWithPolicy,
 	revokePeerWithPolicy,
 	revokeSharePeerWithPolicy,
@@ -103,4 +106,8 @@ export const apiDataClient = {
 	resolveConflict: (
 		input: ConflictResolveInput,
 	): Promise<ConflictResolveResponse> => resolveConflictWithPolicy(input),
+	resolveAllConflicts: (
+		input: BulkConflictResolveInput,
+	): Promise<BulkConflictResolveResponse> =>
+		resolveAllConflictsWithPolicy(input),
 };

@@ -33,7 +33,11 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
     # Extract State and Readiness lines
     status_block=$(sed -n '/^## Status/,/^## [^S]/p' "$f")
     state=$(echo "$status_block" | grep -m1 'State:' | sed 's/.*State: //' || true)
-    readiness=$(echo "$status_block" | grep -m1 'Readiness:' | sed 's/.*Readiness: //' || true)
+    readiness=$(echo "$status_block" | grep -m1 'Readiness:' | sed 's/.*Readiness: //')
+    if [ -z "$readiness" ]; then
+        echo "[dashboard] ERROR: $f is missing a 'Readiness:' line in ## Status."
+        exit 1
+    fi
 
     # Map state + readiness → badge
     badge="📐"

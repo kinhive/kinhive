@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: Phases 1–2 complete, Phase 4 (HTTP auth) next, Phase 3 (blob auth) deferred, Phase 5 removed (all docs read-only)
+- Readiness: Phases 1–3 complete, Phase 4 (HTTP auth) deferred, Phase 5 removed (all docs read-only)
 - Priority: High (security concern)
 - Related: Story 24 (active peer disconnection — Done, implements the "close QUIC connection on revoke" gap from Phase 1)
 - Implementation notes:
@@ -11,8 +11,8 @@
   - QUIC connection close implemented via Story 24 (`disconnect_peer()` on revocation)
   - Periodic enforcement loop runs every configurable interval (Story 27: `AUTH_ENFORCEMENT_INTERVAL_SECS`, default 10s)
   - Phase 2: enforcement loop + read-sync pre-cycle auth check both re-evaluate Cedar policies with `currentTimestamp` — catches time-based denials. Pre-cycle check uses 30s TTL cache to avoid redundant evaluations.
-  - Phase 3: Blob-level auth deferred — requires hash→namespace mapping architecture; low priority since whitelist already required for connection
-  - Phase 4: HTTP auth middleware next implementation target
+  - Phase 3: Blob-level auth implemented via iroh-blobs `EventSender` with `RequestMode::Intercept`. `BlobShareIndex` maps blob hashes → share IDs; populated during sync. Background auth loop checks peer grants before serving each blob. Fails open for unknown hashes (internal/metadata blobs).
+  - Phase 4: HTTP auth middleware deferred (localhost-only binding)
   - Phase 5: **Removed** — all joins are now read-only (Story 32: invites always create Read capability). No write-capable joiners exist in production.
 
 ## Summary
@@ -52,10 +52,10 @@ Currently, Cedar policies and entitlement checks are evaluated **only at join ti
 
 ### Phase 3: Blob-Level Authorization (Medium)
 
-- [ ] iroh-blobs protocol handler is wrapped with a share-context check: a peer can only request blobs whose hashes appear in documents they have active grants for
-- [ ] Maintain a `HashMap<Blake3Hash, HashSet<NamespaceId>>` mapping blob hashes to the documents that reference them
-- [ ] On blob request: verify the requesting peer has a grant for at least one document referencing that hash
-- [ ] Integration test: peer with grant for share A cannot fetch blobs that only appear in share B
+- [x] iroh-blobs `EventSender` with `RequestMode::Intercept` checks authorization before serving each blob (`blob_auth.rs`)
+- [x] `BlobShareIndex` (`HashMap<Hash, HashSet<String>>`) maps blob hashes to share IDs that reference them
+- [x] On blob request: `check_blob_access()` verifies the requesting peer has a grant for at least one share referencing that hash
+- [ ] Integration test: peer with grant for share A cannot fetch blobs that only appear in share B (deferred — requires multi-peer test harness)
 
 ### Phase 4: HTTP API Authentication (Medium — Deferred)
 

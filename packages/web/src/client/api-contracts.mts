@@ -42,3 +42,6 @@ export type PeerShareRevokeInput = Schemas["PeerShareRevokeInput"];
 export type SyncConflictRecord = Schemas["SyncConflictRecord"];
 export type ConflictResolveInput = Schemas["ConflictResolveInput"];
 export type ConflictResolveResponse = Schemas["ConflictResolveResponse"];
+export type BulkConflictResolveInput = Schemas["BulkConflictResolveInput"];
+export type BulkConflictResolveResponse =
+	Schemas["BulkConflictResolveResponse"];

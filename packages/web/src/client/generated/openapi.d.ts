@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conflicts/resolve-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["conflict_resolve_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contentProviders": {
         parameters: {
             query?: never;
@@ -435,6 +451,15 @@ export interface components {
         };
         /** @enum {string} */
         ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved";
+        BulkConflictResolveInput: {
+            shareId: string;
+            strategy: components["schemas"]["ConflictResolveStrategy"];
+        };
+        BulkConflictResolveResponse: {
+            failedCount: number;
+            message: string;
+            resolvedCount: number;
+        };
         /** @enum {string} */
         ConflictKind: "incoming_shared_path_blocked" | "file_system_apply_error" | "unknown";
         ConflictResolveInput: {
@@ -749,6 +774,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resolution failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    conflict_resolve_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkConflictResolveInput"];
+            };
+        };
+        responses: {
+            /** @description All conflicts resolved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkConflictResolveResponse"];
                 };
             };
             /** @description Resolution failed */

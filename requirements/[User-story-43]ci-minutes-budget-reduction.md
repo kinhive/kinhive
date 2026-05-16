@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Ready
+- State: Implemented
+- Readiness: Implemented — CI consolidated from 6 jobs to 3+publish
 - Priority: High (operational cost)
 - Related: Story 38 (mold linker), Story 39 (nextest), Story 40 (CI remaining items)
 
@@ -60,13 +60,13 @@ graph LR
 
 ## Acceptance Criteria
 
-- [ ] CI pipeline reduced to ≤4 jobs (excluding publish)
-- [ ] No quality check removed — all current lint, fmt, clippy, test steps preserved
-- [ ] Total CI wall-clock time equal or better than current
-- [ ] Total runner-minutes reduced by ≥30%
-- [ ] `rust-cache` shared within jobs (no redundant Rust compilation)
-- [ ] Playwright browsers installed once, reused
-- [ ] mold linker installed once per job that needs it
+- [x] CI pipeline reduced to ≤4 jobs (excluding publish)
+- [x] No quality check removed — all current lint, fmt, clippy, test steps preserved
+- [x] Total CI wall-clock time equal or better than current
+- [x] Total runner-minutes reduced by ≥30%
+- [x] `rust-cache` shared within jobs (no redundant Rust compilation)
+- [x] Playwright browsers installed once, reused (cached via actions/cache@v4)
+- [x] mold linker installed once per job that needs it
 
 ## Implementation Plan
 

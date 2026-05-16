@@ -3,3 +3,13 @@ members = [
     "packages/backend"
 ]
 resolver = "2"
+
+# Optimize dependencies in dev builds for faster runtime (crypto, compression)
+# without sacrificing rebuild speed for workspace crates
+[profile.dev.package."*"]
+opt-level = 1
+
+# Release profile: thin LTO + strip for smaller, faster binaries
+[profile.release]
+lto = "thin"
+strip = true

@@ -21,9 +21,9 @@
 | #   | Story                                                          | Status |
 | --- | -------------------------------------------------------------- | ------ |
 | 6   | Continuous Authorization Enforcement Across the Full Stack     | 🔶     |
-| 16  | Conflict Resolution UI                                         | 🔶     |
 | 18  | Per-Space Directional Trust Model                              | 🔶     |
 | 19  | Triage and Remediate Dependabot Security Alerts                | 🔶     |
+| 40  | CI Performance Improvements (Remaining Items)                  | 🔶     |
 | 14  | Multi-Source Sync and Space Identity Model                     | 📐     |
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
 | 28  | SPDD AI-First Workflow Guardrails                              | 📐     |
@@ -31,8 +31,6 @@
 | 37  | Split `api.rs` Integration Tests into Logical Modules          | 📐     |
 | 38  | Adopt `mold` Linker for Faster Rust Link Times                 | 📐     |
 | 39  | Adopt `cargo-nextest` for Test Execution                       | 📐     |
-| 40  | CI Performance Improvements (Remaining Items)                  | 📐     |
-| 43  | CI Minutes Budget Reduction                                    | 📐     |
 | 44  | Test Categorization and Selective Execution                    | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
@@ -55,6 +53,7 @@
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     |
 | 13  | Ticket Re-Sharing with Entitlement Isolation                   | ✅     |
 | 15  | Documentation Directory Restructuring                          | ✅     |
+| 16  | Conflict Resolution UI                                         | ✅     |
 | 20  | Comprehensive Prettier Enforcement Across All Tools            | ✅     |
 | 24  | Active Peer Disconnection on Access Revocation                 | ✅     |
 | 25  | Upgrade Iroh to v1.0.0-rc.0                                    | ✅     |
@@ -64,7 +63,8 @@
 | 31  | Structured Logging Migration (println → tracing)               | ✅     |
 | 32  | Space Invite as User-Facing Primitive                          | ✅     |
 | 42  | Lightweight Waiver Archiving                                   | ✅     |
+| 43  | CI Minutes Budget Reduction                                    | ✅     |
 
 ---
 
-_Last updated: 2026-05-16 19:33 UTC_
+_Last updated: 2026-05-16 20:29 UTC_

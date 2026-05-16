@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Partial
-- Readiness: Phases 1-2 complete (backend API, frontend conflict visibility, per-conflict resolution UI with keep_local/keep_remote/keep_both, activity logging, cache invalidation). Phase 3 (bulk/auto-resolution) pending.
+- State: Implemented
+- Readiness: All phases complete (Phases 1-3). Bulk "Resolve All" with keep_local/keep_remote strategy implemented. Auto-resolution policy per share deferred (no use case yet).
 - Priority: Medium (UX gap)
 
 ## Problem
@@ -33,8 +33,8 @@ Users need confidence that sync is working correctly. Silent conflicts erode tru
 
 ### Phase 3: Bulk and auto-resolution
 
-- "Resolve all" with a default strategy
-- Optional auto-resolution policy per share (e.g., "always keep newest")
+- [x] "Resolve All" with keep_local or keep_remote strategy — `POST /api/conflicts/resolve-all` endpoint + frontend buttons
+- [ ] Optional auto-resolution policy per share (deferred — no active use case)
 
 ## Acceptance Criteria
 

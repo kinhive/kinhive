@@ -298,6 +298,21 @@ pub struct ConflictResolveResponse {
     pub message: String,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkConflictResolveInput {
+    pub share_id: String,
+    pub strategy: ConflictResolveStrategy,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkConflictResolveResponse {
+    pub resolved_count: usize,
+    pub failed_count: usize,
+    pub message: String,
+}
+
 // ── Invite types ─────────────────────────────────────────────────────────────
 
 #[derive(Deserialize, ToSchema)]

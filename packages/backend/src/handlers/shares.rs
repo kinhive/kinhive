@@ -6,9 +6,10 @@ use axum::{Json, extract::State};
 
 use crate::AppState;
 use crate::api_types::{
-    ConflictResolveInput, ConflictResolveResponse, PathPurpose, Share, ShareConflictsQuery,
-    ShareCreateInput, ShareRemoveInput, ShareSyncProgressQuery, ShareSyncProgressResponse,
-    SyncConflictRecord, ValidatePathInput, ValidatePathResponse,
+    BulkConflictResolveInput, BulkConflictResolveResponse, ConflictResolveInput,
+    ConflictResolveResponse, PathPurpose, Share, ShareConflictsQuery, ShareCreateInput,
+    ShareRemoveInput, ShareSyncProgressQuery, ShareSyncProgressResponse, SyncConflictRecord,
+    ValidatePathInput, ValidatePathResponse,
 };
 use crate::error::AppError;
 use crate::fs::{RootPathPurpose, validate_root_path};
@@ -191,4 +192,20 @@ pub async fn conflict_resolve(
         input.strategy,
     )
     .await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/conflicts/resolve-all",
+    request_body = BulkConflictResolveInput,
+    responses(
+        (status = 200, description = "All conflicts resolved", body = BulkConflictResolveResponse),
+        (status = 500, description = "Resolution failed", body = ErrorResponse)
+    )
+)]
+pub async fn conflict_resolve_all(
+    State(state): State<Arc<AppState>>,
+    Json(input): Json<BulkConflictResolveInput>,
+) -> Result<Json<BulkConflictResolveResponse>, AppError> {
+    share_service::resolve_all_conflicts(&state, &input.share_id, input.strategy).await
 }

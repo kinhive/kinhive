@@ -120,6 +120,7 @@ Enforcement in this repository:
 - For SPDD-tracked features, the PR description should link to the REASONS Canvas file.
 - If a PR changes observable behavior, the corresponding `specs/` section must be updated in the same PR.
 - New tests must include a `Spec:` annotation pointing to the relevant spec section (e.g., `/// Spec: specs/authorization.md § "Whitelist Enforcement"`).
+- Every user story in `requirements/` MUST have a `## Status` section with both `State:` and `Readiness:` lines. The dashboard generator enforces this — commits are blocked if `Readiness:` is missing.
 
 ## Terminal Auto-Approve
 

@@ -128,6 +128,13 @@ spdd/review/{ID}-{TIMESTAMP}-[Review]-{description}.md
 requirements/[User-story-{N}]{kebab-case-title}.md
 ```
 
+Every user story MUST have a `## Status` section with at minimum:
+
+- `State:` — one of: Defined, Draft, Proposed, In Progress, Partial, Implemented, Completed, Done, Blocked, Deferred, Not ready
+- `Readiness:` — free-text description of implementation readiness (e.g., "Ready", "Not started", "Phases 1-2 complete", "Not ready (depends on Story X)")
+
+The `generate-requirements-dashboard.sh` script enforces the `Readiness:` field — commits will be blocked if it is missing.
+
 ### Conventions
 
 - **ID**: GitHub issue number (e.g., `GH-42`) or `GGQPA-XXX` if no issue

@@ -82,6 +82,46 @@
         }
       }
     },
+    "/api/conflicts/resolve-all": {
+      "post": {
+        "tags": [
+          "handlers::shares"
+        ],
+        "operationId": "conflict_resolve_all",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkConflictResolveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "All conflicts resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkConflictResolveResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Resolution failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contentProviders": {
       "get": {
         "tags": [
@@ -1032,6 +1072,42 @@
           "entitlement_expired",
           "conflict_resolved"
         ]
+      },
+      "BulkConflictResolveInput": {
+        "type": "object",
+        "required": [
+          "shareId",
+          "strategy"
+        ],
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/ConflictResolveStrategy"
+          }
+        }
+      },
+      "BulkConflictResolveResponse": {
+        "type": "object",
+        "required": [
+          "resolvedCount",
+          "failedCount",
+          "message"
+        ],
+        "properties": {
+          "failedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "resolvedCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       "ConflictKind": {
         "type": "string",

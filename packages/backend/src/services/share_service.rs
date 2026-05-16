@@ -14,7 +14,9 @@ use iroh_docs::{api::DocsApi, store::Query};
 
 use crate::AppState;
 use crate::activity::ActivityEventKind;
-use crate::api_types::{ConflictResolveResponse, ConflictResolveStrategy, SyncPhase};
+use crate::api_types::{
+    BulkConflictResolveResponse, ConflictResolveResponse, ConflictResolveStrategy, SyncPhase,
+};
 use crate::domain::event_emitter::{emit_one, emit_strict, peer_event, sync_event, ticket_event};
 use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
@@ -242,6 +244,18 @@ pub async fn sync_read_mirror_once(
                 provider_count = grants.len(),
                 "content_provider_registry: registered providers from manifest"
             );
+        }
+
+        // Register blob hashes in the blob auth index for per-blob authorization.
+        let blob_hashes: Vec<iroh_blobs::Hash> = incoming_manifest
+            .iter()
+            .filter_map(|e| iroh_blobs::Hash::from_str(&e.content_hash).ok())
+            .collect();
+        if !blob_hashes.is_empty() {
+            state
+                .blob_share_index
+                .register_batch(&blob_hashes, &share_id)
+                .await;
         }
     }
 
@@ -1347,4 +1361,58 @@ fn make_conflict_path(path: &std::path::Path) -> PathBuf {
     };
 
     path.with_file_name(conflict_name)
+}
+
+/// Resolve all active conflicts for a share using a single strategy.
+pub async fn resolve_all_conflicts(
+    state: &AppState,
+    share_id: &str,
+    strategy: ConflictResolveStrategy,
+) -> Result<Json<BulkConflictResolveResponse>, AppError> {
+    let conflicts = state
+        .mirror_state
+        .list_active_conflicts(share_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to query conflicts: {e}")))?;
+
+    if conflicts.is_empty() {
+        return Ok(Json(BulkConflictResolveResponse {
+            resolved_count: 0,
+            failed_count: 0,
+            message: "no active conflicts".to_string(),
+        }));
+    }
+
+    let total = conflicts.len();
+    let mut resolved_count = 0;
+    let mut failed_count = 0;
+
+    for conflict in &conflicts {
+        match resolve_conflict(
+            state,
+            share_id,
+            &conflict.relative_path,
+            conflict.kind,
+            strategy,
+        )
+        .await
+        {
+            Ok(_) => resolved_count += 1,
+            Err(e) => {
+                tracing::warn!(
+                    share_id,
+                    path = %conflict.relative_path,
+                    error = %e,
+                    "failed to resolve conflict in bulk operation"
+                );
+                failed_count += 1;
+            }
+        }
+    }
+
+    Ok(Json(BulkConflictResolveResponse {
+        resolved_count,
+        failed_count,
+        message: format!("resolved {resolved_count}/{total} conflicts via {strategy:?}"),
+    }))
 }

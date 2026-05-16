@@ -1,5 +1,7 @@
 import type {
 	ActivityEvent,
+	BulkConflictResolveInput,
+	BulkConflictResolveResponse,
 	ConflictResolveInput,
 	ConflictResolveResponse,
 	InviteCreateInput,
@@ -67,6 +69,9 @@ export interface ApiRestClient {
 	resolveConflict(
 		input: ConflictResolveInput,
 	): Promise<ConflictResolveResponse>;
+	resolveAllConflicts(
+		input: BulkConflictResolveInput,
+	): Promise<BulkConflictResolveResponse>;
 }
 
 export const apiRestClient: ApiRestClient = {
@@ -146,6 +151,11 @@ export const apiRestClient: ApiRestClient = {
 		),
 	resolveConflict: (input) =>
 		request<ConflictResolveResponse>("conflicts/resolve", {
+			method: "POST",
+			body: JSON.stringify(input),
+		}),
+	resolveAllConflicts: (input) =>
+		request<BulkConflictResolveResponse>("conflicts/resolve-all", {
 			method: "POST",
 			body: JSON.stringify(input),
 		}),

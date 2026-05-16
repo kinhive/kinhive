@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-16 — Blob auth, bulk conflict resolve, CI consolidation, readiness enforcement
+
+- Scope: packages/backend/src/{blob_auth.rs (NEW),lib.rs,api_types.rs,handlers/shares.rs,services/share_service.rs}, packages/backend/tests/join_pipeline_tests.rs, packages/web/src/client/{api-contracts.mts,api-data.mts,api-rest.mts,cache/mutationPolicies.mts,components/ShareDetails.tsrx}, .github/{workflows/ci.yml,copilot-instructions.md}, Cargo.toml, docs/spdd-workflow-reference.md, scripts/generate-requirements-dashboard.sh, requirements/[User-story-{6,16,40,43}].md
+- Why lightweight: Multiple targeted implementations across existing stories — blob-level auth (Story 6 Phase 3) uses iroh-blobs EventSender interception pattern (no new domain concepts), bulk conflict resolve endpoint/UI (Story 16 Phase 3), CI consolidation from 6→3+publish jobs (Story 43), Readiness enforcement in dashboard generator. No new domain concepts or external protocol changes.
+- Risk check: All 304+ backend tests pass (88 unit + 216 integration), cargo fmt/clippy clean. Blob auth is fail-open for unknown hashes (safe default). CI changes are infrastructure-only. Bulk resolve reuses existing single-resolve logic.
+- Follow-up: Story 6 Phase 3 integration test (multi-peer blob fetch) deferred — requires multi-peer test harness.
+
 ## 2026-05-16 — Conflict resolution activity logging, cache invalidation, auth spec, test strategy
 
 - Scope: packages/backend/src/{store/activity,services/share_service}.rs, packages/backend/tests/api_conflicts.rs, packages/web/src/client/{api-data.mts,cache/mutationPolicies.mts}, specs/authorization.md, .github/instructions/backend.instructions.md, .vscode/settings.json, requirements/[User-story-{6,16,44}].md

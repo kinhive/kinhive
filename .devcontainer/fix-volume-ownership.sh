@@ -12,12 +12,13 @@ DIRS=(
 	/commandhistory
 	/usr/local/cargo/registry
 	/usr/local/cargo/git
+	/home/node/.local
 	/home/node/.local/share/opencode
+	/home/node/.local/share/pnpm
 	/home/node/.local/state/opencode
 	/home/node/.cache/opencode
 	/home/node/.cache/copilot
 	/home/node/.cache/ms-playwright
-	/home/node/.local/share/pnpm
 )
 
 sudo mkdir -p "${DIRS[@]}"
