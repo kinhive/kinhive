@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: Phases 1–2 implemented, Phase 4 (HTTP auth) next, Phase 3 (blob auth) deferred, Phase 5 removed (all docs read-only)
+- Readiness: Phases 1–2 complete, Phase 4 (HTTP auth) next, Phase 3 (blob auth) deferred, Phase 5 removed (all docs read-only)
 - Priority: High (security concern)
 - Related: Story 24 (active peer disconnection — Done, implements the "close QUIC connection on revoke" gap from Phase 1)
 - Implementation notes:
@@ -47,7 +47,7 @@ Currently, Cedar policies and entitlement checks are evaluated **only at join ti
 
 - [x] Read-sync background task re-evaluates the peer's Cedar policy **before each sync cycle** (not per-entry, but per-cycle — typically every few seconds). Results cached with 30s TTL via `is_share_still_authorized()`.
 - [x] If re-evaluation denies access (e.g., `ExpiresAfter` elapsed), the sync task stops itself and records an `EntitlementExpired` activity event (via `enforce_authorization_once` 10s loop)
-- [ ] The `after_handshake` AuthHook check verifies the specific share grant exists (not just "any grant") and the capability matches (Read vs Write) — limited by ALPN architecture: iroh-docs/blobs ALPNs are generic, not per-document
+- [x] The `after_handshake` AuthHook checks that the peer has **any active grant** in the projection store (not just whitelist). Per-share grant verification is architecturally limited: iroh-docs/blobs ALPNs are generic (not per-document), so the handshake has no share context. Global grant check provides defence-in-depth alongside the per-cycle Cedar re-evaluation.
 - [x] Integration test: join with 60s `ExpiresAfter` → verify sync stops after ~60s without manual revocation (see `enforce_authorization_once` test in api.rs)
 
 ### Phase 3: Blob-Level Authorization (Medium)

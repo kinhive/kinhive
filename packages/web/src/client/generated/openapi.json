@@ -1029,7 +1029,8 @@
           "share_joined",
           "share_removed",
           "peer_revoked",
-          "entitlement_expired"
+          "entitlement_expired",
+          "conflict_resolved"
         ]
       },
       "ConflictKind": {

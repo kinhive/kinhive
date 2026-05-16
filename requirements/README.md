@@ -33,6 +33,7 @@
 | 39  | Adopt `cargo-nextest` for Test Execution                       | 📐     |
 | 40  | CI Performance Improvements (Remaining Items)                  | 📐     |
 | 43  | CI Minutes Budget Reduction                                    | 📐     |
+| 44  | Test Categorization and Selective Execution                    | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📝     |
@@ -66,4 +67,4 @@
 
 ---
 
-_Last updated: 2026-05-16 19:06 UTC_
+_Last updated: 2026-05-16 19:33 UTC_

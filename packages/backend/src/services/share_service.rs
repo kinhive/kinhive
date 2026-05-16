@@ -1230,29 +1230,24 @@ pub async fn resolve_conflict(
             ))
         })?;
 
-    // Get the mirror root for this share
-    let mirror_root = state
-        .mirror_state
-        .get_read_mirror_root(share_id)
-        .await
-        .map_err(|e| AppError::internal(format!("failed to get mirror root: {e}")))?
-        .ok_or_else(|| {
-            AppError::internal(format!("no mirror root configured for share {share_id}"))
-        })?;
-
-    let local_path = PathBuf::from(&mirror_root).join(&conflict.relative_path);
-
     match strategy {
         ConflictResolveStrategy::KeepLocal => {
             // Just dismiss the conflict — local file stays as-is.
         }
-        ConflictResolveStrategy::KeepRemote => {
-            // Re-fetch the remote content and overwrite local
-            apply_remote_content(state, share_id, relative_path, &local_path).await?;
-        }
-        ConflictResolveStrategy::KeepBoth => {
-            // Rename local to .conflict variant, then fetch remote
-            if local_path.exists() {
+        ConflictResolveStrategy::KeepRemote | ConflictResolveStrategy::KeepBoth => {
+            // Get the mirror root (only needed when touching files)
+            let mirror_root = state
+                .mirror_state
+                .get_read_mirror_root(share_id)
+                .await
+                .map_err(|e| AppError::internal(format!("failed to get mirror root: {e}")))?
+                .ok_or_else(|| {
+                    AppError::internal(format!("no mirror root configured for share {share_id}"))
+                })?;
+
+            let local_path = PathBuf::from(&mirror_root).join(&conflict.relative_path);
+
+            if strategy == ConflictResolveStrategy::KeepBoth && local_path.exists() {
                 let conflict_path = make_conflict_path(&local_path);
                 tokio::fs::rename(&local_path, &conflict_path)
                     .await
@@ -1268,6 +1263,20 @@ pub async fn resolve_conflict(
         .clear_conflict(share_id, relative_path, kind)
         .await
         .map_err(|e| AppError::internal(format!("failed to clear conflict: {e}")))?;
+
+    // Record activity event for audit trail
+    state
+        .record_activity(
+            ActivityEventKind::ConflictResolved,
+            format!(
+                "Conflict on '{}' resolved via {:?}",
+                relative_path, strategy
+            ),
+            Some(share_id.to_string()),
+            None,
+            None,
+        )
+        .await;
 
     Ok(Json(ConflictResolveResponse {
         resolved: true,

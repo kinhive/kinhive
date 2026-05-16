@@ -148,6 +148,19 @@ On each enforcement cycle:
 
 This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked within seconds of expiry without manual intervention.
 
+## § Sync-Loop Pre-Cycle Authorization Check
+
+<!-- Informed by: [User-story-6] Phase 2 -->
+
+In addition to the periodic enforcement background task, each **read-sync loop** performs a pre-cycle authorization check before downloading content:
+
+- Before each sync cycle, `is_share_still_authorized()` re-evaluates the Cedar policy for the share's entitlement with `currentTimestamp`.
+- Results are **cached with a 30-second TTL** to avoid redundant Cedar evaluations on every cycle. The cache stores the last evaluation result and timestamp; if the cached result is within TTL and was `true`, the check is skipped.
+- If the policy denies access (e.g., `ExpiresAfter` elapsed, or a time-window constraint no longer matches), the sync task stops itself gracefully.
+- This provides a **secondary enforcement layer** that catches time-based denials even if the periodic enforcement loop hasn't fired yet — the sync loop itself will refuse to proceed.
+
+The TTL cache balances responsiveness (worst-case 30s delay before denial takes effect in the sync loop) against Cedar evaluation overhead (which involves SQLite lookups for entitlement state and policy text).
+
 ## § Defence-in-Depth Layers
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md, spdd/analysis/08-ticket-architecture-design.md -->

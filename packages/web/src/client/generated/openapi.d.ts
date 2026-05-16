@@ -434,7 +434,7 @@ export interface components {
             ticketId?: string | null;
         };
         /** @enum {string} */
-        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired";
+        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved";
         /** @enum {string} */
         ConflictKind: "incoming_shared_path_blocked" | "file_system_apply_error" | "unknown";
         ConflictResolveInput: {

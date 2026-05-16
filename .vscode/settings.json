@@ -82,7 +82,16 @@
 		"wc": true,
 		"stat": true,
 		"git push": true,
-		"git add": true
+		"git add": true,
+		"tee": true,
+		"tail": true,
+		"cat": true,
+		"head": true,
+		"mktemp": true,
+		"/^bash scripts/generate-requirements-dashboard\\.sh$/": {
+			"approve": true,
+			"matchCommandLine": true
+		}
 	},
 	"[toml]": {
 		"editor.defaultFormatter": "tamasfe.even-better-toml"

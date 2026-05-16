@@ -32,8 +32,8 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
 
     # Extract State and Readiness lines
     status_block=$(sed -n '/^## Status/,/^## [^S]/p' "$f")
-    state=$(echo "$status_block" | grep -m1 'State:' | sed 's/.*State: //')
-    readiness=$(echo "$status_block" | grep -m1 'Readiness:' | sed 's/.*Readiness: //')
+    state=$(echo "$status_block" | grep -m1 'State:' | sed 's/.*State: //' || true)
+    readiness=$(echo "$status_block" | grep -m1 'Readiness:' | sed 's/.*Readiness: //' || true)
 
     # Map state + readiness → badge
     badge="📐"

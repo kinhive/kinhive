@@ -1,5 +1,6 @@
 import type {
 	ActivityEvent,
+	ConflictResolveInput,
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteRedeemInput,
@@ -165,6 +166,15 @@ export const mutationPolicyMap = {
 			queryKeys.ticketsIssued(),
 			queryKeys.activity(),
 		],
+	},
+	resolveConflict: {
+		metadata: {
+			hints: ["conflicts", "activity"],
+		},
+		resolveInvalidateKeys: ({ variables }) => {
+			const input = variables as ConflictResolveInput;
+			return [queryKeys.shareConflicts(input.shareId), queryKeys.activity()];
+		},
 	},
 } satisfies Record<string, MutationPolicyEntry>;
 
@@ -341,6 +351,16 @@ export function createInviteWithPolicy(
 		name: "createInvite",
 		variables: input,
 		execute: (variables) => apiRestClient.createInvite(variables),
+	});
+}
+
+export function resolveConflictWithPolicy(
+	input: ConflictResolveInput,
+): Promise<import("../api-contracts.mts").ConflictResolveResponse> {
+	return runMutation({
+		name: "resolveConflict",
+		variables: input,
+		execute: (variables) => apiRestClient.resolveConflict(variables),
 	});
 }
 

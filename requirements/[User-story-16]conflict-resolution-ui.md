@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: Phases 1-2 complete (backend API, frontend conflict visibility, per-conflict resolution UI with keep_local/keep_remote/keep_both). Phase 3 (bulk/auto-resolution) pending.
+- Readiness: Phases 1-2 complete (backend API, frontend conflict visibility, per-conflict resolution UI with keep_local/keep_remote/keep_both, activity logging, cache invalidation). Phase 3 (bulk/auto-resolution) pending.
 - Priority: Medium (UX gap)
 
 ## Problem
@@ -40,8 +40,8 @@ Users need confidence that sync is working correctly. Silent conflicts erode tru
 
 - [x] Conflicts visible in UI with file path, type, and timestamps
 - [x] User can resolve individual conflicts with keep_local/keep_remote/keep_both
-- [ ] Resolved conflicts removed from list; resolution recorded in event log
-- [ ] Conflict count badge updates after resolution
+- [x] Resolved conflicts removed from list; resolution recorded in activity log (`ConflictResolved` event kind)
+- [x] Conflict count badge updates after resolution (mutation policy invalidates `shareConflicts` cache key)
 
 ## Scope Out
 

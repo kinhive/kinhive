@@ -24,6 +24,7 @@ import {
 	createShareWithPolicy,
 	redeemInviteWithPolicy,
 	removeShareWithPolicy,
+	resolveConflictWithPolicy,
 	revokePeerWithPolicy,
 	revokeSharePeerWithPolicy,
 	revokeTicketWithPolicy,
@@ -101,5 +102,5 @@ export const apiDataClient = {
 		createInviteWithPolicy(input),
 	resolveConflict: (
 		input: ConflictResolveInput,
-	): Promise<ConflictResolveResponse> => apiRestClient.resolveConflict(input),
+	): Promise<ConflictResolveResponse> => resolveConflictWithPolicy(input),
 };

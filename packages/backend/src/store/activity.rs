@@ -19,6 +19,7 @@ pub enum ActivityEventKind {
     ShareRemoved,
     PeerRevoked,
     EntitlementExpired,
+    ConflictResolved,
 }
 
 #[derive(Serialize, ToSchema, Clone)]

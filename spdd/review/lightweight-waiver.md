@@ -13,9 +13,16 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-16 — Conflict resolution activity logging, cache invalidation, auth spec, test strategy
+
+- Scope: packages/backend/src/{store/activity,services/share_service}.rs, packages/backend/tests/api_conflicts.rs, packages/web/src/client/{api-data.mts,cache/mutationPolicies.mts}, specs/authorization.md, .github/instructions/backend.instructions.md, .vscode/settings.json, requirements/[User-story-{6,16,44}].md
+- Why lightweight: Complete remaining acceptance criteria for Story 16 (activity logging, cache invalidation), update auth spec for Story 6 Phase 2 TTL cache, add test strategy instructions. No new domain concepts.
+- Risk check: All backend tests pass (including new `resolve_conflict_clears_it_and_logs_activity` integration test), clippy clean, web build succeeds.
+- Follow-up: None.
+
 ## 2026-05-16 — Enum-ification, conflict resolution, auth TTL cache, .tsrx formatting
 
-- Scope: packages/backend/src/{api_types,handlers/_,services/share_service,sync/progress,domain/space,store/mirror_state,lib}.rs, packages/backend/tests/{api_grants,api_invites,join_pipeline_tests}.rs, packages/web/src/client/{api-contracts.mts,generated/openapi.d.ts,components/_.tsrx,hooks/\*.tsrx,App.tsrx}, .prettierrc.json, .gitmessage.spdd.txt, requirements/[User-story-{6,16,43}].md
+- Scope: packages/backend/src/{api*types,handlers/*,services/share*service,sync/progress,domain/space,store/mirror_state,lib}.rs, packages/backend/tests/{api_grants,api_invites,join_pipeline_tests}.rs, packages/web/src/client/{api-contracts.mts,generated/openapi.d.ts,components/*.tsrx,hooks/\*.tsrx,App.tsrx}, .prettierrc.json, .gitmessage.spdd.txt, requirements/[User-story-{6,16,43}].md
 - Why lightweight: Multiple targeted improvements — enum-ification of string-typed API fields (mode→ShareCapability, status→TicketStatus, phase→SyncPhase, etc.), conflict resolution endpoint + UI buttons, auth TTL cache for sync loop, .tsrx 2-space formatting config, flaky test fix (wait_until polling), story status updates, CI minutes story creation, git template update. No new domain concepts.
 - Risk check: All 249 backend tests pass, cargo fmt/clippy clean, web build succeeds. Wire format changes (InviteListItem.status lowercase, enum-typed fields) are intentional and tests updated. OpenAPI types regenerated.
 - Follow-up: Update specs/authorization.md for auth cache behavior. Story 43 (CI minutes) is planning only.

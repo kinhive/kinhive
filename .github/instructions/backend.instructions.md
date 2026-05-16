@@ -35,6 +35,9 @@ Exceptions (not event-sourced by design):
 - Prefer integration-style tests with real filesystem semantics via TempDir.
 - Add or update tests in packages/backend/tests when behavior crosses modules.
 - Keep tests resilient to timing and peer uncertainty; avoid brittle sleeps where practical.
+- When running tests, pipe output through `tee /tmp/test-output.txt` to capture results for later analysis without re-running.
+- **Local development**: run unit tests (`--lib`, ~0.1s) plus only the integration test files relevant to the change. Reserve full `cargo test` for pre-commit or cross-cutting changes.
+- **Pre-commit / CI**: run the full suite.
 
 ## Sync Reliability
 
