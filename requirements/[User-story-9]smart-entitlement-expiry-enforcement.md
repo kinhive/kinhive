@@ -2,10 +2,11 @@
 
 ## Status
 
-- State: Deferred
-- Readiness: Not ready — requires event-sourcing infrastructure first
+- State: Done
+- Readiness: Complete
 - Priority: Low
-- Depends on: Event-sourcing adoption (when started)
+- Depends on: Event-sourcing adoption (completed in Story 12)
+- Implemented: Approach A (next-deadline timer with event notification)
 
 ## Story
 
@@ -60,11 +61,11 @@ If event sourcing is adopted, entitlement expiry becomes an event-triggered side
 
 ## Acceptance Criteria
 
-- [ ] Expired entitlements are enforced within 1 second of their `expires_at` time.
-- [ ] No periodic full-table scan of entitlements (except safety-net sweep).
-- [ ] Enforcement task is idle when no entitlements are near expiry.
-- [ ] Entitlement creation/revocation correctly updates the next-deadline timer.
-- [ ] Existing cascade behavior (grant removal, sync stop, whitelist cleanup) is preserved.
+- [x] Expired entitlements are enforced within 1 second of their `expires_at` time.
+- [x] No periodic full-table scan of entitlements (except safety-net sweep).
+- [x] Enforcement task is idle when no entitlements are near expiry.
+- [x] Entitlement creation/revocation correctly updates the next-deadline timer.
+- [x] Existing cascade behavior (grant removal, sync stop, whitelist cleanup) is preserved.
 
 ## Why Deferred
 

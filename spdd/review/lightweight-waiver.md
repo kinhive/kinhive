@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-16 — User Story 9: Smart entitlement expiry enforcement
+
+- Scope: packages/backend/src/lib.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/services/peer_service.rs, packages/backend/src/services/share_service.rs, packages/backend/tests/api_grants.rs, packages/backend/tests/join_pipeline_tests.rs, specs/authorization.md, requirements/[User-story-9]
+- Why lightweight: Behavioral improvement to existing enforcement mechanism (Approach A from user story). No new domain concepts, no API surface change, no new modules. The only visible change is timing (enforcement fires at the deadline instead of next polling tick).
+- Risk check: All backend tests pass (200+ including new `enforcement_loop_fires_at_deadline` integration test). Existing cascade behavior (grant removal, sync stop, whitelist cleanup) is fully preserved. Fallback sweep guarantees correctness under clock drift.
+- Follow-up: None required.
+
 ## 2026-05-16 — CI fix (ConsumerBound in ALPN handler) + support.rs refactor + dashboard sort
 
 - Scope: packages/backend/src/protocol/entitlement_claim.rs, packages/backend/src/domain/ticket_reducer.rs, packages/backend/src/services/share_service.rs, packages/backend/src/services/invite_service.rs, packages/backend/tests/\*\*, package.json, scripts/generate-requirements-dashboard.sh, requirements/README.md

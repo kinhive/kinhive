@@ -39,7 +39,6 @@
 | 34  | Distributed Tracing and Span Instrumentation                   | 📝     |
 | 35  | Consistent Project Identity and Naming                         | 📝     |
 | 41  | Tree-Sitter Based Advisory SPDD Lint                           | 📝     |
-| 9   | Smart Entitlement Expiry Enforcement                           | ⏸️📐   |
 | 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
 | 1   | Backend Memory Budgets and Regression Guards                   | ✅     |
 | 2   | Dependency Upgrade Program and Verification                    | ✅     |
@@ -48,6 +47,7 @@
 | 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     |
 | 7   | Per-Space Author Identity to Prevent Cross-Space Correlation   | ✅     |
 | 8   | Living Specification Documents for Evergreen Test Traceability | ✅     |
+| 9   | Smart Entitlement Expiry Enforcement                           | ✅     |
 | 10  | Improve Polling Fallback for File Watchers                     | ✅     |
 | 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     |
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     |
@@ -65,4 +65,4 @@
 
 ---
 
-_Last updated: 2026-05-16 00:29 UTC_
+_Last updated: 2026-05-16 00:56 UTC_

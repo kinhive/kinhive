@@ -132,7 +132,13 @@ A peer's grant capability can be updated (e.g., Read -> Write or Write -> Read) 
 
 <!-- Informed by: [User-story-6], [User-story-9], [User-story-12] -->
 
-A background task runs every 10 seconds and enforces continuous authorization:
+A background task enforces continuous authorization using a **deadline-aware** approach:
+
+- The enforcement loop sleeps until the **next entitlement expiry deadline** rather than polling at a fixed interval.
+- When a new entitlement with an expiry is created, the loop is woken immediately via a `Notify` signal to recalculate the next deadline.
+- A configurable **fallback sweep interval** (`AUTH_ENFORCEMENT_INTERVAL_SECS`, default 10s) ensures enforcement runs at least that often, guarding against clock drift or missed notifications.
+
+On each enforcement cycle:
 
 1. **Entitlement expiry**: Entitlements whose constraints have expired are represented as expired/revoked by ticket events.
 2. **Grant cascade**: Peer grants linked to newly expired entitlements are identified from projections and removed through peer events.
@@ -140,7 +146,7 @@ A background task runs every 10 seconds and enforces continuous authorization:
 4. **Whitelist cleanup**: Peers with no remaining projected grants are removed from the AuthHook whitelist in strict mode.
 5. **Activity logging**: An `EntitlementExpired` activity event is recorded for each expired entitlement.
 
-This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked without manual intervention.
+This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked within seconds of expiry without manual intervention.
 
 ## § Defence-in-Depth Layers
 

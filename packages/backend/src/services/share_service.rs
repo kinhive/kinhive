@@ -976,6 +976,11 @@ pub async fn issue_ticket(
             .await
             .map_err(|e| AppError::internal(format!("failed to store re-issue events: {e}")))?;
 
+        // Wake the enforcement task if this ticket has a deadline.
+        if expires_at.is_some() {
+            state.expiry_notify.notify_one();
+        }
+
         state
             .record_activity(
                 ActivityEventKind::TicketIssued,
@@ -1057,6 +1062,11 @@ pub async fn issue_ticket(
     emit_strict(&state.ticket_store, &events)
         .await
         .map_err(|e| AppError::internal(format!("failed to store issued ticket events: {e}")))?;
+
+    // Wake the enforcement task if this ticket has a deadline.
+    if expires_at.is_some() {
+        state.expiry_notify.notify_one();
+    }
 
     state
         .record_activity(

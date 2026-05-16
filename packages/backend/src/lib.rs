@@ -99,6 +99,8 @@ pub struct AppState {
     pub activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
     pub ticket_seq: Arc<AtomicU64>,
     pub content_providers: ContentProviderRegistry,
+    /// Notifies the enforcement task when a new entitlement with an expiry is created.
+    pub expiry_notify: Arc<tokio::sync::Notify>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -324,6 +326,7 @@ pub async fn create_app_from_endpoint(
         ))),
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
         content_providers: ContentProviderRegistry::new(),
+        expiry_notify: Arc::new(tokio::sync::Notify::new()),
     });
 
     // Restore background sync workers. Write-capable spaces go through

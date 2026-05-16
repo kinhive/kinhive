@@ -444,18 +444,41 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     removed_count
 }
 
-/// Spawn a background task that periodically runs authorization enforcement.
+/// Spawn a background task that enforces authorization based on entitlement deadlines.
 ///
-/// Checks every `interval` for expired entitlements and cascades revocation.
+/// Instead of polling at a fixed interval, this task sleeps until the next entitlement
+/// expiry deadline. A fallback sweep ensures correctness despite clock drift or missed
+/// notifications. The task is woken immediately via `expiry_notify` when new entitlements
+/// with deadlines are created.
 pub async fn start_authorization_enforcement_loop(
     state: std::sync::Arc<AppState>,
-    interval: std::time::Duration,
+    fallback_interval: std::time::Duration,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(interval);
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            ticker.tick().await;
+            // Determine sleep duration: min(next_expiry - now, fallback_interval)
+            let sleep_dur = match state.ticket_store.next_entitlement_expiry().await {
+                Ok(Some(deadline)) => {
+                    let now = chrono::Utc::now();
+                    if deadline <= now {
+                        // Already past deadline — enforce immediately.
+                        std::time::Duration::ZERO
+                    } else {
+                        let until = (deadline - now).to_std().unwrap_or(fallback_interval);
+                        until.min(fallback_interval)
+                    }
+                }
+                _ => fallback_interval,
+            };
+
+            // Wait for either the deadline or a notification of new entitlements.
+            if sleep_dur > std::time::Duration::ZERO {
+                tokio::select! {
+                    _ = tokio::time::sleep(sleep_dur) => {}
+                    _ = state.expiry_notify.notified() => {}
+                }
+            }
+
             let removed = enforce_authorization_once(&state).await;
             if removed > 0 {
                 tracing::info!(removed, "cascade-removed grants in enforcement cycle");

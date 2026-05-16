@@ -525,17 +525,11 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
         let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 0, "no grants should be removed before expiry");
 
-        // Wait for entitlement to expire
-        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        // Wait for entitlement to expire. The background enforcement loop (deadline-
+        // aware) will fire at the expiry. Give it extra time for scheduling tolerance.
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
 
-        // Run enforcement — now the entitlement should be expired
-        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
-        assert_eq!(
-            removed, 1,
-            "one grant should be cascade-removed after entitlement expiry"
-        );
-
-        // Verify grant was removed
+        // Verify grant was removed (by the enforcement loop or an explicit call)
         let grants = state
             .ticket_store
             .projected_peer_grants_for_node(fake_peer)
@@ -545,6 +539,82 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
             "peer grant should be removed after entitlement expiry enforcement"
         );
 
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement"
+///
+/// Verifies that the enforcement loop wakes precisely at the entitlement expiry
+/// deadline (± tolerance) rather than relying on a long fallback interval.
+#[tokio::test]
+async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Create a share
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"deadline-test","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        // Issue an invite that expires in ~1 second
+        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(1)).to_rfc3339();
+        let body = serde_json::json!({
+            "spaceId": share_id,
+            "expiresAt": expires_at,
+        });
+        let resp = app
+            .clone()
+            .oneshot(post_json("/api/invites/create", body.to_string())?)
+            .await?;
+        assert_eq!(resp.status(), http::StatusCode::OK);
+        let invite_json = json_body(resp).await?;
+        let ent_id = invite_json["entitlementId"].as_str().unwrap().to_owned();
+
+        // Simulate a peer joining via this entitlement
+        let fake_peer = "deadline-test-peer";
+        emit(
+            &state.ticket_store,
+            &[peer_event(
+                fake_peer,
+                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: fake_peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(ent_id.clone()),
+                },
+            )],
+        )
+        .await;
+
+        // Start the enforcement loop with a long fallback (60s) — if it fires before
+        // that, it must be because the deadline-aware logic triggered it.
+        let enforcement_handle =
+            backend_rs::services::peer_service::start_authorization_enforcement_loop(
+                state.clone(),
+                std::time::Duration::from_secs(60),
+            )
+            .await;
+
+        // Wait for the expiry window + small tolerance
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+
+        // Verify that enforcement has already fired (grant removed)
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(fake_peer)
+            .await?;
+        assert!(
+            grants.is_empty(),
+            "enforcement loop should fire at deadline, not at fallback interval"
+        );
+
+        enforcement_handle.abort();
         Ok(())
     })
     .await

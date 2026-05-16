@@ -135,6 +135,31 @@ impl SqliteTicketStore {
             .find(|ticket| ticket.ticket == ticket_str))
     }
 
+    /// Find the earliest `expires_at` among pending/claimed entitlements.
+    /// Returns `None` if no entitlements have an expiry deadline.
+    pub async fn next_entitlement_expiry(&self) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+        let stream_ids = self.list_stream_ids("ticket:%").await?;
+        let mut earliest: Option<chrono::DateTime<chrono::Utc>> = None;
+        for stream_id in stream_ids {
+            if let Some(projection) = self.materialize_ticket_projection(&stream_id).await? {
+                for ent in &projection.entitlements {
+                    if !matches!(ent.status, TicketStatus::Pending | TicketStatus::Claimed) {
+                        continue;
+                    }
+                    if let Some(ref expires_at_str) = ent.expires_at
+                        && let Ok(deadline) = chrono::DateTime::parse_from_rfc3339(expires_at_str)
+                    {
+                        let deadline_utc = deadline.with_timezone(&chrono::Utc);
+                        if earliest.is_none_or(|e| deadline_utc < e) {
+                            earliest = Some(deadline_utc);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(earliest)
+    }
+
     pub async fn list_projected_issued_tickets(&self) -> Result<Vec<StoredIssuedTicket>> {
         let stream_ids = self.list_stream_ids("ticket:%").await?;
         let mut tickets = Vec::new();
