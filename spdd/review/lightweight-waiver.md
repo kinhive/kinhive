@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-17 — Download stats, announcement batching, backward-compat removal, CI timeout fix, stories 54-55/57
+
+- Scope: packages/backend/src/{config,lib,services/share_service,store/content_provider_registry,sync/multi_source_download}.rs, packages/backend/tests/{join_pipeline_tests,memory_budget,multi_source_download}.rs, .github/workflows/ci.yml, opencode.jsonc, requirements/[User-story-{14,45,54,55,57}].md, requirements/README.md, spdd/analysis/GGQPA-{008,009}-\*, spdd/prompt/GGQPA-014-S5-\*
+- Why lightweight: Incremental improvements to Story 14 infrastructure — DownloadStatsTracker (content_provider_registry), content announcement batching (per-blob→per-cycle), backward-compat trust filtering removal, memory budget tests for BlobShareIndex (Story 45), CI timeout increase (30→45 min), opencode kiro plugin config. New stories 54/55/57 are requirements-only. No new domain concepts.
+- Risk check: All backend tests pass (95 unit + full integration suite), cargo fmt/clippy clean. Announcement batching reduces N×M → 1×M QUIC connections. Backward-compat removal is safe (app in development, no deployed consumers). CI timeout increase is infrastructure-only.
+- Follow-up: None.
+
 ## 2026-05-16 — Story 36 completion, blob auth cleanup, dashboard fixes, story status updates
 
 - Scope: packages/backend/src/{blob_auth,handlers/peer_api,services/share_service,store/projection_cache}.rs, packages/backend/tests/{api_share_removal,projection_cache_tests}.rs, .github/{workflows/ci.yml,copilot-instructions.md}, scripts/generate-requirements-dashboard.sh, specs/authorization.md, requirements/[User-story-{28,36,37,38,39,41,45}].md, spdd/analysis/GGQPA-006-\*

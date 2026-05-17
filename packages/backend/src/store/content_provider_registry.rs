@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use tokio::sync::RwLock;
 
@@ -169,6 +170,121 @@ impl Default for ContentProviderRegistry {
     }
 }
 
+// ── Download Statistics ──────────────────────────────────────────────────────
+
+/// Per-provider download statistics for scheduling decisions and observability.
+///
+/// Tracks success/failure counts and average latency per provider. All fields
+/// are in-memory only — no persistence needed.
+#[derive(Clone)]
+pub struct DownloadStatsTracker {
+    inner: Arc<RwLock<HashMap<String, ProviderStatsInner>>>,
+}
+
+impl std::fmt::Debug for DownloadStatsTracker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DownloadStatsTracker").finish()
+    }
+}
+
+/// Download statistics for a single provider.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct ProviderDownloadStats {
+    pub provider_id: String,
+    pub successes: u64,
+    pub failures: u64,
+    pub avg_latency_ms: f64,
+    pub last_success_ago_secs: Option<f64>,
+    pub last_failure_ago_secs: Option<f64>,
+}
+
+/// Internal mutable stats for a provider.
+#[derive(Debug, Clone)]
+struct ProviderStatsInner {
+    successes: u64,
+    failures: u64,
+    total_latency: Duration,
+    last_success: Option<Instant>,
+    last_failure: Option<Instant>,
+}
+
+impl Default for ProviderStatsInner {
+    fn default() -> Self {
+        Self {
+            successes: 0,
+            failures: 0,
+            total_latency: Duration::ZERO,
+            last_success: None,
+            last_failure: None,
+        }
+    }
+}
+
+impl DownloadStatsTracker {
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
+
+    /// Record a successful download from a provider.
+    pub async fn record_success(&self, provider_id: &str, latency: Duration) {
+        let mut inner = self.inner.write().await;
+        let stats = inner
+            .entry(provider_id.to_owned())
+            .or_insert_with(ProviderStatsInner::default);
+        stats.successes += 1;
+        stats.total_latency += latency;
+        stats.last_success = Some(Instant::now());
+    }
+
+    /// Record a failed download attempt from a provider.
+    pub async fn record_failure(&self, provider_id: &str) {
+        let mut inner = self.inner.write().await;
+        let stats = inner
+            .entry(provider_id.to_owned())
+            .or_insert_with(ProviderStatsInner::default);
+        stats.failures += 1;
+        stats.last_failure = Some(Instant::now());
+    }
+
+    /// Get stats snapshot for a specific provider.
+    pub async fn stats_for(&self, provider_id: &str) -> Option<ProviderDownloadStats> {
+        let inner = self.inner.read().await;
+        inner.get(provider_id).map(|s| s.to_snapshot(provider_id))
+    }
+
+    /// Get stats snapshots for all tracked providers.
+    pub async fn all_stats(&self) -> Vec<ProviderDownloadStats> {
+        let inner = self.inner.read().await;
+        inner.iter().map(|(id, s)| s.to_snapshot(id)).collect()
+    }
+}
+
+impl Default for DownloadStatsTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ProviderStatsInner {
+    fn to_snapshot(&self, provider_id: &str) -> ProviderDownloadStats {
+        let avg_latency_ms = if self.successes > 0 {
+            self.total_latency.as_secs_f64() * 1000.0 / self.successes as f64
+        } else {
+            0.0
+        };
+        ProviderDownloadStats {
+            provider_id: provider_id.to_owned(),
+            successes: self.successes,
+            failures: self.failures,
+            avg_latency_ms,
+            last_success_ago_secs: self.last_success.map(|t| t.elapsed().as_secs_f64()),
+            last_failure_ago_secs: self.last_failure.map(|t| t.elapsed().as_secs_f64()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +356,42 @@ mod tests {
         assert_eq!(stats.total_hashes, 2);
         assert_eq!(stats.total_provider_entries, 3);
         assert_eq!(stats.unique_providers, 2);
+    }
+
+    #[tokio::test]
+    async fn download_stats_tracks_success_and_failure() {
+        let tracker = DownloadStatsTracker::new();
+
+        tracker
+            .record_success("node-1", Duration::from_millis(100))
+            .await;
+        tracker
+            .record_success("node-1", Duration::from_millis(200))
+            .await;
+        tracker.record_failure("node-1").await;
+        tracker
+            .record_success("node-2", Duration::from_millis(50))
+            .await;
+
+        let s1 = tracker.stats_for("node-1").await.unwrap();
+        assert_eq!(s1.successes, 2);
+        assert_eq!(s1.failures, 1);
+        assert!((s1.avg_latency_ms - 150.0).abs() < 1.0);
+        assert!(s1.last_success_ago_secs.is_some());
+        assert!(s1.last_failure_ago_secs.is_some());
+
+        let s2 = tracker.stats_for("node-2").await.unwrap();
+        assert_eq!(s2.successes, 1);
+        assert_eq!(s2.failures, 0);
+        assert!((s2.avg_latency_ms - 50.0).abs() < 1.0);
+
+        let all = tracker.all_stats().await;
+        assert_eq!(all.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn download_stats_unknown_provider_returns_none() {
+        let tracker = DownloadStatsTracker::new();
+        assert!(tracker.stats_for("unknown").await.is_none());
     }
 }

@@ -30,6 +30,7 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
 /// | `STORE_MAX_ACTIVITY_EVENTS` | 200 | count | Max in-memory activity events |
 /// | `STORE_SNAPSHOT_THRESHOLD` | 100 | count | Events before projection snapshot |
 /// | `MIRROR_CURSOR_BATCH_SIZE` | 2048 | count | Mirror cursor page size |
+/// | `MAX_CONCURRENT_DOWNLOADS` | 3 | count | Max concurrent provider download attempts |
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     // ── Sync timing ──────────────────────────────────────────────────────
@@ -59,6 +60,10 @@ pub struct AppConfig {
     // ── Mirror ───────────────────────────────────────────────────────────
     /// Mirror cursor page size.
     pub mirror_cursor_batch_size: usize,
+
+    // ── Multi-source download ────────────────────────────────────────────
+    /// Max concurrent provider download attempts when racing providers.
+    pub max_concurrent_downloads: usize,
 }
 
 impl AppConfig {
@@ -79,6 +84,7 @@ impl AppConfig {
         let store_snapshot_threshold = env_parse::<i64>("STORE_SNAPSHOT_THRESHOLD").unwrap_or(100);
         let mirror_cursor_batch_size =
             env_parse::<usize>("MIRROR_CURSOR_BATCH_SIZE").unwrap_or(2048);
+        let max_concurrent_downloads = env_parse::<usize>("MAX_CONCURRENT_DOWNLOADS").unwrap_or(3);
 
         Self {
             sync_loop_interval: Duration::from_secs(sync_loop_interval_secs.max(1)),
@@ -90,6 +96,7 @@ impl AppConfig {
             store_max_activity_events: store_max_activity_events.max(1),
             store_snapshot_threshold: store_snapshot_threshold.max(1),
             mirror_cursor_batch_size: mirror_cursor_batch_size.max(1),
+            max_concurrent_downloads: max_concurrent_downloads.max(1),
         }
     }
 
@@ -105,6 +112,7 @@ impl AppConfig {
             store_max_activity_events = self.store_max_activity_events,
             store_snapshot_threshold = self.store_snapshot_threshold,
             mirror_cursor_batch_size = self.mirror_cursor_batch_size,
+            max_concurrent_downloads = self.max_concurrent_downloads,
             "effective configuration"
         );
     }
@@ -122,6 +130,7 @@ impl Default for AppConfig {
             store_max_activity_events: 200,
             store_snapshot_threshold: 100,
             mirror_cursor_batch_size: 2048,
+            max_concurrent_downloads: 3,
         }
     }
 }

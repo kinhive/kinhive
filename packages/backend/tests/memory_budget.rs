@@ -246,3 +246,144 @@ async fn memory_budget_reconciler_cursor_growth() {
 
     sampler.assert_growth_under(RECONCILER_CURSOR_10K_GROWTH_KB);
 }
+
+// ── BlobShareIndex Memory Budget ─────────────────────────────────────────────
+
+/// Max RSS growth for BlobShareIndex with 100k entries (KB).
+/// At ~100 bytes per entry (Tier 2 compact representation), 100k entries ≈ 10 MB.
+/// Budget includes HashMap overhead, SmallVec per-entry cost, and the Vec<Hash>
+/// used to hold 100k hashes during registration.
+const BLOB_SHARE_INDEX_100K_GROWTH_KB: u64 = 40_000; // 40 MB growth
+
+/// BlobShareIndex with 100k single-share entries: memory stays within budget.
+///
+/// Validates that the Tier 2 compact representation (fixed 32-byte ShareId +
+/// SmallVec<[ShareId; 1]> + 16-shard RwLock) keeps memory usage bounded.
+///
+/// Spec: specs/sync-reconciliation.md § "Content Provider Registry"
+#[tokio::test]
+#[ignore]
+async fn memory_budget_blob_share_index_100k() {
+    use backend_rs::blob_auth::BlobShareIndex;
+    use iroh_blobs::Hash;
+
+    let index = BlobShareIndex::new();
+    let share_id = "a".repeat(64); // 64-char hex ID
+
+    let mut sampler = RssSampler::new();
+
+    // Generate 100k distinct hashes and register them.
+    let hashes: Vec<Hash> = (0u64..100_000)
+        .map(|i| {
+            let mut bytes = [0u8; 32];
+            bytes[..8].copy_from_slice(&i.to_le_bytes());
+            Hash::from_bytes(bytes)
+        })
+        .collect();
+
+    sampler.sample("after_hash_generation");
+
+    // Register in batches (mimics sync cycle behavior).
+    for chunk in hashes.chunks(10_000) {
+        index.register_batch(chunk, &share_id).await;
+    }
+
+    sampler.sample("after_100k_registration");
+
+    // Verify the index is populated.
+    let result = index.shares_for_hash(&hashes[0]).await;
+    assert!(!result.is_empty(), "should find share for registered hash");
+
+    sampler.assert_growth_under(BLOB_SHARE_INDEX_100K_GROWTH_KB);
+}
+
+/// BlobShareIndex replace_share with 100k entries: stale eviction works.
+///
+/// Validates that replace_share() atomically removes stale entries and
+/// doesn't leak memory when the set of hashes changes between sync cycles.
+///
+/// Spec: specs/sync-reconciliation.md § "Content Provider Registry"
+#[tokio::test]
+#[ignore]
+async fn memory_budget_blob_share_index_replace_no_leak() {
+    use backend_rs::blob_auth::BlobShareIndex;
+    use iroh_blobs::Hash;
+
+    let index = BlobShareIndex::new();
+    let share_id = "b".repeat(64);
+
+    // Initial registration: 50k hashes.
+    let hashes_v1: Vec<Hash> = (0u64..50_000)
+        .map(|i| {
+            let mut bytes = [0u8; 32];
+            bytes[..8].copy_from_slice(&i.to_le_bytes());
+            Hash::from_bytes(bytes)
+        })
+        .collect();
+    index.replace_share(&share_id, &hashes_v1).await;
+
+    let mut sampler = RssSampler::new();
+
+    // Replace with different 50k hashes (simulates files deleted + new ones added).
+    let hashes_v2: Vec<Hash> = (50_000u64..100_000)
+        .map(|i| {
+            let mut bytes = [0u8; 32];
+            bytes[..8].copy_from_slice(&i.to_le_bytes());
+            Hash::from_bytes(bytes)
+        })
+        .collect();
+
+    index.replace_share(&share_id, &hashes_v2).await;
+    sampler.sample("after_replace");
+
+    // Old hashes should be evicted.
+    let old_result = index.shares_for_hash(&hashes_v1[0]).await;
+    assert!(old_result.is_empty(), "stale hash should be evicted");
+
+    // New hashes should be present.
+    let new_result = index.shares_for_hash(&hashes_v2[0]).await;
+    assert!(!new_result.is_empty(), "new hash should be registered");
+
+    // Memory should not have grown significantly (replaced, not accumulated).
+    // 50k entries at ~100 bytes = ~5MB. Allow 15MB for overhead.
+    sampler.assert_growth_under(15_000);
+}
+
+/// BlobShareIndex multi-share scenario: entry deduplication.
+///
+/// A hash shared across multiple shares should use SmallVec growth,
+/// not duplicate the hash entry.
+#[tokio::test]
+#[ignore]
+async fn memory_budget_blob_share_index_multi_share() {
+    use backend_rs::blob_auth::BlobShareIndex;
+    use iroh_blobs::Hash;
+
+    let index = BlobShareIndex::new();
+
+    // 10k hashes, each registered across 5 shares.
+    let hashes: Vec<Hash> = (0u64..10_000)
+        .map(|i| {
+            let mut bytes = [0u8; 32];
+            bytes[..8].copy_from_slice(&i.to_le_bytes());
+            Hash::from_bytes(bytes)
+        })
+        .collect();
+
+    let mut sampler = RssSampler::new();
+
+    for share_idx in 0..5 {
+        let share_id = format!("{:064x}", share_idx);
+        index.register_batch(&hashes, &share_id).await;
+    }
+
+    sampler.sample("after_5_shares_registered");
+
+    // Verify multi-share deduplication works.
+    let result = index.shares_for_hash(&hashes[0]).await;
+    assert_eq!(result.len(), 5, "hash should be in 5 shares");
+
+    // 10k hashes × 5 shares = 50k entries. At ~132 bytes (32 hash + 5×32 ShareId + overhead)
+    // ~6.6 MB. Allow 25 MB (includes Vec + HashMap overhead + SmallVec spill).
+    sampler.assert_growth_under(25_000);
+}

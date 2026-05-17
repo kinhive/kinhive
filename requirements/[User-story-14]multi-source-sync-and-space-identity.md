@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: In Progress
-- Readiness: Stage 1 complete (Space struct). Stage 2 extracted to Story 18 (Phases 1-4 done). Stage 3 complete (Content Provider Registry). Stages 4-6 complete (multi-source download, content announcement protocol, concurrent download scheduling).
+- State: Done
+- Readiness: All stages complete. Stage 1 (Space struct), Stage 3 (Content Provider Registry), Stages 4-6 (multi-source download, content announcement protocol, concurrent download scheduling). Stage 2 extracted to Story 18 (Phases 1-4 done).
 - Priority: Medium (foundational architecture)
 - References:
   - `spdd/analysis/GGQPA-XXX-202605031500-[Analysis]-project-assessment-and-trusted-peer-design.md`

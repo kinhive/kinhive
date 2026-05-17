@@ -6,6 +6,7 @@
 //! a configurable concurrency limit) and the first success wins.
 
 use std::str::FromStr;
+use std::time::Instant;
 
 use anyhow::{Context, Result};
 use bytes::Bytes;
@@ -13,28 +14,27 @@ use tracing::{debug, warn};
 
 use crate::AppState;
 
-/// Maximum concurrent provider download attempts.
-const MAX_CONCURRENT_DOWNLOADS: usize = 3;
-
 /// Fetch blob bytes, trying local store first then remote providers.
+///
+/// Returns `(bytes, was_remote)` where `was_remote` is `true` when the blob
+/// was fetched from a remote provider (caller should batch-announce these).
 ///
 /// 1. Check local blob store — if available, return immediately (no network).
 /// 2. Query `ContentProviderRegistry` for providers of this hash in this space.
 /// 3. Filter by directional trust: only peers who have granted us `can_sync_from`.
 /// 4. Race concurrent downloads from trusted providers (first success wins).
-/// 5. Announce new availability to trusted peers after successful download.
 pub async fn get_bytes_multi_source(
     state: &AppState,
     share_id: &str,
     content_hash: &str,
-) -> Result<Bytes> {
+) -> Result<(Bytes, bool)> {
     let hash = iroh_blobs::Hash::from_str(content_hash)?;
 
     // 1. Try local store first — zero network cost.
     match state.blobs.get_bytes(hash).await {
         Ok(bytes) => {
             debug!(hash = %content_hash, "blob found in local store");
-            return Ok(bytes);
+            return Ok((bytes, false));
         }
         Err(_) => {
             debug!(hash = %content_hash, "blob not in local store, trying remote providers");
@@ -73,22 +73,7 @@ pub async fn get_bytes_multi_source(
     let result = race_providers(state, hash, &trusted_providers).await;
 
     match result {
-        Ok(bytes) => {
-            // 5. Announce our new availability to trusted peers (fire-and-forget).
-            let state_clone = state.clone();
-            let space = share_id.to_string();
-            let hash_str = content_hash.to_string();
-            tokio::spawn(async move {
-                crate::protocol::content_announce::announce_content_to_peers(
-                    &state_clone,
-                    &space,
-                    vec![hash_str],
-                )
-                .await;
-            });
-
-            Ok(bytes)
-        }
+        Ok(bytes) => Ok((bytes, true)),
         Err(e) => Err(e.context(format!(
             "all {} providers failed for blob {content_hash}",
             trusted_providers.len()
@@ -125,9 +110,12 @@ async fn filter_trusted_providers(
                 }
             }
             Ok(None) => {
-                // No trust state — include for backward compatibility with
-                // the single-source model where the owner is always a provider.
-                trusted.push(provider_id.clone());
+                // No trust state for this provider — skip.
+                debug!(
+                    provider = %provider_id,
+                    space = %share_id,
+                    "no trust state found for provider — skipping"
+                );
             }
             Err(e) => {
                 warn!(
@@ -144,7 +132,7 @@ async fn filter_trusted_providers(
 
 /// Race download attempts across multiple providers with bounded concurrency.
 ///
-/// Spawns up to [`MAX_CONCURRENT_DOWNLOADS`] concurrent download tasks using a
+/// Spawns up to `config.max_concurrent_downloads` concurrent download tasks using a
 /// `JoinSet`. Returns as soon as the first one succeeds; remaining tasks are
 /// aborted by dropping the `JoinSet`.  When a task fails, the next queued
 /// provider is started to maintain concurrency.
@@ -155,18 +143,33 @@ async fn race_providers(
 ) -> Result<Bytes> {
     if providers.len() == 1 {
         // Fast path: skip concurrency machinery for single provider.
-        return try_download_from_provider(state, hash, &providers[0]).await;
+        let started = Instant::now();
+        let result = try_download_from_provider(state, hash, &providers[0]).await;
+        match &result {
+            Ok(_) => {
+                state
+                    .download_stats
+                    .record_success(&providers[0], started.elapsed())
+                    .await;
+            }
+            Err(_) => {
+                state.download_stats.record_failure(&providers[0]).await;
+            }
+        }
+        return result;
     }
 
+    let max_concurrent = state.config.max_concurrent_downloads;
     let mut join_set = tokio::task::JoinSet::new();
     let mut queued = providers.iter().cloned();
 
     // Seed the initial batch.
-    for provider_id in queued.by_ref().take(MAX_CONCURRENT_DOWNLOADS) {
+    for provider_id in queued.by_ref().take(max_concurrent) {
         let state = state.clone();
         join_set.spawn(async move {
+            let started = Instant::now();
             let result = try_download_from_provider(&state, hash, &provider_id).await;
-            (provider_id, result)
+            (provider_id, result, started.elapsed())
         });
     }
 
@@ -174,30 +177,37 @@ async fn race_providers(
 
     while let Some(join_result) = join_set.join_next().await {
         match join_result {
-            Ok((provider_id, Ok(bytes))) => {
+            Ok((provider_id, Ok(bytes), latency)) => {
                 debug!(
                     hash = %hash,
                     provider = %provider_id,
+                    latency_ms = latency.as_millis() as u64,
                     "blob fetched from remote provider"
                 );
+                state
+                    .download_stats
+                    .record_success(&provider_id, latency)
+                    .await;
                 // Dropping join_set aborts remaining tasks.
                 return Ok(bytes);
             }
-            Ok((provider_id, Err(e))) => {
+            Ok((provider_id, Err(e), _latency)) => {
                 warn!(
                     hash = %hash,
                     provider = %provider_id,
                     error = %e,
                     "provider download failed"
                 );
+                state.download_stats.record_failure(&provider_id).await;
                 last_error = Some(e);
 
                 // Backfill: start the next queued provider.
                 if let Some(next_provider) = queued.next() {
                     let state = state.clone();
                     join_set.spawn(async move {
+                        let started = Instant::now();
                         let result = try_download_from_provider(&state, hash, &next_provider).await;
-                        (next_provider, result)
+                        (next_provider, result, started.elapsed())
                     });
                 }
             }

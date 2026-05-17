@@ -294,6 +294,7 @@ pub async fn sync_read_mirror_once(
     emit_sync_progress_updated_if_needed(state, &share_id, 0, Some(total_items)).await;
 
     let mut apply_batch = Vec::with_capacity(plan.actions.len());
+    let mut downloaded_hashes: Vec<String> = Vec::new();
     for action in plan.actions {
         let action_rel: Option<&str> = match &action {
             crate::reconciler::ReconciliationAction::Create { relative_path, .. } => {
@@ -318,19 +319,36 @@ pub async fn sync_read_mirror_once(
                 if action_rel.and_then(|r| meta_sizes.get(r)).copied() == Some(0) {
                     Some(Bytes::new())
                 } else {
-                    Some(
+                    let (bytes, was_remote) =
                         crate::sync::multi_source_download::get_bytes_multi_source(
                             state,
                             &share_id,
                             content_hash,
                         )
-                        .await?,
-                    )
+                        .await?;
+                    if was_remote {
+                        downloaded_hashes.push(content_hash.clone());
+                    }
+                    Some(bytes)
                 }
             }
             crate::reconciler::ReconciliationAction::Delete { .. } => None,
         };
         apply_batch.push(FsApplyWork { action, bytes });
+    }
+
+    // Batch-announce all remotely downloaded blobs in a single message per peer.
+    if !downloaded_hashes.is_empty() {
+        let state_clone = state.clone();
+        let space = share_id.clone();
+        tokio::spawn(async move {
+            crate::protocol::content_announce::announce_content_to_peers(
+                &state_clone,
+                &space,
+                downloaded_hashes,
+            )
+            .await;
+        });
     }
 
     let apply_results = tokio::task::spawn_blocking({

@@ -20,13 +20,13 @@
 
 | #   | Story                                                          | Status |
 | --- | -------------------------------------------------------------- | ------ |
-| 14  | Multi-Source Sync and Space Identity Model                     | 🔶     |
 | 18  | Per-Space Directional Trust Model                              | 🔶     |
 | 28  | SPDD AI-First Workflow Guardrails                              | 🔶     |
-| 45  | BlobShareIndex Scalability Optimizations                       | 🔶     |
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
 | 44  | Test Categorization and Selective Execution                    | 📐     |
+| 55  | Multi-Peer Integration Test Harness for Download Tests         | 📐     |
+| 57  | Endgame Mode for Chunk-Level Parallel Downloads                | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
@@ -39,6 +39,7 @@
 | 51  | Service Layer Consolidation for Revocation Logic               | 📝     |
 | 52  | Event Schema Versioning                                        | 📝     |
 | 53  | Trust Management UI                                            | 📝     |
+| 54  | Chunk-Level Parallel Downloads from Multiple Providers         | 📝     |
 | 6   | Continuous Authorization Enforcement Across the Full Stack     | ⏸️🔶   |
 | 19  | Triage and Remediate Dependabot Security Alerts                | ⏸️🔶   |
 | 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
@@ -56,6 +57,7 @@
 | 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     |
 | 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     |
 | 13  | Ticket Re-Sharing with Entitlement Isolation                   | ✅     |
+| 14  | Multi-Source Sync and Space Identity Model                     | ✅     |
 | 15  | Documentation Directory Restructuring                          | ✅     |
 | 16  | Conflict Resolution UI                                         | ✅     |
 | 20  | Comprehensive Prettier Enforcement Across All Tools            | ✅     |
@@ -73,7 +75,8 @@
 | 41  | Tree-Sitter Based Advisory SPDD Lint                           | ✅     |
 | 42  | Lightweight Waiver Archiving                                   | ✅     |
 | 43  | CI Minutes Budget Reduction                                    | ✅     |
+| 45  | BlobShareIndex Scalability Optimizations                       | ✅     |
 
 ---
 
-_Last updated: 2026-05-16 23:02 UTC_
+_Last updated: 2026-05-17 12:45 UTC_

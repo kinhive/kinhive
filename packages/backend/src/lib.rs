@@ -65,7 +65,7 @@ use peer_api::{
     PeerSessionResponse, PeerShareRevokeInput, ShareCapability, SharePeerResponse,
     peer_grant_update, peer_revoke, peer_share_revoke, peers_list, share_peers,
 };
-use store::content_provider_registry::ContentProviderRegistry;
+use store::content_provider_registry::{ContentProviderRegistry, DownloadStatsTracker};
 use sync::ReadSyncManager;
 use ticket_policy::{TicketConstraint, TicketPolicyEngine, TicketStatus};
 use ticket_store::SqliteTicketStore;
@@ -104,6 +104,7 @@ pub struct AppState {
     pub activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
     pub ticket_seq: Arc<AtomicU64>,
     pub content_providers: ContentProviderRegistry,
+    pub download_stats: DownloadStatsTracker,
     pub blob_share_index: blob_auth::BlobShareIndex,
     /// Notifies the enforcement task when a new entitlement with an expiry is created.
     pub expiry_notify: Arc<tokio::sync::Notify>,
@@ -367,6 +368,7 @@ pub async fn create_app_from_endpoint(
         ))),
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
         content_providers,
+        download_stats: DownloadStatsTracker::new(),
         blob_share_index,
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
     });

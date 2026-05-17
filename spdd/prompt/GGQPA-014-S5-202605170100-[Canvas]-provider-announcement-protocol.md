@@ -67,9 +67,11 @@ stream, does not wait for response.
 
 ### Integration Point
 
-In `multi_source_download::get_bytes_multi_source`, after a successful remote
-download, call `announce_content_to_peers` in a spawned task so it does not
-block the download caller.
+In `share_service.rs`, after a sync cycle downloads blobs via
+`get_bytes_multi_source`, batch-announce all remotely-downloaded hashes in a
+single `announce_content_to_peers` call (spawned task, fire-and-forget).
+`get_bytes_multi_source` returns `(Bytes, bool)` where `bool` indicates
+whether the blob was fetched from a remote provider.
 
 ---
 

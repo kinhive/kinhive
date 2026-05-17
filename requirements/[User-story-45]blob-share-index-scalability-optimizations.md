@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Partial
-- Readiness: Tier 1 and Tier 2 core implemented, memory budget test pending
+- State: Done
+- Readiness: Tier 1 and Tier 2 complete (stale eviction, compact representation, sharded locks, memory budget tests).
 - Priority: Medium (shares with >100K files like node_modules are realistic)
 - Related: Story 6 (blob auth), Story 1 (memory budgets), Story 46 (Tier 3, deferred)
 
@@ -38,7 +38,7 @@ Additional concerns:
 - [x] Use a fixed 32-byte share identifier instead of `String` (52 bytes)
 - [x] Use `SmallVec<[ShareId; 1]>` instead of `HashSet` for the common single-share case
 - [x] Sharded RwLock (N=16 shards by first hash byte) to reduce write contention
-- [ ] Memory budget test covers BlobShareIndex contribution to RSS
+- [x] Memory budget test covers BlobShareIndex contribution to RSS
 
 ## Technical Notes
 
