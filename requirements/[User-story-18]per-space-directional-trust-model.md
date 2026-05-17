@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Partial
-- Readiness: Phases 1–4 implemented; frontend trust UI pending
+- State: Done
+- Readiness: Phases 1–4 implemented; backend announcement scoping verified by regression tests; per-space trust UI shipped in `SharePeerList`/`ShareDetails` and exercised by unit tests.
 - Priority: High (security prerequisite for multi-source sync)
 - SPDD Canvas:
   - Phase 1: `spdd/prompt/GGQPA-018-202605091800-[Canvas]-directional-trust-phase1.md`
@@ -133,7 +133,7 @@ enum TrustEvent {
 - [x] Event-sourced trust state (grant/revoke/update events through `emit_strict`)
 - [x] Directional discovery: Bob discoverable by Carol when Bob grants `can_discover`, regardless of Carol's grants to Bob
 - [x] Per-space granularity: trust for Space X doesn't imply trust for Space Y
-- [ ] Announcement scoping: announcements only sent to peers with `can_announce_to` for that space
+- [x] Announcement scoping: announcements only sent to peers with `can_announce_to` for that space (filter at `protocol/content_announce.rs::announce_content_to_peers`; pure-cache invariant covered by `multi_source_download::announce_excludes_peers_without_can_announce_to`, `announce_includes_only_peers_with_can_announce_to`, and `announce_ignores_inbound_grants`).
 - [x] Global `trusted: bool` augmented with per-space grants (dual-track: both emitted on join/revoke)
 - [x] ALPN trust negotiation protocol functional
 - [x] API endpoints for trust management

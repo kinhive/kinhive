@@ -19,7 +19,7 @@ use super::reducer::{DomainReducer, ReducerResult};
 ///
 /// Each field is independent — a peer can be discoverable without being
 /// syncable, or syncable without receiving announcements.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TrustCaps {
     /// Grantee can learn about granter's existence on this space.
     pub can_discover: bool,

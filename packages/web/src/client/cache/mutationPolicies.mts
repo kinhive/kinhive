@@ -2,11 +2,13 @@ import type {
 	ActivityEvent,
 	BulkConflictResolveInput,
 	ConflictResolveInput,
+	DiscoverableEntry,
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteRedeemInput,
 	IssuedTicket,
 	JoinedTicket,
+	OutgoingTrustGrant,
 	PeerGrantResponse,
 	PeerGrantUpdateInput,
 	PeerRevokeResult,
@@ -17,6 +19,10 @@ import type {
 	SharePeer,
 	ShareRemoveInput,
 	TicketRevokeInput,
+	TrustGrantInput,
+	TrustGrantResponse,
+	TrustRevokeInput,
+	TrustRevokeResponse,
 } from "../api-contracts.mts";
 import { apiRestClient } from "../api-rest.mts";
 import {
@@ -158,6 +164,28 @@ export const mutationPolicyMap = {
 			const input = variables as PeerGrantUpdateInput;
 			return [queryKeys.peers(), queryKeys.sharePeers(input.shareId)];
 		},
+	},
+	trustGrant: {
+		metadata: {
+			hints: ["trust.grants", "trust.discoverable"],
+			highRisk: false,
+			manualOverride: false,
+		},
+		resolveInvalidateKeys: () => [
+			queryKeys.trustGrants(),
+			queryKeys.trustDiscoverable(),
+		],
+	},
+	trustRevoke: {
+		metadata: {
+			hints: ["trust.grants", "trust.discoverable"],
+			highRisk: true,
+			manualOverride: false,
+		},
+		resolveInvalidateKeys: () => [
+			queryKeys.trustGrants(),
+			queryKeys.trustDiscoverable(),
+		],
 	},
 	createInvite: {
 		metadata: {
@@ -395,4 +423,40 @@ export function activityPatch(
 	entry: ActivityEvent,
 ): ActivityEvent[] {
 	return [entry, ...events].slice(0, 50);
+}
+
+export function listTrustGrantsCached(): Promise<OutgoingTrustGrant[]> {
+	return apiQueryClient.fetchQuery({
+		queryKey: [...queryKeys.trustGrants()],
+		queryFn: apiRestClient.listTrustGrants,
+		staleTime: 5_000,
+	});
+}
+
+export function listDiscoverableCached(): Promise<DiscoverableEntry[]> {
+	return apiQueryClient.fetchQuery({
+		queryKey: [...queryKeys.trustDiscoverable()],
+		queryFn: apiRestClient.listDiscoverable,
+		staleTime: 5_000,
+	});
+}
+
+export function grantTrustWithPolicy(
+	input: TrustGrantInput,
+): Promise<TrustGrantResponse> {
+	return runMutation({
+		name: "trustGrant",
+		variables: input,
+		execute: (variables) => apiRestClient.grantTrust(variables),
+	});
+}
+
+export function revokeTrustWithPolicy(
+	input: TrustRevokeInput,
+): Promise<TrustRevokeResponse> {
+	return runMutation({
+		name: "trustRevoke",
+		variables: input,
+		execute: (variables) => apiRestClient.revokeTrust(variables),
+	});
 }

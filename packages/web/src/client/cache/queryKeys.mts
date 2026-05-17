@@ -12,6 +12,8 @@ export const queryKeys = {
 	ticketsIssued: () => ["tickets", "issued"] as const,
 	ticketsJoined: () => ["tickets", "joined"] as const,
 	peers: () => ["peers", "list"] as const,
+	trustGrants: () => ["trust", "grants"] as const,
+	trustDiscoverable: () => ["trust", "discoverable"] as const,
 };
 
 export type ApiQueryKey = ReturnType<

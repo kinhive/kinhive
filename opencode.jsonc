@@ -6,6 +6,7 @@
 		"playwright_*": "allow",
 		"external_directory": {
 			"/tmp/*": "allow",
+			"/usr/local/cargo/registry/*": "allow",
 		},
 		"bash": {
 			"*": "allow",
@@ -32,6 +33,14 @@
 			"environment": {
 				"PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
 			},
+		},
+		// TSRX language documentation + .tsrx authoring tools (compile, format,
+		// analyze, accessibility/style/component review, project inspection).
+		// Docs: https://tsrx.dev/getting-started#mcp
+		"tsrx": {
+			"type": "local",
+			"enabled": true,
+			"command": ["npx", "-y", "@tsrx/mcp"],
 		},
 	},
 	"lsp": {

@@ -3,22 +3,22 @@
 ## Status
 
 - State: Partial
-- Readiness: Phases 1–5 implemented. Phase 6 (Guidance Pruning) remains — no formal audit checklist yet.
+- Readiness: Phases 1–5 (deterministic AST/regex baseline) shipped. Phase 6 (Guidance Pruning — audit checklist) and the future LLM/SLM advisory layer (with its false-positive tracking gate) remain.
 - Priority: Medium (developer experience, AI alignment, long-term artifact hygiene)
 - Depends on: Story 8 (living specification documents) — Done
-- Related: `docs/spdd-workflow-reference.md`, `docs/spdd-migration.md`, `.github/copilot-instructions.md`, `scripts/hooks/precommit-spdd-gate.sh`, `scripts/hooks/commitmsg-spdd-instruction-gate.sh`
+- Related: `docs/spdd-workflow-reference.md`, `docs/spdd-migration.md`, `.github/copilot-instructions.md`, `scripts/hooks/precommit-spdd-gate.sh`, `scripts/hooks/commitmsg-spdd-instruction-gate.sh`, `scripts/hooks/advisory-spdd-lint.sh`, `scripts/hooks/advisory-spdd-lint-ast.mjs`
 - Implementation notes:
   - Phase 1: Canonical SPDD flow documented in `docs/spdd-workflow-reference.md`
   - Phase 2: `spdd/review/lightweight-waiver.md` used for lightweight changes
-  - Phase 3: `scripts/archive-waiver-entries.sh` implements archive policy
-  - Phase 4: `SPDD-Prompt:`, `Behavior-Changed:`, `SPDD-Reason:` trailers validated by `commitmsg-spdd-instruction-gate.sh`
-  - Phase 5: `advisory-spdd-lint.sh` (regex heuristics) + `advisory-spdd-lint-ast.mjs` (tree-sitter AST diff) run as advisory pre-commit hooks
+  - Phase 3: `scripts/archive-waiver-entries.sh` implements archive policy; `spdd/archive/` populated as artifacts age out
+  - Phase 4: `SPDD-Prompt:`, `Behavior-Changed:`, `SPDD-Reason:` trailers validated by `commitmsg-spdd-instruction-gate.sh`; path checks by `precommit-spdd-gate.sh`
+  - Phase 5 (deterministic baseline): `advisory-spdd-lint.sh` (regex heuristics) + `advisory-spdd-lint-ast.mjs` (tree-sitter AST diff) run as advisory pre-commit hooks. No LLM/SLM in the loop yet — by design.
   - No pre-push hooks — all enforcement is pre-commit only (by design)
 
 ## Story
 
 As an AI-first maintainer,
-I want SPDD artifacts, review steps, archive rules, and lightweight LLM guardrails to make the intended workflow explicit,
+I want SPDD artifacts, review steps, archive rules, and lightweight semantic guardrails to make the intended workflow explicit,
 so that coding agents stay aligned with business intent, current behavior, and prompt contracts without accumulating unbounded documentation clutter.
 
 ## Problem
@@ -91,25 +91,36 @@ Extend existing shell hooks with objective checks before adding semantic LLM gat
 5. If `SPDD: full`, require staged changes under `spdd/prompt/` or a documented reason why only `requirements/` or `spdd/analysis/` changed.
 6. Keep regex/path checks blocking only when they are deterministic and low-noise.
 
-### Phase 5: Small LLM Guardrails
+### Phase 5: Lightweight Semantic Guardrails
 
-Add advisory LLM-based checks for semantic alignment, using small and fast models where practical:
+Add advisory semantic-alignment checks that run cheaply on every commit. Start with deterministic implementations (AST diff + regex heuristics) and only later promote to LLM/SLM-backed checks once the baseline is well understood:
 
 1. Warn when a diff appears to change behavior but no `specs/` file changed.
 2. Warn when a commit claims `SPDD lightweight` while touching high-risk domains such as sync, reconciliation, authorization, entitlement, or API contracts.
 3. Warn when implementation changes add operations, dependencies, defaults, error messages, or validation rules not represented in the related REASONS Canvas.
 4. Warn when review findings appear unresolved.
-5. Keep LLM checks advisory at first; promote only stable, low-false-positive checks to blocking.
-6. Record model choice, prompt, and known limitations so the guardrail itself remains reviewable.
+5. Keep all semantic checks advisory at first; promote individual checks to blocking only after Phase 5b's false-positive gate is satisfied.
+6. Record the detection technique (regex / AST / future LLM) and known limitations so the guardrail itself remains reviewable.
+
+### Phase 5b: LLM/SLM Advisory Layer (Future)
+
+Once the deterministic baseline (Phase 5) is stable, layer LLM/SLM-backed semantic checks on top to catch drift the AST/regex pass cannot see (e.g. "this implementation contradicts the canvas's stated invariant"):
+
+1. Pick a small/fast model and version the prompt(s) used for each check.
+2. Run as advisory only — no blocking commits on first introduction.
+3. Track false positives in `spdd/review/advisory-fp-log.md` (one entry per surfaced warning that the author judged spurious).
+4. Define a promotion criterion (e.g. <X% FP rate over N commits, or zero false positives over M consecutive triggers) before any LLM-backed check moves from advisory to blocking.
+5. Document model choice, prompt version, and limitations alongside each check so the guardrail itself remains reviewable.
+6. Phase 5b is explicitly out of scope for the initial Story 28 close-out — it is the natural follow-up.
 
 ### Phase 6: Guidance Pruning
 
-Prevent agentic guidelines from growing forever:
+Prevent agentic guidelines from growing forever. Materialize the discipline as a checklist at `docs/spdd-guideline-audit-checklist.md` so future SPDD process changes are forced through it:
 
 1. Before adding new guidance, identify the current canonical location for that topic.
 2. Prefer replacing or consolidating older instructions over appending another section.
 3. Keep path-specific instructions focused on path-specific rules; link to SPDD workflow docs instead of repeating them.
-4. Add a periodic guideline audit that removes stale, duplicated, or overly broad instructions.
+4. Add a periodic guideline audit (codified in `docs/spdd-guideline-audit-checklist.md`) that removes stale, duplicated, or overly broad instructions.
 5. Require any new always-on instruction to state what existing instruction it replaces or why it must be additive.
 
 ## Acceptance Criteria
@@ -132,20 +143,21 @@ Prevent agentic guidelines from growing forever:
 
 - [x] Commit trailers or equivalent metadata can identify the related prompt and whether behavior changed (`SPDD-Prompt:`, `Behavior-Changed:` trailers).
 - [x] Deterministic hooks validate paths and required artifact categories (`precommit-spdd-gate.sh`, `commitmsg-spdd-instruction-gate.sh`).
-- [x] Advisory LLM checks can report likely SPDD drift without blocking commits initially (`advisory-spdd-lint.sh` + `advisory-spdd-lint-ast.mjs`).
-- [x] The LLM guardrail prompt is versioned and concise enough to run with small models (tree-sitter AST diffing, not LLM-based).
-- [ ] False positives from LLM checks are tracked before making any semantic check blocking.
+- [x] Advisory deterministic semantic checks can report likely SPDD drift without blocking commits (`advisory-spdd-lint.sh` regex heuristics + `advisory-spdd-lint-ast.mjs` tree-sitter AST diff).
+- [x] Each advisory check records its detection technique (regex / AST) and known limitations in-source so the guardrail itself remains reviewable.
+- [ ] **(Phase 5b — deferred)** When LLM/SLM-backed advisory checks are added, false-positive tracking is wired up at `spdd/review/advisory-fp-log.md` and a documented promotion criterion gates any move to blocking. Tracked against Phase 5b; explicitly out of scope for this story's close-out.
 
 ### Guideline Hygiene
 
 - [x] Any changed agent guidance removes or consolidates obsolete text where possible.
 - [x] Path-specific instruction files do not duplicate the global SPDD flow.
-- [ ] A guideline audit checklist exists for future SPDD process changes.
+- [ ] A guideline audit checklist exists at `docs/spdd-guideline-audit-checklist.md` for future SPDD process changes.
 
 ## Scope Out
 
 - Fully automated semantic proof that code and REASONS Canvas are equivalent.
 - Blocking LLM-based commit hooks on the first iteration.
+- Phase 5b LLM/SLM-backed advisory checks themselves — deferred to a follow-up cycle once the deterministic baseline is well-understood. Story 28 closes once the audit checklist (Phase 6) lands; LLM/SLM work tracks separately.
 - Archiving all historical requirements or specs.
 - Replacing `specs/` with `spdd/prompt/` as the behavior source of truth.
 - Moving active prompts into archive just to reduce directory size.
@@ -157,7 +169,7 @@ This story should use full SPDD before implementation because it changes contrib
 1. Run `/spdd-analysis` against this requirement and the current SPDD docs/hooks.
 2. Create a REASONS Canvas in `spdd/prompt/` before modifying hooks or always-on instructions.
 3. Prefer deterministic shell checks for hard blocking behavior.
-4. Use LLM checks as advisory until measured false-positive rates are acceptable.
+4. Use any future LLM-backed checks as advisory until measured false-positive rates meet the Phase 5b promotion criterion.
 5. Run `/spdd-code-review` with a separate reviewer agent before merge.
 
 ## Notes for Concurrent Agents

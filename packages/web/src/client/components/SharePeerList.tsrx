@@ -1,4 +1,8 @@
 import type { SharePeer } from "../api-contracts.mts";
+import {
+  SpaceTrustControls,
+  type SpaceTrustValues,
+} from "./SpaceTrustControls.tsrx";
 
 const AVATAR_CLASSES = [
   "bg-(--color-accent) text-white",
@@ -66,10 +70,19 @@ export component SharePeerList(&{
   peers,
   onRevoke,
   onCapabilityChange,
+  trustCapsByPeer,
+  onTrustChange,
+  trustBusyPeerId,
 }: {
   peers: SharePeer[];
   onRevoke: (peerId: string) => void;
   onCapabilityChange?: (peerId: string, capability: "Read" | "Write") => void;
+  /** Outgoing trust caps that *we* have granted each peer for this space. */
+  trustCapsByPeer?: Record<string, SpaceTrustValues>;
+  /** Persist a per-peer trust grant change for this space. */
+  onTrustChange?: (peerId: string, next: SpaceTrustValues) => void;
+  /** Peer with an in-flight trust mutation; controls disabled while equal. */
+  trustBusyPeerId?: string | null;
 }) {
   <div>
     <div>
@@ -122,6 +135,18 @@ export component SharePeerList(&{
                     peer.transferDirection,
                   )}`}
                 </p>
+                if (onTrustChange) {
+                  <SpaceTrustControls
+                    caps={trustCapsByPeer?.[peer.peerId] ??
+                      {
+                        canDiscover: false,
+                        canSyncFrom: false,
+                        canAnnounceTo: false,
+                      }}
+                    disabled={trustBusyPeerId === peer.peerId}
+                    onUpdate={(next) => onTrustChange(peer.peerId, next)}
+                  />
+                }
               </div>
             </div>
             <div class="flex items-center gap-2 md:shrink-0">

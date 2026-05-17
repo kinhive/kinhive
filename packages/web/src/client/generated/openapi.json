@@ -976,6 +976,117 @@
         }
       }
     },
+    "/api/trust/discoverable": {
+      "get": {
+        "tags": [
+          "handlers::trust"
+        ],
+        "summary": "List peers and spaces discoverable to this node.",
+        "operationId": "trust_discoverable",
+        "responses": {
+          "200": {
+            "description": "List of discoverable peers and spaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiscoverableEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trust/grant": {
+      "post": {
+        "tags": [
+          "handlers::trust"
+        ],
+        "summary": "Create or update a trust grant for a specific peer + space.",
+        "operationId": "trust_grant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustGrantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Trust grant created or updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustGrantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "handlers::trust"
+        ],
+        "summary": "Revoke a trust grant for a specific peer + space.",
+        "operationId": "trust_revoke",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustRevokeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Trust grant revoked or not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustRevokeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trust/grants": {
+      "get": {
+        "tags": [
+          "handlers::trust"
+        ],
+        "summary": "List all outgoing trust grants from this node.",
+        "operationId": "trust_grants_list",
+        "responses": {
+          "200": {
+            "description": "List of outgoing trust grants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OutgoingTrustGrant"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/validatePath": {
       "post": {
         "tags": [
@@ -1171,6 +1282,29 @@
           "direct",
           "relay"
         ]
+      },
+      "DiscoverableEntry": {
+        "type": "object",
+        "required": [
+          "granterNodeId",
+          "spaceId",
+          "canSyncFrom",
+          "canAnnounceTo"
+        ],
+        "properties": {
+          "canAnnounceTo": {
+            "type": "boolean"
+          },
+          "canSyncFrom": {
+            "type": "boolean"
+          },
+          "granterNodeId": {
+            "type": "string"
+          },
+          "spaceId": {
+            "type": "string"
+          }
+        }
       },
       "EntitlementListQuery": {
         "type": "object",
@@ -1517,6 +1651,33 @@
           "whitelistedPeers": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "OutgoingTrustGrant": {
+        "type": "object",
+        "required": [
+          "granteeNodeId",
+          "spaceId",
+          "canDiscover",
+          "canSyncFrom",
+          "canAnnounceTo"
+        ],
+        "properties": {
+          "canAnnounceTo": {
+            "type": "boolean"
+          },
+          "canDiscover": {
+            "type": "boolean"
+          },
+          "canSyncFrom": {
+            "type": "boolean"
+          },
+          "granteeNodeId": {
+            "type": "string"
+          },
+          "spaceId": {
+            "type": "string"
           }
         }
       },
@@ -1968,6 +2129,95 @@
           "download",
           "bidirectional"
         ]
+      },
+      "TrustCaps": {
+        "type": "object",
+        "description": "Per-space, per-peer trust capabilities.\n\nEach field is independent — a peer can be discoverable without being\nsyncable, or syncable without receiving announcements.",
+        "required": [
+          "can_discover",
+          "can_sync_from",
+          "can_announce_to"
+        ],
+        "properties": {
+          "can_announce_to": {
+            "type": "boolean",
+            "description": "Granter will announce new content availability to grantee for this space."
+          },
+          "can_discover": {
+            "type": "boolean",
+            "description": "Grantee can learn about granter's existence on this space."
+          },
+          "can_sync_from": {
+            "type": "boolean",
+            "description": "Grantee can download content from granter for this space."
+          }
+        }
+      },
+      "TrustGrantInput": {
+        "type": "object",
+        "required": [
+          "granteeNodeId",
+          "spaceId"
+        ],
+        "properties": {
+          "canAnnounceTo": {
+            "type": "boolean"
+          },
+          "canDiscover": {
+            "type": "boolean"
+          },
+          "canSyncFrom": {
+            "type": "boolean"
+          },
+          "granteeNodeId": {
+            "type": "string"
+          },
+          "spaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "TrustGrantResponse": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TrustRevokeInput": {
+        "type": "object",
+        "required": [
+          "granteeNodeId",
+          "spaceId"
+        ],
+        "properties": {
+          "granteeNodeId": {
+            "type": "string"
+          },
+          "spaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "TrustRevokeResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revoked"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "revoked": {
+            "type": "boolean",
+            "description": "Whether a grant was actually present and removed."
+          }
+        }
       },
       "ValidatePathInput": {
         "type": "object",

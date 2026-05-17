@@ -8,4 +8,5 @@ pub mod share_ticket_flow;
 pub mod sqlite_seed;
 pub mod support;
 pub mod sync_progress_query;
+pub mod test_download_cluster;
 pub mod ticket_string_helper;

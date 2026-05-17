@@ -45,3 +45,13 @@ export type ConflictResolveResponse = Schemas["ConflictResolveResponse"];
 export type BulkConflictResolveInput = Schemas["BulkConflictResolveInput"];
 export type BulkConflictResolveResponse =
 	Schemas["BulkConflictResolveResponse"];
+
+// ── Per-space directional trust (Story 18) ─────────────────────────────────────────
+
+export type TrustCaps = Schemas["TrustCaps"];
+export type TrustGrantInput = Schemas["TrustGrantInput"];
+export type TrustGrantResponse = Schemas["TrustGrantResponse"];
+export type TrustRevokeInput = Schemas["TrustRevokeInput"];
+export type TrustRevokeResponse = Schemas["TrustRevokeResponse"];
+export type OutgoingTrustGrant = Schemas["OutgoingTrustGrant"];
+export type DiscoverableEntry = Schemas["DiscoverableEntry"];

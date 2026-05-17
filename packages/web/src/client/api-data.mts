@@ -4,6 +4,7 @@ import type {
 	BulkConflictResolveResponse,
 	ConflictResolveInput,
 	ConflictResolveResponse,
+	DiscoverableEntry,
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteRedeemInput,
@@ -11,6 +12,7 @@ import type {
 	JoinedTicket,
 	MountInfo,
 	NodeInfo,
+	OutgoingTrustGrant,
 	PeerGrantUpdateInput,
 	PeerSession,
 	Share,
@@ -19,11 +21,18 @@ import type {
 	SyncConflictRecord,
 	SyncProgress,
 	TicketRevokeInput,
+	TrustGrantInput,
+	TrustGrantResponse,
+	TrustRevokeInput,
+	TrustRevokeResponse,
 } from "./api-contracts.mts";
 import { apiRestClient } from "./api-rest.mts";
 import {
 	createInviteWithPolicy,
 	createShareWithPolicy,
+	grantTrustWithPolicy,
+	listDiscoverableCached,
+	listTrustGrantsCached,
 	redeemInviteWithPolicy,
 	removeShareWithPolicy,
 	resolveAllConflictsWithPolicy,
@@ -31,6 +40,7 @@ import {
 	revokePeerWithPolicy,
 	revokeSharePeerWithPolicy,
 	revokeTicketWithPolicy,
+	revokeTrustWithPolicy,
 	updatePeerGrantWithPolicy,
 } from "./cache/mutationPolicies.mts";
 import { apiQueryClient } from "./cache/queryClient.mts";
@@ -110,4 +120,11 @@ export const apiDataClient = {
 		input: BulkConflictResolveInput,
 	): Promise<BulkConflictResolveResponse> =>
 		resolveAllConflictsWithPolicy(input),
+	listTrustGrants: (): Promise<OutgoingTrustGrant[]> => listTrustGrantsCached(),
+	listDiscoverable: (): Promise<DiscoverableEntry[]> =>
+		listDiscoverableCached(),
+	grantTrust: (input: TrustGrantInput): Promise<TrustGrantResponse> =>
+		grantTrustWithPolicy(input),
+	revokeTrust: (input: TrustRevokeInput): Promise<TrustRevokeResponse> =>
+		revokeTrustWithPolicy(input),
 };

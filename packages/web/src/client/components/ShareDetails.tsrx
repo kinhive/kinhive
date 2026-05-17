@@ -3,6 +3,7 @@ import { apiDataClient } from "../api-data.mts";
 import type {
   ConflictResolveInput,
   MountInfo,
+  OutgoingTrustGrant,
   Share,
   SharePeer,
   SyncConflictRecord,
@@ -12,6 +13,7 @@ import type {
 import { startPolling } from "../utils/polling.mts";
 import { ShareSyncStatus } from "./ShareSyncStatus.tsrx";
 import { SharePeerList } from "./SharePeerList.tsrx";
+import type { SpaceTrustValues } from "./SpaceTrustControls.tsrx";
 
 const TERMINAL_PHASES = new Set(["completed", "error"]);
 
@@ -55,6 +57,8 @@ export component ShareDetails(&{
   let peerLoadSeq = 0;
   let &[showRemoveConfirm] = track(false);
   let &[removing] = track(false);
+  let &[trustCapsByPeer] = track<Record<string, SpaceTrustValues>>({});
+  let &[trustBusyPeerId] = track<string | null>(null);
 
   function buildConstraints(): TicketConstraint[] {
     const constraints: TicketConstraint[] = [];
@@ -105,6 +109,67 @@ export component ShareDetails(&{
       if (seq === peerLoadSeq) {
         peers = [];
       }
+    }
+  }
+
+  async function loadTrustCaps() {
+    try {
+      const grants = await apiDataClient.listTrustGrants() as OutgoingTrustGrant[];
+      trustCapsByPeer = grants.filter(
+        (grant) => grant.spaceId === shareId,
+      ).reduce<Record<string, SpaceTrustValues>>((acc, grant) => {
+        acc[grant.granteeNodeId] = {
+          canDiscover: grant.canDiscover,
+          canSyncFrom: grant.canSyncFrom,
+          canAnnounceTo: grant.canAnnounceTo,
+        };
+        return acc;
+      }, {});
+    } catch {
+      // Trust caps are optional UI — silently fall back to empty.
+    }
+  }
+
+  async function changeTrustCaps(peerId: string, next: SpaceTrustValues) {
+    const previous = trustCapsByPeer[peerId];
+    // Optimistic update for snappy UI.
+    trustCapsByPeer = { ...trustCapsByPeer, [peerId]: next };
+    trustBusyPeerId = peerId;
+    error = null;
+    try {
+      const noneGranted =
+        !next.canDiscover && !next.canSyncFrom && !next.canAnnounceTo;
+      if (noneGranted) {
+        await apiDataClient.revokeTrust(
+          {
+            granteeNodeId: peerId,
+            spaceId: shareId,
+          },
+        );
+        const { [peerId]: _omit, ...rest } = trustCapsByPeer;
+        trustCapsByPeer = rest;
+      } else {
+        await apiDataClient.grantTrust(
+          {
+            granteeNodeId: peerId,
+            spaceId: shareId,
+            canDiscover: next.canDiscover,
+            canSyncFrom: next.canSyncFrom,
+            canAnnounceTo: next.canAnnounceTo,
+          },
+        );
+      }
+    } catch (e) {
+      error = (e as Error).message;
+      // Roll back on failure.
+      if (previous) {
+        trustCapsByPeer = { ...trustCapsByPeer, [peerId]: previous };
+      } else {
+        const { [peerId]: _omit, ...rest } = trustCapsByPeer;
+        trustCapsByPeer = rest;
+      }
+    } finally {
+      trustBusyPeerId = null;
     }
   }
 
@@ -259,6 +324,7 @@ export component ShareDetails(&{
     loadShare();
     loadPeers();
     loadConflicts();
+    loadTrustCaps();
     pollSyncProgress();
 
     const stopFast = startPolling(() => {
@@ -444,6 +510,9 @@ export component ShareDetails(&{
               {peers}
               onRevoke={revokePeer}
               onCapabilityChange={changePeerCapability}
+              {trustCapsByPeer}
+              {trustBusyPeerId}
+              onTrustChange={changeTrustCaps}
             />
 
             <div>

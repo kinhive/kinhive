@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Ready (existing TestNode harness proven in e2e_backend_multi_app.rs, extension path clear)
+- State: Done
+- Readiness: `TestDownloadCluster` ships at `packages/backend/tests/common/test_download_cluster.rs` and is exercised by `tests/multi_peer_download.rs` (4 acceptance tests, all green on real loopback Iroh).
 
 ## Story
 
@@ -26,14 +26,14 @@ Tests in `multi_source_download.rs` verify trust filtering, provider registry, a
 
 ## Acceptance Criteria
 
-- [ ] `TestDownloadCluster` helper struct that creates N `TestNode` instances with mutual trust grants
-- [ ] Helper to ingest a blob into one node's store and register it in `ContentProviderRegistry` on another
-- [ ] Test: 2 providers, 1 consumer — consumer downloads blob from provider via `get_bytes_multi_source`
-- [ ] Test: 3 providers registered, 1 fails (shut down) — consumer still downloads from remaining 2
-- [ ] Test: blob downloaded from remote is announced to other peers (batch announcement flow)
-- [ ] Test: provider without `can_sync_from` trust is skipped, trusted provider serves the blob
-- [ ] All tests use real Iroh endpoints on loopback (no mocks)
-- [ ] `TestDownloadCluster::close()` cleanly shuts down all nodes
+- [x] `TestDownloadCluster` helper struct that creates N nodes (each with its own iroh `Endpoint`, blob store, ticket store, and shared `MemoryLookup` so peers resolve EndpointId → EndpointAddr without DNS or relay).
+- [x] Helper to ingest a blob into one node's store and register it in `ContentProviderRegistry` on another (`TestDownloadCluster::ingest_blob_for`).
+- [x] Test: 2 providers, 1 consumer — consumer downloads blob from provider via `get_bytes_multi_source` (`two_providers_one_consumer_downloads_real_bytes`).
+- [x] Test: 3 providers registered, 1 shut down — consumer still downloads from remaining providers (`failover_when_one_provider_is_down`).
+- [x] Test: blob downloaded from remote is announced and the receiving peer registers the consumer in its `ContentProviderRegistry` (`announce_after_download_registers_consumer_as_provider`).
+- [x] Test: provider without `can_sync_from` trust is skipped, trusted provider serves the blob (`untrusted_provider_skipped_trusted_provider_succeeds`).
+- [x] All tests use real Iroh endpoints on loopback (no mocks; relay disabled, address resolution via in-memory `MemoryLookup`).
+- [x] `TestDownloadCluster::close()` cleanly shuts down all nodes via `iroh::protocol::Router::shutdown` and aborts the blob-auth task.
 
 ## Technical Notes
 

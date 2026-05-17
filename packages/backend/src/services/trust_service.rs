@@ -7,6 +7,7 @@ use crate::AppState;
 use crate::domain::event_emitter;
 use crate::domain::trust_reducer::{TrustCaps, TrustEvent, TrustState};
 use crate::error::AppError;
+use utoipa::ToSchema;
 
 /// Create or update a trust grant for a specific peer + space.
 pub async fn grant_trust(
@@ -179,7 +180,7 @@ pub fn build_announcement_for_peer(trust_state: &TrustState) -> Vec<TrustGrantAn
 
 // ── Result types ─────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OutgoingTrustGrant {
     pub grantee_node_id: String,
@@ -189,7 +190,7 @@ pub struct OutgoingTrustGrant {
     pub can_announce_to: bool,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoverableEntry {
     pub granter_node_id: String,

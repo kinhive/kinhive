@@ -420,6 +420,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trust/discoverable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List peers and spaces discoverable to this node. */
+        get: operations["trust_discoverable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust/grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update a trust grant for a specific peer + space. */
+        post: operations["trust_grant"];
+        /** Revoke a trust grant for a specific peer + space. */
+        delete: operations["trust_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all outgoing trust grants from this node. */
+        get: operations["trust_grants_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/validatePath": {
         parameters: {
             query?: never;
@@ -479,6 +531,12 @@ export interface components {
         ConflictResolveStrategy: "keep_local" | "keep_remote" | "keep_both";
         /** @enum {string} */
         ConnectionPath: "unknown" | "direct" | "relay";
+        DiscoverableEntry: {
+            canAnnounceTo: boolean;
+            canSyncFrom: boolean;
+            granterNodeId: string;
+            spaceId: string;
+        };
         EntitlementListQuery: {
             ticketId: string;
         };
@@ -573,6 +631,13 @@ export interface components {
             nodeAddr: components["schemas"]["NodeAddrResponse"];
             nodeId: string;
             whitelistedPeers: number;
+        };
+        OutgoingTrustGrant: {
+            canAnnounceTo: boolean;
+            canDiscover: boolean;
+            canSyncFrom: boolean;
+            granteeNodeId: string;
+            spaceId: string;
         };
         /**
          * @description Purpose for root-path validation.
@@ -697,6 +762,39 @@ export interface components {
         TicketStatus: "pending" | "claimed" | "expired" | "revoked";
         /** @enum {string} */
         TransferDirection: "idle" | "upload" | "download" | "bidirectional";
+        /**
+         * @description Per-space, per-peer trust capabilities.
+         *
+         *     Each field is independent — a peer can be discoverable without being
+         *     syncable, or syncable without receiving announcements.
+         */
+        TrustCaps: {
+            /** @description Granter will announce new content availability to grantee for this space. */
+            can_announce_to: boolean;
+            /** @description Grantee can learn about granter's existence on this space. */
+            can_discover: boolean;
+            /** @description Grantee can download content from granter for this space. */
+            can_sync_from: boolean;
+        };
+        TrustGrantInput: {
+            canAnnounceTo?: boolean;
+            canDiscover?: boolean;
+            canSyncFrom?: boolean;
+            granteeNodeId: string;
+            spaceId: string;
+        };
+        TrustGrantResponse: {
+            ok: boolean;
+        };
+        TrustRevokeInput: {
+            granteeNodeId: string;
+            spaceId: string;
+        };
+        TrustRevokeResponse: {
+            ok: boolean;
+            /** @description Whether a grant was actually present and removed. */
+            revoked: boolean;
+        };
         ValidatePathInput: {
             purpose: components["schemas"]["PathPurpose"];
             rootPath: string;
@@ -1523,6 +1621,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    trust_discoverable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of discoverable peers and spaces */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverableEntry"][];
+                };
+            };
+        };
+    };
+    trust_grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrustGrantInput"];
+            };
+        };
+        responses: {
+            /** @description Trust grant created or updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustGrantResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    trust_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrustRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Trust grant revoked or not found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustRevokeResponse"];
+                };
+            };
+        };
+    };
+    trust_grants_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of outgoing trust grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutgoingTrustGrant"][];
                 };
             };
         };

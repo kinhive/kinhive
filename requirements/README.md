@@ -20,13 +20,12 @@
 
 | #   | Story                                                          | Status |
 | --- | -------------------------------------------------------------- | ------ |
-| 18  | Per-Space Directional Trust Model                              | 🔶     |
 | 28  | SPDD AI-First Workflow Guardrails                              | 🔶     |
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
 | 44  | Test Categorization and Selective Execution                    | 📐     |
-| 55  | Multi-Peer Integration Test Harness for Download Tests         | 📐     |
 | 57  | Endgame Mode for Chunk-Level Parallel Downloads                | 📐     |
+| 58  | LEANN Local Semantic Code Search via MCP                       | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
@@ -60,6 +59,7 @@
 | 14  | Multi-Source Sync and Space Identity Model                     | ✅     |
 | 15  | Documentation Directory Restructuring                          | ✅     |
 | 16  | Conflict Resolution UI                                         | ✅     |
+| 18  | Per-Space Directional Trust Model                              | ✅     |
 | 20  | Comprehensive Prettier Enforcement Across All Tools            | ✅     |
 | 24  | Active Peer Disconnection on Access Revocation                 | ✅     |
 | 25  | Upgrade Iroh to v1.0.0-rc.0                                    | ✅     |
@@ -76,7 +76,8 @@
 | 42  | Lightweight Waiver Archiving                                   | ✅     |
 | 43  | CI Minutes Budget Reduction                                    | ✅     |
 | 45  | BlobShareIndex Scalability Optimizations                       | ✅     |
+| 55  | Multi-Peer Integration Test Harness for Download Tests         | ✅     |
 
 ---
 
-_Last updated: 2026-05-17 12:45 UTC_
+_Last updated: 2026-05-17 20:42 UTC_

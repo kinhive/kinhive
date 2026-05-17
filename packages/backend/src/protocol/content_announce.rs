@@ -51,7 +51,7 @@ impl ProtocolHandler for ContentAnnounceHandler {
     async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
         let remote_id = conn.remote_id().to_string();
 
-        let (_send, mut recv) = conn
+        let (mut send, mut recv) = conn
             .accept_bi()
             .await
             .map_err(|e| io::Error::other(format!("accept_bi failed: {e}")))?;
@@ -87,6 +87,10 @@ impl ProtocolHandler for ContentAnnounceHandler {
             }
         }
 
+        // Close the reply stream cleanly so the sender can wait on it as a
+        // "announcement processed" checkpoint rather than racing the QUIC
+        // connection-close path.
+        let _ = send.finish();
         Ok(())
     }
 }
@@ -108,13 +112,47 @@ pub async fn announce_content_to_peer(
         .await
         .context("connect content-announce")?;
 
-    let (mut send, _) = conn.open_bi().await.context("open_bi")?;
+    let (mut send, mut recv) = conn.open_bi().await.context("open_bi")?;
 
     let bytes = serde_json::to_vec(announcement).context("serialize announcement")?;
     send.write_all(&bytes).await.context("write announcement")?;
     send.finish().context("finish send")?;
 
+    // Wait for the receiver's reply-stream FIN before tearing down the
+    // connection. The handler doesn't reply, so the read returns Ok(0) once
+    // the server has finished accepting our payload — this gives us a deterministic
+    // checkpoint that the announcement was processed instead of racing against
+    // the connection-close path.
+    let _ = recv.read_to_end(0).await;
+
     Ok(())
+}
+
+/// Compute the list of peer node IDs eligible to receive a content announcement
+/// for the given space.
+///
+/// A peer is eligible if `our_node_id` has issued them a grant whose effective
+/// caps for `space_id` include `can_announce_to` (resolved with wildcard fallback
+/// via [`TrustState::can_announce_to`]).
+///
+/// Pure trust-cache query, no network. Exposed primarily for testing the
+/// announcement-scoping invariant from [Story 18]; production callers should
+/// prefer [`announce_content_to_peers`].
+pub async fn eligible_announce_targets(
+    state: &crate::AppState,
+    space_id: &str,
+) -> Result<Vec<String>> {
+    let grants = state
+        .ticket_store
+        .list_trust_grants_from(&state.our_node_id)
+        .await?;
+    let mut targets = Vec::new();
+    for (peer_id, trust_state) in grants {
+        if trust_state.can_announce_to(space_id) {
+            targets.push(peer_id);
+        }
+    }
+    Ok(targets)
 }
 
 /// Announce content availability to all peers that have been granted
@@ -131,12 +169,8 @@ pub async fn announce_content_to_peers(
         return;
     }
 
-    let grants = match state
-        .ticket_store
-        .list_trust_grants_from(&state.our_node_id)
-        .await
-    {
-        Ok(g) => g,
+    let targets = match eligible_announce_targets(state, space_id).await {
+        Ok(t) => t,
         Err(e) => {
             warn!(error = %e, "failed to list trust grants for content announcement");
             return;
@@ -148,11 +182,7 @@ pub async fn announce_content_to_peers(
         content_hashes,
     };
 
-    for (peer_id, trust_state) in &grants {
-        if !trust_state.can_announce_to(space_id) {
-            continue;
-        }
-
+    for peer_id in targets {
         let Ok(node_id) = peer_id.parse::<iroh::EndpointId>() else {
             warn!(peer = %peer_id, "invalid EndpointId in trust grant — skipping announcement");
             continue;

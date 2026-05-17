@@ -149,7 +149,11 @@ pub struct ServerHandles {
         handlers::shares::conflict_resolve_all,
         handlers::invites::invite_create,
         handlers::invites::invite_list,
-        handlers::invites::invite_redeem
+        handlers::invites::invite_redeem,
+        handlers::trust::trust_grant,
+        handlers::trust::trust_revoke,
+        handlers::trust::trust_grants_list,
+        handlers::trust::trust_discoverable
     ),
     components(schemas(
         NodeAddrResponse,
@@ -194,7 +198,12 @@ pub struct ServerHandles {
         TicketConstraint,
         TicketStatus,
         ErrorResponse,
-        store::content_provider_registry::ProviderStats
+        store::content_provider_registry::ProviderStats,
+        handlers::trust::TrustGrantInput,
+        handlers::trust::TrustRevokeInput,
+        services::trust_service::OutgoingTrustGrant,
+        services::trust_service::DiscoverableEntry,
+        domain::trust_reducer::TrustCaps
     )),
     tags(
         (name = "api", description = "Kinhive backend HTTP API")

@@ -4,6 +4,7 @@ import type {
 	BulkConflictResolveResponse,
 	ConflictResolveInput,
 	ConflictResolveResponse,
+	DiscoverableEntry,
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteListItem,
@@ -12,6 +13,7 @@ import type {
 	JoinedTicket,
 	MountInfo,
 	NodeInfo,
+	OutgoingTrustGrant,
 	PeerGrantResponse,
 	PeerGrantUpdateInput,
 	PeerRevokeInput,
@@ -26,6 +28,10 @@ import type {
 	SyncProgress,
 	TicketConstraintUpdateInput,
 	TicketRevokeInput,
+	TrustGrantInput,
+	TrustGrantResponse,
+	TrustRevokeInput,
+	TrustRevokeResponse,
 } from "./api-contracts.mts";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -72,6 +78,11 @@ export interface ApiRestClient {
 	resolveAllConflicts(
 		input: BulkConflictResolveInput,
 	): Promise<BulkConflictResolveResponse>;
+	// Per-space directional trust (Story 18)
+	listTrustGrants(): Promise<OutgoingTrustGrant[]>;
+	listDiscoverable(): Promise<DiscoverableEntry[]>;
+	grantTrust(input: TrustGrantInput): Promise<TrustGrantResponse>;
+	revokeTrust(input: TrustRevokeInput): Promise<TrustRevokeResponse>;
 }
 
 export const apiRestClient: ApiRestClient = {
@@ -157,6 +168,20 @@ export const apiRestClient: ApiRestClient = {
 	resolveAllConflicts: (input) =>
 		request<BulkConflictResolveResponse>("conflicts/resolve-all", {
 			method: "POST",
+			body: JSON.stringify(input),
+		}),
+	listTrustGrants: () =>
+		request<OutgoingTrustGrant[]>("trust/grants", { method: "GET" }),
+	listDiscoverable: () =>
+		request<DiscoverableEntry[]>("trust/discoverable", { method: "GET" }),
+	grantTrust: (input) =>
+		request<TrustGrantResponse>("trust/grant", {
+			method: "POST",
+			body: JSON.stringify(input),
+		}),
+	revokeTrust: (input) =>
+		request<TrustRevokeResponse>("trust/grant", {
+			method: "DELETE",
 			body: JSON.stringify(input),
 		}),
 };

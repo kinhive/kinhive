@@ -41,4 +41,42 @@ describe("SharePeerList", () => {
 			"Relay connection · Receiving changes",
 		);
 	});
+
+	it("renders directional trust toggles when onTrustChange is provided", () => {
+		const onTrustChange = vi.fn();
+		const target = document.createElement("div");
+		mountComponent(SharePeerList, {
+			target,
+			props: {
+				peers: [
+					{
+						peerId: "peer-trust-1",
+						capability: "Write",
+						connectionPath: "direct",
+						transferDirection: "bidirectional",
+						syncState: "syncing",
+					},
+				],
+				onRevoke: vi.fn(),
+				trustCapsByPeer: {
+					"peer-trust-1": {
+						canDiscover: true,
+						canSyncFrom: false,
+						canAnnounceTo: false,
+					},
+				},
+				onTrustChange,
+			},
+		});
+		expect(target.textContent).toContain("Discoverable");
+		expect(target.textContent).toContain("Sync from us");
+		expect(target.textContent).toContain("Announce to");
+		const checkboxes = target.querySelectorAll<HTMLInputElement>(
+			'input[type="checkbox"]',
+		);
+		expect(checkboxes.length).toBe(3);
+		expect(checkboxes[0]?.checked).toBe(true);
+		expect(checkboxes[1]?.checked).toBe(false);
+		expect(checkboxes[2]?.checked).toBe(false);
+	});
 });

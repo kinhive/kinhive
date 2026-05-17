@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -37,6 +37,20 @@ pub struct TrustRevokeInput {
     pub space_id: String,
 }
 
+// ── Response types ───────────────────────────────────────────────────────────
+
+#[derive(Serialize, ToSchema)]
+pub struct TrustGrantResponse {
+    pub ok: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct TrustRevokeResponse {
+    pub ok: bool,
+    /// Whether a grant was actually present and removed.
+    pub revoked: bool,
+}
+
 // ── Handlers ─────────────────────────────────────────────────────────────────
 
 /// Create or update a trust grant for a specific peer + space.
@@ -45,14 +59,14 @@ pub struct TrustRevokeInput {
     path = "/api/trust/grant",
     request_body = TrustGrantInput,
     responses(
-        (status = 200, description = "Trust grant created or updated"),
+        (status = 200, description = "Trust grant created or updated", body = TrustGrantResponse),
         (status = 400, description = "Invalid input")
     )
 )]
 pub async fn trust_grant(
     State(state): State<Arc<AppState>>,
     Json(input): Json<TrustGrantInput>,
-) -> Result<Json<serde_json::Value>, AppError> {
+) -> Result<Json<TrustGrantResponse>, AppError> {
     if input.grantee_node_id.is_empty() {
         return Err(AppError::bad_request("granteeNodeId is required"));
     }
@@ -68,7 +82,7 @@ pub async fn trust_grant(
 
     trust_service::grant_trust(&state, &input.grantee_node_id, &input.space_id, caps).await?;
 
-    Ok(Json(serde_json::json!({ "ok": true })))
+    Ok(Json(TrustGrantResponse { ok: true }))
 }
 
 /// Revoke a trust grant for a specific peer + space.
@@ -77,17 +91,17 @@ pub async fn trust_grant(
     path = "/api/trust/grant",
     request_body = TrustRevokeInput,
     responses(
-        (status = 200, description = "Trust grant revoked or not found"),
+        (status = 200, description = "Trust grant revoked or not found", body = TrustRevokeResponse),
     )
 )]
 pub async fn trust_revoke(
     State(state): State<Arc<AppState>>,
     Json(input): Json<TrustRevokeInput>,
-) -> Result<Json<serde_json::Value>, AppError> {
+) -> Result<Json<TrustRevokeResponse>, AppError> {
     let revoked =
         trust_service::revoke_trust(&state, &input.grantee_node_id, &input.space_id).await?;
 
-    Ok(Json(serde_json::json!({ "ok": true, "revoked": revoked })))
+    Ok(Json(TrustRevokeResponse { ok: true, revoked }))
 }
 
 /// List all outgoing trust grants from this node.
@@ -95,7 +109,7 @@ pub async fn trust_revoke(
     get,
     path = "/api/trust/grants",
     responses(
-        (status = 200, description = "List of outgoing trust grants")
+        (status = 200, description = "List of outgoing trust grants", body = [trust_service::OutgoingTrustGrant])
     )
 )]
 pub async fn trust_grants_list(
@@ -110,7 +124,7 @@ pub async fn trust_grants_list(
     get,
     path = "/api/trust/discoverable",
     responses(
-        (status = 200, description = "List of discoverable peers and spaces")
+        (status = 200, description = "List of discoverable peers and spaces", body = [trust_service::DiscoverableEntry])
     )
 )]
 pub async fn trust_discoverable(
