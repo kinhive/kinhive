@@ -17,6 +17,7 @@
 		"generate:openapi": "pnpm generate:openapi:backend && pnpm generate:openapi:types && pnpm prettier --write packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts",
 		"setup:git-commit-template": "git config commit.template .gitmessage.spdd.txt",
 		"check:openapi:generated": "bash scripts/check-openapi-generated.sh",
+		"leann:rebuild": "bash scripts/leann-rebuild.sh",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "eslint packages/web/src/ *.mjs",

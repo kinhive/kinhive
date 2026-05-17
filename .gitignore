@@ -19,3 +19,6 @@ target/
 # Local agent/session state
 .sisyphus/
 .tmp/
+
+# LEANN local semantic index (Story 58); per-developer, never committed.
+.leann/

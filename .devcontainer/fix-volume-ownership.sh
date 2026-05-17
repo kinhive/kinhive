@@ -19,6 +19,7 @@ DIRS=(
 	/home/node/.cache/opencode
 	/home/node/.cache/copilot
 	/home/node/.cache/ms-playwright
+	/home/node/.uv-tools
 )
 
 sudo mkdir -p "${DIRS[@]}"

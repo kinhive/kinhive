@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-05-17 — Story 58 implementation (LEANN local semantic code search via MCP)
+
+- Scope: .devcontainer/{Dockerfile,devcontainer.json,fix-volume-ownership.sh,post-create.sh}, opencode.jsonc, package.json, scripts/leann-rebuild.sh (NEW), .gitignore, requirements/[User-story-58]leann-local-semantic-code-search.md, requirements/README.md.
+- Why lightweight: Tooling-only change. No runtime behaviour of kinhive changes; the LEANN index lives at `.leann/` (gitignored, per-developer). The devcontainer changes (uv baked into Dockerfile, persistent `kinhive-uv-tools` volume, `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` / PATH wiring, post-create idempotent install) make the install survive rebuilds without redownloading PyTorch+CUDA on every container creation. No new domain concepts, no spec rewrites needed.
+- Risk check: `opencode.jsonc` and `devcontainer.json` validated as JSONC (parse OK, expected mcp/lsp/mounts/remoteEnv keys present). LEANN install verified end-to-end: `leann --version` resolves, `leann list` reports the `kinhive` index, `leann search kinhive "directional trust announcement scoping"` returns 5 high-quality hits all rooted in the directional-trust SPDD analyses (top score 0.584). Index build: 1782 chunks across 189 docs, ~16 MB on disk, scoped to tracked source + SPDD prose only (generated OpenAPI files filtered out via `grep -v packages/web/src/client/generated/`).
+- Follow-up: None for the install path. Optional next step is automating index refresh in a pre-commit hook — explicitly out of scope per the story's Scope Out section.
+
 ## 2026-05-17 — Story 18 close-out (per-space trust UI + announce wire), Story 28 refinement, Story 55 implementation, Story 58 draft, TSRX MCP
 
 - Scope: packages/backend/src/{handlers/trust,services/trust_service,domain/trust_reducer,protocol/content_announce,lib}.rs, packages/backend/tests/{multi_source_download.rs,multi_peer_download.rs (NEW),common/{mod.rs,test_download_cluster.rs (NEW)}}, packages/web/src/client/{api-contracts.mts,api-rest.mts,api-data.mts,cache/{mutationPolicies.mts,queryKeys.mts},components/{SharePeerList.tsrx,ShareDetails.tsrx,SpaceTrustControls.tsrx (NEW),**tests**/SharePeerList.test.mts}}, packages/web/src/client/generated/openapi.{json,d.ts}, opencode.jsonc, requirements/[User-story-{18,28,55,58}].md, requirements/README.md.

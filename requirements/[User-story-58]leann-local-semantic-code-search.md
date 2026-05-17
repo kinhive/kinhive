@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Ready (LEANN ships a stable MCP server `leann_mcp` with `leann_list` / `leann_search` tools; integration is install-and-configure only).
+- State: Done
+- Readiness: All four phases shipped. LEANN CLI + MCP server installed via `uv tool install` into the persistent `kinhive-uv-tools` volume; `kinhive` index built (1782 chunks / 189 docs / ~16 MB); `opencode.jsonc` registers the `leann` MCP server; rebuild script at `scripts/leann-rebuild.sh` wired into `pnpm leann:rebuild`.
 - Priority: Medium (developer experience — gives Sisyphus and other coding agents low-latency, offline semantic search across the kinhive repo without burning model context on grep round-trips).
 - Related:
   - https://github.com/yichuan-w/LEANN — graph-based selective recomputation vector index, "97% storage savings" pitch.
@@ -118,12 +118,12 @@ Acceptance:
 
 ## Acceptance Criteria
 
-- [ ] `leann_mcp` is installed and on `PATH`.
-- [ ] An index named `kinhive` exists locally and includes Rust, TS/TSRX, and SPDD prose.
-- [ ] The index excludes generated artifacts and vendored deps.
-- [ ] `opencode.jsonc` registers the LEANN MCP server (project-level scope).
-- [ ] A documented rebuild command exists.
-- [ ] At least one smoke-test semantic query returns a meaningful hit (e.g. "directional trust announcement scoping" → `content_announce.rs`).
+- [x] `leann_mcp` is installed at `/home/node/.uv-tools/bin/leann_mcp` and survives container rebuilds (persistent `kinhive-uv-tools` volume + `uv` baked into the Dockerfile + `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` / `PATH` set in `devcontainer.json`).
+- [x] An index named `kinhive` exists locally (`.leann/indexes/kinhive/`, ~16 MB) and indexes Rust, TS/TSRX, and SPDD prose — 1782 chunks across 189 documents.
+- [x] The index excludes generated artifacts and vendored deps via the `git ls-files` corpus + `grep -v 'packages/web/src/client/generated/'` filter in `scripts/leann-rebuild.sh`.
+- [x] `opencode.jsonc` registers the LEANN MCP server at project scope (`leann_mcp` over stdio).
+- [x] A documented rebuild command exists: `pnpm leann:rebuild` (wraps `scripts/leann-rebuild.sh` with `--force` / `--recompute` flags).
+- [x] Smoke-test passes: `leann search kinhive "directional trust announcement scoping"` returns top-5 hits all from the directional-trust analyses (top score 0.584; sources include `spdd/analysis/...bilateral-trust-and-sharing-primitives.md` and `spdd/analysis/GGQPA-008-...trust-announcement-ack-strategy.md`).
 
 ## Scope Out
 

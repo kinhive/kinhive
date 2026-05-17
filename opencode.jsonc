@@ -42,6 +42,15 @@
 			"enabled": true,
 			"command": ["npx", "-y", "@tsrx/mcp"],
 		},
+		// LEANN local semantic code search (Story 58). Indexes the repo locally;
+		// `leann_list` and `leann_search` give agents semantic retrieval without
+		// leaving the dev machine. Install via `uv tool install leann-core --with leann`.
+		// `leann_mcp` is on PATH because UV_TOOL_BIN_DIR is wired in devcontainer.json.
+		"leann": {
+			"type": "local",
+			"enabled": true,
+			"command": ["leann_mcp"],
+		},
 	},
 	"lsp": {
 		"typescript": {

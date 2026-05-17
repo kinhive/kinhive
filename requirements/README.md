@@ -25,7 +25,6 @@
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
 | 44  | Test Categorization and Selective Execution                    | 📐     |
 | 57  | Endgame Mode for Chunk-Level Parallel Downloads                | 📐     |
-| 58  | LEANN Local Semantic Code Search via MCP                       | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
@@ -77,7 +76,8 @@
 | 43  | CI Minutes Budget Reduction                                    | ✅     |
 | 45  | BlobShareIndex Scalability Optimizations                       | ✅     |
 | 55  | Multi-Peer Integration Test Harness for Download Tests         | ✅     |
+| 58  | LEANN Local Semantic Code Search via MCP                       | ✅     |
 
 ---
 
-_Last updated: 2026-05-17 20:42 UTC_
+_Last updated: 2026-05-17 21:57 UTC_

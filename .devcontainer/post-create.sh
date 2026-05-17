@@ -29,6 +29,19 @@ if ! command -v openspdd &> /dev/null; then
 fi
 echo "✓ openspdd $(openspdd -v 2>/dev/null || echo 'installed') available"
 
+# ── LEANN (Story 58): local semantic code search via MCP ──────────────────────
+# Installs the LEANN CLI + MCP server into the persistent kinhive-uv-tools volume.
+# `uv tool install` is idempotent; on rebuild this is a no-op when the volume is warm.
+# Pinning leann-core via UV_TOOL_DIR (set in devcontainer.json remoteEnv) keeps
+# binaries in /home/node/.uv-tools/bin rather than the container-overlayed ~/.local/share/uv.
+if command -v uv &> /dev/null; then
+	if ! command -v leann_mcp &> /dev/null; then
+		uv tool install leann-core --with leann || \
+			echo "⚠ leann install failed; run 'uv tool install leann-core --with leann' manually"
+	fi
+	command -v leann_mcp &> /dev/null && echo "✓ leann_mcp $(command -v leann_mcp) available"
+fi
+
 # Playwright OS deps are already baked into the Dockerfile; only install the browser binary here.
 pnpm exec playwright install chromium
 pnpm exec playwright-mcp --version

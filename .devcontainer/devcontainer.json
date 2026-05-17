@@ -24,6 +24,9 @@
 		// User configuration is installed by dotfiles into /home/node/.config/opencode.
 		"source=kinhive-opencode-state,target=/home/node/.local/state/opencode,type=volume",
 		"source=kinhive-opencode-cache,target=/home/node/.cache/opencode,type=volume",
+		// uv tool installs (Python tooling, e.g. LEANN core + MCP server). Survives
+		// container rebuilds so `uv tool install leann-core` doesn't redownload PyTorch + CUDA every time.
+		"source=kinhive-uv-tools,target=/home/node/.uv-tools,type=volume",
 		// Optional X11 socket mount: only used when PLAYWRIGHT_MCP_HEADED=1.
 		"source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
 	],
@@ -36,7 +39,12 @@
 		"PLAYWRIGHT_MCP_HEADED": "0",
 		"HOST_HOME": "${localEnv:HOME}",
 		"LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}",
-		"CODEX_LB_API_KEY": "${localEnv:CODEX_LB_API_KEY}"
+		"CODEX_LB_API_KEY": "${localEnv:CODEX_LB_API_KEY}",
+		// uv reads these to keep tool installs inside the persistent kinhive-uv-tools volume
+		// rather than ~/.local/share/uv (which is overlayed inside the container).
+		"UV_TOOL_DIR": "/home/node/.uv-tools/tools",
+		"UV_TOOL_BIN_DIR": "/home/node/.uv-tools/bin",
+		"PATH": "/home/node/.uv-tools/bin:${containerEnv:PATH}"
 	},
 	"features": {
 		"ghcr.io/devcontainers/features/copilot-cli:1": {
