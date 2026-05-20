@@ -34,10 +34,15 @@ echo "✓ openspdd $(openspdd -v 2>/dev/null || echo 'installed') available"
 # `uv tool install` is idempotent; on rebuild this is a no-op when the volume is warm.
 # Pinning leann-core via UV_TOOL_DIR (set in devcontainer.json remoteEnv) keeps
 # binaries in /home/node/.uv-tools/bin rather than the container-overlayed ~/.local/share/uv.
+#
+# `--torch-backend cpu` is mandatory: the default (`auto`) tries to pull a
+# multi-GB CUDA wheel that doesn't fit this devcontainer's memory budget and
+# we don't have a GPU to use it on anyway. Keep this flag in lockstep with
+# the explicit instruction in requirements/[User-story-58]*.md.
 if command -v uv &> /dev/null; then
 	if ! command -v leann_mcp &> /dev/null; then
-		uv tool install leann-core --with leann || \
-			echo "⚠ leann install failed; run 'uv tool install leann-core --with leann' manually"
+		uv tool install --torch-backend cpu leann-core --with leann || \
+			echo "⚠ leann install failed; run 'uv tool install --torch-backend cpu leann-core --with leann' manually"
 	fi
 	command -v leann_mcp &> /dev/null && echo "✓ leann_mcp $(command -v leann_mcp) available"
 fi

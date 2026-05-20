@@ -41,8 +41,13 @@ A local vector index over the repo (with on-demand embedding recomputation as LE
 Install LEANN's CLI globally so the MCP entry point (`leann_mcp`) is on `PATH`:
 
 ```bash
-uv tool install leann-core --with leann
+uv tool install --torch-backend cpu leann-core --with leann
 ```
+
+`--torch-backend cpu` is mandatory in this devcontainer: the default (`auto`)
+pulls a multi-GB CUDA wheel that doesn't fit our memory budget and we have
+no GPU to use it on. Same flag is hardcoded in `.devcontainer/post-create.sh`
+so devcontainer rebuilds stay reproducible.
 
 Acceptance:
 
