@@ -50,6 +50,7 @@
 		// rather than ~/.local/share/uv (which is overlayed inside the container).
 		"UV_TOOL_DIR": "/home/node/.uv-tools/tools",
 		"UV_TOOL_BIN_DIR": "/home/node/.uv-tools/bin",
+		"UV_LINK_MODE": "copy",
 		"PATH": "/home/node/.uv-tools/bin:${containerEnv:PATH}"
 	},
 	"features": {

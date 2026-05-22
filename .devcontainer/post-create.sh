@@ -56,14 +56,14 @@ if command -v leann &> /dev/null && [ -d "$PWD/.git" ]; then
 	mkdir -p .leann
 	if [ -d ".leann/indexes/${INDEX_NAME}" ]; then
 		# Incremental rebuild: detects added/changed files since last build.
-		nohup bash -c "leann watch '${INDEX_NAME}' --once" \
+		nohup bash -c "PYTHONUNBUFFERED=1 leann watch '${INDEX_NAME}' --once" \
 			> .leann/build.log 2>&1 < /dev/null &
 		disown $! 2>/dev/null || true
 		echo "✓ leann incremental rebuild started (tail .leann/build.log for progress)"
 	else
 		# First build: index everything tracked by git. AST-aware chunking helps
 		# semantic search over function/class boundaries for TS/Py.
-		nohup bash -c "leann build '${INDEX_NAME}' --docs \$(git ls-files | tr '\n' ' ') --use-ast-chunking" \
+		nohup bash -c "PYTHONUNBUFFERED=1 leann build '${INDEX_NAME}' --docs \$(git ls-files | tr '\n' ' ') --use-ast-chunking" \
 			> .leann/build.log 2>&1 < /dev/null &
 		disown $! 2>/dev/null || true
 		echo "✓ leann initial build started in background (tail .leann/build.log for progress)"
