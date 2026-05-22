@@ -4,6 +4,7 @@
 	"permission": {
 		"*": "ask",
 		"playwright_*": "allow",
+		"leann_*": "allow",
 		"external_directory": {
 			"/tmp/**": "allow",
 			"/usr/local/cargo/registry/**": "allow",
@@ -46,10 +47,13 @@
 		// `leann_list` and `leann_search` give agents semantic retrieval without
 		// leaving the dev machine. Install via `uv tool install leann-core --with leann`.
 		// `leann_mcp` is on PATH because UV_TOOL_BIN_DIR is wired in devcontainer.json.
+		// We invoke leann via the local wrapper so opencode's `resources/list` and
+		// `prompts/list` discovery probes get an immediate empty reply instead of
+		// timing out at 60s (upstream leann_mcp doesn't implement those methods).
 		"leann": {
 			"type": "local",
 			"enabled": true,
-			"command": ["leann_mcp"],
+			"command": ["python3", ".devcontainer/leann-mcp-wrapper.py"],
 		},
 	},
 	"lsp": {

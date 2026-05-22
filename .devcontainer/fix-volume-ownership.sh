@@ -19,7 +19,9 @@ DIRS=(
 	/home/node/.cache/opencode
 	/home/node/.cache/copilot
 	/home/node/.cache/ms-playwright
+	/home/node/.cache/huggingface
 	/home/node/.uv-tools
+	/home/node/.leann
 )
 
 sudo mkdir -p "${DIRS[@]}"

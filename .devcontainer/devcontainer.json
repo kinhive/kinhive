@@ -27,6 +27,12 @@
 		// uv tool installs (Python tooling, e.g. LEANN core + MCP server). Survives
 		// container rebuilds so `uv tool install leann-core` doesn't redownload PyTorch + CUDA every time.
 		"source=kinhive-uv-tools,target=/home/node/.uv-tools,type=volume",
+		// LEANN embedding-model cache (HuggingFace Contriever, ~88 MB). Without this
+		// volume the model re-downloads on every rebuild, blocking the first index build.
+		"source=kinhive-hf-cache,target=/home/node/.cache/huggingface,type=volume",
+		// LEANN project registry (~/.leann/projects.json + servers/). Tiny but needed
+		// so `leann list` and `leann_search` know which indexes exist after a rebuild.
+		"source=kinhive-leann-registry,target=/home/node/.leann,type=volume",
 		// Optional X11 socket mount: only used when PLAYWRIGHT_MCP_HEADED=1.
 		"source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
 	],

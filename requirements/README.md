@@ -37,6 +37,7 @@
 | 52  | Event Schema Versioning                                        | 📝     |
 | 53  | Trust Management UI                                            | 📝     |
 | 54  | Chunk-Level Parallel Downloads from Multiple Providers         | 📝     |
+| 59  | Node Runtime Upgrade to Node 26                                | 📝     |
 | 6   | Continuous Authorization Enforcement Across the Full Stack     | ⏸️🔶   |
 | 19  | Triage and Remediate Dependabot Security Alerts                | ⏸️🔶   |
 | 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
@@ -80,4 +81,4 @@
 
 ---
 
-_Last updated: 2026-05-22 20:04 UTC_
+_Last updated: 2026-05-22 21:17 UTC_

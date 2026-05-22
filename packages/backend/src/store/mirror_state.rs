@@ -139,8 +139,9 @@ impl MirrorEntryCursor {
                 LIMIT ?3
                 ",
             )?;
-            let rows =
-                statement.query_map(params![self.share_id, last_path, self.batch_size], |row| {
+            let rows = statement.query_map(
+                params![self.share_id, last_path, self.batch_size as i64],
+                |row| {
                     Ok(MirrorEntry {
                         share_id: row.get(0)?,
                         relative_path: row.get(1)?,
@@ -149,7 +150,8 @@ impl MirrorEntryCursor {
                         content_hash: row.get(3)?,
                         last_seen_revision: row.get(4)?,
                     })
-                })?;
+                },
+            )?;
             for row in rows {
                 rows_batch.push(row?);
             }
@@ -164,15 +166,17 @@ impl MirrorEntryCursor {
                 LIMIT ?2
                 ",
             )?;
-            let rows = statement.query_map(params![self.share_id, self.batch_size], |row| {
-                Ok(MirrorEntry {
-                    share_id: row.get(0)?,
-                    relative_path: row.get(1)?,
-                    path_kind: PathKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
-                    content_hash: row.get(3)?,
-                    last_seen_revision: row.get(4)?,
-                })
-            })?;
+            let rows =
+                statement.query_map(params![self.share_id, self.batch_size as i64], |row| {
+                    Ok(MirrorEntry {
+                        share_id: row.get(0)?,
+                        relative_path: row.get(1)?,
+                        path_kind: PathKind::from_str(&row.get::<_, String>(2)?)
+                            .map_err(to_sql_err)?,
+                        content_hash: row.get(3)?,
+                        last_seen_revision: row.get(4)?,
+                    })
+                })?;
             for row in rows {
                 rows_batch.push(row?);
             }

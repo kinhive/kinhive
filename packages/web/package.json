@@ -16,21 +16,21 @@
 		"test": "pnpm test:unit && pnpm test:integration && pnpm test:functional"
 	},
 	"dependencies": {
-		"@ripple-ts/vite-plugin": "0.3.52",
-		"@tanstack/query-core": "^5.100.9",
+		"@ripple-ts/vite-plugin": "0.3.65",
+		"@tanstack/query-core": "^5.100.13",
 		"dotenv": "^17.4.2",
-		"ripple": "0.3.52",
+		"ripple": "0.3.65",
 		"zod": "^4.4.3"
 	},
 	"devDependencies": {
-		"@storybook/html-vite": "^10.3.6",
+		"@storybook/html-vite": "^10.4.1",
 		"@tailwindcss/postcss": "^4.3.0",
 		"autoprefixer": "^10.5.0",
 		"happy-dom": "^20.9.0",
-		"postcss": "^8.5.14",
-		"storybook": "^10.3.6",
+		"postcss": "^8.5.15",
+		"storybook": "^10.4.1",
 		"tailwindcss": "^4.3.0",
-		"vite": "^8.0.11",
-		"vitest": "^4.1.5"
+		"vite": "^8.0.14",
+		"vitest": "^4.1.7"
 	}
 }
