@@ -7,7 +7,7 @@
 - Primary local run: `pnpm dev:all` (backend + web)
 - Optional split runs: `pnpm dev:backend` and `pnpm dev:web`
 - Build: `pnpm build`
-- Backend tests: `pnpm test:backend`
+- Backend tests: `pnpm test:backend` (full suite). Inner-loop: `pnpm test:backend:fast` (unit only, ~1s). Integration only: `pnpm test:backend:integ`.
 - Frontend tests: `pnpm test:frontend`
 - E2E tests: `pnpm test:e2e`
 
@@ -64,7 +64,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 - Backend Rust verification checklist:
   - `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check`
   - `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings`
-  - `cargo test --manifest-path packages/backend/Cargo.toml`
+  - `cargo test --manifest-path packages/backend/Cargo.toml` (or `pnpm test:backend`; inner-loop: `pnpm test:backend:fast` for unit only)
 - When creating or substantially updating architecture/process documentation, include Mermaid diagrams whenever they improve clarity (flows, state transitions, or component interactions).
 - After completing any task that edits files, include a short "Refactor Suggestions" section in the final response with concrete follow-up improvements for the touched areas.
 - When edits are large (multi-file, major UI/API reshape, or behavioral changes), include prioritized refactor suggestions and testing hardening suggestions by default.

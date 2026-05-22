@@ -8,8 +8,14 @@ High-performance Rust backend for peer-to-peer file synchronization using Iroh.
 # Build
 cargo build --manifest-path packages/backend/Cargo.toml
 
-# Run tests
-cargo test --manifest-path packages/backend/Cargo.toml
+# Run all tests (unit + integration, ~60-90s)
+pnpm test:backend
+
+# Fast inner-loop: unit tests only (~1s)
+pnpm test:backend:fast
+
+# Integration tests only (Iroh-backed, ~60-90s)
+pnpm test:backend:integ
 
 # Start dev server
 WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh pnpm dev:backend
@@ -269,31 +275,39 @@ for action in plan.actions {
 
 ## Testing
 
-### Unit tests
+Tests are split into tiers so the inner-loop stays fast. Use the `pnpm` aliases:
+
+| Tier        | Command                   | What runs                                                            | Time    |
+| ----------- | ------------------------- | -------------------------------------------------------------------- | ------- |
+| Unit (fast) | `pnpm test:backend:fast`  | `cargo nextest run --lib` — pure logic in `src/` (~95 tests)         | ~1s     |
+| Integration | `pnpm test:backend:integ` | `cargo nextest run --tests` — every binary in `tests/` (Iroh-backed) | ~60-90s |
+| All         | `pnpm test:backend`       | Library + every integration binary                                   | ~60-90s |
+
+### Unit tests (`pnpm test:backend:fast`)
+
+Pure logic in `packages/backend/src/`: reducers, the reconciler, auth hooks, config,
+ticket policy, watcher coalescing, mirror-state persistence, validation. No Iroh,
+no QUIC, no temp dirs that need cleanup. Designed for sub-second feedback during
+development.
+
+### Integration tests (`pnpm test:backend:integ`)
+
+Each file under `packages/backend/tests/` builds as its own binary and exercises
+the full HTTP API surface. Most binaries spin up real Iroh endpoints (loopback,
+relay disabled) — see `tests/common/support.rs::TestNode`. Slowest binaries are
+`e2e_sync`, `e2e_backend_multi_app`, `api_grants`, and `api_authorization`.
+
+Run a single binary directly when iterating:
 
 ```bash
-cargo test --manifest-path packages/backend/Cargo.toml --lib
+cargo nextest run --manifest-path packages/backend/Cargo.toml --test api_shares
 ```
 
-Covers:
-
-- Sort-merge reconciliation (7 tests)
-- Auth hooks (8 tests)
-- Mirror state persistence (4 tests)
-- Permission grants (2 tests)
-
-### Integration tests
+Memory-budget tests are `#[ignore]`-d and Linux-only; run them via:
 
 ```bash
-cargo test --manifest-path packages/backend/Cargo.toml --test api
+cargo test --manifest-path packages/backend/Cargo.toml -- --ignored memory_budget
 ```
-
-Covers:
-
-- Full HTTP API workflows
-- End-to-end read-only sync with progress tracking
-- Write-owned shares with file watchers
-- Peer allowlisting
 
 ## Important Constraints
 

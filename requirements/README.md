@@ -21,9 +21,9 @@
 | #   | Story                                                          | Status |
 | --- | -------------------------------------------------------------- | ------ |
 | 28  | SPDD AI-First Workflow Guardrails                              | 🔶     |
+| 44  | Test Categorization and Selective Execution                    | 🔶     |
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
-| 44  | Test Categorization and Selective Execution                    | 📐     |
 | 57  | Endgame Mode for Chunk-Level Parallel Downloads                | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
@@ -80,4 +80,4 @@
 
 ---
 
-_Last updated: 2026-05-20 20:12 UTC_
+_Last updated: 2026-05-22 19:34 UTC_

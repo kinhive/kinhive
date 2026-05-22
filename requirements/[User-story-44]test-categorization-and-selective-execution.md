@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Proposed
-- Readiness: Not started
+- State: Partial — Phase 1 done
+- Readiness: Phase 1 (alias scripts) shipped. Phase 2 (CI pipeline tiering) and Phase 3 (lefthook fast-only + `:related` selector) tracked as follow-ups.
 - Priority: Medium (DX improvement)
 - Related: Story 43 (CI minutes reduction), Story 39 (nextest adoption)
 
@@ -68,15 +68,32 @@ Add `#[cfg(feature = "integration")]` or use Rust's `#[ignore]` with a naming co
 
 ## Acceptance Criteria
 
-- [ ] `pnpm test:backend:fast` runs unit tests in <1s
-- [ ] `pnpm test:backend` runs full suite (backward compatible)
-- [ ] CI pipeline runs test tiers with fail-fast
-- [ ] Documentation updated in backend README and copilot-instructions
+- [x] `pnpm test:backend:fast` runs unit tests in <1s (verified: ~1s after warm cache via `cargo nextest run --lib`)
+- [x] `pnpm test:backend:integ` runs all integration binaries (`cargo nextest run --tests`)
+- [x] `pnpm test:backend` runs full suite (backward compatible)
+- [x] Documentation updated in backend README and `.github/copilot-instructions.md`
+- [ ] CI pipeline runs test tiers with fail-fast — partially in place (`quality-and-unit` already runs `--lib` then gates `integration-and-e2e`); explicit dependency on Story 43 for full multi-stage tiering.
 
 ## Dependencies
 
 - Story 39 (nextest) for Option B
 - Story 43 (CI minutes) for Phase 2 synergy
+
+## Implementation Notes
+
+Phase 1 landed via Option C (script aliases) since Story 39's nextest is already in place:
+
+- `pnpm test:backend:fast` → `cargo nextest run --manifest-path packages/backend/Cargo.toml --lib`
+- `pnpm test:backend:integ` → `cargo nextest run --manifest-path packages/backend/Cargo.toml --tests`
+- `pnpm test:backend` (unchanged) → `cargo nextest run --manifest-path packages/backend/Cargo.toml`
+
+Cargo's built-in target separation already partitions library tests (`src/`) from
+integration binaries (`tests/`), so no source-level annotations or feature flags are
+needed. Iroh-dependent tests live exclusively in integration binaries today, so
+`--lib` already gives the fast path the spec calls for.
+
+Memory-budget tests stay `#[ignore]`-d and are run separately (`pnpm test:backend:migrations`
+and the existing CI step `cargo test ... -- --ignored memory_budget`).
 
 ## Out of Scope
 
