@@ -1,47 +1,56 @@
 pre-commit:
-  commands:
-    spdd-gate:
-      priority: 1
+  parallel: true
+  jobs:
+    # Cheap fail-fast gate. Runs in parallel with the rest, but its
+    # 0.01s runtime + early non-zero exit means it effectively gates
+    # the commit before the slower jobs land their changes.
+    - name: spdd-gate
       run: bash scripts/hooks/precommit-spdd-gate.sh
       fail_text: "Stage SPDD artifacts or a lightweight waiver before commit."
 
-    requirements-dashboard:
-      priority: 2
+    # Read-only advisory — touches no files, safe to parallelize with anything.
+    - name: advisory-spdd-lint
+      run: bash scripts/hooks/advisory-spdd-lint.sh
+
+    # Writes only requirements/README.md; no overlap with other jobs.
+    - name: requirements-dashboard
       glob: "requirements/**"
       run: bash scripts/hooks/story-status-check.sh && bash scripts/generate-requirements-dashboard.sh && git add requirements/README.md
 
-    openapi-generate:
-      priority: 3
+    # Writes only generated openapi files; no overlap with other jobs.
+    - name: openapi-generate
       glob: "packages/backend/src/**/*.rs"
       run: |
         pnpm generate:openapi &&
         git add packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts
 
-    prettier:
-      priority: 4
-      run: pnpm exec prettier --write --ignore-unknown {staged_files}
-      stage_fixed: true
+    # Prettier and ESLint both rewrite {staged_files} with stage_fixed:true.
+    # Running them concurrently against the same files races on .git/index.lock
+    # and can drop fixes. Pipe them so prettier always lands first.
+    - name: js-format
+      group:
+        piped: true
+        jobs:
+          - name: prettier
+            run: pnpm exec prettier --write --ignore-unknown {staged_files}
+            stage_fixed: true
+          - name: eslint
+            run: pnpm exec eslint --fix --no-warn-ignored {staged_files}
+            stage_fixed: true
 
-    eslint:
-      priority: 5
-      run: pnpm exec eslint --fix --no-warn-ignored {staged_files}
-      stage_fixed: true
-
-    rust-fmt:
-      priority: 6
+    # rust-fmt rewrites .rs files; rust-clippy must read the formatted
+    # output to give consistent diagnostics. Pipe them.
+    - name: rust-checks
       glob: "packages/backend/**/*.rs"
-      run: cargo fmt --manifest-path packages/backend/Cargo.toml --all
-      stage_fixed: true
-
-    rust-clippy:
-      priority: 7
-      glob: "packages/backend/**/*.rs"
-      run: cargo clippy --manifest-path packages/backend/Cargo.toml --tests -- -D warnings
-      fail_text: "Fix clippy lints before committing."
-
-    advisory-spdd-lint:
-      priority: 8
-      run: bash scripts/hooks/advisory-spdd-lint.sh
+      group:
+        piped: true
+        jobs:
+          - name: rust-fmt
+            run: cargo fmt --manifest-path packages/backend/Cargo.toml --all
+            stage_fixed: true
+          - name: rust-clippy
+            run: cargo clippy --manifest-path packages/backend/Cargo.toml --tests -- -D warnings
+            fail_text: "Fix clippy lints before committing."
 
 prepare-commit-msg:
   commands:
