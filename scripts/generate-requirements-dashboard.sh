@@ -72,15 +72,21 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
         badge="${deferred}${badge}"
     fi
 
-    # Map badge to sort priority (lower = higher on the list)
-    sort_priority=3 # default: Draft
+    # Map badge to sort priority (lower = higher on the list).
+    # Every reachable badge value is enumerated below; an unmatched
+    # case can only happen if the badge mapping above is extended
+    # without updating this case, so we hard-fail rather than guess.
     case "$badge" in
         *⏸️*) sort_priority=5 ;; # Deferred (check first — deferred combines with others)
-        *🔶*) sort_priority=1 ;; # Partial
-        *📐*) sort_priority=2 ;; # Defined / Ready to implement
+        *🔶*) sort_priority=1 ;; # Partial / In Progress
+        *📐*) sort_priority=2 ;; # Defined
         *📝*) sort_priority=3 ;; # Draft
         *🚫*) sort_priority=4 ;; # Blocked
-        *✅*) sort_priority=6 ;; # Done
+        *✅*)  sort_priority=6 ;; # Done / Implemented
+        *)
+            echo "[dashboard] ERROR: unmapped badge '$badge' for $f — update the case below." >&2
+            exit 1
+            ;;
     esac
 
     ROWS+=("${sort_priority}|${num}| $num | $title | $badge |")

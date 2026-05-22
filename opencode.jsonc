@@ -5,8 +5,8 @@
 		"*": "ask",
 		"playwright_*": "allow",
 		"external_directory": {
-			"/tmp/*": "allow",
-			"/usr/local/cargo/registry/*": "allow",
+			"/tmp/**": "allow",
+			"/usr/local/cargo/registry/**": "allow",
 		},
 		"bash": {
 			"*": "allow",
