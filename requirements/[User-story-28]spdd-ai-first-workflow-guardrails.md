@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Partial
-- Readiness: Phases 1–5 (deterministic AST/regex baseline) shipped. Phase 6 (Guidance Pruning — audit checklist) and the future LLM/SLM advisory layer (with its false-positive tracking gate) remain.
+- State: Implemented
+- Readiness: Phases 1–6 (deterministic baseline + guideline audit checklist) shipped. Phase 5b (LLM/SLM advisory layer) intentionally deferred and tracked separately.
 - Priority: Medium (developer experience, AI alignment, long-term artifact hygiene)
 - Depends on: Story 8 (living specification documents) — Done
 - Related: `docs/spdd-workflow-reference.md`, `docs/spdd-migration.md`, `.github/copilot-instructions.md`, `scripts/hooks/precommit-spdd-gate.sh`, `scripts/hooks/commitmsg-spdd-instruction-gate.sh`, `scripts/hooks/advisory-spdd-lint.sh`, `scripts/hooks/advisory-spdd-lint-ast.mjs`
@@ -14,6 +14,7 @@
   - Phase 4: `SPDD-Prompt:`, `Behavior-Changed:`, `SPDD-Reason:` trailers validated by `commitmsg-spdd-instruction-gate.sh`; path checks by `precommit-spdd-gate.sh`
   - Phase 5 (deterministic baseline): `advisory-spdd-lint.sh` (regex heuristics) + `advisory-spdd-lint-ast.mjs` (tree-sitter AST diff) run as advisory pre-commit hooks. No LLM/SLM in the loop yet — by design.
   - No pre-push hooks — all enforcement is pre-commit only (by design)
+  - Phase 6: Guideline audit checklist published at `docs/spdd-guideline-audit-checklist.md`; cross-linked from `.github/copilot-instructions.md` and `docs/spdd-workflow-reference.md`
 
 ## Story
 
@@ -151,7 +152,7 @@ Prevent agentic guidelines from growing forever. Materialize the discipline as a
 
 - [x] Any changed agent guidance removes or consolidates obsolete text where possible.
 - [x] Path-specific instruction files do not duplicate the global SPDD flow.
-- [ ] A guideline audit checklist exists at `docs/spdd-guideline-audit-checklist.md` for future SPDD process changes.
+- [x] A guideline audit checklist exists at `docs/spdd-guideline-audit-checklist.md` for future SPDD process changes.
 
 ## Scope Out
 

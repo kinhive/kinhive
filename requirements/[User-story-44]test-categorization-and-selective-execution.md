@@ -2,7 +2,7 @@
 
 ## Status
 
-- State: Partial — Phase 1 done
+- State: Partial
 - Readiness: Phase 1 (alias scripts) shipped. Phase 2 (CI pipeline tiering) and Phase 3 (lefthook fast-only + `:related` selector) tracked as follow-ups.
 - Priority: Medium (DX improvement)
 - Related: Story 43 (CI minutes reduction), Story 39 (nextest adoption)

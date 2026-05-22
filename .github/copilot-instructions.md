@@ -75,7 +75,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 
 ## SPDD Workflow
 
-This project uses Structured Prompt-Driven Development (SPDD) for feature development. Prompts are first-class delivery artifacts — versioned, reviewed, and kept in sync with code. See `docs/spdd-workflow-reference.md` for the canonical workflow (naming, lifecycle, review, archive, classification, and audit rules).
+This project uses Structured Prompt-Driven Development (SPDD) for feature development. Prompts are first-class delivery artifacts — versioned, reviewed, and kept in sync with code. See `docs/spdd-workflow-reference.md` for the canonical workflow (naming, lifecycle, review, archive, classification, and audit rules). Any change to SPDD docs, hooks, or always-on instructions must go through the [`docs/spdd-guideline-audit-checklist.md`](../docs/spdd-guideline-audit-checklist.md).
 
 ### SPDD Commands
 

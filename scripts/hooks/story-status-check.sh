@@ -1,34 +1,51 @@
 #!/bin/sh
-# Validate that all staged requirement stories have a ## Status section
-# with a recognized State value.
-# Non-blocking: warns but does not fail the commit.
+# Validate that all requirements stories have a ## Status section
+# with a recognized State value from the canonical set.
+#
+# BLOCKING: fails the commit on missing/unknown state. Rationale: the
+# dashboard generator silently defaults unrecognized states to 📐
+# (Defined), which masks bugs. A small canonical set keeps the
+# generator honest and the backlog readable.
+#
+# Detection technique: shell regex on `^- State: ...` lines, anchored
+# (no fuzzy match). Limitation: does not validate that State and
+# Readiness are mutually consistent — that's a Phase 5 advisory job.
+#
+# Triggered from lefthook pre-commit when requirements/** is staged
+# (see lefthook.yml :: requirements-dashboard). Validates the full
+# working tree so a stale story can't slip through by being unstaged.
 set -eu
 
-staged_stories="$(git diff --cached --name-only --diff-filter=ACMR | grep '^requirements/\[User-story-' || true)"
+# Canonical state values. Keep in sync with:
+#   - scripts/generate-requirements-dashboard.sh (badge mapping)
+#   - docs/spdd-workflow-reference.md § "User Stories"
+ALLOWED_STATES="Draft|Defined|In Progress|Partial|Implemented|Done|Blocked|Deferred"
 
-if [ -z "$staged_stories" ]; then
-  exit 0
-fi
-
-ALLOWED_STATES="Defined|Draft|Proposed|In Progress|Partial|Implemented|Completed|Done|Blocked|Deferred|Not ready"
-
-for f in $staged_stories; do
+failed=0
+for f in requirements/\[User-story-*\]*.md; do
   [ -f "$f" ] || continue
   if ! grep -q '^## Status' "$f"; then
-    echo "[story-status] WARNING: $f is missing a '## Status' section."
+    echo "[story-status] BLOCK: $f is missing a '## Status' section."
     echo "  Add: ## Status / - State: <one of: $ALLOWED_STATES>"
+    failed=1
     continue
   fi
   state="$(sed -n '/^## Status/,/^## [^S]/p' "$f" | grep -m1 'State:' | sed 's/.*State: //' || true)"
   if [ -z "$state" ]; then
-    echo "[story-status] WARNING: $f has ## Status but no 'State:' line."
+    echo "[story-status] BLOCK: $f has ## Status but no 'State:' line."
+    echo "  Allowed: $ALLOWED_STATES"
+    failed=1
     continue
   fi
-  state_lower="$(echo "$state" | tr '[:upper:]' '[:lower:]')"
-  if ! echo "$state_lower" | grep -qiE "^(defined|draft|proposed|in progress|partial|implemented|completed|done|blocked|deferred|not ready)"; then
-    echo "[story-status] WARNING: $f has unrecognized State: '$state'"
+  # Anchored, case-sensitive match against the canonical set. Trailing
+  # whitespace tolerated; trailing prose (e.g. "Partial — phase 1 done")
+  # is not — those should move to the Readiness line.
+  if ! printf '%s' "$state" | grep -qE "^($ALLOWED_STATES)[[:space:]]*$"; then
+    echo "[story-status] BLOCK: $f has unrecognized State: '$state'"
     echo "  Allowed: $ALLOWED_STATES"
+    echo "  Move qualifiers (e.g. 'Phase 1 done') to the Readiness line."
+    failed=1
   fi
 done
 
-exit 0
+exit "$failed"

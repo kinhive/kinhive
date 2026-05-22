@@ -2,7 +2,7 @@
 
 ## Status
 
-- State: Substantially Complete
+- State: Implemented
 - Readiness: Phases 1, 2, 4 implemented. Phase 3 (frontend UX) superseded by invite model (Story 32).
 - Priority: Low (remaining items are minor polish, not blocking)
 - SPDD Canvas: `spdd/prompt/GGQPA-013-202605101200-[Canvas]-ticket-re-sharing-phase1.md`

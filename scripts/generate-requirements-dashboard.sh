@@ -38,39 +38,33 @@ for f in "$REQ_DIR"/\[User-story-*\]*.md; do
         echo "[dashboard] ERROR: $f is missing a 'Readiness:' line in ## Status."
         exit 1
     fi
-
-    # Map state + readiness → badge
-    badge="📐"
-    state_lower=$(echo "$state" | tr '[:upper:]' '[:lower:]')
     readiness_lower=$(echo "$readiness" | tr '[:upper:]' '[:lower:]')
     deferred=""
 
-    # Check for deferred indicator in state OR readiness (can combine with other states)
-    if echo "$state_lower" | grep -qi 'deferred'; then
-        deferred="⏸️"
-    elif echo "$readiness_lower" | grep -qi 'deferred'; then
-        deferred="⏸️"
-    fi
+    # Map state → badge using the canonical set enforced by
+    # scripts/hooks/story-status-check.sh. Any new state must be added
+    # there first; the badge case below is the authoritative mapping.
+    case "$state" in
+        Done|Implemented) badge="✅" ;;
+        Partial|"In Progress") badge="🔶" ;;
+        Defined) badge="📐" ;;
+        Draft) badge="📝" ;;
+        Blocked) badge="🚫" ;;
+        Deferred) badge="📐"; deferred="⏸️" ;;
+        *)
+            # story-status-check.sh blocks the commit before we get
+            # here; this branch only matters when running the generator
+            # manually against an out-of-tree file.
+            echo "[dashboard] ERROR: $f has unrecognized State: '$state'" >&2
+            exit 1
+            ;;
+    esac
 
-    if echo "$state_lower" | grep -qiE 'partial|in progress'; then
-        badge="🔶"
-    elif echo "$state_lower" | grep -qiE '^done$|^done |^completed$|^completed |^implemented$|^implemented '; then
-        badge="✅"
-    elif echo "$state_lower" | grep -qiE 'complete|implement'; then
-        # "Implemented" or "Completed" with qualifiers — check for partial indicators
-        if echo "$readiness_lower" | grep -qiE 'partial|pending|not'; then
-            badge="🔶"
-        else
-            badge="✅"
-        fi
-    elif echo "$state_lower" | grep -qE '^draft'; then
-        badge="📝"
-    elif echo "$state_lower" | grep -qE 'proposed|defined|ready'; then
-        badge="📐"
-    elif echo "$state_lower" | grep -qi 'blocked'; then
-        badge="🚫"
-    elif echo "$state_lower" | grep -qiE 'not ready|decision gate'; then
-        badge="📝"
+    # Deferred prefix can also be conveyed via the Readiness line
+    # (covers cases where State stays e.g. Draft but the work is
+    # postponed). Keep the existing fuzzy match for that signal only.
+    if [ -z "$deferred" ] && echo "$readiness_lower" | grep -qi 'deferred'; then
+        deferred="⏸️"
     fi
 
     # Combine deferred with non-done states

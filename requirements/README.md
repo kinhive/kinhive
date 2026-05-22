@@ -20,7 +20,6 @@
 
 | #   | Story                                                          | Status |
 | --- | -------------------------------------------------------------- | ------ |
-| 28  | SPDD AI-First Workflow Guardrails                              | 🔶     |
 | 44  | Test Categorization and Selective Execution                    | 🔶     |
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
@@ -63,6 +62,7 @@
 | 24  | Active Peer Disconnection on Access Revocation                 | ✅     |
 | 25  | Upgrade Iroh to v1.0.0-rc.0                                    | ✅     |
 | 27  | Configurable Backend Tuning Parameters                         | ✅     |
+| 28  | SPDD AI-First Workflow Guardrails                              | ✅     |
 | 29  | Pre-Commit Tooling Evaluation                                  | ✅     |
 | 30  | Cross-Version Enum Compatibility                               | ✅     |
 | 31  | Structured Logging Migration (println → tracing)               | ✅     |
@@ -80,4 +80,4 @@
 
 ---
 
-_Last updated: 2026-05-22 19:34 UTC_
+_Last updated: 2026-05-22 19:54 UTC_

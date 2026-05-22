@@ -150,14 +150,11 @@ Update `scripts/hooks/commitmsg-spdd-instruction-gate.sh`:
 
 ### Phase 6: Guidance Pruning
 
-1. Reduce `.github/copilot-instructions.md` SPDD section by ~40 lines:
-   - Remove duplicated flow description (link to workflow-reference)
-   - Remove duplicated artifact directory list (link to workflow-reference)
-   - Keep: classification examples, commands, core rules, execution gates
-2. Add "Guideline Audit" section to `docs/spdd-workflow-reference.md`:
-   - Before adding new always-on instruction, identify what it replaces
-   - Path-specific instructions link to workflow docs, don't repeat them
-   - Periodic audit: remove stale instructions that no longer apply
+1. Publish `docs/spdd-guideline-audit-checklist.md` as the executable form of the audit rules:
+   - Scopes the audit to SPDD docs, hooks, instructions files, and templates.
+   - Splits guidance per change kind (§1 add, §2 modify, §3 remove, §4 periodic, §5 advisory→blocking promotion).
+   - Carries an audit log; first entry establishes the 2026-05-22 baseline.
+2. Cross-link from `.github/copilot-instructions.md` and the "Guideline Audit" section of `docs/spdd-workflow-reference.md` so the checklist is the single live entry point.
 
 ## Norms
 

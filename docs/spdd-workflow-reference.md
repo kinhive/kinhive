@@ -87,13 +87,15 @@ flowchart TD
 
 ## Guideline Audit
 
-To prevent agent instructions from growing unbounded:
+To prevent agent instructions from growing unbounded, every change to SPDD docs, hooks, or always-on instructions runs through the [Guideline Audit Checklist](./spdd-guideline-audit-checklist.md). Summary of the rules it enforces:
 
 1. Before adding new always-on guidance, identify the current canonical location for that topic.
 2. Prefer replacing or consolidating older instructions over appending another section.
 3. Path-specific instructions link to this document for SPDD workflow rules — they don't repeat them.
-4. Periodic audit: remove stale instructions that no longer apply to the codebase.
+4. Periodic audit (codified in the checklist): remove stale instructions that no longer apply.
 5. Any new instruction must state what it replaces or why it must be additive.
+
+The checklist itself is the executable form of these rules — it splits per change kind (add / modify / remove / periodic) and keeps an audit log.
 
 ## File Naming Convention
 
@@ -130,10 +132,13 @@ requirements/[User-story-{N}]{kebab-case-title}.md
 
 Every user story MUST have a `## Status` section with at minimum:
 
-- `State:` — one of: Defined, Draft, Proposed, In Progress, Partial, Implemented, Completed, Done, Blocked, Deferred, Not ready
-- `Readiness:` — free-text description of implementation readiness (e.g., "Ready", "Not started", "Phases 1-2 complete", "Not ready (depends on Story X)")
+- `State:` — exactly one of: `Draft`, `Defined`, `In Progress`, `Partial`, `Implemented`, `Done`, `Blocked`, `Deferred`. Case-sensitive, no trailing prose. Move qualifiers (e.g. “Phase 1 done”) into the Readiness line.
+- `Readiness:` — free-text description of implementation readiness (e.g., “Ready”, “Not started”, “Phases 1-2 complete”, “Not ready (depends on Story X)”).
 
-The `generate-requirements-dashboard.sh` script enforces the `Readiness:` field — commits will be blocked if it is missing.
+Both fields are enforced on pre-commit:
+
+- `scripts/hooks/story-status-check.sh` blocks commits with a missing `## Status`, missing `State:`, or an unrecognized State value (the canonical set above).
+- `scripts/generate-requirements-dashboard.sh` blocks commits with a missing `Readiness:` line and rebuilds [`requirements/README.md`](../requirements/README.md). The State → badge mapping lives there; any new State value must be added to both the hook and the generator.
 
 ### Conventions
 

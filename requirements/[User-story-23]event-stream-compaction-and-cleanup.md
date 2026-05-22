@@ -2,7 +2,7 @@
 
 ## Status
 
-- State: Ready
+- State: Defined
 - Readiness: Design revised (idle/on-demand triggers), acceptance criteria defined, ready for implementation
 - Priority: Medium (scalability — proactive before event volumes grow)
 - Depends on: Story 12 (event sourcing migration — Done)
