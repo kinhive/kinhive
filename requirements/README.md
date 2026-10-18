@@ -20,7 +20,6 @@
 
 | #   | Story                                                          | Status |
 | --- | -------------------------------------------------------------- | ------ |
-| 44  | Test Categorization and Selective Execution                    | 🔶     |
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
 | 57  | Endgame Mode for Chunk-Level Parallel Downloads                | 📐     |
@@ -75,10 +74,11 @@
 | 41  | Tree-Sitter Based Advisory SPDD Lint                           | ✅     |
 | 42  | Lightweight Waiver Archiving                                   | ✅     |
 | 43  | CI Minutes Budget Reduction                                    | ✅     |
+| 44  | Test Categorization and Selective Execution                    | ✅     |
 | 45  | BlobShareIndex Scalability Optimizations                       | ✅     |
 | 55  | Multi-Peer Integration Test Harness for Download Tests         | ✅     |
 | 58  | LEANN Local Semantic Code Search via MCP                       | ✅     |
 
 ---
 
-_Last updated: 2026-05-22 21:17 UTC_
+_Last updated: 2026-10-18 20:06 UTC_

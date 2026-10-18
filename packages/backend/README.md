@@ -277,11 +277,12 @@ for action in plan.actions {
 
 Tests are split into tiers so the inner-loop stays fast. Use the `pnpm` aliases:
 
-| Tier        | Command                   | What runs                                                            | Time    |
-| ----------- | ------------------------- | -------------------------------------------------------------------- | ------- |
-| Unit (fast) | `pnpm test:backend:fast`  | `cargo nextest run --lib` — pure logic in `src/` (~95 tests)         | ~1s     |
-| Integration | `pnpm test:backend:integ` | `cargo nextest run --tests` — every binary in `tests/` (Iroh-backed) | ~60-90s |
-| All         | `pnpm test:backend`       | Library + every integration binary                                   | ~60-90s |
+| Tier        | Command                     | What runs                                                            | Time    |
+| ----------- | --------------------------- | -------------------------------------------------------------------- | ------- |
+| Unit (fast) | `pnpm test:backend:fast`    | `cargo nextest run --lib` — pure logic in `src/` (~95 tests)         | ~1s     |
+| Integration | `pnpm test:backend:integ`   | `cargo nextest run --tests` — every binary in `tests/` (Iroh-backed) | ~60-90s |
+| Related     | `pnpm test:backend:related` | Unit + auto-selected integration tests based on changed file         | varies  |
+| All         | `pnpm test:backend`         | Library + every integration binary                                   | ~60-90s |
 
 ### Unit tests (`pnpm test:backend:fast`)
 
@@ -301,6 +302,16 @@ Run a single binary directly when iterating:
 
 ```bash
 cargo nextest run --manifest-path packages/backend/Cargo.toml --test api_shares
+```
+
+Auto-select relevant tests from a changed file:
+
+```bash
+# Source changes → unit tests + mapped integration binaries
+pnpm test:backend:related packages/backend/src/reconciler.rs
+
+# Test file changes → unit tests + that specific binary
+pnpm test:backend:related packages/backend/tests/api_shares.rs
 ```
 
 Memory-budget tests are `#[ignore]`-d and Linux-only; run them via:

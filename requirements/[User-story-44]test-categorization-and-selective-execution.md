@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Partial
-- Readiness: Phase 1 (alias scripts) shipped. Phase 2 (CI pipeline tiering) and Phase 3 (lefthook fast-only + `:related` selector) tracked as follow-ups.
+- State: Implemented
+- Readiness: Phase 1-3 shipped. CI multi-stage tiering tracked as deferred (depends on Story 43).
 - Priority: Medium (DX improvement)
 - Related: Story 43 (CI minutes reduction), Story 39 (nextest adoption)
 
@@ -72,12 +72,14 @@ Add `#[cfg(feature = "integration")]` or use Rust's `#[ignore]` with a naming co
 - [x] `pnpm test:backend:integ` runs all integration binaries (`cargo nextest run --tests`)
 - [x] `pnpm test:backend` runs full suite (backward compatible)
 - [x] Documentation updated in backend README and `.github/copilot-instructions.md`
+- [x] lefthook pre-commit runs `pnpm test:backend:fast` on Rust changes (Phase 3)
+- [x] `pnpm test:backend:related <file>` auto-selects relevant integration tests (Phase 3)
 - [ ] CI pipeline runs test tiers with fail-fast — partially in place (`quality-and-unit` already runs `--lib` then gates `integration-and-e2e`); explicit dependency on Story 43 for full multi-stage tiering.
 
 ## Dependencies
 
 - Story 39 (nextest) for Option B
-- Story 43 (CI minutes) for Phase 2 synergy
+- Story 43 (CI minutes) for Phase 2 synergy (deferred — CI tiering already gates integration+e2e on unit pass)
 
 ## Implementation Notes
 
@@ -91,6 +93,15 @@ Cargo's built-in target separation already partitions library tests (`src/`) fro
 integration binaries (`tests/`), so no source-level annotations or feature flags are
 needed. Iroh-dependent tests live exclusively in integration binaries today, so
 `--lib` already gives the fast path the spec calls for.
+
+Phase 3 added:
+
+- `pnpm test:backend:related <file>` → `bash scripts/test-backend-related.sh <file>`
+  - Always runs `--lib` (unit tests) as a fast gate
+  - If the file is in `tests/`, runs only that test binary
+  - If the file is in `src/`, maps source paths to likely integration test binaries via a lookup table
+  - Falls back to all integration tests for unmapped source files
+- lefthook pre-commit `backend-unit-tests` job runs `pnpm test:backend:fast` on Rust changes
 
 Memory-budget tests stay `#[ignore]`-d and are run separately (`pnpm test:backend:migrations`
 and the existing CI step `cargo test ... -- --ignored memory_budget`).

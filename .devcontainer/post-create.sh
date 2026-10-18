@@ -6,6 +6,18 @@ bash "$(dirname "$0")/fix-volume-ownership.sh"
 
 rustup component add rust-analyzer
 
+# cargo-nextest is the canonical backend test runner (all `pnpm test:backend*`
+# scripts and the lefthook pre-commit unit gate depend on it).
+if ! command -v cargo-nextest &> /dev/null; then
+	NEXTEST_VERSION="0.9.148"
+	NEXTEST_SHA256="223ba936714cc861a9cdedad5a8eb664dfdd69d6fbdf6cea6aa8184f523290dc"
+	curl -fsSL -o /tmp/nextest.tar.gz "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/cargo-nextest-${NEXTEST_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+	printf '%s  %s\n' "$NEXTEST_SHA256" /tmp/nextest.tar.gz | sha256sum -c -
+	tar xzf /tmp/nextest.tar.gz -C /tmp
+	sudo install -m 0755 /tmp/cargo-nextest /usr/local/bin/cargo-nextest
+	rm -f /tmp/nextest.tar.gz /tmp/cargo-nextest
+fi
+
 if ! command -v marksman &> /dev/null; then
 	MARKSMAN_VERSION="2026-02-08"
 	MARKSMAN_SHA256="be5098e8213219269c47fc0d916a66fa31ce0602ec967475c722260aabf26087"
