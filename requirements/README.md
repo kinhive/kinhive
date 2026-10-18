@@ -23,6 +23,7 @@
 | 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
 | 57  | Endgame Mode for Chunk-Level Parallel Downloads                | 📐     |
+| 60  | Playwright Agent CLI Migration (MCP → CLI)                     | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
@@ -81,4 +82,4 @@
 
 ---
 
-_Last updated: 2026-10-18 20:06 UTC_
+_Last updated: 2026-10-18 21:03 UTC_
