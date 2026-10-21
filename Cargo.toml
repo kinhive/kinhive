@@ -4,10 +4,19 @@ members = [
 ]
 resolver = "2"
 
-# Optimize dependencies in dev builds for faster runtime (crypto, compression)
-# without sacrificing rebuild speed for workspace crates
+# Dev: line-tables-only debuginfo keeps panic backtraces + line numbers while
+# dropping full DWARF — cuts codegen memory (OOM in small-RAM containers) and
+# dev binary size. Release keeps full debug via its own profile if needed.
+[profile.dev]
+debug = "line-tables-only"
+
+# Dev deps at opt-level 0: full-codegen of heavy crates (iroh, cedar-policy-core)
+# at opt-level 1 exceeds the 2.5 GiB cgroup limit in small containers. opt-level 0
+# keeps builds compilable; line-tables-only keeps backtraces while cutting memory
+# and binary size. (Release keeps its own optimized profile.)
 [profile.dev.package."*"]
-opt-level = 1
+opt-level = 0
+debug = "line-tables-only"
 
 # Release profile: thin LTO + strip for smaller, faster binaries
 [profile.release]
