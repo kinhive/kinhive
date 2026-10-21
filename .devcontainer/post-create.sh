@@ -41,6 +41,20 @@ if ! command -v openspdd &> /dev/null; then
 fi
 echo "✓ openspdd $(openspdd -v 2>/dev/null || echo 'installed') available"
 
+# ── sccache (shared Rust compilation cache) ───────────────────────────────────
+# RUSTC_WRAPPER=sccache is set in devcontainer.json remoteEnv; the cache lives in
+# the persistent kinhive-sccache volume so rebuilds and other machines hit it.
+if ! command -v sccache &> /dev/null; then
+	SCCACHE_VERSION="0.18.0"
+	SCCACHE_SHA256="45f1447fbe231e3037bde351ef70677dd212216c8d62ae7ca409fecc4d6acc89"
+	curl -fsSL -o /tmp/sccache.tar.gz "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+	printf '%s  %s\n' "$SCCACHE_SHA256" /tmp/sccache.tar.gz | sha256sum -c -
+	tar xzf /tmp/sccache.tar.gz -C /tmp
+	sudo install -m 0755 /tmp/sccache-*/sccache /usr/local/bin/sccache
+	rm -f /tmp/sccache.tar.gz
+fi
+echo "✓ sccache $(sccache --version 2>/dev/null | head -1) available"
+
 # ── LEANN (Story 58): local semantic code search via MCP ──────────────────────
 # Installs the LEANN CLI + MCP server into the persistent kinhive-uv-tools volume.
 # `uv tool install` is idempotent; on rebuild this is a no-op when the volume is warm.
