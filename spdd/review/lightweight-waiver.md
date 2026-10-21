@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-10-22 — Dependency security update (Dependabot alert remediation)
+
+- Scope: package.json, packages/web/package.json, pnpm-lock.yaml
+- Why lightweight: Dependency update to remediate open GitHub Dependabot alerts (npm, all dev/build-time). Bumps storybook 10.4.1 → 10.6.3, vite 8.0.14 → 8.3.5, postcss 8.5.15 → 8.5.31 (all within declared ^major range), plus pnpm `overrides` pinning patched versions of transitive vulnerable deps (devalue ≥5.9.3, browserslist ≥4.28.7, ws ≥8.21.0, source-map-js ≥1.2.2, baseline-browser-mapping ≥2.11.0). One deliberate deviation: vitest bumped 4.1.12 → 5.0.5 (major), a dev-only test runner, verified green below.
+- Risk check: `pnpm audit` dropped from 38 findings (1 critical, 16 high, 17 moderate, 4 low) to 1 high. Frontend `pnpm lint` clean, `pnpm build:web` green (vite 8.3.5, 126 modules), `pnpm --filter @kinhive/web test:unit` 123/123 passed on vitest 5.0.5. No source files touched — lockfile + version ranges only.
+- Follow-up: 1 remaining high = braces (transitive via bash-language-server → fast-glob → micromatch → braces), advisory GHSA-vfj7-8cjw-p6xm has no patched release yet (latest is 3.0.3). Re-check when a fix lands. The pre-existing prettier 3.9.10 `format:check` divergence on 20 files from the 2026-10-21 tier-1 bump is unrelated and still open.
+
 ## 2026-10-21 — Tier-1 dependency update (`cargo update` + `pnpm update`)
 
 - Scope: Cargo.lock, package.json, pnpm-lock.yaml
