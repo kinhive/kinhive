@@ -3,7 +3,7 @@
 ## Status
 
 - State: Defined
-- Readiness: Design revised (idle/on-demand triggers), acceptance criteria defined, ready for implementation
+- Readiness: Planning artifacts produced — analysis + REASONS Canvas (GGQPA-023). Awaiting approval to implement Phase 1–2 (terminal compaction + idle/on-demand trigger); Phase 3 (non-terminal snapshot-fold) deferred.
 - Priority: Medium (scalability — proactive before event volumes grow)
 - Depends on: Story 12 (event sourcing migration — Done)
 
