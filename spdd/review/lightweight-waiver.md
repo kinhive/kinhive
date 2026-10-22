@@ -21,6 +21,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Risk check: `pnpm format:check` clean after change; diff is purely line-wrap (union-type collapses, markdown table column reflow). No semantic changes.
 - Follow-up: None.
 
+## 2026-10-22 — AGENTS.md + Story 19 dependabot triage update
+
+- Scope: AGENTS.md (new), requirements/[User-story-19]dependabot-security-alert-triage.md
+- Why lightweight: docs/requirements-only; no source or behavior change.
+- Risk check: AGENTS.md is the project-context file for agents (stack, toolchain, SPDD rules, git conventions); Story 19 adds a risk-acceptance note for the `braces` alert (no patched version upstream). No code touched.
+- Follow-up: bump `braces` when upstream publishes a patched version (tracked in Story 19).
+
 ## 2026-10-22 — Story 23 artifact reconciliation (review decisions)
 
 - Scope: spdd/analysis/GGQPA-023-202610221321-[Analysis]-event-stream-compaction.md, requirements/[User-story-23]event-stream-compaction-and-cleanup.md, packages/backend/README.md
