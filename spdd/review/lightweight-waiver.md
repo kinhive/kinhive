@@ -14,6 +14,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
 ---
 
+## 2026-10-22 — Story 22: drop minimatch pnpm override + bump bash-language-server
+
+- Scope: package.json, pnpm-lock.yaml, requirements/[User-story-22]drop-minimatch-override.md, requirements/README.md
+- Why lightweight: Dependency update within semver (bash-language-server 5.6.0 → 5.8.1, minor) plus removing a now-unnecessary pnpm override. No runtime code changes.
+- Risk check: bash-language-server 5.8.1 depends on editorconfig 3.0.2 → minimatch ~10.2.4 (≥10.2.3), so the vulnerable editorconfig@2.0.1 → minimatch@10.0.1 chain (the override's original reason) is gone. `pnpm audit` reports no minimatch finding (remaining 1 high = braces, unrelated). `pnpm lint` green. One deliberate deviation from the story's literal "no minimatch<10.2.3" acceptance: minimatch@5.1.9 remains via @redocly/openapi-core@1.34.21's exact pin — verified 0 audit findings (different major line, not in the ReDoS advisory's vulnerable range), so harmless. The override was blanket (`minimatch@<10.2.3`) and had been silently forcing @redocly from its pinned 5.1.9 up to 10.2.6; removing it restores @redocly's intended pin.
+- Follow-up: None for this story. Story 19's remaining braces alert (bash-language-server → fast-glob → micromatch → braces) is tracked separately.
+
 ## 2026-10-22 — Story 60: Playwright Agent CLI migration (MCP → CLI)
 
 - Scope: package.json, pnpm-lock.yaml, .vscode/mcp.json, opencode.jsonc, .devcontainer/{README.md,devcontainer.json,post-create.sh}, scripts/playwright-mcp-devcontainer.sh (deleted), .gitignore, .dockerignore, requirements/[User-story-60]playwright-agent-cli-migration.md, requirements/README.md

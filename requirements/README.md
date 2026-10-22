@@ -20,7 +20,6 @@
 
 | #   | Story                                                                                                                                         | Status |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | 📐     |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                   | 📐     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
@@ -60,6 +59,7 @@
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                            | ✅     |
 | 18  | [Per-Space Directional Trust Model]([User-story-18]per-space-directional-trust-model.md)                                                      | ✅     |
 | 20  | [Comprehensive Prettier Enforcement Across All Tools]([User-story-20]comprehensive-prettier-enforcement.md)                                   | ✅     |
+| 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | ✅     |
 | 24  | [Active Peer Disconnection on Access Revocation]([User-story-24]active-peer-disconnection-on-revocation.md)                                   | ✅     |
 | 25  | [Upgrade Iroh to v1.0.0-rc.0]([User-story-25]iroh-v1-rc-upgrade.md)                                                                           | ✅     |
 | 27  | [Configurable Backend Tuning Parameters]([User-story-27]configurable-backend-tuning-parameters.md)                                            | ✅     |
@@ -89,4 +89,4 @@
 
 ---
 
-_61 active stories · 0 archived stories · last updated 2026-10-22 11:09 UTC_
+_61 active stories · 0 archived stories · last updated 2026-10-22 11:14 UTC_
