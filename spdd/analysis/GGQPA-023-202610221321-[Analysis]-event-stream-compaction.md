@@ -105,9 +105,11 @@ Source: `requirements/[User-story-23]event-stream-compaction-and-cleanup.md` (St
 
 ### Open Questions
 
-1. **Activity-log preservation**: (a) drop the "preserve activity-referenced events" requirement for now (recommended — the activity log is an ephemeral in-memory ring buffer that cannot reference events older than its own truncation), or (b) add a persisted `event_id` reference column to the activity log first (a separate, larger change)?
-2. **Idle detector sharing**: build a standalone idle detector now for Story 23 (and refactor when Story 47 lands), or coordinate with Story 47 (VACUUM) before building a shared component?
-3. **Delivery scope**: implement Phases 1–2 first (terminal compaction + trigger/API) and defer Phase 3 (non-terminal snapshot-fold), or attempt all four phases in one effort?
+_All resolved in the review thread (2026-10-22):_
+
+1. **Activity-log preservation** — **RESOLVED: dropped.** The activity log is in-memory with no `event_id` reference; there is nothing to preserve.
+2. **Idle detector sharing** — **RESOLVED: standalone detector for now**; refactor to share with Story 47 (VACUUM) when that story lands.
+3. **Delivery scope** — **RESOLVED: Phases 1–2 first**; Phase 3 (non-terminal snapshot-fold) deferred.
 
 ## Ready-for-Canvas Checklist
 
@@ -115,4 +117,4 @@ Source: `requirements/[User-story-23]event-stream-compaction-and-cleanup.md` (St
 - [x] In/out of scope defined
 - [x] Concepts mapped to code
 - [x] Approach chosen
-- [ ] Open questions resolved or explicitly deferred — **three questions deferred to user (see above); Canvas proceeds on the recommended answers (drop activity preservation, standalone idle detector, Phase 1–2 first) pending confirmation.**
+- [x] Open questions resolved (drop activity preservation, standalone idle detector, Phases 1–2 first — confirmed in the review thread)

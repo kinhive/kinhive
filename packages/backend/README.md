@@ -212,6 +212,15 @@ User polls /api/shareSyncProgress (show to UI)
 
 Startup rebuilds trusted and whitelisted peers from `PeerEvent` projections. Ticket and peer access persistence lives in the event log, snapshots, projection caches, and `joined_tickets`.
 
+### Event stream compaction
+
+Terminal-state event streams (revoked/expired tickets, fully-revoked peers, empty trust grants) are compacted periodically when the system is idle, or on demand via `POST /api/admin/compact`. Compaction deletes pre-snapshot events older than the retention window in one SQLite transaction and never touches post-snapshot events, so snapshots remain valid replay baselines. Tuning (env vars):
+
+- `EVENT_STREAM_RETENTION_DAYS` (default 90) — min age before events are eligible for deletion
+- `COMPACTION_IDLE_THRESHOLD_SECS` (default 120) — seconds of silence before the system is idle
+- `COMPACTION_INTERVAL_DAYS` (default 30) — min days between automatic compactions
+- `COMPACTION_EVENT_THRESHOLD` (default 5000) — new events since the last compaction that force an early run
+
 ## Key Algorithms
 
 ### Sort-Merge Reconciliation
