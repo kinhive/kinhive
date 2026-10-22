@@ -14,6 +14,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
 ---
 
+## 2026-10-22 — Story 60: Playwright Agent CLI migration (MCP → CLI)
+
+- Scope: package.json, pnpm-lock.yaml, .vscode/mcp.json, opencode.jsonc, .devcontainer/{README.md,devcontainer.json,post-create.sh}, scripts/playwright-mcp-devcontainer.sh (deleted), .gitignore, .dockerignore, requirements/[User-story-60]playwright-agent-cli-migration.md, requirements/README.md
+- Why lightweight: Tooling-only change — replaces the `@playwright/mcp` MCP server with the `@playwright/cli` Agent CLI (devDependency swap + config/allowlist edits). No runtime behaviour of kinhive changes; `@playwright/test` (E2E) is untouched.
+- Risk check: `@playwright/cli@0.1.22` resolves (`playwright-cli --version` → 0.1.22); no `@playwright/mcp` remains in package.json or pnpm-lock.yaml; no playwright MCP entry left in `.vscode/mcp.json` or `opencode.jsonc`; `.playwright-cli/` (the CLI's snapshot/session dir) is now gitignored/dockerignored. Browser smoke test (`open`/`snapshot`/`screenshot`) and `pnpm test:e2e:quick` are left to the devcontainer/CI — no browser is installed in this agent container, and `@playwright/test` (`^1.64.1`) plus all test files are unchanged, so E2E is unaffected. The existing `bash: {"*": "allow"}` opencode permission already covers `playwright-cli` shell invocation, so no separate allowlist entry was needed. devcontainer.json edited by exact string replacement (JSONC — the patch tool's strict-JSON validator rejects it), then re-parsed clean.
+- Follow-up: None. (Optional `playwright-cli install --skills` for Claude Code/Copilot skill integration is out of scope per the story.)
+
 ## 2026-10-22 — Fix CI spec-link gate (api_node_info.rs, api_sync.rs)
 
 - Scope: packages/backend/tests/api_node_info.rs, packages/backend/tests/api_sync.rs

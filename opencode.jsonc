@@ -3,7 +3,6 @@
 	"plugin": [],
 	"permission": {
 		"*": "ask",
-		"playwright_*": "allow",
 		"leann_*": "allow",
 		"external_directory": {
 			"/tmp/**": "allow",
@@ -19,22 +18,6 @@
 		"edit": "allow",
 	},
 	"mcp": {
-		"playwright": {
-			"type": "local",
-			"enabled": true,
-			"command": [
-				"npx",
-				"@playwright/mcp",
-				"--browser",
-				"chrome",
-				"--headless",
-				"--no-sandbox",
-				"--isolated",
-			],
-			"environment": {
-				"PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
-			},
-		},
 		// TSRX language documentation + .tsrx authoring tools (compile, format,
 		// analyze, accessibility/style/component review, project inspection).
 		// Docs: https://tsrx.dev/getting-started#mcp

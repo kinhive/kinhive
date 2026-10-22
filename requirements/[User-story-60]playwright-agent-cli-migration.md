@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Ready to implement. `@playwright/cli` is published (latest `0.1.22`). Tooling-only change — no runtime behavior.
+- State: Implemented
+- Readiness: Migrated `@playwright/mcp` → `@playwright/cli` 0.1.22 (package.json + lockfile), removed MCP entries from `.vscode/mcp.json` and `opencode.jsonc`, deleted `scripts/playwright-mcp-devcontainer.sh`, updated `post-create.sh` + devcontainer README/json, `.gitignore`/`.dockerignore` now ignore `.playwright-cli/`. `playwright-cli --version` → 0.1.22. Browser smoke test + `pnpm test:e2e:quick` deferred to devcontainer/CI (no browser in the agent container; `@playwright/test` untouched).
 - Priority: Medium — token-efficiency win for coding agents; current MCP works but is heavier.
 - Related stories:
   - User Story 2 — Dependency Upgrade Program and Verification.
