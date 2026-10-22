@@ -20,6 +20,7 @@
 
 | #   | Story                                                                                                                                         | Status |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                         | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
@@ -36,7 +37,6 @@
 | 54  | [Chunk-Level Parallel Downloads from Multiple Providers]([User-story-54]chunk-level-parallel-downloads.md)                                    | 📝     |
 | 59  | [Node Runtime Upgrade to Node 26]([User-story-59]node-runtime-upgrade-to-26.md)                                                               | 📝     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                           | ⏸️🔶   |
-| 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                         | ⏸️🔶   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                   | ⏸️🔶   |
 | 26  | [Event Stream Archival (Deferred)]([User-story-26]event-stream-archival.md)                                                                   | ⏸️📐   |
 | 40  | [CI Performance Improvements (Remaining Items)]([User-story-40]ci-performance-remaining-items.md)                                             | ⏸️🔶   |
@@ -89,4 +89,4 @@
 
 ---
 
-_61 active stories · 0 archived stories · last updated 2026-10-22 20:42 UTC_
+_61 active stories · 0 archived stories · last updated 2026-10-22 21:37 UTC_

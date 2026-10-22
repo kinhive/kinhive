@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: Phase 1 complete (minimatch override applied); Phase 2 deferred (hickory blocked on Iroh upstream)
+- Readiness: minimatch resolved via bash-language-server 5.8.1 (Story 22 dropped the override); hickory blocked on Iroh upstream; braces (GHSA-vfj7-8cjw-p6xm) has no patched version yet — risk-accepted (dev-only transitive dep)
 - Priority: Low (no production-exploitable vulnerabilities; all are transitive dependencies)
 
 ## Story
@@ -47,6 +47,20 @@ so that known vulnerabilities in transitive dependencies are addressed or explic
 - The vulnerable version is `0.26.0-beta.4` (pre-release pinned by Iroh); patch is `0.26.1` (stable)
 - **Cannot fix directly** — Iroh pins this version. Fix requires Iroh to upgrade hickory
 - **Remediation**: Monitor Iroh releases for hickory upgrade. When Iroh updates, bump via Story 2's safe-update process
+
+### npm: braces stack-exhaustion DoS (1 alert, High)
+
+| Alert | GHSA                | Summary                                                              |
+| ----- | ------------------- | -------------------------------------------------------------------- |
+| #93   | GHSA-vfj7-8cjw-p6xm | DoS via deeply nested patterns (vulnerable `<= 3.0.3`; no patch yet) |
+
+**Dependency chain**: `bash-language-server` (devDependency) → `fast-glob` → `micromatch` → `braces@3.0.3`
+
+**Relevance: Low**
+
+- `braces` is a transitive devDependency — not shipped in production Docker images.
+- `first_patched_version` is null (no fix published as of 2026-10-22).
+- **Remediation**: none available; wait for an upstream `braces` release, then bump via Story 2's safe-update process.
 
 ## Acceptance Criteria
 
