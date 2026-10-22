@@ -9,6 +9,7 @@ use tower::ServiceExt;
 
 // ── GET /api/nodeInfo ─────────────────────────────────────────────────────────
 
+/// Spec: specs/authorization.md § "Peer Identity via TLS"
 #[tokio::test]
 async fn node_info_returns_200_with_node_id() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -32,6 +33,7 @@ async fn node_info_returns_200_with_node_id() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
 async fn node_info_includes_whitelisted_peers_count() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -57,6 +59,7 @@ async fn node_info_includes_whitelisted_peers_count() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Peer Identity via TLS"
 #[tokio::test]
 async fn node_info_node_addr_has_expected_shape() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -80,6 +83,7 @@ async fn node_info_node_addr_has_expected_shape() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Peer Identity via TLS"
 #[tokio::test]
 async fn node_info_node_id_has_valid_format() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -115,6 +119,7 @@ async fn node_info_node_id_has_valid_format() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Peer Identity via TLS"
 #[tokio::test]
 async fn node_info_addresses_are_valid_sockets() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -151,6 +156,7 @@ async fn node_info_addresses_are_valid_sockets() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/authorization.md § "Peer Identity via TLS"
 #[tokio::test]
 async fn node_info_is_consistent_across_calls() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {

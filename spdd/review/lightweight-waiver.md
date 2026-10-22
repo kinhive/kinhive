@@ -13,6 +13,13 @@ Update the entry for each commit where you rely on lightweight flow.
 
 ---
 
+## 2026-10-22 — Fix CI spec-link gate (api_node_info.rs, api_sync.rs)
+
+- Scope: packages/backend/tests/api_node_info.rs, packages/backend/tests/api_sync.rs
+- Why lightweight: Adds the missing `/// Spec:` doc links to two backend test files so the `check-spec-links` CI step passes. Docs-only — no runtime or test-logic changes.
+- Risk check: Only doc comments added directly above existing `#[tokio::test]` attributes; test bodies untouched. `bash scripts/check-spec-links.sh` now exits 0 (all 26 backend test files linked).
+- Follow-up: None.
+
 ## 2026-10-22 — Story 61 draft (clean up pnpm overrides when upstream ships patches)
 
 - Scope: requirements/[User-story-61]clean-up-pnpm-overrides-when-upstream-ship-patched-versions.md, requirements/README.md
