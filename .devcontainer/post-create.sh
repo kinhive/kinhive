@@ -98,4 +98,4 @@ fi
 
 # Playwright OS deps are already baked into the Dockerfile; only install the browser binary here.
 pnpm exec playwright install chromium
-pnpm exec playwright-mcp --version
+playwright-cli --version

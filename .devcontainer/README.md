@@ -5,7 +5,7 @@ This directory contains configuration for reproducible development environments 
 ## Files
 
 - **`devcontainer.json`** — Main container configuration (base image, features, volumes, lifecycle hooks)
-- **`post-create.sh`** — Runs once when container is first created (install dependencies, Playwright, MCP CLI)
+- **`post-create.sh`** — Runs once when container is first created (install dependencies, Playwright, Agent CLI)
 - **`post-start.sh`** — Runs each time container starts (Docker setup)
 
 ## Language Servers
@@ -63,18 +63,18 @@ If errors persist after rebuild:
 2. Run: `sudo chown -R 1000:1000 /workspaces/kinhive/.pnpm-store /workspaces/kinhive/node_modules /home/node/.local/share/opencode /home/node/.local/state/opencode /home/node/.cache/opencode /home/node/.cache/copilot`
 3. Retry your command (e.g., `pnpm install`)
 
-## Playwright MCP
+## Playwright Agent CLI
 
-Playwright MCP is configured to run **headless by default** inside the devcontainer:
+The [Playwright Agent CLI](https://github.com/microsoft/playwright-cli) (`@playwright/cli`) is configured for agent-driven browser control **headless by default** inside the devcontainer:
 
-- No host display server, X11 authorization, or host browser is required for normal MCP use.
+- No host display server, X11 authorization, or host browser is required for normal use.
 - The browser binary is installed by `post-create.sh` into the mounted Playwright cache at `/ms-playwright`.
-- Both OpenCode (`opencode.jsonc`) and VS Code (`.vscode/mcp.json`) launch `npx @playwright/mcp` directly with `--headless --no-sandbox --isolated` flags.
+- Coding agents invoke `playwright-cli` via shell (token-efficient, skill-based) rather than loading an MCP server.
 
-Headed mode remains available as an explicit opt-in for local debugging:
+Headed mode is an explicit opt-in per command for local debugging:
 
 ```bash
-PLAYWRIGHT_MCP_HEADED=1 bash scripts/playwright-mcp-devcontainer.sh
+playwright-cli open <url> --headed
 ```
 
 Headed mode uses the optional `/tmp/.X11-unix` bind mount from `devcontainer.json`; your host X server must authorize the container user separately.

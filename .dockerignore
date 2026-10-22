@@ -11,7 +11,7 @@ data/
 .devcontainer/
 .turbo/
 .pnpm-store/
-.playwright-mcp/
+.playwright-cli/
 test-results/
 playwright-report/
 **/.env

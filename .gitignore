@@ -3,7 +3,7 @@ dist/
 .env
 .turbo/
 .pnpm-store/
-.playwright-mcp/
+.playwright-cli/
 test-results/
 playwright-report/
 storybook-static/

@@ -35,7 +35,8 @@
 		// LEANN project registry (~/.leann/projects.json + servers/). Tiny but needed
 		// so `leann list` and `leann_search` know which indexes exist after a rebuild.
 		"source=kinhive-leann-registry,target=/home/node/.leann,type=volume",
-		// Optional X11 socket mount: only used when PLAYWRIGHT_MCP_HEADED=1.
+		// Optional X11 socket mount: used for headed browser debugging
+		// (`playwright-cli open --headed`) when a host X server is available.
 		"source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
 	],
 	"remoteEnv": {
@@ -44,7 +45,6 @@
 		"HISTSIZE": "50000",
 		"SAVEHIST": "50000",
 		"DISPLAY": "${localEnv:DISPLAY}",
-		"PLAYWRIGHT_MCP_HEADED": "0",
 		"HOST_HOME": "${localEnv:HOME}",
 		"LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}",
 		"CODEX_LB_API_KEY": "${localEnv:CODEX_LB_API_KEY}",
