@@ -6,6 +6,7 @@ use tower::ServiceExt;
 
 use common::support::{json_body, post_json, with_app_state};
 
+/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
 #[tokio::test]
 async fn read_join_with_root_path_starts_background_sync_and_reports_progress() -> anyhow::Result<()>
 {
