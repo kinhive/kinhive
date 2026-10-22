@@ -63,27 +63,43 @@ flowchart TD
    - **Archive** to `spdd/archive/` if insights are durable.
 4. Prefer a separate AI reviewer from the builder when practical.
 
-## Archive Rules
+## Archiving
 
-`spdd/archive/` is created only when the first artifact is archived.
+`scripts/spdd-archive.sh` archives finished SPDD artifacts so the active
+directories stop growing monotonically. `spdd/archive/` is created lazily on the
+first archive and is permanent, read-only history.
+
+| Command                               | What it does                                                          |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| `spdd-archive.sh check [--quiet]`     | List what is archivable; always exits 0 (pre-commit advisory nudge)   |
+| `spdd-archive.sh story <n> [--force]` | Move a Done story bundle into `spdd/archive/<story-id>/`              |
+| `spdd-archive.sh file <path>`         | Archive one analysis/Canvas/review into `spdd/archive/<type>/`        |
+| `spdd-archive.sh waivers [--days N]`  | Archive old waiver entries to monthly files (idempotent)              |
+
+Thresholds (environment-overridable): `SPDD_ARCHIVE_AFTER_DAYS` (default 30) and
+`SPDD_WAIVER_MAX_ROWS` (default 20).
 
 ### What goes to archive
 
-- Completed review reports with durable insights
+- Done stories (with a living spec) and their Canvas/analysis/review bundle
 - Obsolete analysis superseded by newer analysis
+- Completed review reports with durable insights
 - Canvas for features that shipped and are unlikely to change
+- Waiver entries older than the cutoff
 
 ### What stays active
 
-- All `specs/` files (always current behavior)
+- All `specs/` files (always current behavior — **never archived**)
 - All `spdd/prompt/` files for features under active development
 - All `spdd/template/` files
+- `requirements/`, `spdd/analysis/`, `spdd/prompt/` files whose story is not yet Done
 
 ### Archive process
 
-1. Move file to `spdd/archive/`
-2. Add front-matter: `Archived: YYYY-MM-DD` and `Superseded-By: <path>` (if applicable)
-3. Update any links pointing to the archived file
+1. `spdd-archive.sh story <n>` (or `file <path>`) `git mv`s the file to `spdd/archive/`.
+2. It appends a `## Archive` section with `archived:` (and `story:`/`superseded-by:` where they apply).
+3. It rewrites relative markdown links and bare repo-path mentions in the moved files and every tracked `.md` that pointed at them.
+4. It regenerates `requirements/README.md` (Archived section) and stages the result for review with `git diff --cached`.
 
 ## Guideline Audit
 
@@ -138,7 +154,7 @@ Every user story MUST have a `## Status` section with at minimum:
 Both fields are enforced on pre-commit:
 
 - `scripts/hooks/story-status-check.sh` blocks commits with a missing `## Status`, missing `State:`, or an unrecognized State value (the canonical set above).
-- `scripts/generate-requirements-dashboard.sh` blocks commits with a missing `Readiness:` line and rebuilds [`requirements/README.md`](../requirements/README.md). The State → badge mapping lives there; any new State value must be added to both the hook and the generator.
+- `scripts/generate-requirements-dashboard.sh` blocks commits with a missing `Readiness:` line and rebuilds [`requirements/README.md`](../requirements/README.md). The state set and State → badge mapping live once in [`scripts/spdd-common.sh`](../scripts/spdd-common.sh), sourced by both the hook and the generator, so they cannot drift apart.
 
 ### Conventions
 
@@ -166,13 +182,15 @@ flowchart TD
 
 ### Retention Rules
 
-| Artifact             | Retention     | Notes                                                   |
-| -------------------- | ------------- | ------------------------------------------------------- |
-| `spdd/prompt/*.md`   | **Permanent** | Evolves with code — the primary SPDD artifact           |
-| `spdd/analysis/*.md` | **Permanent** | Strategic context for future reference                  |
-| `spdd/review/*.md`   | **Ephemeral** | Delete after findings addressed and code merged         |
-| `requirements/*.md`  | **Permanent** | Business-level stories for traceability                 |
-| `spdd/template/*.md` | **Permanent** | Reusable norms/safeguards; update as conventions evolve |
+| Artifact             | Retention                         | Notes                                                      |
+| -------------------- | --------------------------------- | ---------------------------------------------------------- |
+| `spdd/prompt/*.md`   | Until its story is archived       | Evolves with code — the primary SPDD artifact              |
+| `spdd/analysis/*.md` | Until its story is archived       | Strategic context for future reference                     |
+| `spdd/review/*.md`   | **Ephemeral**                     | Delete after findings addressed and code merged            |
+| `requirements/*.md`  | Until its story is archived       | Business-level stories for traceability                    |
+| `spdd/template/*.md` | **Permanent**                     | Reusable norms/safeguards; update as conventions evolve    |
+| `spdd/archive/`      | **Permanent (read-only history)** | Where archived artifacts land; never used for active truth |
+| `specs/`             | **Never archived**                | Always current behavior                                    |
 
 ## Git Commit Conventions
 

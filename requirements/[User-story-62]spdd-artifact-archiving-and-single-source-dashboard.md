@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Ready to implement — GH-8 is a fully-specified port of a working pilot-repo script (`spdd-archive.sh`) plus two dashboard changes. No upstream blocker.
+- State: Implemented
+- Readiness: Ported and verified — `spdd-archive.sh` (check/story/file/waivers), `spdd-common.sh`, dashboard Archived section + single-sourced cells, docs. 32/32 scratch-worktree assertions green, including the link checker and a no-op rerun.
 - Related: GH-8, Story 42 (lightweight-waiver-archiving), Story 28 (SPDD AI-first workflow guardrails)
 
 ## Story

@@ -5,83 +5,88 @@
 
 ## Status Legend
 
-| Badge | Meaning                                         |
-| ----- | ----------------------------------------------- |
-| ✅    | **Done** — all phases implemented               |
-| 🔶    | **Partial** — some phases done, more remaining  |
-| 📐    | **Defined** — specified and ready to implement  |
-| 📝    | **Draft** — needs refinement before work starts |
-| 🚫    | **Blocked** — waiting on dependency             |
-| ⏸️    | **Deferred** — intentionally postponed (prefix) |
+| Badge | Meaning                                          |
+| ----- | ------------------------------------------------ |
+| ✅    | **Done** — all phases implemented                |
+| 🔶    | **Partial** — some phases done, more remaining   |
+| 📐    | **Defined** — specified and ready to implement   |
+| 📝    | **Draft** — needs refinement before work starts  |
+| 🚫    | **Blocked** — waiting on dependency              |
+| ⏸️    | **Deferred** — intentionally postponed (prefix)  |
 
 > ⏸️ combines with other icons: ⏸️📐 = defined but deferred, ⏸️📝 = draft and deferred.
 
 ## Story Index
 
-| #   | Story                                                          | Status |
-| --- | -------------------------------------------------------------- | ------ |
-| 22  | Drop minimatch pnpm Override After Dependency Update           | 📐     |
-| 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
-| 57  | Endgame Mode for Chunk-Level Parallel Downloads                | 📐     |
-| 60  | Playwright Agent CLI Migration (MCP → CLI)                     | 📐     |
-| 62  | SPDD Artifact Archiving and Single-Source Dashboard Cells      | 📐     |
-| 17  | Backup Space Model                                             | 📝     |
-| 21  | Extend Memory Budget Testing Cases                             | 📝     |
-| 33  | Granular Trust Scope Patterns                                  | 📝     |
-| 34  | Distributed Tracing and Span Instrumentation                   | 📝     |
-| 35  | Consistent Project Identity and Naming                         | 📝     |
-| 47  | SQLite VACUUM on Idle                                          | 📝     |
-| 48  | Standardize Event Emission on emit_strict                      | 📝     |
-| 49  | Transaction Wrapping for Multi-Event Batches                   | 📝     |
-| 50  | Repository Abstraction for Projection Caches                   | 📝     |
-| 51  | Service Layer Consolidation for Revocation Logic               | 📝     |
-| 52  | Event Schema Versioning                                        | 📝     |
-| 53  | Trust Management UI                                            | 📝     |
-| 54  | Chunk-Level Parallel Downloads from Multiple Providers         | 📝     |
-| 59  | Node Runtime Upgrade to Node 26                                | 📝     |
-| 6   | Continuous Authorization Enforcement Across the Full Stack     | ⏸️🔶   |
-| 19  | Triage and Remediate Dependabot Security Alerts                | ⏸️🔶   |
-| 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
-| 40  | CI Performance Improvements (Remaining Items)                  | ⏸️🔶   |
-| 46  | BlobShareIndex Bounded Memory (SQLite-Backed)                  | ⏸️📝   |
-| 61  | Clean Up pnpm Overrides When Upstream Ships Patched Versions   | ⏸️📐   |
-| 1   | Backend Memory Budgets and Regression Guards                   | ✅     |
-| 2   | Dependency Upgrade Program and Verification                    | ✅     |
-| 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     |
-| 4   | Component Preview Environment for TSRX                         | ✅     |
-| 5   | Watcher-Origin Tracking for Bidirectional Sync                 | ✅     |
-| 7   | Per-Space Author Identity to Prevent Cross-Space Correlation   | ✅     |
-| 8   | Living Specification Documents for Evergreen Test Traceability | ✅     |
-| 9   | Smart Entitlement Expiry Enforcement                           | ✅     |
-| 10  | Improve Polling Fallback for File Watchers                     | ✅     |
-| 11  | Gate Sync Behind Watcher Initial Scan Completion               | ✅     |
-| 12  | Full Event-Sourcing Migration — Dual-Write Removal             | ✅     |
-| 13  | Ticket Re-Sharing with Entitlement Isolation                   | ✅     |
-| 14  | Multi-Source Sync and Space Identity Model                     | ✅     |
-| 15  | Documentation Directory Restructuring                          | ✅     |
-| 16  | Conflict Resolution UI                                         | ✅     |
-| 18  | Per-Space Directional Trust Model                              | ✅     |
-| 20  | Comprehensive Prettier Enforcement Across All Tools            | ✅     |
-| 24  | Active Peer Disconnection on Access Revocation                 | ✅     |
-| 25  | Upgrade Iroh to v1.0.0-rc.0                                    | ✅     |
-| 27  | Configurable Backend Tuning Parameters                         | ✅     |
-| 28  | SPDD AI-First Workflow Guardrails                              | ✅     |
-| 29  | Pre-Commit Tooling Evaluation                                  | ✅     |
-| 30  | Cross-Version Enum Compatibility                               | ✅     |
-| 31  | Structured Logging Migration (println → tracing)               | ✅     |
-| 32  | Space Invite as User-Facing Primitive                          | ✅     |
-| 36  | Remove Legacy Backward Compatibility Shims                     | ✅     |
-| 37  | Split `api.rs` Integration Tests into Logical Modules          | ✅     |
-| 38  | Adopt `mold` Linker for Faster Rust Link Times                 | ✅     |
-| 39  | Adopt `cargo-nextest` for Test Execution                       | ✅     |
-| 41  | Tree-Sitter Based Advisory SPDD Lint                           | ✅     |
-| 42  | Lightweight Waiver Archiving                                   | ✅     |
-| 43  | CI Minutes Budget Reduction                                    | ✅     |
-| 44  | Test Categorization and Selective Execution                    | ✅     |
-| 45  | BlobShareIndex Scalability Optimizations                       | ✅     |
-| 55  | Multi-Peer Integration Test Harness for Download Tests         | ✅     |
-| 58  | LEANN Local Semantic Code Search via MCP                       | ✅     |
+| #   | Story                                          | Status |
+| --- | ---------------------------------------------- | ------ |
+| 22 | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md) | 📐 |
+| 23 | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md) | 📐 |
+| 57 | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md) | 📐 |
+| 60 | [Playwright Agent CLI Migration (MCP → CLI)]([User-story-60]playwright-agent-cli-migration.md) | 📐 |
+| 17 | [Backup Space Model]([User-story-17]backup-space-model.md) | 📝 |
+| 21 | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md) | 📝 |
+| 33 | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md) | 📝 |
+| 34 | [Distributed Tracing and Span Instrumentation]([User-story-34]distributed-tracing-and-span-instrumentation.md) | 📝 |
+| 35 | [Consistent Project Identity and Naming]([User-story-35]consistent-project-identity-and-naming.md) | 📝 |
+| 47 | [SQLite VACUUM on Idle]([User-story-47]sqlite-vacuum-on-idle.md) | 📝 |
+| 48 | [Standardize Event Emission on emit_strict]([User-story-48]standardize-emit-strict.md) | 📝 |
+| 49 | [Transaction Wrapping for Multi-Event Batches]([User-story-49]event-batch-transaction-wrapping.md) | 📝 |
+| 50 | [Repository Abstraction for Projection Caches]([User-story-50]repository-abstraction-layer.md) | 📝 |
+| 51 | [Service Layer Consolidation for Revocation Logic]([User-story-51]service-layer-consolidation.md) | 📝 |
+| 52 | [Event Schema Versioning]([User-story-52]event-schema-versioning.md) | 📝 |
+| 53 | [Trust Management UI]([User-story-53]trust-management-ui.md) | 📝 |
+| 54 | [Chunk-Level Parallel Downloads from Multiple Providers]([User-story-54]chunk-level-parallel-downloads.md) | 📝 |
+| 59 | [Node Runtime Upgrade to Node 26]([User-story-59]node-runtime-upgrade-to-26.md) | 📝 |
+| 6 | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md) | ⏸️🔶 |
+| 19 | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md) | ⏸️🔶 |
+| 26 | [Event Stream Archival (Deferred)]([User-story-26]event-stream-archival.md) | ⏸️📐 |
+| 40 | [CI Performance Improvements (Remaining Items)]([User-story-40]ci-performance-remaining-items.md) | ⏸️🔶 |
+| 46 | [BlobShareIndex Bounded Memory (SQLite-Backed)]([User-story-46]blob-share-index-bounded-memory.md) | ⏸️📝 |
+| 61 | [Clean Up pnpm Overrides When Upstream Ships Patched Versions]([User-story-61]clean-up-pnpm-overrides-when-upstream-ship-patched-versions.md) | ⏸️📐 |
+| 1 | [Backend Memory Budgets and Regression Guards]([User-story-1]backend-memory-budgets-and-regression-guards.md) | ✅ |
+| 2 | [Dependency Upgrade Program and Verification]([User-story-2]dependency-upgrade-program-and-verification.md) | ✅ |
+| 3 | [Shared Folder UI Flow Redesign (Phase 2 and 3)]([User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md) | ✅ |
+| 4 | [Component Preview Environment for TSRX]([User-story-4]component-preview-environment-for-tsrx.md) | ✅ |
+| 5 | [Watcher-Origin Tracking for Bidirectional Sync]([User-story-5]watcher-origin-tracking-for-bidirectional-sync.md) | ✅ |
+| 7 | [Per-Space Author Identity to Prevent Cross-Space Correlation]([User-story-7]per-space-author-identity.md) | ✅ |
+| 8 | [Living Specification Documents for Evergreen Test Traceability]([User-story-8]living-specification-documents.md) | ✅ |
+| 9 | [Smart Entitlement Expiry Enforcement]([User-story-9]smart-entitlement-expiry-enforcement.md) | ✅ |
+| 10 | [Improve Polling Fallback for File Watchers]([User-story-10]remove-polling-fallback-from-file-watchers.md) | ✅ |
+| 11 | [Gate Sync Behind Watcher Initial Scan Completion]([User-story-11]gate-sync-behind-watcher-initial-scan.md) | ✅ |
+| 12 | [Full Event-Sourcing Migration — Dual-Write Removal]([User-story-12]full-event-sourcing-migration.md) | ✅ |
+| 13 | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md) | ✅ |
+| 14 | [Multi-Source Sync and Space Identity Model]([User-story-14]multi-source-sync-and-space-identity.md) | ✅ |
+| 15 | [Documentation Directory Restructuring]([User-story-15]documentation-directory-restructuring.md) | ✅ |
+| 16 | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md) | ✅ |
+| 18 | [Per-Space Directional Trust Model]([User-story-18]per-space-directional-trust-model.md) | ✅ |
+| 20 | [Comprehensive Prettier Enforcement Across All Tools]([User-story-20]comprehensive-prettier-enforcement.md) | ✅ |
+| 24 | [Active Peer Disconnection on Access Revocation]([User-story-24]active-peer-disconnection-on-revocation.md) | ✅ |
+| 25 | [Upgrade Iroh to v1.0.0-rc.0]([User-story-25]iroh-v1-rc-upgrade.md) | ✅ |
+| 27 | [Configurable Backend Tuning Parameters]([User-story-27]configurable-backend-tuning-parameters.md) | ✅ |
+| 28 | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md) | ✅ |
+| 29 | [Pre-Commit Tooling Evaluation]([User-story-29]pre-commit-tooling-evaluation.md) | ✅ |
+| 30 | [Cross-Version Enum Compatibility]([User-story-30]cross-version-enum-compatibility.md) | ✅ |
+| 31 | [Structured Logging Migration (println → tracing)]([User-story-31]structured-logging-migration.md) | ✅ |
+| 32 | [Space Invite as User-Facing Primitive]([User-story-32]space-invite-as-user-facing-primitive.md) | ✅ |
+| 36 | [Remove Legacy Backward Compatibility Shims]([User-story-36]remove-legacy-backward-compatibility-shims.md) | ✅ |
+| 37 | [Split `api.rs` Integration Tests into Logical Modules]([User-story-37]split-api-integration-tests-into-modules.md) | ✅ |
+| 38 | [Adopt `mold` Linker for Faster Rust Link Times]([User-story-38]adopt-mold-linker.md) | ✅ |
+| 39 | [Adopt `cargo-nextest` for Test Execution]([User-story-39]adopt-cargo-nextest.md) | ✅ |
+| 41 | [Tree-Sitter Based Advisory SPDD Lint]([User-story-41]tree-sitter-advisory-spdd-lint.md) | ✅ |
+| 42 | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md) | ✅ |
+| 43 | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md) | ✅ |
+| 44 | [Test Categorization and Selective Execution]([User-story-44]test-categorization-and-selective-execution.md) | ✅ |
+| 45 | [BlobShareIndex Scalability Optimizations]([User-story-45]blob-share-index-scalability-optimizations.md) | ✅ |
+| 55 | [Multi-Peer Integration Test Harness for Download Tests]([User-story-55]multi-peer-integration-test-harness.md) | ✅ |
+| 58 | [LEANN Local Semantic Code Search via MCP]([User-story-58]leann-local-semantic-code-search.md) | ✅ |
+| 62 | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md) | ✅ |
+
+## Archived
+
+| #   | Story | Status | Spec | Archived |
+| --- | ----- | ------ | ---- | -------- |
 
 ---
 
-_Last updated: 2026-10-22 09:20 UTC_
+_61 active stories · 0 archived stories · last updated 2026-10-22 10:21 UTC_

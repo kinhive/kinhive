@@ -16,10 +16,12 @@
 # working tree so a stale story can't slip through by being unstaged.
 set -eu
 
-# Canonical state values. Keep in sync with:
-#   - scripts/generate-requirements-dashboard.sh (badge mapping)
-#   - docs/spdd-workflow-reference.md § "User Stories"
-ALLOWED_STATES="Draft|Defined|In Progress|Partial|Implemented|Done|Blocked|Deferred"
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+. "$SCRIPT_DIR/../spdd-common.sh"
+
+# Canonical state set now lives in scripts/spdd-common.sh (single source, shared
+# with scripts/generate-requirements-dashboard.sh and scripts/spdd-archive.sh).
+ALLOWED_STATES="$SPDD_ALLOWED_STATES"
 
 failed=0
 for f in requirements/\[User-story-*\]*.md; do
