@@ -250,7 +250,7 @@ impl SqliteTicketStore {
             }
             let deleted = tx.execute(
                 "DELETE FROM events \
-                 WHERE stream_id = ?1 AND sequence <= ?2 AND created_at < ?3",
+                 WHERE stream_id = ?1 AND sequence <= ?2 AND created_at <= ?3",
                 params![stream_id, last_sequence, cutoff],
             )?;
             if deleted > 0 {
