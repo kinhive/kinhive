@@ -24,6 +24,7 @@
 | 23  | Event Stream Compaction and Snapshot-Based Cleanup             | 📐     |
 | 57  | Endgame Mode for Chunk-Level Parallel Downloads                | 📐     |
 | 60  | Playwright Agent CLI Migration (MCP → CLI)                     | 📐     |
+| 62  | SPDD Artifact Archiving and Single-Source Dashboard Cells      | 📐     |
 | 17  | Backup Space Model                                             | 📝     |
 | 21  | Extend Memory Budget Testing Cases                             | 📝     |
 | 33  | Granular Trust Scope Patterns                                  | 📝     |
@@ -83,4 +84,4 @@
 
 ---
 
-_Last updated: 2026-10-22 06:31 UTC_
+_Last updated: 2026-10-22 09:20 UTC_
