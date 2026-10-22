@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod entitlements;
 pub mod invites;
 pub mod join_pipeline;

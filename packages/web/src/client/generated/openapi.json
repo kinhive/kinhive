@@ -32,6 +32,37 @@
         }
       }
     },
+    "/api/admin/compact": {
+      "post": {
+        "tags": [
+          "handlers::admin"
+        ],
+        "summary": "Trigger an immediate event-stream compaction pass.",
+        "operationId": "compact_now",
+        "responses": {
+          "200": {
+            "description": "Compaction stats",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompactionStats"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Compaction failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/conflicts/resolve": {
       "post": {
         "tags": [
@@ -1216,6 +1247,26 @@
           },
           "resolvedCount": {
             "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CompactionStats": {
+        "type": "object",
+        "description": "Aggregate result of one compaction pass.",
+        "required": [
+          "streams_compacted",
+          "events_deleted"
+        ],
+        "properties": {
+          "events_deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total number of events deleted across all streams."
+          },
+          "streams_compacted": {
+            "type": "integer",
+            "description": "Number of terminal streams whose pre-snapshot events were deleted.",
             "minimum": 0
           }
         }

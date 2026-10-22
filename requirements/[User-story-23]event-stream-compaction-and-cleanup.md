@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Planning artifacts produced — analysis + REASONS Canvas (GGQPA-023). Awaiting approval to implement Phase 1–2 (terminal compaction + idle/on-demand trigger); Phase 3 (non-terminal snapshot-fold) deferred.
+- State: Partial
+- Readiness: Phases 1–2 implemented and verified (terminal-state detection + pre-snapshot deletion, idle detector + `POST /api/admin/compact`; unit 101/101, integration 3/3, fmt+clippy clean). Phase 3 (non-terminal snapshot-fold) deferred.
 - Priority: Medium (scalability — proactive before event volumes grow)
 - Depends on: Story 12 (event sourcing migration — Done)
 

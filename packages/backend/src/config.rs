@@ -64,6 +64,16 @@ pub struct AppConfig {
     // ── Multi-source download ────────────────────────────────────────────
     /// Max concurrent provider download attempts when racing providers.
     pub max_concurrent_downloads: usize,
+
+    // ── Event stream compaction ───────────────────────────────────────────
+    /// Min age before events are eligible for deletion during compaction.
+    pub event_stream_retention_days: i64,
+    /// Seconds of silence before the system is considered idle for compaction.
+    pub compaction_idle_threshold_secs: u64,
+    /// Min days between automatic compactions.
+    pub compaction_interval_days: u64,
+    /// New events since the last compaction that force an early compaction.
+    pub compaction_event_threshold: u64,
 }
 
 impl AppConfig {
@@ -85,6 +95,13 @@ impl AppConfig {
         let mirror_cursor_batch_size =
             env_parse::<usize>("MIRROR_CURSOR_BATCH_SIZE").unwrap_or(2048);
         let max_concurrent_downloads = env_parse::<usize>("MAX_CONCURRENT_DOWNLOADS").unwrap_or(3);
+        let event_stream_retention_days =
+            env_parse::<i64>("EVENT_STREAM_RETENTION_DAYS").unwrap_or(90);
+        let compaction_idle_threshold_secs =
+            env_parse::<u64>("COMPACTION_IDLE_THRESHOLD_SECS").unwrap_or(120);
+        let compaction_interval_days = env_parse::<u64>("COMPACTION_INTERVAL_DAYS").unwrap_or(30);
+        let compaction_event_threshold =
+            env_parse::<u64>("COMPACTION_EVENT_THRESHOLD").unwrap_or(5000);
 
         Self {
             sync_loop_interval: Duration::from_secs(sync_loop_interval_secs.max(1)),
@@ -97,6 +114,10 @@ impl AppConfig {
             store_snapshot_threshold: store_snapshot_threshold.max(1),
             mirror_cursor_batch_size: mirror_cursor_batch_size.max(1),
             max_concurrent_downloads: max_concurrent_downloads.max(1),
+            event_stream_retention_days: event_stream_retention_days.max(1),
+            compaction_idle_threshold_secs: compaction_idle_threshold_secs.max(1),
+            compaction_interval_days: compaction_interval_days.max(1),
+            compaction_event_threshold: compaction_event_threshold.max(1),
         }
     }
 
@@ -113,6 +134,10 @@ impl AppConfig {
             store_snapshot_threshold = self.store_snapshot_threshold,
             mirror_cursor_batch_size = self.mirror_cursor_batch_size,
             max_concurrent_downloads = self.max_concurrent_downloads,
+            event_stream_retention_days = self.event_stream_retention_days,
+            compaction_idle_threshold_secs = self.compaction_idle_threshold_secs,
+            compaction_interval_days = self.compaction_interval_days,
+            compaction_event_threshold = self.compaction_event_threshold,
             "effective configuration"
         );
     }
@@ -131,6 +156,10 @@ impl Default for AppConfig {
             store_snapshot_threshold: 100,
             mirror_cursor_batch_size: 2048,
             max_concurrent_downloads: 3,
+            event_stream_retention_days: 90,
+            compaction_idle_threshold_secs: 120,
+            compaction_interval_days: 30,
+            compaction_event_threshold: 5000,
         }
     }
 }
@@ -178,6 +207,10 @@ mod tests {
         assert_eq!(cfg.store_max_activity_events, 200);
         assert_eq!(cfg.store_snapshot_threshold, 100);
         assert_eq!(cfg.mirror_cursor_batch_size, 2048);
+        assert_eq!(cfg.event_stream_retention_days, 90);
+        assert_eq!(cfg.compaction_idle_threshold_secs, 120);
+        assert_eq!(cfg.compaction_interval_days, 30);
+        assert_eq!(cfg.compaction_event_threshold, 5000);
     }
 
     #[test]
@@ -193,6 +226,10 @@ mod tests {
                 ("STORE_MAX_ACTIVITY_EVENTS", "500"),
                 ("STORE_SNAPSHOT_THRESHOLD", "250"),
                 ("MIRROR_CURSOR_BATCH_SIZE", "4096"),
+                ("EVENT_STREAM_RETENTION_DAYS", "45"),
+                ("COMPACTION_IDLE_THRESHOLD_SECS", "300"),
+                ("COMPACTION_INTERVAL_DAYS", "7"),
+                ("COMPACTION_EVENT_THRESHOLD", "1000"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -205,6 +242,10 @@ mod tests {
                 assert_eq!(cfg.store_max_activity_events, 500);
                 assert_eq!(cfg.store_snapshot_threshold, 250);
                 assert_eq!(cfg.mirror_cursor_batch_size, 4096);
+                assert_eq!(cfg.event_stream_retention_days, 45);
+                assert_eq!(cfg.compaction_idle_threshold_secs, 300);
+                assert_eq!(cfg.compaction_interval_days, 7);
+                assert_eq!(cfg.compaction_event_threshold, 1000);
             },
         );
     }
@@ -239,6 +280,10 @@ mod tests {
                 ("STORE_MAX_ACTIVITY_EVENTS", "0"),
                 ("STORE_SNAPSHOT_THRESHOLD", "0"),
                 ("MIRROR_CURSOR_BATCH_SIZE", "0"),
+                ("EVENT_STREAM_RETENTION_DAYS", "0"),
+                ("COMPACTION_IDLE_THRESHOLD_SECS", "0"),
+                ("COMPACTION_INTERVAL_DAYS", "0"),
+                ("COMPACTION_EVENT_THRESHOLD", "0"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -251,6 +296,10 @@ mod tests {
                 assert_eq!(cfg.store_max_activity_events, 1);
                 assert_eq!(cfg.store_snapshot_threshold, 1);
                 assert_eq!(cfg.mirror_cursor_batch_size, 1);
+                assert_eq!(cfg.event_stream_retention_days, 1);
+                assert_eq!(cfg.compaction_idle_threshold_secs, 1);
+                assert_eq!(cfg.compaction_interval_days, 1);
+                assert_eq!(cfg.compaction_event_threshold, 1);
             },
         );
     }

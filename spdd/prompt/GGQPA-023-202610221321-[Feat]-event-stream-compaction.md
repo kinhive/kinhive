@@ -16,7 +16,7 @@ Compact terminal-state event streams during idle periods or on demand so the app
 ### In Scope
 
 - Terminal-state detection for ticket (`Revoked`/`Expired`), peer (no active grants and not whitelisted), and trust (empty grants) streams, read from the latest snapshot state.
-- Deletion of pre-snapshot events older than `EVENT_STREAM_RETENTION_DAYS` (default 90), excluding activity-referenced events only if that reference exists (see Consistency Findings).
+- Deletion of pre-snapshot events older than `EVENT_STREAM_RETENTION_DAYS` (default 90). Activity-log preservation is dropped (the in-memory activity log holds no `event_id` reference — see Consistency Findings).
 - `EVENT_STREAM_RETENTION_DAYS`, `COMPACTION_IDLE_THRESHOLD_SECS`, `COMPACTION_INTERVAL_DAYS`, `COMPACTION_EVENT_THRESHOLD` env vars.
 - Idle detector (last-event + last-API-request timestamps) and `POST /api/admin/compact` on-demand trigger returning `CompactionStats`.
 - `tracing::info!` logging with `stream_id` + `events_deleted`.
@@ -207,6 +207,6 @@ Call sequence (idle path): `IdleDetector::tick` (on a timer) → `run_compaction
 
 ## Consistency Findings
 
-- **Activity-log preservation**: the Canvas deliberately omits "preserve activity-referenced events" from In Scope because `activity.rs` is in-memory with no `event_id` column and no persisted table. This contradicts the story's "Activity Log Preservation" section and its compaction query's `NOT IN (SELECT event_id FROM activity ...)`. Resolution requires the user's answer to Open Question 1 (recommended: drop for now).
-- **Idle detector**: no "last API request" tracking exists today; the Canvas introduces a minimal standalone detector rather than assuming a shared Story 47 component. Open Question 2.
-- **Non-terminal compaction** (story Phase 3) is out of scope for the first increment; Open Question 3.
+- **Activity-log preservation — RESOLVED (dropped).** The story's "Activity Log Preservation" section and its `NOT IN (SELECT event_id FROM activity …)` clause are unmoot: `activity.rs` is in-memory with no `event_id` column and no persisted table, so there is nothing to preserve. User approved dropping it (no persistence card needed).
+- **Idle detector — RESOLVED (standalone).** No "last API request" tracking existed; a minimal standalone detector was introduced (axum middleware + DB-derived last-event/count). Refactor to share with Story 47 (VACUUM) when that story lands.
+- **Non-terminal compaction — RESOLVED (deferred).** Story Phase 3 (snapshot-fold for active streams) is out of scope for the first increment; Phases 1–2 first.

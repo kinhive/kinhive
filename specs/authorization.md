@@ -248,3 +248,23 @@ A wildcard trust grant with `space_id: "*"` effectively represents "I trust this
 - Adding "trusted users" who have no active spaces yet
 - Pre-authorizing peers for future content
 - Expressing a relationship that exists independently of content
+
+## § Event Compaction
+
+The append-only event log (`events`) and per-stream `snapshots` are compacted
+periodically or on demand to bound storage growth (Story 23).
+
+- **Terminal streams** are eligible for full pre-snapshot deletion: ticket streams in
+  `Revoked`/`Expired` state, peer streams with no active grants and no whitelist, and
+  trust streams with an empty grants map.
+- Compaction deletes only events with `sequence <= snapshot.last_sequence` and
+  `created_at` older than `EVENT_STREAM_RETENTION_DAYS` (default 90 days). Events newer
+  than the retention window and all post-snapshot events are always preserved.
+- Compaction runs in a single SQLite transaction and is idempotent: re-running over
+  already-compacted streams is a no-op.
+- The snapshot always remains a valid replay baseline: reducers are pure
+  `(State, Event) -> State`, so replaying from `(snapshot, events_after_snapshot)`
+  produces the same state as a full replay.
+- Compaction is triggered by an idle detector (no recent events and no recent API
+  requests, plus an interval or event-count threshold) or manually via
+  `POST /api/admin/compact`.
