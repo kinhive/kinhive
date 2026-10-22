@@ -43,6 +43,7 @@
 | 26  | Event Stream Archival (Deferred)                               | ⏸️📐   |
 | 40  | CI Performance Improvements (Remaining Items)                  | ⏸️🔶   |
 | 46  | BlobShareIndex Bounded Memory (SQLite-Backed)                  | ⏸️📝   |
+| 61  | Clean Up pnpm Overrides When Upstream Ships Patched Versions   | ⏸️📐   |
 | 1   | Backend Memory Budgets and Regression Guards                   | ✅     |
 | 2   | Dependency Upgrade Program and Verification                    | ✅     |
 | 3   | Shared Folder UI Flow Redesign (Phase 2 and 3)                 | ✅     |
@@ -82,4 +83,4 @@
 
 ---
 
-_Last updated: 2026-10-18 21:03 UTC_
+_Last updated: 2026-10-22 06:31 UTC_
