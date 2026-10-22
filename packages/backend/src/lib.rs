@@ -82,6 +82,7 @@ use handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
 };
 use handlers::trust::{trust_discoverable, trust_grant, trust_grants_list, trust_revoke};
+use services::compaction::{self, IdleTracker};
 use services::peer_service;
 
 pub use handlers::meta::{openapi_json_pretty, openapi_json_value};
@@ -108,6 +109,8 @@ pub struct AppState {
     pub blob_share_index: blob_auth::BlobShareIndex,
     /// Notifies the enforcement task when a new entitlement with an expiry is created.
     pub expiry_notify: Arc<tokio::sync::Notify>,
+    /// Idle-detection state for the event-stream compaction loop.
+    pub compaction_tracker: Arc<IdleTracker>,
 }
 
 /// Handles returned from [`create_app`] for graceful shutdown in the caller.
@@ -118,6 +121,7 @@ pub struct ServerHandles {
     iroh_router: IrohRouter,
     auth_enforce_handle: tokio::task::JoinHandle<()>,
     blob_auth_handle: tokio::task::JoinHandle<()>,
+    compaction_handle: tokio::task::JoinHandle<()>,
 }
 
 #[derive(OpenApi)]
@@ -153,7 +157,8 @@ pub struct ServerHandles {
         handlers::trust::trust_grant,
         handlers::trust::trust_revoke,
         handlers::trust::trust_grants_list,
-        handlers::trust::trust_discoverable
+        handlers::trust::trust_discoverable,
+        handlers::admin::compact_now
     ),
     components(schemas(
         NodeAddrResponse,
@@ -203,7 +208,8 @@ pub struct ServerHandles {
         handlers::trust::TrustRevokeInput,
         services::trust_service::OutgoingTrustGrant,
         services::trust_service::DiscoverableEntry,
-        domain::trust_reducer::TrustCaps
+        domain::trust_reducer::TrustCaps,
+        store::event_store::CompactionStats
     )),
     tags(
         (name = "api", description = "Kinhive backend HTTP API")
@@ -236,6 +242,7 @@ impl ServerHandles {
     pub async fn close(self) {
         self.auth_enforce_handle.abort();
         self.blob_auth_handle.abort();
+        self.compaction_handle.abort();
         self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
         let _ = self.iroh_router.shutdown().await;
@@ -380,6 +387,7 @@ pub async fn create_app_from_endpoint(
         download_stats: DownloadStatsTracker::new(),
         blob_share_index,
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
+        compaction_tracker: Arc::new(IdleTracker::new()),
     });
 
     // Restore background sync workers. Write-capable spaces go through
@@ -427,6 +435,10 @@ pub async fn create_app_from_endpoint(
     )
     .await;
 
+    // Start periodic event-stream compaction (idle detector).
+    let compaction_handle = compaction::start_compaction_loop(state.clone());
+
+    let middleware_state = state.clone();
     let app = Router::new()
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/nodeInfo", get(node_info))
@@ -459,6 +471,16 @@ pub async fn create_app_from_endpoint(
         .route("/api/trust/grant", delete(trust_revoke))
         .route("/api/trust/grants", get(trust_grants_list))
         .route("/api/trust/discoverable", get(trust_discoverable))
+        .route("/api/admin/compact", post(handlers::admin::compact_now))
+        .layer(axum::middleware::from_fn(
+            move |request: axum::extract::Request, next: axum::middleware::Next| {
+                let state = middleware_state.clone();
+                async move {
+                    state.compaction_tracker.touch_api();
+                    next.run(request).await
+                }
+            },
+        ))
         .with_state(state.clone());
 
     Ok((
@@ -470,6 +492,7 @@ pub async fn create_app_from_endpoint(
             iroh_router,
             auth_enforce_handle,
             blob_auth_handle,
+            compaction_handle,
         },
         state,
     ))

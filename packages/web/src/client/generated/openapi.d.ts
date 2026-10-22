@@ -20,6 +20,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/compact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger an immediate event-stream compaction pass. */
+        post: operations["compact_now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conflicts/resolve": {
         parameters: {
             query?: never;
@@ -512,6 +529,16 @@ export interface components {
             message: string;
             resolvedCount: number;
         };
+        /** @description Aggregate result of one compaction pass. */
+        CompactionStats: {
+            /**
+             * Format: int64
+             * @description Total number of events deleted across all streams.
+             */
+            events_deleted: number;
+            /** @description Number of terminal streams whose pre-snapshot events were deleted. */
+            streams_compacted: number;
+        };
         /** @enum {string} */
         ConflictKind: "incoming_shared_path_blocked" | "file_system_apply_error" | "unknown";
         ConflictResolveInput: {
@@ -839,6 +866,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityEvent"][];
+                };
+            };
+        };
+    };
+    compact_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compaction stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompactionStats"];
+                };
+            };
+            /** @description Compaction failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

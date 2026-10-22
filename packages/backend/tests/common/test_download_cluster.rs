@@ -333,6 +333,7 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
         download_stats: DownloadStatsTracker::new(),
         blob_share_index,
         expiry_notify: Arc::new(Notify::new()),
+        compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),
     });
 
     Ok(ClusterNode {

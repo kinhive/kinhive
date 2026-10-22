@@ -99,6 +99,7 @@ impl TestPipelineState {
             ),
             blob_share_index: backend_rs::blob_auth::BlobShareIndex::new(),
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
+            compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),
         });
 
         Self {
