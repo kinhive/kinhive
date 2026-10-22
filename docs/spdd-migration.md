@@ -1015,19 +1015,19 @@ Potential future enhancements (not in initial migration scope):
 
 Since the vanilla templates use Java class diagrams, here is the mapping for Rust:
 
-| Java Concept          | Rust Equivalent                     | Mermaid Notation                         |
+| Java Concept | Rust Equivalent | Mermaid Notation |
 | --------------------- | ----------------------------------- | ---------------------------------------- | ------------------------- |
-| `class`               | `struct`                            | `class StructName { ... }`               |
-| `interface`           | `trait`                             | `class TraitName { <<trait>> ... }`      |
-| `enum`                | `enum`                              | `class EnumName { <<enumeration>> ... }` |
-| `extends`             | (not applicable)                    | Use composition or trait impls           |
-| `implements`          | `impl Trait for Struct`             | `StructName ..                           | > TraitName : implements` |
-| `@Annotation`         | `#[derive(Macro)]`                  | Note in attributes                       |
-| Constructor injection | Function parameters                 | Document in Operations                   |
-| `@Transactional`      | SQLite connection/transaction scope | Document in Operations                   |
-| `Optional<T>`         | `Option<T>`                         | Type in attributes                       |
-| `List<T>`             | `Vec<T>`                            | Type in attributes                       |
-| `Map<K,V>`            | `HashMap<K,V>` / `BTreeMap<K,V>`    | Type in attributes                       |
+| `class` | `struct` | `class StructName { ... }` |
+| `interface` | `trait` | `class TraitName { <<trait>> ... }` |
+| `enum` | `enum` | `class EnumName { <<enumeration>> ... }` |
+| `extends` | (not applicable) | Use composition or trait impls |
+| `implements` | `impl Trait for Struct` | `StructName ..                           | > TraitName : implements` |
+| `@Annotation` | `#[derive(Macro)]` | Note in attributes |
+| Constructor injection | Function parameters | Document in Operations |
+| `@Transactional` | SQLite connection/transaction scope | Document in Operations |
+| `Optional<T>` | `Option<T>` | Type in attributes |
+| `List<T>` | `Vec<T>` | Type in attributes |
+| `Map<K,V>` | `HashMap<K,V>` / `BTreeMap<K,V>` | Type in attributes |
 
 ## Appendix C: Adapting REASONS Canvas for TSRX Components
 

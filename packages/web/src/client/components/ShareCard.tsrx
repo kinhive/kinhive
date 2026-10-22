@@ -44,9 +44,9 @@ export component ShareCard(&{
             }
           </div>
         </div>
-        <p
-          class="text-sm text-(--color-text-secondary) mb-2"
-        >"Manage people, access level, and invite links from this folder."</p>
+        <p class="text-sm text-(--color-text-secondary) mb-2">
+          "Manage people, access level, and invite links from this folder."
+        </p>
 
         <div
           class="flex items-center gap-2 text-xs font-mono text-(--color-text-secondary) mb-2"
@@ -68,14 +68,18 @@ export component ShareCard(&{
             e.stopPropagation();
             onViewDetails();
           }}
-        >"Share"</button>
+        >
+          "Share"
+        </button>
         <button
           class="action-secondary flex-1 md:flex-none"
           onClick={(e) => {
             e.stopPropagation();
             onViewDetails();
           }}
-        >"Details"</button>
+        >
+          "Details"
+        </button>
       </div>
     </div>
   </div>

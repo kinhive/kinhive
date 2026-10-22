@@ -69,12 +69,12 @@ flowchart TD
 directories stop growing monotonically. `spdd/archive/` is created lazily on the
 first archive and is permanent, read-only history.
 
-| Command                               | What it does                                                          |
-| ------------------------------------- | --------------------------------------------------------------------- |
-| `spdd-archive.sh check [--quiet]`     | List what is archivable; always exits 0 (pre-commit advisory nudge)   |
-| `spdd-archive.sh story <n> [--force]` | Move a Done story bundle into `spdd/archive/<story-id>/`              |
-| `spdd-archive.sh file <path>`         | Archive one analysis/Canvas/review into `spdd/archive/<type>/`        |
-| `spdd-archive.sh waivers [--days N]`  | Archive old waiver entries to monthly files (idempotent)              |
+| Command                               | What it does                                                        |
+| ------------------------------------- | ------------------------------------------------------------------- |
+| `spdd-archive.sh check [--quiet]`     | List what is archivable; always exits 0 (pre-commit advisory nudge) |
+| `spdd-archive.sh story <n> [--force]` | Move a Done story bundle into `spdd/archive/<story-id>/`            |
+| `spdd-archive.sh file <path>`         | Archive one analysis/Canvas/review into `spdd/archive/<type>/`      |
+| `spdd-archive.sh waivers [--days N]`  | Archive old waiver entries to monthly files (idempotent)            |
 
 Thresholds (environment-overridable): `SPDD_ARCHIVE_AFTER_DAYS` (default 30) and
 `SPDD_WAIVER_MAX_ROWS` (default 20).

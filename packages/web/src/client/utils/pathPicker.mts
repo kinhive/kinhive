@@ -124,8 +124,7 @@ class HybridFileSystemPathPicker implements PathPicker {
 				// Try to get parent
 				const getParent = (currentHandle as unknown as Record<string, unknown>)
 					.getParent as
-					| (() => Promise<FileSystemDirectoryHandle | null>)
-					| undefined;
+					(() => Promise<FileSystemDirectoryHandle | null>) | undefined;
 				if (!getParent) break;
 
 				const parent = await getParent();

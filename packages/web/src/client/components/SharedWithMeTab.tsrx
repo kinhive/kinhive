@@ -15,24 +15,25 @@ export component SharedWithMeTab(&{
 }) {
   <div class="panel p-5 space-y-4">
     <div>
-      <h2
-        class="text-lg font-semibold text-(--color-text-heading)"
-      >"Shared with me"</h2>
-      <p
-        class="text-sm text-(--color-text-secondary) mt-1"
-      >"Folders you joined from someone else's invite link appear here."</p>
+      <h2 class="text-lg font-semibold text-(--color-text-heading)">
+        "Shared with me"
+      </h2>
+      <p class="text-sm text-(--color-text-secondary) mt-1">
+        "Folders you joined from someone else's invite link appear here."
+      </p>
     </div>
     if (ticketsError) {
       <p class="text-sm text-rose-700">{ticketsError}</p>
     }
     if (joinedTickets.length === 0) {
       <div class="empty-state space-y-2">
-        <p
-          class="text-base font-semibold text-(--color-text-heading)"
-        >"No incoming folders yet"</p>
-        <p
-          class="text-sm text-(--color-text-secondary)"
-        >"Use Join Shared Folder when someone sends you an invite link. Joined folders will show their local destination here."</p>
+        <p class="text-base font-semibold text-(--color-text-heading)">
+          "No incoming folders yet"
+        </p>
+        <p class="text-sm text-(--color-text-secondary)">
+          "Use Join Shared Folder when someone sends you an invite link. Joined
+          folders will show their local destination here."
+        </p>
       </div>
     } else {
       <div class="space-y-2">
