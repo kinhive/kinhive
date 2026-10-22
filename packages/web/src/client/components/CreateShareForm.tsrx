@@ -75,16 +75,16 @@ export component CreateShareForm(&{
           <div>
             <p
               class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
-            >"Create"</p>
-            <h2
-              class="text-xl font-semibold text-(--color-text-heading)"
-            >"New Shared Folder"</h2>
+            >
+              "Create"
+            </p>
+            <h2 class="text-xl font-semibold text-(--color-text-heading)">
+              "New Shared Folder"
+            </h2>
           </div>
-          <button
-            class="action-secondary"
-            onClick={onClose}
-            disabled={isBusy}
-          >"Close"</button>
+          <button class="action-secondary" onClick={onClose} disabled={isBusy}>
+            "Close"
+          </button>
         </div>
 
         <div class="space-y-4">
@@ -120,7 +120,9 @@ export component CreateShareForm(&{
                 class="action-secondary"
                 onClick={pickPath}
                 disabled={isBusy || !onPickPath}
-              >"Browse"</button>
+              >
+                "Browse"
+              </button>
             </div>
           </label>
 
@@ -145,7 +147,9 @@ export component CreateShareForm(&{
               class="action-secondary"
               onClick={onClose}
               disabled={isBusy}
-            >"Cancel"</button>
+            >
+              "Cancel"
+            </button>
             <button
               class="action-primary"
               onClick={handleCreate}

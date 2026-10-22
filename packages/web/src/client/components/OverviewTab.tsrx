@@ -36,9 +36,9 @@ export component OverviewTab(&{
   </div>
 
   <div class="panel p-5 space-y-3">
-    <h2
-      class="text-lg font-semibold text-(--color-text-heading)"
-    >"Device Status"</h2>
+    <h2 class="text-lg font-semibold text-(--color-text-heading)">
+      "Device Status"
+    </h2>
     if (nodeInfo) {
       <div
         class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-(--color-text-secondary)"
@@ -63,9 +63,9 @@ export component OverviewTab(&{
     } else if (nodeInfoError) {
       <p class="text-sm text-rose-700">{nodeInfoError}</p>
     } else {
-      <p
-        class="text-sm text-(--color-text-muted)"
-      >"Fetching device status..."</p>
+      <p class="text-sm text-(--color-text-muted)">
+        "Fetching device status..."
+      </p>
     }
   </div>
 }

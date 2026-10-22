@@ -86,24 +86,25 @@ export component SharePeerList(&{
 }) {
   <div>
     <div>
-      <div
-        class="text-(--color-text-secondary) mb-1 font-semibold"
-      >"People with access"</div>
-      <p
-        class="text-xs text-(--color-text-muted) mb-3"
-      >"Manage devices and people that can open this folder."</p>
+      <div class="text-(--color-text-secondary) mb-1 font-semibold">
+        "People with access"
+      </div>
+      <p class="text-xs text-(--color-text-muted) mb-3">
+        "Manage devices and people that can open this folder."
+      </p>
     </div>
     <div
       class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-2"
     >
       if (peers.length === 0) {
         <div class="empty-state space-y-2">
-          <p
-            class="text-base font-semibold text-(--color-text-heading)"
-          >"Only you have access"</p>
-          <p
-            class="text-sm text-(--color-text-secondary)"
-          >"Create a link below and share it with someone you trust. Joined people will appear here with their access level."</p>
+          <p class="text-base font-semibold text-(--color-text-heading)">
+            "Only you have access"
+          </p>
+          <p class="text-sm text-(--color-text-secondary)">
+            "Create a link below and share it with someone you trust. Joined
+            people will appear here with their access level."
+          </p>
         </div>
       } else {
         for (const peer of peers; key peer.peerId) {
@@ -166,7 +167,9 @@ export component SharePeerList(&{
               <button
                 class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 text-xs font-semibold transition"
                 onClick={() => onRevoke(peer.peerId)}
-              >"Remove"</button>
+              >
+                "Remove"
+              </button>
             </div>
           </div>
         }

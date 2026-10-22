@@ -20,9 +20,10 @@ export function useShares() {
 
   async function createShare(name: string, rootPath?: string) {
     try {
-      const created = await apiDataClient.createShare(
-        { name, rootPath: rootPath || undefined },
-      );
+      const created = await apiDataClient.createShare({
+        name,
+        rootPath: rootPath || undefined,
+      });
       await refreshShares();
       return created;
     } catch (e) {
@@ -34,9 +35,10 @@ export function useShares() {
 
   async function joinShare(inviteInput: string, rootPath?: string) {
     try {
-      const joined = await apiDataClient.redeemInvite(
-        { invite: inviteInput, rootPath: rootPath || undefined },
-      );
+      const joined = await apiDataClient.redeemInvite({
+        invite: inviteInput,
+        rootPath: rootPath || undefined,
+      });
       await refreshShares();
       return joined;
     } catch (e) {

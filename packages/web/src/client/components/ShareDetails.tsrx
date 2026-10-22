@@ -140,24 +140,20 @@ export component ShareDetails(&{
       const noneGranted =
         !next.canDiscover && !next.canSyncFrom && !next.canAnnounceTo;
       if (noneGranted) {
-        await apiDataClient.revokeTrust(
-          {
-            granteeNodeId: peerId,
-            spaceId: shareId,
-          },
-        );
+        await apiDataClient.revokeTrust({
+          granteeNodeId: peerId,
+          spaceId: shareId,
+        });
         const { [peerId]: _omit, ...rest } = trustCapsByPeer;
         trustCapsByPeer = rest;
       } else {
-        await apiDataClient.grantTrust(
-          {
-            granteeNodeId: peerId,
-            spaceId: shareId,
-            canDiscover: next.canDiscover,
-            canSyncFrom: next.canSyncFrom,
-            canAnnounceTo: next.canAnnounceTo,
-          },
-        );
+        await apiDataClient.grantTrust({
+          granteeNodeId: peerId,
+          spaceId: shareId,
+          canDiscover: next.canDiscover,
+          canSyncFrom: next.canSyncFrom,
+          canAnnounceTo: next.canAnnounceTo,
+        });
       }
     } catch (e) {
       error = (e as Error).message;
@@ -187,14 +183,12 @@ export component ShareDetails(&{
     strategy: ConflictResolveInput["strategy"],
   ) {
     try {
-      await apiDataClient.resolveConflict(
-        {
-          shareId,
-          relativePath,
-          kind,
-          strategy,
-        },
-      );
+      await apiDataClient.resolveConflict({
+        shareId,
+        relativePath,
+        kind,
+        strategy,
+      });
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -274,13 +268,11 @@ export component ShareDetails(&{
       const constraints = buildConstraints();
       const expiresAtValue =
         useExpiry && expiresAt ? new Date(expiresAt).toISOString() : undefined;
-      const res = await apiDataClient.createInvite(
-        {
-          spaceId: shareId,
-          expiresAt: expiresAtValue,
-          constraints,
-        },
-      );
+      const res = await apiDataClient.createInvite({
+        spaceId: shareId,
+        expiresAt: expiresAtValue,
+        constraints,
+      });
       ticket = res.invite;
       await onTicketIssued?.();
     } catch (e) {
@@ -360,25 +352,29 @@ export component ShareDetails(&{
         <div>
           <p
             class="text-xs uppercase tracking-[0.18em] text-(--color-text-label)"
-          >"Folder sharing"</p>
+          >
+            "Folder sharing"
+          </p>
           <h2 class="text-2xl font-bold text-(--color-text-heading) mt-1">
             {share?.name || "Folder details"}
           </h2>
-          <p
-            class="text-sm text-(--color-text-secondary) mt-1"
-          >"Invite people, tune link access, and monitor sync from one place."</p>
+          <p class="text-sm text-(--color-text-secondary) mt-1">
+            "Invite people, tune link access, and monitor sync from one place."
+          </p>
         </div>
         <button
           class="text-(--color-text-secondary) hover:text-(--color-text-primary) transition p-2 hover:bg-(--color-surface-hover) rounded"
           onClick={onClose}
-        >"Close"</button>
+        >
+          "Close"
+        </button>
       </div>
 
       <div class="p-6 overflow-y-auto max-h-[calc(90vh-188px)]">
         if (loading) {
-          <div
-            class="text-center py-12 text-(--color-text-muted)"
-          >"Loading folder sharing details..."</div>
+          <div class="text-center py-12 text-(--color-text-muted)">
+            "Loading folder sharing details..."
+          </div>
         } else {
           <div class="space-y-6">
             if (error) {
@@ -436,19 +432,23 @@ export component ShareDetails(&{
                       conflicts.length === 1 ? "" : "s"
                     }`}
                   </div>
-                  <p
-                    class="text-xs text-(--color-text-muted)"
-                  >"Files that could not be synced automatically."</p>
+                  <p class="text-xs text-(--color-text-muted)">
+                    "Files that could not be synced automatically."
+                  </p>
                   if (conflicts.length > 1) {
                     <div class="flex gap-2 mt-2">
                       <button
                         class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
                         onClick={() => resolveAllConflicts("keep_local")}
-                      >"Resolve All — Keep Local"</button>
+                      >
+                        "Resolve All — Keep Local"
+                      </button>
                       <button
                         class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
                         onClick={() => resolveAllConflicts("keep_remote")}
-                      >"Resolve All — Keep Remote"</button>
+                      >
+                        "Resolve All — Keep Remote"
+                      </button>
                     </div>
                   }
                 </div>
@@ -482,7 +482,9 @@ export component ShareDetails(&{
                             c.kind,
                             "keep_local",
                           )}
-                        >"Keep Local"</button>
+                        >
+                          "Keep Local"
+                        </button>
                         <button
                           class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
                           click={() => resolveConflict(
@@ -490,7 +492,9 @@ export component ShareDetails(&{
                             c.kind,
                             "keep_remote",
                           )}
-                        >"Keep Remote"</button>
+                        >
+                          "Keep Remote"
+                        </button>
                         <button
                           class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
                           click={() => resolveConflict(
@@ -498,7 +502,9 @@ export component ShareDetails(&{
                             c.kind,
                             "keep_both",
                           )}
-                        >"Keep Both"</button>
+                        >
+                          "Keep Both"
+                        </button>
                       </div>
                     </li>
                   }
@@ -517,12 +523,12 @@ export component ShareDetails(&{
 
             <div>
               <div class="mb-3">
-                <div
-                  class="text-(--color-text-secondary) mb-1 font-semibold"
-                >"Create invite link"</div>
-                <p
-                  class="text-xs text-(--color-text-muted)"
-                >"Choose what this folder link allows before sharing it."</p>
+                <div class="text-(--color-text-secondary) mb-1 font-semibold">
+                  "Create invite link"
+                </div>
+                <p class="text-xs text-(--color-text-muted)">
+                  "Choose what this folder link allows before sharing it."
+                </p>
               </div>
               <div
                 class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-4"
@@ -636,7 +642,9 @@ export component ShareDetails(&{
           onClick={() => {
             showRemoveConfirm = true;
           }}
-        >"Remove folder"</button>
+        >
+          "Remove folder"
+        </button>
       </div>
 
       if (showRemoveConfirm) {
@@ -651,18 +659,19 @@ export component ShareDetails(&{
             onClick={(e) => e.stopPropagation()}
           >
             <div class="p-6">
-              <h3
-                class="text-lg font-bold text-(--color-text-heading) mb-2"
-              >"Remove folder?"</h3>
-              <p
-                class="text-(--color-text-muted) text-sm mb-4"
-              >"This will disable all active links for this folder. Files on disk will not be deleted."</p>
+              <h3 class="text-lg font-bold text-(--color-text-heading) mb-2">
+                "Remove folder?"
+              </h3>
+              <p class="text-(--color-text-muted) text-sm mb-4">
+                "This will disable all active links for this folder. Files on
+                disk will not be deleted."
+              </p>
               <div
                 class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-lg p-3 mb-4"
               >
-                <p
-                  class="text-xs text-(--color-warning)"
-                >"This action cannot be undone."</p>
+                <p class="text-xs text-(--color-warning)">
+                  "This action cannot be undone."
+                </p>
               </div>
             </div>
             <div
@@ -674,7 +683,9 @@ export component ShareDetails(&{
                   showRemoveConfirm = false;
                 }}
                 disabled={removing}
-              >"Cancel"</button>
+              >
+                "Cancel"
+              </button>
               <button
                 class="action-danger disabled:opacity-50"
                 onClick={handleRemoveConfirm}

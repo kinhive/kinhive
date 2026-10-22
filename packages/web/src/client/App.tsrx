@@ -51,18 +51,18 @@ export component App() {
 
   async function onCreate(name: string, rootPath?: string) {
     await createShare(name, rootPath);
-    await apiQueryClient.invalidateQueries(
-      { queryKey: [...queryKeys.mounts()] },
-    );
+    await apiQueryClient.invalidateQueries({
+      queryKey: [...queryKeys.mounts()],
+    });
     createModalOpen = false;
     activeTab = "folders";
   }
 
   async function onJoin(ticket: string, rootPath?: string) {
     await joinShare(ticket, rootPath);
-    await apiQueryClient.invalidateQueries(
-      { queryKey: [...queryKeys.mounts()] },
-    );
+    await apiQueryClient.invalidateQueries({
+      queryKey: [...queryKeys.mounts()],
+    });
     await refreshTickets();
     activeTab = "shared";
   }
@@ -73,10 +73,12 @@ export component App() {
         <div>
           <p
             class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
-          >"Kinhive"</p>
-          <h1
-            class="text-2xl font-semibold text-(--color-text-heading)"
-          >"Filesharing Control Plane"</h1>
+          >
+            "Kinhive"
+          </p>
+          <h1 class="text-2xl font-semibold text-(--color-text-heading)">
+            "Filesharing Control Plane"
+          </h1>
         </div>
         <div class="flex items-center gap-2">
           <ThemeToggle />
@@ -85,13 +87,17 @@ export component App() {
             onClick={() => {
               createModalOpen = true;
             }}
-          >"Share a Folder"</button>
+          >
+            "Share a Folder"
+          </button>
           <button
             class="action-primary"
             onClick={() => {
               joinModalOpen = true;
             }}
-          >"Join Shared Folder"</button>
+          >
+            "Join Shared Folder"
+          </button>
         </div>
       </div>
     </header>
@@ -102,7 +108,9 @@ export component App() {
       <aside class="panel p-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto">
         <p
           class="px-3 py-2 text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
-        >"Workspace"</p>
+        >
+          "Workspace"
+        </p>
         <div class="space-y-1">
           <button
             class={`nav-item ${
@@ -111,7 +119,9 @@ export component App() {
             onClick={() => {
               activeTab = "status";
             }}
-          >"Status"</button>
+          >
+            "Status"
+          </button>
           <button
             class={`nav-item ${
               activeTab === "folders" ? "nav-item-active" : ""
@@ -119,13 +129,17 @@ export component App() {
             onClick={() => {
               activeTab = "folders";
             }}
-          >"Folders"</button>
+          >
+            "Folders"
+          </button>
           <button
             class={`nav-item ${activeTab === "links" ? "nav-item-active" : ""}`}
             onClick={() => {
               activeTab = "links";
             }}
-          >"Links"</button>
+          >
+            "Links"
+          </button>
           <button
             class={`nav-item ${
               activeTab === "shared" ? "nav-item-active" : ""
@@ -133,7 +147,9 @@ export component App() {
             onClick={() => {
               activeTab = "shared";
             }}
-          >"Shared with me"</button>
+          >
+            "Shared with me"
+          </button>
           <button
             class={`nav-item ${
               activeTab === "people" ? "nav-item-active" : ""
@@ -141,7 +157,9 @@ export component App() {
             onClick={() => {
               activeTab = "people";
             }}
-          >"People"</button>
+          >
+            "People"
+          </button>
           <button
             class={`nav-item ${
               activeTab === "storage" ? "nav-item-active" : ""
@@ -149,7 +167,9 @@ export component App() {
             onClick={() => {
               activeTab = "storage";
             }}
-          >"Storage"</button>
+          >
+            "Storage"
+          </button>
         </div>
       </aside>
 

@@ -116,12 +116,13 @@ export component ShareSyncStatus(&{
       <span
         class="inline-flex w-2.5 h-2.5 rounded-full bg-(--color-text-muted)"
       />
-      <span
-        class="font-semibold text-(--color-text-primary)"
-      >"Waiting for sync"</span>
+      <span class="font-semibold text-(--color-text-primary)">
+        "Waiting for sync"
+      </span>
     </div>
-    <p
-      class="text-xs text-(--color-text-secondary)"
-    >"Sync status will appear here after this folder starts exchanging changes."</p>
+    <p class="text-xs text-(--color-text-secondary)">
+      "Sync status will appear here after this folder starts exchanging
+      changes."
+    </p>
   </div>
 }

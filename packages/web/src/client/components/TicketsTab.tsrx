@@ -19,20 +19,21 @@ export component TicketsTab(&{
   }
 
   <div class="panel p-5 space-y-4">
-    <h2
-      class="text-lg font-semibold text-(--color-text-heading)"
-    >"Active Links"</h2>
+    <h2 class="text-lg font-semibold text-(--color-text-heading)">
+      "Active Links"
+    </h2>
     if (ticketsError) {
       <p class="text-sm text-rose-700">{ticketsError}</p>
     }
     if (issuedTickets.length === 0) {
       <div class="empty-state space-y-2">
-        <p
-          class="text-base font-semibold text-(--color-text-heading)"
-        >"No active outgoing links"</p>
-        <p
-          class="text-sm text-(--color-text-secondary)"
-        >"Open a folder and choose Share to create a view or edit link. Generated links will appear here until disabled or expired."</p>
+        <p class="text-base font-semibold text-(--color-text-heading)">
+          "No active outgoing links"
+        </p>
+        <p class="text-sm text-(--color-text-secondary)">
+          "Open a folder and choose Share to create a view or edit link.
+          Generated links will appear here until disabled or expired."
+        </p>
       </div>
     } else {
       <div class="space-y-2">
@@ -57,7 +58,9 @@ export component TicketsTab(&{
                 onRevokeTicket(t.id);
               }}
               disabled={t.status !== "pending"}
-            >"Disable"</button>
+            >
+              "Disable"
+            </button>
           </div>
         }
       </div>

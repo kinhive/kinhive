@@ -12,7 +12,9 @@ export component MountQuickSelect(&{ mounts, onSelectPath }: Props) {
     <div class="space-y-2">
       <label
         class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
-      >"Quick Select Storage"</label>
+      >
+        "Quick Select Storage"
+      </label>
       <div class="flex flex-wrap gap-2">
         for (const mount of readWriteMounts; key mount.target) {
           <button

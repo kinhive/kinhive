@@ -80,9 +80,9 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
   }
 
   <div class="panel p-5 space-y-4">
-    <h2
-      class="text-lg font-semibold text-(--color-text-heading)"
-    >"Create Link"</h2>
+    <h2 class="text-lg font-semibold text-(--color-text-heading)">
+      "Create Link"
+    </h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
       <label class="space-y-1">
         <span class="field-label">"Folder"</span>

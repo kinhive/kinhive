@@ -73,16 +73,16 @@ export component JoinShareForm(&{
           <div>
             <p
               class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
-            >"Add Folder"</p>
-            <h2
-              class="text-xl font-semibold text-(--color-text-heading)"
-            >"Add Shared Folder"</h2>
+            >
+              "Add Folder"
+            </p>
+            <h2 class="text-xl font-semibold text-(--color-text-heading)">
+              "Add Shared Folder"
+            </h2>
           </div>
-          <button
-            class="action-secondary"
-            onClick={onClose}
-            disabled={isBusy}
-          >"Close"</button>
+          <button class="action-secondary" onClick={onClose} disabled={isBusy}>
+            "Close"
+          </button>
         </div>
 
         <div class="space-y-4">
@@ -117,7 +117,9 @@ export component JoinShareForm(&{
                 class="action-secondary"
                 onClick={pickPath}
                 disabled={isBusy || !onPickPath}
-              >"Browse"</button>
+              >
+                "Browse"
+              </button>
             </div>
           </label>
 
@@ -140,10 +142,13 @@ export component JoinShareForm(&{
           <div
             class="rounded-xl border border-(--color-border-input) bg-(--color-surface-muted) p-3 text-sm text-(--color-text-nav)"
           >
-            <p
-              class="font-semibold text-(--color-text-heading)"
-            >"Link Details (preview stage)"</p>
-            <p>"Backend link-introspection endpoint is planned; this modal is now the dedicated place for access and expiration preview."</p>
+            <p class="font-semibold text-(--color-text-heading)">
+              "Link Details (preview stage)"
+            </p>
+            <p>
+              "Backend link-introspection endpoint is planned; this modal is now
+              the dedicated place for access and expiration preview."
+            </p>
           </div>
 
           <div class="flex justify-end gap-2">
@@ -151,7 +156,9 @@ export component JoinShareForm(&{
               class="action-secondary"
               onClick={onClose}
               disabled={isBusy}
-            >"Cancel"</button>
+            >
+              "Cancel"
+            </button>
             <button
               class="action-primary"
               onClick={handleJoin}

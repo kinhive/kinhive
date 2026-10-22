@@ -11,15 +11,15 @@ export component ActivityStream(&{
   <aside
     class="panel p-4 space-y-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto"
   >
-    <h2
-      class="text-sm uppercase tracking-[0.15em] text-(--color-text-label)"
-    >"Activity"</h2>
+    <h2 class="text-sm uppercase tracking-[0.15em] text-(--color-text-label)">
+      "Activity"
+    </h2>
     if (activityError) {
       <p class="text-sm text-rose-700">{activityError}</p>
     } else if (activity.length === 0) {
-      <p
-        class="text-sm text-(--color-text-muted)"
-      >"No lifecycle events yet."</p>
+      <p class="text-sm text-(--color-text-muted)">
+        "No lifecycle events yet."
+      </p>
     } else {
       for (const event of activity.slice(0, 8); key event.id) {
         <div class="activity-item">

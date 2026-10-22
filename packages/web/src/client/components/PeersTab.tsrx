@@ -47,7 +47,9 @@ export component PeersTab(&{
                 onClick={() => {
                   onRevokePeer(peer.peerId);
                 }}
-              >"Remove access"</button>
+              >
+                "Remove access"
+              </button>
             </div>
           </div>
         }
