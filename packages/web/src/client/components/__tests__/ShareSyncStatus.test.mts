@@ -8,8 +8,9 @@ describe("ShareSyncStatus", () => {
 	it("renders friendly waiting state when no progress exists", () => {
 		const target = document.createElement("div");
 		mountComponent(ShareSyncStatus, { target, props: { progress: null } });
-		expect(target.textContent).toContain("Waiting for sync");
-		expect(target.textContent).toContain("starts exchanging changes");
+		const text = (target.textContent ?? "").replace(/\s+/g, " ").trim();
+		expect(text).toContain("Waiting for sync");
+		expect(text).toContain("starts exchanging changes");
 	});
 
 	it("renders friendly completed progress", () => {
