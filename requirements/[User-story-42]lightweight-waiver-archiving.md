@@ -31,7 +31,7 @@ Move old entries to `spdd/archive/lightweight-waiver-YYYY-MM.md` (monthly archiv
    - Identifies entries with dates older than 30 days
    - Moves them to `spdd/archive/lightweight-waiver-YYYY-MM.md`
    - Keeps the template header and recent entries in the active file
-2. Run manually: `bash scripts/archive-waiver-entries.sh`
+2. Run manually: `bash scripts/spdd-archive.sh waivers` (replaces the old script; see Story 62)
 3. Optional: Add a monthly reminder or pre-push advisory when file exceeds 50 entries
 
 ### Retention
@@ -44,6 +44,7 @@ Move old entries to `spdd/archive/lightweight-waiver-YYYY-MM.md` (monthly archiv
 
 - State: Implemented
 - Readiness: Done
+- Note: `scripts/archive-waiver-entries.sh` was replaced by `scripts/spdd-archive.sh waivers` (Story 62).
 
 ## Acceptance Criteria
 

@@ -7,6 +7,9 @@
 # 2. Lightweight classification touching high-risk domains (only when commit msg available)
 set -eu
 
+# --- SPDD archive nudge (advisory, never blocks) ---
+bash scripts/spdd-archive.sh check --quiet || true
+
 staged_files="$(git diff --cached --name-only --diff-filter=ACMR)"
 diff_content="$(git diff --cached -U0)"
 

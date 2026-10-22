@@ -2,6 +2,7 @@
 
 Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
+Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
 ## Entry Template
 

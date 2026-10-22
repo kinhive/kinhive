@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # scripts/generate-requirements-dashboard.sh
 #
-# Regenerate requirements/README.md from the Status sections in each story file.
-# Called from pre-commit hook when requirements/ files are staged.
+# Regenerate requirements/README.md from the Status sections in each story file,
+# plus an Archived section from stories moved to spdd/archive/.
+# Called from the pre-commit hook when requirements/ files are staged.
+#
+# State names, badges and link cells come from scripts/spdd-common.sh (single
+# source shared with scripts/hooks/story-status-check.sh).
 #
 # Can also be run manually: bash scripts/generate-requirements-dashboard.sh
 
@@ -12,92 +16,114 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
+. "$SCRIPT_DIR/spdd-common.sh"
+
 REQ_DIR="requirements"
 OUTPUT="$REQ_DIR/README.md"
 
-# ── Parse status from each story ──────────────────────────────────────────────
+# Relative link target from requirements/README.md to a repo-relative path.
+rel_to_readme() {
+    spdd_relpath "$REQ_DIR" "$1" 2>/dev/null || printf '%s' "$1"
+}
+
+# ── Active stories ──────────────────────────────────────────────────────────
 
 declare -a ROWS=()
+active_count=0
 
 for f in "$REQ_DIR"/\[User-story-*\]*.md; do
     [ -f "$f" ] || continue
-    base=$(basename "$f")
 
-    # Extract story number from [User-story-N]
+    # Skip git-ignored stories (e.g. local drafts kept via .git/info/exclude).
+    # The dashboard is committed, so such a link would exist on one machine only.
+    git check-ignore -q -- "$f" && continue
+
+    base=$(basename "$f")
     num=$(echo "$base" | sed -n 's/\[User-story-\([0-9]*\)\].*/\1/p')
     [ -z "$num" ] && continue
 
-    # Extract title from first H1
     title=$(grep -m1 '^# ' "$f" | sed 's/^# User Story [0-9]*: //')
 
-    # Extract State and Readiness lines
     status_block=$(sed -n '/^## Status/,/^## [^S]/p' "$f")
     state=$(echo "$status_block" | grep -m1 'State:' | sed 's/.*State: //' || true)
     readiness=$(echo "$status_block" | grep -m1 'Readiness:' | sed 's/.*Readiness: //')
     if [ -z "$readiness" ]; then
-        echo "[dashboard] ERROR: $f is missing a 'Readiness:' line in ## Status."
+        echo "[dashboard] ERROR: $f is missing a 'Readiness:' line in ## Status." >&2
         exit 1
     fi
     readiness_lower=$(echo "$readiness" | tr '[:upper:]' '[:lower:]')
     deferred=""
 
-    # Map state → badge using the canonical set enforced by
-    # scripts/hooks/story-status-check.sh. Any new state must be added
-    # there first; the badge case below is the authoritative mapping.
-    case "$state" in
-        Done|Implemented) badge="✅" ;;
-        Partial|"In Progress") badge="🔶" ;;
-        Defined) badge="📐" ;;
-        Draft) badge="📝" ;;
-        Blocked) badge="🚫" ;;
-        Deferred) badge="📐"; deferred="⏸️" ;;
-        *)
-            # story-status-check.sh blocks the commit before we get
-            # here; this branch only matters when running the generator
-            # manually against an out-of-tree file.
-            echo "[dashboard] ERROR: $f has unrecognized State: '$state'" >&2
-            exit 1
-            ;;
-    esac
-
-    # Deferred prefix can also be conveyed via the Readiness line
-    # (covers cases where State stays e.g. Draft but the work is
-    # postponed). Keep the existing fuzzy match for that signal only.
+    # Single-sourced badge from scripts/spdd-common.sh. The story-status-check
+    # hook enforces the same SPDD_ALLOWED_STATES set, so they cannot drift apart.
+    badge=$(spdd_badge_for_state "$state") || {
+        echo "[dashboard] ERROR: $f has unrecognized State: '$state'" >&2
+        exit 1
+    }
+    if spdd_state_is_deferred "$state"; then
+        deferred="⏸️"
+    fi
     if [ -z "$deferred" ] && echo "$readiness_lower" | grep -qi 'deferred'; then
         deferred="⏸️"
     fi
-
-    # Combine deferred with non-done states
     if [ -n "$deferred" ] && [ "$badge" != "✅" ]; then
         badge="${deferred}${badge}"
     fi
 
-    # Map badge to sort priority (lower = higher on the list).
-    # Every reachable badge value is enumerated below; an unmatched
-    # case can only happen if the badge mapping above is extended
-    # without updating this case, so we hard-fail rather than guess.
+    # Badge → sort priority (lower = higher on the list). Deferred combines
+    # with other badges, so it is checked first.
     case "$badge" in
-        *⏸️*) sort_priority=5 ;; # Deferred (check first — deferred combines with others)
-        *🔶*) sort_priority=1 ;; # Partial / In Progress
-        *📐*) sort_priority=2 ;; # Defined
-        *📝*) sort_priority=3 ;; # Draft
-        *🚫*) sort_priority=4 ;; # Blocked
-        *✅*)  sort_priority=6 ;; # Done / Implemented
+        *⏸️*) sort_priority=5 ;;
+        *🔶*) sort_priority=1 ;;
+        *📐*) sort_priority=2 ;;
+        *📝*) sort_priority=3 ;;
+        *🚫*) sort_priority=4 ;;
+        *✅*) sort_priority=6 ;;
         *)
             echo "[dashboard] ERROR: unmapped badge '$badge' for $f — update the case below." >&2
             exit 1
             ;;
     esac
 
-    ROWS+=("${sort_priority}|${num}| $num | $title | $badge |")
+    link=$(spdd_cell_link "$(rel_to_readme "$f")" "$title")
+    ROWS+=("${sort_priority}|${num}| $num | $link | $badge |")
+    active_count=$((active_count + 1))
 done
-
-# ── Sort rows by state priority, then by story number ─────────────────────────
 
 IFS=$'\n' SORTED=($(printf '%s\n' "${ROWS[@]}" | sort -t'|' -k1,1n -k2,2n | sed 's/^[0-9]*|[0-9]*//'))
 unset IFS
 
-# ── Generate README ───────────────────────────────────────────────────────────
+# ── Archived stories ─────────────────────────────────────────────────────────
+
+declare -a ARCH_ROWS=()
+archived_count=0
+
+for f in spdd/archive/*/requirements/*.md; do
+    [ -f "$f" ] || continue
+    base=$(basename "$f")
+    num=$(echo "$base" | sed -n 's/\[User-story-\([0-9]*\)\].*/\1/p')
+    [ -z "$num" ] && continue
+
+    title=$(grep -m1 '^# ' "$f" | sed 's/^# User Story [0-9]*: //')
+    status_block=$(sed -n '/^## Status/,/^## [^S]/p' "$f")
+    state=$(echo "$status_block" | grep -m1 'State:' | sed 's/.*State: //' || true)
+    archive_block=$(sed -n '/^## Archive/,/^## [^A]/p' "$f")
+    archive_date=$(echo "$archive_block" | grep -m1 'archived:' | sed 's/.*archived: //' || true)
+    spec_path=$(echo "$archive_block" | grep -m1 'superseded-by:' | sed 's/.*superseded-by: //' || true)
+
+    spec_cell="-"
+    if [ -n "$spec_path" ] && [ -e "$spec_path" ]; then
+        spec_cell=$(spdd_cell_link "$(rel_to_readme "$spec_path")" "$(basename "$spec_path")")
+    fi
+
+    ARCH_ROWS+=("${archive_date:-0000-00-00}|${num}| $num | $(spdd_cell_link "$(rel_to_readme "$f")" "$title") | $state | $spec_cell | $archive_date |")
+    archived_count=$((archived_count + 1))
+done
+
+IFS=$'\n' ARCH_SORTED=($(printf '%s\n' "${ARCH_ROWS[@]}" | sort -t'|' -k1,1r -k2,2nr | sed 's/^[^|]*|[0-9]*//'))
+unset IFS
+
+# ── Generate README ─────────────────────────────────────────────────────────
 
 cat > "$OUTPUT" << 'HEADER'
 # Requirements Backlog
@@ -128,11 +154,23 @@ for row in "${SORTED[@]}"; do
     echo "$row" >> "$OUTPUT"
 done
 
+cat >> "$OUTPUT" << 'ARCHHEADER'
+
+## Archived
+
+| #   | Story | Status | Spec | Archived |
+| --- | ----- | ------ | ---- | -------- |
+ARCHHEADER
+
+for row in "${ARCH_SORTED[@]}"; do
+    echo "$row" >> "$OUTPUT"
+done
+
 echo "" >> "$OUTPUT"
 echo "---" >> "$OUTPUT"
 echo "" >> "$OUTPUT"
-echo "_Last updated: $(date -u '+%Y-%m-%d %H:%M UTC')_" >> "$OUTPUT"
+echo "_$active_count active stories · $archived_count archived stories · last updated $(date -u '+%Y-%m-%d %H:%M UTC')_" >> "$OUTPUT"
 
 pnpm exec prettier --write "$OUTPUT" >/dev/null
 
-echo "[dashboard] Regenerated $OUTPUT (${#SORTED[@]} stories)"
+echo "[dashboard] Regenerated $OUTPUT ($active_count active, $archived_count archived)"
