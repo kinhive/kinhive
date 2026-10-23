@@ -21,7 +21,6 @@
 | #   | Story                                                                                                                                         | Status |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                         | 🔶     |
-| 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
@@ -85,6 +84,7 @@
 | 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ✅     |
 | 64  | [Persist Iroh Node Identity Across Restarts]([User-story-64]persistent-iroh-node-id.md)                                                       | ✅     |
 | 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | ✅     |
+| 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | ✅     |
 
 ## Archived
 
@@ -93,4 +93,4 @@
 
 ---
 
-_65 active stories · 0 archived stories · last updated 2026-10-23 20:47 UTC_
+_65 active stories · 0 archived stories · last updated 2026-10-23 21:31 UTC_

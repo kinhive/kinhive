@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: In Progress
-- Readiness: Implementation landed on this branch (Ansible `infra/` + deployment-doc update); `ansible-playbook --syntax-check` green and a real run on 2 hosts completed base+docker+compose/.env (stopped at the designed GHCR PAT fail-fast). Live verification and acceptance-criteria reconciliation pending (needs the operator PAT).
+- State: Implemented
+- Readiness: Implemented and verified live on 2 Ubuntu 24.04 hosts: playbook green + idempotent (changed=0), Docker 29.9.2 via the official apt repo, stack healthy, web + QUIC/UDP ports listening, and a share→invite→redeem e2e proved DIRECT peer connections (iptables INPUT byte counters: 532 MB public IPv6 + 358 MB shared public IPv4 vs 0.36 MB on relays).
 - Related: Story 63 (IROH_BIND_PORT), Story 64 (secret.key), Story 65 (docker-compose.prod.yml + deployment guide)
 
 ## Story
@@ -72,15 +72,15 @@ Generic Ansible code under `infra/` in the kinhive repo. Only placeholder values
 
 ## Acceptance Criteria
 
-- [ ] Given the repo, When `infra/` is inspected, Then it contains `ansible.cfg`, `inventory/inventory.example.yml`, `group_vars/all.yml`, `playbooks/site.yml`, and roles `base`, `docker`, `kinhive` — and only placeholder values appear (e.g. `your-host.example.com`, `mikrus_id: 0`), with no real hostname, SSH port, or key path anywhere.
-- [ ] Given `infra/inventory/inventory.example.yml`, When read, Then it defines a host with `ansible_host: your-host.example.com`, `ansible_user: root`, `ansible_port: "{{ 10000 + mikrus_id }}"`, a placeholder `ansible_ssh_private_key_file`, and `mikrus_id: 0`, and comments state that the real inventory lives outside git (e.g. `<private-inventory>`).
-- [ ] Given `infra/playbooks/site.yml`, When run, Then the roles execute in the order base → docker → kinhive.
-- [ ] Given `infra/roles/base/`, When it runs on a fresh Ubuntu 24.04 host, Then the timezone is `Europe/Warsaw` and `ca-certificates` and `curl` are installed.
-- [ ] Given `infra/roles/docker/`, When it runs, Then it removes conflicting packages (`docker.io docker-compose docker-compose-v2 docker-doc podman-docker containerd runc`), installs `ca-certificates` + `curl`, writes the GPG key to `/etc/apt/keyrings/docker.asc` with mode `a+r`, writes the deb822 source `/etc/apt/sources.list.d/docker.sources` (`URIs: https://download.docker.com/linux/ubuntu`, `Suites: $UBUNTU_CODENAME`, `Components: stable`, `Signed-By: /etc/apt/keyrings/docker.asc`), installs `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`, enables and starts the `docker` service, and verifies with `docker info` — matching mikr.us's NOOBS `chce_dockera.sh` (github.com/unkn0w/noobs).
-- [ ] Given `infra/roles/kinhive/`, When it runs with `mikrus_id`, Then it creates `/opt/kinhive`, copies `docker-compose.prod.yml` from the repo checkout, and generates `/opt/kinhive/.env` containing `IROH_BIND_PORT={{ 20000 + mikrus_id }}`, `WEB_PORT={{ 30000 + mikrus_id }}`, `BACKEND_STATS_PORT=46815`, `RUST_LOG=info`.
-- [ ] Given the GHCR login task, When it runs, Then it reads the PAT from `ghcr_pat_file` (default `<private-secrets>/ghcr_pat`, outside the repo) and the task sets `no_log: true`.
-- [ ] Given the stack, When the kinhive role completes, Then `docker compose pull` and `docker compose up -d` have run and both services' healthchecks are verified green.
-- [ ] Given the playbook, When checked locally, Then `ansible-playbook --syntax-check` passes.
-- [ ] Given 2 Ubuntu 24.04 hosts, When the playbook runs for real, Then the stack is healthy, the ports (`20000+mikrus_id` UDP, `30000+mikrus_id` TCP) are listening, and the two hosts hold a direct QUIC connection (no relay).
-- [ ] Given a host that already ran the playbook, When the playbook runs again, Then it reports no changes (idempotent).
-- [ ] Given the deployment process, When inspected, Then it runs from the operator host via `ansible-playbook` against the out-of-git inventory, and `.github/workflows/ci.yml` is untouched.
+- [x] Given the repo, When `infra/` is inspected, Then it contains `ansible.cfg`, `inventory/inventory.example.yml`, `group_vars/all.yml`, `playbooks/site.yml`, and roles `base`, `docker`, `kinhive` — and only placeholder values appear (e.g. `your-host.example.com`, `mikrus_id: 0`), with no real hostname, SSH port, or key path anywhere.
+- [x] Given `infra/inventory/inventory.example.yml`, When read, Then it defines a host with `ansible_host: your-host.example.com`, `ansible_user: root`, `ansible_port: "{{ 10000 + mikrus_id }}"`, a placeholder `ansible_ssh_private_key_file`, and `mikrus_id: 0`, and comments state that the real inventory lives outside git (e.g. `<private-inventory>`).
+- [x] Given `infra/playbooks/site.yml`, When run, Then the roles execute in the order base → docker → kinhive.
+- [x] Given `infra/roles/base/`, When it runs on a fresh Ubuntu 24.04 host, Then the timezone is `Europe/Warsaw` and `ca-certificates` and `curl` are installed.
+- [x] Given `infra/roles/docker/`, When it runs, Then it removes conflicting packages (`docker.io docker-compose docker-compose-v2 docker-doc podman-docker containerd runc`), installs `ca-certificates` + `curl`, writes the GPG key to `/etc/apt/keyrings/docker.asc` with mode `a+r`, writes the deb822 source `/etc/apt/sources.list.d/docker.sources` (`URIs: https://download.docker.com/linux/ubuntu`, `Suites: $UBUNTU_CODENAME`, `Components: stable`, `Signed-By: /etc/apt/keyrings/docker.asc`), installs `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`, enables and starts the `docker` service, and verifies with `docker info` — matching mikr.us's NOOBS `chce_dockera.sh` (github.com/unkn0w/noobs).
+- [x] Given `infra/roles/kinhive/`, When it runs with `mikrus_id`, Then it creates `/opt/kinhive`, copies `docker-compose.prod.yml` from the repo checkout, and generates `/opt/kinhive/.env` containing `IROH_BIND_PORT={{ 20000 + mikrus_id }}`, `WEB_PORT={{ 30000 + mikrus_id }}`, `BACKEND_STATS_PORT=46815`, `RUST_LOG=info`.
+- [x] Given the GHCR login task, When it runs, Then it reads the PAT from `ghcr_pat_file` (default `<private-secrets>/ghcr_pat`, outside the repo) and the task sets `no_log: true`.
+- [x] Given the stack, When the kinhive role completes, Then `docker compose pull` and `docker compose up -d` have run and both services' healthchecks are verified green.
+- [x] Given the playbook, When checked locally, Then `ansible-playbook --syntax-check` passes.
+- [x] Given 2 Ubuntu 24.04 hosts, When the playbook runs for real, Then the stack is healthy, the ports (`20000+mikrus_id` UDP, `30000+mikrus_id` TCP) are listening, and the two hosts hold a direct QUIC connection (no relay).
+- [x] Given a host that already ran the playbook, When the playbook runs again, Then it reports no changes (idempotent).
+- [x] Given the deployment process, When inspected, Then it runs from the operator host via `ansible-playbook` against the out-of-git inventory, and `.github/workflows/ci.yml` is untouched.
