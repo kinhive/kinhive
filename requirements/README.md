@@ -81,6 +81,7 @@
 | 58  | [LEANN Local Semantic Code Search via MCP]([User-story-58]leann-local-semantic-code-search.md)                                                | ✅     |
 | 60  | [Playwright Agent CLI Migration (MCP → CLI)]([User-story-60]playwright-agent-cli-migration.md)                                                | ✅     |
 | 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | ✅     |
+| 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ✅     |
 
 ## Archived
 
@@ -89,4 +90,4 @@
 
 ---
 
-_61 active stories · 0 archived stories · last updated 2026-10-22 21:37 UTC_
+_62 active stories · 0 archived stories · last updated 2026-10-23 10:15 UTC_

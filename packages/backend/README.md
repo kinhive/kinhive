@@ -21,6 +21,10 @@ pnpm test:backend:integ
 WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh pnpm dev:backend
 ```
 
+Optional: `IROH_BIND_PORT=<port>` pins the Iroh QUIC/UDP socket to a fixed port (see
+`specs/endpoint-runtime.md` § "UDP Bind Port Pinning") — needed when the host only forwards
+specific UDP ports (shared-IPv4 VPS hosting).
+
 ## Architecture
 
 The backend is organized into specialized modules, each with clear responsibilities:
