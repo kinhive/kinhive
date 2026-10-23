@@ -62,6 +62,10 @@
   register: compose_up
   changed_when: compose_up.stdout is search('(Started|Created|Recreated)')
 
+- name: Log out of GHCR (do not persist the PAT on this host)
+  ansible.builtin.command: docker logout ghcr.io
+  changed_when: false
+
 - name: Verify both services are running
   ansible.builtin.command: docker compose ps --services --status running
   args:

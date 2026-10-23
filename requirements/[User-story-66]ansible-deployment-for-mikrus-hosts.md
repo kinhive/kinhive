@@ -36,7 +36,7 @@ Generic Ansible code under `infra/` in the kinhive repo. Only placeholder values
    - install `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`;
    - enable + start the `docker` service;
    - verify with `docker info`.
-7. `infra/roles/kinhive/` — create `/opt/kinhive`; copy `docker-compose.prod.yml` from the repo checkout; generate `/opt/kinhive/.env` from `mikrus_id`: `IROH_BIND_PORT={{ 20000 + mikrus_id }}`, `WEB_PORT={{ 30000 + mikrus_id }}`, `BACKEND_STATS_PORT=46815`, `RUST_LOG=info`; `docker login ghcr.io` reading a PAT from the local secrets file outside the repo (variable `ghcr_pat_file`, default `<private-secrets>/ghcr_pat`; the task sets `no_log: true`); `docker compose pull` + `up -d`; verify the healthchecks are green.
+7. `infra/roles/kinhive/` — create `/opt/kinhive`; copy `docker-compose.prod.yml` from the repo checkout; generate `/opt/kinhive/.env` from `mikrus_id`: `IROH_BIND_PORT={{ 20000 + mikrus_id }}`, `WEB_PORT={{ 30000 + mikrus_id }}`, `BACKEND_STATS_PORT=46815`, `RUST_LOG=info`; `docker login ghcr.io` reading a PAT from the local secrets file outside the repo (variable `ghcr_pat_file`, default `<private-secrets>/ghcr_pat`; the task sets `no_log: true`); `docker compose pull` + `up -d`; log out of GHCR afterwards (`docker logout ghcr.io`) so the PAT is never persisted in `/root/.docker/config.json` on the hosts; verify the healthchecks are green.
 
 ## Migration Plan
 
