@@ -29,3 +29,21 @@ Rationale: a node hosted behind static port forwarding (e.g. a VPS with shared p
 and per-user forwarded ports) cannot be reached on an ephemeral port, so inbound direct QUIC
 would degrade to NAT hole punching or DERP relay fallback. Pinning the port keeps the
 forwarded mapping stable and lets peers connect directly.
+
+## § Node Identity Persistence
+
+<!-- Informed by: [User-story-64] -->
+
+The node's Iroh `SecretKey` is its cryptographic identity (see `specs/authorization.md`
+§ "Peer Identity via TLS"). It is persisted at `<IROH_DATA_DIR>/secret.key` — exactly 32 raw
+bytes, written atomically (temp file + rename) with mode `0600`. On startup the backend loads
+it, or generates and persists one on first run. A wrong-length file is a startup error — never
+a silent regenerate (that would silently change the node identity).
+
+Consequences:
+
+- The node id survives restarts and container recreation as long as the data dir survives.
+- Losing `secret.key` means losing the node identity: tickets, entitlements and trust grants
+  referencing the old id stop matching and must be re-issued.
+- Upgrading a deployment from before this behavior yields ONE final identity change (the key
+  file does not exist yet on first boot).

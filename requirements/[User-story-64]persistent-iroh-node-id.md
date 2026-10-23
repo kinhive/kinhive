@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Specified and unblocked — the design pins the key path and format (`<IROH_DATA_DIR>/secret.key`, 32 raw bytes, mode 0600, atomic write), the startup error behavior, and the verification probes. Implementation rides on Story 63's `build_endpoint` helper in `packages/backend/src/lib.rs` landing first.
+- State: In Progress
+- Readiness: Implementation landed on this branch (`load_or_create_secret_key` + `.secret_key()` wiring + tests + spec section); full verification green (350 tests passed, 7 skipped; clippy/fmt clean). Acceptance-criteria reconciliation pending.
 - Related: Story 63 (bind port pinning), Story 65 (deployment)
 
 ## Story
