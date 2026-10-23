@@ -105,10 +105,22 @@ impl EntitlementClaimHandler {
         remote_node_id: String,
         req: EntitlementClaimRequest,
     ) -> EntitlementClaimResponse {
-        // Look up the issued ticket by raw string.
+        let ent = match self
+            .ticket_store
+            .projected_entitlement_by_id(&req.entitlement_id)
+            .await
+        {
+            Ok(Some(e)) => e,
+            Ok(None) => return EntitlementClaimResponse::deny("entitlement not found"),
+            Err(e) => {
+                tracing::error!(error = %e, "entitlement lookup error");
+                return EntitlementClaimResponse::deny("entitlement lookup failed");
+            }
+        };
+
         let issued = match self
             .ticket_store
-            .find_projected_issued_ticket_by_string(&req.ticket)
+            .get_projected_issued_ticket(&ent.issued_ticket_id)
             .await
         {
             Ok(Some(t)) => t,
@@ -123,22 +135,12 @@ impl EntitlementClaimHandler {
             return EntitlementClaimResponse::deny("ticket unavailable");
         }
 
-        // Look up the entitlement.
-        let ent = match self
+        if let Ok(Some(other)) = self
             .ticket_store
-            .projected_entitlement_by_id(&req.entitlement_id)
+            .find_projected_issued_ticket_by_string(&req.ticket)
             .await
+            && other.id != issued.id
         {
-            Ok(Some(e)) => e,
-            Ok(None) => return EntitlementClaimResponse::deny("entitlement not found"),
-            Err(e) => {
-                tracing::error!(error = %e, "entitlement lookup error");
-                return EntitlementClaimResponse::deny("entitlement lookup failed");
-            }
-        };
-
-        // Entitlement must belong to the same ticket.
-        if ent.issued_ticket_id != issued.id {
             return EntitlementClaimResponse::deny("entitlement does not belong to this ticket");
         }
 
