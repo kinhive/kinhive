@@ -14,6 +14,27 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
 ---
 
+## 2026-10-23 — Story 66 fix: verify the Iroh UDP socket with `ss` instead of `wait_for`
+
+- Scope: infra/roles/kinhive/tasks/main.yml
+- Why lightweight: Bugfix with a clear root cause — Ansible `wait_for` probes TCP, so it can never see a QUIC/UDP socket and timed out although both hosts had `0.0.0.0:20123/20124` + `[::]` correctly bound. Replaced with an `ss -ulnH sport = :<port>` check with retries.
+- Risk check: Check-only change in the Ansible role; the runtime bind was verified live (`ss` shows `backend-rs` listening on both stacks). No app/runtime files touched.
+- Follow-up: none; re-run verifies end-to-end.
+
+## 2026-10-23 — Story 66 fix: pass `-f docker-compose.prod.yml` to compose commands
+
+- Scope: infra/roles/kinhive/tasks/main.yml, infra/roles/kinhive/defaults/main.yml
+- Why lightweight: Bugfix with a clear root cause — `docker compose` only auto-detects `compose.y[aml]`/`docker-compose.y[aml]`, so the installed `docker-compose.prod.yml` needs an explicit `-f` in the role's pull/up/ps commands. No design change.
+- Risk check: Touches only the Ansible role's command lines (infra/, outside the runtime app). Root cause confirmed by the failing playbook output ("no configuration file provided: not found") after a successful GHCR login.
+- Follow-up: none; the next playbook run verifies the fix end-to-end.
+
+## 2026-10-23 — Story 66 reconciliation (Ansible deployment artifact alignment)
+
+- Scope: requirements/[User-story-66]ansible-deployment-for-mikrus-hosts.md
+- Why lightweight: Docs-only reconciliation after the Story 66 implementation and its live gate landed — tick shipped acceptance criteria and set the story state to Implemented. No code changes.
+- Risk check: Zero runtime impact (markdown only). Live gate evidence: playbook 24 ok / 0 failed / changed=0 on both hosts; e2e share→invite→redeem synced files; iptables INPUT byte counters proved direct QUIC (532 MB public IPv6 + 358 MB shared IPv4 vs 0.36 MB relay).
+- Follow-up: two app defects surfaced by the live gate — (1) invites with `constraints` fail the entitlement claim ("ticket not issued by this node"), being fixed on branch `fix/entitlement-claim-lookup`; (2) `connectionPath` never reports direct/relay (`unknown` even mid-transfer) — candidate for a follow-up story.
+
 ## 2026-10-23 — Story 65 reconciliation (prod compose + deployment guide artifact alignment)
 
 - Scope: requirements/[User-story-65]ghcr-image-publishing-and-prod-compose.md

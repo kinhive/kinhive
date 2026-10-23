@@ -1,0 +1,12 @@
+---
+# Full host setup: base → docker → kinhive. Idempotent — safe to re-run.
+#
+# The real inventory is private and lives outside this repository:
+#   ansible-playbook -i <private-inventory> playbooks/site.yml
+- name: Configure Kinhive hosts
+  hosts: kinhive
+  become: true
+  roles:
+    - base
+    - docker
+    - kinhive

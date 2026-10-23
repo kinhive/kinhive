@@ -1,0 +1,8 @@
+---
+# Shared, non-secret settings for the Kinhive deployment.
+# Per-host data (hostnames, ports) lives in the PRIVATE inventory outside git.
+kinhive_timezone: Europe/Warsaw
+kinhive_dir: /opt/kinhive
+kinhive_image_owner: baterja
+kinhive_backend_stats_port: 46815
+kinhive_rust_log: info

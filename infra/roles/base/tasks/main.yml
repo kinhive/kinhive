@@ -1,0 +1,26 @@
+---
+# Minimal host hygiene. No firewall changes (would risk locking out the
+# operator on port-forwarded hosts) and no package churn beyond prerequisites.
+
+- name: Set timezone
+  ansible.builtin.file:
+    src: "/usr/share/zoneinfo/{{ kinhive_timezone }}"
+    dest: /etc/localtime
+    state: link
+    force: true
+
+- name: Record timezone for tools reading /etc/timezone
+  ansible.builtin.copy:
+    content: "{{ kinhive_timezone }}\n"
+    dest: /etc/timezone
+    mode: "0644"
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
