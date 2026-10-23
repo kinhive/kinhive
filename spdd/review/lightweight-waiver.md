@@ -14,6 +14,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
 ---
 
+## 2026-10-23 — style: drop history-narrating code comments in the claim fix
+
+- Scope: packages/backend/src/protocol/entitlement_claim.rs, packages/backend/src/handlers/join_pipeline.rs
+- Why lightweight: Comment-only cleanup per the maintainer's code-comment rule (no history narration, no redundant comments; git holds history). Zero behavior change.
+- Risk check: Comments removed from two Rust files; the pre-commit unit-test and clippy gates re-verify the crate.
+- Follow-up: none — the rule is recorded as a standing coding convention.
+
 ## 2026-10-23 — fix: entitlement claim must resolve the ticket via the entitlement, not a byte-exact ticket string
 
 - Scope: packages/backend/src/protocol/entitlement_claim.rs, packages/backend/src/handlers/join_pipeline.rs, packages/backend/src/services/invite_service.rs, packages/backend/tests/join_pipeline_tests.rs

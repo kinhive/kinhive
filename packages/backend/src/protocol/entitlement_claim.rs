@@ -105,11 +105,6 @@ impl EntitlementClaimHandler {
         remote_node_id: String,
         req: EntitlementClaimRequest,
     ) -> EntitlementClaimResponse {
-        // Look up the entitlement first — it uniquely identifies the issuing
-        // ticket. The `ticket` string carried by the joiner is a REBUILT
-        // DocTicket (space_id + source nodes parsed from the invite) and does
-        // not match the issuer's stored `doc.share()` string byte-for-byte, so
-        // a raw-string lookup must not gate the claim.
         let ent = match self
             .ticket_store
             .projected_entitlement_by_id(&req.entitlement_id)
@@ -123,7 +118,6 @@ impl EntitlementClaimHandler {
             }
         };
 
-        // Look up the issued ticket that owns the entitlement.
         let issued = match self
             .ticket_store
             .get_projected_issued_ticket(&ent.issued_ticket_id)
@@ -141,10 +135,6 @@ impl EntitlementClaimHandler {
             return EntitlementClaimResponse::deny("ticket unavailable");
         }
 
-        // Consistency: if the claimed ticket string matches a ticket known to
-        // this node, it must be the one owning the entitlement. A string that
-        // matches nothing is NOT an error — the joiner rebuilds the ticket
-        // string, which may differ from the stored serialization.
         if let Ok(Some(other)) = self
             .ticket_store
             .find_projected_issued_ticket_by_string(&req.ticket)

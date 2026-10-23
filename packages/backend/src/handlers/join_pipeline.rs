@@ -67,9 +67,6 @@ pub async fn validate_local_ticket(
         .ok()
         .flatten();
 
-    // The joiner rebuilds the ticket string from the invite (space_id +
-    // source nodes), so it may differ from the stored serialization; fall
-    // back to the entitlement, which uniquely identifies the issuing ticket.
     let local_record = if let Some(record) = by_string {
         Some(record)
     } else {
