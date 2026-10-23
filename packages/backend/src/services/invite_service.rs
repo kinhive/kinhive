@@ -126,7 +126,7 @@ pub async fn redeem_invite(
 
     // 4. Check if this is a local invite (issued by this node).
     //    If so, validate locally rather than attempting remote ALPN claim.
-    let local_ticket = validate_local_ticket(state, &ticket_str).await?;
+    let local_ticket = validate_local_ticket(state, &ticket_str, &invite.entitlement_id).await?;
     let local_entitlement = if let Some(ref lt) = local_ticket {
         // Validate entitlement first (catches cross-ticket mismatches with 403).
         let ent = validate_entitlement(state, &invite.entitlement_id, lt).await?;

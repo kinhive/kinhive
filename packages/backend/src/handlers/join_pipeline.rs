@@ -58,13 +58,38 @@ async fn ticket_has_consumer_binding(
 pub async fn validate_local_ticket(
     state: &AppState,
     ticket_str: &str,
+    entitlement_id: &str,
 ) -> Result<Option<ValidatedLocalTicket>, AppError> {
-    let local_record = state
+    let by_string = state
         .ticket_store
         .find_projected_issued_ticket_by_string(ticket_str)
         .await
         .ok()
         .flatten();
+
+    // The joiner rebuilds the ticket string from the invite (space_id +
+    // source nodes), so it may differ from the stored serialization; fall
+    // back to the entitlement, which uniquely identifies the issuing ticket.
+    let local_record = if let Some(record) = by_string {
+        Some(record)
+    } else {
+        let mut resolved = None;
+        if let Some(ent) = state
+            .ticket_store
+            .projected_entitlement_by_id(entitlement_id)
+            .await
+            .ok()
+            .flatten()
+        {
+            resolved = state
+                .ticket_store
+                .get_projected_issued_ticket(&ent.issued_ticket_id)
+                .await
+                .ok()
+                .flatten();
+        }
+        resolved
+    };
 
     let Some(record) = local_record else {
         return Ok(None);

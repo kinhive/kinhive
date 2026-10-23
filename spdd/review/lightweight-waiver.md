@@ -14,6 +14,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
 ---
 
+## 2026-10-23 — fix: entitlement claim must resolve the ticket via the entitlement, not a byte-exact ticket string
+
+- Scope: packages/backend/src/protocol/entitlement_claim.rs, packages/backend/src/handlers/join_pipeline.rs, packages/backend/src/services/invite_service.rs, packages/backend/tests/join_pipeline_tests.rs
+- Why lightweight: Bugfix with a clear root cause — the joiner rebuilds the DocTicket string from the invite (`DocTicket::new(capability, nodes)` from `space_id` + `source_nodes`), which does not match the issuer's stored `doc.share()` serialization byte-for-byte, so `find_projected_issued_ticket_by_string` missed an actually-issued ticket and the claim was denied with "ticket not issued by this node". The claim now resolves the issuing ticket via `projected_entitlement_by_id` → `get_projected_issued_ticket` (the entitlement already had to belong to the ticket), with the raw-string match kept only as a cross-ticket consistency check; `validate_local_ticket` gets the same entitlement fallback for local/self redeems.
+- Risk check: No new trust surface — the invite already carries the entitlement id (the actual capability), and the ownership check `ent.issued_ticket_id == issued.id` is preserved by construction. Regression covered by the new `step1_falls_back_to_entitlement_when_ticket_string_rebuilt` test; `join_pipeline_tests` 10/10 green locally.
+- Follow-up: consider folding the exact ticket string into `SpaceInvite` (or a spec note in `specs/ticket-lifecycle.md` on the claim lookup key) so the wire format and docs agree — Behavior-Changed: yes (claim accepts rebuilt ticket strings).
+
 ## 2026-10-23 — Story 66 fix: verify the Iroh UDP socket with `ss` instead of `wait_for`
 
 - Scope: infra/roles/kinhive/tasks/main.yml
