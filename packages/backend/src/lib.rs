@@ -40,7 +40,7 @@ pub use handlers::peer_api;
 
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
     str::FromStr,
     sync::Arc,
     sync::atomic::AtomicU64,
@@ -53,7 +53,7 @@ use axum::{
 
 use futures_util::StreamExt;
 use iroh::{
-    Endpoint,
+    Endpoint, SecretKey,
     endpoint::{BindOpts, presets},
     protocol::Router as IrohRouter,
 };
@@ -278,8 +278,69 @@ pub async fn create_app_with_state(
     data_dir: PathBuf,
     auth_hook: AuthHook,
 ) -> anyhow::Result<(Router, ServerHandles, Arc<AppState>)> {
-    let endpoint = build_endpoint(auth_hook.clone()).await?;
+    let endpoint = build_endpoint(&data_dir, auth_hook.clone()).await?;
     create_app_from_endpoint(data_dir, auth_hook, endpoint).await
+}
+
+/// File name of the persisted node identity key inside the Iroh data dir.
+const NODE_SECRET_KEY_FILE: &str = "secret.key";
+
+/// Load the node's Iroh secret key from `<data_dir>/secret.key`, generating and
+/// persisting it on first run.
+///
+/// The key is the node's stable cryptographic identity: tickets, entitlements
+/// and trust grants reference the derived node id, so it must survive restarts.
+/// The file holds exactly 32 raw bytes ([`SecretKey::to_bytes`]), written
+/// atomically with mode `0600`. A file of the wrong length is a hard error —
+/// never silently regenerate (that would silently change the node identity).
+fn load_or_create_secret_key(data_dir: &Path) -> anyhow::Result<SecretKey> {
+    let path = data_dir.join(NODE_SECRET_KEY_FILE);
+    match std::fs::read(&path) {
+        Ok(bytes) => {
+            let raw: [u8; 32] = bytes.as_slice().try_into().map_err(|_| {
+                anyhow::anyhow!(
+                    "corrupt node secret key {}: expected 32 bytes, found {}",
+                    path.display(),
+                    bytes.len()
+                )
+            })?;
+            Ok(SecretKey::from_bytes(&raw))
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            let key = SecretKey::generate();
+            std::fs::create_dir_all(data_dir)?;
+            write_secret_key_atomic(&path, &key)?;
+            tracing::info!(
+                path = %path.display(),
+                node_id = %key.public(),
+                "generated new node identity key"
+            );
+            Ok(key)
+        }
+        Err(err) => Err(anyhow::anyhow!(
+            "cannot read node secret key {}: {err}",
+            path.display()
+        )),
+    }
+}
+
+/// Write the secret key to `path` atomically (temp file + rename) with `0600`
+/// permissions.
+fn write_secret_key_atomic(path: &Path, key: &SecretKey) -> anyhow::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let tmp = path.with_extension("key.tmp");
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    file.write_all(&key.to_bytes())?;
+    file.sync_all()?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }
 
 /// Parse the optional pinned Iroh QUIC/UDP port from `IROH_BIND_PORT`.
@@ -295,14 +356,19 @@ fn parse_bind_port(raw: Option<String>) -> Option<u16> {
     raw?.parse::<u16>().ok().filter(|port| *port != 0)
 }
 
-/// Build the production Iroh endpoint (relay + n0 discovery via [`presets::N0`]).
+/// Build the production Iroh endpoint (relay + n0 discovery via [`presets::N0`])
+/// with the node identity persisted under `data_dir`.
 ///
 /// When `IROH_BIND_PORT` is set, the QUIC/UDP sockets are pinned to that port on
 /// all interfaces (IPv4 required, IPv6 best-effort) so the node can sit behind a
 /// static port forward and accept direct peer connections instead of relying on
 /// hole punching or relay fallback.
-async fn build_endpoint(auth_hook: AuthHook) -> anyhow::Result<Endpoint> {
-    let mut builder = Endpoint::builder(presets::N0).hooks(auth_hook);
+async fn build_endpoint(data_dir: &Path, auth_hook: AuthHook) -> anyhow::Result<Endpoint> {
+    let secret_key = load_or_create_secret_key(data_dir)?;
+    tracing::info!(node_id = %secret_key.public(), "iroh node identity ready");
+    let mut builder = Endpoint::builder(presets::N0)
+        .hooks(auth_hook)
+        .secret_key(secret_key);
     if let Some(port) = iroh_bind_port_from_env() {
         tracing::info!(port, "pinning iroh QUIC/UDP sockets to configured port");
         builder = builder
@@ -615,7 +681,7 @@ pub async fn run() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_bind_port;
+    use super::{load_or_create_secret_key, parse_bind_port};
 
     /// A configured port parses through.
     /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning"
@@ -636,5 +702,62 @@ mod tests {
         assert_eq!(parse_bind_port(Some("65536".to_string())), None);
         assert_eq!(parse_bind_port(Some("-1".to_string())), None);
         assert_eq!(parse_bind_port(Some("0".to_string())), None);
+    }
+
+    /// First run generates and persists the key; later runs load the same one.
+    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+    #[test]
+    fn load_or_create_secret_key_persists_identity() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let first = load_or_create_secret_key(dir.path())?;
+        let second = load_or_create_secret_key(dir.path())?;
+        assert_eq!(first.public(), second.public());
+        assert_eq!(std::fs::read(dir.path().join("secret.key"))?.len(), 32);
+        Ok(())
+    }
+
+    /// The key file is readable only by the owner.
+    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+    #[test]
+    #[cfg(unix)]
+    fn load_or_create_secret_key_file_is_0600() -> anyhow::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir()?;
+        let _ = load_or_create_secret_key(dir.path())?;
+        let mode = std::fs::metadata(dir.path().join("secret.key"))?
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+        Ok(())
+    }
+
+    /// A corrupt (wrong-length) key file is a hard error, never a silent
+    /// regenerate that would change identity.
+    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+    #[test]
+    fn load_or_create_secret_key_rejects_corrupt_file() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(dir.path().join("secret.key"), b"short")?;
+        let err = load_or_create_secret_key(dir.path()).unwrap_err();
+        assert!(
+            err.to_string().contains("expected 32 bytes"),
+            "unexpected error: {err}"
+        );
+        Ok(())
+    }
+
+    /// Fresh data dirs get fresh identities.
+    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+    #[test]
+    fn load_or_create_secret_key_distinct_dirs_distinct_ids() -> anyhow::Result<()> {
+        let a = tempfile::tempdir()?;
+        let b = tempfile::tempdir()?;
+        assert_ne!(
+            load_or_create_secret_key(a.path())?.public(),
+            load_or_create_secret_key(b.path())?.public()
+        );
+        Ok(())
     }
 }
