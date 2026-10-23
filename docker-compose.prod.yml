@@ -1,0 +1,70 @@
+# Production stack for a single self-hosted VPS (e.g. mikr.us).
+#
+# Usage:
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Both services use `network_mode: host` on purpose:
+#   - the backend runs an Iroh QUIC/UDP P2P endpoint that must see raw UDP and
+#     the host's IPv6 address for direct peer connections (Docker NAT breaks
+#     both), and
+#   - the host's forwarded ports (see docs/10-deployment.md) map 1:1 onto the
+#     app ports, so hole punching is not needed.
+# The trade-off (no container network isolation) is accepted on a
+# single-purpose host.
+#
+# Ports on the host (configure via env or .env next to this file):
+#   IROH_BIND_PORT  UDP — the Iroh QUIC port (forward UDP to it on the host)
+#   WEB_PORT        TCP — the web UI + /api proxy
+#   BACKEND_STATS_PORT  TCP — backend HTTP API (bound on all interfaces by the
+#                       binary; keep it firewalled — the web server reaches it
+#                       over 127.0.0.1)
+services:
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-baterja}/kinhive-backend:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      IROH_DATA_DIR: /data/iroh
+      IROH_BIND_PORT: ${IROH_BIND_PORT:-20123}
+      BACKEND_STATS_PORT: ${BACKEND_STATS_PORT:-46815}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - backend-data:/data
+      # Host directories with shared/synced files, if used:
+      # - ${SHARES_DIR:-./shares}:/shares
+      # - ${SYNC_DIR:-./sync}:/sync
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/health-probe"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  web:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-baterja}/kinhive-web:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      WEB_PORT: ${WEB_PORT:-3000}
+      BACKEND_STATS_HOST: 127.0.0.1
+      BACKEND_STATS_PORT: ${BACKEND_STATS_PORT:-46815}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:${WEB_PORT:-3000}/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  backend-data:
+    driver: local

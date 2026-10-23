@@ -21,8 +21,8 @@
 | #   | Story                                                                                                                                         | Status |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                         | 🔶     |
+| 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
-| 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |

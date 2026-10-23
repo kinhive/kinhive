@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Specified and unblocked except for the IROH_BIND_PORT dependency (Story 63). YAML validation is the local gate; live verification is booting the stack on the VPS and pulling the images that CI already publishes.
+- State: In Progress
+- Readiness: Implementation landed on this branch (`docker-compose.prod.yml`, `docs/10-deployment.md`, `docs/README.md` mention); local YAML parse green. Acceptance-criteria reconciliation pending.
 - Related: Story 63 (IROH_BIND_PORT), Story 64 (persistent node identity)
 
 ## Story
