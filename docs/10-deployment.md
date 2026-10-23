@@ -120,3 +120,36 @@ UI. Files sync directly between the two hosts over QUIC.
   UDP port — `IROH_BIND_PORT` must be unique per host.
 - Identity changed after a restart: the `backend-data` volume was recreated or `secret.key`
   deleted. Restore the volume from backup.
+
+## Fast iteration (hot-patch)
+
+A full loop through CI (test suite + image build + publish + pull) takes
+~25-30 minutes. For development iteration there is a shortcut:
+
+```
+scripts/hot-patch.sh host-a          # one host
+scripts/hot-patch.sh all               # every host in the private inventory
+scripts/hot-patch.sh root@host:2222   # explicit target, no inventory needed
+```
+
+It builds `backend-rs` locally (seconds with a warm cargo cache), copies the
+binary into the running backend container (`docker cp`, works on distroless),
+restarts it and verifies `/api/nodeInfo` responds. The loop is ~2 minutes.
+
+The binary is built for `x86_64-unknown-linux-musl` (fully static), so it runs
+in any container regardless of the image's glibc — the loop does not break when
+the runtime base moves (e.g. `cc-debian12` to `cc-debian13`). One-time toolchain
+setup on the build machine:
+
+```
+rustup target add x86_64-unknown-linux-musl
+# musl-gcc wrapper pointing at a user-local musl (see no-root musl installs);
+# override the path with MUSL_CC if it is not ~/.local/bin/musl-gcc
+```
+
+`HOTPATCH_TARGET=gnu` switches to a libc-linked build (only works when the
+container glibc is new enough). CI images stay the source of truth — re-run the
+Ansible playbook after merging to restore the image build.
+
+Host data is read from the private inventory (`<private-inventory>`,
+override with `MIKRUS_INVENTORY`); nothing in this repository names a host.
