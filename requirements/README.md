@@ -83,6 +83,7 @@
 | 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | ✅     |
 | 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ✅     |
 | 64  | [Persist Iroh Node Identity Across Restarts]([User-story-64]persistent-iroh-node-id.md)                                                       | ✅     |
+| 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | ✅     |
 
 ## Archived
 
@@ -91,4 +92,4 @@
 
 ---
 
-_63 active stories · 0 archived stories · last updated 2026-10-23 10:22 UTC_
+_64 active stories · 0 archived stories · last updated 2026-10-23 10:22 UTC_
