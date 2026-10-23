@@ -80,8 +80,10 @@
     port: "{{ 30000 + (mikrus_id | int) }}"
     timeout: 60
 
-- name: Wait for the Iroh QUIC/UDP socket to be bound
-  ansible.builtin.wait_for:
-    host: 127.0.0.1
-    port: "{{ 20000 + (mikrus_id | int) }}"
-    timeout: 60
+- name: Verify the Iroh QUIC/UDP socket is bound (UDP — ss, not TCP wait_for)
+  ansible.builtin.command: ss -ulnH sport = :{{ 20000 + (mikrus_id | int) }}
+  register: iroh_udp_socket
+  changed_when: false
+  retries: 6
+  delay: 5
+  until: iroh_udp_socket.stdout | trim | length > 0
