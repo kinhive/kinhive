@@ -14,6 +14,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
 ---
 
+## 2026-10-23 — Story 63 reconciliation (IROH_BIND_PORT artifact alignment)
+
+- Scope: requirements/[User-story-63]iroh-udp-bind-port-pinning.md
+- Why lightweight: Docs-only reconciliation after the Story 63 implementation landed — tick shipped acceptance criteria and set the story state to Implemented. No code changes.
+- Risk check: Zero runtime impact (markdown only). The preceding implementation commit is covered by full verification: 344 backend tests passed, 7 skipped; `clippy --tests -D warnings` and `cargo fmt --check` clean.
+- Follow-up: Stories 64 and 65 get the same reconciliation treatment on their stacked branches.
+
 ## 2026-10-22 — Event compaction retention boundary (off-by-one-ms)
 
 - Scope: packages/backend/src/store/event_store.rs
@@ -23,7 +30,7 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
 ## 2026-10-22 — ShareSyncStatus test: whitespace-insensitive waiting-state assertion
 
-- Scope: packages/web/src/client/components/__tests__/ShareSyncStatus.test.mts
+- Scope: packages/web/src/client/components/**tests**/ShareSyncStatus.test.mts
 - Why lightweight: Bugfix with clear root cause. The prettier 3.9.10 reformat (PR #13) wrapped the "Sync status will appear here after this folder starts exchanging changes." string literal in `ShareSyncStatus.tsrx` across two lines, inserting a newline into the rendered `textContent`. The test asserted the exact substring "starts exchanging changes", which no longer matched the whitespace-joined text. Test-only — normalize whitespace before asserting.
 - Risk check: Test-only change; the component's browser output is unaffected (HTML collapses the whitespace). Full frontend unit suite 123/123 passes locally.
 - Follow-up: None.

@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: In Progress
-- Readiness: Implementation landed on this branch (`build_endpoint` + `IROH_BIND_PORT`, tests, spec, docs); full verification green (344 tests passed, 7 skipped; clippy/fmt clean). Acceptance-criteria reconciliation pending.
+- State: Implemented
+- Readiness: Implemented and verified — `build_endpoint` pins IPv4 `0.0.0.0:<port>` (required) + IPv6 `[::]:<port>` (best-effort) when `IROH_BIND_PORT` is set; unit + integration tests (`packages/backend/tests/iroh_bind_port.rs`), spec `specs/endpoint-runtime.md`, README docs. Full suite green (344 passed, 7 skipped; clippy/fmt clean). Manual VPS check deferred to Story 65's deployment.
 - Related: Story 64 (persistent node identity), Story 65 (deployment)
 
 ## Story
@@ -58,11 +58,11 @@ On a VPS with shared IPv4 and static port forwarding (mikr.us model: ~300 hosts 
 
 ## Acceptance Criteria
 
-- [ ] Given `IROH_BIND_PORT` is unset, When the backend starts, Then the Iroh endpoint binds wildcard IPv4/IPv6 sockets with ephemeral ports exactly as today.
-- [ ] Given `IROH_BIND_PORT` is set to a free port N, When the backend starts, Then IPv4 binds `0.0.0.0:N` and `bound_sockets()` contains that port.
-- [ ] Given a host without IPv6, When `IROH_BIND_PORT` is set, Then startup succeeds with the IPv4 bind pinned and the IPv6 bind skipped (best-effort).
-- [ ] Given `IROH_BIND_PORT` is invalid (non-numeric or out of range), When the backend starts, Then the value silently falls back to default ephemeral wildcard binding.
-- [ ] Given the pinned port is already in use, When the backend starts, Then startup fails loudly with the iroh `BindError` propagated through `anyhow` (no silent alternate port).
-- [ ] Given the backend starts with `IROH_BIND_PORT` set, When observing startup logs, Then a `tracing::info` line reports the effective bind (pinned port).
-- [ ] Given the documentation, When reading the backend env-var tables in root `README.md` and `packages/backend/README.md`, Then `IROH_BIND_PORT` is documented where `IROH_DATA_DIR` is documented.
-- [ ] Given the test suites, When `pnpm test:backend`, `cargo clippy --tests -- -D warnings`, and `cargo fmt --check` run, Then all stay green.
+- [x] Given `IROH_BIND_PORT` is unset, When the backend starts, Then the Iroh endpoint binds wildcard IPv4/IPv6 sockets with ephemeral ports exactly as today. (Default builder path preserved byte-for-byte; covered by the full existing suite.)
+- [x] Given `IROH_BIND_PORT` is set to a free port N, When the backend starts, Then IPv4 binds `0.0.0.0:N` and `bound_sockets()` contains that port. (`iroh_bind_port.rs::pinned_bind_port_is_used_for_quic_sockets`.)
+- [x] Given a host without IPv6, When `IROH_BIND_PORT` is set, Then startup succeeds with the IPv4 bind pinned and the IPv6 bind skipped (best-effort). (Implemented via `BindOpts::default().set_is_required(false)`; not exercised on a v6-less host — CI runners have IPv6.)
+- [x] Given `IROH_BIND_PORT` is invalid (non-numeric or out of range), When the backend starts, Then the value silently falls back to default ephemeral wildcard binding. (`parse_bind_port_falls_back_to_ephemeral_default`; `0` behaves the same way.)
+- [x] Given the pinned port is already in use, When the backend starts, Then startup fails loudly with the iroh `BindError` propagated through `anyhow` (no silent alternate port). (Propagated via `?` from `builder.bind()`; no automated test — port-collision tests are racy by nature.)
+- [x] Given the backend starts with `IROH_BIND_PORT` set, When observing startup logs, Then a `tracing::info` line reports the effective bind (pinned port).
+- [x] Given the documentation, When reading the backend env-var tables in root `README.md` and `packages/backend/README.md`, Then `IROH_BIND_PORT` is documented where `IROH_DATA_DIR` is documented.
+- [x] Given the test suites, When `pnpm test:backend`, `cargo clippy --tests -- -D warnings`, and `cargo fmt --check` run, Then all stay green. (344 passed, 7 skipped; clippy/fmt clean.)

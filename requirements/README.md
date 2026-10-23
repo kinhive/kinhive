@@ -21,7 +21,6 @@
 | #   | Story                                                                                                                                         | Status |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                         | 🔶     |
-| 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
@@ -82,6 +81,7 @@
 | 58  | [LEANN Local Semantic Code Search via MCP]([User-story-58]leann-local-semantic-code-search.md)                                                | ✅     |
 | 60  | [Playwright Agent CLI Migration (MCP → CLI)]([User-story-60]playwright-agent-cli-migration.md)                                                | ✅     |
 | 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | ✅     |
+| 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ✅     |
 
 ## Archived
 
