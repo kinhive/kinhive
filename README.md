@@ -175,6 +175,7 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 | -------------------------------- | ----------------- | ------------------------------------------------------------ |
 | `BACKEND_STATS_PORT`             | `46815`           | HTTP API port for `backend-rs`                               |
 | `IROH_DATA_DIR`                  | `.data/iroh`      | Backend state directory for Iroh and SQLite data             |
+| `IROH_BIND_PORT`                 | unset (ephemeral) | Pin the Iroh QUIC/UDP socket port (for static port forwards) |
 | `IROH_PEER_WHITELIST`            | open mode         | Set to `strict` to reject non-whitelisted managed ALPN peers |
 | `RUST_LOG`                       | `info` in compose | Rust tracing filter                                          |
 | `SYNC_LOOP_INTERVAL_SECS`        | `3`               | Main sync loop interval                                      |

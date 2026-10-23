@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Specified and unblocked — design fixed by the authoritative brief (env var `IROH_BIND_PORT`, `build_endpoint` refactor, fail-fast on port conflict); awaiting Canvas approval before implementation.
+- State: In Progress
+- Readiness: Implementation landed on this branch (`build_endpoint` + `IROH_BIND_PORT`, tests, spec, docs); full verification green (344 tests passed, 7 skipped; clippy/fmt clean). Acceptance-criteria reconciliation pending.
 - Related: Story 64 (persistent node identity), Story 65 (deployment)
 
 ## Story

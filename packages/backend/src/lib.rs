@@ -38,7 +38,13 @@ pub use domain::ticket_reducer;
 pub use domain::trust_reducer;
 pub use handlers::peer_api;
 
-use std::{path::PathBuf, str::FromStr, sync::Arc, sync::atomic::AtomicU64};
+use std::{
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
+    path::PathBuf,
+    str::FromStr,
+    sync::Arc,
+    sync::atomic::AtomicU64,
+};
 
 use axum::{
     Router,
@@ -46,7 +52,11 @@ use axum::{
 };
 
 use futures_util::StreamExt;
-use iroh::{Endpoint, endpoint::presets, protocol::Router as IrohRouter};
+use iroh::{
+    Endpoint,
+    endpoint::{BindOpts, presets},
+    protocol::Router as IrohRouter,
+};
 use iroh_blobs::{ALPN as BLOBS_ALPN, BlobsProtocol, api::Store as BlobsStore, store::fs::FsStore};
 use iroh_docs::{ALPN as DOCS_ALPN, api::DocsApi, protocol::Docs};
 use iroh_gossip::{ALPN as GOSSIP_ALPN, net::Gossip};
@@ -268,11 +278,44 @@ pub async fn create_app_with_state(
     data_dir: PathBuf,
     auth_hook: AuthHook,
 ) -> anyhow::Result<(Router, ServerHandles, Arc<AppState>)> {
-    let endpoint = Endpoint::builder(presets::N0)
-        .hooks(auth_hook.clone())
-        .bind()
-        .await?;
+    let endpoint = build_endpoint(auth_hook.clone()).await?;
     create_app_from_endpoint(data_dir, auth_hook, endpoint).await
+}
+
+/// Parse the optional pinned Iroh QUIC/UDP port from `IROH_BIND_PORT`.
+///
+/// Missing, invalid, or `0` values fall back to `None` (ephemeral port),
+/// matching the silent-fallback convention of [`config::AppConfig::from_env`].
+fn iroh_bind_port_from_env() -> Option<u16> {
+    parse_bind_port(std::env::var("IROH_BIND_PORT").ok())
+}
+
+/// Parse a raw `IROH_BIND_PORT` value into a pinned port.
+fn parse_bind_port(raw: Option<String>) -> Option<u16> {
+    raw?.parse::<u16>().ok().filter(|port| *port != 0)
+}
+
+/// Build the production Iroh endpoint (relay + n0 discovery via [`presets::N0`]).
+///
+/// When `IROH_BIND_PORT` is set, the QUIC/UDP sockets are pinned to that port on
+/// all interfaces (IPv4 required, IPv6 best-effort) so the node can sit behind a
+/// static port forward and accept direct peer connections instead of relying on
+/// hole punching or relay fallback.
+async fn build_endpoint(auth_hook: AuthHook) -> anyhow::Result<Endpoint> {
+    let mut builder = Endpoint::builder(presets::N0).hooks(auth_hook);
+    if let Some(port) = iroh_bind_port_from_env() {
+        tracing::info!(port, "pinning iroh QUIC/UDP sockets to configured port");
+        builder = builder
+            .clear_ip_transports()
+            .bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)))
+            .map_err(|err| anyhow::anyhow!("invalid IROH_BIND_PORT {port}: {err}"))?
+            .bind_addr_with_opts(
+                SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)),
+                BindOpts::default().set_is_required(false),
+            )
+            .map_err(|err| anyhow::anyhow!("invalid IROH_BIND_PORT {port}: {err}"))?;
+    }
+    Ok(builder.bind().await?)
 }
 
 /// Like [`create_app_with_state`] but accepts a pre-built [`Endpoint`].
@@ -568,4 +611,30 @@ pub async fn run() -> anyhow::Result<()> {
     handles.close().await;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_bind_port;
+
+    /// A configured port parses through.
+    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning"
+    #[test]
+    fn parse_bind_port_accepts_valid_port() {
+        assert_eq!(parse_bind_port(Some("20123".to_string())), Some(20123));
+        assert_eq!(parse_bind_port(Some("1".to_string())), Some(1));
+        assert_eq!(parse_bind_port(Some("65535".to_string())), Some(65535));
+    }
+
+    /// Missing, invalid, or `0` values keep the ephemeral-port default.
+    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning"
+    #[test]
+    fn parse_bind_port_falls_back_to_ephemeral_default() {
+        assert_eq!(parse_bind_port(None), None);
+        assert_eq!(parse_bind_port(Some(String::new())), None);
+        assert_eq!(parse_bind_port(Some("abc".to_string())), None);
+        assert_eq!(parse_bind_port(Some("65536".to_string())), None);
+        assert_eq!(parse_bind_port(Some("-1".to_string())), None);
+        assert_eq!(parse_bind_port(Some("0".to_string())), None);
+    }
 }
