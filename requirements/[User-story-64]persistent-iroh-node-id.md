@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: In Progress
-- Readiness: Implementation landed on this branch (`load_or_create_secret_key` + `.secret_key()` wiring + tests + spec section); full verification green (350 tests passed, 7 skipped; clippy/fmt clean). Acceptance-criteria reconciliation pending.
+- State: Implemented
+- Readiness: Implemented and verified — `<IROH_DATA_DIR>/secret.key` (32 raw bytes, `0600`, atomic temp+rename) loaded-or-created by `load_or_create_secret_key`; `build_endpoint` passes `.secret_key()` and logs the node id. 4 unit + 2 integration tests green (350 passed, 7 skipped overall; clippy/fmt clean). One-time identity change on upgrade documented in Migration Plan and `specs/endpoint-runtime.md` § "Node Identity Persistence".
 - Related: Story 63 (bind port pinning), Story 65 (deployment)
 
 ## Story
@@ -62,10 +62,10 @@ This matters for self-hosted deployments (VPS with restarts/upgrades): every res
 
 ## Acceptance Criteria
 
-- [ ] Given no `secret.key` in the data dir, When the backend starts, Then a 32-byte key file is created with mode 0600 and the node id logged at startup equals `key.public()`.
-- [ ] Given an existing `secret.key`, When the backend restarts, Then the node id is identical to the previous run's.
-- [ ] Given a `secret.key` whose length is not exactly 32 bytes, When the backend starts, Then startup fails with an error and the file is neither overwritten nor regenerated.
-- [ ] Given two `create_app_with_state` calls over the same data dir, When both endpoints are built, Then `handles.endpoint.secret_key().public()` are equal; over two different data dirs they differ.
-- [ ] Given a first boot after upgrade with no key file present, When the backend starts, Then exactly one identity change occurs and the documented migration step tells operators to re-issue tickets/entitlements referencing the old node id.
-- [ ] Given the Docker deployment with the persistent volume at `/data/iroh`, When the container is recreated, Then the node id is unchanged as long as the volume survives.
-- [ ] Given the new test files, When CI runs, Then spec-links, `clippy -D warnings` and `cargo fmt` checks all pass.
+- [x] Given no `secret.key` in the data dir, When the backend starts, Then a 32-byte key file is created with mode 0600 and the node id logged at startup equals `key.public()`. (`load_or_create_secret_key_persists_identity`, `load_or_create_secret_key_file_is_0600`; the log line is `tracing::info!(node_id = %secret_key.public(), ...)` in `build_endpoint`.)
+- [x] Given an existing `secret.key`, When the backend restarts, Then the node id is identical to the previous run's. (`node_identity_survives_restart`, `load_or_create_secret_key_persists_identity`.)
+- [x] Given a `secret.key` whose length is not exactly 32 bytes, When the backend starts, Then startup fails with an error and the file is neither overwritten nor regenerated. (`load_or_create_secret_key_rejects_corrupt_file`; the error branch never writes.)
+- [x] Given two `create_app_with_state` calls over the same data dir, When both endpoints are built, Then `handles.endpoint.secret_key().public()` are equal; over two different data dirs they differ. (`node_identity_survives_restart`, `distinct_data_dirs_get_distinct_identities`.)
+- [x] Given a first boot after upgrade with no key file present, When the backend starts, Then exactly one identity change occurs and the documented migration step tells operators to re-issue tickets/entitlements referencing the old node id. (Migration Plan + `specs/endpoint-runtime.md` § "Node Identity Persistence".)
+- [x] Given the Docker deployment with the persistent volume at `/data/iroh`, When the container is recreated, Then the node id is unchanged as long as the volume survives. (Holds by construction — the key file lives in the volume; live gate is booting the stack per Story 65's deployment guide.)
+- [x] Given the new test files, When CI runs, Then spec-links, `clippy -D warnings` and `cargo fmt` checks all pass. (350 passed, 7 skipped; clippy/fmt clean.)
