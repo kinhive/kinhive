@@ -1,0 +1,8 @@
+---
+kinhive_dir: /opt/kinhive
+kinhive_image_owner: baterja
+kinhive_backend_stats_port: 46815
+kinhive_rust_log: info
+# GitHub PAT with read:packages for `docker login ghcr.io`. Lives OUTSIDE git;
+# override in the private inventory if it sits elsewhere.
+ghcr_pat_file: "<private-secrets>/ghcr_pat"

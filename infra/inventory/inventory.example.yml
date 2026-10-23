@@ -1,0 +1,27 @@
+# EXAMPLE inventory — placeholder values only.
+#
+# The REAL inventory (hostnames, SSH ports, key paths) must NOT be committed to
+# any git repository. Keep it on the operator host, e.g. <private-inventory>,
+# and run:
+#   ansible-playbook -i <private-inventory> playbooks/site.yml
+#
+# mikrus_id is the 3-digit VPS ID from the mikr.us panel; ports derive from it:
+#   SSH 10000+ID, Iroh QUIC/UDP 20000+ID, web 30000+ID.
+all:
+  children:
+    kinhive:
+      hosts:
+        host-a:
+          ansible_host: your-host-a.example.com
+          ansible_port: "{{ 10000 + mikrus_id }}"
+          mikrus_id: 0
+        host-b:
+          ansible_host: your-host-b.example.com
+          ansible_port: "{{ 10000 + mikrus_id }}"
+          mikrus_id: 1
+      vars:
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/your_deploy_key
+        # Path to a GitHub PAT with read:packages (chmod 600), used for
+        # `docker login ghcr.io`. Never commit the PAT itself.
+        # ghcr_pat_file: <private-secrets>/ghcr_pat

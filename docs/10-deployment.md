@@ -64,7 +64,27 @@ the web server reaches it over loopback.
 IPv6: both hosts have their own public IPv6, so peer connections can also go IPv6-to-IPv6
 directly (no port forwarding involved).
 
-## First boot
+## Automated deployment with Ansible (recommended)
+
+Host setup and stack deployment are automated with the Ansible code in `infra/`
+(roles `base` → `docker` → `kinhive`), run **from your own machine — not CI**:
+
+```bash
+ansible-playbook -i <private-inventory> infra/playbooks/site.yml
+```
+
+The real inventory (hostnames, SSH ports, key paths) and the GHCR PAT live in a
+private directory **outside git** — the repository only contains placeholder
+values. Per-host ports derive from the `mikrus_id` variable (`IROH_BIND_PORT` =
+`20000+ID`, `WEB_PORT` = `30000+ID`). The playbooks are idempotent: re-run them
+anytime; a second run reports no changes.
+
+See `infra/README.md` for the layout and prerequisites.
+
+## First boot (manual reference)
+
+The Ansible flow above automates these steps; they are listed for understanding
+and for hosts where automation is not desired.
 
 ```bash
 # on each host

@@ -1,0 +1,22 @@
+---
+# Docker Engine via the OFFICIAL apt repository, mirroring the documented
+# install (and mikr.us's NOOBS `chce_dockera.sh`, which follows the same steps):
+# remove conflicting distro packages, add the signed deb822 source, install
+# docker-ce + plugins, enable the service, verify the daemon.
+docker_apt_key_url: https://download.docker.com/linux/ubuntu/gpg
+docker_apt_key_path: /etc/apt/keyrings/docker.asc
+docker_apt_source_path: /etc/apt/sources.list.d/docker.sources
+docker_conflicting_packages:
+  - docker.io
+  - docker-compose
+  - docker-compose-v2
+  - docker-doc
+  - podman-docker
+  - containerd
+  - runc
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin

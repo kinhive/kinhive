@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Spec complete; `infra/` not yet implemented (no Ansible code exists in the repo today). Local gate: `ansible-playbook --syntax-check`. Live gate: one real run on 2 Ubuntu 24.04 hosts — stack healthy, ports listening, direct QUIC between hosts — and a second run reporting no changes (idempotence).
+- State: In Progress
+- Readiness: Implementation landed on this branch (Ansible `infra/` + deployment-doc update); `ansible-playbook --syntax-check` green and a real run on 2 hosts completed base+docker+compose/.env (stopped at the designed GHCR PAT fail-fast). Live verification and acceptance-criteria reconciliation pending (needs the operator PAT).
 - Related: Story 63 (IROH_BIND_PORT), Story 64 (secret.key), Story 65 (docker-compose.prod.yml + deployment guide)
 
 ## Story

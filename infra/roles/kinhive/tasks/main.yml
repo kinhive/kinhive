@@ -1,0 +1,83 @@
+---
+# Deploys the production stack from docker-compose.prod.yml (Story 65).
+# Ports derive from mikrus_id: Iroh QUIC/UDP 20000+ID, web 30000+ID.
+
+- name: Create deployment directory
+  ansible.builtin.file:
+    path: "{{ kinhive_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Install production compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../docker-compose.prod.yml"
+    dest: "{{ kinhive_dir }}/docker-compose.prod.yml"
+    mode: "0644"
+
+- name: Write compose .env (ports derived from mikrus_id)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ kinhive_dir }}/.env"
+    mode: "0600"
+
+- name: Check GHCR PAT file exists (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ ghcr_pat_file }}"
+  register: ghcr_pat_stat
+
+- name: Fail with instructions when the GHCR PAT file is missing
+  ansible.builtin.fail:
+    msg: >-
+      GHCR PAT file not found at {{ ghcr_pat_file }}. Create a GitHub PAT with
+      read:packages, store it there with chmod 600, and re-run. Never commit it.
+  when: not ghcr_pat_stat.stat.exists
+
+- name: Read GHCR PAT (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ ghcr_pat_file }}"
+  register: ghcr_pat_raw
+  no_log: true
+
+- name: Log in to GHCR
+  ansible.builtin.command: docker login ghcr.io -u {{ kinhive_image_owner }} --password-stdin
+  args:
+    stdin: "{{ ghcr_pat_raw.content | b64decode | trim }}"
+  no_log: true
+  changed_when: false
+
+- name: Pull stack images
+  ansible.builtin.command: docker compose pull
+  args:
+    chdir: "{{ kinhive_dir }}"
+  changed_when: false
+
+- name: Start stack
+  ansible.builtin.command: docker compose up -d
+  args:
+    chdir: "{{ kinhive_dir }}"
+  register: compose_up
+  changed_when: compose_up.stdout is search('(Started|Created|Recreated)')
+
+- name: Verify both services are running
+  ansible.builtin.command: docker compose ps --services --status running
+  args:
+    chdir: "{{ kinhive_dir }}"
+  register: running_services
+  changed_when: false
+  failed_when: running_services.stdout_lines | length < 2
+
+- name: Wait for the web port to accept connections
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ 30000 + (mikrus_id | int) }}"
+    timeout: 60
+
+- name: Wait for the Iroh QUIC/UDP socket to be bound
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ 20000 + (mikrus_id | int) }}"
+    timeout: 60
