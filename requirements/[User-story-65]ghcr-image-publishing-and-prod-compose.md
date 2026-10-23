@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: In Progress
-- Readiness: Implementation landed on this branch (`docker-compose.prod.yml`, `docs/10-deployment.md`, `docs/README.md` mention); local YAML parse green. Acceptance-criteria reconciliation pending.
+- State: Implemented
+- Readiness: Implemented and verified locally — `docker-compose.prod.yml` (host networking, `backend-data` volume, `IROH_BIND_PORT`) + `docs/10-deployment.md` (mikr.us 2-host runbook) + `docs/README.md` mention; Python YAML parse green. Live gate: booting the stack on the VPS against the images the existing `ci.yml` Docker Image Publish job publishes.
 - Related: Story 63 (IROH_BIND_PORT), Story 64 (persistent node identity)
 
 ## Story
@@ -61,10 +61,10 @@ Container images are ALREADY published to GHCR on every push — the gap is only
 
 ## Acceptance Criteria
 
-- [ ] Given `docker-compose.prod.yml`, When inspected, Then it defines exactly two services pulling `ghcr.io/baterja/kinhive-backend:latest` and `ghcr.io/baterja/kinhive-web:latest`, each with `restart: unless-stopped` and `network_mode: host`.
-- [ ] Given the backend service, When inspected, Then it sets `IROH_DATA_DIR=/data/iroh`, `IROH_BIND_PORT`, `BACKEND_STATS_PORT=46815`, `RUST_LOG=info`, mounts the named volume `backend-data:/data`, and healthchecks via `/usr/local/bin/health-probe`.
-- [ ] Given the web service, When inspected, Then it sets `WEB_PORT=3000`, `BACKEND_STATS_HOST=127.0.0.1`, `BACKEND_STATS_PORT=46815`, and healthchecks via a node fetch.
-- [ ] Given the compose file, When inspected, Then commented example bind mounts for shared-file dirs exist, mirroring the `/shared` and `/sync` mounts in `docker-compose.yml`.
-- [ ] Given `docs/10-deployment.md`, When read, Then it covers the 2-host mikr.us VPS layout (ports `10000+ID`=SSH, `20000+ID` and `30000+ID` forward TCP+UDP, extra 5 panel ports TCP-only, shared public IPv4 + own IPv6), maps one UDP-capable port to `IROH_BIND_PORT` and one TCP port to `WEB_PORT`, names the existing `ci.yml` Docker Image Publish job as the GHCR image source, documents `docker login ghcr.io` with a PAT `read:packages` and the make-packages-public alternative (GHCR packages are private by default), `docker compose pull && docker compose up -d`, and `/data` volume backups as node-identity backups (Story 64's `secret.key`).
-- [ ] Given `docs/README.md`, When read, Then "What belongs here" contains a one-line mention of the deployment and operations guide (`10-deployment.md`).
-- [ ] Given no docker daemon locally, When the change is verified in-repo, Then `docker-compose.prod.yml` passes Python YAML parsing and the documented live gate is booting the stack on the VPS against the images CI already publishes.
+- [x] Given `docker-compose.prod.yml`, When inspected, Then it defines exactly two services pulling `ghcr.io/baterja/kinhive-backend:latest` and `ghcr.io/baterja/kinhive-web:latest`, each with `restart: unless-stopped` and `network_mode: host`. (Image names parameterized as `ghcr.io/${GITHUB_REPOSITORY_OWNER:-baterja}/…` — defaults to `baterja`; verified via Python YAML parse.)
+- [x] Given the backend service, When inspected, Then it sets `IROH_DATA_DIR=/data/iroh`, `IROH_BIND_PORT`, `BACKEND_STATS_PORT=46815`, `RUST_LOG=info`, mounts the named volume `backend-data:/data`, and healthchecks via `/usr/local/bin/health-probe`. (Verified via Python YAML parse.)
+- [x] Given the web service, When inspected, Then it sets `WEB_PORT=3000`, `BACKEND_STATS_HOST=127.0.0.1`, `BACKEND_STATS_PORT=46815`, and healthchecks via a node fetch.
+- [x] Given the compose file, When inspected, Then commented example bind mounts for shared-file dirs exist, mirroring the `/shared` and `/sync` mounts in `docker-compose.yml`.
+- [x] Given `docs/10-deployment.md`, When read, Then it covers the 2-host mikr.us VPS layout (ports `10000+ID`=SSH, `20000+ID` and `30000+ID` forward TCP+UDP, extra 5 panel ports TCP-only, shared public IPv4 + own IPv6), maps one UDP-capable port to `IROH_BIND_PORT` and one TCP port to `WEB_PORT`, names the existing `ci.yml` Docker Image Publish job as the GHCR image source, documents `docker login ghcr.io` with a PAT `read:packages` and the make-packages-public alternative (GHCR packages are private by default), `docker compose pull && docker compose up -d`, and `/data` volume backups as node-identity backups (Story 64's `secret.key`).
+- [x] Given `docs/README.md`, When read, Then "What belongs here" contains a one-line mention of the deployment and operations guide (`10-deployment.md`).
+- [x] Given no docker daemon locally, When the change is verified in-repo, Then `docker-compose.prod.yml` passes Python YAML parsing and the documented live gate is booting the stack on the VPS against the images CI already publishes.
