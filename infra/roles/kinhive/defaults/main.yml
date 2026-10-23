@@ -1,5 +1,6 @@
 ---
 kinhive_dir: /opt/kinhive
+kinhive_compose_file: docker-compose.prod.yml
 kinhive_image_owner: baterja
 kinhive_backend_stats_port: 46815
 kinhive_rust_log: info

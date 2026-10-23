@@ -50,13 +50,13 @@
   changed_when: false
 
 - name: Pull stack images
-  ansible.builtin.command: docker compose pull
+  ansible.builtin.command: docker compose -f {{ kinhive_compose_file }} pull
   args:
     chdir: "{{ kinhive_dir }}"
   changed_when: false
 
 - name: Start stack
-  ansible.builtin.command: docker compose up -d
+  ansible.builtin.command: docker compose -f {{ kinhive_compose_file }} up -d
   args:
     chdir: "{{ kinhive_dir }}"
   register: compose_up
@@ -67,7 +67,7 @@
   changed_when: false
 
 - name: Verify both services are running
-  ansible.builtin.command: docker compose ps --services --status running
+  ansible.builtin.command: docker compose -f {{ kinhive_compose_file }} ps --services --status running
   args:
     chdir: "{{ kinhive_dir }}"
   register: running_services
