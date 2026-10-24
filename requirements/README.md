@@ -24,6 +24,7 @@
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | 📐     |
 | 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                     | 📐     |
+| 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
