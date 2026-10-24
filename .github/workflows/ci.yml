@@ -4,13 +4,29 @@ on:
   push:
     branches:
       - master
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "spdd/**"
+      - "requirements/**"
+      - "infra/**"
+      - "**/*.md"
+      - ".gitignore"
   pull_request:
     branches:
       - master
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "spdd/**"
+      - "requirements/**"
+      - "infra/**"
+      - "**/*.md"
+      - ".gitignore"
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   quality-and-unit:

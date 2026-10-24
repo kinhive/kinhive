@@ -14,7 +14,7 @@ updates:
     labels:
       - "dependencies"
       - "javascript"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 4
     groups:
       npm-patch-minor:
         update-types:
