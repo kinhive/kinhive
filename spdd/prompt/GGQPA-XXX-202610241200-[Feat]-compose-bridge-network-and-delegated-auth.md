@@ -83,7 +83,7 @@ classDiagram
     class BearerTokenGuard {
       +string env_var
       +bool enabled_by_default
-      +verify(Header) bool
+      +verify(Header)
     }
     class FirewallPolicy {
       +int ssh_port
@@ -94,8 +94,8 @@ classDiagram
     ComposeStack "1" *-- "1" PerimeterNetwork
     ComposeStack "1" *-- "1" BackendService
     ComposeStack "1" *-- "1" WebService
-    BackendService "1" --> "0..1" BearerTokenGuard : guards /api when enabled
-    WebService ..> BackendService : http://backend:46815 (compose DNS)
+    BackendService "1" --> "0..1" BearerTokenGuard : guards api when enabled
+    WebService ..> BackendService : proxies api over compose DNS
     DelegatedAuthContract ..> WebService : governs front-proxy posture
     FirewallPolicy ..> BackendService : host-level backstop
 ```
@@ -191,7 +191,7 @@ sequenceDiagram
     Inet->>Host: TCP WEB_PORT (published)
     Host->>Web: DNAT to web
     Note over Web: proxy contract applies at the front proxy
-    Web->>BE: GET /api/... http://backend:46815 (compose DNS, internal only)
+    Web->>BE: GET api path over compose DNS (internal only)
     BE-->>Web: 200 / 401 (bearer layer if BACKEND_API_TOKEN set)
     Web-->>Inet: response
     Inet->>Host: UDP IROH_BIND_PORT (published, sync plane)
