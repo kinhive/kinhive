@@ -294,6 +294,54 @@ pub async fn import_and_start_sync(
     })
 }
 
+// ── Startup: resume live doc sync for joined shares ─────────────────────────
+
+/// Re-establish live doc sync for every previously joined share.
+///
+/// [`import_and_start_sync`] starts live sync only at redeem time; without
+/// this resume a process restart leaves the local doc replica frozen and the
+/// mirror loop keeps reading stale entries.
+pub async fn resume_joined_doc_syncs(state: &AppState) {
+    let joined = match state.ticket_store.list_joined().await {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::error!(error = %err, "failed to list joined tickets for sync resume");
+            return;
+        }
+    };
+    for row in joined {
+        let ticket = parse_stored_doc_ticket(&row.ticket);
+        let Some(ticket) = ticket else {
+            tracing::warn!(share_id = %row.share_id, "skipping unparseable stored ticket");
+            continue;
+        };
+        let nodes = ticket.nodes.clone();
+        match tokio::time::timeout(state.config.share_import_timeout, state.docs.import(ticket))
+            .await
+        {
+            Ok(Ok(doc)) => {
+                if let Err(err) = doc.start_sync(nodes).await {
+                    tracing::error!(share_id = %row.share_id, error = %err, "failed to resume doc sync");
+                }
+            }
+            Ok(Err(err)) => {
+                tracing::error!(share_id = %row.share_id, error = %err, "failed to re-import doc for sync resume");
+            }
+            Err(_) => {
+                tracing::warn!(share_id = %row.share_id, "doc re-import timed out during sync resume");
+            }
+        }
+    }
+}
+
+fn parse_stored_doc_ticket(raw: &str) -> Option<iroh_docs::DocTicket> {
+    if let Ok(ticket) = raw.parse::<iroh_docs::DocTicket>() {
+        return Some(ticket);
+    }
+    let doc_part = raw.rsplit_once('#')?.0;
+    doc_part.parse::<iroh_docs::DocTicket>().ok()
+}
+
 // ── Step 5: Record peer grants ───────────────────────────────────────────────
 
 pub async fn record_peer_grants(

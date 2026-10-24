@@ -73,8 +73,12 @@ impl TestPipelineState {
         );
         let policy_engine = Arc::new(TicketPolicyEngine::new().unwrap());
 
-        let watcher_manager =
-            backend_rs::fs::WatcherManager::new(docs_api.clone(), mirror_state.clone());
+        let blob_share_index = backend_rs::blob_auth::BlobShareIndex::new();
+        let watcher_manager = backend_rs::fs::WatcherManager::new(
+            docs_api.clone(),
+            mirror_state.clone(),
+            blob_share_index.clone(),
+        );
         let read_sync = Arc::new(backend_rs::sync::ReadSyncManager::new());
 
         auth_hook.set_grant_store(ticket_store.clone());
@@ -97,7 +101,7 @@ impl TestPipelineState {
                 backend_rs::store::content_provider_registry::ContentProviderRegistry::new(),
             download_stats: backend_rs::store::content_provider_registry::DownloadStatsTracker::new(
             ),
-            blob_share_index: backend_rs::blob_auth::BlobShareIndex::new(),
+            blob_share_index,
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
             compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),
         });

@@ -21,6 +21,18 @@ After every incoming TLS handshake on managed ALPNs (iroh-docs, iroh-blobs, iroh
 
 The whitelist check happens after the TLS handshake is complete. An unknown peer can initiate a full 1-RTT handshake and only gets rejected once the handshake finishes.
 
+## § Blob-Level Authorization
+
+<!-- Informed by: kinhive-review-2026-10 SEC-005 -->
+
+Every incoming iroh-blobs `get`, `get_many` and `observe` request is intercepted and authorized per blob hash. Authorization is deny-by-default:
+
+- A hash is **tracked** when a share's document manifest references it. All entry kinds count (`file:`, `meta:file:`, `meta:name`, …) — share metadata blobs are share-scoped and require the same grant as file content; nothing is implicitly internal.
+- A request is allowed only when the requesting peer holds a projected peer grant for at least one share referencing the hash.
+- A hash no share references is denied unless it sits on the explicit `InternalBlobAllowList` (empty in production).
+- Store errors during grant lookup deny the request (fail closed); sync retries.
+- The hash → share index is rebuilt from the persisted doc manifests at startup, before the router accepts connections, and kept current on every doc entry publication and sync cycle.
+
 ## § Whitelist and Trust Persistence
 
 <!-- Informed by: [User-story-12] -->
@@ -70,21 +82,23 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 2. If `grantee_node_id` is NULL, an `EntitlementClaimed` event binds it to the joiner's nodeId
 3. If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
 4. The entitlement's Cedar policy is evaluated
-5. On success, projected `use_count` increments and status transitions if max reached
+5. On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — this does not invalidate the grant of an already-claimed join
+6. Claims sharing an issued ticket are serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner
 
 ## § Entitlement Security Properties
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
-| Property               | Guarantee                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| Node binding           | Entitlement binds to exactly one nodeId on first claim                          |
-| Replay resistance      | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse         |
-| Independent revocation | Each entitlement can be revoked individually                                    |
-| Cascade revocation     | Revoking a ticket cascades to all its entitlements                              |
-| Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement |
-| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join               |
-| Ticket binding         | Entitlement is verified to belong to the ticket being joined                    |
+| Property               | Guarantee                                                                               |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| Node binding           | Entitlement binds to exactly one nodeId on first claim                                  |
+| Claim atomicity        | Concurrent claims for one issued ticket serialize; only the binding winner gets a grant |
+| Replay resistance      | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse                 |
+| Independent revocation | Each entitlement can be revoked individually                                            |
+| Cascade revocation     | Revoking a ticket cascades to all its entitlements                                      |
+| Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement         |
+| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join                       |
+| Ticket binding         | Entitlement is verified to belong to the ticket being joined                            |
 
 ## § Peer Revocation
 
@@ -139,7 +153,7 @@ A background task enforces continuous authorization using a **deadline-aware** a
 
 On each enforcement cycle:
 
-1. **Entitlement expiry**: Entitlements whose constraints have expired are represented as expired/revoked by ticket events.
+1. **Entitlement expiry**: Entitlements whose temporal constraints have expired (e.g. `ExpiresAfter`) are represented as expired/revoked by ticket events. Use-count exhaustion is not expiry: it gates new claims only and never cascades into grant revocation, so an active sync keeps running until the grant's own deadline or an explicit revocation.
 2. **Grant cascade**: Peer grants linked to newly expired entitlements are identified from projections and removed through peer events.
 3. **Sync task cleanup**: Read-sync tasks for affected shares are stopped (node-local; does not affect remote peers).
 4. **Whitelist cleanup**: Peers with no remaining projected grants are removed from the AuthHook whitelist in strict mode.

@@ -74,14 +74,14 @@ pub async fn fetch_meta_sizes(
     blobs: &BlobsStore,
 ) -> HashMap<String, u64> {
     let mut sizes: HashMap<String, u64> = HashMap::new();
-    let meta_query = Query::single_latest_per_key().key_prefix("meta:file:");
+    let meta_query = Query::single_latest_per_key().key_prefix(crate::doc_keys::META_FILE_PREFIX);
     let Ok(stream) = doc.get_many(meta_query).await else {
         return sizes;
     };
     tokio::pin!(stream);
     while let Some(Ok(entry)) = stream.next().await {
         let key = String::from_utf8_lossy(entry.key()).to_string();
-        if let Some(rel) = key.strip_prefix("meta:file:")
+        if let Some(rel) = key.strip_prefix(crate::doc_keys::META_FILE_PREFIX)
             && !rel.is_empty()
             && let Ok(raw) = blobs.get_bytes(entry.content_hash()).await
             && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw)
@@ -91,6 +91,35 @@ pub async fn fetch_meta_sizes(
         }
     }
     sizes
+}
+
+/// Rebuild [`BlobShareIndex`](crate::blob_auth::BlobShareIndex) from the
+/// persisted doc manifests.
+///
+/// Runs at startup before the router accepts connections so blob
+/// authorization never sees an empty index. Any read failure aborts startup:
+/// an incomplete index would deny legitimate fetches.
+pub async fn rebuild_blob_share_index(
+    docs: &DocsApi,
+    index: &crate::blob_auth::BlobShareIndex,
+) -> anyhow::Result<usize> {
+    let mut total = 0usize;
+    let mut list = docs.list().await?;
+    while let Some(item) = list.next().await {
+        let (doc_id, _capability) = item?;
+        let Some(doc) = docs.open(doc_id).await? else {
+            continue;
+        };
+        let mut hashes = Vec::new();
+        let stream = doc.get_many(Query::single_latest_per_key()).await?;
+        tokio::pin!(stream);
+        while let Some(entry) = stream.next().await {
+            hashes.push(entry?.content_hash());
+        }
+        total += hashes.len();
+        index.replace_share(&doc_id.to_string(), &hashes).await;
+    }
+    Ok(total)
 }
 
 // ── Sync orchestration ───────────────────────────────────────────────────────
@@ -152,6 +181,7 @@ pub async fn sync_read_mirror_once(
         .ok_or_else(|| anyhow::anyhow!("doc not found: {}", doc_id))?;
 
     let mut incoming_manifest = Vec::new();
+    let mut index_hashes: Vec<iroh_blobs::Hash> = Vec::new();
     state
         .read_sync
         .set_progress(
@@ -164,7 +194,11 @@ pub async fn sync_read_mirror_once(
         .await;
     for attempt in 0..state.config.share_manifest_max_attempts {
         incoming_manifest.clear();
-        let query = Query::single_latest_per_key().key_prefix("file:");
+        index_hashes.clear();
+        // All keys, not just `file:`: the blob auth index must cover the
+        // metadata blobs (`meta:name`, `meta:file:*`, …) too — syncing peers
+        // auto-download content for every doc entry.
+        let query = Query::single_latest_per_key();
         let stream =
             match tokio::time::timeout(state.config.share_manifest_timeout, doc.get_many(query))
                 .await
@@ -196,8 +230,9 @@ pub async fn sync_read_mirror_once(
                 break;
             };
             let entry = entry?;
+            index_hashes.push(entry.content_hash());
             let key = String::from_utf8_lossy(entry.key()).to_string();
-            if !key.starts_with("file:") {
+            if !key.starts_with(crate::doc_keys::FILE_PREFIX) {
                 continue;
             }
             let rel_path = key[5..].to_string();
@@ -248,14 +283,12 @@ pub async fn sync_read_mirror_once(
 
         // Register blob hashes in the blob auth index for per-blob authorization.
         // Use replace_share to atomically update the index — this evicts stale
-        // hashes from files that were deleted since the last sync cycle.
-        let blob_hashes: Vec<iroh_blobs::Hash> = incoming_manifest
-            .iter()
-            .filter_map(|e| iroh_blobs::Hash::from_str(&e.content_hash).ok())
-            .collect();
+        // hashes from files that were deleted since the last sync cycle. Every
+        // doc entry's content hash is registered (not just `file:` ones) so
+        // share metadata blobs stay grant-gated as well.
         state
             .blob_share_index
-            .replace_share(&share_id, &blob_hashes)
+            .replace_share(&share_id, &index_hashes)
             .await;
     }
 
@@ -544,15 +577,11 @@ async fn evaluate_share_authorization(state: &AppState, share_id: &str) -> bool 
                 continue;
             }
             if let Some(ref cedar_policy) = ent.cedar_policy {
-                let ctx = crate::ticket_policy::JoinContext {
-                    current_timestamp: now_ts,
-                    use_count: ent.use_count,
-                };
-                let decision = state.policy_engine.evaluate_entitlement_join(
+                let decision = state.policy_engine.evaluate_entitlement_validity(
                     &ent.entitlement_id,
                     share_id,
                     cedar_policy,
-                    &ctx,
+                    now_ts,
                 );
                 if decision.allowed {
                     return true;
@@ -845,13 +874,14 @@ pub async fn list_spaces(state: &AppState) -> Vec<crate::domain::space::Space> {
 
     if let Ok(mut stream) = state.docs.list().await {
         while let Some(Ok((doc_id, capability))) = stream.next().await {
-            let name = read_doc_string_key(state, &doc_id, "meta:name").await;
-            let created_at = read_doc_string_key(state, &doc_id, "meta:createdAt").await;
+            let name = read_doc_string_key(state, &doc_id, crate::doc_keys::META_NAME).await;
+            let created_at =
+                read_doc_string_key(state, &doc_id, crate::doc_keys::META_CREATED_AT).await;
             let share_id_str = doc_id.to_string();
 
             let root_path = match state.mirror_state.get_read_mirror_root(&share_id_str).await {
                 Ok(Some(local_root)) => Some(local_root),
-                _ => read_doc_string_key(state, &doc_id, "meta:rootPath").await,
+                _ => read_doc_string_key(state, &doc_id, crate::doc_keys::META_ROOT_PATH).await,
             };
 
             spaces.push(Space {
@@ -913,12 +943,29 @@ pub async fn create_share(
 
     let created_at = chrono::Utc::now().to_rfc3339();
 
-    doc.set_bytes(author_id, "meta:name", name.as_bytes().to_vec())
+    let name_hash = doc
+        .set_bytes(
+            author_id,
+            crate::doc_keys::META_NAME,
+            name.as_bytes().to_vec(),
+        )
         .await
         .map_err(|e| AppError::internal(format!("failed to set name: {e}")))?;
-    doc.set_bytes(author_id, "meta:createdAt", created_at.as_bytes().to_vec())
+    let created_at_hash = doc
+        .set_bytes(
+            author_id,
+            crate::doc_keys::META_CREATED_AT,
+            created_at.as_bytes().to_vec(),
+        )
         .await
         .map_err(|e| AppError::internal(format!("failed to set createdAt: {e}")))?;
+
+    // Metadata blobs are share-scoped under the deny-by-default blob auth
+    // policy: peers need a grant for this share to fetch them.
+    state
+        .blob_share_index
+        .register_batch(&[name_hash, created_at_hash], &share_id_str)
+        .await;
 
     if let Some(ref path) = root_path {
         start_bidirectional_sync(state.clone(), doc.id(), PathBuf::from(path), "shareCreate").await;
@@ -1345,8 +1392,7 @@ async fn apply_remote_content(
         .map_err(|e| AppError::internal(format!("failed to open doc: {e}")))?
         .ok_or_else(|| AppError::internal("document not found".to_string()))?;
 
-    // The manifest key for files uses the "file:" prefix.
-    let key = format!("file:{relative_path}");
+    let key = crate::doc_keys::file_key(relative_path);
     let entry = doc
         .get_one(Query::single_latest_per_key().key_exact(&key))
         .await

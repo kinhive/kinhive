@@ -4,6 +4,13 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-24 — refactor(doc): extract doc-key constants into doc_keys module
+
+- Scope: packages/backend/src/doc_keys.rs (new), packages/backend/src/lib.rs, packages/backend/src/fs/watcher.rs, packages/backend/src/services/share_service.rs
+- Why lightweight: Review follow-up on PR #27 — mechanical extraction of scattered `file:` / `meta:*` doc-key literals into one module of constants and two key builders. Pure refactor: no behavior change.
+- Risk check: cargo fmt/clippy clean, full backend gate green (367/367).
+- Follow-up: none.
+
 ## Entry Template
 
 - Date: YYYY-MM-DD
@@ -20,6 +27,20 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: Tooling + deploy-iteration change. The new script is a development-only loop (build a static musl binary, docker cp into the running container, restart, verify; CI images stay the source of truth) and the runtime base bump (distroless cc-debian12 to cc-debian13) keeps the container current. No application code changes.
 - Risk check: The backend binary links only libc + libgcc (verified with ldd) — both present in cc-debian13. The script is additive and never runs in CI or production deploys; the Ansible playbook path is untouched.
 - Follow-up: none.
+
+## 2026-10-24 — fix(sec-002): canonicalize paths in the web static file server
+
+- Scope: packages/web/src/server.mts, packages/web/src/server.test.mts
+- Why lightweight: Security fix for audit finding SEC-002 (path traversal, proof reproduced). The static handler now strips query/fragment, percent-decodes (rejecting malformed/NUL), resolves and prefix-checks against the web root, then realpath-checks both sides so symlinks cannot escape. 13 regression tests (raw ../, encoded, double-encoded, backslash, malformed/NUL, symlink escape) verified RED before and GREEN after.
+- Risk check: Web suite 135/135, lint and typecheck clean; the audit probe returns 404 for every traversal payload and 200 for legitimate files.
+- Follow-up: none.
+
+## 2026-10-23 — fix: grant validity, remote-claim Cedar enforcement, doc-sync resume
+
+- Scope: packages/backend/src (ticket_policy, peer_service, share_service, entitlement_claim, join_pipeline, lib), packages/backend/tests, specs/authorization.md, .gitignore
+- Why lightweight: Reliability and authorization-correctness fixes driven by live e2e debugging plus one audited finding (SEC-004). Three behavioral fixes in one coherent change: (1) expiry sweeps and the owner-side sync gate now evaluate temporal validity only — use-count exhaustion was misread as expiry and killed every default join's grant within seconds; (2) the remote entitlement-claim ALPN now enforces the same Cedar policy as the local join path (expiry, max-uses, spent-ticket denial); (3) live doc sync is resumed at startup so a joiner restart no longer freezes its doc replica. Regression tests cover all three.
+- Risk check: Full gate green (356/356 incl. 3 new integration tests: claim-after-expiry denied, claim-beyond-max-uses denied, joiner restart resumes sync). specs/authorization.md updated to match the enforced semantics. .gitignore gains core.* (audit finding SEC-007).
+- Follow-up: none — this commit also carries the SEC-005/006 hardening (blob auth deny-by-default with startup index rebuild, serialized remote claim) and the test-harness persistent node identity that the deny made necessary; their scopes are recorded in the commit message.
 
 ## 2026-10-23 — chore: union-merge for additive SPDD files
 

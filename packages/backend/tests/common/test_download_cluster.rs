@@ -277,14 +277,18 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
         Arc::new(TicketPolicyEngine::new().map_err(|e| anyhow!("policy engine: {e}"))?);
     auth_hook.set_grant_store(ticket_store.clone());
 
-    let watcher_manager =
-        backend_rs::fs::WatcherManager::new(docs_api.clone(), mirror_state.clone());
+    let blob_share_index = BlobShareIndex::new();
+    let watcher_manager = backend_rs::fs::WatcherManager::new(
+        docs_api.clone(),
+        mirror_state.clone(),
+        blob_share_index.clone(),
+    );
     let read_sync = Arc::new(backend_rs::sync::ReadSyncManager::new());
 
-    let blob_share_index = BlobShareIndex::new();
     let (blob_event_sender, blob_auth_handle) = backend_rs::blob_auth::create_blob_auth_sender(
         blob_share_index.clone(),
         ticket_store.clone(),
+        backend_rs::blob_auth::InternalBlobAllowList::default(),
     );
 
     let content_providers = ContentProviderRegistry::new();

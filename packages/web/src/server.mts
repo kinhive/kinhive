@@ -37,6 +37,43 @@ function defaultPublicDir() {
 	return path.join(path.dirname(fileURLToPath(import.meta.url)), "../public");
 }
 
+function resolveStaticFile(
+	publicDir: string,
+	requestUrl: string,
+): string | null {
+	const pathname = requestUrl.split(/[?#]/, 1)[0] ?? "";
+	let decoded: string;
+	try {
+		decoded = decodeURIComponent(pathname);
+	} catch {
+		return null;
+	}
+	if (decoded.includes("\0")) {
+		return null;
+	}
+
+	const root = path.resolve(publicDir);
+	const resolved = path.resolve(root, `.${decoded}`);
+	const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+	if (!resolved.startsWith(rootPrefix)) {
+		return null;
+	}
+
+	try {
+		const canonicalRoot = fs.realpathSync(root);
+		const canonicalFile = fs.realpathSync(resolved);
+		const canonicalPrefix = canonicalRoot.endsWith(path.sep)
+			? canonicalRoot
+			: canonicalRoot + path.sep;
+		if (!canonicalFile.startsWith(canonicalPrefix)) {
+			return null;
+		}
+		return canonicalFile;
+	} catch {
+		return null;
+	}
+}
+
 export function createWebServer(
 	backendStatsUrl: string,
 	publicDir = defaultPublicDir(),
@@ -87,8 +124,8 @@ export function createWebServer(
 		}
 
 		// Serve static files from public/dist
-		const filePath = path.join(publicDir, req.url || "");
-		if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+		const filePath = resolveStaticFile(publicDir, req.url || "");
+		if (filePath && fs.statSync(filePath).isFile()) {
 			const ext = path.extname(filePath);
 			const contentType =
 				ext === ".js"

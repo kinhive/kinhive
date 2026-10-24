@@ -190,6 +190,7 @@ struct WatcherWriteCtx<'a> {
     author: iroh_docs::AuthorId,
     mirror_state: &'a MirrorStateStore,
     share_id: &'a str,
+    blob_share_index: &'a crate::blob_auth::BlobShareIndex,
 }
 
 /// Write a file's content and metadata into the Iroh document.
@@ -231,23 +232,26 @@ async fn ingest_file(
         Bytes::from(raw)
     };
 
-    let file_key = format!("file:{}", rel_path);
-    if let Err(err) = ctx
+    let file_key = crate::doc_keys::file_key(rel_path);
+    let file_hash = match ctx
         .doc
         .set_bytes(ctx.author, Bytes::from(file_key.into_bytes()), content)
         .await
     {
-        watcher_warn_global!(path = %rel_path, error = %err, "failed to set content");
-        return Ok(());
-    }
+        Ok(hash) => hash,
+        Err(err) => {
+            watcher_warn_global!(path = %rel_path, error = %err, "failed to set content");
+            return Ok(());
+        }
+    };
 
     let mtime_ms = mtime
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
     let metadata = serde_json::json!({ "size": size, "mtimeMs": mtime_ms }).to_string();
-    let meta_key = format!("meta:file:{}", rel_path);
-    if let Err(err) = ctx
+    let meta_key = crate::doc_keys::meta_file_key(rel_path);
+    let meta_hash = match ctx
         .doc
         .set_bytes(
             ctx.author,
@@ -256,14 +260,23 @@ async fn ingest_file(
         )
         .await
     {
-        watcher_warn_global!(path = %rel_path, error = %err, "failed to set metadata");
-        return Ok(());
-    }
+        Ok(hash) => hash,
+        Err(err) => {
+            watcher_warn_global!(path = %rel_path, error = %err, "failed to set metadata");
+            return Ok(());
+        }
+    };
+
+    // Newly published blobs must be fetchable without waiting for the next
+    // sync cycle to rebuild the share's index entries.
+    ctx.blob_share_index
+        .register_batch(&[file_hash, meta_hash], ctx.share_id)
+        .await;
 
     file_states.insert(rel_path.to_string(), FileState { size, mtime });
 
     // Update mirror_state so read-sync recognises this as already-applied.
-    let file_key = format!("file:{}", rel_path);
+    let file_key = crate::doc_keys::file_key(rel_path);
     if let Ok(Some(entry)) = ctx
         .doc
         .get_one(Query::single_latest_per_key().key_exact(&file_key))
@@ -299,8 +312,8 @@ async fn remove_from_doc(
     if !file_states.contains_key(rel_path) {
         return Ok(());
     }
-    let file_key = format!("file:{}", rel_path);
-    let meta_key = format!("meta:file:{}", rel_path);
+    let file_key = crate::doc_keys::file_key(rel_path);
+    let meta_key = crate::doc_keys::meta_file_key(rel_path);
     if let Err(err) = ctx
         .doc
         .del(ctx.author, Bytes::from(file_key.into_bytes()))
@@ -372,6 +385,7 @@ async fn ingest_single_path(
 pub struct WatcherManager {
     docs: Arc<DocsApi>,
     mirror_state: Arc<MirrorStateStore>,
+    blob_share_index: crate::blob_auth::BlobShareIndex,
     watchers: Arc<Mutex<HashMap<NamespaceId, Vec<JoinHandle<()>>>>>,
 }
 
@@ -399,10 +413,15 @@ impl WatcherStartup {
 }
 
 impl WatcherManager {
-    pub fn new(docs: Arc<DocsApi>, mirror_state: Arc<MirrorStateStore>) -> Self {
+    pub fn new(
+        docs: Arc<DocsApi>,
+        mirror_state: Arc<MirrorStateStore>,
+        blob_share_index: crate::blob_auth::BlobShareIndex,
+    ) -> Self {
         Self {
             docs,
             mirror_state,
+            blob_share_index,
             watchers: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -431,6 +450,7 @@ impl WatcherManager {
 
         let docs = self.docs.clone();
         let ms = self.mirror_state.clone();
+        let index = self.blob_share_index.clone();
         let (initial_scan_tx, initial_scan_rx) = oneshot::channel();
 
         let notify_result = if cfg.force_polling {
@@ -450,6 +470,7 @@ impl WatcherManager {
                 let docs_for_task = docs.clone();
                 let root = root_path.clone();
                 let ms_for_task = ms.clone();
+                let index_for_task = index.clone();
                 let readiness = initial_scan_tx;
 
                 let ingest_handle = tokio::spawn(async move {
@@ -462,6 +483,7 @@ impl WatcherManager {
                         &root,
                         &mut file_states,
                         &ms_for_task,
+                        &index_for_task,
                     )
                     .await;
                     if let Err(e) = &initial_scan_result {
@@ -482,6 +504,7 @@ impl WatcherManager {
                         author,
                         mirror_state: &ms_for_task,
                         share_id: &share_id,
+                        blob_share_index: &index_for_task,
                     };
                     while let Some(change) = event_rx.recv().await {
                         if matches!(change.kind, notify_adapter::FileChangeKind::Moved)
@@ -512,6 +535,7 @@ impl WatcherManager {
                 );
                 let poll_cfg = cfg.clone();
                 let ms_for_poll = ms.clone();
+                let index_for_poll = index.clone();
                 let mut readiness = Some(initial_scan_tx);
                 let polling_handle = tokio::spawn(async move {
                     set_low_priority_for_polling(doc_id, poll_cfg.linux_nice_level);
@@ -530,6 +554,7 @@ impl WatcherManager {
                             &mut dir_cache,
                             &poll_cfg,
                             &ms_for_poll,
+                            &index_for_poll,
                         )
                         .await;
                         let elapsed = scan_started.elapsed();
@@ -620,6 +645,7 @@ async fn full_scan(
     root_path: &Path,
     file_states: &mut HashMap<String, FileState>,
     mirror_state: &MirrorStateStore,
+    blob_share_index: &crate::blob_auth::BlobShareIndex,
 ) -> Result<()> {
     let doc = open_doc(docs, doc_id).await?;
     let author = resolve_author(mirror_state, &doc_id.to_string()).await?;
@@ -629,6 +655,7 @@ async fn full_scan(
         author,
         mirror_state,
         share_id: &share_id,
+        blob_share_index,
     };
     let mut current_files: HashSet<String> = HashSet::new();
 
@@ -716,6 +743,7 @@ async fn full_scan(
 /// | First call (no cache) | O(D) dir-stat + O(D·c) `read_dir` (full scan) |
 ///
 /// D = total directory count, F = tracked file count.
+#[allow(clippy::too_many_arguments)]
 async fn incremental_scan(
     docs: &DocsApi,
     doc_id: NamespaceId,
@@ -724,6 +752,7 @@ async fn incremental_scan(
     dir_cache: &mut HashMap<PathBuf, CachedDir>,
     cfg: &WatcherRuntimeConfig,
     mirror_state: &MirrorStateStore,
+    blob_share_index: &crate::blob_auth::BlobShareIndex,
 ) -> Result<ScanOutcome> {
     let doc = open_doc(docs, doc_id).await?;
     let author = resolve_author(mirror_state, &doc_id.to_string()).await?;
@@ -733,6 +762,7 @@ async fn incremental_scan(
         author,
         mirror_state,
         share_id: &share_id,
+        blob_share_index,
     };
     let mut current_files: HashSet<String> = HashSet::new();
     let mut visited_dirs: HashSet<PathBuf> = HashSet::new();

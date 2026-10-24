@@ -16,6 +16,9 @@ data/
 
 target/
 
+# Process core dumps (contain heap secrets — never commit)
+core.*
+
 # Local agent/session state
 .sisyphus/
 .tmp/
