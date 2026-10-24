@@ -9,6 +9,7 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Scope: packages/backend/src/doc_keys.rs (new), packages/backend/src/lib.rs, packages/backend/src/fs/watcher.rs, packages/backend/src/services/share_service.rs
 - Why lightweight: Review follow-up on PR #27 — mechanical extraction of scattered `file:` / `meta:*` doc-key literals into one module of constants and two key builders. Pure refactor: no behavior change.
 - Risk check: cargo fmt/clippy clean, full backend gate green (367/367).
+
 ## 2026-10-24 — feat(api): bind dual-stack loopback by default
 
 - Scope: packages/backend/src/lib.rs, specs/operator-auth.md, packages/backend/README.md, docker-compose.prod.yml
@@ -53,6 +54,7 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: Reliability and authorization-correctness fixes driven by live e2e debugging plus one audited finding (SEC-004). Three behavioral fixes in one coherent change: (1) expiry sweeps and the owner-side sync gate now evaluate temporal validity only — use-count exhaustion was misread as expiry and killed every default join's grant within seconds; (2) the remote entitlement-claim ALPN now enforces the same Cedar policy as the local join path (expiry, max-uses, spent-ticket denial); (3) live doc sync is resumed at startup so a joiner restart no longer freezes its doc replica. Regression tests cover all three.
 - Risk check: Full gate green (356/356 incl. 3 new integration tests: claim-after-expiry denied, claim-beyond-max-uses denied, joiner restart resumes sync). specs/authorization.md updated to match the enforced semantics. .gitignore gains core.* (audit finding SEC-007).
 - Follow-up: none — this commit also carries the SEC-005/006 hardening (blob auth deny-by-default with startup index rebuild, serialized remote claim) and the test-harness persistent node identity that the deny made necessary; their scopes are recorded in the commit message.
+
 ## 2026-10-24 — fix(sync): validate and contain peer-controlled doc-key paths
 
 - Scope: packages/backend/src/sync/safe_path.rs, packages/backend/src/sync/apply.rs, packages/backend/src/sync/mod.rs, packages/backend/src/services/share_service.rs, specs/sync-reconciliation.md
