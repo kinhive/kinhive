@@ -49,11 +49,14 @@ realm="kinhive"` and the shared error body `{"error": "unauthorized"}`
 
 ## Network Binding
 
-- `BACKEND_STATS_HOST` selects the interface the HTTP listener binds to and defaults to
-  `127.0.0.1` (loopback): the web proxy reaches the backend over loopback, and no other
-  host can open a socket to the control plane. A blank or missing value means the default.
-- Anything wider (e.g. `0.0.0.0` inside a container network where the published port is
-  the exposure boundary) must be set explicitly and knowingly.
+- `BACKEND_STATS_HOST` is a comma-separated list of bind addresses and defaults to
+  `127.0.0.1,::1` (dual-stack loopback): the web proxy reaches the backend over loopback,
+  and no other host can open a socket to the control plane. A blank or missing value
+  means the default.
+- Anything wider must be set explicitly and knowingly. Dual stack is the encouraged
+  shape: `::` inside a container network serves both families from one socket (Linux
+  dual-stack), or `0.0.0.0,::` where the platform separates the stacks
+  (`net.ipv6.bindv6only=1`). IPv4-only values keep working but are discouraged.
 - `BACKEND_STATS_PORT` (default `46815`) is unchanged.
 
 ## Deployment Firewall

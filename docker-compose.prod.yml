@@ -51,7 +51,7 @@ services:
     network_mode: host
     environment:
       WEB_PORT: ${WEB_PORT:-3000}
-      BACKEND_STATS_HOST: 127.0.0.1
+      BACKEND_STATS_HOST: 127.0.0.1,::1
       BACKEND_STATS_PORT: ${BACKEND_STATS_PORT:-46815}
     depends_on:
       backend:

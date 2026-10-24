@@ -25,8 +25,8 @@ Optional: `IROH_BIND_PORT=<port>` pins the Iroh QUIC/UDP socket to a fixed port 
 `specs/endpoint-runtime.md` § "UDP Bind Port Pinning") — needed when the host only forwards
 specific UDP ports (shared-IPv4 VPS hosting).
 
-The HTTP API binds `127.0.0.1:BACKEND_STATS_PORT` by default (`BACKEND_STATS_HOST`
-overrides) and every route requires the admin bearer token from
+The HTTP API binds `127.0.0.1` and `::1` at `BACKEND_STATS_PORT` by default
+(`BACKEND_STATS_HOST` overrides with a comma-separated list) and every route requires the admin bearer token from
 `<IROH_DATA_DIR>/admin.token` or `BACKEND_ADMIN_TOKEN`
 (`specs/operator-auth.md`).
 

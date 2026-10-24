@@ -661,13 +661,21 @@ pub async fn create_app_from_endpoint(
 
 /// Host or interface the HTTP control-plane listener binds to.
 ///
-/// Defaults to loopback: the web proxy reaches the backend over `127.0.0.1`,
-/// and anything else must opt in explicitly (e.g. `0.0.0.0` inside a container
-/// network). Spec: specs/operator-auth.md § "Network Binding"
-fn stats_bind_host(raw: Option<String>) -> String {
-    match raw {
-        Some(value) if !value.trim().is_empty() => value.trim().to_string(),
-        _ => "127.0.0.1".to_string(),
+/// Defaults to dual-stack loopback (`127.0.0.1` and `::1`): the web proxy
+/// reaches the backend over loopback, and anything else must opt in explicitly
+/// (e.g. `::` for a dual-stack container network).
+/// Spec: specs/operator-auth.md § "Network Binding"
+fn stats_bind_hosts(raw: Option<String>) -> Vec<String> {
+    let hosts: Vec<String> = raw
+        .into_iter()
+        .flat_map(|value| value.split(',').map(str::to_string).collect::<Vec<_>>())
+        .map(|part| part.trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect();
+    if hosts.is_empty() {
+        vec!["127.0.0.1".to_string(), "::1".to_string()]
+    } else {
+        hosts
     }
 }
 
@@ -726,17 +734,34 @@ pub async fn run() -> anyhow::Result<()> {
         .unwrap_or_else(|_| "46815".to_string())
         .parse::<u16>()
         .unwrap();
-    let host = stats_bind_host(std::env::var("BACKEND_STATS_HOST").ok());
-    let listener = TcpListener::bind((host.as_str(), port)).await?;
-    tracing::info!(%host, port, "backend API server listening");
-
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            tokio::signal::ctrl_c()
+    let hosts = stats_bind_hosts(std::env::var("BACKEND_STATS_HOST").ok());
+    let mut serve_tasks = Vec::with_capacity(hosts.len());
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    for host in &hosts {
+        let listener = TcpListener::bind((host.as_str(), port)).await?;
+        tracing::info!(%host, port, "backend API server listening");
+        let app = app.clone();
+        let mut shutdown_rx = shutdown_rx.clone();
+        serve_tasks.push(tokio::spawn(async move {
+            axum::serve(listener, app)
+                .with_graceful_shutdown(async move {
+                    let _ = shutdown_rx.wait_for(|stop| *stop).await;
+                })
                 .await
-                .expect("failed to install CTRL+C handler");
-        })
-        .await?;
+        }));
+    }
+
+    tokio::signal::ctrl_c()
+        .await
+        .expect("failed to install CTRL+C handler");
+    let _ = shutdown_tx.send(true);
+    for task in serve_tasks {
+        match task.await {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => tracing::error!(%err, "backend API server error"),
+            Err(err) => tracing::error!(%err, "backend API server task panicked"),
+        }
+    }
 
     tracing::info!("shutting down");
     handles.close().await;
@@ -746,27 +771,38 @@ pub async fn run() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{load_or_create_secret_key, parse_bind_port, stats_bind_host};
+    use super::{load_or_create_secret_key, parse_bind_port, stats_bind_hosts};
 
-    /// The control-plane listener defaults to loopback.
+    /// The control-plane listeners default to dual-stack loopback.
     /// Spec: specs/operator-auth.md § "Network Binding"
     #[test]
-    fn stats_bind_host_defaults_to_loopback() {
-        assert_eq!(stats_bind_host(None), "127.0.0.1");
-        assert_eq!(stats_bind_host(Some(String::new())), "127.0.0.1");
-        assert_eq!(stats_bind_host(Some("  ".to_string())), "127.0.0.1");
+    fn stats_bind_hosts_default_to_dual_loopback() {
+        assert_eq!(stats_bind_hosts(None), ["127.0.0.1", "::1"]);
+        assert_eq!(stats_bind_hosts(Some(String::new())), ["127.0.0.1", "::1"]);
+        assert_eq!(
+            stats_bind_hosts(Some("  ".to_string())),
+            ["127.0.0.1", "::1"]
+        );
+        assert_eq!(
+            stats_bind_hosts(Some(" , ".to_string())),
+            ["127.0.0.1", "::1"]
+        );
     }
 
-    /// An explicit bind host wins (e.g. `0.0.0.0` inside a container network).
+    /// Explicit bind hosts win — a single address or a comma-separated list
+    /// (e.g. `::` for a dual-stack container network).
     /// Spec: specs/operator-auth.md § "Network Binding"
     #[test]
-    fn stats_bind_host_honours_explicit_value() {
-        assert_eq!(stats_bind_host(Some("0.0.0.0".to_string())), "0.0.0.0");
-        assert_eq!(stats_bind_host(Some("::1".to_string())), "::1");
-        assert_eq!(stats_bind_host(Some("::".to_string())), "::");
+    fn stats_bind_hosts_honour_explicit_values() {
+        assert_eq!(stats_bind_hosts(Some("0.0.0.0".to_string())), ["0.0.0.0"]);
+        assert_eq!(stats_bind_hosts(Some("::".to_string())), ["::"]);
         assert_eq!(
-            stats_bind_host(Some(" localhost ".to_string())),
-            "localhost"
+            stats_bind_hosts(Some(" localhost ".to_string())),
+            ["localhost"]
+        );
+        assert_eq!(
+            stats_bind_hosts(Some("0.0.0.0, ::".to_string())),
+            ["0.0.0.0", "::"]
         );
     }
 
