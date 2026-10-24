@@ -2352,8 +2352,20 @@
           "description": "A single constraint that governs ticket usage."
         }
       }
+    },
+    "securitySchemes": {
+      "adminToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque"
+      }
     }
   },
+  "security": [
+    {
+      "adminToken": []
+    }
+  ],
   "tags": [
     {
       "name": "api",

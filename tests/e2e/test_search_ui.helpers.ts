@@ -1,11 +1,30 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_TIMEOUTS } from "./e2eTimeouts.ts";
 
 /** Regex matching the expected page title. Use this in both spec files so a
  *  title change only needs to be updated here. */
 export const APP_TITLE_PATTERN = /Kinhive/;
+
+/** Admin token shared by the spawned backends and the browser contexts. */
+export const E2E_ADMIN_TOKEN =
+	process.env.BACKEND_ADMIN_TOKEN || "e2e-admin-token";
+
+export function adminAuthHeaders(): Record<string, string> {
+	return { Authorization: `Bearer ${E2E_ADMIN_TOKEN}` };
+}
+
+/** Seed the stored admin token before any page script runs. */
+export async function seedAdminToken(context: BrowserContext) {
+	await context.addInitScript((token) => {
+		try {
+			window.localStorage.setItem("kinhive.adminToken", token);
+		} catch {
+			// Storage may be unavailable.
+		}
+	}, E2E_ADMIN_TOKEN);
+}
 
 export async function waitForSharesReady(page: Page) {
 	await page.waitForFunction(

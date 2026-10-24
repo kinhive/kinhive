@@ -1,2 +1,10 @@
 ---
 kinhive_timezone: Europe/Warsaw
+kinhive_firewall_enabled: true
+# Host-facing ports. Defaults follow the mikr.us scheme (per-user ID derived)
+# when `mikrus_id` is set in the private inventory; override per host otherwise.
+kinhive_ssh_port: "{{ 10000 + (mikrus_id | int) if mikrus_id is defined else 22 }}"
+kinhive_web_port: "{{ 30000 + (mikrus_id | int) if mikrus_id is defined else 3000 }}"
+kinhive_iroh_udp_port: "{{ 20000 + (mikrus_id | int) if mikrus_id is defined else 20123 }}"
+# Extra `ufw allow` rules as spec strings, e.g. ["8080/tcp", "51820/udp"].
+kinhive_extra_allow_rules: []

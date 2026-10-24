@@ -31,6 +31,12 @@ services:
     container_name: kinhive-peer-1-backend
     environment:
       BACKEND_STATS_PORT: "46815"
+      # Bridge network: the published port is the exposure boundary, so the
+      # API must listen on the container interface. Host deployments keep the
+      # loopback default (specs/operator-auth.md § "Network Binding").
+      BACKEND_STATS_HOST: "0.0.0.0"
+      # Fixed token for this test stack (override via env for other setups).
+      BACKEND_ADMIN_TOKEN: ${BACKEND_ADMIN_TOKEN:-e2e-admin-token}
       IROH_DATA_DIR: /data/iroh-peer1
       RUST_LOG: ${RUST_LOG:-info}
     ports:
@@ -59,6 +65,8 @@ services:
     container_name: kinhive-peer-2-backend
     environment:
       BACKEND_STATS_PORT: "46817"
+      BACKEND_STATS_HOST: "0.0.0.0"
+      BACKEND_ADMIN_TOKEN: ${BACKEND_ADMIN_TOKEN:-e2e-admin-token}
       IROH_DATA_DIR: /data/iroh-peer2
       RUST_LOG: ${RUST_LOG:-info}
     ports:

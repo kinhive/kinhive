@@ -2,7 +2,7 @@
 
 ## Status
 
-- State: Defined
+- State: In Progress
 - Readiness: Specified and unblocked — implements the SEC-001 / ARCH-001 fix
   (kinhive-review-2026-10): admin bearer token on every `/api/*` route,
   loopback default bind for the backend API, host firewall rules in the Ansible

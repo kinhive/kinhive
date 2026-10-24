@@ -58,8 +58,10 @@ For a host with ID `123` on `srvNN.mikr.us`:
 
 `IROH_BIND_PORT` pins the QUIC/UDP socket to the forwarded port (see
 `specs/endpoint-runtime.md` § "UDP Bind Port Pinning") so peers connect directly instead of
-hole punching or relaying. Keep `BACKEND_STATS_PORT` at its default (`46815`) and firewalled —
-the web server reaches it over loopback.
+hole punching or relaying. `BACKEND_STATS_PORT` stays at its default (`46815`) and the
+backend binds it to `127.0.0.1` (`specs/operator-auth.md` § "Network Binding"): only the
+web server on the same host can reach the API, and every `/api` route additionally
+requires the admin token.
 
 IPv6: both hosts have their own public IPv6, so peer connections can also go IPv6-to-IPv6
 directly (no port forwarding involved).
@@ -76,8 +78,11 @@ ansible-playbook -i <private-inventory> infra/playbooks/site.yml
 The real inventory (hostnames, SSH ports, key paths) and the GHCR PAT live in a
 private directory **outside git** — the repository only contains placeholder
 values. Per-host ports derive from the `mikrus_id` variable (`IROH_BIND_PORT` =
-`20000+ID`, `WEB_PORT` = `30000+ID`). The playbooks are idempotent: re-run them
-anytime; a second run reports no changes.
+`20000+ID`, `WEB_PORT` = `30000+ID`). The `base` role also installs and enables a
+host firewall (`ufw`) that allows only SSH, `WEB_PORT` (TCP) and `IROH_BIND_PORT`
+(UDP) — set `kinhive_firewall_enabled: false` for hosts that carry an external
+firewall, and double-check `kinhive_ssh_port` before the first run. The
+playbooks are idempotent: re-run them anytime; a second run reports no changes.
 
 See `infra/README.md` for the layout and prerequisites.
 
@@ -100,13 +105,35 @@ docker compose -f docker-compose.prod.yml up -d
 Then create a share in the web UI on host A, generate a ticket, and redeem it from host B's
 UI. Files sync directly between the two hosts over QUIC.
 
+## Admin token
+
+The control plane (`/api/*`) requires the node's admin token
+(`specs/operator-auth.md`). On first boot the backend generates it at
+`/data/iroh/admin.token` inside the `backend-data` volume (mode `0600`). Read it
+on the host and paste it into the web UI's token gate:
+
+```bash
+docker compose -f docker-compose.prod.yml exec backend cat /data/iroh/admin.token
+```
+
+To pin your own token instead of the generated one, set `BACKEND_ADMIN_TOKEN` in
+`.env` before the first boot (it is never written to disk). The token is
+bearer-equivalent to full owner authority over the node: anyone holding it can
+create shares and issue tickets, so treat it like a password and put TLS in front
+of `WEB_PORT` (mikr.us subdomains terminate HTTPS; for a bare IP deployment use a
+reverse proxy or VPN).
+
 ## Operations
 
 - **Upgrade:** `docker compose -f docker-compose.prod.yml pull && up -d`.
+- **Rotate the admin token:** delete `/data/iroh/admin.token` and restart the backend (or
+  set `BACKEND_ADMIN_TOKEN` in `.env`). Every client that stored the old token returns to
+  the token gate.
 - **Backups:** back up the `backend-data` volume (`/data/iroh`). It holds the SQLite stores,
   the synced blobs, and — after Story 64 — `secret.key`, the node's persistent identity.
   Losing `secret.key` means losing the node identity: issued tickets and entitlements that
-  reference it stop matching and must be re-issued.
+  reference it stop matching and must be re-issued. `admin.token` lives there too — back it
+  up with the volume, or be prepared to re-enter a fresh token in the UI.
 - **HTTPS / domain:** mikr.us terminates HTTPS for its free subdomains; for your own domain
   put Cloudflare (or any reverse proxy) in front of `WEB_PORT`.
 - **Logs:** `docker compose logs -f backend` (`RUST_LOG` controls verbosity).

@@ -1,5 +1,6 @@
 #![warn(clippy::print_stdout, clippy::print_stderr)]
 
+pub mod admin_token;
 pub mod api_types;
 pub mod auth;
 pub mod blob_auth;
@@ -137,6 +138,8 @@ pub struct ServerHandles {
 
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&SecurityAddon),
+    security(("adminToken" = [])),
     paths(
         handlers::meta::openapi_json,
         handlers::meta::node_info,
@@ -227,6 +230,25 @@ pub struct ServerHandles {
     )
 )]
 struct ApiDoc;
+
+/// Declares the bearer-token scheme that gates every documented route.
+struct SecurityAddon;
+
+impl utoipa::Modify for SecurityAddon {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "adminToken",
+                utoipa::openapi::security::SecurityScheme::Http(
+                    utoipa::openapi::security::HttpBuilder::new()
+                        .scheme(utoipa::openapi::security::HttpAuthScheme::Bearer)
+                        .bearer_format("opaque")
+                        .build(),
+                ),
+            );
+        }
+    }
+}
 
 impl AppState {
     pub async fn record_activity(
@@ -619,6 +641,9 @@ pub async fn create_app_from_endpoint(
         ))
         .with_state(state.clone());
 
+    let admin_token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(&data_dir)?);
+    let app = admin_token::admin_auth_layer(app, admin_token);
+
     Ok((
         app,
         ServerHandles {
@@ -632,6 +657,18 @@ pub async fn create_app_from_endpoint(
         },
         state,
     ))
+}
+
+/// Host or interface the HTTP control-plane listener binds to.
+///
+/// Defaults to loopback: the web proxy reaches the backend over `127.0.0.1`,
+/// and anything else must opt in explicitly (e.g. `0.0.0.0` inside a container
+/// network). Spec: specs/operator-auth.md § "Network Binding"
+fn stats_bind_host(raw: Option<String>) -> String {
+    match raw {
+        Some(value) if !value.trim().is_empty() => value.trim().to_string(),
+        _ => "127.0.0.1".to_string(),
+    }
 }
 
 /// Run the production server (reads config from environment).
@@ -689,8 +726,9 @@ pub async fn run() -> anyhow::Result<()> {
         .unwrap_or_else(|_| "46815".to_string())
         .parse::<u16>()
         .unwrap();
-    let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
-    tracing::info!(port, "backend API server listening");
+    let host = stats_bind_host(std::env::var("BACKEND_STATS_HOST").ok());
+    let listener = TcpListener::bind((host.as_str(), port)).await?;
+    tracing::info!(%host, port, "backend API server listening");
 
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
@@ -708,7 +746,27 @@ pub async fn run() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{load_or_create_secret_key, parse_bind_port};
+    use super::{load_or_create_secret_key, parse_bind_port, stats_bind_host};
+
+    /// The control-plane listener defaults to loopback.
+    /// Spec: specs/operator-auth.md § "Network Binding"
+    #[test]
+    fn stats_bind_host_defaults_to_loopback() {
+        assert_eq!(stats_bind_host(None), "127.0.0.1");
+        assert_eq!(stats_bind_host(Some(String::new())), "127.0.0.1");
+        assert_eq!(stats_bind_host(Some("  ".to_string())), "127.0.0.1");
+    }
+
+    /// An explicit bind host wins (e.g. `0.0.0.0` inside a container network).
+    /// Spec: specs/operator-auth.md § "Network Binding"
+    #[test]
+    fn stats_bind_host_honours_explicit_value() {
+        assert_eq!(stats_bind_host(Some("0.0.0.0".to_string())), "0.0.0.0");
+        assert_eq!(
+            stats_bind_host(Some(" localhost ".to_string())),
+            "localhost"
+        );
+    }
 
     /// A configured port parses through.
     /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning"

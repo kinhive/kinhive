@@ -33,14 +33,28 @@ import type {
 	TrustRevokeInput,
 	TrustRevokeResponse,
 } from "./api-contracts.mts";
+import { getAdminToken, handleUnauthorized } from "./utils/adminToken.mts";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+	const headers: Record<string, string> = {
+		"Content-Type": "application/json",
+	};
+	const token = getAdminToken();
+	if (token) {
+		headers.Authorization = `Bearer ${token}`;
+	}
 	const res = await fetch(`/api/${path}`, {
-		headers: {
-			"Content-Type": "application/json",
-		},
 		...options,
+		headers: {
+			...headers,
+			...(options?.headers as Record<string, string> | undefined),
+		},
 	});
+
+	if (res.status === 401) {
+		handleUnauthorized();
+		throw new Error("API Error: Unauthorized");
+	}
 
 	if (!res.ok) {
 		throw new Error(`API Error: ${res.statusText} ${await res.text()}`);
