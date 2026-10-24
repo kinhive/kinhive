@@ -2,11 +2,15 @@
 
 ## Status
 
-- State: In Progress
-- Readiness: Specified and unblocked — implements the SEC-001 / ARCH-001 fix
-  (kinhive-review-2026-10): admin bearer token on every `/api/*` route,
-  loopback default bind for the backend API, host firewall rules in the Ansible
-  `base` role.
+- State: Implemented
+- Readiness: Implemented and verified — admin bearer token on every `/api/*`
+  route (SEC-001 fix), loopback default bind for the backend API and host
+  firewall rules in the Ansible `base` role (ARCH-001 fix from
+  kinhive-review-2026-10). Gates green: backend 369/369 (7 skipped), web
+  130 unit + 5 integration, e2e `test_search_ui.spec.ts` 14/14,
+  `cargo fmt`/`clippy --tests -D warnings`, `check:openapi:generated`,
+  `check:spec-links`. The compose e2e specs need the docker-compose stack
+  and run in CI's compose job.
 - Related: `specs/operator-auth.md`, Story 65 (Ansible deployment), Story 63/64
   (endpoint runtime, node identity)
 
@@ -109,21 +113,24 @@ themselves trust.
 
 ## Acceptance Criteria
 
-- [ ] A request to any `/api/*` route without `Authorization: Bearer <token>`
+- [x] A request to any `/api/*` route without `Authorization: Bearer <token>`
       receives `401` with `WWW-Authenticate: Bearer` and the `ErrorResponse` body.
-- [ ] The valid token authenticates both read and mutating routes.
-- [ ] The token is generated once into `<IROH_DATA_DIR>/admin.token` with mode
+- [x] The valid token authenticates both read and mutating routes.
+- [x] The token is generated once into `<IROH_DATA_DIR>/admin.token` with mode
       `0600` and survives restarts; `BACKEND_ADMIN_TOKEN` overrides it without
       touching the file.
-- [ ] Token verification is constant-time and accepts only the Bearer scheme.
-- [ ] The OpenAPI document declares the `adminToken` security scheme for all
+- [x] Token verification is constant-time and accepts only the Bearer scheme.
+- [x] The OpenAPI document declares the `adminToken` security scheme for all
       operations and the generated artifacts are in sync.
-- [ ] The web UI gates on the token, sends it on API calls, and recovers from
+- [x] The web UI gates on the token, sends it on API calls, and recovers from
       `401` by returning to the gate.
-- [ ] `BACKEND_STATS_HOST` defaults to `127.0.0.1`; the effective bind is logged
+- [x] `BACKEND_STATS_HOST` defaults to `127.0.0.1`; the effective bind is logged
       at startup.
-- [ ] The Ansible `base` role enables `ufw` with SSH/web/QUIC allows and stays
+- [x] The Ansible `base` role enables `ufw` with SSH/web/QUIC allows and stays
       idempotent.
-- [ ] `specs/operator-auth.md` documents the trust boundary and is referenced
+- [x] `specs/operator-auth.md` documents the trust boundary and is referenced
       from the deployment docs and READMEs.
-- [ ] All existing backend/web/e2e suites stay green.
+- [x] All existing backend/web/e2e suites stay green — backend 369/369
+      (7 skipped), web 130 unit + 5 integration, Playwright
+      `test_search_ui.spec.ts` 14/14. The compose e2e specs need the
+      docker-compose stack and run in CI's compose job.
