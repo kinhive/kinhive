@@ -87,3 +87,15 @@
   retries: 6
   delay: 5
   until: iroh_udp_socket.stdout | trim | length > 0
+
+# 401 proves the /api proxy reaches the backend AND the admin-token gate is on.
+# 502/5xx/000 means the proxy is dead; 200 means the gate is off (exposure).
+- name: Verify the web /api proxy reaches the backend (expect 401)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ 30000 + (mikrus_id | int) }}/api/nodeInfo"
+    status_code: 401
+    return_content: false
+  register: api_probe
+  retries: 6
+  delay: 5
+  until: api_probe.status == 401

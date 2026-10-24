@@ -3,7 +3,7 @@ import http, { type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createWebServer } from "./server.mts";
+import { createWebServer, parseBackendStatsHost } from "./server.mts";
 
 let backendServer: Server | null = null;
 let webServer: Server | null = null;
@@ -211,5 +211,41 @@ describe("web server", () => {
 
 		expect(res.status).toBe(200);
 		expect(res.body).toContain("console.log");
+	});
+});
+
+// Spec: specs/web-infrastructure.md § "API Proxy" (WEBPROXY-001)
+describe("parseBackendStatsHost", () => {
+	it("passes a single host through unchanged", () => {
+		expect(parseBackendStatsHost("127.0.0.1")).toBe("127.0.0.1");
+		expect(parseBackendStatsHost("backend.internal")).toBe("backend.internal");
+	});
+
+	it("uses the first entry of a comma-separated bind list", () => {
+		expect(parseBackendStatsHost("127.0.0.1,::1")).toBe("127.0.0.1");
+		expect(parseBackendStatsHost("  ::1 , 127.0.0.1 ")).toBe("[::1]");
+	});
+
+	it("brackets an IPv6 literal so the URL is well-formed", () => {
+		expect(parseBackendStatsHost("::1")).toBe("[::1]");
+		expect(parseBackendStatsHost("[::1]")).toBe("[::1]");
+	});
+
+	it("falls back to localhost when the value is empty or unset", () => {
+		expect(parseBackendStatsHost(undefined)).toBe("localhost");
+		expect(parseBackendStatsHost("")).toBe("localhost");
+		expect(parseBackendStatsHost("  ,  ")).toBe("localhost");
+	});
+
+	it("rejects entries that cannot be a host", () => {
+		expect(() => parseBackendStatsHost("http://backend")).toThrow(
+			/not a valid host name/,
+		);
+		expect(() => parseBackendStatsHost("backend/path")).toThrow(
+			/not a valid host name/,
+		);
+		expect(() => parseBackendStatsHost("us*er@host")).toThrow(
+			/not a valid host name/,
+		);
 	});
 });

@@ -87,6 +87,12 @@ firewall. The SSH allow covers the LOCAL sshd port
 before the first run. The
 playbooks are idempotent: re-run them anytime; a second run reports no changes.
 
+The deploy verify step also probes `/api/nodeInfo` on the web port and fails the
+play unless it answers `401` — this proves the web `/api` proxy reaches the
+backend and the admin-token gate is on (`specs/web-infrastructure.md` §
+"API Proxy", WEBPROXY-002). A deploy that leaves `/api` dead (`502`) or the gate
+off (`200`) is rejected instead of passing silently.
+
 See `infra/README.md` for the layout and prerequisites.
 
 ## First boot (manual reference)
