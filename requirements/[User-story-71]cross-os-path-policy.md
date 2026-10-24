@@ -37,7 +37,7 @@ As a Kinhive user on any operating system or NAS, I want to share any file or di
     - no leading or trailing `/`;
     - no `.` or `..` segment;
     - no NUL.
-  - Bounded by the limits decided in Open Question 3.
+  - Bounded by the decided wire limits: 1020 bytes per segment, 16 KiB total, depth 256 (owner, 2026-10-25).
   - `\`, `:`, control characters, trailing dots or spaces, reserved Windows names and non-UTF-8 bytes are **legal** on the wire.
   - Parsing is canonical-only: a non-canonical key is rejected and never normalized.
 - **Lossless producer.** The watcher emits the exact local name bytes. It never rewrites `\`, never substitutes U+FFFD, and never normalizes Unicode.
@@ -95,7 +95,7 @@ As a Kinhive user on any operating system or NAS, I want to share any file or di
 - macOS-specific materializer and CI jobs: B3.
 - Web UI for the compatibility list, share-creation portability report and per-share acceptance: B4.
 - Sharing symlinks as links; ACL and xattr replication; content-level risks (`.lnk`, `desktop.ini`, macros).
-- Default exclusion of NAS metadata directories (`@eaDir`, `#recycle`), pending Open Question 4.
+- Implementing the decided default exclusion of NAS metadata directories (`@eaDir`, `#recycle`, `#snapshot`, `.DS_Store`, `Thumbs.db`) — decided (owner, 2026-10-25) as default-excluded at share creation, but the UI control for it lands with B4.
 
 ## Acceptance Criteria
 
@@ -135,6 +135,10 @@ As a Kinhive user on any operating system or NAS, I want to share any file or di
    **When** the user edits it locally
    **Then** the watcher publishes the change under `file:a.txt`, and no new key for the alias name is created.
 
-10. **Given** a replica created before this story
+10. **Given** the alias `a (case conflict 1).txt` from criterion 8 already exists in the mirror
+    **When** the sharer later adds a new file whose real name is exactly `a (case conflict 1).txt`
+    **Then** no two keys ever claim one local name: the alias's local name contains a reserved PUA marker that a real source name cannot collide with by construction, so the new real name materializes under its own distinct local name, the pre-existing alias keeps its mapping and target, and both a mapping row and a `CaseCollision`/`AliasNameCollision` compatibility warning are recorded. If a source name ever does contain the reserved marker, that marker is escaped in turn, so the mapping remains injective.
+
+11. **Given** a replica created before this story
     **When** the upgraded node starts
     **Then** the startup audit logs the number of v2-rejected keys per share, deletes nothing, and all previously replicated files remain in place.

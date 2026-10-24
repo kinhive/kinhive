@@ -501,8 +501,8 @@ The model has two layers.
 
 1. **Symlinks inside the root that point inside the root:** follow them (RESOLVE_BENEATH) or refuse them all (RESOLVE_NO_SYMLINKS)? Recommendation: refuse during materialization and treat existing ones as conflicts. Users rarely symlink inside a _mirror_.
 2. **Local symlinks on the sharer side:** today the watcher ignores them (`follow_links(false)`). Should sharing a symlink as a link be a future feature? Recommendation: out of scope; keep ignoring them, with a portability warning "symlink not shared".
-3. **Wire limits:** raise them to 1020 bytes per segment, 16 KiB total and a depth of 256? Today's 255/4096 rejects legal Windows and macOS names with non-ASCII characters.
-4. **NAS metadata dirs** (`@eaDir`, `#recycle`, `#snapshot`, `.DS_Store`, `Thumbs.db`): default-excluded with an opt-in, or default-included with a warning? Recommendation: suggest exclusion at share creation, defaulting to checked; the user can uncheck.
+3. **Wire limits — RESOLVED (owner, 2026-10-25): raise them.** New limits: 1020 bytes per segment, 16 KiB total path length, depth 256. Today's 255/4096 rejects legal Windows and macOS names with non-ASCII characters; the owner approved raising them without reservation.
+4. **NAS metadata dirs — RESOLVED (owner, 2026-10-25): default-excluded.** `@eaDir`, `#recycle`, `#snapshot`, `.DS_Store`, `Thumbs.db` are excluded by default at share creation, shown pre-checked in the UI; the user can uncheck to include them.
 5. **Reserved-name mapping form:** map the first character to PUA (`\u{F043}ON`), or append a PUA marker? This needs a compatibility check with how WSL and Cygwin represent `CON` (**unverified** whether they map reserved device names at all).
 6. **`RESOLVE_NO_XDEV`:** off by default (recommended for Docker and NAS nesting), or opt-in per share?
 7. **`fsync` per write:** keep it default-on for NAS HDD arrays, or make it per share?
@@ -515,7 +515,8 @@ The model has two layers.
 - [x] Prior art surveyed with sources; unverified claims marked
 - [x] Candidates with pros and cons and a recommendation (B, sliced)
 - [x] Migration and backward compatibility analysed (no protocol bump)
-- [ ] Open questions 1, 3, 4, 5 and 8 answered by the owner
+- [x] Open questions 3 and 4 answered by the owner (2026-10-25): raise wire limits; default-exclude NAS metadata dirs
+- [ ] Open questions 1, 5 and 8 answered by the owner
 - [ ] Verify the `openat2` availability on the mikr.us kernel and Docker (`uname -r`, Docker version)
 - [ ] One-off scan of the current replicas for non-canonical and `\`-bearing keys (expected 0)
 - [ ] Decide the CI matrix budget for Windows and macOS (needed for B3)
