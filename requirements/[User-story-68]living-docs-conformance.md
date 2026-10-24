@@ -44,8 +44,9 @@ Compounding this, the traceability tooling is one-directional: `scripts/check-sp
 2. Add the entitlement lifecycle matrix to `specs/authorization.md` and the share sync lifecycle matrix to `specs/sync-reconciliation.md`, resolving the exhaustion-vs-expiry wording so all three existing statements (`specs/authorization.md` § "Entitlement Claim Flow" step 5, § "Periodic Authorization Enforcement" step 1, `specs/ticket-lifecycle.md` § "Ticket Statuses") say the same thing.
 3. Add the trust-boundary sections (TB-DOC-KEY to `specs/sync-reconciliation.md`, TB-WEB-PATH to `specs/web-infrastructure.md`, TB-BLOB as a contract restatement inside `specs/authorization.md` § "Blob-Level Authorization").
 4. Write `scripts/check-spec-ids.sh`, wire it into `scripts/check-spec-links.sh`, and add `Spec:` annotations with ID lists to the three currently unannotated test modules (`claim_security.rs`, `blob_auth_security.rs`, `joiner_restart.rs`) so the check passes.
-5. Write `specs/conformance-audit.md` and run the first audit once the IDs land; record its findings under `spdd/review/`.
-6. Full gate: `cargo fmt --check`, `cargo clippy --tests -- -D warnings`, `pnpm test:backend`, `pnpm lint`, `pnpm format:check`, `pnpm test:frontend`, `pnpm check:spec-links` (now both directions), `pnpm check:openapi:generated` (must stay green — no HTTP contract change).
+5. Write `specs/conformance-audit.md` and run the first audit once the IDs land; record its findings under `spdd/review/` (audit-only at this point).
+6. Hard gate (planned, maintainer decision 2026-10-24): every audit finding is fixed as its own part — one finding per part, each with tests and its own SPDD classification — until the finding list is empty. Only then does `check-spec-ids.sh` flip the audited statement set from audit-only to hard-gate enforcement.
+7. Full gate: `cargo fmt --check`, `cargo clippy --tests -- -D warnings`, `pnpm test:backend`, `pnpm lint`, `pnpm format:check`, `pnpm test:frontend`, `pnpm check:spec-links` (now both directions), `pnpm check:openapi:generated` (must stay green — no HTTP contract change).
 
 ## Verification
 
@@ -60,7 +61,7 @@ Compounding this, the traceability tooling is one-directional: `scripts/check-sp
 - **ID churn during early edits** — mitigated by the append-only rule and by `check-spec-ids.sh` rejecting duplicate IDs.
 - **Prettier rewrites `.md` on commit** (`js-format` stage_fixed) — mitigated by re-reading spec files after their commit before exact-string patching.
 - **The checker becomes a false-precision gate** if IDs are bound to weak tests — mitigated by naming the enforcing test module per matrix cell and per boundary in the spec itself, so a weak binding is visible on the page.
-- **TB-DOC-KEY contract may exceed current enforcement** (no path-traversal validation found in `packages/backend/src/sync/apply.rs`) — the contract text is written to state required behavior; any gap found is recorded as a conformance finding rather than silently tolerated. Fixing enforcement, if needed, is a separate change.
+- **TB-DOC-KEY contract may exceed current enforcement** (no path-traversal validation found in `packages/backend/src/sync/apply.rs`) — the contract text is written to state required behavior; any gap found is recorded as a conformance finding rather than silently tolerated. Fixing enforcement is in scope as hard-gate parts (maintainer decision 2026-10-24), one finding per part.
 - **Scope creep into doc rewriting** — only ID numbering, matrices, boundary sections, the audit doc and the checker are in scope; prose outside touched sections stays as is.
 
 ## Out of Scope

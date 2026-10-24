@@ -40,7 +40,7 @@ Required deliverables (from the business request):
 - **Stack:** Rust (axum) backend in `packages/backend/` with Iroh P2P (`iroh`, `iroh-blobs`, `iroh-docs`, `iroh-gossip`) and SQLite event sourcing; Node/TypeScript web UI in `packages/web/` (Express proxy in `packages/web/src/server.mts`); pnpm workspace + turbo.
 - **Entry points:** `packages/backend/src/main.rs` / `lib.rs` (axum router, `build_endpoint`), `packages/web/src/server.mts` (static + `/api/*` proxy), `packages/backend/src/bin/` helpers.
 - **Testing conventions:** Backend integration tests in `packages/backend/tests/*.rs` with `common/support.rs` helpers; `/// Spec: specs/<file>.md § "<heading>"` doc links above `#[test]`; frontend vitest tests under `packages/web/src/**.test.mts`. Gate commands: `cargo fmt --check`, `cargo clippy --tests -- -D warnings`, `pnpm test:backend`, `pnpm lint`, `pnpm format:check`, `pnpm test:frontend`, `pnpm check:spec-links`, `pnpm check:openapi:generated` (see `package.json` `test:ci`).
-- **Living docs:** `specs/` — `authorization.md`, `endpoint-runtime.md`, `space-identity.md`, `sync-reconciliation.md`, `ticket-lifecycle.md`, `ui-components.md`, `watcher-behavior.md`, `web-infrastructure.md`; maintained as "always reflects current expected behavior", updated in the same PR that changes behavior.
+- **Living docs:** `specs/` — `authorization.md`, `endpoint-runtime.md`, `space-identity.md`, `sync-reconciliation.md`, `ticket-lifecycle.md`, `ui-components.md`, `watcher-behavior.md`, `web-infrastructure.md`; maintained as "always reflects current behavior", updated in the same PR that changes behavior.
 - **SPDD tooling:** `scripts/check-spec-links.sh`, `scripts/generate-requirements-dashboard.sh`, `scripts/hooks/` (`story-status-check.sh`, `advisory-spdd-lint.sh`), `scripts/spdd-common.sh`, lefthook gates.
 
 ## Relevant Codebase Surface
@@ -104,11 +104,13 @@ Required deliverables (from the business request):
 
 ### Recommendation
 
-**Candidate 2.**
+**Candidate 3 — decided by the maintainer (2026-10-24 review):** deliverables plus code
+enforcement fixes, executed in parts. The audit runs first (findings only), then a
+planned hard gate fixes everything the audit finds, in sequenced parts.
 
 ### Rationale
 
-The story's goal is that bugs are findable by reading; the deliverables are documentation and one gate script. Class (b) (Cedar drift) shows the cost of _unbound_ correct specs; class (a) shows the cost of ambiguous prose; class (c) shows the cost of silence. Candidate 2 fixes all three at the layer that caused them and keeps the change reviewable in one pass. Anything the audit then finds in code becomes its own story with its own tests — the correct SPDD granularity.
+The story's goal is that bugs are findable by reading; the deliverables are documentation and one gate script. Class (b) (Cedar drift) shows the cost of _unbound_ correct specs; class (a) shows the cost of ambiguous prose; class (c) shows the cost of silence. Candidate 3 fixes all three at the documentation/tooling layer AND closes the enforcement gaps they surface. Sequencing keeps review manageable: part 1 is docs + checker + audit-only; each hard-gate part then fixes one audit finding with its own tests, so behavioral changes stay reviewable per part instead of one mixed pass.
 
 ## Risks & Gaps
 
@@ -130,9 +132,9 @@ The story's goal is that bugs are findable by reading; the deliverables are docu
 
 ### Open Questions
 
-1. Should declarative normative statements in _untouched_ sections be required by `check-spec-ids.sh` from day one, or only by the audit cadence? (Proposed: audit cadence — keeps the hard gate honest and small.)
+1. Should declarative normative statements in _untouched_ sections be required by `check-spec-ids.sh` from day one, or only by the audit cadence? **Decided (2026-10-24):** audit-only at first — and a hard gate is planned: everything the audit finds gets fixed, in parts. The gate tightens as the parts land.
 2. Does the conformance audit run as a documented manual cadence only, or also as a scheduled CI advisory job? (Proposed: manual cadence first; a scheduled advisory can be a later story.)
-3. Placement of the entitlement lifecycle matrix: inside `specs/authorization.md` § "Entitlement Model" or its own `## § Entitlement Lifecycle Matrix` section? (Proposed: own section — matrices are referenced by ID and by the audit checklist.)
+3. Placement of the entitlement lifecycle matrix: inside `specs/authorization.md` § "Entitlement Model" or its own `## § Entitlement Lifecycle Matrix` section? **Decided (2026-10-24):** its own section, as proposed — matrices are referenced by ID and by the audit checklist.
 
 ## Ready-for-Canvas Checklist
 

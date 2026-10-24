@@ -180,7 +180,7 @@ This change ships shell tooling and doc content; the operative artifacts are the
 ## N — Norms
 
 - **Spec link grammar** — `/// Spec: specs/<section>.md § "<heading>"` (printed by `scripts/check-spec-links.sh` at failure); the ID list is a backward-compatible extension of this exact shape.
-- **Living-doc convention** — specs "always reflect current expected behavior" and are updated in the same PR that changes behavior (`specs/sync-reconciliation.md` header); the matrices and boundaries are living rows, not snapshots.
+- **Living-doc convention** — specs "always reflect current behavior" (actual behavior, not aspirational) and are updated in the same PR that changes behavior (`specs/sync-reconciliation.md` header); the matrices and boundaries are living rows, not snapshots. (Sharpened 2026-10-24: "current", not "current expected".)
 - **Story format** — `# User Story N: <Title>` H1 plus `## Status` with `State:`/`Readiness:` (enforced by `scripts/hooks/story-status-check.sh` and `scripts/generate-requirements-dashboard.sh`).
 - **English-only artifacts** — all files above.
 - **Error handling pattern (docs tooling)** — scripts follow `check-spec-links.sh` conventions: `set -euo pipefail`, ✓/✗ per item summary, actionable fix hint at failure.
