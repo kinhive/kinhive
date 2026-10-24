@@ -27,6 +27,7 @@
 | 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                     | 📐     |
 | 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                | 📐     |
 | 71  | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md)                              | 📐     |
+| 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
@@ -99,6 +100,4 @@
 
 ---
 
-_70 active stories · 0 archived stories · last updated 2026-10-24 23:02 UTC_
-_71 active stories · 0 archived stories · last updated 2026-10-24 22:40 UTC_
-_71 active stories · 0 archived stories · last updated 2026-10-24 23:00 UTC_
+_72 active stories · 0 archived stories · last updated 2026-10-24 23:38 UTC_
