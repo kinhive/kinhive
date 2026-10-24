@@ -57,6 +57,17 @@ iroh-docs uses CRDT semantics with Last-Write-Wins (LWW) for same key:
 - The latest timestamp wins for concurrent edits to the same key
 - Both content blobs are preserved even when metadata conflicts
 
+## § Peer Path Safety
+
+<!-- Informed by: packages/backend/src/sync/safe_path.rs -->
+
+Doc keys received from remote peers (`file:<path>`) are attacker-controlled and are never used as filesystem paths verbatim.
+
+- Every manifest key is parsed into a validated relative path at ingestion. Empty paths, absolute paths and `..` segments are rejected, as are NUL bytes, backslashes and colons (Windows drive letters, NTFS alternate data streams). Rejected keys are skipped and recorded as `incoming_shared_path_blocked` conflicts.
+- Manifest paths are normalized before reconciliation: `.` segments and duplicate or trailing separators are dropped, so tracked rows and manifest rows always compare equal.
+- Before any filesystem operation in the apply step (create/update/delete/rename) the path is validated again and resolved under the mirror root. Missing parent directories are created one level at a time inside the root, and a symlink that resolves outside the root blocks the operation with an error result — a rename validates both the source parent and the destination, and a failed validation never falls back to a write.
+- Conflict resolution (`POST /api/conflicts/resolve`) applies the same validation before writing remote content into the mirror root.
+
 ## § Zero-Byte File Handling
 
 <!-- Informed by: spdd/analysis/01-content-sharing-design.md, [User-story-8] -->
@@ -95,10 +106,10 @@ When the reconciler encounters a conflict during sync (e.g., a local file blocks
 
 ### Conflict Kinds
 
-| Kind                           | Description                                                                |
-| ------------------------------ | -------------------------------------------------------------------------- |
-| `incoming_shared_path_blocked` | A local untracked file exists at a path the remote manifest wants to write |
-| `filesystem_apply_error`       | A filesystem operation (create/update/delete/rename) failed                |
+| Kind                           | Description                                                                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `incoming_shared_path_blocked` | An incoming shared path is blocked: a local untracked file exists at the path, or the remote path is not a safe relative path |
+| `filesystem_apply_error`       | A filesystem operation (create/update/delete/rename) failed                                                                   |
 
 ### Conflict Lifecycle
 

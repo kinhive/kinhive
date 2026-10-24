@@ -4,7 +4,13 @@
 //! Extracted from `handlers/shares.rs`. No HTTP types — accepts `&AppState`
 //! and returns domain `Result<T>`.
 
-use std::{collections::HashMap, path::PathBuf, str::FromStr, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    str::FromStr,
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::Json;
 use bytes::Bytes;
@@ -235,10 +241,39 @@ pub async fn sync_read_mirror_once(
             if !key.starts_with(crate::doc_keys::FILE_PREFIX) {
                 continue;
             }
-            let rel_path = key[5..].to_string();
-            if rel_path.is_empty() {
+            let rel_raw = &key[5..];
+            if rel_raw.is_empty() {
                 continue;
             }
+            let rel_path = match crate::sync::SafeRelativePath::parse(rel_raw) {
+                Ok(rel) => rel.as_str().to_string(),
+                Err(err) => {
+                    tracing::warn!(
+                        space_id = %share_id,
+                        key = %key,
+                        error = %err,
+                        "ignoring unsafe manifest key"
+                    );
+                    let shown: String = rel_raw.chars().take(256).collect();
+                    if let Err(record_err) = state
+                        .mirror_state
+                        .record_conflict(
+                            &share_id,
+                            &shown,
+                            ConflictKind::IncomingSharedPathBlocked,
+                            &format!("Ignored unsafe shared path: {err}"),
+                        )
+                        .await
+                    {
+                        tracing::warn!(
+                            space_id = %share_id,
+                            error = %record_err,
+                            "failed to record unsafe-path conflict"
+                        );
+                    }
+                    continue;
+                }
+            };
             incoming_manifest.push(IncomingManifestEntry {
                 relative_path: rel_path,
                 content_hash: entry.content_hash().to_string(),
@@ -1336,7 +1371,16 @@ pub async fn resolve_conflict(
                     AppError::internal(format!("no mirror root configured for share {share_id}"))
                 })?;
 
-            let local_path = PathBuf::from(&mirror_root).join(&conflict.relative_path);
+            tokio::fs::create_dir_all(&mirror_root)
+                .await
+                .map_err(|e| AppError::internal(format!("failed to create mirror root: {e}")))?;
+            let root = crate::sync::SafeRoot::new(Path::new(&mirror_root))
+                .map_err(|e| AppError::internal(format!("failed to resolve mirror root: {e}")))?;
+            let rel = crate::sync::SafeRelativePath::parse(&conflict.relative_path)
+                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
+            let local_path = root.join(&rel);
+            root.verify_parent(&local_path)
+                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
 
             if strategy == ConflictResolveStrategy::KeepBoth && local_path.exists() {
                 let conflict_path = make_conflict_path(&local_path);
@@ -1344,6 +1388,8 @@ pub async fn resolve_conflict(
                     .await
                     .map_err(|e| AppError::internal(format!("failed to rename local file: {e}")))?;
             }
+            root.prepare_write_target(&local_path)
+                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
             apply_remote_content(state, share_id, relative_path, &local_path).await?;
         }
     }

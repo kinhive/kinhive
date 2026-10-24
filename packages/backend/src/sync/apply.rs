@@ -1,7 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bytes::Bytes;
 
+use crate::sync::safe_path::{SafeRelativePath, SafeRoot};
 use crate::{mirror_state::PathKind, reconciler::ReconciliationAction};
 
 #[derive(Debug, Clone)]
@@ -76,11 +77,17 @@ pub fn apply_batch(root_path: &Path, apply_batch: Vec<FsApplyWork>) -> Vec<FsApp
 
 /// Apply a reconciliation batch to `root_path`.
 ///
+/// Every action path is parsed through [`SafeRelativePath`] before it is joined
+/// onto the root, and every filesystem access stays inside the root even when
+/// symlinks are present. Unsafe paths produce an error result instead of
+/// touching the filesystem.
+///
 /// Each action is applied to the real filesystem via `fs`:
 ///
-/// - **Create / Update**: `create_dir_all` is called on the parent directory
-///   before writing, so deeply-nested paths are always reachable.
-/// - **Rename**: `create_dir_all` is called on the destination parent.  If the
+/// - **Create / Update**: missing parent directories are created one level at a
+///   time under the root before writing, so deeply-nested paths are always
+///   reachable.
+/// - **Rename**: the destination parents are created the same way.  If the
 ///   OS rename fails (cross-device or missing source), the action falls back to
 ///   a write + delete.
 /// - **Delete**: a `NotFound` result is treated as success (idempotent).
@@ -91,17 +98,35 @@ pub fn apply_batch_with_fs<F: FileSystem>(
     root_path: &Path,
     apply_batch: Vec<FsApplyWork>,
 ) -> Vec<FsApplyResult> {
+    let root = init_root(fs, root_path);
     let mut results = Vec::new();
     for work in apply_batch {
+        let root = match &root {
+            Ok(root) => root,
+            Err(message) => {
+                results.push(error_result(
+                    action_target(&work.action).to_string(),
+                    format!("mirror root unusable: {message}"),
+                ));
+                continue;
+            }
+        };
         match work.action {
             ReconciliationAction::Create {
                 relative_path,
                 content_hash,
                 last_seen_revision,
             } => {
-                let full_path = root_path.join(&relative_path);
-                if let Some(parent) = full_path.parent() {
-                    let _ = fs.create_dir_all(parent);
+                let (relative_path, full_path) = match resolve_under_root(root, &relative_path) {
+                    Ok(target) => target,
+                    Err(message) => {
+                        results.push(error_result(relative_path, message));
+                        continue;
+                    }
+                };
+                if let Err(err) = root.prepare_write_target(&full_path) {
+                    results.push(error_result(relative_path, err.to_string()));
+                    continue;
                 }
                 match fs.write(&full_path, &work.bytes.unwrap_or_default()) {
                     Ok(()) => {
@@ -115,12 +140,10 @@ pub fn apply_batch_with_fs<F: FileSystem>(
                         });
                     }
                     Err(err) => {
-                        results.push(FsApplyResult {
+                        results.push(error_result(
                             relative_path,
-                            kind: FsApplyResultKind::Error {
-                                message: format!("write failed: {}", err),
-                            },
-                        });
+                            format!("write failed: {}", err),
+                        ));
                     }
                 }
             }
@@ -130,9 +153,16 @@ pub fn apply_batch_with_fs<F: FileSystem>(
                 last_seen_revision,
                 ..
             } => {
-                let full_path = root_path.join(&relative_path);
-                if let Some(parent) = full_path.parent() {
-                    let _ = fs.create_dir_all(parent);
+                let (relative_path, full_path) = match resolve_under_root(root, &relative_path) {
+                    Ok(target) => target,
+                    Err(message) => {
+                        results.push(error_result(relative_path, message));
+                        continue;
+                    }
+                };
+                if let Err(err) = root.prepare_write_target(&full_path) {
+                    results.push(error_result(relative_path, err.to_string()));
+                    continue;
                 }
                 match fs.write(&full_path, &work.bytes.unwrap_or_default()) {
                     Ok(()) => {
@@ -146,17 +176,25 @@ pub fn apply_batch_with_fs<F: FileSystem>(
                         });
                     }
                     Err(err) => {
-                        results.push(FsApplyResult {
+                        results.push(error_result(
                             relative_path,
-                            kind: FsApplyResultKind::Error {
-                                message: format!("write failed: {}", err),
-                            },
-                        });
+                            format!("write failed: {}", err),
+                        ));
                     }
                 }
             }
             ReconciliationAction::Delete { relative_path } => {
-                let full_path = root_path.join(&relative_path);
+                let (relative_path, full_path) = match resolve_under_root(root, &relative_path) {
+                    Ok(target) => target,
+                    Err(message) => {
+                        results.push(error_result(relative_path, message));
+                        continue;
+                    }
+                };
+                if let Err(err) = root.verify_parent(&full_path) {
+                    results.push(error_result(relative_path, err.to_string()));
+                    continue;
+                }
                 match fs.remove_file(&full_path) {
                     Ok(()) => {
                         results.push(FsApplyResult {
@@ -165,12 +203,10 @@ pub fn apply_batch_with_fs<F: FileSystem>(
                         });
                     }
                     Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
-                        results.push(FsApplyResult {
+                        results.push(error_result(
                             relative_path,
-                            kind: FsApplyResultKind::Error {
-                                message: format!("delete failed: {}", err),
-                            },
-                        });
+                            format!("delete failed: {}", err),
+                        ));
                     }
                     Err(_) => {
                         results.push(FsApplyResult {
@@ -186,10 +222,27 @@ pub fn apply_batch_with_fs<F: FileSystem>(
                 content_hash,
                 last_seen_revision,
             } => {
-                let from_full = root_path.join(&from_path);
-                let to_full = root_path.join(&to_path);
-                if let Some(parent) = to_full.parent() {
-                    let _ = fs.create_dir_all(parent);
+                let (to_path, to_full) = match resolve_under_root(root, &to_path) {
+                    Ok(target) => target,
+                    Err(message) => {
+                        results.push(error_result(to_path, message));
+                        continue;
+                    }
+                };
+                let from_full = match resolve_under_root(root, &from_path) {
+                    Ok((_, full_path)) => full_path,
+                    Err(message) => {
+                        results.push(error_result(to_path, message));
+                        continue;
+                    }
+                };
+                if let Err(err) = root.verify_parent(&from_full) {
+                    results.push(error_result(to_path, err.to_string()));
+                    continue;
+                }
+                if let Err(err) = root.prepare_write_target(&to_full) {
+                    results.push(error_result(to_path, err.to_string()));
+                    continue;
                 }
                 if fs.rename(&from_full, &to_full).is_ok() {
                     results.push(FsApplyResult {
@@ -211,18 +264,44 @@ pub fn apply_batch_with_fs<F: FileSystem>(
                         },
                     });
                 } else {
-                    results.push(FsApplyResult {
-                        relative_path: to_path,
-                        kind: FsApplyResultKind::Error {
-                            message: "rename failed and fallback write also failed".to_string(),
-                        },
-                    });
+                    results.push(error_result(
+                        to_path,
+                        "rename failed and fallback write also failed".to_string(),
+                    ));
                 }
             }
         }
     }
-
     results
+}
+
+fn error_result(relative_path: String, message: String) -> FsApplyResult {
+    FsApplyResult {
+        relative_path,
+        kind: FsApplyResultKind::Error { message },
+    }
+}
+
+fn action_target(action: &ReconciliationAction) -> &str {
+    match action {
+        ReconciliationAction::Create { relative_path, .. }
+        | ReconciliationAction::Update { relative_path, .. }
+        | ReconciliationAction::Delete { relative_path } => relative_path,
+        ReconciliationAction::Rename { to_path, .. } => to_path,
+    }
+}
+
+fn init_root<F: FileSystem>(fs: &F, root_path: &Path) -> Result<SafeRoot, String> {
+    fs.create_dir_all(root_path)
+        .map_err(|err| err.to_string())?;
+    SafeRoot::new(root_path).map_err(|err| err.to_string())
+}
+
+fn resolve_under_root(root: &SafeRoot, raw: &str) -> Result<(String, PathBuf), String> {
+    let relative_path =
+        SafeRelativePath::parse(raw).map_err(|err| format!("unsafe relative path: {err}"))?;
+    let full_path = root.join(&relative_path);
+    Ok((relative_path.as_str().to_string(), full_path))
 }
 
 #[cfg(test)]
@@ -291,5 +370,224 @@ mod tests {
 
         let out = apply_batch(root, batch);
         assert!(matches!(out[0].kind, FsApplyResultKind::Error { .. }));
+    }
+
+    #[test]
+    fn absolute_path_action_is_rejected() {
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        let outside = temp.path().join("outside.txt");
+        let batch = vec![FsApplyWork {
+            action: ReconciliationAction::Create {
+                relative_path: outside.to_string_lossy().to_string(),
+                content_hash: "hash".to_string(),
+                last_seen_revision: "rev".to_string(),
+            },
+            bytes: Some(Bytes::from_static(b"pwned")),
+        }];
+
+        let out = apply_batch(&root, batch);
+        assert!(matches!(out[0].kind, FsApplyResultKind::Error { .. }));
+        assert!(!outside.exists());
+    }
+
+    #[test]
+    fn parent_dir_traversal_is_rejected() {
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        std::fs::create_dir_all(&root).expect("create root");
+        let batch = vec![
+            FsApplyWork {
+                action: ReconciliationAction::Create {
+                    relative_path: "../escape.txt".to_string(),
+                    content_hash: "hash".to_string(),
+                    last_seen_revision: "rev".to_string(),
+                },
+                bytes: Some(Bytes::from_static(b"pwned")),
+            },
+            FsApplyWork {
+                action: ReconciliationAction::Create {
+                    relative_path: "nested/../../escape2.txt".to_string(),
+                    content_hash: "hash".to_string(),
+                    last_seen_revision: "rev".to_string(),
+                },
+                bytes: Some(Bytes::from_static(b"pwned")),
+            },
+            FsApplyWork {
+                action: ReconciliationAction::Delete {
+                    relative_path: "../escape.txt".to_string(),
+                },
+                bytes: None,
+            },
+            FsApplyWork {
+                action: ReconciliationAction::Rename {
+                    from_path: "../escape.txt".to_string(),
+                    to_path: "../escape3.txt".to_string(),
+                    content_hash: "hash".to_string(),
+                    last_seen_revision: "rev".to_string(),
+                },
+                bytes: Some(Bytes::from_static(b"pwned")),
+            },
+        ];
+
+        let out = apply_batch(&root, batch);
+        for result in &out {
+            assert!(
+                matches!(result.kind, FsApplyResultKind::Error { .. }),
+                "path: {}",
+                result.relative_path
+            );
+        }
+        assert!(!temp.path().join("escape.txt").exists());
+        assert!(!temp.path().join("escape2.txt").exists());
+        assert!(!temp.path().join("escape3.txt").exists());
+    }
+
+    #[test]
+    fn dot_segments_are_normalized_before_apply() {
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        let batch = vec![FsApplyWork {
+            action: ReconciliationAction::Create {
+                relative_path: "a/./b//c.txt".to_string(),
+                content_hash: "hash".to_string(),
+                last_seen_revision: "rev".to_string(),
+            },
+            bytes: Some(Bytes::from_static(b"content")),
+        }];
+
+        let out = apply_batch(&root, batch);
+        assert!(matches!(out[0].kind, FsApplyResultKind::Success { .. }));
+        assert_eq!(out[0].relative_path, "a/b/c.txt");
+        assert_eq!(
+            std::fs::read(root.join("a/b/c.txt")).expect("written file"),
+            b"content"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_through_symlinked_parent_is_rejected() {
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        let outside = temp.path().join("outside");
+        std::fs::create_dir_all(&root).expect("create root");
+        std::fs::create_dir_all(&outside).expect("create outside");
+        std::os::unix::fs::symlink(&outside, root.join("link")).expect("plant symlink");
+
+        let batch = vec![FsApplyWork {
+            action: ReconciliationAction::Create {
+                relative_path: "link/evil.txt".to_string(),
+                content_hash: "hash".to_string(),
+                last_seen_revision: "rev".to_string(),
+            },
+            bytes: Some(Bytes::from_static(b"pwned")),
+        }];
+
+        let out = apply_batch(&root, batch);
+        assert!(matches!(out[0].kind, FsApplyResultKind::Error { .. }));
+        assert!(!outside.join("evil.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_through_symlinked_file_is_rejected() {
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        std::fs::create_dir_all(&root).expect("create root");
+        let victim = temp.path().join("victim.txt");
+        std::fs::write(&victim, b"original").expect("seed victim");
+        std::os::unix::fs::symlink(&victim, root.join("link.txt")).expect("plant symlink");
+
+        let batch = vec![FsApplyWork {
+            action: ReconciliationAction::Update {
+                relative_path: "link.txt".to_string(),
+                old_content_hash: "old".to_string(),
+                new_content_hash: "new".to_string(),
+                last_seen_revision: "rev".to_string(),
+            },
+            bytes: Some(Bytes::from_static(b"pwned")),
+        }];
+
+        let out = apply_batch(&root, batch);
+        assert!(matches!(out[0].kind, FsApplyResultKind::Error { .. }));
+        assert_eq!(std::fs::read(&victim).expect("read victim"), b"original");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_through_symlinked_parent_is_rejected() {
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        let outside = temp.path().join("outside");
+        std::fs::create_dir_all(&root).expect("create root");
+        std::fs::create_dir_all(&outside).expect("create outside");
+        std::fs::write(outside.join("victim.txt"), b"keep me").expect("seed victim");
+        std::os::unix::fs::symlink(&outside, root.join("link")).expect("plant symlink");
+
+        let batch = vec![FsApplyWork {
+            action: ReconciliationAction::Delete {
+                relative_path: "link/victim.txt".to_string(),
+            },
+            bytes: None,
+        }];
+
+        let out = apply_batch(&root, batch);
+        assert!(matches!(out[0].kind, FsApplyResultKind::Error { .. }));
+        assert!(outside.join("victim.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rename_cannot_move_files_out_of_the_root() {
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        let outside = temp.path().join("outside");
+        std::fs::create_dir_all(&root).expect("create root");
+        std::fs::create_dir_all(&outside).expect("create outside");
+        std::fs::write(outside.join("victim.txt"), b"keep me").expect("seed victim");
+        std::os::unix::fs::symlink(&outside, root.join("link")).expect("plant symlink");
+
+        let batch = vec![FsApplyWork {
+            action: ReconciliationAction::Rename {
+                from_path: "link/victim.txt".to_string(),
+                to_path: "mine.txt".to_string(),
+                content_hash: "hash".to_string(),
+                last_seen_revision: "rev".to_string(),
+            },
+            bytes: Some(Bytes::from_static(b"pwned")),
+        }];
+
+        let out = apply_batch(&root, batch);
+        assert!(matches!(out[0].kind, FsApplyResultKind::Error { .. }));
+        assert!(outside.join("victim.txt").exists());
+        assert!(!root.join("mine.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rename_cannot_move_files_into_an_escaped_directory() {
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        let outside = temp.path().join("outside");
+        std::fs::create_dir_all(&root).expect("create root");
+        std::fs::create_dir_all(&outside).expect("create outside");
+        std::fs::write(root.join("legit.txt"), b"content").expect("seed source");
+        std::os::unix::fs::symlink(&outside, root.join("link")).expect("plant symlink");
+
+        let batch = vec![FsApplyWork {
+            action: ReconciliationAction::Rename {
+                from_path: "legit.txt".to_string(),
+                to_path: "link/stolen.txt".to_string(),
+                content_hash: "hash".to_string(),
+                last_seen_revision: "rev".to_string(),
+            },
+            bytes: Some(Bytes::from_static(b"pwned")),
+        }];
+
+        let out = apply_batch(&root, batch);
+        assert!(matches!(out[0].kind, FsApplyResultKind::Error { .. }));
+        assert!(!outside.join("stolen.txt").exists());
+        assert!(root.join("legit.txt").exists());
     }
 }
