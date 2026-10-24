@@ -9,6 +9,11 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Scope: packages/backend/src/doc_keys.rs (new), packages/backend/src/lib.rs, packages/backend/src/fs/watcher.rs, packages/backend/src/services/share_service.rs
 - Why lightweight: Review follow-up on PR #27 — mechanical extraction of scattered `file:` / `meta:*` doc-key literals into one module of constants and two key builders. Pure refactor: no behavior change.
 - Risk check: cargo fmt/clippy clean, full backend gate green (367/367).
+## 2026-10-24 — test: assert IPv6 literals pass through the stats bind host
+
+- Scope: packages/backend/src/lib.rs (test module only)
+- Why lightweight: Review follow-up on PR #29 — test-only assertion additions documenting that `stats_bind_host` is a bind-address passthrough (IPv6 literals honoured), answering the "is it IPv4-only?" question with executable truth. No behavior change.
+- Risk check: Unit tests extended and green; the function is unchanged.
 - Follow-up: none.
 
 ## Entry Template

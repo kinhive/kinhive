@@ -762,6 +762,8 @@ mod tests {
     #[test]
     fn stats_bind_host_honours_explicit_value() {
         assert_eq!(stats_bind_host(Some("0.0.0.0".to_string())), "0.0.0.0");
+        assert_eq!(stats_bind_host(Some("::1".to_string())), "::1");
+        assert_eq!(stats_bind_host(Some("::".to_string())), "::");
         assert_eq!(
             stats_bind_host(Some(" localhost ".to_string())),
             "localhost"
