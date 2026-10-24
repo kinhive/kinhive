@@ -28,6 +28,7 @@
 | 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                | 📐     |
 | 71  | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md)                              | 📐     |
 | 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | 📐     |
+| 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                              | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
@@ -104,3 +105,4 @@
 
 _72 active stories · 0 archived stories · last updated 2026-10-25 00:32 UTC_
 _74 active stories · 0 archived stories · last updated 2026-10-24 23:38 UTC_
+_75 active stories · 0 archived stories · last updated 2026-10-24 23:39 UTC_
