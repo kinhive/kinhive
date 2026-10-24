@@ -81,7 +81,10 @@ values. Per-host ports derive from the `mikrus_id` variable (`IROH_BIND_PORT` =
 `20000+ID`, `WEB_PORT` = `30000+ID`). The `base` role also installs and enables a
 host firewall (`ufw`) that allows only SSH, `WEB_PORT` (TCP) and `IROH_BIND_PORT`
 (UDP) — set `kinhive_firewall_enabled: false` for hosts that carry an external
-firewall, and double-check `kinhive_ssh_port` before the first run. The
+firewall. The SSH allow covers the LOCAL sshd port
+(`kinhive_sshd_listen_port`, `22` by default): on mikr.us the external
+`kinhive_ssh_port` (`10000+ID`) is NAT'd to it. Double-check both values
+before the first run. The
 playbooks are idempotent: re-run them anytime; a second run reports no changes.
 
 See `infra/README.md` for the layout and prerequisites.

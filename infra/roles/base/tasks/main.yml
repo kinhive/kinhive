@@ -1,10 +1,12 @@
 ---
 # Minimal host hygiene: timezone, prerequisite packages, and the host firewall.
 # Firewall policy is explicit allow (SSH + web + QUIC) over default deny
-# incoming. The SSH allow is added before the firewall is enabled; still, verify
-# `kinhive_ssh_port` on a new host before the first run — a wrong value locks
-# the operator out. Hosts that carry an external firewall can skip the whole
-# block with `kinhive_firewall_enabled: false`.
+# incoming. The SSH allow covers `kinhive_sshd_listen_port` (the local sshd
+# port — on mikr.us the external `kinhive_ssh_port` is NAT'd to it) and is
+# added before the firewall is enabled; still, verify both values on a new host
+# before the first run — a wrong value locks the operator out. Hosts that carry
+# an external firewall can skip the whole block with
+# `kinhive_firewall_enabled: false`.
 
 - name: Set timezone
   ansible.builtin.file:
@@ -51,7 +53,7 @@
   ansible.builtin.command: ufw allow {{ item }}
   loop: >-
     {{ [
-      kinhive_ssh_port ~ '/tcp',
+      kinhive_sshd_listen_port ~ '/tcp',
       kinhive_web_port ~ '/tcp',
       kinhive_iroh_udp_port ~ '/udp'
     ] + kinhive_extra_allow_rules }}
