@@ -4,6 +4,7 @@ pub mod api_types;
 pub mod auth;
 pub mod blob_auth;
 pub mod config;
+pub mod doc_keys;
 pub mod domain;
 pub mod error;
 pub mod fs;

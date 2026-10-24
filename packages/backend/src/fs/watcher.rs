@@ -232,7 +232,7 @@ async fn ingest_file(
         Bytes::from(raw)
     };
 
-    let file_key = format!("file:{}", rel_path);
+    let file_key = crate::doc_keys::file_key(rel_path);
     let file_hash = match ctx
         .doc
         .set_bytes(ctx.author, Bytes::from(file_key.into_bytes()), content)
@@ -250,7 +250,7 @@ async fn ingest_file(
         .unwrap_or_default()
         .as_millis() as u64;
     let metadata = serde_json::json!({ "size": size, "mtimeMs": mtime_ms }).to_string();
-    let meta_key = format!("meta:file:{}", rel_path);
+    let meta_key = crate::doc_keys::meta_file_key(rel_path);
     let meta_hash = match ctx
         .doc
         .set_bytes(
@@ -276,7 +276,7 @@ async fn ingest_file(
     file_states.insert(rel_path.to_string(), FileState { size, mtime });
 
     // Update mirror_state so read-sync recognises this as already-applied.
-    let file_key = format!("file:{}", rel_path);
+    let file_key = crate::doc_keys::file_key(rel_path);
     if let Ok(Some(entry)) = ctx
         .doc
         .get_one(Query::single_latest_per_key().key_exact(&file_key))
@@ -312,8 +312,8 @@ async fn remove_from_doc(
     if !file_states.contains_key(rel_path) {
         return Ok(());
     }
-    let file_key = format!("file:{}", rel_path);
-    let meta_key = format!("meta:file:{}", rel_path);
+    let file_key = crate::doc_keys::file_key(rel_path);
+    let meta_key = crate::doc_keys::meta_file_key(rel_path);
     if let Err(err) = ctx
         .doc
         .del(ctx.author, Bytes::from(file_key.into_bytes()))

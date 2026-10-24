@@ -74,14 +74,14 @@ pub async fn fetch_meta_sizes(
     blobs: &BlobsStore,
 ) -> HashMap<String, u64> {
     let mut sizes: HashMap<String, u64> = HashMap::new();
-    let meta_query = Query::single_latest_per_key().key_prefix("meta:file:");
+    let meta_query = Query::single_latest_per_key().key_prefix(crate::doc_keys::META_FILE_PREFIX);
     let Ok(stream) = doc.get_many(meta_query).await else {
         return sizes;
     };
     tokio::pin!(stream);
     while let Some(Ok(entry)) = stream.next().await {
         let key = String::from_utf8_lossy(entry.key()).to_string();
-        if let Some(rel) = key.strip_prefix("meta:file:")
+        if let Some(rel) = key.strip_prefix(crate::doc_keys::META_FILE_PREFIX)
             && !rel.is_empty()
             && let Ok(raw) = blobs.get_bytes(entry.content_hash()).await
             && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw)
@@ -232,7 +232,7 @@ pub async fn sync_read_mirror_once(
             let entry = entry?;
             index_hashes.push(entry.content_hash());
             let key = String::from_utf8_lossy(entry.key()).to_string();
-            if !key.starts_with("file:") {
+            if !key.starts_with(crate::doc_keys::FILE_PREFIX) {
                 continue;
             }
             let rel_path = key[5..].to_string();
@@ -874,13 +874,14 @@ pub async fn list_spaces(state: &AppState) -> Vec<crate::domain::space::Space> {
 
     if let Ok(mut stream) = state.docs.list().await {
         while let Some(Ok((doc_id, capability))) = stream.next().await {
-            let name = read_doc_string_key(state, &doc_id, "meta:name").await;
-            let created_at = read_doc_string_key(state, &doc_id, "meta:createdAt").await;
+            let name = read_doc_string_key(state, &doc_id, crate::doc_keys::META_NAME).await;
+            let created_at =
+                read_doc_string_key(state, &doc_id, crate::doc_keys::META_CREATED_AT).await;
             let share_id_str = doc_id.to_string();
 
             let root_path = match state.mirror_state.get_read_mirror_root(&share_id_str).await {
                 Ok(Some(local_root)) => Some(local_root),
-                _ => read_doc_string_key(state, &doc_id, "meta:rootPath").await,
+                _ => read_doc_string_key(state, &doc_id, crate::doc_keys::META_ROOT_PATH).await,
             };
 
             spaces.push(Space {
@@ -943,11 +944,19 @@ pub async fn create_share(
     let created_at = chrono::Utc::now().to_rfc3339();
 
     let name_hash = doc
-        .set_bytes(author_id, "meta:name", name.as_bytes().to_vec())
+        .set_bytes(
+            author_id,
+            crate::doc_keys::META_NAME,
+            name.as_bytes().to_vec(),
+        )
         .await
         .map_err(|e| AppError::internal(format!("failed to set name: {e}")))?;
     let created_at_hash = doc
-        .set_bytes(author_id, "meta:createdAt", created_at.as_bytes().to_vec())
+        .set_bytes(
+            author_id,
+            crate::doc_keys::META_CREATED_AT,
+            created_at.as_bytes().to_vec(),
+        )
         .await
         .map_err(|e| AppError::internal(format!("failed to set createdAt: {e}")))?;
 
@@ -1383,8 +1392,7 @@ async fn apply_remote_content(
         .map_err(|e| AppError::internal(format!("failed to open doc: {e}")))?
         .ok_or_else(|| AppError::internal("document not found".to_string()))?;
 
-    // The manifest key for files uses the "file:" prefix.
-    let key = format!("file:{relative_path}");
+    let key = crate::doc_keys::file_key(relative_path);
     let entry = doc
         .get_one(Query::single_latest_per_key().key_exact(&key))
         .await
