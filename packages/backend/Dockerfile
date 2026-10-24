@@ -31,8 +31,10 @@ RUN touch packages/backend/src/main.rs packages/backend/src/lib.rs \
     && cargo build --release --manifest-path packages/backend/Cargo.toml
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
-# distroless/cc is smaller than debian:bookworm-slim and includes glibc/libstdc++
-FROM gcr.io/distroless/cc-debian12 AS runtime
+# distroless/cc is smaller than debian slim and includes glibc/libstdc++.
+# debian13 matches the build host's glibc, so locally built binaries can be
+# hot-patched straight into a running container (see scripts/hot-patch.sh).
+FROM gcr.io/distroless/cc-debian13 AS runtime
 
 WORKDIR /app
 
