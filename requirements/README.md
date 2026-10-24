@@ -48,6 +48,8 @@
 | 40  | [CI Performance Improvements (Remaining Items)]([User-story-40]ci-performance-remaining-items.md)                                             | ⏸️🔶   |
 | 46  | [BlobShareIndex Bounded Memory (SQLite-Backed)]([User-story-46]blob-share-index-bounded-memory.md)                                            | ⏸️📝   |
 | 61  | [Clean Up pnpm Overrides When Upstream Ships Patched Versions]([User-story-61]clean-up-pnpm-overrides-when-upstream-ship-patched-versions.md) | ⏸️📐   |
+| 73  | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md)                                            | ⏸️📐   |
+| 74  | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md)                                          | ⏸️📐   |
 | 1   | [Backend Memory Budgets and Regression Guards]([User-story-1]backend-memory-budgets-and-regression-guards.md)                                 | ✅     |
 | 2   | [Dependency Upgrade Program and Verification]([User-story-2]dependency-upgrade-program-and-verification.md)                                   | ✅     |
 | 3   | [Shared Folder UI Flow Redesign (Phase 2 and 3)]([User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md)                               | ✅     |
@@ -100,4 +102,4 @@
 
 ---
 
-_72 active stories · 0 archived stories · last updated 2026-10-24 23:38 UTC_
+_74 active stories · 0 archived stories · last updated 2026-10-24 23:38 UTC_
