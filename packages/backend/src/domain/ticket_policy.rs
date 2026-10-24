@@ -276,6 +276,29 @@ impl TicketPolicyEngine {
         )
     }
 
+    /// Evaluate whether an entitlement is still valid for an active grant.
+    ///
+    /// Unlike [`Self::evaluate_entitlement_join`] this ignores `useCount`:
+    /// use-count exhaustion gates NEW joins at claim time, it must not be read
+    /// as expiry here. Only temporal clauses and forbids can deny.
+    pub fn evaluate_entitlement_validity(
+        &self,
+        entitlement_id: &str,
+        share_id: &str,
+        cedar_policy_text: &str,
+        current_timestamp: i64,
+    ) -> PolicyDecision {
+        self.evaluate_entitlement_join(
+            entitlement_id,
+            share_id,
+            cedar_policy_text,
+            &JoinContext {
+                current_timestamp,
+                use_count: 0,
+            },
+        )
+    }
+
     /// Evaluate whether a join is allowed for a given entitlement.
     pub fn evaluate_entitlement_join(
         &self,
@@ -675,6 +698,61 @@ mod tests {
         let c = default_constraints();
         assert_eq!(c.len(), 1);
         assert_eq!(c[0], TicketConstraint::MaxUses { max: 1 });
+    }
+
+    #[test]
+    fn test_validity_ignores_use_count_exhaustion() {
+        let engine = TicketPolicyEngine::new().unwrap();
+        let constraints = vec![TicketConstraint::single_use()];
+        let policy = TicketPolicyEngine::generate_entitlement_permit_policy(
+            "e-1",
+            "share-v",
+            &constraints,
+            0,
+        );
+
+        let used = JoinContext {
+            current_timestamp: 100,
+            use_count: 1,
+        };
+        assert!(
+            !engine
+                .evaluate_entitlement_join("e-1", "share-v", &policy, &used)
+                .allowed,
+            "an exhausted single-use entitlement must deny new joins"
+        );
+        assert!(
+            engine
+                .evaluate_entitlement_validity("e-1", "share-v", &policy, 100)
+                .allowed,
+            "use-count exhaustion must not invalidate an active grant"
+        );
+    }
+
+    #[test]
+    fn test_validity_denies_after_expiry() {
+        let engine = TicketPolicyEngine::new().unwrap();
+        let constraints = vec![TicketConstraint::ExpiresAfter {
+            duration_secs: 3600,
+        }];
+        let policy = TicketPolicyEngine::generate_entitlement_permit_policy(
+            "e-2",
+            "share-v",
+            &constraints,
+            1000,
+        );
+        assert!(
+            engine
+                .evaluate_entitlement_validity("e-2", "share-v", &policy, 2000)
+                .allowed,
+            "within the window the grant must stay valid"
+        );
+        assert!(
+            !engine
+                .evaluate_entitlement_validity("e-2", "share-v", &policy, 5000)
+                .allowed,
+            "after the deadline the grant must be expired"
+        );
     }
 
     #[test]

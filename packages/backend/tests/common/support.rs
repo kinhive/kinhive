@@ -21,12 +21,19 @@ pub struct TestNode {
 
 impl TestNode {
     pub async fn start() -> Result<Self> {
-        let data_dir = tempdir()?;
+        Self::start_in(tempdir()?).await
+    }
+
+    pub async fn start_in(data_dir: TempDir) -> Result<Self> {
         let auth_hook = AuthHook::new();
+        // Persistent identity across restarts (production stores the key in the
+        // data dir): grants and entitlements are bound to the node id.
+        let secret_key = backend_rs::load_or_create_secret_key(data_dir.path())?;
         // Relay disabled: both test nodes are on loopback so direct QUIC works,
         // and skipping relay registration avoids external-network round trips.
         let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::N0)
             .relay_mode(iroh::RelayMode::Disabled)
+            .secret_key(secret_key)
             .hooks(auth_hook.clone())
             .bind()
             .await?;
@@ -49,6 +56,14 @@ impl TestNode {
             handles.close().await;
         }
     }
+
+    /// Close the node but keep the data directory alive for a restart.
+    pub async fn close_returning_dir(mut self) -> TempDir {
+        if let Some(handles) = self.handles.take() {
+            handles.close().await;
+        }
+        self.data_dir
+    }
 }
 
 pub fn post_json(uri: &str, body: impl Into<String>) -> Result<Request<Body>> {
@@ -57,6 +72,13 @@ pub fn post_json(uri: &str, body: impl Into<String>) -> Result<Request<Body>> {
         .uri(uri)
         .header("Content-Type", "application/json")
         .body(Body::from(body.into()))?)
+}
+
+pub fn get_request(uri: &str) -> Result<Request<Body>> {
+    Ok(Request::builder()
+        .method("GET")
+        .uri(uri)
+        .body(Body::empty())?)
 }
 
 pub async fn json_body(resp: Response) -> Result<serde_json::Value> {

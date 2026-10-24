@@ -9,6 +9,7 @@ let backendServer: Server | null = null;
 let webServer: Server | null = null;
 let backendBaseUrl = "";
 let webBaseUrl = "";
+let tempRoot = "";
 let tempPublicDir = "";
 
 async function startServer(server: Server): Promise<string> {
@@ -32,8 +33,28 @@ async function stopServer(server: Server | null) {
 	});
 }
 
+function rawRequest(
+	rawPath: string,
+): Promise<{ status: number; body: string }> {
+	return new Promise((resolve, reject) => {
+		const req = http.request(webBaseUrl, { path: rawPath }, (res) => {
+			let body = "";
+			res.setEncoding("utf8");
+			res.on("data", (chunk) => {
+				body += chunk;
+			});
+			res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+		});
+		req.on("error", reject);
+		req.end();
+	});
+}
+
 beforeEach(async () => {
-	tempPublicDir = await fs.mkdtemp(path.join(os.tmpdir(), "web-public-"));
+	tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "web-public-"));
+	tempPublicDir = path.join(tempRoot, "pub");
+	await fs.mkdir(tempPublicDir);
+	await fs.writeFile(path.join(tempRoot, "secret.txt"), "SECRET");
 	await fs.writeFile(
 		path.join(tempPublicDir, "index.html"),
 		"<html><body><h1>Test Index</h1></body></html>",
@@ -77,8 +98,8 @@ afterEach(async () => {
 	await stopServer(backendServer);
 	webServer = null;
 	backendServer = null;
-	if (tempPublicDir) {
-		await fs.rm(tempPublicDir, { recursive: true, force: true });
+	if (tempRoot) {
+		await fs.rm(tempRoot, { recursive: true, force: true });
 	}
 });
 
@@ -133,5 +154,62 @@ describe("web server", () => {
 
 		expect(res.status).toBe(404);
 		expect(text).toContain("Not found");
+	});
+
+	it("ignores query strings and fragments when resolving static files", async () => {
+		const res = await fetch(`${webBaseUrl}/app.js?v=1#top`);
+		const body = await res.text();
+
+		expect(res.status).toBe(200);
+		expect(body).toContain("console.log");
+	});
+
+	const traversalPayloads = [
+		"/../secret.txt",
+		"/%2e%2e/secret.txt",
+		"/%2e%2e%2fsecret.txt",
+		"/%2E%2E/%2E%2E/secret.txt",
+		"/sub/..%2f..%2fsecret.txt",
+		"/deep/../../secret.txt",
+		"/..%5csecret.txt",
+		"/%252e%252e%252fsecret.txt",
+	];
+
+	it.each(traversalPayloads)(
+		"rejects path traversal payload %s",
+		async (rawPath) => {
+			const res = await rawRequest(rawPath);
+
+			expect(res.status).toBe(404);
+			expect(res.body).not.toContain("SECRET");
+		},
+	);
+
+	it("rejects malformed and NUL percent encodings", async () => {
+		for (const rawPath of ["/%zz", "/%00secret", "/app%00.js"]) {
+			const res = await rawRequest(rawPath);
+
+			expect(res.status).toBe(404);
+			expect(res.body).not.toContain("SECRET");
+		}
+	});
+
+	it("does not follow symlinks out of the public dir", async () => {
+		await fs.symlink(
+			path.join(tempRoot, "secret.txt"),
+			path.join(tempPublicDir, "linked.txt"),
+		);
+
+		const res = await rawRequest("/linked.txt");
+
+		expect(res.status).toBe(404);
+		expect(res.body).not.toContain("SECRET");
+	});
+
+	it("resolves dot segments that stay inside the public dir", async () => {
+		const res = await rawRequest("/sub/../app.js");
+
+		expect(res.status).toBe(200);
+		expect(res.body).toContain("console.log");
 	});
 });

@@ -17,7 +17,8 @@
 //!    side.
 //! 3. Owner reads the request, validates the entitlement against its
 //!    [`SqliteTicketStore`], and on success:
-//!    - Atomically claims the entitlement (binds the joiner's node id).
+//!    - Claims the entitlement (binds the joiner's node id), serialized per
+//!      issued ticket so a racing claimant is denied instead of double-bound.
 //!    - Records a per-share peer grant in the owner's grant store.
 //!    - Whitelists the joiner's node id in the owner's [`AuthHook`] so the
 //!      reverse iroh-docs sync connection is accepted in Strict mode.
@@ -27,7 +28,7 @@
 //! The protocol is intentionally tiny: one request, one response, then the
 //! connection closes.  No long-lived state is held server side.
 
-use std::{io, sync::Arc};
+use std::{collections::HashMap, io, sync::Arc};
 
 use anyhow::{Context, Result};
 use iroh::{
@@ -36,8 +37,13 @@ use iroh::{
     protocol::{AcceptError, ProtocolHandler},
 };
 use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
 
-use crate::{auth::AuthHook, ticket_policy::TicketStatus, ticket_store::SqliteTicketStore};
+use crate::{
+    auth::AuthHook,
+    ticket_policy::{TicketPolicyEngine, TicketStatus},
+    ticket_store::SqliteTicketStore,
+};
 
 /// ALPN identifier used for entitlement-claim connections.
 pub const ENTITLEMENT_CLAIM_ALPN: &[u8] = b"/kinhive/entitlement-claim/1";
@@ -88,23 +94,76 @@ impl EntitlementClaimResponse {
 }
 
 /// Server-side handler installed in the iroh router.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EntitlementClaimHandler {
     ticket_store: Arc<SqliteTicketStore>,
     auth: AuthHook,
+    policy_engine: Arc<TicketPolicyEngine>,
+    /// Per-issued-ticket claim locks, keyed by ticket id.
+    claim_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+}
+
+impl std::fmt::Debug for EntitlementClaimHandler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EntitlementClaimHandler")
+            .field("ticket_store", &self.ticket_store)
+            .field("auth", &self.auth)
+            .finish_non_exhaustive()
+    }
 }
 
 impl EntitlementClaimHandler {
-    pub fn new(ticket_store: Arc<SqliteTicketStore>, auth: AuthHook) -> Self {
-        Self { ticket_store, auth }
+    pub fn new(
+        ticket_store: Arc<SqliteTicketStore>,
+        auth: AuthHook,
+        policy_engine: Arc<TicketPolicyEngine>,
+    ) -> Self {
+        Self {
+            ticket_store,
+            auth,
+            policy_engine,
+            claim_locks: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// Fetch (or create) the serialization lock for one issued ticket.
+    async fn claim_lock(&self, ticket_id: &str) -> Arc<Mutex<()>> {
+        self.claim_locks
+            .lock()
+            .await
+            .entry(ticket_id.to_string())
+            .or_default()
+            .clone()
     }
 
     /// Validate + claim. Returns the response to send back.
-    async fn process(
+    ///
+    /// Public so tests can drive the claim critical section concurrently.
+    pub async fn process(
         &self,
         remote_node_id: String,
         req: EntitlementClaimRequest,
     ) -> EntitlementClaimResponse {
+        // The claim is a check-then-act sequence (bind grantee, consume
+        // use-count, create grant), so it must run serialized per issued
+        // ticket: a racing second node must not slip between the projection
+        // reads and the event emission. The lookup below only resolves the
+        // lock key — every input is re-read under the lock.
+        let ticket_key = match self
+            .ticket_store
+            .projected_entitlement_by_id(&req.entitlement_id)
+            .await
+        {
+            Ok(Some(ent)) => ent.issued_ticket_id,
+            Ok(None) => return EntitlementClaimResponse::deny("entitlement not found"),
+            Err(e) => {
+                tracing::error!(error = %e, "entitlement lookup error");
+                return EntitlementClaimResponse::deny("entitlement lookup failed");
+            }
+        };
+        let ticket_lock = self.claim_lock(&ticket_key).await;
+        let _claim_guard = ticket_lock.lock().await;
+
         let ent = match self
             .ticket_store
             .projected_entitlement_by_id(&req.entitlement_id)
@@ -134,14 +193,26 @@ impl EntitlementClaimHandler {
         if matches!(issued.status, TicketStatus::Revoked | TicketStatus::Expired) {
             return EntitlementClaimResponse::deny("ticket unavailable");
         }
+        let already_bound = ent.grantee_node_id.as_deref() == Some(&remote_node_id);
+        if matches!(issued.status, TicketStatus::Claimed) && !already_bound {
+            return EntitlementClaimResponse::deny("ticket already claimed");
+        }
 
-        if let Ok(Some(other)) = self
+        match self
             .ticket_store
             .find_projected_issued_ticket_by_string(&req.ticket)
             .await
-            && other.id != issued.id
         {
-            return EntitlementClaimResponse::deny("entitlement does not belong to this ticket");
+            Ok(Some(other)) if other.id != issued.id => {
+                return EntitlementClaimResponse::deny(
+                    "entitlement does not belong to this ticket",
+                );
+            }
+            Ok(_) => {}
+            Err(e) => {
+                tracing::error!(error = %e, "ticket string lookup error");
+                return EntitlementClaimResponse::deny("ticket lookup failed");
+            }
         }
 
         if matches!(ent.status, TicketStatus::Revoked | TicketStatus::Expired) {
@@ -154,7 +225,25 @@ impl EntitlementClaimHandler {
         {
             return EntitlementClaimResponse::deny("entitlement bound to a different node");
         }
-        let already_bound = ent.grantee_node_id.as_deref() == Some(&remote_node_id);
+
+        // Spec: Entitlement Claim Flow step 4 — the remote path enforces the
+        // same Cedar policy as the local join path. A re-claim by the already
+        // bound node is idempotent and must not consume use-count.
+        if let Some(ref cedar_policy) = ent.cedar_policy {
+            let ctx = crate::ticket_policy::JoinContext {
+                current_timestamp: chrono::Utc::now().timestamp(),
+                use_count: if already_bound { 0 } else { ent.use_count },
+            };
+            let decision = self.policy_engine.evaluate_entitlement_join(
+                &ent.entitlement_id,
+                &issued.share_id,
+                cedar_policy,
+                &ctx,
+            );
+            if !decision.allowed {
+                return EntitlementClaimResponse::deny("entitlement policy denied");
+            }
+        }
 
         // Determine capability from the ticket.
         let capability = match issued.mode.as_str() {
@@ -197,6 +286,9 @@ impl EntitlementClaimHandler {
                 },
             ));
         }
+        // GrantCreated is emitted only for the binding winner: the claim is
+        // serialized and losers are denied above, and a re-claim by the bound
+        // node creates the grant only if it does not exist yet.
         if existing_grant.is_none() {
             events.push(crate::domain::event_emitter::peer_event(
                 &remote_node_id,

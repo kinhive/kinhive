@@ -305,17 +305,16 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
                 has_expired = true;
                 expired_ent_ids.push(entitlement.entitlement_id.clone());
             } else if entitlement.status == TicketStatus::Claimed {
-                // Re-evaluate Cedar policy for claimed entitlements.
+                // Re-evaluate Cedar policy for claimed entitlements. Grant
+                // lifetime follows temporal validity only — use-count
+                // exhaustion gates new joins at claim time and must not be
+                // misread as expiry (it would kill an active sync).
                 if let Some(ref cedar_policy) = entitlement.cedar_policy {
-                    let ctx = crate::ticket_policy::JoinContext {
-                        current_timestamp: now_ts,
-                        use_count: entitlement.use_count,
-                    };
-                    let decision = state.policy_engine.evaluate_entitlement_join(
+                    let decision = state.policy_engine.evaluate_entitlement_validity(
                         &entitlement.entitlement_id,
                         &ticket.share_id,
                         cedar_policy,
-                        &ctx,
+                        now_ts,
                     );
                     if !decision.allowed {
                         has_expired = true;

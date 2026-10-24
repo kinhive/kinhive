@@ -293,7 +293,7 @@ const NODE_SECRET_KEY_FILE: &str = "secret.key";
 /// The file holds exactly 32 raw bytes ([`SecretKey::to_bytes`]), written
 /// atomically with mode `0600`. A file of the wrong length is a hard error —
 /// never silently regenerate (that would silently change the node identity).
-fn load_or_create_secret_key(data_dir: &Path) -> anyhow::Result<SecretKey> {
+pub fn load_or_create_secret_key(data_dir: &Path) -> anyhow::Result<SecretKey> {
     let path = data_dir.join(NODE_SECRET_KEY_FILE);
     match std::fs::read(&path) {
         Ok(bytes) => {
@@ -438,11 +438,15 @@ pub async fn create_app_from_endpoint(
     let entitlement_handler = Arc::new(entitlement_claim::EntitlementClaimHandler::new(
         ticket_store.clone(),
         auth_hook.clone(),
+        policy_engine.clone(),
     ));
     // Create blob-level authorization handler.
     let blob_share_index = blob_auth::BlobShareIndex::new();
-    let (blob_event_sender, blob_auth_handle) =
-        blob_auth::create_blob_auth_sender(blob_share_index.clone(), ticket_store.clone());
+    let (blob_event_sender, blob_auth_handle) = blob_auth::create_blob_auth_sender(
+        blob_share_index.clone(),
+        ticket_store.clone(),
+        blob_auth::InternalBlobAllowList::default(),
+    );
 
     let content_providers = ContentProviderRegistry::new();
 
@@ -472,7 +476,11 @@ pub async fn create_app_from_endpoint(
         )
         .spawn();
 
-    let watcher_manager = WatcherManager::new(docs_api.clone(), mirror_state.clone());
+    let watcher_manager = WatcherManager::new(
+        docs_api.clone(),
+        mirror_state.clone(),
+        blob_share_index.clone(),
+    );
 
     let max_activity_events = config.store_max_activity_events;
 
@@ -498,6 +506,24 @@ pub async fn create_app_from_endpoint(
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
         compaction_tracker: Arc::new(IdleTracker::new()),
     });
+
+    // Re-establish live doc sync for previously joined shares. This must run
+    // before anything opens those docs without sync mode: iroh-docs keeps the
+    // sync flag of the first open and never upgrades it, so a plain open first
+    // would leave the replica permanently out of live sync.
+    crate::handlers::join_pipeline::resume_joined_doc_syncs(&state).await;
+
+    // Deny-by-default: rebuild the hash → share index from the persisted doc
+    // manifests before the router accepts connections, so blob authorization
+    // never serves from an empty index. Runs after the sync resume above for
+    // the same reason: `docs.open()` must not be the first open of a doc.
+    let indexed_hashes =
+        services::share_service::rebuild_blob_share_index(&state.docs, &state.blob_share_index)
+            .await?;
+    tracing::info!(
+        indexed_hashes,
+        "blob share index rebuilt from doc manifests"
+    );
 
     // Restore background sync workers. Write-capable spaces go through
     // start_bidirectional_sync so read-sync waits for the watcher baseline scan.

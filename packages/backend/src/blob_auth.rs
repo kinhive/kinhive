@@ -11,7 +11,16 @@
 //! `Err(AbortReason::Permission)` (reject).
 //!
 //! A [`BlobShareIndex`] maps blob hashes → set of share IDs that reference
-//! them. It is populated during sync when doc entries are discovered.
+//! them. It is populated at startup from the persisted doc manifests and kept
+//! up to date during sync and on every doc entry publication.
+//!
+//! ## Fail-closed policy
+//!
+//! Authorization is deny-by-default: a hash no share references is rejected
+//! unless it sits on the explicit [`InternalBlobAllowList`], and a store error
+//! during grant lookup denies instead of allowing. Share metadata blobs
+//! (`meta:name`, `meta:file:*`, …) are share-scoped like file content and
+//! require the same grant — nothing is implicitly internal.
 //!
 //! ## Tier 2 Optimizations
 //!
@@ -240,6 +249,110 @@ struct ConnectionMap {
     inner: HashMap<u64, EndpointId>,
 }
 
+// ── Fail-closed authorization policy ─────────────────────────────────────────
+
+/// Explicit allow-list of blob hashes that bypass share-grant checks.
+///
+/// Blob authorization is deny-by-default: a hash that no share references is
+/// rejected. Share metadata blobs (`meta:name`, `meta:file:*`, …) are not
+/// internal — they are registered per share in [`BlobShareIndex`] and require
+/// the same grant as file content. This list is for hashes that every
+/// connected peer must be able to fetch; it is empty in production.
+#[derive(Debug, Clone, Default)]
+pub struct InternalBlobAllowList {
+    hashes: Arc<std::sync::RwLock<std::collections::HashSet<Hash>>>,
+}
+
+impl InternalBlobAllowList {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Allow `hash` to any connected peer without a share grant.
+    pub fn allow(&self, hash: Hash) {
+        self.hashes
+            .write()
+            .unwrap_or_else(|err| err.into_inner())
+            .insert(hash);
+    }
+
+    pub fn contains(&self, hash: &Hash) -> bool {
+        self.hashes
+            .read()
+            .unwrap_or_else(|err| err.into_inner())
+            .contains(hash)
+    }
+}
+
+/// Outcome of a blob authorization check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlobAccessDecision {
+    /// The hash is on the internal allow-list, or the peer holds a grant for
+    /// at least one share referencing it.
+    Allow,
+    /// No share references the hash and it is not on the internal allow-list.
+    DenyUnknownHash,
+    /// Shares reference the hash but the peer holds no grant for any of them.
+    DenyNoGrant,
+    /// Grant lookup failed — authorization data is unavailable.
+    DenyStoreError,
+}
+
+impl BlobAccessDecision {
+    pub fn is_allowed(self) -> bool {
+        matches!(self, Self::Allow)
+    }
+
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Allow => "allowed",
+            Self::DenyUnknownHash => "hash not referenced by any share",
+            Self::DenyNoGrant => "peer has no grant for a share referencing this hash",
+            Self::DenyStoreError => "grant lookup failed",
+        }
+    }
+}
+
+/// Decide whether `node_id` may fetch `hash`, deny-by-default.
+///
+/// Allowed when the hash is on the internal allow-list, or when the peer holds
+/// a projected grant for at least one share referencing the hash. Untracked
+/// hashes and store errors deny.
+pub async fn authorize_blob_access(
+    ticket_store: &SqliteTicketStore,
+    node_id: &str,
+    hash: &Hash,
+    index: &BlobShareIndex,
+    internal: &InternalBlobAllowList,
+) -> BlobAccessDecision {
+    if internal.contains(hash) {
+        return BlobAccessDecision::Allow;
+    }
+    let shares = index.shares_for_hash(hash).await;
+    if shares.is_empty() {
+        return BlobAccessDecision::DenyUnknownHash;
+    }
+
+    let peer_grants = match ticket_store.projected_peer_grants_for_node(node_id).await {
+        Ok(grants) => grants,
+        Err(e) => {
+            warn!(error = %e, node_id, "failed to query peer grants for blob auth");
+            return BlobAccessDecision::DenyStoreError;
+        }
+    };
+    for share_id in &shares {
+        let share_id_compact = *share_id;
+        if peer_grants
+            .iter()
+            .any(|g| ShareId::from_share_id(&g.share_id) == share_id_compact)
+        {
+            return BlobAccessDecision::Allow;
+        }
+    }
+
+    BlobAccessDecision::DenyNoGrant
+}
+
 // ── Blob auth handler ────────────────────────────────────────────────────────
 
 /// Create an [`EventSender`] that intercepts blob requests for authorization.
@@ -249,18 +362,19 @@ struct ConnectionMap {
 pub fn create_blob_auth_sender(
     blob_share_index: BlobShareIndex,
     ticket_store: Arc<SqliteTicketStore>,
+    internal: InternalBlobAllowList,
 ) -> (EventSender, tokio::task::JoinHandle<()>) {
     let mask = EventMask {
         connected: ConnectMode::Intercept,
         get: RequestMode::Intercept,
         get_many: RequestMode::Intercept,
         push: RequestMode::Disabled,
-        observe: ObserveMode::None,
+        observe: ObserveMode::Intercept,
         throttle: Default::default(),
     };
 
     let (sender, rx) = EventSender::channel(64, mask);
-    let handle = tokio::task::spawn(blob_auth_loop(rx, blob_share_index, ticket_store));
+    let handle = tokio::task::spawn(blob_auth_loop(rx, blob_share_index, ticket_store, internal));
     (sender, handle)
 }
 
@@ -268,6 +382,7 @@ async fn blob_auth_loop(
     mut rx: tokio::sync::mpsc::Receiver<ProviderMessage>,
     index: BlobShareIndex,
     ticket_store: Arc<SqliteTicketStore>,
+    internal: InternalBlobAllowList,
 ) {
     let mut connections = ConnectionMap::default();
 
@@ -292,17 +407,18 @@ async fn blob_auth_loop(
             ProviderMessage::GetRequestReceived(msg) => {
                 let hash = msg.inner.request.hash;
                 let connection_id = msg.inner.connection_id;
-                let allowed =
-                    check_blob_access(&connections, connection_id, &hash, &index, &ticket_store)
-                        .await;
+                let allowed = check_blob_access(
+                    &connections,
+                    connection_id,
+                    &hash,
+                    &index,
+                    &ticket_store,
+                    &internal,
+                )
+                .await;
                 if allowed {
                     msg.tx.send(Ok(())).await.ok();
                 } else {
-                    warn!(
-                        connection_id,
-                        hash = %hash,
-                        "blob request denied: peer has no grant for any share referencing this hash"
-                    );
                     msg.tx.send(Err(AbortReason::Permission)).await.ok();
                 }
             }
@@ -315,14 +431,16 @@ async fn blob_auth_loop(
                 let connection_id = msg.inner.connection_id;
                 let mut all_allowed = true;
                 for hash in &msg.inner.request.hashes {
-                    if !check_blob_access(&connections, connection_id, hash, &index, &ticket_store)
-                        .await
+                    if !check_blob_access(
+                        &connections,
+                        connection_id,
+                        hash,
+                        &index,
+                        &ticket_store,
+                        &internal,
+                    )
+                    .await
                     {
-                        warn!(
-                            connection_id,
-                            hash = %hash,
-                            "get_many blob request denied: unauthorized hash"
-                        );
                         all_allowed = false;
                         break;
                     }
@@ -340,7 +458,23 @@ async fn blob_auth_loop(
             }
             ProviderMessage::PushRequestReceivedNotify(_) => {}
             ProviderMessage::ObserveRequestReceived(msg) => {
-                msg.tx.send(Ok(())).await.ok();
+                // Observing a hash reveals its presence locally, so it obeys
+                // the same grant policy as fetching it.
+                let hash = msg.inner.request.hash;
+                let allowed = check_blob_access(
+                    &connections,
+                    msg.inner.connection_id,
+                    &hash,
+                    &index,
+                    &ticket_store,
+                    &internal,
+                )
+                .await;
+                if allowed {
+                    msg.tx.send(Ok(())).await.ok();
+                } else {
+                    msg.tx.send(Err(AbortReason::Permission)).await.ok();
+                }
             }
             ProviderMessage::ObserveRequestReceivedNotify(_) => {}
             ProviderMessage::Throttle(msg) => {
@@ -353,56 +487,30 @@ async fn blob_auth_loop(
 
 /// Check whether the peer on `connection_id` should be allowed to fetch `hash`.
 ///
-/// Returns `true` if:
-/// - The hash is not tracked (unknown hash — might be internal/metadata, allow
-///   to avoid breaking legitimate flows), OR
-/// - The peer has an active grant for at least one share referencing this hash.
+/// Deny-by-default: see [`authorize_blob_access`] for the policy.
 async fn check_blob_access(
     connections: &ConnectionMap,
     connection_id: u64,
     hash: &Hash,
     index: &BlobShareIndex,
     ticket_store: &SqliteTicketStore,
+    internal: &InternalBlobAllowList,
 ) -> bool {
-    // Look up which shares reference this hash.
-    let shares = index.shares_for_hash(hash).await;
-    if shares.is_empty() {
-        // Hash not in any tracked share — might be internal/metadata blob.
-        // Allow to avoid breaking legitimate protocol flows.
-        return true;
-    }
-
-    // Look up the peer's node ID from the connection map.
     let Some(endpoint_id) = connections.inner.get(&connection_id) else {
-        // Unknown connection — shouldn't happen, but deny.
         warn!(connection_id, "blob auth: unknown connection_id");
         return false;
     };
-    let node_id_str = endpoint_id.to_string();
-
-    // Check if the peer has a grant for any share that references this hash.
-    let peer_grants = match ticket_store
-        .projected_peer_grants_for_node(&node_id_str)
-        .await
-    {
-        Ok(grants) => grants,
-        Err(e) => {
-            warn!(error = %e, "failed to query peer grants for blob auth");
-            // Fail open to avoid breaking sync for legitimate peers.
-            return true;
-        }
-    };
-    for share_id in &shares {
-        let share_id_compact = *share_id;
-        if peer_grants
-            .iter()
-            .any(|g| ShareId::from_share_id(&g.share_id) == share_id_compact)
-        {
-            return true;
-        }
+    let node_id = endpoint_id.to_string();
+    let decision = authorize_blob_access(ticket_store, &node_id, hash, index, internal).await;
+    if !decision.is_allowed() {
+        warn!(
+            connection_id,
+            hash = %hash,
+            reason = decision.reason(),
+            "blob request denied"
+        );
     }
-
-    false
+    decision.is_allowed()
 }
 
 #[cfg(test)]
