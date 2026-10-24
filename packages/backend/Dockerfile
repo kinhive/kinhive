@@ -4,12 +4,6 @@ FROM rust:slim AS builder
 
 WORKDIR /app
 
-# Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config \
-    libssl-dev \
-    && rm -rf /var/lib/apt/lists/*
-
 # Copy workspace manifests for dependency caching
 COPY Cargo.toml Cargo.lock ./
 COPY packages/backend/Cargo.toml packages/backend/Cargo.toml
