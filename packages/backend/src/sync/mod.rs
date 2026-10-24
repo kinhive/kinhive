@@ -28,6 +28,8 @@
 pub mod apply;
 pub mod multi_source_download;
 pub mod progress;
+pub mod safe_path;
 
 pub use apply::{FsApplyResultKind, FsApplyWork, apply_batch};
 pub use progress::{ProgressThrottle, ReadSyncManager, SyncProgress};
+pub use safe_path::{SafePathError, SafeRelativePath, SafeRoot};

@@ -21,6 +21,12 @@ const PEER2_PORT = 46817;
 const PEER1_URL = `http://localhost:${PEER1_PORT}`;
 const PEER2_URL = `http://localhost:${PEER2_PORT}`;
 
+const ADMIN_TOKEN = process.env.BACKEND_ADMIN_TOKEN || "e2e-admin-token";
+
+function adminAuthHeaders(): Record<string, string> {
+	return { Authorization: `Bearer ${ADMIN_TOKEN}` };
+}
+
 const BACKEND_RELEASE_BIN = path.resolve("target/release/backend-rs");
 const testDataRoot = path.resolve(".data/vitest-backend-e2e");
 
@@ -58,7 +64,7 @@ async function sleep(ms: number) {
 
 async function httpOk(url: string) {
 	try {
-		const res = await fetch(url);
+		const res = await fetch(url, { headers: adminAuthHeaders() });
 		return res.ok;
 	} catch {
 		return false;
@@ -206,7 +212,9 @@ type SyncProgress = {
 };
 
 async function apiGet<T>(baseUrl: string, urlPath: string): Promise<T> {
-	const res = await fetch(`${baseUrl}${urlPath}`);
+	const res = await fetch(`${baseUrl}${urlPath}`, {
+		headers: adminAuthHeaders(),
+	});
 	if (!res.ok) {
 		const text = await res.text();
 		throw new Error(`GET ${urlPath} → ${res.status}: ${text}`);
@@ -221,7 +229,7 @@ async function apiPost<T>(
 ): Promise<{ status: number; data: T }> {
 	const res = await fetch(`${baseUrl}${urlPath}`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json" },
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: JSON.stringify(body),
 	});
 	let data: T;
@@ -257,6 +265,7 @@ beforeAll(async () => {
 			spawnDetached(backendBin, backendArgs, ".", {
 				NODE_ENV: "test",
 				BACKEND_STATS_PORT: String(PEER1_PORT),
+				BACKEND_ADMIN_TOKEN: ADMIN_TOKEN,
 				IROH_DATA_DIR: irohDirs[0],
 			}),
 		);
@@ -264,6 +273,7 @@ beforeAll(async () => {
 			spawnDetached(backendBin, backendArgs, ".", {
 				NODE_ENV: "test",
 				BACKEND_STATS_PORT: String(PEER2_PORT),
+				BACKEND_ADMIN_TOKEN: ADMIN_TOKEN,
 				IROH_DATA_DIR: irohDirs[1],
 			}),
 		);

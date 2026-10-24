@@ -1,6 +1,12 @@
 ---
-# Minimal host hygiene. No firewall changes (would risk locking out the
-# operator on port-forwarded hosts) and no package churn beyond prerequisites.
+# Minimal host hygiene: timezone, prerequisite packages, and the host firewall.
+# Firewall policy is explicit allow (SSH + web + QUIC) over default deny
+# incoming. The SSH allow covers `kinhive_sshd_listen_port` (the local sshd
+# port — on mikr.us the external `kinhive_ssh_port` is NAT'd to it) and is
+# added before the firewall is enabled; still, verify both values on a new host
+# before the first run — a wrong value locks the operator out. Hosts that carry
+# an external firewall can skip the whole block with
+# `kinhive_firewall_enabled: false`.
 
 - name: Set timezone
   ansible.builtin.file:
@@ -24,3 +30,45 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: kinhive_firewall_enabled | bool
+
+- name: Firewall default deny incoming
+  ansible.builtin.command: ufw default deny incoming
+  changed_when: false
+  when: kinhive_firewall_enabled | bool
+
+- name: Firewall default allow outgoing
+  ansible.builtin.command: ufw default allow outgoing
+  changed_when: false
+  when: kinhive_firewall_enabled | bool
+
+- name: Allow required inbound ports
+  ansible.builtin.command: ufw allow {{ item }}
+  loop: >-
+    {{ [
+      kinhive_sshd_listen_port ~ '/tcp',
+      kinhive_web_port ~ '/tcp',
+      kinhive_iroh_udp_port ~ '/udp'
+    ] + kinhive_extra_allow_rules }}
+  register: ufw_allow_rule
+  changed_when: "'Skipping' not in ufw_allow_rule.stdout"
+  when: kinhive_firewall_enabled | bool
+
+- name: Read firewall status
+  ansible.builtin.command: ufw status
+  register: ufw_status
+  changed_when: false
+  when: kinhive_firewall_enabled | bool
+
+- name: Enable firewall
+  ansible.builtin.command: ufw --force enable
+  when:
+    - kinhive_firewall_enabled | bool
+    - "'Status: active' not in ufw_status.stdout"

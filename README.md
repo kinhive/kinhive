@@ -152,7 +152,11 @@ Tickets and peer trust are event-sourced. Issued tickets, entitlements, peer gra
 
 ## HTTP API
 
-The backend serves REST endpoints on `BACKEND_STATS_PORT` and exposes OpenAPI at `/api/openapi.json`. The web server proxies every `/api/*` request to the backend.
+The backend serves REST endpoints on `BACKEND_STATS_PORT` (bound to `127.0.0.1` by
+default) and exposes OpenAPI at `/api/openapi.json`. The web server proxies every `/api/*`
+request to the backend. Every route — including the OpenAPI document — requires the node's
+admin token as `Authorization: Bearer <token>` (`specs/operator-auth.md`); the token lives
+in `<IROH_DATA_DIR>/admin.token` (or `BACKEND_ADMIN_TOKEN`) and the web UI prompts for it.
 
 Main endpoint groups:
 
@@ -171,28 +175,31 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 
 ### Backend
 
-| Variable                         | Default           | Purpose                                                      |
-| -------------------------------- | ----------------- | ------------------------------------------------------------ |
-| `BACKEND_STATS_PORT`             | `46815`           | HTTP API port for `backend-rs`                               |
-| `IROH_DATA_DIR`                  | `.data/iroh`      | Backend state directory for Iroh and SQLite data             |
-| `IROH_BIND_PORT`                 | unset (ephemeral) | Pin the Iroh QUIC/UDP socket port (for static port forwards) |
-| `IROH_PEER_WHITELIST`            | open mode         | Set to `strict` to reject non-whitelisted managed ALPN peers |
-| `RUST_LOG`                       | `info` in compose | Rust tracing filter                                          |
-| `SYNC_LOOP_INTERVAL_SECS`        | `3`               | Main sync loop interval                                      |
-| `SYNC_PROGRESS_THROTTLE_MS`      | `750`             | Minimum interval between progress updates                    |
-| `AUTH_ENFORCEMENT_INTERVAL_SECS` | `10`              | Periodic entitlement expiry enforcement interval             |
-| `SHARE_IMPORT_TIMEOUT_SECS`      | `10`              | Timeout for document import during invite redemption         |
-| `SHARE_MANIFEST_TIMEOUT_SECS`    | `2`               | Timeout per manifest fetch attempt                           |
-| `SHARE_MANIFEST_MAX_ATTEMPTS`    | `50`              | Maximum manifest fetch attempts                              |
-| `STORE_MAX_ACTIVITY_EVENTS`      | `200`             | In-memory activity event cap                                 |
-| `STORE_SNAPSHOT_THRESHOLD`       | `100`             | Events before projection snapshot                            |
-| `MIRROR_CURSOR_BATCH_SIZE`       | `2048`            | Mirror cursor page size                                      |
+| Variable                         | Default           | Purpose                                                               |
+| -------------------------------- | ----------------- | --------------------------------------------------------------------- |
+| `BACKEND_STATS_PORT`             | `46815`           | HTTP API port for `backend-rs`                                        |
+| `BACKEND_STATS_HOST`             | `127.0.0.1`       | Interface the HTTP API binds to (set `0.0.0.0` in container networks) |
+| `BACKEND_ADMIN_TOKEN`            | generated         | Admin bearer token override (default: `<IROH_DATA_DIR>/admin.token`)  |
+| `IROH_DATA_DIR`                  | `.data/iroh`      | Backend state directory for Iroh and SQLite data                      |
+| `IROH_BIND_PORT`                 | unset (ephemeral) | Pin the Iroh QUIC/UDP socket port (for static port forwards)          |
+| `IROH_PEER_WHITELIST`            | open mode         | Set to `strict` to reject non-whitelisted managed ALPN peers          |
+| `RUST_LOG`                       | `info` in compose | Rust tracing filter                                                   |
+| `SYNC_LOOP_INTERVAL_SECS`        | `3`               | Main sync loop interval                                               |
+| `SYNC_PROGRESS_THROTTLE_MS`      | `750`             | Minimum interval between progress updates                             |
+| `AUTH_ENFORCEMENT_INTERVAL_SECS` | `10`              | Periodic entitlement expiry enforcement interval                      |
+| `SHARE_IMPORT_TIMEOUT_SECS`      | `10`              | Timeout for document import during invite redemption                  |
+| `SHARE_MANIFEST_TIMEOUT_SECS`    | `2`               | Timeout per manifest fetch attempt                                    |
+| `SHARE_MANIFEST_MAX_ATTEMPTS`    | `50`              | Maximum manifest fetch attempts                                       |
+| `STORE_MAX_ACTIVITY_EVENTS`      | `200`             | In-memory activity event cap                                          |
+| `STORE_SNAPSHOT_THRESHOLD`       | `100`             | Events before projection snapshot                                     |
+| `MIRROR_CURSOR_BATCH_SIZE`       | `2048`            | Mirror cursor page size                                               |
 
 ### Web
 
 | Variable             | Default in scripts | Purpose                                                                                      |
 | -------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
 | `WEB_PORT`           | `3000`             | Web server port                                                                              |
+| `BACKEND_STATS_HOST` | `localhost`        | Host the `/api` proxy forwards to                                                            |
 | `BACKEND_STATS_PORT` | `46815`            | Backend API port used by the proxy                                                           |
 | `NODE_ENV`           | unset              | Uses `.env.test` when set to `test`, otherwise `.env.local` if `WEB_PORT` is not already set |
 

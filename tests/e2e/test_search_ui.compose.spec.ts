@@ -7,6 +7,7 @@ import {
 	createShareViaModal,
 	joinShareViaModal,
 	openShareDetails,
+	seedAdminToken,
 	waitForFile,
 	waitForSharesReady,
 } from "./test_search_ui.helpers.ts";
@@ -54,6 +55,10 @@ function readerBackendPath(slug: string): string {
 test.beforeAll(async () => {
 	await fs.mkdir(peer1SharedRoot, { recursive: true });
 	await fs.mkdir(peer2SyncRoot, { recursive: true });
+});
+
+test.beforeEach(async ({ context }) => {
+	await seedAdminToken(context);
 });
 
 test.afterAll(async () => {

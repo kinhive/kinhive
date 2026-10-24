@@ -16,9 +16,10 @@
 # Ports on the host (configure via env or .env next to this file):
 #   IROH_BIND_PORT  UDP — the Iroh QUIC port (forward UDP to it on the host)
 #   WEB_PORT        TCP — the web UI + /api proxy
-#   BACKEND_STATS_PORT  TCP — backend HTTP API (bound on all interfaces by the
-#                       binary; keep it firewalled — the web server reaches it
-#                       over 127.0.0.1)
+#   BACKEND_STATS_PORT  TCP — backend HTTP API; the binary binds 127.0.0.1 by
+#                       default and the web server reaches it over loopback.
+#                       Every /api route requires the admin token
+#                       (specs/operator-auth.md).
 services:
   backend:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-baterja}/kinhive-backend:latest
@@ -28,6 +29,9 @@ services:
       IROH_DATA_DIR: /data/iroh
       IROH_BIND_PORT: ${IROH_BIND_PORT:-20123}
       BACKEND_STATS_PORT: ${BACKEND_STATS_PORT:-46815}
+      # Optional: pin the admin token instead of the auto-generated
+      # /data/iroh/admin.token (empty keeps the generated one).
+      BACKEND_ADMIN_TOKEN: ${BACKEND_ADMIN_TOKEN:-}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - backend-data:/data
@@ -47,7 +51,7 @@ services:
     network_mode: host
     environment:
       WEB_PORT: ${WEB_PORT:-3000}
-      BACKEND_STATS_HOST: 127.0.0.1
+      BACKEND_STATS_HOST: 127.0.0.1,::1
       BACKEND_STATS_PORT: ${BACKEND_STATS_PORT:-46815}
     depends_on:
       backend:

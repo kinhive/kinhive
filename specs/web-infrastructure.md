@@ -17,6 +17,8 @@ The web server serves static assets and proxies API requests to the backend.
 
 - Proxies all `/api/*` requests to the backend, including request body and HTTP method.
 - Preserves upstream HTTP status codes and response body.
+- Forwards the client's `Authorization` header verbatim; the proxy holds no credential of
+  its own (see `specs/operator-auth.md` § "Trust Boundary").
 
 ### Unknown Routes
 
@@ -33,10 +35,14 @@ The API client provides typed methods for communicating with the backend.
 - Sends `GET` requests for query/list endpoints.
 - Sends `POST` requests with serialized JSON body for mutation endpoints.
 - URL-encodes share IDs in path parameters (e.g., for sync progress queries).
+- Attaches `Authorization: Bearer <token>` from the stored admin token when one is
+  present (`specs/operator-auth.md` § "Token Verification").
 
 ### Error Handling
 
 - Throws a descriptive error on non-2xx HTTP responses.
+- On `401` the stored admin token is dropped and the app returns to the token gate
+  (`specs/operator-auth.md` § "Admin Token").
 
 ### Endpoint Coverage
 

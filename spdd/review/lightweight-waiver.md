@@ -9,6 +9,18 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Scope: packages/backend/src/doc_keys.rs (new), packages/backend/src/lib.rs, packages/backend/src/fs/watcher.rs, packages/backend/src/services/share_service.rs
 - Why lightweight: Review follow-up on PR #27 — mechanical extraction of scattered `file:` / `meta:*` doc-key literals into one module of constants and two key builders. Pure refactor: no behavior change.
 - Risk check: cargo fmt/clippy clean, full backend gate green (367/367).
+## 2026-10-24 — feat(api): bind dual-stack loopback by default
+
+- Scope: packages/backend/src/lib.rs, specs/operator-auth.md, packages/backend/README.md, docker-compose.prod.yml
+- Why lightweight: Review follow-up on PR #29 — `BACKEND_STATS_HOST` becomes a comma-separated bind-address list defaulting to `127.0.0.1,::1` (dual-stack loopback, two listeners, shared graceful shutdown), to encourage dual-stack deployments. Small, well-tested surface in one module; the Network Binding spec section is updated in the same change.
+- Risk check: cargo fmt/clippy clean, full backend gate green (369/369) including the new bind-list tests.
+- Follow-up: none.
+
+## 2026-10-24 — test: assert IPv6 literals pass through the stats bind host
+
+- Scope: packages/backend/src/lib.rs (test module only)
+- Why lightweight: Review follow-up on PR #29 — test-only assertion additions documenting that `stats_bind_host` is a bind-address passthrough (IPv6 literals honoured), answering the "is it IPv4-only?" question with executable truth. No behavior change.
+- Risk check: Unit tests extended and green; the function is unchanged.
 - Follow-up: none.
 
 ## Entry Template
@@ -41,6 +53,19 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: Reliability and authorization-correctness fixes driven by live e2e debugging plus one audited finding (SEC-004). Three behavioral fixes in one coherent change: (1) expiry sweeps and the owner-side sync gate now evaluate temporal validity only — use-count exhaustion was misread as expiry and killed every default join's grant within seconds; (2) the remote entitlement-claim ALPN now enforces the same Cedar policy as the local join path (expiry, max-uses, spent-ticket denial); (3) live doc sync is resumed at startup so a joiner restart no longer freezes its doc replica. Regression tests cover all three.
 - Risk check: Full gate green (356/356 incl. 3 new integration tests: claim-after-expiry denied, claim-beyond-max-uses denied, joiner restart resumes sync). specs/authorization.md updated to match the enforced semantics. .gitignore gains core.* (audit finding SEC-007).
 - Follow-up: none — this commit also carries the SEC-005/006 hardening (blob auth deny-by-default with startup index rebuild, serialized remote claim) and the test-harness persistent node identity that the deny made necessary; their scopes are recorded in the commit message.
+## 2026-10-24 — fix(sync): validate and contain peer-controlled doc-key paths
+
+- Scope: packages/backend/src/sync/safe_path.rs, packages/backend/src/sync/apply.rs, packages/backend/src/sync/mod.rs, packages/backend/src/services/share_service.rs, specs/sync-reconciliation.md
+- Why lightweight: Root-cause security bugfix — peer-controlled `file:` doc keys reached `root.join(...)` with no validation. The fix validates and normalizes them at ingestion and again at the two filesystem join points (sync apply, conflict resolution) and adds adversarial tests. No domain model, API contract or protocol change.
+- Risk check: Pure input validation and path containment; the only behavior change is that unsafe paths are rejected with error results/conflicts instead of being written. Verified by unit tests for hostile keys, traversal, absolute paths and symlink escapes, plus the pre-commit clippy and unit-test gates.
+- Follow-up: none — the contract is recorded in specs/sync-reconciliation.md § "Peer Path Safety".
+
+## 2026-10-24 — docs(spdd): reconcile Story 68 with the shipped control-plane auth
+
+- Scope: requirements/[User-story-68]control-plane-authentication-and-network-defaults.md
+- Why lightweight: Docs-only reconciliation closing the full-SPDD flow for Story 68 — ticks the acceptance criteria that shipped, records the verification results and sets `State: Implemented`. No code changes.
+- Risk check: Story metadata only; the implementation and its tests landed in the preceding full-SPDD commit and every gate was re-run against that exact tree (backend 369/369, web 130 unit + 5 integration, Playwright `test_search_ui.spec.ts` 14/14, fmt/clippy/openapi/spec-links green).
+- Follow-up: none.
 
 ## 2026-10-23 — chore: union-merge for additive SPDD files
 

@@ -1,6 +1,8 @@
 import { mount } from "ripple";
 import { App } from "./App.tsrx";
+import { AdminTokenGate } from "./components/AdminTokenGate.tsrx";
 import { apiQueryClient } from "./cache/queryClient.mts";
+import { hasAdminToken } from "./utils/adminToken.mts";
 
 declare global {
 	interface Window {
@@ -21,7 +23,7 @@ window.__KINHIVE_TEST_TOOLS__ = {
 
 const target = document.getElementById("app");
 if (target) {
-	mount(App, { target });
+	mount(hasAdminToken() ? App : AdminTokenGate, { target });
 } else {
 	console.error("App root element not found");
 }

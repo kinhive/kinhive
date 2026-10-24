@@ -8,7 +8,9 @@ Idempotent host setup + stack deployment, run **from the operator's machine**
 - `inventory/inventory.example.yml` — placeholders only. The **real** inventory
   (hostnames, SSH ports, key paths) lives outside git, e.g. `<private-inventory>`.
 - `playbooks/site.yml` — `base` → `docker` → `kinhive`.
-- `roles/base` — timezone + prerequisite packages.
+- `roles/base` — timezone, prerequisite packages and the host firewall (`ufw`:
+  allow SSH + `WEB_PORT` + `IROH_BIND_PORT`, default deny the rest; disable with
+  `kinhive_firewall_enabled: false`).
 - `roles/docker` — Docker Engine via the official apt repository (same steps as
   mikr.us's NOOBS `chce_dockera.sh`; no `curl | sh`).
 - `roles/kinhive` — `/opt/kinhive` with `docker-compose.prod.yml`, `.env`

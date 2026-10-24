@@ -9,7 +9,7 @@ use std::str::FromStr;
 use tempfile::tempdir;
 use tower::ServiceExt;
 
-use common::support::{json_body, post_json, with_app, with_app_state};
+use common::support::{json_body, post_json, with_app, with_app_state, with_test_credentials};
 
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]
@@ -185,6 +185,10 @@ async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> a
     drop(store);
 
     let (app, handles) = create_app(dir.path().to_path_buf(), AuthHook::new()).await?;
+    let token: std::sync::Arc<str> = std::sync::Arc::from(
+        backend_rs::admin_token::load_or_create_admin_token(dir.path())?,
+    );
+    let app = with_test_credentials(app, token);
     let node_info_resp = app
         .oneshot(
             Request::builder()

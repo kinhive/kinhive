@@ -5,11 +5,14 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
 	APP_TITLE_PATTERN,
+	E2E_ADMIN_TOKEN,
+	adminAuthHeaders,
 	createShareViaModal,
 	ensureCleanDir,
 	joinShareViaModal,
 	makeTestDir,
 	openShareDetails,
+	seedAdminToken,
 	waitForFile,
 	waitForSharesReady,
 } from "./test_search_ui.helpers.ts";
@@ -39,7 +42,7 @@ async function waitFor(condition: () => Promise<boolean>, timeoutMs: number) {
 
 async function httpOk(url: string) {
 	try {
-		const res = await fetch(url);
+		const res = await fetch(url, { headers: adminAuthHeaders() });
 		return res.ok;
 	} catch {
 		return false;
@@ -143,6 +146,7 @@ test.beforeAll(async () => {
 				spawnDetached(backendBin, backendArgs, ".", {
 					NODE_ENV: "test",
 					BACKEND_STATS_PORT: String(p.backendPort),
+					BACKEND_ADMIN_TOKEN: E2E_ADMIN_TOKEN,
 					IROH_DATA_DIR: p.irohDataDir,
 				}),
 			);
@@ -203,6 +207,10 @@ test.afterAll(async () => {
 		}
 	}
 	peerChildren = [];
+});
+
+test.beforeEach(async ({ context }) => {
+	await seedAdminToken(context);
 });
 
 // Dedicated title smoke test — all other tests omit this check so it doesn't
@@ -274,6 +282,7 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	const joinRes = await peer2.request.post(
 		"http://localhost:3002/api/invites/redeem",
 		{
+			headers: adminAuthHeaders(),
 			data: { invite: ticketFull },
 		},
 	);
@@ -287,7 +296,12 @@ test("join via ticket between two peers", async ({ page, context }) => {
 		);
 	}
 	async function peer2HasShareId() {
-		const res = await peer2.request.get("http://localhost:3002/api/sharesList");
+		const res = await peer2.request.get(
+			"http://localhost:3002/api/sharesList",
+			{
+				headers: adminAuthHeaders(),
+			},
+		);
 		const shares = (await res.json()) as unknown;
 		if (!Array.isArray(shares)) return false;
 		return shares.some((s) => {

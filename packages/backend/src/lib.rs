@@ -1,5 +1,6 @@
 #![warn(clippy::print_stdout, clippy::print_stderr)]
 
+pub mod admin_token;
 pub mod api_types;
 pub mod auth;
 pub mod blob_auth;
@@ -137,6 +138,8 @@ pub struct ServerHandles {
 
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&SecurityAddon),
+    security(("adminToken" = [])),
     paths(
         handlers::meta::openapi_json,
         handlers::meta::node_info,
@@ -227,6 +230,25 @@ pub struct ServerHandles {
     )
 )]
 struct ApiDoc;
+
+/// Declares the bearer-token scheme that gates every documented route.
+struct SecurityAddon;
+
+impl utoipa::Modify for SecurityAddon {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "adminToken",
+                utoipa::openapi::security::SecurityScheme::Http(
+                    utoipa::openapi::security::HttpBuilder::new()
+                        .scheme(utoipa::openapi::security::HttpAuthScheme::Bearer)
+                        .bearer_format("opaque")
+                        .build(),
+                ),
+            );
+        }
+    }
+}
 
 impl AppState {
     pub async fn record_activity(
@@ -619,6 +641,9 @@ pub async fn create_app_from_endpoint(
         ))
         .with_state(state.clone());
 
+    let admin_token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(&data_dir)?);
+    let app = admin_token::admin_auth_layer(app, admin_token);
+
     Ok((
         app,
         ServerHandles {
@@ -632,6 +657,26 @@ pub async fn create_app_from_endpoint(
         },
         state,
     ))
+}
+
+/// Host or interface the HTTP control-plane listener binds to.
+///
+/// Defaults to dual-stack loopback (`127.0.0.1` and `::1`): the web proxy
+/// reaches the backend over loopback, and anything else must opt in explicitly
+/// (e.g. `::` for a dual-stack container network).
+/// Spec: specs/operator-auth.md § "Network Binding"
+fn stats_bind_hosts(raw: Option<String>) -> Vec<String> {
+    let hosts: Vec<String> = raw
+        .into_iter()
+        .flat_map(|value| value.split(',').map(str::to_string).collect::<Vec<_>>())
+        .map(|part| part.trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect();
+    if hosts.is_empty() {
+        vec!["127.0.0.1".to_string(), "::1".to_string()]
+    } else {
+        hosts
+    }
 }
 
 /// Run the production server (reads config from environment).
@@ -689,16 +734,34 @@ pub async fn run() -> anyhow::Result<()> {
         .unwrap_or_else(|_| "46815".to_string())
         .parse::<u16>()
         .unwrap();
-    let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
-    tracing::info!(port, "backend API server listening");
-
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            tokio::signal::ctrl_c()
+    let hosts = stats_bind_hosts(std::env::var("BACKEND_STATS_HOST").ok());
+    let mut serve_tasks = Vec::with_capacity(hosts.len());
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    for host in &hosts {
+        let listener = TcpListener::bind((host.as_str(), port)).await?;
+        tracing::info!(%host, port, "backend API server listening");
+        let app = app.clone();
+        let mut shutdown_rx = shutdown_rx.clone();
+        serve_tasks.push(tokio::spawn(async move {
+            axum::serve(listener, app)
+                .with_graceful_shutdown(async move {
+                    let _ = shutdown_rx.wait_for(|stop| *stop).await;
+                })
                 .await
-                .expect("failed to install CTRL+C handler");
-        })
-        .await?;
+        }));
+    }
+
+    tokio::signal::ctrl_c()
+        .await
+        .expect("failed to install CTRL+C handler");
+    let _ = shutdown_tx.send(true);
+    for task in serve_tasks {
+        match task.await {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => tracing::error!(%err, "backend API server error"),
+            Err(err) => tracing::error!(%err, "backend API server task panicked"),
+        }
+    }
 
     tracing::info!("shutting down");
     handles.close().await;
@@ -708,7 +771,40 @@ pub async fn run() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{load_or_create_secret_key, parse_bind_port};
+    use super::{load_or_create_secret_key, parse_bind_port, stats_bind_hosts};
+
+    /// The control-plane listeners default to dual-stack loopback.
+    /// Spec: specs/operator-auth.md § "Network Binding"
+    #[test]
+    fn stats_bind_hosts_default_to_dual_loopback() {
+        assert_eq!(stats_bind_hosts(None), ["127.0.0.1", "::1"]);
+        assert_eq!(stats_bind_hosts(Some(String::new())), ["127.0.0.1", "::1"]);
+        assert_eq!(
+            stats_bind_hosts(Some("  ".to_string())),
+            ["127.0.0.1", "::1"]
+        );
+        assert_eq!(
+            stats_bind_hosts(Some(" , ".to_string())),
+            ["127.0.0.1", "::1"]
+        );
+    }
+
+    /// Explicit bind hosts win — a single address or a comma-separated list
+    /// (e.g. `::` for a dual-stack container network).
+    /// Spec: specs/operator-auth.md § "Network Binding"
+    #[test]
+    fn stats_bind_hosts_honour_explicit_values() {
+        assert_eq!(stats_bind_hosts(Some("0.0.0.0".to_string())), ["0.0.0.0"]);
+        assert_eq!(stats_bind_hosts(Some("::".to_string())), ["::"]);
+        assert_eq!(
+            stats_bind_hosts(Some(" localhost ".to_string())),
+            ["localhost"]
+        );
+        assert_eq!(
+            stats_bind_hosts(Some("0.0.0.0, ::".to_string())),
+            ["0.0.0.0", "::"]
+        );
+    }
 
     /// A configured port parses through.
     /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning"

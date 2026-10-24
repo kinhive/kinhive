@@ -2,18 +2,27 @@ use std::future::Future;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
-use axum::{Router, body::Body, response::Response};
+use axum::extract::{Request, State};
+use axum::http::header;
+use axum::middleware::Next;
+use axum::response::Response;
+use axum::{Router, body::Body};
+use backend_rs::admin_token;
 use backend_rs::ticket_policy::TicketConstraint;
 use backend_rs::{
     AppState, ServerHandles, auth::AuthHook, create_app_from_endpoint, create_app_with_state,
 };
-use http::Request;
 use http_body_util::BodyExt;
 use rusqlite::{Connection, OptionalExtension};
 use tempfile::{TempDir, tempdir};
 
 pub struct TestNode {
+    /// Router with this node's admin token attached to unauthenticated
+    /// requests, so tests can exercise routes without repeating credentials.
     pub app: Router,
+    /// The raw production router: requests reach it exactly as a client would
+    /// send them (no credential injection) — use for auth behaviour tests.
+    pub app_unauthed: Router,
     pub state: Arc<AppState>,
     pub data_dir: TempDir,
     handles: Option<ServerHandles>,
@@ -39,8 +48,10 @@ impl TestNode {
             .await?;
         let (app, handles, state) =
             create_app_from_endpoint(data_dir.path().to_path_buf(), auth_hook, endpoint).await?;
+        let token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(data_dir.path())?);
         Ok(Self {
-            app,
+            app: with_test_credentials(app.clone(), token),
+            app_unauthed: app,
             state,
             data_dir,
             handles: Some(handles),
@@ -81,6 +92,24 @@ pub fn get_request(uri: &str) -> Result<Request<Body>> {
         .body(Body::empty())?)
 }
 
+/// Attaches `token` to requests that carry no `Authorization` header — the
+/// test-side equivalent of an operator client that is already signed in.
+/// Requests that do carry a header are left untouched so auth behaviour stays
+/// observable.
+pub fn with_test_credentials(app: Router, token: Arc<str>) -> Router {
+    app.layer(axum::middleware::from_fn_with_state(
+        token,
+        |State(token): State<Arc<str>>, mut request: Request, next: Next| async move {
+            if !request.headers().contains_key(header::AUTHORIZATION)
+                && let Ok(value) = format!("Bearer {token}").parse()
+            {
+                request.headers_mut().insert(header::AUTHORIZATION, value);
+            }
+            next.run(request).await
+        },
+    ))
+}
+
 pub async fn json_body(resp: Response) -> Result<serde_json::Value> {
     let bytes = resp.into_body().collect().await?.to_bytes();
     Ok(serde_json::from_slice(&bytes)?)
@@ -113,7 +142,8 @@ where
     let dir = tempdir()?;
     let (router, handles, _state) =
         create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
-    let result = f(router, dir).await;
+    let token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(dir.path())?);
+    let result = f(with_test_credentials(router, token), dir).await;
     handles.close().await;
     result
 }
@@ -126,7 +156,8 @@ where
     let dir = tempdir()?;
     let (router, handles, state) =
         create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
-    let result = f(router, state, dir).await;
+    let token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(dir.path())?);
+    let result = f(with_test_credentials(router, token), state, dir).await;
     handles.close().await;
     result
 }

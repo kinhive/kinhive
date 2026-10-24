@@ -59,4 +59,58 @@ describe("apiRestClient", () => {
 			apiRestClient.redeemInvite({ invite: "shinv1_bad" }),
 		).rejects.toThrow("API Error: Bad Request invalid payload");
 	});
+
+	// Spec: specs/operator-auth.md § "Token Verification"
+	it("attaches the admin bearer token when one is stored", async () => {
+		const store = new Map<string, string>();
+		vi.stubGlobal("localStorage", {
+			getItem: (key: string) => store.get(key) ?? null,
+			setItem: (key: string, value: string) => store.set(key, value),
+			removeItem: (key: string) => store.delete(key),
+		});
+		store.set("kinhive.adminToken", "abc123");
+		const fetchMock = mockJsonResponse([]);
+
+		await apiRestClient.listShares();
+
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/sharesList",
+			expect.objectContaining({
+				headers: {
+					"Content-Type": "application/json",
+					Authorization: "Bearer abc123",
+				},
+			}),
+		);
+		vi.unstubAllGlobals();
+	});
+
+	// Spec: specs/operator-auth.md § "Token Verification"
+	it("drops the stored token on 401 responses", async () => {
+		const store = new Map<string, string>();
+		store.set("kinhive.adminToken", "abc123");
+		vi.stubGlobal("localStorage", {
+			getItem: (key: string) => store.get(key) ?? null,
+			setItem: (key: string, value: string) => store.set(key, value),
+			removeItem: (key: string) => store.delete(key),
+		});
+		const reload = vi.fn();
+		vi.stubGlobal("location", { reload });
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 401,
+				statusText: "Unauthorized",
+				text: async () => "",
+			}),
+		);
+
+		await expect(apiRestClient.listShares()).rejects.toThrow(
+			"API Error: Unauthorized",
+		);
+		expect(store.has("kinhive.adminToken")).toBe(false);
+		expect(reload).toHaveBeenCalledTimes(1);
+		vi.unstubAllGlobals();
+	});
 });
