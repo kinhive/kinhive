@@ -282,6 +282,21 @@ pub struct SyncConflictRecord {
     pub details: String,
 }
 
+/// One row of a share's cross-OS compatibility list: a wire path that
+/// materialized under a local alias (or not at all) and why (Story 71).
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CompatEntryRecord {
+    pub share_id: String,
+    /// Original wire name, exactly as published.
+    pub wire_path: String,
+    /// The on-disk name without the reserved alias marker; absent when the
+    /// entry could not be materialized at all.
+    pub local_path: Option<String>,
+    pub reason: crate::sync::NameMappingReason,
+    pub not_materialized: bool,
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictResolveInput {

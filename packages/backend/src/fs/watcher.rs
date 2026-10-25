@@ -166,14 +166,38 @@ fn apply_direct_file_cache_limits(
 
 // ── utilities ─────────────────────────────────────────────────────────────────
 
+#[cfg(test)]
 fn normalize_relative_path(full_path: &Path, root_path: &Path) -> Option<String> {
-    // Lossless wire form (TB-DOC-KEY v2): no backslash rewriting, no U+FFFD
-    // substitution — distinct local names must produce distinct document keys.
-    // Non-UTF-8 names cannot pass the String-keyed file states and mirror
+    normalize_relative_path_with_names(full_path, root_path, None, "")
+}
+
+/// Wire form of a local path: lossless (TB-DOC-KEY v2) and reverse-mapped
+/// through the share's name map, so a local edit of a collision alias is
+/// emitted under its original key and aliases never echo back as new keys.
+/// Reserved local-only names (atomic-write temporaries, name-policy probes)
+/// are never published.
+fn normalize_relative_path_with_names(
+    full_path: &Path,
+    root_path: &Path,
+    mirror_state: Option<&MirrorStateStore>,
+    share_id: &str,
+) -> Option<String> {
+    let wire = crate::sync::wire_path::wire_path_under_root(full_path, root_path)?;
+    let name = wire
+        .as_bytes()
+        .rsplit(|b| *b == b'/')
+        .next()
+        .unwrap_or(wire.as_bytes());
+    if crate::sync::name_policy::is_local_only_name(name) {
+        return None;
+    }
+    let wire_bytes = mirror_state
+        .and_then(|store| store.reverse_wire_path(share_id, wire.as_bytes()))
+        .unwrap_or_else(|| wire.as_bytes().to_vec());
+    // Non-UTF-8 keys cannot pass the String-keyed file states and mirror
     // state yet; they are skipped with a warning instead of being aliased
     // onto a lossy key.
-    let wire = crate::sync::wire_path::wire_path_under_root(full_path, root_path)?;
-    match std::str::from_utf8(wire.as_bytes()) {
+    match std::str::from_utf8(&wire_bytes) {
         Ok(rel) => Some(rel.to_string()),
         Err(_) => {
             watcher_warn_global!(
@@ -355,7 +379,12 @@ async fn ingest_single_path(
     full_path: &Path,
     file_states: &mut HashMap<String, FileState>,
 ) -> Result<()> {
-    let Some(rel_path) = normalize_relative_path(full_path, root_path) else {
+    let Some(rel_path) = normalize_relative_path_with_names(
+        full_path,
+        root_path,
+        Some(ctx.mirror_state),
+        ctx.share_id,
+    ) else {
         return Ok(());
     };
     match tokio::fs::metadata(full_path).await {
@@ -519,7 +548,12 @@ impl WatcherManager {
                     while let Some(change) = event_rx.recv().await {
                         if matches!(change.kind, notify_adapter::FileChangeKind::Moved)
                             && let Some(from_path) = change.moved_from.as_deref()
-                            && let Some(rel_from) = normalize_relative_path(from_path, &root)
+                            && let Some(rel_from) = normalize_relative_path_with_names(
+                                from_path,
+                                &root,
+                                Some(ctx.mirror_state),
+                                ctx.share_id,
+                            )
                         {
                             // Best-effort early cleanup for move/rename operations.
                             let _ = remove_from_doc(&ctx, &rel_from, &mut file_states).await;
@@ -549,6 +583,9 @@ impl WatcherManager {
                 let mut readiness = Some(initial_scan_tx);
                 let polling_handle = tokio::spawn(async move {
                     set_low_priority_for_polling(doc_id, poll_cfg.linux_nice_level);
+                    if let Err(err) = ms_for_poll.prime_name_map_cache(&doc_id.to_string()).await {
+                        watcher_warn!(doc_id, error = %err, "failed to prime the name map");
+                    }
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
                     let mut dir_cache: HashMap<PathBuf, CachedDir> = HashMap::new();
                     let mut next_delay = poll_cfg.poll_min_interval;
@@ -660,6 +697,9 @@ async fn full_scan(
     let doc = open_doc(docs, doc_id).await?;
     let author = resolve_author(mirror_state, &doc_id.to_string()).await?;
     let share_id = doc_id.to_string();
+    if let Err(err) = mirror_state.prime_name_map_cache(&share_id).await {
+        watcher_warn!(doc_id, error = %err, "failed to prime the name map");
+    }
     let ctx = WatcherWriteCtx {
         doc: &doc,
         author,
@@ -679,7 +719,9 @@ async fn full_scan(
         }
 
         let full_path = entry.path();
-        let Some(rel_path) = normalize_relative_path(full_path, root_path) else {
+        let Some(rel_path) =
+            normalize_relative_path_with_names(full_path, root_path, Some(mirror_state), &share_id)
+        else {
             continue;
         };
 
@@ -767,6 +809,9 @@ async fn incremental_scan(
     let doc = open_doc(docs, doc_id).await?;
     let author = resolve_author(mirror_state, &doc_id.to_string()).await?;
     let share_id = doc_id.to_string();
+    if let Err(err) = mirror_state.prime_name_map_cache(&share_id).await {
+        watcher_warn!(doc_id, error = %err, "failed to prime the name map");
+    }
     let ctx = WatcherWriteCtx {
         doc: &doc,
         author,
@@ -832,7 +877,12 @@ async fn incremental_scan(
                 child_dirs.push(child_path.clone());
                 dir_stack.push(child_path);
             } else if meta.is_file() {
-                let Some(rel_path) = normalize_relative_path(&child_path, root_path) else {
+                let Some(rel_path) = normalize_relative_path_with_names(
+                    &child_path,
+                    root_path,
+                    Some(mirror_state),
+                    &share_id,
+                ) else {
                     continue;
                 };
                 let size = meta.len();
@@ -960,6 +1010,76 @@ mod tests {
         assert_eq!(
             normalize_relative_path(std::path::Path::new("/elsewhere/x"), root),
             None
+        );
+    }
+
+    /// A local edit of a collision alias is emitted under its original key,
+    /// never as a new key for the alias name, and reserved local-only names
+    /// (write temporaries, policy probes) are never published (AC 9).
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-012)
+    #[tokio::test]
+    async fn aliased_names_reverse_map_to_their_original_keys() {
+        use crate::mirror_state::MirrorStateStore;
+        use crate::sync::name_map::CompatEntry;
+        use crate::sync::name_policy::NameMappingReason;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = MirrorStateStore::load(dir.path().join("mirror_state.sqlite3"))
+            .await
+            .expect("store");
+        let alias_name = "a\u{F000} (case conflict 1).txt";
+        store
+            .upsert_name_map(
+                "share-1",
+                &CompatEntry {
+                    wire_path: b"a.txt".to_vec(),
+                    local_path: Some(alias_name.as_bytes().to_vec()),
+                    reason: NameMappingReason::CaseCollision,
+                },
+            )
+            .await
+            .expect("upsert");
+
+        let root = std::path::Path::new("/share");
+        assert_eq!(
+            super::normalize_relative_path_with_names(
+                std::path::Path::new("/share/a\u{F000} (case conflict 1).txt"),
+                root,
+                Some(&store),
+                "share-1",
+            ),
+            Some("a.txt".to_string()),
+            "the alias echoes under its original key"
+        );
+        assert_eq!(
+            super::normalize_relative_path_with_names(
+                std::path::Path::new("/share/plain.txt"),
+                root,
+                Some(&store),
+                "share-1",
+            ),
+            Some("plain.txt".to_string())
+        );
+        assert_eq!(
+            super::normalize_relative_path_with_names(
+                std::path::Path::new("/share/.bl-tmp-1-0"),
+                root,
+                Some(&store),
+                "share-1",
+            ),
+            None,
+            "write temporaries are never published"
+        );
+        assert_eq!(
+            super::normalize_relative_path_with_names(
+                std::path::Path::new("/share/.bl71-probe-x"),
+                root,
+                Some(&store),
+                "share-1",
+            ),
+            None,
+            "policy probes are never published"
         );
     }
 

@@ -472,17 +472,54 @@ pub async fn sync_read_mirror_once(
         });
     }
 
-    let apply_results = tokio::task::spawn_blocking({
+    let name_rows = state
+        .mirror_state
+        .list_name_map(&share_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to load name map: {e}")))?;
+    let mut name_index = crate::sync::NameMapIndex::from_rows(name_rows);
+
+    let apply_outcome = tokio::task::spawn_blocking({
         let root_path = root_path.clone();
-        move || crate::sync::apply_batch(&root_path, apply_batch)
+        move || crate::sync::apply_batch_with_names(&root_path, apply_batch, &mut name_index)
     })
     .await?;
+
+    for entry in &apply_outcome.compat_entries {
+        state
+            .mirror_state
+            .upsert_name_map(&share_id, entry)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to record name map row: {e}")))?;
+        let (kind, message) = match &entry.local_path {
+            Some(local) => (
+                ActivityEventKind::MaterializedWithAlias,
+                format!(
+                    "Materialized '{}' as '{}' ({})",
+                    entry.wire_display(),
+                    crate::sync::LocalNamePolicy::display_local(local),
+                    entry.reason.as_str()
+                ),
+            ),
+            None => (
+                ActivityEventKind::NameNotMaterialized,
+                format!(
+                    "Not materialized '{}' ({})",
+                    entry.wire_display(),
+                    entry.reason.as_str()
+                ),
+            ),
+        };
+        state
+            .record_activity(kind, message, Some(share_id.clone()), None, None)
+            .await;
+    }
 
     // Now process all results asynchronously (DB updates)
     let mut processed: u64 = 0;
     let mut throttle = ReadSyncManager::progress_throttle(state.config.sync_progress_throttle);
 
-    for result in apply_results {
+    for result in apply_outcome.results {
         match result.kind {
             FsApplyResultKind::Success {
                 path_kind,
@@ -510,7 +547,8 @@ pub async fn sync_read_mirror_once(
                     .delete_entry(&share_id, &result.relative_path)
                     .await?;
             }
-            FsApplyResultKind::Error { message } => {
+            FsApplyResultKind::NotMaterialized { message, .. }
+            | FsApplyResultKind::Error { message } => {
                 state
                     .mirror_state
                     .record_conflict(
@@ -1431,21 +1469,21 @@ pub async fn resolve_conflict(
                 .map_err(|e| AppError::internal(format!("failed to resolve mirror root: {e}")))?;
             let rel = crate::sync::SafeRelativePath::parse(conflict.relative_path.as_bytes())
                 .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
-            let local_path = root
-                .join(&rel)
-                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
-            root.verify_parent(&local_path)
-                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
+            let rows = state
+                .mirror_state
+                .list_name_map(share_id)
+                .await
+                .map_err(|e| AppError::internal(format!("failed to load name map: {e}")))?;
+            let local = crate::sync::NameMapIndex::from_rows(rows).local_path_for(&rel);
 
-            if strategy == ConflictResolveStrategy::KeepBoth && local_path.exists() {
-                let conflict_path = make_conflict_path(&local_path);
-                tokio::fs::rename(&local_path, &conflict_path)
-                    .await
+            if strategy == ConflictResolveStrategy::KeepBoth
+                && std::fs::symlink_metadata(root.canonical().join(local.to_path())).is_ok()
+            {
+                let conflict_local = make_conflict_path(&local)?;
+                root.rename(&local, &conflict_local)
                     .map_err(|e| AppError::internal(format!("failed to rename local file: {e}")))?;
             }
-            root.prepare_write_target(&local_path)
-                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
-            apply_remote_content(state, share_id, relative_path, &local_path).await?;
+            apply_remote_content(state, share_id, relative_path, &root, &local).await?;
         }
     }
 
@@ -1476,12 +1514,14 @@ pub async fn resolve_conflict(
     }))
 }
 
-/// Fetch the latest remote content for a file from the iroh doc and write it to disk.
+/// Fetch the latest remote content for a file from the iroh doc and write it
+/// to disk through the mirror root's directory handles.
 async fn apply_remote_content(
     state: &AppState,
     share_id: &str,
     relative_path: &str,
-    local_path: &PathBuf,
+    root: &crate::sync::SafeRoot,
+    local: &crate::sync::LocalRelPath,
 ) -> Result<(), AppError> {
     let doc_id = iroh_docs::NamespaceId::from_str(share_id)
         .map_err(|e| AppError::internal(format!("invalid share_id: {e}")))?;
@@ -1511,33 +1551,34 @@ async fn apply_remote_content(
         .map_err(|e| AppError::internal(format!("failed to fetch blob: {e}")))?;
 
     // Ensure parent dir exists
-    if let Some(parent) = local_path.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
+    if let Some(parent) = local.parent() {
+        root.ensure_dir_all(&parent)
             .map_err(|e| AppError::internal(format!("failed to create parent dirs: {e}")))?;
     }
 
-    tokio::fs::write(local_path, content.as_ref())
-        .await
+    root.write_atomic(local, content.as_ref(), crate::sync::WriteMode::Replace)
         .map_err(|e| AppError::internal(format!("failed to write file: {e}")))?;
 
     Ok(())
 }
 
-/// Generate a conflict path: `foo.txt` → `foo.conflict.txt`, `bar` → `bar.conflict`
-fn make_conflict_path(path: &std::path::Path) -> PathBuf {
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let ext = path.extension().map(|e| e.to_string_lossy().to_string());
-
+/// Generate a conflict name: `foo.txt` → `foo.conflict.txt`, `bar` → `bar.conflict`
+fn make_conflict_path(
+    path: &crate::sync::LocalRelPath,
+) -> Result<crate::sync::LocalRelPath, AppError> {
+    let name = String::from_utf8_lossy(path.file_name()).into_owned();
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem.to_string(), Some(ext.to_string())),
+        _ => (name.clone(), None),
+    };
     let conflict_name = match ext {
         Some(e) => format!("{stem}.conflict.{e}"),
         None => format!("{stem}.conflict"),
     };
-
-    path.with_file_name(conflict_name)
+    path.parent()
+        .unwrap_or_default()
+        .join_segment(conflict_name.as_bytes())
+        .map_err(|e| AppError::internal(format!("invalid conflict name: {e}")))
 }
 
 /// Resolve all active conflicts for a share using a single strategy.

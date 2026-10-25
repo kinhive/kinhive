@@ -1,10 +1,10 @@
-//! Wire-path validation and root-containment for peer-controlled relative paths.
+//! Wire-path validation for peer-controlled relative paths.
 //!
 //! Every path that arrives from a remote peer is attacker-controlled. Before it
-//! is joined onto a local mirror root it must be parsed into a
-//! [`SafeRelativePath`], and the resulting filesystem location must be checked
-//! against a [`SafeRoot`] so that symlinks cannot redirect writes outside the
-//! root either.
+//! is materialized under a local mirror root it must be parsed into a
+//! [`SafeRelativePath`]; the filesystem operations themselves are bound to
+//! directory handles by [`crate::sync::safe_root::SafeRoot`], so no write can
+//! leave the root even under symlink races.
 //!
 //! The wire grammar is TB-DOC-KEY v2 (Story 71): a wire path is a byte string,
 //! and everything a given operating system legitimately allows as a file name
@@ -17,7 +17,7 @@
 
 use std::ffi::OsString;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Maximum length of a single wire path segment, in bytes.
 ///
@@ -226,142 +226,6 @@ fn is_verbatim_local_name(segment: &str) -> bool {
             && (base_upper.starts_with("COM") || base_upper.starts_with("LPT"))
             && matches!(base_upper.as_bytes()[3], b'1'..=b'9'));
     !reserved
-}
-
-#[derive(Debug)]
-pub enum ContainmentError {
-    EscapesRoot(PathBuf),
-    NotADirectory(PathBuf),
-    Io(std::io::Error),
-}
-
-impl fmt::Display for ContainmentError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EscapesRoot(path) => {
-                write!(
-                    f,
-                    "path resolves outside the mirror root: {}",
-                    path.display()
-                )
-            }
-            Self::NotADirectory(path) => {
-                write!(f, "path component is not a directory: {}", path.display())
-            }
-            Self::Io(err) => write!(f, "filesystem check failed: {err}"),
-        }
-    }
-}
-
-impl std::error::Error for ContainmentError {}
-
-/// A filesystem root that validated peer paths may be materialized under.
-///
-/// Checks run against the real filesystem, so symlink escapes are caught in
-/// addition to the lexical guarantees of [`SafeRelativePath`].
-pub struct SafeRoot {
-    canonical_root: PathBuf,
-}
-
-impl SafeRoot {
-    /// Anchor the root by resolving it to its canonical filesystem location.
-    pub fn new(root: &Path) -> std::io::Result<Self> {
-        let canonical_root = std::fs::canonicalize(root)?;
-        Ok(Self { canonical_root })
-    }
-
-    pub fn canonical(&self) -> &Path {
-        &self.canonical_root
-    }
-
-    /// Join a validated path onto the root. The result cannot leave the root
-    /// lexically; call [`Self::prepare_write_target`] or [`Self::verify_parent`]
-    /// before touching it.
-    pub fn join(&self, relative_path: &SafeRelativePath) -> Result<PathBuf, SafePathError> {
-        Ok(self.canonical_root.join(relative_path.to_local_path()?))
-    }
-
-    /// Create any missing parent directories of `full` and verify that the whole
-    /// chain stays inside the root, including through symlinks.
-    pub fn ensure_parent(&self, full: &Path) -> Result<(), ContainmentError> {
-        self.walk_parents(full, true)
-    }
-
-    /// Verify that the parent directory of `full` stays inside the root.
-    ///
-    /// A missing parent chain is accepted: nothing exists that could escape, and
-    /// the pending operation will fail with `NotFound` on its own.
-    pub fn verify_parent(&self, full: &Path) -> Result<(), ContainmentError> {
-        self.walk_parents(full, false)
-    }
-
-    /// Verify that writing to `full` cannot be redirected outside the root
-    /// through an existing symlink.
-    pub fn verify_target(&self, full: &Path) -> Result<(), ContainmentError> {
-        match std::fs::symlink_metadata(full) {
-            Ok(metadata) if metadata.file_type().is_symlink() => {
-                let resolved = std::fs::canonicalize(full)
-                    .map_err(|_| ContainmentError::EscapesRoot(full.to_path_buf()))?;
-                if resolved.starts_with(&self.canonical_root) {
-                    Ok(())
-                } else {
-                    Err(ContainmentError::EscapesRoot(full.to_path_buf()))
-                }
-            }
-            Ok(_) => Ok(()),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(err) => Err(ContainmentError::Io(err)),
-        }
-    }
-
-    /// Full pre-write check: create the parent chain under the root and make
-    /// sure the write target itself is not a symlink escaping it.
-    pub fn prepare_write_target(&self, full: &Path) -> Result<(), ContainmentError> {
-        self.ensure_parent(full)?;
-        self.verify_target(full)
-    }
-
-    fn walk_parents(&self, full: &Path, create: bool) -> Result<(), ContainmentError> {
-        let Some(parent) = full.parent() else {
-            return Ok(());
-        };
-        let relative = parent
-            .strip_prefix(&self.canonical_root)
-            .map_err(|_| ContainmentError::EscapesRoot(full.to_path_buf()))?;
-
-        let mut current = self.canonical_root.clone();
-        for component in relative.components() {
-            current.push(component);
-            match std::fs::symlink_metadata(&current) {
-                Ok(metadata) if metadata.file_type().is_symlink() => {
-                    let resolved = std::fs::canonicalize(&current)
-                        .map_err(|_| ContainmentError::EscapesRoot(current.clone()))?;
-                    if !resolved.starts_with(&self.canonical_root) || !resolved.is_dir() {
-                        return Err(ContainmentError::EscapesRoot(current.clone()));
-                    }
-                }
-                Ok(metadata) if metadata.is_dir() => {}
-                Ok(_) => return Err(ContainmentError::NotADirectory(current.clone())),
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                    if !create {
-                        return Ok(());
-                    }
-                    if let Err(err) = std::fs::create_dir(&current)
-                        && err.kind() != std::io::ErrorKind::AlreadyExists
-                    {
-                        return Err(ContainmentError::Io(err));
-                    }
-                    let resolved = std::fs::canonicalize(&current)
-                        .map_err(|_| ContainmentError::EscapesRoot(current.clone()))?;
-                    if !resolved.starts_with(&self.canonical_root) || !resolved.is_dir() {
-                        return Err(ContainmentError::EscapesRoot(current.clone()));
-                    }
-                }
-                Err(err) => return Err(ContainmentError::Io(err)),
-            }
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]

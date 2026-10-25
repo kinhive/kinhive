@@ -20,6 +20,10 @@ pub enum ActivityEventKind {
     PeerRevoked,
     EntitlementExpired,
     ConflictResolved,
+    /// A wire path materialized under a local alias (name map row).
+    MaterializedWithAlias,
+    /// A wire path could not be materialized on this filesystem.
+    NameNotMaterialized,
 }
 
 #[derive(Serialize, ToSchema, Clone)]
