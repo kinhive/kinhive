@@ -19,6 +19,17 @@ The web server serves static assets and proxies API requests to the backend.
 - Preserves upstream HTTP status codes and response body.
 - Forwards the client's `Authorization` header verbatim; the proxy holds no credential of
   its own (see `specs/operator-auth.md` § "Trust Boundary").
+- **WEBPROXY-001 (MUST).** `BACKEND_STATS_HOST` names a single backend host. When it carries
+  a list (the backend's bind-list syntax), the proxy MUST use the first entry and MUST NOT
+  interpolate the raw value into the target URL. An entry that is not a host name or IP
+  literal MUST fail server startup with an actionable error; an unset or empty value falls
+  back to `localhost`. An IPv6 literal MUST be bracketed in the target URL.
+  Bound test: `packages/web/src/server.test.mts` § `parseBackendStatsHost`.
+- **WEBPROXY-002 (MUST).** A deployment MUST prove the `/api` proxy path after every deploy:
+  an unauthenticated `GET /api/nodeInfo` on the web port MUST answer `401` (proxy reaches the
+  backend and the admin-token gate is on). `5xx`/connection errors mean the proxy is dead;
+  `200` means the gate is off. Bound test: `infra/roles/kinhive/tasks/main.yml`
+  "Verify the web /api proxy reaches the backend" + `docker-compose.prod.yml` web healthcheck.
 
 ### Unknown Routes
 

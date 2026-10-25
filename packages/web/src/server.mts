@@ -33,6 +33,23 @@ function loadEnv() {
 	return { webPort, backendStatsPort };
 }
 
+export function parseBackendStatsHost(raw: string | undefined): string {
+	const entries = (raw ?? "")
+		.split(/[,\s]+/)
+		.map((entry) => entry.trim())
+		.filter((entry) => entry.length > 0);
+	const host = entries[0];
+	if (!host) {
+		return "localhost";
+	}
+	if (/[/?#@[\]]/.test(host.replace(/^\[.*\]$/, ""))) {
+		throw new Error(
+			`BACKEND_STATS_HOST entry "${host}" is not a valid host name or IP literal`,
+		);
+	}
+	return host.includes(":") ? `[${host.replace(/^\[|\]$/g, "")}]` : host;
+}
+
 function defaultPublicDir() {
 	return path.join(path.dirname(fileURLToPath(import.meta.url)), "../public");
 }
@@ -145,7 +162,9 @@ export function createWebServer(
 
 export function startWebServerFromEnv() {
 	const { webPort, backendStatsPort } = loadEnv();
-	const backendStatsHost = process.env.BACKEND_STATS_HOST || "localhost";
+	const backendStatsHost = parseBackendStatsHost(
+		process.env.BACKEND_STATS_HOST,
+	);
 	const backendStatsUrl = `http://${backendStatsHost}:${backendStatsPort}`;
 	const server = createWebServer(backendStatsUrl);
 
