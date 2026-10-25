@@ -3,6 +3,10 @@
 //! `import_and_start_sync` starts live sync at redeem time only; without a
 //! startup resume the local doc replica freezes after a restart and the
 //! mirror loop keeps reading stale entries.
+//!
+//! The startup ordering itself (resume doc sync -> rebuild blob share index ->
+//! restart workers) is asserted here on the deny-by-default blob path;
+//! multi-peer serving coverage is the Story 70 harness gap item (ARCH-010).
 
 mod common;
 
@@ -13,7 +17,9 @@ use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::{TestNode, wait_until};
 use common::ticket_string_helper::{GeneratedTicket, generate_ticket};
 use http::StatusCode;
+use iroh_docs::store::Query;
 
+/// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup"
 #[tokio::test(flavor = "multi_thread")]
 async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -67,7 +73,6 @@ async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
     .await;
     if synced.is_err() {
         use futures_util::StreamExt;
-        use iroh_docs::store::Query;
         let doc_id = share_id.parse::<iroh_docs::NamespaceId>()?;
         let doc_a = node_a
             .state
@@ -87,5 +92,59 @@ async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
             "doc sync did not resume after joiner restart; owner doc file entries: {owner_entries:?}"
         ));
     }
+
+    // Startup ordering: the already-shared file must stay fetchable through
+    // the deny-by-default blob-index path once the restarted joiner serves
+    // again — the startup `rebuild_blob_share_index` feeds it, so an
+    // unindexed hash would be denied as unknown.
+    let doc_id = share_id.parse::<iroh_docs::NamespaceId>()?;
+    let before_hash = node_b
+        .state
+        .docs
+        .open(doc_id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("joiner doc not found after restart"))?
+        .get_one(Query::single_latest_per_key().key_exact("file:before.txt"))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("before.txt entry missing from the joiner doc"))?
+        .content_hash();
+
+    let share_key = backend_rs::blob_auth::ShareId::from_share_id(&share_id);
+    assert!(
+        node_b
+            .state
+            .blob_share_index
+            .shares_for_hash(&before_hash)
+            .await
+            .contains(&share_key),
+        "startup must index the already-shared before.txt before the joiner serves"
+    );
+
+    let internal = backend_rs::blob_auth::InternalBlobAllowList::new();
+    let decision = backend_rs::blob_auth::authorize_blob_access(
+        &node_a.state.ticket_store,
+        &node_b.state.our_node_id,
+        &before_hash,
+        &node_a.state.blob_share_index,
+        &internal,
+    )
+    .await;
+    assert!(
+        decision.is_allowed(),
+        "the owner must authorize the restarted joiner's fetch of an already-shared file: {decision:?}"
+    );
+
+    let (bytes, _) = backend_rs::sync::multi_source_download::get_bytes_multi_source(
+        &node_b.state,
+        &share_id,
+        &before_hash.to_string(),
+    )
+    .await?;
+    assert_eq!(
+        bytes.as_ref(),
+        b"before",
+        "post-restart blob fetch of the already-shared file must return its content"
+    );
+
     Ok(())
 }

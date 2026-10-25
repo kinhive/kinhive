@@ -35,7 +35,8 @@ services:
       # API must listen on the container interface. Host deployments keep the
       # loopback default (specs/operator-auth.md § "Network Binding").
       BACKEND_STATS_HOST: "0.0.0.0"
-      # Fixed token for this test stack (override via env for other setups).
+      # Test-only fixed token for this e2e rig (override via env for other
+      # setups). Never run this rig on a reachable host.
       BACKEND_ADMIN_TOKEN: ${BACKEND_ADMIN_TOKEN:-e2e-admin-token}
       IROH_DATA_DIR: /data/iroh-peer1
       RUST_LOG: ${RUST_LOG:-info}
@@ -66,6 +67,7 @@ services:
     environment:
       BACKEND_STATS_PORT: "46817"
       BACKEND_STATS_HOST: "0.0.0.0"
+      # Test-only token — see peer-1; never run this rig on a reachable host.
       BACKEND_ADMIN_TOKEN: ${BACKEND_ADMIN_TOKEN:-e2e-admin-token}
       IROH_DATA_DIR: /data/iroh-peer2
       RUST_LOG: ${RUST_LOG:-info}
