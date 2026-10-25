@@ -4,12 +4,19 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-25 — docs(specs): add the conformance-audit checklist (Story 68 step 4)
+
+- Scope: specs/conformance-audit.md (new)
+- Why lightweight: Docs-only living-doc addition — the repeatable spec-vs-code review checklist (Story 68 migration step 4), seeded with the two spec-gap findings from Story 70 (joiner re-share, revocation cascade) as CONFORM-001/002. No code change; the disputed semantics are recorded as findings for the owner to decide, not codified here.
+- Risk check: docs-only, no tests affected. Findings reference real tests in packages/backend/tests/three_peer_transitivity.rs (PR #45).
+
 ## 2026-10-25 — fix(web): parse BACKEND_STATS_HOST defensively and probe /api on deploy
 
 - Scope: docker-compose.prod.yml, packages/web/src/server.mts, packages/web/src/server.test.mts, infra/roles/kinhive/tasks/main.yml, specs/web-infrastructure.md, docs/10-deployment.md
 - Why lightweight: Bugfix with a clear root cause (ARCH-014) — `BACKEND_STATS_HOST` is a backend bind-list feature whose comma syntax broke the web proxy's single-host URL interpolation, silently deadening `/api` on every deploy. Fix parses the first entry defensively (bracketing IPv6), fails startup on malformed values, and binds the proxy contract to a deploy-time `/api/nodeInfo` probe (WEBPROXY-001/002).
 - Risk check: `pnpm --filter @kinhive/web test:unit` (147 passed) and `test:integration` (22 passed, incl. 5 new `parseBackendStatsHost` cases); prettier + eslint clean. No backend (Rust) changes.
 - Follow-up: Story 77 in `requirements/` will carry the full narrative; this commit lands the fix ahead of any Ansible deploy because the deploy itself is what turns the latent bug live.
+
 ## 2026-10-25 — docs: mark the compose e2e admin token test-only (SEC-013)
 
 - Scope: docker-compose.yml, docs/07-testing-strategy.md

@@ -1,0 +1,86 @@
+# Conformance Audit
+
+> Living document — the repeatable spec-vs-code review for Kinhive's living
+> specifications (`specs/*.md`). In the spirit of the external audit
+> `kinhive-review-2026-10` (46 findings, several found purely by reading spec
+> drift): the point is that reading the docs finds bugs. This file defines how we
+> do that on a cadence instead of by accident.
+
+## § When to Audit
+
+- **At minimum quarterly.**
+- **After any change to** `specs/`, `packages/backend/src/protocol/`, or the
+  sync / authorization code paths (`packages/backend/src/sync/`,
+  `packages/backend/src/services/`, `packages/backend/src/domain/ticket_policy.rs`,
+  `packages/backend/src/auth/`).
+- A change that updates a spec statement SHOULD record its `CONFORM-NNN` or a
+  `Spec:` test binding in the same PR (Story 68's traceability goal).
+
+## § The Checklist
+
+Run these steps in order. Each step is executable by someone who did not write
+the spec it inspects.
+
+1. **ID coverage run.** Every normative statement (RFC-keyword `MUST`/`SHOULD`/
+   `MUST NOT`, and declarative rules like "is denied only when", "fail closed")
+   carries a stable ID (`PREFIX-NNN`). Report statements with no ID and IDs with
+   no statement. Tooling: `scripts/check-spec-ids.sh` (audit-only at first, per
+   Story 68 step 6 it flips to a hard gate once the audited set is clean).
+2. **Lifecycle-matrix cell sampling.** For every state-machine matrix
+   (`specs/ticket-lifecycle.md`, the Entitlement Lifecycle Matrix, the
+   share-sync matrix), exercise **every `restart` column cell at least once** and
+   one non-restart cell per row. A cell with no bound test is a finding.
+3. **Trust-boundary walk.** For each trust boundary where remote data reaches
+   disk or screen — TB-DOC-KEY (doc keys → filesystem paths), TB-WEB-PATH (web
+   request paths → static files), TB-BLOB (blob requests → authorization) — read
+   the stated contract and verify the code actually enforces it at the boundary
+   named. A contract the code does not enforce is a finding (not "not wrong").
+4. **Spec → code → test trace.** For N sampled IDs (N ≥ 5, spread across specs),
+   follow: statement → the code path that claims to enforce it → the test that
+   proves it. All three must name each other. A missing link at any hop is a
+   finding.
+
+## § Findings
+
+- Numbered `CONFORM-NNN`, ordered oldest-first in the log below.
+- Each finding states: the statement/section, what the code does, whether the
+  spec is **silent**, **stale** (claims something the code does not do), or
+  **unbound** (right but with no test), and the proposed resolution.
+- Fix cadence (Story 68 step 6): one finding per part, each with its own tests
+  and SPDD classification, until the list is empty.
+- Archived under `spdd/review/` when closed.
+
+## § Findings Log
+
+<!-- Oldest first. Update in the audit that produces the finding. -->
+
+### CONFORM-001 — `specs/authorization.md` is silent on joiner re-share
+
+- **Section:** `§ Entitlement Claim Flow` / `§ Entitlement Security Properties`.
+- **What the code does:** a peer holding a **Read** grant can issue a ticket /
+  invite for the share to a third peer. `share_service::issue_ticket` has no
+  ownership check on `/api/invites/create`, so a Read joiner mints a fresh invite
+  and a third peer redeems it. The minted ticket is capped at the joiner's own
+  capability (always Read), so the capability ceiling holds (see
+  `packages/backend/tests/three_peer_transitivity.rs`
+  `read_joiner_re_share_outcome_is_pinned`).
+- **Status:** SILENT. `specs/authorization.md` never states whether a non-owner
+  joiner may re-share.
+- **Proposed resolution:** owner decision — either **codify** ("a joiner may
+  issue tickets capped at its own capability") or **change** the semantics
+  ("only the owner issues tickets"), then bind a test to the statement. Recorded
+  from Story 70 AC 1 (PR #45), not decided here.
+
+### CONFORM-002 — `specs/authorization.md` is silent on revocation cascade
+
+- **Section:** `§ Peer Revocation` (and the Entitlement Lifecycle Matrix).
+- **What the code does:** revoking a peer drops that peer's grants on the
+  revoker only. A third peer's second-generation grant (obtained through the
+  revoked peer) survives the sweep and every restart — revocation is
+  local/independent, with **no cascade** across node boundaries (see
+  `packages/backend/tests/three_peer_transitivity.rs`
+  `revoking_the_middle_peer_does_not_cascade_to_third_peer`).
+- **Status:** SILENT. The spec does not say whether revocation cascades.
+- **Proposed resolution:** owner decision — confirm independent (non-cascading)
+  revocation is intended and state it in the lifecycle matrix with a bound test,
+  or implement cascade. Recorded from Story 70 AC 3 (PR #45), not decided here.
