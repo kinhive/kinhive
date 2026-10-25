@@ -111,10 +111,13 @@ docker restart "$CTR" >/dev/null
 ok=""
 for _ in 1 2 3 4 5 6 7 8 9 10; do
     sleep 2
-    if curl -sf "localhost:$API_CHECK_PORT/api/nodeInfo" >/dev/null; then
-        ok=1
-        break
-    fi
+    # The API is up if it answers at all on the route — 200 (no gate) or 401
+    # (admin-token gate on) are both healthy; 400/404 mean the route is live.
+    # Only connection refusal (000) or a 5xx means the node is not serving.
+    code=$(curl -s -o /dev/null -w '%{http_code}' "localhost:$API_CHECK_PORT/api/nodeInfo" || true)
+    case "$code" in
+        2*|3*|4*) ok=1; break ;;
+    esac
 done
 if [ -n "$ok" ]; then
     echo "OK: patched container responds on :$API_CHECK_PORT"

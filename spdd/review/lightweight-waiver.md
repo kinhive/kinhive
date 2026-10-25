@@ -15,6 +15,11 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Scope: specs/authorization.md, specs/space-identity.md, scripts/check-spec-ids.sh (new)
 - Why lightweight: Docs + tooling only (Story 68 migration steps 1 and 3 for the literal-RFC-keyword set). Adds stable IDs to the 5 literal MUST/MUST NOT statements (AUTH-001/002, SPACE-001/002/003) and an audit-only `check-spec-ids.sh` that reports ID coverage. No behavior change — labels only.
 - Risk check: `./scripts/check-spec-ids.sh` reports 7/7 literal statements ID'd (5 new + WEBPROXY-001/002), 0 unbound. Block-based detection verified against multi-line statements. Declarative statements remain for the audit walk (Story 68).
+## 2026-10-25 — docs(specs): add the conformance-audit checklist (Story 68 step 4)
+
+- Scope: specs/conformance-audit.md (new)
+- Why lightweight: Docs-only living-doc addition — the repeatable spec-vs-code review checklist (Story 68 migration step 4), seeded with the two spec-gap findings from Story 70 (joiner re-share, revocation cascade) as CONFORM-001/002. No code change; the disputed semantics are recorded as findings for the owner to decide, not codified here.
+- Risk check: docs-only, no tests affected. Findings reference real tests in packages/backend/tests/three_peer_transitivity.rs (PR #45).
 
 ## 2026-10-25 — fix(web): parse BACKEND_STATS_HOST defensively and probe /api on deploy
 
@@ -43,6 +48,12 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: Validation follow-up on the architecture-map-2026-10 findings. The startup-order invariants in the composition root were comment-only and one stated rationale was stale: the comment claimed iroh-docs keeps the sync flag of the first open, while the docs actor upgrades `state.sync |= opts.sync` on any later open. The comment is rewritten present-tense with the verified mechanism and the restart test now asserts the ordering on the deny-by-default blob path (rebuilt index entry + owner authorization + post-restart fetch of an already-shared file). Comment and test changes only, no behavior change.
 - Risk check: cargo fmt/clippy --tests clean; joiner_restart and lib unit tests green. Multi-peer serving coverage stays a named gap (Story 70 harness / ARCH-010).
 - Follow-up: none.
+
+## 2026-10-25 — fix(deps): security bumps zod 4.6.7, happy-dom 21.0.4, fast-uri 3.1.9
+
+- Scope: packages/web/package.json, package.json (pnpm.overrides), pnpm-lock.yaml
+- Why lightweight: Dependency security updates clearing Dependabot HIGH/medium alerts (Story 19 triage). web zod 4.4.3 -> 4.6.7 (HIGH, memory-exhaustion), happy-dom 20.9.0 -> 21.0.4 (HIGH, dev/test DOM, major bump), fast-uri -> 3.1.9 via pnpm override (medium/low, transitive). No code changes.
+- Risk check: `pnpm --filter @kinhive/web test:unit` 147/147 green (happy-dom 21 major verified), `test:integration` 22/22 green. Residual: zod 3.25.76 via bash-language-server stays (no patched 3.x; the fix 4.6.6 is v4-only and bash-lsp pins zod@3 — a dev/LSP tool, low practical risk). The direct web zod is otherwise unused (removal candidate for Story 61).
 
 ## 2026-10-24 — refactor(doc): extract doc-key constants into doc_keys module
 
