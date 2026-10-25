@@ -752,9 +752,9 @@ pub async fn run() -> anyhow::Result<()> {
         }));
     }
 
-    tokio::signal::ctrl_c()
+    shutdown_signal()
         .await
-        .expect("failed to install CTRL+C handler");
+        .expect("failed to install shutdown signal handler");
     let _ = shutdown_tx.send(true);
     for task in serve_tasks {
         match task.await {
@@ -768,6 +768,24 @@ pub async fn run() -> anyhow::Result<()> {
     handles.close().await;
 
     Ok(())
+}
+
+/// Wait for a shutdown request: CTRL+C, or SIGTERM where the platform has it
+/// (a container stop sends SIGTERM, never CTRL+C).
+async fn shutdown_signal() -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        let mut sigterm =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result,
+            _ = sigterm.recv() => Ok(()),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::signal::ctrl_c().await
+    }
 }
 
 #[cfg(test)]
