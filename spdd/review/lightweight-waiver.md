@@ -4,6 +4,12 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-25 — test(backend): add Spec: traceability links to blob_auth_security and claim_security
+
+- Scope: packages/backend/tests/blob_auth_security.rs, packages/backend/tests/claim_security.rs
+- Why lightweight: Story 68 traceability — comment-only `/// Spec:` annotations binding the two test files (SEC-005 blob auth, remote claim enforcement) to specs/authorization.md sections. No behavior change.
+- Risk check: `scripts/check-spec-links.sh` now reports all files linked (9 + 4 links); `cargo check --tests` clean; the annotated tests are unchanged.
+
 ## 2026-10-25 — docs(specs): ID the literal MUST/SHOULD statements + add check-spec-ids.sh (Story 68 step 1+3)
 
 - Scope: specs/authorization.md, specs/space-identity.md, scripts/check-spec-ids.sh (new)

@@ -18,6 +18,7 @@ use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::TestNode;
 use http::StatusCode;
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test(flavor = "multi_thread")]
 async fn foreign_claim_after_expiry_is_denied() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -46,6 +47,7 @@ async fn foreign_claim_after_expiry_is_denied() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test(flavor = "multi_thread")]
 async fn foreign_claim_beyond_max_uses_is_denied() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -80,6 +82,7 @@ async fn foreign_claim_beyond_max_uses_is_denied() -> anyhow::Result<()> {
 
 /// Concurrent claimants of the same invite: exactly one node may win the
 /// entitlement binding and receive a share grant (SEC-006 TOCTOU).
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_claims_grant_exactly_one_node() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -132,6 +135,7 @@ async fn concurrent_claims_grant_exactly_one_node() -> anyhow::Result<()> {
 /// Race the claim critical section directly on one handler: without
 /// serialization every claimant passes the unbound check before any of them
 /// emits, so more than one node ends up bound and granted (SEC-006).
+/// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test(flavor = "multi_thread")]
 async fn racing_claims_on_one_handler_bind_exactly_one_node() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
