@@ -10,6 +10,12 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: Bugfix with a clear root cause (ARCH-014) — `BACKEND_STATS_HOST` is a backend bind-list feature whose comma syntax broke the web proxy's single-host URL interpolation, silently deadening `/api` on every deploy. Fix parses the first entry defensively (bracketing IPv6), fails startup on malformed values, and binds the proxy contract to a deploy-time `/api/nodeInfo` probe (WEBPROXY-001/002).
 - Risk check: `pnpm --filter @kinhive/web test:unit` (147 passed) and `test:integration` (22 passed, incl. 5 new `parseBackendStatsHost` cases); prettier + eslint clean. No backend (Rust) changes.
 - Follow-up: Story 77 in `requirements/` will carry the full narrative; this commit lands the fix ahead of any Ansible deploy because the deploy itself is what turns the latent bug live.
+## 2026-10-25 — test(backend): assert restart startup ordering on the deny-by-default blob path (ARCH-015)
+
+- Scope: packages/backend/src/lib.rs (startup comments), packages/backend/tests/joiner_restart.rs
+- Why lightweight: Validation follow-up on the architecture-map-2026-10 findings. The startup-order invariants in the composition root were comment-only and one stated rationale was stale: the comment claimed iroh-docs keeps the sync flag of the first open, while the docs actor upgrades `state.sync |= opts.sync` on any later open. The comment is rewritten present-tense with the verified mechanism and the restart test now asserts the ordering on the deny-by-default blob path (rebuilt index entry + owner authorization + post-restart fetch of an already-shared file). Comment and test changes only, no behavior change.
+- Risk check: cargo fmt/clippy --tests clean; joiner_restart and lib unit tests green. Multi-peer serving coverage stays a named gap (Story 70 harness / ARCH-010).
+- Follow-up: none.
 
 ## 2026-10-24 — refactor(doc): extract doc-key constants into doc_keys module
 

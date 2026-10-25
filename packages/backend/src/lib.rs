@@ -530,16 +530,17 @@ pub async fn create_app_from_endpoint(
         compaction_tracker: Arc::new(IdleTracker::new()),
     });
 
-    // Re-establish live doc sync for previously joined shares. This must run
-    // before anything opens those docs without sync mode: iroh-docs keeps the
-    // sync flag of the first open and never upgrades it, so a plain open first
-    // would leave the replica permanently out of live sync.
+    // Re-establish live doc sync for previously joined shares: re-import each
+    // stored doc ticket and `start_sync` it. Startup keeps this first so the
+    // doc readers below index resumed doc state; open ordering alone never
+    // gates sync, since the docs actor upgrades `state.sync |= opts.sync` on
+    // any later open and a plain open cannot block a later `start_sync()`.
     crate::handlers::join_pipeline::resume_joined_doc_syncs(&state).await;
 
     // Deny-by-default: rebuild the hash → share index from the persisted doc
     // manifests before the router accepts connections, so blob authorization
-    // never serves from an empty index. Runs after the sync resume above for
-    // the same reason: `docs.open()` must not be the first open of a doc.
+    // never serves from an empty index. Runs after the sync resume above so it
+    // indexes the resumed doc state.
     let indexed_hashes =
         services::share_service::rebuild_blob_share_index(&state.docs, &state.blob_share_index)
             .await?;
