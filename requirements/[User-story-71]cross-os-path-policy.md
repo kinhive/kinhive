@@ -2,7 +2,7 @@
 
 ## Status
 
-State: Defined
+State: In Progress
 Readiness: Analysis complete (`GGQPA-XXX-202610250035-[Analysis]-cross-os-path-policy.md`). Open questions 1, 3, 4, 5 and 8 need owner answers before the Canvas. This story covers slices B1 and B2 (wire grammar v2, lossless producer, handle-based containment, mapping table, case and normalization collision aliases). Slices B3 (Windows and macOS materializers plus CI) and B4 (web UI) are follow-up stories.
 Related: SEC-003 / PR #28 (`SafeRelativePath`), Story 68 TB-DOC-KEY contract, Story 70 three-peer scenario harness (PR #34). Supersedes staged analysis `GGQPA-XXX-202610242330-[Analysis]-strict-canonical-peer-paths.md`.
 

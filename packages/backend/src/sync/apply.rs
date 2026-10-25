@@ -298,10 +298,13 @@ fn init_root<F: FileSystem>(fs: &F, root_path: &Path) -> Result<SafeRoot, String
 }
 
 fn resolve_under_root(root: &SafeRoot, raw: &str) -> Result<(String, PathBuf), String> {
-    let relative_path =
-        SafeRelativePath::parse(raw).map_err(|err| format!("unsafe relative path: {err}"))?;
-    let full_path = root.join(&relative_path);
-    Ok((relative_path.as_str().to_string(), full_path))
+    let relative_path = SafeRelativePath::parse(raw.as_bytes())
+        .map_err(|err| format!("unsafe relative path: {err}"))?;
+    let full_path = root
+        .join(&relative_path)
+        .map_err(|err| format!("unsafe relative path: {err}"))?;
+    // Parsing is canonical-only, so `raw` is already the canonical wire form.
+    Ok((raw.to_string(), full_path))
 }
 
 #[cfg(test)]
@@ -414,6 +417,14 @@ mod tests {
                 bytes: Some(Bytes::from_static(b"pwned")),
             },
             FsApplyWork {
+                action: ReconciliationAction::Create {
+                    relative_path: "nul\0byte.txt".to_string(),
+                    content_hash: "hash".to_string(),
+                    last_seen_revision: "rev".to_string(),
+                },
+                bytes: Some(Bytes::from_static(b"pwned")),
+            },
+            FsApplyWork {
                 action: ReconciliationAction::Delete {
                     relative_path: "../escape.txt".to_string(),
                 },
@@ -443,26 +454,109 @@ mod tests {
         assert!(!temp.path().join("escape3.txt").exists());
     }
 
+    /// Non-canonical keys are rejected, never normalized, and the local file
+    /// tree is untouched.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-001)
     #[test]
-    fn dot_segments_are_normalized_before_apply() {
+    fn non_canonical_paths_are_rejected_without_touching_the_filesystem() {
         let temp = TempDir::new().expect("temp dir");
         let root = temp.path().join("root");
-        let batch = vec![FsApplyWork {
-            action: ReconciliationAction::Create {
-                relative_path: "a/./b//c.txt".to_string(),
-                content_hash: "hash".to_string(),
-                last_seen_revision: "rev".to_string(),
+        let batch = vec![
+            FsApplyWork {
+                action: ReconciliationAction::Create {
+                    relative_path: "a/./b//c.txt".to_string(),
+                    content_hash: "hash".to_string(),
+                    last_seen_revision: "rev".to_string(),
+                },
+                bytes: Some(Bytes::from_static(b"content")),
             },
-            bytes: Some(Bytes::from_static(b"content")),
-        }];
+            FsApplyWork {
+                action: ReconciliationAction::Create {
+                    relative_path: "./a/b".to_string(),
+                    content_hash: "hash".to_string(),
+                    last_seen_revision: "rev".to_string(),
+                },
+                bytes: Some(Bytes::from_static(b"content")),
+            },
+            FsApplyWork {
+                action: ReconciliationAction::Create {
+                    relative_path: "a/b/".to_string(),
+                    content_hash: "hash".to_string(),
+                    last_seen_revision: "rev".to_string(),
+                },
+                bytes: Some(Bytes::from_static(b"content")),
+            },
+        ];
 
         let out = apply_batch(&root, batch);
-        assert!(matches!(out[0].kind, FsApplyResultKind::Success { .. }));
-        assert_eq!(out[0].relative_path, "a/b/c.txt");
-        assert_eq!(
-            std::fs::read(root.join("a/b/c.txt")).expect("written file"),
-            b"content"
-        );
+        for result in &out {
+            assert!(
+                matches!(result.kind, FsApplyResultKind::Error { .. }),
+                "path: {}",
+                result.relative_path
+            );
+        }
+        assert!(!root.join("a").exists());
+    }
+
+    /// Names that some OS legitimately allows materialize byte for byte; in
+    /// particular `a\b` and `a/b` are different names and never overwrite each
+    /// other.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-002)
+    #[cfg(unix)]
+    #[test]
+    fn awkward_but_legal_names_materialize_verbatim() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let temp = TempDir::new().expect("temp dir");
+        let root = temp.path().join("root");
+        let names: [&[u8]; 5] = [b"meeting 10:30.txt", b"a\\b", b"a:b", b"a.", b"CON.txt"];
+        let batch: Vec<FsApplyWork> = names
+            .iter()
+            .map(|name| {
+                let relative = String::from_utf8(name.to_vec()).expect("utf-8 name");
+                FsApplyWork {
+                    action: ReconciliationAction::Create {
+                        relative_path: relative,
+                        content_hash: "hash".to_string(),
+                        last_seen_revision: "rev".to_string(),
+                    },
+                    bytes: Some(Bytes::from_static(b"content")),
+                }
+            })
+            .chain(std::iter::once(FsApplyWork {
+                action: ReconciliationAction::Create {
+                    relative_path: "a/b".to_string(),
+                    content_hash: "hash".to_string(),
+                    last_seen_revision: "rev".to_string(),
+                },
+                bytes: Some(Bytes::from_static(b"content")),
+            }))
+            .collect();
+
+        let out = apply_batch(&root, batch);
+        for result in &out {
+            assert!(
+                matches!(result.kind, FsApplyResultKind::Success { .. }),
+                "path: {} — {:?}",
+                result.relative_path,
+                result.kind
+            );
+        }
+        for name in names {
+            let path = root.join(OsStr::from_bytes(name));
+            assert_eq!(
+                std::fs::read(&path).expect("verbatim name written"),
+                b"content",
+                "name: {name:?}"
+            );
+        }
+        // `a\b` (one backslash-named file) and `a/b` (directory a, file b)
+        // coexist.
+        assert!(root.join("a").join("b").exists());
     }
 
     #[cfg(unix)]

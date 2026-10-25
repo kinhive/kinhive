@@ -167,12 +167,22 @@ fn apply_direct_file_cache_limits(
 // ── utilities ─────────────────────────────────────────────────────────────────
 
 fn normalize_relative_path(full_path: &Path, root_path: &Path) -> Option<String> {
-    let rel = full_path.strip_prefix(root_path).ok()?;
-    let rel = rel.to_string_lossy().replace('\\', "/");
-    if rel.is_empty() {
-        return None;
+    // Lossless wire form (TB-DOC-KEY v2): no backslash rewriting, no U+FFFD
+    // substitution — distinct local names must produce distinct document keys.
+    // Non-UTF-8 names cannot pass the String-keyed file states and mirror
+    // state yet; they are skipped with a warning instead of being aliased
+    // onto a lossy key.
+    let wire = crate::sync::wire_path::wire_path_under_root(full_path, root_path)?;
+    match std::str::from_utf8(wire.as_bytes()) {
+        Ok(rel) => Some(rel.to_string()),
+        Err(_) => {
+            watcher_warn_global!(
+                path = %full_path.display(),
+                "skipping non-UTF-8 file name until byte-keyed mirror state lands"
+            );
+            None
+        }
     }
-    Some(rel)
 }
 
 async fn open_doc(docs: &DocsApi, doc_id: NamespaceId) -> Result<iroh_docs::api::Doc> {
@@ -919,7 +929,39 @@ async fn incremental_scan(
 mod tests {
     use super::WatcherRuntimeConfig;
     use super::apply_direct_file_cache_limits;
+    use super::normalize_relative_path;
     use tokio::time::Duration;
+
+    /// The producer emits the exact local name bytes: `a\b` and `a/b` are
+    /// different names and produce different keys, and colon names keep their
+    /// colons (`meeting 10:30.txt`).
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-004)
+    #[test]
+    fn relative_paths_carry_name_bytes_verbatim() {
+        let root = std::path::Path::new("/share");
+
+        let backslash = normalize_relative_path(std::path::Path::new("/share/a\\b"), root);
+        assert_eq!(backslash.as_deref(), Some("a\\b"));
+
+        let nested = normalize_relative_path(std::path::Path::new("/share/a/b"), root);
+        assert_eq!(nested.as_deref(), Some("a/b"));
+        assert_ne!(backslash, nested);
+
+        let colon = normalize_relative_path(std::path::Path::new("/share/meeting 10:30.txt"), root);
+        assert_eq!(colon.as_deref(), Some("meeting 10:30.txt"));
+
+        // No Unicode normalization: NFD and NFC siblings stay distinct.
+        let nfd = normalize_relative_path(std::path::Path::new("/share/cafe\u{301}.txt"), root);
+        let nfc = normalize_relative_path(std::path::Path::new("/share/caf\u{e9}.txt"), root);
+        assert_ne!(nfd, nfc);
+
+        // Paths outside the root have no relative form.
+        assert_eq!(
+            normalize_relative_path(std::path::Path::new("/elsewhere/x"), root),
+            None
+        );
+    }
 
     fn test_cfg(max_files: usize, max_bytes: usize) -> WatcherRuntimeConfig {
         WatcherRuntimeConfig {

@@ -86,9 +86,16 @@ pub async fn fetch_meta_sizes(
     };
     tokio::pin!(stream);
     while let Some(Ok(entry)) = stream.next().await {
-        let key = String::from_utf8_lossy(entry.key()).to_string();
-        if let Some(rel) = key.strip_prefix(crate::doc_keys::META_FILE_PREFIX)
-            && !rel.is_empty()
+        let Some(rel) = crate::doc_keys::meta_file_key_payload(entry.key()) else {
+            continue;
+        };
+        // Only exact UTF-8 payloads can be matched against the String-keyed
+        // manifest later; a lossy decode would alias distinct wire paths onto
+        // one size entry.
+        let Ok(rel) = std::str::from_utf8(rel) else {
+            continue;
+        };
+        if !rel.is_empty()
             && let Ok(raw) = blobs.get_bytes(entry.content_hash()).await
             && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw)
             && let Some(sz) = val["size"].as_u64()
@@ -117,10 +124,23 @@ pub async fn rebuild_blob_share_index(
             continue;
         };
         let mut hashes = Vec::new();
+        let mut rejected_keys = 0usize;
         let stream = doc.get_many(Query::single_latest_per_key()).await?;
         tokio::pin!(stream);
         while let Some(entry) = stream.next().await {
-            hashes.push(entry?.content_hash());
+            let entry = entry?;
+            rejected_keys += usize::from(crate::sync::wire_path::is_rejected_wire_key(entry.key()));
+            hashes.push(entry.content_hash());
+        }
+        if rejected_keys > 0 {
+            // Startup audit: count only — rejected keys are recorded as
+            // conflicts on the next sync, never deleted, and every previously
+            // replicated file stays in place.
+            tracing::warn!(
+                share_id = %doc_id,
+                rejected_keys,
+                "file: keys rejected by the canonical wire grammar"
+            );
         }
         total += hashes.len();
         index.replace_share(&doc_id.to_string(), &hashes).await;
@@ -129,6 +149,35 @@ pub async fn rebuild_blob_share_index(
 }
 
 // ── Sync orchestration ───────────────────────────────────────────────────────
+
+/// Record a blocked or unmirrorable shared path as an
+/// `incoming_shared_path_blocked` conflict. The conflict row carries a
+/// truncated lossy rendering of the raw wire path — display only, never used
+/// for filesystem work.
+async fn record_unsafe_path_conflict(
+    state: &AppState,
+    share_id: &str,
+    rel_raw: &[u8],
+    details: &str,
+) {
+    let shown: String = String::from_utf8_lossy(rel_raw).chars().take(256).collect();
+    if let Err(record_err) = state
+        .mirror_state
+        .record_conflict(
+            share_id,
+            &shown,
+            ConflictKind::IncomingSharedPathBlocked,
+            details,
+        )
+        .await
+    {
+        tracing::warn!(
+            space_id = %share_id,
+            error = %record_err,
+            "failed to record unsafe-path conflict"
+        );
+    }
+}
 
 /// Perform a single read-mirror sync cycle: fetch the remote manifest,
 /// reconcile with local state, and apply filesystem operations.
@@ -160,9 +209,14 @@ pub async fn sync_read_mirror_once(
         if !entry.file_type().is_file() {
             continue;
         }
-        let rel_path = match entry.path().strip_prefix(&root_path) {
-            Ok(p) => p.to_string_lossy().replace('\\', "/"),
-            Err(_) => continue,
+        let Ok(relative) = entry.path().strip_prefix(&root_path) else {
+            continue;
+        };
+        // Lossless wire form: no backslash rewriting, no U+FFFD substitution —
+        // distinct local names must map to distinct mirror entries. Non-UTF-8
+        // names cannot pass the String-keyed mirror state yet and are skipped.
+        let Some(rel_path) = crate::sync::wire_path::wire_path_string_from_local(relative) else {
+            continue;
         };
         if rel_path.is_empty() {
             continue;
@@ -237,43 +291,42 @@ pub async fn sync_read_mirror_once(
             };
             let entry = entry?;
             index_hashes.push(entry.content_hash());
-            let key = String::from_utf8_lossy(entry.key()).to_string();
-            if !key.starts_with(crate::doc_keys::FILE_PREFIX) {
+            let Some(rel_raw) = crate::doc_keys::file_key_payload(entry.key()) else {
                 continue;
-            }
-            let rel_raw = &key[5..];
-            if rel_raw.is_empty() {
-                continue;
-            }
+            };
             let rel_path = match crate::sync::SafeRelativePath::parse(rel_raw) {
-                Ok(rel) => rel.as_str().to_string(),
+                Ok(rel) => rel,
                 Err(err) => {
                     tracing::warn!(
                         space_id = %share_id,
-                        key = %key,
+                        key = %String::from_utf8_lossy(entry.key()),
                         error = %err,
                         "ignoring unsafe manifest key"
                     );
-                    let shown: String = rel_raw.chars().take(256).collect();
-                    if let Err(record_err) = state
-                        .mirror_state
-                        .record_conflict(
-                            &share_id,
-                            &shown,
-                            ConflictKind::IncomingSharedPathBlocked,
-                            &format!("Ignored unsafe shared path: {err}"),
-                        )
-                        .await
-                    {
-                        tracing::warn!(
-                            space_id = %share_id,
-                            error = %record_err,
-                            "failed to record unsafe-path conflict"
-                        );
-                    }
+                    record_unsafe_path_conflict(
+                        state,
+                        &share_id,
+                        rel_raw,
+                        &format!("Ignored unsafe shared path: {err}"),
+                    )
+                    .await;
                     continue;
                 }
             };
+            // Non-UTF-8 wire paths are v2-legal but cannot round-trip through
+            // the String-keyed manifest and mirror state yet. Skip them with a
+            // conflict row instead of aliasing distinct names onto one path.
+            let Ok(rel_path) = std::str::from_utf8(rel_path.as_bytes()) else {
+                record_unsafe_path_conflict(
+                    state,
+                    &share_id,
+                    rel_raw,
+                    "non-UTF-8 shared path cannot be mirrored by this node yet",
+                )
+                .await;
+                continue;
+            };
+            let rel_path = rel_path.to_string();
             incoming_manifest.push(IncomingManifestEntry {
                 relative_path: rel_path,
                 content_hash: entry.content_hash().to_string(),
@@ -1376,9 +1429,11 @@ pub async fn resolve_conflict(
                 .map_err(|e| AppError::internal(format!("failed to create mirror root: {e}")))?;
             let root = crate::sync::SafeRoot::new(Path::new(&mirror_root))
                 .map_err(|e| AppError::internal(format!("failed to resolve mirror root: {e}")))?;
-            let rel = crate::sync::SafeRelativePath::parse(&conflict.relative_path)
+            let rel = crate::sync::SafeRelativePath::parse(conflict.relative_path.as_bytes())
                 .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
-            let local_path = root.join(&rel);
+            let local_path = root
+                .join(&rel)
+                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
             root.verify_parent(&local_path)
                 .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
 

@@ -59,14 +59,19 @@ iroh-docs uses CRDT semantics with Last-Write-Wins (LWW) for same key:
 
 ## § Peer Path Safety
 
-<!-- Informed by: packages/backend/src/sync/safe_path.rs -->
+<!-- Informed by: packages/backend/src/sync/safe_path.rs, packages/backend/src/sync/wire_path.rs, requirements/[User-story-71]cross-os-path-policy.md -->
 
-Doc keys received from remote peers (`file:<path>`) are attacker-controlled and are never used as filesystem paths verbatim.
+Doc keys received from remote peers (`file:<path>`) are attacker-controlled and are never used as filesystem paths verbatim. The `file:` payload is a **TB-DOC-KEY v2 wire path**: a byte string in canonical form (Story 71). Two layers enforce it — the grammar (`SafeRelativePath::parse`, byte-based and canonical-only, plus the lossless producer encoder `wire_path_from_local` in `packages/backend/src/sync/`) and containment (`SafeRoot`, which keeps the joined location under the mirror root even through symlinks).
 
-- Every manifest key is parsed into a validated relative path at ingestion. Empty paths, absolute paths and `..` segments are rejected, as are NUL bytes, backslashes and colons (Windows drive letters, NTFS alternate data streams). Rejected keys are skipped and recorded as `incoming_shared_path_blocked` conflicts.
-- Manifest paths are normalized before reconciliation: `.` segments and duplicate or trailing separators are dropped, so tracked rows and manifest rows always compare equal.
-- Before any filesystem operation in the apply step (create/update/delete/rename) the path is validated again and resolved under the mirror root. Missing parent directories are created one level at a time inside the root, and a symlink that resolves outside the root blocks the operation with an error result — a rename validates both the source parent and the destination, and a failed validation never falls back to a write.
-- Conflict resolution (`POST /api/conflicts/resolve`) applies the same validation before writing remote content into the mirror root.
+Normative rules:
+
+- **DOC-KEY-001 (MUST).** A wire path is accepted only in canonical form: one or more non-empty segments separated by single `/`, no leading or trailing `/`, no `.` or `..` segment, no NUL byte. Parsing is the identity on success. A non-canonical key (`a//b`, `./a/b`, `a/b/`) is rejected — never normalized — and recorded as an `incoming_shared_path_blocked` conflict. Enforcing tests: `sync::safe_path::tests`, `sync::apply::tests::non_canonical_paths_are_rejected_without_touching_the_filesystem`.
+- **DOC-KEY-002 (MUST).** Rejection covers exactly cage escapes and non-canonical form (DOC-KEY-001) plus the wire bounds (DOC-KEY-003). Everything a given OS legitimately allows as a name is legal on the wire — `\`, `:`, control characters, trailing dots or spaces, reserved Windows device names, and non-UTF-8 bytes — and round-trips byte for byte. OS-level hazards of such names are neutralized at materialization time by the per-OS name policy, never by wire rejection. Enforcing tests: `sync::safe_path::tests::accepts_names_that_any_os_legitimately_allows`, `sync::apply::tests::awkward_but_legal_names_materialize_verbatim`.
+- **DOC-KEY-003 (MUST).** Wire bounds: at most 1020 bytes per segment, 16 KiB per path payload (separators included), and 256 segments. Enforcing test: `sync::safe_path::tests::enforces_wire_bounds_exactly`.
+- **DOC-KEY-004 (MUST).** The producer encodes local names losslessly (`wire_path_from_local`): name bytes verbatim — no backslash rewriting, no U+FFFD substitution, no Unicode normalization. Distinct local names produce distinct keys that all satisfy DOC-KEY-001. Enforcing tests: `sync::wire_path::tests`, `fs::watcher::tests::relative_paths_carry_name_bytes_verbatim`.
+- **DOC-KEY-005 (MUST).** Before any key payload reaches the filesystem it is parsed into `SafeRelativePath` and joined via `SafeRoot::join`; parent and target verification runs before writes and deletes, and conflict resolution (`POST /api/conflicts/resolve`) applies the same validation. A rejected key produces a conflict row and never a filesystem write. Enforcing tests: `sync::apply::tests` (traversal, absolute, NUL and symlink escapes).
+
+Flow: every manifest key is parsed into a validated relative path at ingestion (`packages/backend/src/services/share_service.rs`); rejected and not-yet-mirrorable keys are skipped and recorded as `incoming_shared_path_blocked` conflicts. The apply step (`packages/backend/src/sync/apply.rs`) parses every action path again and resolves it under the mirror root; missing parent directories are created one level at a time inside the root, and a symlink that resolves outside the root blocks the operation with an error result — a rename validates both the source parent and the destination, and a failed validation never falls back to a write. On startup `rebuild_blob_share_index` logs the number of `file:` keys the grammar rejects per share; nothing is deleted and previously replicated files stay in place.
 
 ## § Zero-Byte File Handling
 
