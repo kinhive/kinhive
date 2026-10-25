@@ -20,11 +20,9 @@ Facts checked on both hosts (2026-10-24):
 - **Network:** IPv4 is reachable only through the mikr.us NAT ports (`10000+ID` SSH, `20000+ID`, `30000+ID`). Each host has a public `/128` IPv6.
 - **The web container listens on `*:30123` / `*:30124` and is publicly reachable over IPv4.**
   - It proxies `/api/*` to the backend.
-  - The currently deployed build predates the admin-token gate (PR #29).
-  - As a result, `GET http://host-a.mikrus.xyz:30123/api/activity` returns `200` to anyone. The same holds for host-b.
-  - This is an open control plane and must be closed independently of this story (see AC 1).
-- **`ufw` is inactive on both hosts.**
-  - The firewall role exists but has not been applied with the current inventory.
+  - **Corrected (2026-10-25):** the admin-token gate (Story 68 / PR #29) IS deployed — an unauthenticated `GET /api/activity` now returns `401`, not `200`. (An earlier draft of this section claimed the control plane was open; that was stale.)
+  - The remaining exposure this story closes: the public UI shell is still served to anyone who can reach the web port, and the admin token travels as a bearer token over plain HTTP when the port is reached remotely.
+- **`ufw` is active on both hosts** (allowing SSH `22`, the web port, and the Iroh UDP port) — activated 2026-10-25 as the containment step below. Direct web-port access is still possible from anywhere until the reverse proxy + firewall tightening in this story closes it.
 
 ## Desired Outcome
 
@@ -50,6 +48,7 @@ Facts checked on both hosts (2026-10-24):
 
 - Simplest option: one `Caddyfile` block and no extra services. RAM use is about 20 to 30 MB.
 - It works for a single user.
+- **Chosen (owner, 2026-10-25).**
 - Weak points:
   - no MFA;
   - the password is sent on every request, though only over TLS;
@@ -60,7 +59,7 @@ Facts checked on both hosts (2026-10-24):
 - Real SSO with GitHub MFA, so there is no password to manage.
 - Adds a container of about 15 to 25 MB RAM and needs a GitHub OAuth app per hostname (or one app with two callback URLs).
 - Uses Caddy `forward_auth`, which matches the Story 69 contract exactly.
-- **Recommended.**
+- Not chosen — owner picked A (basic auth) as sufficient for a single user (2026-10-25).
 
 **C. Authelia (local users, TOTP/WebAuthn).**
 
@@ -94,11 +93,11 @@ In all cases mikr.us terminates TLS itself and forwards plain HTTP/HTTPS to the 
 
 **This removes the entire ACME/DNS-01 problem from this story.** Caddy (or any auth proxy) only needs to handle authentication and reverse-proxying; TLS is handled upstream by mikr.us.
 
-**Decision needed:** pick one subdomain form:
+**Decision made (owner, 2026-10-25): the `mikrus.cloud` dynamic subdomain.**
 
-- dynamic `wykr.es` (e.g. `host-a-30123.wykr.es`) — zero config, works today with the existing `30123`/`30124` bind;
-- dynamic `mikrus.cloud` — requires the auth proxy to bind `::` (trivial);
-- dedicated `bieda.it` subdomain via the mikr.us panel — nicer name, same setup cost as the above.
+- dynamic `wykr.es` (e.g. `host-a-30123.wykr.es`) — zero config, works with an assigned IPv4 port;
+- **dynamic `mikrus.cloud` (CHOSEN)** — `serwer-numer_portu.mikrus.cloud`; requires the auth proxy to bind `::` (trivial, web already does via `network_mode: host`);
+- dedicated `bieda.it` subdomain via the mikr.us panel — nicer name, same setup cost.
 
 ## Migration Plan
 
@@ -106,9 +105,9 @@ In all cases mikr.us terminates TLS itself and forwards plain HTTP/HTTPS to the 
    - ~~hot-patch both hosts to master (admin token enforced on `/api/*`)~~ **Done 2026-10-25.**
    - ~~activate `ufw` with the existing role~~ **Done 2026-10-25** (SSH 22, web port, Iroh UDP allowed; all else denied).
 2. Add a `proxy` role: a Caddy compose service, a `Caddyfile` template per host, and secrets from `<private-secrets>/`.
-3. Add the chosen auth (Option B: an oauth2-proxy service plus a GitHub OAuth app; secrets out of git).
+3. Add the chosen auth — **Option A: Caddy `basic_auth` with a bcrypt hash** (owner decision, 2026-10-25). The hash lives in `<private-secrets>/`, out of git.
 4. Configure Caddy to inject the admin token header toward `web` and `backend`, and stop publishing web and backend ports to `0.0.0.0` (bridge network only).
-5. Pick the mikr.us subdomain form (dynamic `wykr.es` / `mikrus.cloud`, or a dedicated `bieda.it` subdomain via the panel) and point it at the auth proxy's port. No certificate setup is needed.
+5. Point the chosen subdomain at the auth proxy's port — **`mikrus.cloud` dynamic subdomain** (owner, 2026-10-25): `serwer-numer_portu.mikrus.cloud`, app binds `::` (already true via `network_mode: host`). No certificate setup is needed.
 6. Update `docs/10-deployment.md`: access flow, rotating secrets, recovery when the IdP is unavailable (SSH tunnel `ssh -L` to the bridge as a break-glass path).
 
 ## Verification
@@ -134,11 +133,11 @@ In all cases mikr.us terminates TLS itself and forwards plain HTTP/HTTPS to the 
 - Exposing the Iroh/QUIC port through the proxy (P2P stays direct).
 - Replacing the in-app admin token (it stays as defense in depth; Story 69 decides whether it becomes opt-in).
 
-## Open Questions
+## Open Questions — RESOLVED (owner review, 2026-10-25)
 
-1. Auth option: B (GitHub OAuth, recommended), A (basic auth), D (Tailscale only), or B+D?
-2. Domain: the owner's own domain (which one, and which DNS provider for DNS-01), or a mikr.us subdomain?
-3. Should the in-app token gate stay enabled behind the proxy (defense in depth), or rely solely on the proxy once Story 69 makes the token opt-in?
+1. Auth option — **RESOLVED: A (Caddy + basic_auth, bcrypt hash).** The owner confirmed basic auth is sufficient ("To mi wystarczy"); the GitHub-OAuth option (B) is not needed for a single user. Simpler, one `Caddyfile` block, no extra services.
+2. Domain — **RESOLVED: the mikr.us `mikrus.cloud` dynamic subdomain** (`serwer-numer_portu.mikrus.cloud`, "Idziemy w to"). Requires the app to bind `::` (IPv6), which the web container already does via `network_mode: host`; mikr.us terminates TLS. No ACME/DNS-01.
+3. In-app token gate behind the proxy — **RESOLVED: keep it enabled (defense in depth) for now.** The owner is indifferent and defers to whether Story 69 (which would make the token opt-in) is done; it is not, so the token gate stays on. Revisit when Story 69 lands.
 
 ## Acceptance Criteria
 
