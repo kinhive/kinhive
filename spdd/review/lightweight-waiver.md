@@ -4,6 +4,17 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-25 — test(backend): add Spec: traceability links to blob_auth_security and claim_security
+
+- Scope: packages/backend/tests/blob_auth_security.rs, packages/backend/tests/claim_security.rs
+- Why lightweight: Story 68 traceability — comment-only `/// Spec:` annotations binding the two test files (SEC-005 blob auth, remote claim enforcement) to specs/authorization.md sections. No behavior change.
+- Risk check: `scripts/check-spec-links.sh` now reports all files linked (9 + 4 links); `cargo check --tests` clean; the annotated tests are unchanged.
+
+## 2026-10-25 — docs(specs): ID the literal MUST/SHOULD statements + add check-spec-ids.sh (Story 68 step 1+3)
+
+- Scope: specs/authorization.md, specs/space-identity.md, scripts/check-spec-ids.sh (new)
+- Why lightweight: Docs + tooling only (Story 68 migration steps 1 and 3 for the literal-RFC-keyword set). Adds stable IDs to the 5 literal MUST/MUST NOT statements (AUTH-001/002, SPACE-001/002/003) and an audit-only `check-spec-ids.sh` that reports ID coverage. No behavior change — labels only.
+- Risk check: `./scripts/check-spec-ids.sh` reports 7/7 literal statements ID'd (5 new + WEBPROXY-001/002), 0 unbound. Block-based detection verified against multi-line statements. Declarative statements remain for the audit walk (Story 68).
 ## 2026-10-25 — docs(specs): add the conformance-audit checklist (Story 68 step 4)
 
 - Scope: specs/conformance-audit.md (new)

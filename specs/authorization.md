@@ -78,9 +78,9 @@ Entitlement state is materialized from the event log into ticket projections.
 
 When a joiner calls `shareJoin` with an `entitlementId`:
 
-1. The entitlement MUST exist in the projection, be pending, and not expired/revoked
+1. **AUTH-001.** The entitlement MUST exist in the projection, be pending, and not expired/revoked
 2. If `grantee_node_id` is NULL, an `EntitlementClaimed` event binds it to the joiner's nodeId
-3. If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
+3. **AUTH-002.** If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
 4. The entitlement's Cedar policy is evaluated
 5. On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — this does not invalidate the grant of an already-claimed join
 6. Claims sharing an issued ticket are serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner

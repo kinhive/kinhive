@@ -119,8 +119,8 @@ Root paths are validated before use:
 
 A Read-capability peer may keep local-only files in the same filesystem directory as the synchronized mirror. If the owner later publishes a shared file at the same relative path:
 
-1. The application MUST NOT overwrite the peer's local-only file
-2. The application MUST NOT silently rename either file
-3. The application MUST raise an error-level synchronization conflict
+1. **SPACE-001.** The application MUST NOT overwrite the peer's local-only file
+2. **SPACE-002.** The application MUST NOT silently rename either file
+3. **SPACE-003.** The application MUST raise an error-level synchronization conflict
 4. Synchronization for that conflicted path remains incomplete until the user resolves the conflict
 5. Unrelated paths continue syncing when safe
