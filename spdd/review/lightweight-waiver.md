@@ -10,6 +10,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: Bugfix with a clear root cause (ARCH-014) — `BACKEND_STATS_HOST` is a backend bind-list feature whose comma syntax broke the web proxy's single-host URL interpolation, silently deadening `/api` on every deploy. Fix parses the first entry defensively (bracketing IPv6), fails startup on malformed values, and binds the proxy contract to a deploy-time `/api/nodeInfo` probe (WEBPROXY-001/002).
 - Risk check: `pnpm --filter @kinhive/web test:unit` (147 passed) and `test:integration` (22 passed, incl. 5 new `parseBackendStatsHost` cases); prettier + eslint clean. No backend (Rust) changes.
 - Follow-up: Story 77 in `requirements/` will carry the full narrative; this commit lands the fix ahead of any Ansible deploy because the deploy itself is what turns the latent bug live.
+## 2026-10-25 — docs: mark the compose e2e admin token test-only (SEC-013)
+
+- Scope: docker-compose.yml, docs/07-testing-strategy.md
+- Why lightweight: Docs-only. The dev/test compose rig ships `BACKEND_ADMIN_TOKEN:-e2e-admin-token` (accepted for e2e; prod compose defaults to empty and the backend generates `admin.token`); the token is now labeled test-only in the compose file and the testing docs state the rig must never run on a reachable host.
+- Risk check: comment and docs text only — no behavior change, no code staged.
+- Follow-up: none.
+
 ## 2026-10-25 — fix(backend): shut down gracefully on SIGTERM (STD-009)
 
 - Scope: packages/backend/src/lib.rs

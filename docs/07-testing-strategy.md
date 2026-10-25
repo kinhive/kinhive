@@ -177,6 +177,8 @@ E2E tests and multi-peer dev instances use isolated ports to avoid conflicts:
 
 Multi-container Docker Compose tests with two separate Iroh peers communicating over a bridge network. Validates production-like deployment and cross-peer sync.
 
+**Security note:** this rig ships a fixed test-only admin token (`BACKEND_ADMIN_TOKEN:-e2e-admin-token`), so the dev/test rig must never run on a reachable host — local or CI only.
+
 ```bash
 # Build images and start stack
 docker compose up --build -d
