@@ -26,6 +26,10 @@
 | 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | 📐     |
 | 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                     | 📐     |
 | 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                | 📐     |
+| 71  | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md)                              | 📐     |
+| 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | 📐     |
+| 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                              | 📐     |
+| 76  | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md)                                  | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
@@ -46,6 +50,8 @@
 | 40  | [CI Performance Improvements (Remaining Items)]([User-story-40]ci-performance-remaining-items.md)                                             | ⏸️🔶   |
 | 46  | [BlobShareIndex Bounded Memory (SQLite-Backed)]([User-story-46]blob-share-index-bounded-memory.md)                                            | ⏸️📝   |
 | 61  | [Clean Up pnpm Overrides When Upstream Ships Patched Versions]([User-story-61]clean-up-pnpm-overrides-when-upstream-ship-patched-versions.md) | ⏸️📐   |
+| 73  | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md)                                            | ⏸️📐   |
+| 74  | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md)                                          | ⏸️📐   |
 | 1   | [Backend Memory Budgets and Regression Guards]([User-story-1]backend-memory-budgets-and-regression-guards.md)                                 | ✅     |
 | 2   | [Dependency Upgrade Program and Verification]([User-story-2]dependency-upgrade-program-and-verification.md)                                   | ✅     |
 | 3   | [Shared Folder UI Flow Redesign (Phase 2 and 3)]([User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md)                               | ✅     |
@@ -98,4 +104,4 @@
 
 ---
 
-_70 active stories · 0 archived stories · last updated 2026-10-24 23:02 UTC_
+_76 active stories · 0 archived stories · last updated 2026-10-25 00:45 UTC_
