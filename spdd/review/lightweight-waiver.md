@@ -664,3 +664,9 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: docs-only reconciliation of planning artifacts after the full-SPDD implementation commit; no code or behavior change.
 - Risk check: at the implementation commit the web build is green, 164 web unit tests and 22 integration tests pass, lint and format:check are clean, and check:openapi:generated reports all three generated artifacts up to date.
 - Follow-up: optional backend tightening of the Share schema (name/createdAt/rootPath as required, matching serde's unconditional serialization) is a candidate for a later story.
+## 2026-10-26 — Story 67: upgrade iroh family to 1.4.x
+
+- Scope: packages/backend/Cargo.toml, packages/backend/src/auth.rs, packages/backend/src/handlers/peer_api.rs, packages/backend/tests/api_peers.rs, specs/endpoint-runtime.md
+- Why lightweight: Version bump (iroh 1.0.0-rc.0 -> 1.4.1, iroh-docs 0.99.0 -> 0.101.0, iroh-blobs 0.101.0 -> 0.103.1, iroh-gossip 0.99.0 -> 0.101.0) plus API breakage fixes (auth, peer_api, tests). No new business logic — adapts existing code to the upgraded iroh API surface and updates the endpoint-runtime spec.
+- Risk check: cargo check --tests clean; full pnpm test:backend gate to be run before push.
+- Follow-up: confirm connectionPath now reports real values on the 1.4.x API.
