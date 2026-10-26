@@ -30,6 +30,7 @@
 | 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | 📐     |
 | 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                              | 📐     |
 | 76  | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md)                                  | 📐     |
+| 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
@@ -104,4 +105,4 @@
 
 ---
 
-_76 active stories · 0 archived stories · last updated 2026-10-25 10:27 UTC_
+_77 active stories · 0 archived stories · last updated 2026-10-26 00:09 UTC_
