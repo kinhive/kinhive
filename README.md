@@ -199,6 +199,7 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 | Variable             | Default in scripts | Purpose                                                                                      |
 | -------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
 | `WEB_PORT`           | `3000`             | Web server port                                                                              |
+| `WEB_HOST`           | `127.0.0.1`        | Bind address for the web server (unset = loopback, empty = all interfaces)                   |
 | `BACKEND_STATS_HOST` | `localhost`        | Host the `/api` proxy forwards to                                                            |
 | `BACKEND_STATS_PORT` | `46815`            | Backend API port used by the proxy                                                           |
 | `NODE_ENV`           | unset              | Uses `.env.test` when set to `test`, otherwise `.env.local` if `WEB_PORT` is not already set |

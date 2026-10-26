@@ -62,19 +62,30 @@ describe("adminToken", () => {
 		expect(getAdminToken()).toBeNull();
 		expect(() => setAdminToken("abc123")).not.toThrow();
 		expect(() => clearAdminToken()).not.toThrow();
-		expect(() => handleUnauthorized()).not.toThrow();
+		expect(() => handleUnauthorized(true)).not.toThrow();
 		expect(hasAdminToken()).toBe(false);
 	});
 
-	it("drops the token and reloads on unauthorized responses", () => {
+	it("drops the token and reloads when the rejected request carried it", () => {
 		stubStorage();
 		setAdminToken("abc123");
 		const reload = vi.fn();
 		vi.stubGlobal("location", { reload });
 
-		handleUnauthorized();
+		handleUnauthorized(true);
 
 		expect(getAdminToken()).toBeNull();
 		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate" (WEBGATE-002)
+	it("does not reload on a credential-free 401", () => {
+		stubStorage();
+		const reload = vi.fn();
+		vi.stubGlobal("location", { reload });
+
+		handleUnauthorized(false);
+
+		expect(reload).not.toHaveBeenCalled();
 	});
 });

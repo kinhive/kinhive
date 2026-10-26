@@ -52,7 +52,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 	});
 
 	if (res.status === 401) {
-		handleUnauthorized();
+		handleUnauthorized(token !== null);
 		throw new Error("API Error: Unauthorized");
 	}
 

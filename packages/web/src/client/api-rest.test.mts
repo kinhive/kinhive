@@ -113,4 +113,31 @@ describe("apiRestClient", () => {
 		expect(reload).toHaveBeenCalledTimes(1);
 		vi.unstubAllGlobals();
 	});
+
+	// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate" (WEBGATE-002)
+	it("does not reload on a 401 that carried no bearer token", async () => {
+		const store = new Map<string, string>();
+		vi.stubGlobal("localStorage", {
+			getItem: (key: string) => store.get(key) ?? null,
+			setItem: (key: string, value: string) => store.set(key, value),
+			removeItem: (key: string) => store.delete(key),
+		});
+		const reload = vi.fn();
+		vi.stubGlobal("location", { reload });
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 401,
+				statusText: "Unauthorized",
+				text: async () => "",
+			}),
+		);
+
+		await expect(apiRestClient.listShares()).rejects.toThrow(
+			"API Error: Unauthorized",
+		);
+		expect(reload).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
 });
