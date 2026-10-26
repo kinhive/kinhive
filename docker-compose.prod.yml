@@ -15,7 +15,9 @@
 #
 # Ports on the host (configure via env or .env next to this file):
 #   IROH_BIND_PORT  UDP — the Iroh QUIC port (forward UDP to it on the host)
-#   WEB_PORT        TCP — the web UI + /api proxy
+#   WEB_PORT        TCP — the web UI + /api proxy, bound to WEB_HOST
+#   WEB_HOST        bind address for the web UI (empty = all interfaces; the
+#                   `proxy` profile fronts it with Caddy on the public port)
 #   BACKEND_STATS_PORT  TCP — backend HTTP API; the binary binds 127.0.0.1 by
 #                       default and the web server reaches it over loopback.
 #                       Every /api route requires the admin token
@@ -50,6 +52,7 @@ services:
     restart: unless-stopped
     network_mode: host
     environment:
+      WEB_HOST: ${WEB_HOST:-}
       WEB_PORT: ${WEB_PORT:-3000}
       BACKEND_STATS_HOST: 127.0.0.1
       BACKEND_STATS_PORT: ${BACKEND_STATS_PORT:-46815}
@@ -68,6 +71,23 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+
+  # Owner-only web access (Story 72): Caddy answers the public WEB_PORT with an
+  # HTTP basic-auth challenge and proxies authenticated traffic to the web UI on
+  # loopback, injecting the pinned admin token upstream. Started only with
+  # `--profile proxy` (the `proxy` Ansible role does that); stacks without the
+  # role keep serving the web UI directly.
+  proxy:
+    image: caddy:2.11.7-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
+    restart: unless-stopped
+    network_mode: host
+    profiles: ["proxy"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/admin_token:/run/secrets/admin_token:ro
+    depends_on:
+      web:
+        condition: service_healthy
 
 volumes:
   backend-data:

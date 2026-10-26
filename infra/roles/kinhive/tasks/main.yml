@@ -1,6 +1,8 @@
 ---
 # Deploys the production stack from docker-compose.prod.yml (Story 65).
-# Ports derive from mikrus_id: Iroh QUIC/UDP 20000+ID, web 30000+ID.
+# Ports derive from mikrus_id: Iroh QUIC/UDP 20000+ID, public web 30000+ID.
+# The web UI itself binds loopback on kinhive_web_internal_port; the `proxy`
+# role's Caddy owns the public port with HTTP basic auth (Story 72).
 
 - name: Create deployment directory
   ansible.builtin.file:
@@ -14,11 +16,36 @@
     dest: "{{ kinhive_dir }}/docker-compose.prod.yml"
     mode: "0644"
 
+- name: Check the pinned admin token file exists (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ backend_admin_token_file }}"
+  register: admin_token_stat
+
+- name: Fail with instructions when the admin token file is missing
+  ansible.builtin.fail:
+    msg: >-
+      Admin token file not found at {{ backend_admin_token_file }}. Generate a
+      long random token (openssl rand -hex 32), store it there with chmod 600,
+      and re-run. The same value feeds the backend (BACKEND_ADMIN_TOKEN) and
+      the Caddy upstream injection. Never commit it.
+  when: not admin_token_stat.stat.exists
+
+- name: Read the pinned admin token (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ backend_admin_token_file }}"
+  register: backend_admin_token_raw
+  no_log: true
+
 - name: Write compose .env (ports derived from mikrus_id)
   ansible.builtin.template:
     src: env.j2
     dest: "{{ kinhive_dir }}/.env"
     mode: "0600"
+  no_log: true
 
 - name: Check GHCR PAT file exists (operator host)
   delegate_to: localhost
@@ -77,7 +104,7 @@
 - name: Wait for the web port to accept connections
   ansible.builtin.wait_for:
     host: 127.0.0.1
-    port: "{{ 30000 + (mikrus_id | int) }}"
+    port: "{{ kinhive_web_internal_port }}"
     timeout: 60
 
 - name: Verify the Iroh QUIC/UDP socket is bound (UDP — ss, not TCP wait_for)
@@ -92,7 +119,7 @@
 # 502/5xx/000 means the proxy is dead; 200 means the gate is off (exposure).
 - name: Verify the web /api proxy reaches the backend (expect 401)
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ 30000 + (mikrus_id | int) }}/api/nodeInfo"
+    url: "http://127.0.0.1:{{ kinhive_web_internal_port }}/api/nodeInfo"
     status_code: 401
     return_content: false
   register: api_probe

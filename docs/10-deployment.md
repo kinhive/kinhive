@@ -11,8 +11,11 @@ Each host runs the same stack from `docker-compose.prod.yml`:
 - **backend** (`backend-rs`) — HTTP API plus the Iroh QUIC/UDP P2P endpoint. State lives in
   the `backend-data` volume at `/data/iroh` (SQLite stores, Iroh blob/doc stores).
 - **web** — static UI + `/api` reverse proxy to the backend on `127.0.0.1`.
+- **proxy** (optional, Story 72) — Caddy answering the public web port with an
+  HTTP basic-auth challenge and reverse-proxying to the web UI on loopback
+  (owner-only web access).
 
-Both containers use `network_mode: host`. The Iroh endpoint must see raw UDP and the host's
+All containers use `network_mode: host`. The Iroh endpoint must see raw UDP and the host's
 IPv6 address to accept direct peer connections; Docker NAT would break both.
 
 ## Images
@@ -50,11 +53,12 @@ are TCP-only. Each host also has its own public IPv6 (no NAT).
 
 For a host with ID `123` on `srvNN.mikr.us`:
 
-| Purpose            | Env var          | Value   | Public endpoint                  |
-| ------------------ | ---------------- | ------- | -------------------------------- |
-| Iroh QUIC (UDP)    | `IROH_BIND_PORT` | `20123` | `srvNN.mikr.us:20123` (UDP)      |
-| Web UI + API (TCP) | `WEB_PORT`       | `30123` | `http://srvNN.mikr.us:30123`     |
-| SSH                | —                | `10123` | `ssh root@srvNN.mikr.us -p10123` |
+| Purpose                                    | Env var          | Value   | Public endpoint                     |
+| ------------------------------------------ | ---------------- | ------- | ----------------------------------- |
+| Iroh QUIC (UDP)                            | `IROH_BIND_PORT` | `20123` | `srvNN.mikr.us:20123` (UDP)         |
+| Caddy login challenge + `/api` proxy (TCP) | `WEB_PORT`       | `30123` | `https://serwer-30123.mikrus.cloud` |
+| Web UI (loopback only)                     | —                | `3000`  | proxied by Caddy; SSH-tunnel target |
+| SSH                                        | —                | `10123` | `ssh root@srvNN.mikr.us -p10123`    |
 
 `IROH_BIND_PORT` pins the QUIC/UDP socket to the forwarded port (see
 `specs/endpoint-runtime.md` § "UDP Bind Port Pinning") so peers connect directly instead of
@@ -69,16 +73,21 @@ directly (no port forwarding involved).
 ## Automated deployment with Ansible (recommended)
 
 Host setup and stack deployment are automated with the Ansible code in `infra/`
-(roles `base` → `docker` → `kinhive`), run **from your own machine — not CI**:
+(roles `base` → `docker` → `kinhive` → `proxy`), run **from your own machine —
+not CI**. Run it from the `infra/` directory (`ansible.cfg` there sets
+`roles_path`):
 
 ```bash
-ansible-playbook -i <private-inventory> infra/playbooks/site.yml
+cd infra
+ansible-playbook -i <private-inventory> playbooks/site.yml
 ```
 
 The real inventory (hostnames, SSH ports, key paths) and the GHCR PAT live in a
 private directory **outside git** — the repository only contains placeholder
 values. Per-host ports derive from the `mikrus_id` variable (`IROH_BIND_PORT` =
-`20000+ID`, `WEB_PORT` = `30000+ID`). The `base` role also installs and enables a
+`20000+ID`, public web port = `30000+ID`). The web UI binds loopback only; the
+`proxy` role's Caddy takes the public web port behind a login challenge
+(Story 72, below). The `base` role also installs and enables a
 host firewall (`ufw`) that allows only SSH, `WEB_PORT` (TCP) and `IROH_BIND_PORT`
 (UDP) — set `kinhive_firewall_enabled: false` for hosts that carry an external
 firewall. The SSH allow covers the LOCAL sshd port
@@ -87,11 +96,13 @@ firewall. The SSH allow covers the LOCAL sshd port
 before the first run. The
 playbooks are idempotent: re-run them anytime; a second run reports no changes.
 
-The deploy verify step also probes `/api/nodeInfo` on the web port and fails the
-play unless it answers `401` — this proves the web `/api` proxy reaches the
+The deploy verify step also probes `/api/nodeInfo` on the loopback web port and
+fails the play unless it answers `401` — this proves the web `/api` proxy reaches the
 backend and the admin-token gate is on (`specs/web-infrastructure.md` §
 "API Proxy", WEBPROXY-002). A deploy that leaves `/api` dead (`502`) or the gate
-off (`200`) is rejected instead of passing silently.
+off (`200`) is rejected instead of passing silently. The `proxy` role
+additionally verifies the perimeter: unauthenticated requests get a `401`
+challenge and foreign-`Host` requests get their connection closed.
 
 See `infra/README.md` for the layout and prerequisites.
 
@@ -114,6 +125,10 @@ docker compose -f docker-compose.prod.yml up -d
 Then create a share in the web UI on host A, generate a ticket, and redeem it from host B's
 UI. Files sync directly between the two hosts over QUIC.
 
+Manual setups serve the web UI directly on `WEB_PORT`; the Story 72 login
+challenge is opt-in via the `proxy` compose profile, whose Caddyfile the
+`proxy` Ansible role renders and validates.
+
 ## Admin token
 
 The control plane (`/api/*`) requires the node's admin token
@@ -126,16 +141,94 @@ docker compose -f docker-compose.prod.yml exec backend cat /data/iroh/admin.toke
 ```
 
 To pin your own token instead of the generated one, set `BACKEND_ADMIN_TOKEN` in
-`.env` before the first boot (it is never written to disk). The token is
+`.env` before the first boot. The Ansible flow does exactly that: it reads the
+pinned token from `<private-secrets>/backend_admin_token_<host>` (chmod 600,
+outside git) into the 0600 `.env`, and the `proxy` role injects the same value as
+`Authorization: Bearer …` toward the web backend — behind the Caddy challenge the
+owner never types it. The token is
 bearer-equivalent to full owner authority over the node: anyone holding it can
 create shares and issue tickets, so treat it like a password and put TLS in front
 of `WEB_PORT` (mikr.us subdomains terminate HTTPS; for a bare IP deployment use a
 reverse proxy or VPN).
 
+## Owner-only web access (Story 72)
+
+Both mikr.us hosts serve the web UI through Caddy (the `proxy` Ansible role):
+the public port answers with an HTTP basic-auth challenge and proxies
+authenticated traffic to the web UI on loopback, injecting the pinned admin
+token toward the backend. Only the configured hostname is served — direct
+IP/IPv6 access and any other `Host` header get the connection closed with no
+response.
+
+### How the owner logs in
+
+Open `https://<host-name>/` (the host's mikr.us subdomain). The browser
+challenges for user + password; enter the pair kept in the password manager.
+The password is never stored on any host — only its bcrypt hash is. The
+in-app admin-token gate stays behind the challenge as defense in depth.
+
+### Secrets (operator host, never in git)
+
+| File under `<private-secrets>/` | Content                                |
+| ------------------------------------ | -------------------------------------- |
+| `web_basic_auth_user_<host>`         | login user (single line)               |
+| `web_basic_auth_hash_<host>`         | bcrypt hash from `caddy hash-password` |
+| `backend_admin_token_<host>`         | pinned admin token (§ Admin token)     |
+
+`<host>` is the Ansible inventory hostname of the host. Generate the hash
+without ever storing the password:
+
+```bash
+docker run --rm -it caddy:2.11.7-alpine caddy hash-password
+```
+
+### Rollout
+
+Prerequisite: the web image must honor `WEB_HOST` so the web UI binds loopback
+(Story 72 web slice); until that lands, the internal port is closed to the
+outside by the host firewall only.
+
+1. Create the three secret files per host (`chmod 600`) and keep the password in
+   the password manager.
+2. Set `proxy_public_hostname` (and any secret-path overrides) per host in the
+   private inventory.
+3. From `infra/`, run the playbook (above). The `proxy` role renders the 0600
+   Caddyfile, validates it with `caddy validate`, starts the `proxy` compose
+   profile and verifies the challenge (`401`) and the foreign-`Host` abort.
+4. From outside the host, verify the perimeter:
+   `curl https://<host-name>/api/activity -o /dev/null -w '%{http_code}'` → `401`;
+   `http://<host-ip>:<web-port>/` → no response.
+5. Owner verification (Story 72 AC3/AC11): log in on both hosts and confirm the
+   dashboard loads.
+
+### Rotating access
+
+- Password: run `caddy hash-password` again, replace
+  `web_basic_auth_hash_<host>`, re-run the playbook (Caddy reloads in place).
+- Login user: replace `web_basic_auth_user_<host>`, re-run the playbook.
+- Admin token: replace `backend_admin_token_<host>`, re-run the playbook
+  (rewrites `.env` and the Caddy injection file, restarting the stack).
+
+### Break-glass access
+
+If Caddy or the password is unavailable, the web UI is reachable through an SSH
+tunnel to its loopback port (SSH is the authentication):
+
+```bash
+ssh -L 3000:127.0.0.1:3000 -p <ssh-port> root@<host-ip>
+# then open http://127.0.0.1:3000/
+```
+
+The in-app admin-token gate still applies on that path — the pinned token lives
+in `<private-secrets>/backend_admin_token_<host>`.
+
 ## Operations
 
-- **Upgrade:** `docker compose -f docker-compose.prod.yml pull && up -d`.
-- **Rotate the admin token:** delete `/data/iroh/admin.token` and restart the backend (or
+- **Upgrade:** `docker compose -f docker-compose.prod.yml pull && up -d` (add
+  `--profile proxy` to also pull/refresh Caddy).
+- **Rotate the admin token:** replace `<private-secrets>/backend_admin_token_<host>`
+  and re-run the playbook (Ansible flow). On manual setups: delete
+  `/data/iroh/admin.token` and restart the backend (or
   set `BACKEND_ADMIN_TOKEN` in `.env`). Every client that stored the old token returns to
   the token gate.
 - **Backups:** back up the `backend-data` volume (`/data/iroh`). It holds the SQLite stores,
@@ -143,9 +236,11 @@ reverse proxy or VPN).
   Losing `secret.key` means losing the node identity: issued tickets and entitlements that
   reference it stop matching and must be re-issued. `admin.token` lives there too — back it
   up with the volume, or be prepared to re-enter a fresh token in the UI.
-- **HTTPS / domain:** mikr.us terminates HTTPS for its free subdomains; for your own domain
-  put Cloudflare (or any reverse proxy) in front of `WEB_PORT`.
-- **Logs:** `docker compose logs -f backend` (`RUST_LOG` controls verbosity).
+- **HTTPS / domain:** mikr.us terminates HTTPS for its free subdomains and forwards to the
+  pool port, which the `proxy` role serves behind a login challenge (Story 72); for your
+  own domain put Cloudflare (or any reverse proxy) in front of `WEB_PORT`.
+- **Logs:** `docker compose logs -f backend` (`RUST_LOG` controls verbosity). Caddy logs
+  to stdout too: `docker compose logs -f proxy`.
 
 ## Troubleshooting
 
@@ -156,6 +251,12 @@ reverse proxy or VPN).
   UDP port — `IROH_BIND_PORT` must be unique per host.
 - Identity changed after a restart: the `backend-data` volume was recreated or `secret.key`
   deleted. Restore the volume from backup.
+- No login prompt (or an empty reply) on the public port: the `proxy` service is not
+  running, or its Caddyfile host matcher does not match the `Host` header the mikr.us edge
+  forwards. Check `docker compose logs proxy`; if the loopback probe passes but the outside
+  check gets no response, set `proxy_public_hostname` to the hostname in the browser URL.
+- Login accepted but the dashboard never loads: the injected admin token and the backend
+  disagree (secret file and `.env` out of sync) — re-run the playbook.
 
 ## Fast iteration (hot-patch)
 

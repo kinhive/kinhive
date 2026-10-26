@@ -1,0 +1,20 @@
+---
+# HTTP basic auth in front of the web UI (Story 72). Caddy takes the public web
+# port and proxies to the web UI on loopback; the bcrypt hash and the admin
+# token live outside git (<private-secrets>/).
+proxy_enabled: true
+# Public hostname the owner reaches (the mikr.us subdomain of this host). The
+# real value lives in the private inventory — never commit one.
+proxy_public_hostname: ""
+# Listen on the pool-facing web port (base role: 30000+mikrus_id) and proxy to
+# the web UI container on loopback.
+proxy_listen_port: "{{ kinhive_web_port }}"
+proxy_upstream_host: "{{ kinhive_web_bind_host }}"
+proxy_upstream_port: "{{ kinhive_web_internal_port }}"
+# Owner credentials for the challenge, as files on the OPERATOR host: the user
+# (plain) and its bcrypt hash (`caddy hash-password`). The password itself is
+# never stored anywhere — it lives in the owner's password manager. One pair
+# per host, keyed by the Ansible inventory hostname.
+proxy_secrets_dir: "<private-secrets>"
+proxy_basic_auth_user_file: "{{ proxy_secrets_dir }}/web_basic_auth_user_{{ inventory_hostname }}"
+proxy_basic_auth_hash_file: "{{ proxy_secrets_dir }}/web_basic_auth_hash_{{ inventory_hostname }}"

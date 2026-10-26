@@ -4,6 +4,13 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-26 — feat(infra): Caddy basic-auth owner access in front of the web UI (Story 72, prepare-only)
+
+- Scope: docker-compose.prod.yml, docs/10-deployment.md, infra/README.md, infra/inventory/inventory.example.yml, infra/playbooks/group_vars/all.yml (moved from infra/group_vars/), infra/playbooks/site.yml, infra/roles/kinhive/tasks/main.yml, infra/roles/kinhive/templates/env.j2, infra/roles/proxy/ (new)
+- Why lightweight: Infra-only slice of Story 72, prepared but NOT deployed: a `proxy` Ansible role installs Caddy with HTTP basic auth in front of the web UI on the two mikr.us hosts per the Story 72 analysis (`spdd/analysis/GGQPA-XXX-202610260101-[Analysis]-owner-web-access-auth.md`); the story and that analysis carry the full narrative. No application code changes.
+- Risk check: `ansible-playbook --syntax-check` clean from `infra/`; variable resolution (group_vars placement, cross-role defaults, role-level `when`) verified with probe plays; the rendered Caddyfile passes `caddy validate` on the pinned `caddy:2.11.7-alpine` image with a real bcrypt hash, and the `header_up` `{file.*}` bearer injection is expanded by the Caddy v2.11.7 replacer (verified in upstream source). Role tasks are idempotent (stat/slurp/template/file; command tasks carry `changed_when`). Also moves `infra/group_vars/` to `infra/playbooks/group_vars/` where Ansible actually loads it — the old location was inert and the values are unchanged.
+- Follow-up: deploy on the two hosts + owner login verification (Story 72 AC3/AC11); the web slice (`WEB_HOST` knob + probe-first gate) must land before rollout so the web UI binds loopback.
+
 ## 2026-10-25 — test(backend): add Spec: traceability links to blob_auth_security and claim_security
 
 - Scope: packages/backend/tests/blob_auth_security.rs, packages/backend/tests/claim_security.rs
@@ -15,11 +22,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Scope: specs/authorization.md, specs/space-identity.md, scripts/check-spec-ids.sh (new)
 - Why lightweight: Docs + tooling only (Story 68 migration steps 1 and 3 for the literal-RFC-keyword set). Adds stable IDs to the 5 literal MUST/MUST NOT statements (AUTH-001/002, SPACE-001/002/003) and an audit-only `check-spec-ids.sh` that reports ID coverage. No behavior change — labels only.
 - Risk check: `./scripts/check-spec-ids.sh` reports 7/7 literal statements ID'd (5 new + WEBPROXY-001/002), 0 unbound. Block-based detection verified against multi-line statements. Declarative statements remain for the audit walk (Story 68).
+
 ## 2026-10-25 — docs(specs): add the conformance-audit checklist (Story 68 step 4)
 
 - Scope: specs/conformance-audit.md (new)
 - Why lightweight: Docs-only living-doc addition — the repeatable spec-vs-code review checklist (Story 68 migration step 4), seeded with the two spec-gap findings from Story 70 (joiner re-share, revocation cascade) as CONFORM-001/002. No code change; the disputed semantics are recorded as findings for the owner to decide, not codified here.
 - Risk check: docs-only, no tests affected. Findings reference real tests in packages/backend/tests/three_peer_transitivity.rs (PR #45).
+
 ## 2026-10-25 — test(backend): pin three-peer re-share transitivity semantics (Story 70 AC 1–3)
 
 - Scope: packages/backend/tests/three_peer_transitivity.rs (new)

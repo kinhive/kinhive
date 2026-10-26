@@ -1,0 +1,189 @@
+---
+# HTTP basic auth in front of the web UI (Story 72): the public port serves a
+# login challenge only, the web UI stays loopback-reachable, and direct-IP or
+# foreign-Host requests get no service at all. Every sensitive value is read
+# from <private-secrets>/ on the operator host — never from this repo.
+
+- name: Require the public hostname for the Caddyfile
+  ansible.builtin.assert:
+    that:
+      - proxy_public_hostname | trim | length > 0
+    fail_msg: >-
+      proxy_public_hostname is empty. Set it in the private inventory to this
+      host's public web subdomain and re-run. Real hostnames never belong in
+      this repository.
+
+- name: Check owner-access secret files exist (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ proxy_basic_auth_user_file }}"
+    - "{{ proxy_basic_auth_hash_file }}"
+    - "{{ backend_admin_token_file }}"
+  register: proxy_secret_stats
+
+- name: Fail with instructions when an owner-access secret is missing
+  ansible.builtin.fail:
+    msg: >-
+      Secret file {{ item.item }} not found on the operator host. Create it
+      (docs/10-deployment.md "Owner-only web access"), chmod 600, and re-run.
+      Never commit it.
+  when: not item.stat.exists
+  loop: "{{ proxy_secret_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Read the basic auth user (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ proxy_basic_auth_user_file }}"
+  register: proxy_basic_auth_user_raw
+  no_log: true
+
+- name: Read the basic auth bcrypt hash (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ proxy_basic_auth_hash_file }}"
+  register: proxy_basic_auth_hash_raw
+  no_log: true
+
+- name: Read the pinned admin token (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ backend_admin_token_file }}"
+  register: proxy_admin_token_raw
+  no_log: true
+
+- name: Create the proxy secret directory
+  ansible.builtin.file:
+    path: "{{ kinhive_dir }}/secrets"
+    state: directory
+    mode: "0700"
+
+- name: Write the admin token for the Caddy upstream injection
+  ansible.builtin.copy:
+    content: "{{ proxy_admin_token_raw.content | b64decode | trim }}\n"
+    dest: "{{ kinhive_dir }}/secrets/admin_token"
+    mode: "0600"
+  no_log: true
+
+- name: Render the Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ kinhive_dir }}/Caddyfile"
+    mode: "0600"
+  no_log: true
+  notify: Reload Caddy config
+
+- name: Pull the Caddy image
+  ansible.builtin.command: >-
+    docker compose -f {{ kinhive_compose_file }} --profile proxy pull proxy
+  args:
+    chdir: "{{ kinhive_dir }}"
+  changed_when: false
+
+- name: Validate the Caddyfile before touching the running stack
+  ansible.builtin.command: >-
+    docker compose -f {{ kinhive_compose_file }} --profile proxy run --rm --no-deps proxy
+    caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  args:
+    chdir: "{{ kinhive_dir }}"
+  changed_when: false
+
+- name: Start the stack with the proxy profile
+  ansible.builtin.command: >-
+    docker compose -f {{ kinhive_compose_file }} --profile proxy up -d
+  args:
+    chdir: "{{ kinhive_dir }}"
+  register: proxy_compose_up
+  changed_when: proxy_compose_up.stdout is search('(Started|Created|Recreated)')
+
+- name: Apply a changed Caddyfile now
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the public port to accept connections
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ proxy_listen_port }}"
+    timeout: 60
+
+# The challenge proves Caddy fronts the port. The password exists only in the
+# owner's password manager, so logging in is the owner's own verification step
+# (Story 72 AC3) — there is nothing to authenticate with at deploy time.
+- name: Probe the public port without credentials (expect 401)
+  ansible.builtin.command:
+    argv:
+      - curl
+      - -s
+      - -o
+      - /dev/null
+      - -w
+      - "%{http_code}"
+      - --resolve
+      - "{{ proxy_public_hostname }}:{{ proxy_listen_port }}:127.0.0.1"
+      - "http://{{ proxy_public_hostname }}:{{ proxy_listen_port }}/"
+  register: proxy_probe_anon
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Verify unauthenticated access is challenged (401)
+  ansible.builtin.assert:
+    that:
+      - proxy_probe_anon.stdout | trim == '401'
+    fail_msg: >-
+      Expected a 401 login challenge on the public port, got
+      '{{ proxy_probe_anon.stdout | default('') | trim }}'. Check the Caddyfile
+      host matcher against proxy_public_hostname and `docker compose logs proxy`.
+
+- name: Probe the public port with a foreign Host header (expect no service)
+  ansible.builtin.command:
+    argv:
+      - curl
+      - -s
+      - -o
+      - /dev/null
+      - -w
+      - "%{http_code}"
+      - "http://127.0.0.1:{{ proxy_listen_port }}/"
+  register: proxy_probe_foreign_host
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Verify foreign-Host requests get no service
+  ansible.builtin.assert:
+    that:
+      - proxy_probe_foreign_host.stdout | trim == '000'
+    fail_msg: >-
+      Expected the catch-all to close foreign-Host requests with no response,
+      got HTTP '{{ proxy_probe_foreign_host.stdout | default('') | trim }}'.
+      Check the catch-all handle block in the Caddyfile.
+
+- name: Probe the web UI upstream directly (expect 2xx/3xx)
+  ansible.builtin.command:
+    argv:
+      - curl
+      - -s
+      - -o
+      - /dev/null
+      - -w
+      - "%{http_code}"
+      - "http://{{ proxy_upstream_host }}:{{ proxy_upstream_port }}/"
+  register: proxy_probe_upstream
+  changed_when: false
+  failed_when: false
+
+- name: Verify the reverse proxy upstream answers
+  ansible.builtin.assert:
+    that:
+      - proxy_probe_upstream.stdout | trim is match('^[23]')
+    fail_msg: >-
+      Expected the web UI on {{ proxy_upstream_host }}:{{ proxy_upstream_port }}
+      to answer, got HTTP
+      '{{ proxy_probe_upstream.stdout | default('') | trim }}'.
