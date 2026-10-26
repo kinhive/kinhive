@@ -3,7 +3,11 @@ import http, { type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createWebServer, parseBackendStatsHost } from "./server.mts";
+import {
+	createWebServer,
+	parseBackendStatsHost,
+	parseWebHost,
+} from "./server.mts";
 
 let backendServer: Server | null = null;
 let webServer: Server | null = null;
@@ -247,5 +251,53 @@ describe("parseBackendStatsHost", () => {
 		expect(() => parseBackendStatsHost("us*er@host")).toThrow(
 			/not a valid host name/,
 		);
+	});
+});
+
+// Spec: specs/web-infrastructure.md § "Bind Address" (WEBHOST-001)
+describe("parseWebHost", () => {
+	it("defaults to loopback when WEB_HOST is unset", () => {
+		expect(parseWebHost(undefined)).toBe("127.0.0.1");
+	});
+
+	it("treats a set-but-empty value as an all-interfaces opt-in", () => {
+		expect(parseWebHost("")).toBeUndefined();
+		expect(parseWebHost("   ")).toBeUndefined();
+	});
+
+	it("passes explicit addresses through", () => {
+		expect(parseWebHost("127.0.0.1")).toBe("127.0.0.1");
+		expect(parseWebHost("0.0.0.0")).toBe("0.0.0.0");
+		expect(parseWebHost("localhost")).toBe("localhost");
+	});
+
+	it("unbrackets IPv6 literals for the listen call", () => {
+		expect(parseWebHost("::1")).toBe("::1");
+		expect(parseWebHost("[::1]")).toBe("::1");
+	});
+
+	it("rejects values that cannot be a host", () => {
+		expect(() => parseWebHost("http://web")).toThrow(/not a valid host name/);
+		expect(() => parseWebHost("web/path")).toThrow(/not a valid host name/);
+		expect(() => parseWebHost("us*er@host")).toThrow(/not a valid host name/);
+	});
+});
+
+// Spec: specs/web-infrastructure.md § "Bind Address" (WEBHOST-001)
+describe("web server bind default", () => {
+	it("binds loopback when the WEB_HOST default is used", async () => {
+		const server = createWebServer("http://127.0.0.1:1", tempPublicDir);
+		await new Promise<void>((resolve) => {
+			server.listen(0, parseWebHost(undefined), () => resolve());
+		});
+
+		try {
+			const address = server.address();
+			expect(
+				address && typeof address !== "string" ? address.address : null,
+			).toBe("127.0.0.1");
+		} finally {
+			await stopServer(server);
+		}
 	});
 });

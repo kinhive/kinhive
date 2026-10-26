@@ -27,10 +27,16 @@ export function hasAdminToken(): boolean {
 }
 
 /**
- * Drop the stored token and return to the token gate. Called when the backend
- * rejects the current credential (401), e.g. after `admin.token` rotated.
+ * Handle a `401` from the API. Only a request that carried the stored admin
+ * token as its Bearer credential is authoritative about that credential: drop
+ * it and reload into the startup gate then. A credential-free `401` (e.g. a
+ * proxy challenge in front of the app) MUST NOT trigger the reload — the app
+ * would boot into the same 401 and loop.
  */
-export function handleUnauthorized(): void {
+export function handleUnauthorized(tokenWasSent: boolean): void {
+	if (!tokenWasSent) {
+		return;
+	}
 	clearAdminToken();
 	const reload = globalThis.location?.reload?.bind(globalThis.location);
 	if (reload) {

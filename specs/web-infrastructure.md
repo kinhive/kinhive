@@ -8,6 +8,15 @@ Living specification for frontend infrastructure: server proxy, API client, util
 
 The web server serves static assets and proxies API requests to the backend.
 
+### Bind Address
+
+- **WEBHOST-001 (MUST).** `WEB_HOST` selects the address the server binds: unset →
+  `127.0.0.1` (loopback only); set but empty → all interfaces (the explicit opt-in for
+  direct-serving deployments); any other value → the literal address to bind (a host name
+  or IP literal; an IPv6 literal may arrive bracketed and is unbracketed for `listen`). A
+  value that is not a host name or IP literal MUST fail startup with an actionable error.
+  Bound test: `packages/web/src/server.test.mts` § `parseWebHost` + § `web server bind default`.
+
 ### Static Assets
 
 - Serves `index.html` at the root path (`/`).
@@ -52,8 +61,10 @@ The API client provides typed methods for communicating with the backend.
 ### Error Handling
 
 - Throws a descriptive error on non-2xx HTTP responses.
-- On `401` the stored admin token is dropped and the app returns to the token gate
-  (`specs/operator-auth.md` § "Admin Token").
+- On `401` with the stored admin token attached as the Bearer credential, the token is
+  dropped and the app returns to the token gate (`specs/operator-auth.md` § "Admin
+  Token"); a `401` on a request without that credential only throws (see
+  § "Probe-First Auth Gate", WEBGATE-002).
 
 ### Endpoint Coverage
 
@@ -61,6 +72,28 @@ The API client provides typed methods for communicating with the backend.
 - Ticket operations: `listIssuedTickets`, `revokeTicket`.
 - Peer operations: `listPeers`, `revokePeer`, share-scoped peers.
 - System: `listMounts`, `listActivity`.
+
+---
+
+## Probe-First Auth Gate
+
+Startup screen selection between the admin-token gate and proxy-delegated auth
+(`specs/operator-auth.md` § "Admin Token").
+
+- **WEBGATE-001 (MUST).** With no stored admin token, the app probes `GET /api/nodeInfo`
+  with no `Authorization` header of its own before enforcing the gate: `200` → delegated
+  auth (an upstream proxy authenticated the request) → the app boots without the gate and
+  attaches no `Authorization` header; `401` → the admin-token gate enforces → the gate
+  boots; any other answer (including a network error) → the gate boots. A stored token
+  boots the app immediately without probing.
+  Bound test: `packages/web/src/client/utils/__tests__/authProbe.test.mts`.
+- **WEBGATE-002 (MUST).** A `401` returns the app to the token gate only when the rejected
+  request carried the stored admin token as its Bearer credential: the token is dropped
+  and the app reloads. A `401` on a request that carried no Bearer credential MUST NOT
+  reload — the reload would boot into the same `401` and loop behind a proxy that answers
+  `401` itself.
+  Bound tests: `packages/web/src/client/utils/__tests__/adminToken.test.mts`,
+  `packages/web/src/client/api-rest.test.mts`.
 
 ---
 

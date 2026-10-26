@@ -129,6 +129,13 @@ Manual setups serve the web UI directly on `WEB_PORT`; the Story 72 login
 challenge is opt-in via the `proxy` compose profile, whose Caddyfile the
 `proxy` Ansible role renders and validates.
 
+The web server's bind address comes from `WEB_HOST`
+(`specs/web-infrastructure.md` § "Bind Address", WEBHOST-001): unset binds
+`127.0.0.1`, a set-but-empty value binds all interfaces. Compose passes `WEB_HOST`
+through (`${WEB_HOST:-}`), so manual setups keep serving the web UI on every
+interface; the Caddy topology (and the Ansible flow) sets `WEB_HOST=127.0.0.1` so
+only the local `proxy` can reach the UI.
+
 ## Admin token
 
 The control plane (`/api/*`) requires the node's admin token
@@ -165,7 +172,12 @@ response.
 Open `https://<host-name>/` (the host's mikr.us subdomain). The browser
 challenges for user + password; enter the pair kept in the password manager.
 The password is never stored on any host — only its bcrypt hash is. The
-in-app admin-token gate stays behind the challenge as defense in depth.
+in-app admin-token gate stays behind the challenge as defense in depth. The UI
+probes `/api` before prompting for that token
+(`specs/web-infrastructure.md` § "Probe-First Auth Gate", WEBGATE-001): behind
+the challenge the app starts without a token prompt and sends no `Authorization`
+header of its own, and a stale stored token is dropped on the first `401`
+instead of reload-looping (WEBGATE-002).
 
 ### Secrets (operator host, never in git)
 
@@ -185,8 +197,10 @@ docker run --rm -it caddy:2.11.7-alpine caddy hash-password
 ### Rollout
 
 Prerequisite: the web image must honor `WEB_HOST` so the web UI binds loopback
-(Story 72 web slice); until that lands, the internal port is closed to the
-outside by the host firewall only.
+(Story 72 web slice, WEBHOST-001); the `kinhive` role writes
+`WEB_HOST=127.0.0.1`, and an image built before that slice ignores the knob —
+until it rolls out, the internal port is closed to the outside by the host
+firewall only.
 
 1. Create the three secret files per host (`chmod 600`) and keep the password in
    the password manager.
