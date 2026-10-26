@@ -699,3 +699,9 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: One-line routing fix — the root route matched `req.url` exactly, so `/?refresh=...` missed the index.html branch and fell through to 404 "Not found". Strip the query/fragment before matching the page path (the static resolver already did). No new business logic.
 - Risk check: web serves GET / and GET /?refresh=123 as index.html (200).
 - Follow-up: none.
+## 2026-10-26 — Story 71: name-map memory budget tests (PR #50 review)
+
+- Scope: packages/backend/tests/memory_budget.rs, packages/backend/tests/common/sqlite_seed.rs
+- Why lightweight: test-only addition answering a PR #50 review request — RSS budget tests quantifying what the Story 71 name map keeps in memory with many tiny files. No runtime code changes.
+- Risk check: full `memory_budget` suite passes (9 tests). New measurements at 100k tiny aliased files (worst case: every name needs an alias): `NameMapIndex` ~25 MB (~256 bytes/file), `MirrorStateStore` reverse cache priming ~27 MB (~275 bytes/file). Budgets set at 30/32 MB. Clippy (`-D warnings`) + fmt clean.
+- Follow-up: revisit the per-file budget if the name-map representation changes (e.g. path interning to cut the duplicated wire/local byte copies).

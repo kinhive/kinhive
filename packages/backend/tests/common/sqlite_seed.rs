@@ -49,3 +49,51 @@ pub fn batch_insert_mirror_entries(
         .commit()
         .expect("commit mirror entries transaction");
 }
+
+/// Batch-insert name-map rows into an existing (schema-initialised) database.
+///
+/// Row `i` maps wire path `d{i % 10}/f{i:06}.txt` to the aliased local name
+/// `d{i % 10}/f{i:06}_.txt` (tiny names, alias present on every row).
+pub fn batch_insert_name_map(db_path: &std::path::Path, share_id: &str, count: u64) {
+    let mut connection =
+        Connection::open(db_path).expect("open sqlite db for name-map batch insert");
+    let transaction = connection
+        .transaction()
+        .expect("start name-map sqlite transaction");
+    let mut statement = transaction
+        .prepare(
+            "
+            INSERT INTO name_map (share_id, wire_path, local_path, reason)
+            VALUES (?1, ?2, ?3, ?4)
+            ON CONFLICT(share_id, wire_path) DO UPDATE SET
+                local_path = excluded.local_path,
+                reason = excluded.reason,
+                updated_at = CURRENT_TIMESTAMP
+            ",
+        )
+        .expect("prepare name_map insert statement");
+
+    for i in 0..count {
+        statement
+            .execute(params![
+                share_id,
+                name_map_wire_path(i).into_bytes(),
+                name_map_local_path(i).into_bytes(),
+                "ForbiddenChar",
+            ])
+            .expect("insert name_map row");
+    }
+
+    drop(statement);
+    transaction.commit().expect("commit name_map transaction");
+}
+
+/// Wire path used by [`batch_insert_name_map`] row `i`.
+pub fn name_map_wire_path(i: u64) -> String {
+    format!("d{}/f{:06}.txt", i % 10, i)
+}
+
+/// Aliased local name used by [`batch_insert_name_map`] row `i`.
+pub fn name_map_local_path(i: u64) -> String {
+    format!("d{}/f{:06}_.txt", i % 10, i)
+}
