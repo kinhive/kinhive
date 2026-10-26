@@ -105,3 +105,24 @@ targets.
 
 SPDD classification: `full` (new generated artifact, CI script change, client signature change,
 spec statement). First step: a spike validating the generator against `openapi.json`.
+
+## Resolution (Story 78 implementation)
+
+- **FE `Share` override** — RESOLVED: the spec wins. The hand-wired override in
+  `packages/web/src/client/api-contracts.mts` is deleted; `Share` is `Schemas["Share"]` and
+  consumers treat `name`/`createdAt`/`rootPath` as `string | null | undefined`. The backend
+  serializes those fields unconditionally (no `skip_serializing_if`), so the spec marks them
+  optional only because `Option<T>` defaults to optional in utoipa; tightening the backend
+  schema to `required` is a candidate for a later story and would follow automatically through
+  the generated artifacts.
+- **`getShareSyncProgress` `| null`** — the FE interface keeps `Promise<SyncProgress | null>`
+  but the validator is strictly non-null (spec 200 shape `ShareSyncProgressResponse`): the
+  implementation's non-null return satisfies the wider interface, the `| null` is UI-level
+  initial state that never crosses the wire (the handler returns a full response or 404), and
+  criterion 3 (reject `null` where non-null is required) stays intact.
+- **Generator** — zod 4.4 does ship `z.fromJSONSchema`, but its output type is not statically
+  inferred, so the artifact is emitted by `scripts/generate-openapi-zod.mjs` (deterministic,
+  topologically ordered, fails loudly on unsupported JSON Schema keywords) and type identity
+  with `openapi.d.ts` is enforced by a compile-time conformance assertion instead.
+- **Bundle cost** — `main.js` 109.09 kB → 200.26 kB raw (31.75 kB → 57.32 kB gzip) with the zod
+  runtime and the 56 generated schemas.

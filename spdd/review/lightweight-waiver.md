@@ -15,11 +15,13 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Scope: specs/authorization.md, specs/space-identity.md, scripts/check-spec-ids.sh (new)
 - Why lightweight: Docs + tooling only (Story 68 migration steps 1 and 3 for the literal-RFC-keyword set). Adds stable IDs to the 5 literal MUST/MUST NOT statements (AUTH-001/002, SPACE-001/002/003) and an audit-only `check-spec-ids.sh` that reports ID coverage. No behavior change — labels only.
 - Risk check: `./scripts/check-spec-ids.sh` reports 7/7 literal statements ID'd (5 new + WEBPROXY-001/002), 0 unbound. Block-based detection verified against multi-line statements. Declarative statements remain for the audit walk (Story 68).
+
 ## 2026-10-25 — docs(specs): add the conformance-audit checklist (Story 68 step 4)
 
 - Scope: specs/conformance-audit.md (new)
 - Why lightweight: Docs-only living-doc addition — the repeatable spec-vs-code review checklist (Story 68 migration step 4), seeded with the two spec-gap findings from Story 70 (joiner re-share, revocation cascade) as CONFORM-001/002. No code change; the disputed semantics are recorded as findings for the owner to decide, not codified here.
 - Risk check: docs-only, no tests affected. Findings reference real tests in packages/backend/tests/three_peer_transitivity.rs (PR #45).
+
 ## 2026-10-25 — test(backend): pin three-peer re-share transitivity semantics (Story 70 AC 1–3)
 
 - Scope: packages/backend/tests/three_peer_transitivity.rs (new)
@@ -655,3 +657,10 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: Requirements-only — four new user stories created from existing analysis docs. No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation.
 - Follow-up: Each story will use full or lightweight SPDD when implemented.
+
+## 2026-10-26 — Story 78 docs-only reconciliation
+
+- Scope: requirements/[User-story-78]fe-api-response-validation.md, spdd/analysis/GGQPA-XXX-202610252323-[Analysis]-fe-api-response-validation-method.md, spdd/review/lightweight-waiver.md
+- Why lightweight: docs-only reconciliation of planning artifacts after the full-SPDD implementation commit; no code or behavior change.
+- Risk check: at the implementation commit the web build is green, 164 web unit tests and 22 integration tests pass, lint and format:check are clean, and check:openapi:generated reports all three generated artifacts up to date.
+- Follow-up: optional backend tightening of the Share schema (name/createdAt/rootPath as required, matching serde's unconditional serialization) is a candidate for a later story.

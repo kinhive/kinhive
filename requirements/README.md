@@ -21,7 +21,6 @@
 | #   | Story                                                                                                                                         | Status |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                         | 🔶     |
-| 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | 📐     |
 | 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | 📐     |
@@ -97,6 +96,7 @@
 | 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | ✅     |
 | 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | ✅     |
 | 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                | ✅     |
+| 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | ✅     |
 
 ## Archived
 
@@ -105,4 +105,4 @@
 
 ---
 
-_77 active stories · 0 archived stories · last updated 2026-10-26 00:09 UTC_
+_77 active stories · 0 archived stories · last updated 2026-10-26 00:10 UTC_

@@ -2,8 +2,8 @@
 
 ## Status
 
-State: In Progress
-Readiness: Implemented — zod schemas are generated from `openapi.json` as a third generated artifact (`openapi.zod.mts`, single source of truth alongside `openapi.d.ts`) and every API response is validated at the FE API client boundary (fail closed with `ApiValidationError`); see `spdd/analysis/GGQPA-XXX-202610252323-[Analysis]-fe-api-response-validation-method.md`. Verification gates green (web build, unit + integration tests, lint, format, `check:openapi:generated`). Reconciliation pending.
+State: Implemented
+Readiness: Implemented — zod schemas are generated from `openapi.json` as a third generated artifact (`openapi.zod.mts`, single source of truth alongside `openapi.d.ts`) and every API response is validated at the FE API client boundary (fail closed with `ApiValidationError`: endpoint, zod issue paths capped at 10, body excerpt bounded to 500 chars); spec statements WEBCLIENT-001/002 in `specs/web-infrastructure.md` are bound to the tests. Verified: web build green, 164 web unit tests and 22 integration tests pass, lint and `format:check` clean, `pnpm check:openapi:generated` up to date. Bundle note: `main.js` 109.09 kB → 200.26 kB raw (31.75 kB → 57.32 kB gzip) with the zod runtime and the generated schemas.
 SPDD classification: full (schema generation from the OpenAPI spec lands; trust-boundary change in `packages/web`).
 Related: generated types `packages/web/src/client/generated/openapi.d.ts` (openapi-typescript),
 Story 52 (event schema versioning — wire-shape discipline on the backend side), Story 8 /
@@ -123,40 +123,42 @@ quality for debugging, per-endpoint authoring cost, and test ergonomics.
 
 ## Acceptance Criteria
 
-1. **Given** the API client returns a response matching the generated OpenAPI types
-   **When** the call site consumes it
-   **Then** the data passes through unchanged and no validation error is raised.
+1. [x] **Given** the API client returns a response matching the generated OpenAPI types
+       **When** the call site consumes it
+       **Then** the data passes through unchanged and no validation error is raised.
 
-2. **Given** a response missing a declared field, or carrying a wrong-typed field
-   **When** it crosses the API client / fetch layer
-   **Then** the call rejects with the structured validation error (endpoint and expected shape
-   included), the UI shows its error state, and one log line is written.
+2. [x] **Given** a response missing a declared field, or carrying a wrong-typed field
+       **When** it crosses the API client / fetch layer
+       **Then** the call rejects with the structured validation error (endpoint and expected shape
+       included), the UI shows its error state, and one log line is written.
 
-3. **Given** a response carrying `null` where the contract declares a string, or an unexpected
-   enum value
-   **When** it crosses the boundary
-   **Then** it is rejected exactly like criterion 2 (fail closed — no partial adoption of the
-   payload, no fallback defaults).
+3. [x] **Given** a response carrying `null` where the contract declares a string, or an unexpected
+       enum value
+       **When** it crosses the boundary
+       **Then** it is rejected exactly like criterion 2 (fail closed — no partial adoption of the
+       payload, no fallback defaults).
 
-4. **Given** any API call in the web app
-   **When** it receives a response
-   **Then** exactly one validation runs at the client / fetch layer, and call sites add no
-   validation of their own.
+4. [x] **Given** any API call in the web app
+       **When** it receives a response
+       **Then** exactly one validation runs at the client / fetch layer, and call sites add no
+       validation of their own.
 
-5. **Given** the chosen validation mechanism is hand-written
-   **When** the generated OpenAPI types and the validation schema disagree
-   **Then** the conformance test fails in CI.
+5. [x] **Given** the chosen validation mechanism is hand-written
+       **When** the generated OpenAPI types and the validation schema disagree
+       **Then** the conformance test fails in CI. (Mechanism is generated; the compile-time
+       conformance assertion in `packages/web/src/client/api-response-conformance.mts` covers the
+       disagreement case regardless.)
 
-6. **Given** the resolved dependency state of `packages/web`
-   **When** this story is done
-   **Then** `zod` is either genuinely imported by the shipped validation code or removed from the
-   package's dependencies.
+6. [x] **Given** the resolved dependency state of `packages/web`
+       **When** this story is done
+       **Then** `zod` is either genuinely imported by the shipped validation code or removed from the
+       package's dependencies.
 
-7. **Given** the implementation is merged
-   **When** the living docs are checked
-   **Then** the API-contract spec carries a normative statement with a stable ID naming the test
-   that proves it.
+7. [x] **Given** the implementation is merged
+       **When** the living docs are checked
+       **Then** the API-contract spec carries a normative statement with a stable ID naming the test
+       that proves it.
 
-8. **Given** this story is still in `Draft`
-   **When** the follow-up method analysis has not been written
-   **Then** no implementation is started (the method choice is a hard prerequisite).
+8. [x] **Given** this story is still in `Draft`
+       **When** the follow-up method analysis has not been written
+       **Then** no implementation is started (the method choice is a hard prerequisite).
