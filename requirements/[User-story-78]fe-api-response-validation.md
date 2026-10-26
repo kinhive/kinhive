@@ -2,10 +2,9 @@
 
 ## Status
 
-State: Defined
-Readiness: Method DECIDED — Option 2: generate zod schemas from `openapi.json` as a third generated artifact (single source of truth alongside `openapi.d.ts`); see `spdd/analysis/GGQPA-XXX-202610252323-[Analysis]-fe-api-response-validation-method.md`. The trust boundary (the `return res.json() as Promise<T>` cast) and the failure policy are decided. Ready to implement.
-SPDD classification: TBD with the method (likely `lightweight` if a thin guard at the fetch
-layer is chosen; `full` if schema generation from the OpenAPI spec lands).
+State: In Progress
+Readiness: Implemented — zod schemas are generated from `openapi.json` as a third generated artifact (`openapi.zod.mts`, single source of truth alongside `openapi.d.ts`) and every API response is validated at the FE API client boundary (fail closed with `ApiValidationError`); see `spdd/analysis/GGQPA-XXX-202610252323-[Analysis]-fe-api-response-validation-method.md`. Verification gates green (web build, unit + integration tests, lint, format, `check:openapi:generated`). Reconciliation pending.
+SPDD classification: full (schema generation from the OpenAPI spec lands; trust-boundary change in `packages/web`).
 Related: generated types `packages/web/src/client/generated/openapi.d.ts` (openapi-typescript),
 Story 52 (event schema versioning — wire-shape discipline on the backend side), Story 8 /
 Story 68 living docs (spec statements bound to tests).

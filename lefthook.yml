@@ -22,7 +22,7 @@ pre-commit:
       glob: "packages/backend/src/**/*.rs"
       run: |
         pnpm generate:openapi &&
-        git add packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts
+        git add packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts packages/web/src/client/generated/openapi.zod.mts
 
     # Prettier and ESLint both rewrite {staged_files} with stage_fixed:true.
     # Running them concurrently against the same files races on .git/index.lock

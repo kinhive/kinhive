@@ -9,14 +9,7 @@ export type TicketConstraintUpdateInput =
 
 export type ShareCapability = Schemas["ShareCapability"];
 
-export type Share = Omit<
-	Schemas["Share"],
-	"name" | "createdAt" | "rootPath"
-> & {
-	name: string | null;
-	createdAt: string | null;
-	rootPath: string | null;
-};
+export type Share = Schemas["Share"];
 
 export type NodeInfo = Schemas["NodeInfoResponse"];
 export type SyncProgress = Schemas["ShareSyncProgressResponse"];
