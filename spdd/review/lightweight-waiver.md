@@ -4,6 +4,13 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-27 — docs(spdd): state the living-spec conventions
+
+- Scope: docs/spdd-workflow-reference.md, .github/copilot-instructions.md
+- Why lightweight: Docs only. Consolidates the spec conventions that Story 68 and the existing specs already follow (BCP 14 keywords in capitals, bold append-only statement IDs, `Spec: … [ID]` test citations, **Not met:** for tracked gaps, lifecycle matrices with a restart column, trust boundaries, Mermaid diagrams) into one section of the canonical workflow doc; the always-on test-annotation rule gains the ID list in place.
+- Risk check: no code or hook change; `.github/copilot-instructions.md` keeps its line count (one line amended in place).
+- Follow-up: none.
+
 ## 2026-10-26 — feat(web): WEB_HOST bind knob + probe-first gate (Story 72 web slice)
 
 - Scope: packages/web/src/server.mts, packages/web/src/server.test.mts, packages/web/src/client/main.mts, packages/web/src/client/api-rest.mts, packages/web/src/client/api-rest.test.mts, packages/web/src/client/utils/adminToken.mts, packages/web/src/client/utils/authProbe.mts (new), packages/web/src/client/utils/**tests**/adminToken.test.mts, packages/web/src/client/utils/**tests**/authProbe.test.mts (new), specs/web-infrastructure.md, docs/10-deployment.md, README.md
@@ -678,12 +685,14 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: docs-only reconciliation of planning artifacts after the full-SPDD implementation commit; no code or behavior change.
 - Risk check: at the implementation commit the web build is green, 164 web unit tests and 22 integration tests pass, lint and format:check are clean, and check:openapi:generated reports all three generated artifacts up to date.
 - Follow-up: optional backend tightening of the Share schema (name/createdAt/rootPath as required, matching serde's unconditional serialization) is a candidate for a later story.
+
 ## 2026-10-26 — Story 67: upgrade iroh family to 1.4.x
 
 - Scope: packages/backend/Cargo.toml, packages/backend/src/auth.rs, packages/backend/src/handlers/peer_api.rs, packages/backend/tests/api_peers.rs, specs/endpoint-runtime.md
 - Why lightweight: Version bump (iroh 1.0.0-rc.0 -> 1.4.1, iroh-docs 0.99.0 -> 0.101.0, iroh-blobs 0.101.0 -> 0.103.1, iroh-gossip 0.99.0 -> 0.101.0) plus API breakage fixes (auth, peer_api, tests). No new business logic — adapts existing code to the upgraded iroh API surface and updates the endpoint-runtime spec.
 - Risk check: cargo check --tests clean; full pnpm test:backend gate to be run before push.
 - Follow-up: confirm connectionPath now reports real values on the 1.4.x API.
+
 ## 2026-10-26 — fix: turbo cache output glob + @docker e2e tagging
 
 - Scope: turbo.json, package.json, tests/e2e/test_search_ui.compose.spec.ts
