@@ -1,0 +1,121 @@
+# User Story 82: Drawer navigation with a shared navigation source
+
+## Status
+
+State: Defined
+Readiness: Ready after Story 80 lands (needs `--tap`, `--header-h` and `.btn`); traced to findings 2 and 12 of `spdd/analysis/ui-redesign/redesign-proposal.md`.
+
+## Story
+
+As a Kinhive user on a phone, I want navigation tucked behind a menu button, so that the content
+I came for is visible immediately; and as a screen-reader user I want the navigation exposed as a
+landmark with the current page announced.
+
+## Problem
+
+From the UI/UX review (`spdd/analysis/ui-redesign/redesign-proposal.md`, published on branch
+`docs/ui-redesign-proposal`):
+
+- **Finding 2 (High) — navigation eats the first screen.** At 390px the nav is 6 stacked 332x42
+  buttons inside an `aside.panel` card 330px tall; the first content starts at y=507, about 60% of
+  the viewport. There is no mobile breakpoint strategy below `xl`.
+- **Finding 12 (Low) — no landmark semantics.** The nav has no `<nav>` element and no
+  `aria-current` on the active item.
+- **Duplicated source of truth.** `packages/web/src/client/App.tsrx` and
+  `packages/web/src/client/components/CommandPalette.tsrx` each hardcode the list of tabs, so labels
+  and order can drift (and Story 83 would need to edit both).
+- On desktop (finding 10 context) the nav card is 728px tall and mostly empty.
+
+## Desired Outcome
+
+- **Single navigation source** `packages/web/src/client/navigation.mts` exporting the ordered items
+  (`id: WorkspaceTab`, `label`, optional `group`), consumed by both `App.tsrx` and
+  `CommandPalette.tsrx`. `WorkspaceTab` ids are unchanged.
+- **New component** `packages/web/src/client/components/AppNav.tsrx` rendering
+  `<nav aria-label=...><ul><li><button aria-current="page" when active>`.
+- **Below 1024px**: the header shows a 44x44 menu button (`aria-label`, `aria-expanded`,
+  `aria-controls` pointing at the nav). The nav is an off-canvas left drawer (84vw, max 300px) with a
+  scrim. Opening focuses the current item; Escape, scrim click or selecting an item closes it and
+  returns focus to the menu button; `<main>` is `inert` while the drawer is open.
+- **At 1024px and above**: the same `<nav>` renders statically as a sticky left column without card
+  chrome, items 40px on fine pointers, grouped (Folders / Access), Settings pinned to the bottom.
+  Existing desktop navigation behaviour (tab switching, command palette) is preserved.
+- First tab content starts directly under the 56px header on mobile.
+
+## Migration Plan
+
+1. Depends on Story 80 (tokens, `.btn`, header height). Create `navigation.mts` and switch
+   `CommandPalette.tsrx` to it with no visible change.
+2. Create `AppNav.tsrx`; replace the `aside.panel` nav in `App.tsrx` with it at all widths.
+3. Add the menu button to the header below 1024px and the drawer/scrim styles in
+   `packages/web/src/client/tailwind.css`.
+4. Wire open/close state, focus management, Escape and scrim handlers, and `inert` on `<main>`.
+5. Labels stay as they are; Story 83 swaps them for dictionary keys in one place (`navigation.mts`).
+6. Hash-based routing (`#/folders`) is noted as a later follow-up, not part of this story.
+
+## Verification
+
+- e2e: `packages/web/e2e/ui-smoke.spec.mts`. The "known UX defects" tests for findings 2 and 12
+  (content offset on mobile, nav landmark, `aria-current`) are marked `test.fail` and must turn green
+  with this story; remove their `test.fail` markers in the same PR. Desktop-project nav tests must
+  keep passing.
+- Frontend unit tests: `navigation.mts` is the only list consumed by `App.tsrx` and
+  `CommandPalette.tsrx`; `AppNav.tsrx` sets `aria-current` on exactly one item.
+- Manual keyboard and screen-reader pass at 390px and 1280px.
+- `pnpm test:frontend`, `pnpm lint`, `pnpm format:check`, `pnpm build`.
+
+## Risks
+
+- **Focus bugs** (focus lost on close, focus escaping the drawer) are the main a11y risk; covered by
+  the focus-return acceptance criterion and e2e.
+- **`inert` support** is evergreen-only; acceptable for this app's audience.
+- **Breakpoint seam at 1024px**: drawer state must reset when the viewport crosses the breakpoint so
+  `<main>` is never left `inert`.
+- **Command palette regression** if its item list changes order or ids; guarded by tests.
+
+## Out of Scope
+
+- Renaming tabs and group labels (Story 83).
+- Moving Storage under Settings and restructuring Overview (Story 84).
+- Bottom tab bar (rejected in the analysis: six destinations exceed the five-tab limit).
+- FAB/action sheet for primary actions and URL hash routing (follow-ups).
+
+## Acceptance Criteria
+
+1. [ ] **Given** a viewport narrower than 1024px
+       **When** the user activates the menu button
+       **Then** the nav drawer opens with focus on the current item, the menu button reports
+       `aria-expanded="true"` and `<main>` is inert.
+
+2. [ ] **Given** the drawer is open on a viewport narrower than 1024px
+       **When** the user presses Escape, clicks the scrim, or selects a nav item
+       **Then** the drawer closes and focus returns to the menu button (nav reachable via burger with
+       Escape and scrim close and focus return).
+
+3. [ ] **Given** a 390px viewport with the drawer closed
+       **When** any tab renders
+       **Then** its first content starts directly below the header (no nav card above it) and there is
+       no horizontal overflow.
+
+4. [ ] **Given** a viewport of 1024px or wider
+       **When** the app renders
+       **Then** the nav is visible without a menu button, every tab is reachable in one click and tab
+       switching behaves as before (no nav regression at >=1024px).
+
+5. [ ] **Given** any viewport
+       **When** the accessibility tree is inspected
+       **Then** navigation is a `<nav>` landmark with an accessible name and exactly one item carries
+       `aria-current="page"`.
+
+6. [ ] **Given** the web client source
+       **When** this story is done
+       **Then** the tab list is defined only in `navigation.mts` and both `App.tsrx` and
+       `CommandPalette.tsrx` consume it.
+
+7. [ ] **Given** the menu button and drawer items on a touch device
+       **When** they are measured
+       **Then** each is at least 44px tall.
+
+8. [ ] **Given** `packages/web/e2e/ui-smoke.spec.mts`
+       **When** it runs after this story
+       **Then** the finding 2 and 12 defect tests pass without `test.fail` and desktop nav tests stay green.

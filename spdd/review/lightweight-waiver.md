@@ -4,6 +4,13 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-27 — fix(web): regenerate stale openapi zod schemas
+
+- Scope: packages/web/src/client/generated/openapi.zod.mts
+- Why lightweight: mechanical regeneration of generated code via `node scripts/generate-openapi-zod.mjs` (58 schemas). `openapi.json` and `openapi.d.ts` already carried `CompatEntryRecord` and `NameMappingReason`, but the zod module was never regenerated after them, so `tsrx-tsc` failed with 3 type errors and `pnpm build:web` did not pass at all. No behaviour or design change.
+- Risk check: `pnpm build:web` green (tsrx-tsc + vite build, 225 modules, `public/dist/main.css` 30.66 kB).
+- Follow-up: the drift went unnoticed because GitHub Actions minutes are exhausted; the local CI substitute should run `pnpm build:web` so generated-file drift is still caught.
+
 ## 2026-10-27 — docs(spdd): finished stories are synced to their own last commit
 
 - Scope: .github/copilot-prompts/spdd-sync.md, docs/spdd-guideline-audit-checklist.md
@@ -720,6 +727,7 @@ Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 - Why lightweight: One-line routing fix — the root route matched `req.url` exactly, so `/?refresh=...` missed the index.html branch and fell through to 404 "Not found". Strip the query/fragment before matching the page path (the static resolver already did). No new business logic.
 - Risk check: web serves GET / and GET /?refresh=123 as index.html (200).
 - Follow-up: none.
+
 ## 2026-10-26 — Story 71: name-map memory budget tests (PR #50 review)
 
 - Scope: packages/backend/tests/memory_budget.rs, packages/backend/tests/common/sqlite_seed.rs
