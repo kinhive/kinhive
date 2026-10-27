@@ -30,7 +30,6 @@
 | 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | 📐     |
 | 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                              | 📐     |
 | 76  | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md)                                  | 📐     |
-| 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | 📐     |
 | 81  | [Accessible shared modal wrapper on native dialog]([User-story-81]web-ui-modal-dialog-wrapper.md)                                             | 📐     |
 | 82  | [Drawer navigation with a shared navigation source]([User-story-82]web-ui-drawer-navigation.md)                                               | 📐     |
 | 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                     | 📐     |
@@ -102,6 +101,7 @@
 | 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | ✅     |
 | 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                | ✅     |
 | 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | ✅     |
+| 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | ✅     |
 
 ## Archived
 
@@ -110,4 +110,4 @@
 
 ---
 
-_82 active stories · 0 archived stories · last updated 2026-10-27 22:31 UTC_
+_82 active stories · 0 archived stories · last updated 2026-10-27 22:49 UTC_
