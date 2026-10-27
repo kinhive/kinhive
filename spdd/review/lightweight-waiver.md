@@ -4,6 +4,27 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-27 — docs(spdd): finished stories are synced to their own last commit
+
+- Scope: .github/copilot-prompts/spdd-sync.md, docs/spdd-guideline-audit-checklist.md
+- Why lightweight: Docs only. `/spdd-sync` reads a finished story's code at the story's last commit instead of HEAD, never edits a finished story's requirements or analysis, and turns decided open items into a `## Follow-ups` list; the audit checklist's removal item records a supersession on the removing change instead of editing a `Done` story.
+- Risk check: no code or hook change; the workflow reference and `.github/copilot-instructions.md` do not restate either rule, so the prompt and the checklist stay the single homes.
+- Follow-up: none.
+
+## 2026-10-27 — feat(spdd): report duplicate, uncited and unknown spec IDs
+
+- Scope: scripts/check-spec-ids.sh, specs/conformance-audit.md
+- Why lightweight: Report-only tooling (Story 68 migration step 4, without the gate). check-spec-ids.sh keeps its coverage report and now also lists IDs defined twice, ID prefixes used in more than one spec file, IDs no `Spec:` test citation names (except **Not met:** statements) and citations of IDs no spec defines; code spans, fenced code and specs/conformance-audit.md are not scanned, and table rows count as separate statements. `--strict` exits 1 on any finding for the step 6 gate; nothing calls it yet. No product code.
+- Risk check: on master it reports 15/15 statements ID'd, no duplicates or shared prefixes, 4 IDs cited by tests and 11 uncited (bound only by the spec's "Bound test:" lines), no unknown citations; a fixture with a duplicate, a cross-file prefix, a **Not met:** statement, an unknown citation, a code-span and fenced keyword and table rows produced each expected line. Default exit code stays 0.
+- Follow-up: Story 68 step 4 — add `[ID]` lists to the tests that prove the 11 uncited IDs; step 6 — call `check-spec-ids.sh --strict` from `scripts/check-spec-links.sh`.
+
+## 2026-10-27 — docs(spdd): state the living-spec conventions
+
+- Scope: docs/spdd-workflow-reference.md, .github/copilot-instructions.md
+- Why lightweight: Docs only. Consolidates the spec conventions that Story 68 and the existing specs already follow (BCP 14 keywords in capitals, bold append-only statement IDs, `Spec: … [ID]` test citations, **Not met:** for tracked gaps, lifecycle matrices with a restart column, trust boundaries, Mermaid diagrams) into one section of the canonical workflow doc; the always-on test-annotation rule gains the ID list in place.
+- Risk check: no code or hook change; `.github/copilot-instructions.md` keeps its line count (one line amended in place).
+- Follow-up: none.
+
 ## 2026-10-26 — feat(web): WEB_HOST bind knob + probe-first gate (Story 72 web slice)
 
 - Scope: packages/web/src/server.mts, packages/web/src/server.test.mts, packages/web/src/client/main.mts, packages/web/src/client/api-rest.mts, packages/web/src/client/api-rest.test.mts, packages/web/src/client/utils/adminToken.mts, packages/web/src/client/utils/authProbe.mts (new), packages/web/src/client/utils/**tests**/adminToken.test.mts, packages/web/src/client/utils/**tests**/authProbe.test.mts (new), specs/web-infrastructure.md, docs/10-deployment.md, README.md

@@ -21,6 +21,18 @@ This document is the **canonical source** for the SPDD workflow. Other files (`.
 - Both are authoritative for their purpose. Neither replaces the other.
 - When behavior changes, both must be updated in the same commit.
 
+### Living Spec Conventions
+
+Most of a spec is plain present tense: what the code does now. A few statements are **invariants** — behavior a change has to keep, or change together with the spec on purpose.
+
+- **Normative keywords.** Invariants use MUST, MUST NOT, SHOULD and SHOULD NOT as defined in BCP 14 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)), and only in capitals. MUST / MUST NOT is absolute: breaking it is a defect. SHOULD / SHOULD NOT holds unless the spec names the exception. Lower-case "must" and "should" carry no weight; MAY is not used, since present tense already says what is allowed.
+- **Statement IDs.** Each invariant starts with a bold, stable ID: `**AUTH-001.**` or `**WEBHOST-001 (MUST).**`, three digits. A prefix belongs to one spec file; a file may use one prefix per section (`WEBHOST-`, `WEBPROXY-`, … in `specs/web-infrastructure.md`). IDs are append-only: a reworded statement keeps its ID, and a removed statement's ID is never reused.
+- **Bound tests.** A test that proves a statement cites the ID on its `Spec:` line: `/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001]`. The spec may also name the test ("Bound test: …"), so the binding reads from both sides.
+- **Unmet invariants.** A statement the code does not meet yet stays in the spec, with `**Not met:**` in the same list item or paragraph, followed by the `CONFORM-NNN` finding or the issue or story that tracks the gap.
+- **Invariant sections.** State that outlives a request gets a lifecycle matrix: a state × event table whose cells name the effect and the proving test, with a `restart` column whenever the state outlives a process. Where peer or remote data reaches disk, a query or another user's screen, a trust-boundary section states what is validated, where, and what happens on a violation. [Story 68](../requirements/%5BUser-story-68%5Dliving-docs-conformance.md) plans both for the existing specs.
+- **Diagrams.** Mermaid in fenced ` ```mermaid ` blocks, which GitHub renders in files and pull requests. One idea per diagram, around 15 nodes at most; the prose or a table next to it keeps the exact names and values. Prefer a table or a diagram wherever prose would list states, steps or parties.
+- **Checking.** `bash scripts/check-spec-ids.sh` reports statements without an ID, IDs defined twice, prefixes shared between spec files, IDs no test cites (except **Not met:** ones) and test citations of IDs no spec defines. It is report-only; `--strict` exits 1 on any finding, for the Story 68 step 6 gate. The [conformance audit](../specs/conformance-audit.md) runs it as its first step.
+
 ## Classify → Implement → Review
 
 Before making edits, classify the task:

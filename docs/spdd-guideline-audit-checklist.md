@@ -86,7 +86,7 @@ Run this before adding any rule that fires on every commit, every agent turn, or
 - [ ] **Replacement or obsolescence stated.** PR description names either the rule that replaces this one or the reason this rule is no longer needed (feature removed, redundant with another rule, etc.).
 - [ ] **Dangling references cleaned up.** `grep -r "<removed marker>" docs/ .github/ scripts/hooks/ requirements/ spdd/` returns no live references. Historical mentions in `requirements/` are acceptable; live cross-links are not.
 - [ ] **Tests / hooks updated.** If the removed rule had hook coverage, the corresponding hook branch is deleted (not just commented out). Dead branches are not allowed.
-- [ ] **Story log updated.** If the rule was introduced by a tracked story (`requirements/[User-story-N]*.md`), that story's `## Status` notes the supersession, even if the story is already `Done`.
+- [ ] **Supersession recorded.** The story or change that removes the rule records the supersession (and the [Audit Log](#audit-log) does, when an audit finds it). A `Done` story's requirements file is not edited: it is the record of its time.
 
 ---
 

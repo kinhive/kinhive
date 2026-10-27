@@ -23,9 +23,10 @@ the spec it inspects.
 
 1. **ID coverage run.** Every normative statement (RFC-keyword `MUST`/`SHOULD`/
    `MUST NOT`, and declarative rules like "is denied only when", "fail closed")
-   carries a stable ID (`PREFIX-NNN`). Report statements with no ID and IDs with
-   no statement. Tooling: `scripts/check-spec-ids.sh` (audit-only at first, per
-   Story 68 step 6 it flips to a hard gate once the audited set is clean).
+   carries a stable ID (`PREFIX-NNN`). Report statements with no ID, IDs defined
+   twice, IDs no test cites and test citations of IDs no spec defines. Tooling:
+   `scripts/check-spec-ids.sh` (audit-only; per Story 68 step 6, `--strict`
+   becomes the hard gate once the audited set is clean).
 2. **Lifecycle-matrix cell sampling.** For every state-machine matrix
    (`specs/ticket-lifecycle.md`, the Entitlement Lifecycle Matrix, the
    share-sync matrix), exercise **every `restart` column cell at least once** and

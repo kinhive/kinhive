@@ -51,7 +51,7 @@ Synchronize implementation details from refactored or updated code back to the s
 
    For each affected component:
 
-   a. **Read the current implementation**:
+   a. **Read the implementation at the sync commit** (the working tree for a story in progress, the story's last commit for a finished one; see Guardrails):
    - Locate the source file in the codebase
    - Extract module structure, functions, derive macros
    - Identify relationships and dependencies
@@ -135,6 +135,10 @@ Synchronize implementation details from refactored or updated code back to the s
    - Update exact error messages to match implementation
    - Update validation rules if constraints changed
    - Update API response specifications if format evolved
+
+   f. **Unresolved items**:
+   - Items that need a human decision stay listed for review (step 8)
+   - Once decided, they become a `## Follow-ups` list: one line per item with the story or issue that carries it, or the decision itself
 
    **IMPORTANT**:
    - Preserve the existing section structure and formatting
@@ -225,6 +229,8 @@ When syncing different types of changes:
 - Always maintain the same level of detail as existing content
 - When in doubt, show the proposed change and ask user to confirm
 - Never change the prompt's unique identifier or metadata
+- For a finished story (its requirements say `State: Done`), compare the Canvas with the code at the story's own last commit, not HEAD. Find it from the history: the last non-merge commit that names the story (e.g. `git log --no-merges -E --grep 'Story <N>\b'`), ignoring commits that only touch its artifacts; ask the user if none is clear. Read files with `git show <sha>:<path>` and cite line numbers at that commit. Later changes belong to new stories and the living specs
+- Never edit a finished story's requirements or analysis: they are the record of their time
 
 **Integration with SPDD Workflow**
 
