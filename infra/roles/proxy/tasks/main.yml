@@ -51,6 +51,12 @@
   register: proxy_basic_auth_hash_raw
   no_log: true
 
+- name: Decode the basic auth credentials
+  ansible.builtin.set_fact:
+    proxy_basic_auth_user: "{{ proxy_basic_auth_user_raw.content | b64decode | trim }}"
+    proxy_basic_auth_hash: "{{ proxy_basic_auth_hash_raw.content | b64decode | trim }}"
+  no_log: true
+
 - name: Read the pinned admin token (operator host)
   delegate_to: localhost
   become: false
