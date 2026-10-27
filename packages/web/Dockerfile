@@ -56,4 +56,4 @@ EXPOSE 3000
 
 WORKDIR /app/packages/web
 
-CMD ["node", "--experimental-transform-types", "src/server.mts"]
+CMD ["node", "src/server.mts"]
