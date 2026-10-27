@@ -7,32 +7,39 @@
 # (Defined), which masks bugs. A small canonical set keeps the
 # generator honest and the backlog readable.
 #
-# Detection technique: shell regex on `^- State: ...` lines, anchored
-# (no fuzzy match). Limitation: does not validate that State and
-# Readiness are mutually consistent — that's a Phase 5 advisory job.
+# Detection technique: spdd_status_dump (scripts/spdd-common.sh) reads the
+# first `State:` line of every story's ## Status section in one awk call;
+# the value must equal a canonical state (no fuzzy match). Limitation: does
+# not validate that State and Readiness are mutually consistent — that's a
+# Phase 5 advisory job.
 #
 # Triggered from lefthook pre-commit when requirements/** is staged
 # (see lefthook.yml :: requirements-dashboard). Validates the full
 # working tree so a stale story can't slip through by being unstaged.
 set -eu
 
-SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+case "$0" in */*) SCRIPT_DIR="${0%/*}" ;; *) SCRIPT_DIR=. ;; esac
 . "$SCRIPT_DIR/../spdd-common.sh"
 
 # Canonical state set now lives in scripts/spdd-common.sh (single source, shared
 # with scripts/generate-requirements-dashboard.sh and scripts/spdd-archive.sh).
 ALLOWED_STATES="$SPDD_ALLOWED_STATES"
 
-failed=0
+set --
 for f in requirements/\[User-story-*\]*.md; do
-  [ -f "$f" ] || continue
-  if ! grep -q '^## Status' "$f"; then
+  [ -f "$f" ] && set -- "$@" "$f"
+done
+dump="$(spdd_status_dump "$@")"
+
+failed=0
+while IFS="$SPDD_US" read -r f _h1 _title has_status _has_state state _rest; do
+  [ -n "$f" ] || continue
+  if [ "$has_status" != 1 ]; then
     echo "[story-status] BLOCK: $f is missing a '## Status' section."
     echo "  Add: ## Status / - State: <one of: $ALLOWED_STATES>"
     failed=1
     continue
   fi
-  state="$(sed -n '/^## Status/,/^## [^S]/p' "$f" | grep -m1 'State:' | sed 's/.*State: //' || true)"
   if [ -z "$state" ]; then
     echo "[story-status] BLOCK: $f has ## Status but no 'State:' line."
     echo "  Allowed: $ALLOWED_STATES"
@@ -42,12 +49,14 @@ for f in requirements/\[User-story-*\]*.md; do
   # Anchored, case-sensitive match against the canonical set. Trailing
   # whitespace tolerated; trailing prose (e.g. "Partial — phase 1 done")
   # is not — those should move to the Readiness line.
-  if ! printf '%s' "$state" | grep -qE "^($ALLOWED_STATES)[[:space:]]*$"; then
+  if ! spdd_state_is_valid "$state"; then
     echo "[story-status] BLOCK: $f has unrecognized State: '$state'"
     echo "  Allowed: $ALLOWED_STATES"
     echo "  Move qualifiers (e.g. 'Phase 1 done') to the Readiness line."
     failed=1
   fi
-done
+done <<EOF
+$dump
+EOF
 
 exit "$failed"

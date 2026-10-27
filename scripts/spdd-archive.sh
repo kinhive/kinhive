@@ -103,8 +103,18 @@ find_story_file() {
     printf '%s' "${matches[0]}"
 }
 
+# Print the story's State value (spdd_status_dump); fails when the story has
+# no State: line in its ## Status section. A path that is not a regular file
+# (a directory named like a story) fails with sed's read error.
 story_state() {
-    sed -n '/^## Status/,/^## [^S]/p' "$1" | grep -m1 'State:' | sed 's/.*State: //'
+    if [ ! -f "$1" ]; then
+        sed -n '/^## Status/,/^## [^S]/p' "$1" | grep -m1 'State:' | sed 's/.*State: //'
+        return
+    fi
+    local _f _h1 _title _status has_state state _rest
+    IFS="$SPDD_US" read -r _f _h1 _title _status has_state state _rest <<< "$(spdd_status_dump "$1")"
+    [ "$has_state" = 1 ] || return 1
+    printf '%s\n' "$state"
 }
 
 story_slug() {
@@ -314,21 +324,38 @@ cmd_check() {
     cutoff="$(cutoff_date "$SPDD_ARCHIVE_AFTER_DAYS")"
 
     local f state d story_count=0 spec_missing=0 waiver_old=0 review_count=0
+    local has_state has_spec _x dump="" stop=""
+    local -a stories=()
 
     for f in requirements/\[User-story-*\]*.md; do
         [ -e "$f" ] || continue
-        state="$(story_state "$f")"
+        [ -f "$f" ] || { stop="$f"; break; }
+        stories+=("$f")
+    done
+    # All stories in one awk call; has_spec is 1 when story_spec_link would
+    # print a path.
+    if [ "${#stories[@]}" -gt 0 ]; then
+        dump="$(spdd_status_dump --spec "${stories[@]}")"
+    fi
+
+    while IFS="$SPDD_US" read -r f _x _x _x has_state state _x _x _x _x has_spec; do
+        [ -n "$f" ] || continue
+        # A story without a State: line ends the check with status 1, as
+        # story_state's failing grep does under set -e.
+        [ "$has_state" = 1 ] || exit 1
         [ "$state" = "Done" ] || continue
         d="$(file_last_commit_date "$f")"
         [ -n "$d" ] && [[ "$d" < "$cutoff" ]] || continue
         story_count=$((story_count + 1))
-        if [ -z "$(story_spec_link "$f")" ]; then
+        if [ "$has_spec" != 1 ]; then
             spec_missing=$((spec_missing + 1))
-            [ "$quiet" -eq 0 ] && info "story $(basename "$f"): Done, last touched $d (< $cutoff), NO living spec"
+            [ "$quiet" -eq 0 ] && info "story ${f##*/}: Done, last touched $d (< $cutoff), NO living spec"
         else
-            [ "$quiet" -eq 0 ] && info "story $(basename "$f"): Done, last touched $d (< $cutoff), archivable"
+            [ "$quiet" -eq 0 ] && info "story ${f##*/}: Done, last touched $d (< $cutoff), archivable"
         fi
-    done
+    done <<< "$dump"
+    # A story path that is not a regular file ends the check where story_state fails on it.
+    [ -z "$stop" ] || story_state "$stop" >/dev/null
 
     if [ -f "$WAIVER_FILE" ]; then
         local header_end
