@@ -145,6 +145,20 @@ impl AuthHook {
         closed
     }
 
+    /// Live connections to a peer, pruned of dead handles.
+    ///
+    /// Strong [`Connection`]s are safe to inspect (paths, ALPN) without keeping
+    /// them alive past their natural lifetime.
+    pub fn live_connections(&self, id: &EndpointId) -> Vec<Connection> {
+        let mut conns = self.connections.write().expect("auth connections poisoned");
+        let handles = match conns.get_mut(id) {
+            Some(h) => h,
+            None => return Vec::new(),
+        };
+        handles.retain(|h| h.upgrade().is_some());
+        handles.iter().filter_map(|h| h.upgrade()).collect()
+    }
+
     /// Record a connection for a peer (called from `after_handshake`).
     fn track_connection(&self, id: EndpointId, handle: WeakConnectionHandle) {
         let mut conns = self.connections.write().expect("auth connections poisoned");

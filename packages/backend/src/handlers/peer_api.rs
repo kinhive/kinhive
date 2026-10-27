@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 
 use crate::{AppState, peer_grant_store::GrantCapability};
 
-#[derive(Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ConnectionPath {
@@ -98,6 +98,27 @@ pub struct SharePeersQuery {
     pub share_id: String,
 }
 
+/// Classify a peer's transport from the path an established connection has
+/// selected for application data (iroh 1.4 path selection).
+fn classify_selected_path(is_relay: bool, is_ip: bool) -> Option<ConnectionPath> {
+    match (is_relay, is_ip) {
+        (true, _) => Some(ConnectionPath::Relay),
+        (false, true) => Some(ConnectionPath::Direct),
+        _ => None,
+    }
+}
+
+/// Classify a peer's transport from open (active) transport addresses.
+fn classify_active_addrs(saw_direct: bool, saw_relay: bool) -> ConnectionPath {
+    match (saw_direct, saw_relay) {
+        (false, false) => ConnectionPath::Unknown,
+        // Path selection transmits over an open direct path in preference to
+        // relay, so direct addresses win when both are open.
+        (true, _) => ConnectionPath::Direct,
+        (false, true) => ConnectionPath::Relay,
+    }
+}
+
 fn infer_connection_path_from_remote_info(
     remote_info: Option<iroh::endpoint::RemoteInfo>,
 ) -> ConnectionPath {
@@ -119,11 +140,35 @@ fn infer_connection_path_from_remote_info(
         }
     }
 
-    match (saw_direct, saw_relay) {
-        (true, false) => ConnectionPath::Direct,
-        (false, true) => ConnectionPath::Relay,
-        _ => ConnectionPath::Unknown,
-    }
+    classify_active_addrs(saw_direct, saw_relay)
+}
+
+fn infer_connection_path_from_live_connections(
+    state: &AppState,
+    endpoint_id: Option<&iroh::EndpointId>,
+) -> Option<ConnectionPath> {
+    let id = endpoint_id?;
+    state
+        .auth
+        .live_connections(id)
+        .into_iter()
+        .find_map(|conn| {
+            conn.paths()
+                .iter()
+                .find(|path| path.is_selected())
+                .and_then(|path| classify_selected_path(path.is_relay(), path.is_ip()))
+        })
+}
+
+/// Report the transport to a peer: the selected path of a live connection when
+/// one exists, otherwise the peer's last known active addresses.
+fn infer_connection_path(
+    state: &AppState,
+    endpoint_id: Option<&iroh::EndpointId>,
+    remote_info: Option<iroh::endpoint::RemoteInfo>,
+) -> ConnectionPath {
+    infer_connection_path_from_live_connections(state, endpoint_id)
+        .unwrap_or_else(|| infer_connection_path_from_remote_info(remote_info))
 }
 
 fn infer_transfer_direction_from_capabilities(
@@ -188,7 +233,7 @@ pub async fn peers_list(
             Some(id) => state.endpoint.remote_info(id).await,
             None => None,
         };
-        let connection_path = infer_connection_path_from_remote_info(remote_info);
+        let connection_path = infer_connection_path(&state, endpoint_id.as_ref(), remote_info);
 
         let grants = state
             .ticket_store
@@ -294,7 +339,7 @@ pub async fn share_peers(
             Some(id) => state.endpoint.remote_info(id).await,
             None => None,
         };
-        let connection_path = infer_connection_path_from_remote_info(remote_info);
+        let connection_path = infer_connection_path(&state, endpoint_id.as_ref(), remote_info);
         let transfer_direction = match grant.capability {
             GrantCapability::Read => TransferDirection::Upload,
             GrantCapability::Write => TransferDirection::Download,
@@ -392,4 +437,52 @@ pub async fn peer_share_revoke(
         peer_id: input.peer_id,
         revoked: removed,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spec: specs/endpoint-runtime.md § "Connection Path Reporting"
+    #[test]
+    fn selected_relay_path_reports_relay() {
+        assert_eq!(
+            classify_selected_path(true, false),
+            Some(ConnectionPath::Relay)
+        );
+    }
+
+    /// Spec: specs/endpoint-runtime.md § "Connection Path Reporting"
+    #[test]
+    fn selected_direct_path_reports_direct() {
+        assert_eq!(
+            classify_selected_path(false, true),
+            Some(ConnectionPath::Direct)
+        );
+    }
+
+    /// Spec: specs/endpoint-runtime.md § "Connection Path Reporting"
+    #[test]
+    fn selected_custom_path_is_not_classified() {
+        assert_eq!(classify_selected_path(false, false), None);
+    }
+
+    /// Spec: specs/endpoint-runtime.md § "Connection Path Reporting"
+    #[test]
+    fn active_direct_addresses_win_over_relay() {
+        assert_eq!(classify_active_addrs(true, true), ConnectionPath::Direct);
+        assert_eq!(classify_active_addrs(true, false), ConnectionPath::Direct);
+    }
+
+    /// Spec: specs/endpoint-runtime.md § "Connection Path Reporting"
+    #[test]
+    fn active_relay_only_addresses_report_relay() {
+        assert_eq!(classify_active_addrs(false, true), ConnectionPath::Relay);
+    }
+
+    /// Spec: specs/endpoint-runtime.md § "Connection Path Reporting"
+    #[test]
+    fn no_active_addresses_report_unknown() {
+        assert_eq!(classify_active_addrs(false, false), ConnectionPath::Unknown);
+    }
 }

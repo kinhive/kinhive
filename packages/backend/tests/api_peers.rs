@@ -1,10 +1,12 @@
 mod common;
 
+use std::time::Duration;
+
 use axum::body::Body;
 use http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use common::support::{json_body, post_json, with_app, with_app_state};
+use common::support::{json_body, post_json, wait_until, with_app, with_app_state};
 
 // ── GET /api/peers ───────────────────────────────────────────────────────────
 
@@ -86,6 +88,67 @@ async fn peers_list_includes_joined_peer() -> anyhow::Result<()> {
                 items[0]["transferDirection"].is_string(),
                 "peers should include transferDirection"
             );
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
+// ── GET /api/peers — connection path reporting ───────────────────────────────
+
+/// Spec: specs/endpoint-runtime.md § "Connection Path Reporting"
+#[tokio::test]
+async fn peers_list_reports_direct_path_after_join() -> anyhow::Result<()> {
+    with_app_state(|owner_app, _owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, _joiner_state, _joiner_dir| async move {
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Connection Path","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            let invite_resp = owner_app
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(invite_resp.status(), StatusCode::OK);
+            let invite_json = json_body(invite_resp).await?;
+            let invite = invite_json["invite"].as_str().unwrap().to_owned();
+
+            let join_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/redeem",
+                    serde_json::json!({ "invite": invite }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+
+            // Both nodes run on loopback with relay disabled, so the joined
+            // peer's real transport is a direct path — the reported path must
+            // reflect it instead of `unknown`.
+            wait_until(Duration::from_secs(15), Duration::from_millis(250), || {
+                let app = joiner_app.clone();
+                async move {
+                    let resp = app
+                        .oneshot(Request::builder().uri("/api/peers").body(Body::empty())?)
+                        .await?;
+                    let peers = json_body(resp).await?;
+                    Ok(peers
+                        .as_array()
+                        .map(|items| items.iter().any(|p| p["connectionPath"] == "direct"))
+                        .unwrap_or(false))
+                }
+            })
+            .await?;
 
             Ok(())
         })
