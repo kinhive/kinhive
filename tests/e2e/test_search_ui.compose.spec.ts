@@ -88,7 +88,7 @@ async function sleep(ms: number) {
 	await new Promise((r) => setTimeout(r, ms));
 }
 
-test("compose: create folder and generate link", async ({ page }) => {
+test("compose: create folder and generate link @docker", async ({ page }) => {
 	await page.goto(peer1Web);
 	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
 	await page.getByRole("button", { name: "Folders" }).click();
@@ -115,7 +115,7 @@ test("compose: create folder and generate link", async ({ page }) => {
 	});
 });
 
-test("compose: syncs a file from peer one into peer two", async ({
+test("compose: syncs a file from peer one into peer two @docker", async ({
 	page,
 	context,
 }) => {
