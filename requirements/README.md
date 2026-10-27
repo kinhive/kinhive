@@ -30,6 +30,11 @@
 | 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | 📐     |
 | 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                              | 📐     |
 | 76  | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md)                                  | 📐     |
+| 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | 📐     |
+| 81  | [Accessible shared modal wrapper on native dialog]([User-story-81]web-ui-modal-dialog-wrapper.md)                                             | 📐     |
+| 82  | [Drawer navigation with a shared navigation source]([User-story-82]web-ui-drawer-navigation.md)                                               | 📐     |
+| 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                     | 📐     |
+| 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                    | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
@@ -105,7 +110,4 @@
 
 ---
 
-_77 active stories · 0 archived stories · last updated 2026-10-26 00:10 UTC_
-_76 active stories · 0 archived stories · last updated 2026-10-25 10:27 UTC_
-_76 active stories · 0 archived stories · last updated 2026-10-25 22:15 UTC_
-_76 active stories · 0 archived stories · last updated 2026-10-25 22:51 UTC_
+_82 active stories · 0 archived stories · last updated 2026-10-27 22:31 UTC_
