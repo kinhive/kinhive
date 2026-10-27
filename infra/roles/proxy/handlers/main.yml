@@ -1,12 +1,7 @@
 ---
 - name: Reload Caddy config
   ansible.builtin.command: >-
-    docker compose -f {{ kinhive_compose_file }} --profile proxy exec -T proxy
-    caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+    docker compose -f {{ kinhive_compose_file }} --profile proxy restart proxy
   args:
     chdir: "{{ kinhive_dir }}"
   changed_when: true
-  register: caddy_reload
-  retries: 5
-  delay: 3
-  until: caddy_reload is succeeded

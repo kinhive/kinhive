@@ -6,6 +6,10 @@ proxy_enabled: true
 # Public hostname the owner reaches (the mikr.us subdomain of this host). The
 # real value lives in the private inventory — never commit one.
 proxy_public_hostname: ""
+# Optional second hostname the owner reaches the same UI over (e.g. the mikr.us
+# wykr.es HTTPS subdomain, which terminates TLS at the edge and forwards here).
+# Served alongside proxy_public_hostname; any other Host is refused.
+proxy_https_hostname: ""
 # Listen on the pool-facing web port (base role: 30000+mikrus_id) and proxy to
 # the web UI container on loopback.
 proxy_listen_port: "{{ kinhive_web_port }}"

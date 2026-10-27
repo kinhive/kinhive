@@ -51,6 +51,12 @@
   register: proxy_basic_auth_hash_raw
   no_log: true
 
+- name: Decode the basic auth credentials
+  ansible.builtin.set_fact:
+    proxy_basic_auth_user: "{{ proxy_basic_auth_user_raw.content | b64decode | trim }}"
+    proxy_basic_auth_hash: "{{ proxy_basic_auth_hash_raw.content | b64decode | trim }}"
+  no_log: true
+
 - name: Read the pinned admin token (operator host)
   delegate_to: localhost
   become: false
@@ -67,7 +73,7 @@
 
 - name: Write the admin token for the Caddy upstream injection
   ansible.builtin.copy:
-    content: "{{ proxy_admin_token_raw.content | b64decode | trim }}\n"
+    content: "{{ proxy_admin_token_raw.content | b64decode | trim }}"
     dest: "{{ kinhive_dir }}/secrets/admin_token"
     mode: "0600"
   no_log: true

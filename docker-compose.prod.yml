@@ -49,6 +49,7 @@ services:
 
   web:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-baterja}/kinhive-web:latest
+    command: ["node", "src/server.mts"]
     restart: unless-stopped
     network_mode: host
     environment:

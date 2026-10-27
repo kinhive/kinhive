@@ -154,7 +154,8 @@ export function createWebServer(
 		}
 
 		// Serve index.html for root
-		if (req.url === "/" || req.url === "/index.html") {
+		const pagePath = (req.url || "/").split(/[?#]/, 1)[0] ?? "/";
+		if (pagePath === "/" || pagePath === "/index.html") {
 			const indexPath = path.join(publicDir, "index.html");
 			const html = fs.existsSync(indexPath)
 				? fs.readFileSync(indexPath, "utf-8")

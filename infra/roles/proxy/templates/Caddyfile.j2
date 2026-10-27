@@ -5,7 +5,7 @@
 # connection closed without a response.
 
 :{{ proxy_listen_port }} {
-	@owner host {{ proxy_public_hostname }}
+	@owner expression "host('{{ proxy_public_hostname }}'){% if proxy_https_hostname %} || host('{{ proxy_https_hostname }}'){% endif %}"
 	handle @owner {
 		basic_auth {
 			{{ proxy_basic_auth_user }} {{ proxy_basic_auth_hash }}
