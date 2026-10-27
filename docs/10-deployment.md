@@ -185,6 +185,7 @@ instead of reload-looping (WEBGATE-002).
 | ------------------------------------ | -------------------------------------- |
 | `web_basic_auth_user_<host>`         | login user (single line)               |
 | `web_basic_auth_hash_<host>`         | bcrypt hash from `caddy hash-password` |
+| `web_basic_auth_extra_<host>`        | extra logins (optional, below)         |
 | `backend_admin_token_<host>`         | pinned admin token (§ Admin token)     |
 
 `<host>` is the Ansible inventory hostname of the host. Generate the hash
@@ -193,6 +194,16 @@ without ever storing the password:
 ```bash
 docker run --rm -it caddy:2.11.7-alpine caddy hash-password
 ```
+
+### Extra logins (test accounts)
+
+`web_basic_auth_extra_<host>` (optional) lists additional basic-auth logins,
+one `<user> <bcrypt-hash>` line per user, same hash format as above. It exists
+for disposable test logins on test hosts, e.g. letting someone click through
+the UI during a demo. The proxy injects the same upstream admin token for
+**every** login, so an extra login acts with full owner authority — never treat
+it as a restricted account. Delete the line and re-run the playbook when the
+demo is over.
 
 ### Rollout
 
@@ -220,6 +231,8 @@ firewall only.
 - Password: run `caddy hash-password` again, replace
   `web_basic_auth_hash_<host>`, re-run the playbook (Caddy reloads in place).
 - Login user: replace `web_basic_auth_user_<host>`, re-run the playbook.
+- Extra logins: add or remove `<user> <bcrypt-hash>` lines in
+  `web_basic_auth_extra_<host>`, re-run the playbook.
 - Admin token: replace `backend_admin_token_<host>`, re-run the playbook
   (rewrites `.env` and the Caddy injection file, restarting the stack).
 

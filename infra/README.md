@@ -23,8 +23,9 @@ Idempotent host setup + stack deployment, run **from the operator's machine**
   on the public web port (`30000+ID`), reverse-proxying to the web UI on
   loopback and injecting the pinned admin token upstream. Any other `Host`
   header gets its connection closed. Renders the 0600 Caddyfile from the
-  out-of-git secrets, validates it, starts the `proxy` compose profile and
-  verifies the challenge. Disable with `proxy_enabled: false`.
+  out-of-git secrets (owner pair plus optional extra logins from
+  `web_basic_auth_extra_<host>`), validates it, starts the `proxy` compose
+  profile and verifies the challenge. Disable with `proxy_enabled: false`.
 
 ## Usage
 

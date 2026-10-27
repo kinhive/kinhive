@@ -9,6 +9,9 @@
 	handle @owner {
 		basic_auth {
 			{{ proxy_basic_auth_user }} {{ proxy_basic_auth_hash }}
+{% for entry in proxy_basic_auth_extra_lines %}
+			{{ entry }}
+{% endfor %}
 		}
 		reverse_proxy {{ proxy_upstream_host }}:{{ proxy_upstream_port }} {
 			# The injected bearer is the pinned admin token — full owner
