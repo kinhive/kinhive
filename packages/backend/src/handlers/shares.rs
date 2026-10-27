@@ -6,7 +6,7 @@ use axum::{Json, extract::State};
 
 use crate::AppState;
 use crate::api_types::{
-    BulkConflictResolveInput, BulkConflictResolveResponse, ConflictResolveInput,
+    BulkConflictResolveInput, BulkConflictResolveResponse, CompatEntryRecord, ConflictResolveInput,
     ConflictResolveResponse, PathPurpose, Share, ShareConflictsQuery, ShareCreateInput,
     ShareRemoveInput, ShareSyncProgressQuery, ShareSyncProgressResponse, SyncConflictRecord,
     ValidatePathInput, ValidatePathResponse,
@@ -165,6 +165,37 @@ pub async fn share_conflicts(
                 relative_path: c.relative_path,
                 kind: c.kind,
                 details: c.details,
+            })
+            .collect(),
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/shares/{id}/compat",
+    params(("id" = String, Path, description = "Share id to list compatibility entries for")),
+    responses(
+        (status = 200, description = "Cross-OS compatibility list for the share", body = [CompatEntryRecord]),
+        (status = 500, description = "Failed to list entries", body = ErrorResponse)
+    )
+)]
+pub async fn share_compat(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<Vec<CompatEntryRecord>>, AppError> {
+    let rows =
+        state.mirror_state.list_name_map(&id).await.map_err(|e| {
+            AppError::internal(format!("failed to list compatibility entries: {e}"))
+        })?;
+
+    Ok(Json(
+        rows.into_iter()
+            .map(|entry| CompatEntryRecord {
+                share_id: id.clone(),
+                not_materialized: entry.local_path.is_none(),
+                wire_path: entry.wire_display(),
+                local_path: entry.local_display(),
+                reason: entry.reason,
             })
             .collect(),
     ))

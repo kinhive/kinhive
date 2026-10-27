@@ -86,9 +86,16 @@ pub async fn fetch_meta_sizes(
     };
     tokio::pin!(stream);
     while let Some(Ok(entry)) = stream.next().await {
-        let key = String::from_utf8_lossy(entry.key()).to_string();
-        if let Some(rel) = key.strip_prefix(crate::doc_keys::META_FILE_PREFIX)
-            && !rel.is_empty()
+        let Some(rel) = crate::doc_keys::meta_file_key_payload(entry.key()) else {
+            continue;
+        };
+        // Only exact UTF-8 payloads can be matched against the String-keyed
+        // manifest later; a lossy decode would alias distinct wire paths onto
+        // one size entry.
+        let Ok(rel) = std::str::from_utf8(rel) else {
+            continue;
+        };
+        if !rel.is_empty()
             && let Ok(raw) = blobs.get_bytes(entry.content_hash()).await
             && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw)
             && let Some(sz) = val["size"].as_u64()
@@ -117,10 +124,23 @@ pub async fn rebuild_blob_share_index(
             continue;
         };
         let mut hashes = Vec::new();
+        let mut rejected_keys = 0usize;
         let stream = doc.get_many(Query::single_latest_per_key()).await?;
         tokio::pin!(stream);
         while let Some(entry) = stream.next().await {
-            hashes.push(entry?.content_hash());
+            let entry = entry?;
+            rejected_keys += usize::from(crate::sync::wire_path::is_rejected_wire_key(entry.key()));
+            hashes.push(entry.content_hash());
+        }
+        if rejected_keys > 0 {
+            // Startup audit: count only — rejected keys are recorded as
+            // conflicts on the next sync, never deleted, and every previously
+            // replicated file stays in place.
+            tracing::warn!(
+                share_id = %doc_id,
+                rejected_keys,
+                "file: keys rejected by the canonical wire grammar"
+            );
         }
         total += hashes.len();
         index.replace_share(&doc_id.to_string(), &hashes).await;
@@ -129,6 +149,35 @@ pub async fn rebuild_blob_share_index(
 }
 
 // ── Sync orchestration ───────────────────────────────────────────────────────
+
+/// Record a blocked or unmirrorable shared path as an
+/// `incoming_shared_path_blocked` conflict. The conflict row carries a
+/// truncated lossy rendering of the raw wire path — display only, never used
+/// for filesystem work.
+async fn record_unsafe_path_conflict(
+    state: &AppState,
+    share_id: &str,
+    rel_raw: &[u8],
+    details: &str,
+) {
+    let shown: String = String::from_utf8_lossy(rel_raw).chars().take(256).collect();
+    if let Err(record_err) = state
+        .mirror_state
+        .record_conflict(
+            share_id,
+            &shown,
+            ConflictKind::IncomingSharedPathBlocked,
+            details,
+        )
+        .await
+    {
+        tracing::warn!(
+            space_id = %share_id,
+            error = %record_err,
+            "failed to record unsafe-path conflict"
+        );
+    }
+}
 
 /// Perform a single read-mirror sync cycle: fetch the remote manifest,
 /// reconcile with local state, and apply filesystem operations.
@@ -160,9 +209,14 @@ pub async fn sync_read_mirror_once(
         if !entry.file_type().is_file() {
             continue;
         }
-        let rel_path = match entry.path().strip_prefix(&root_path) {
-            Ok(p) => p.to_string_lossy().replace('\\', "/"),
-            Err(_) => continue,
+        let Ok(relative) = entry.path().strip_prefix(&root_path) else {
+            continue;
+        };
+        // Lossless wire form: no backslash rewriting, no U+FFFD substitution —
+        // distinct local names must map to distinct mirror entries. Non-UTF-8
+        // names cannot pass the String-keyed mirror state yet and are skipped.
+        let Some(rel_path) = crate::sync::wire_path::wire_path_string_from_local(relative) else {
+            continue;
         };
         if rel_path.is_empty() {
             continue;
@@ -237,43 +291,42 @@ pub async fn sync_read_mirror_once(
             };
             let entry = entry?;
             index_hashes.push(entry.content_hash());
-            let key = String::from_utf8_lossy(entry.key()).to_string();
-            if !key.starts_with(crate::doc_keys::FILE_PREFIX) {
+            let Some(rel_raw) = crate::doc_keys::file_key_payload(entry.key()) else {
                 continue;
-            }
-            let rel_raw = &key[5..];
-            if rel_raw.is_empty() {
-                continue;
-            }
+            };
             let rel_path = match crate::sync::SafeRelativePath::parse(rel_raw) {
-                Ok(rel) => rel.as_str().to_string(),
+                Ok(rel) => rel,
                 Err(err) => {
                     tracing::warn!(
                         space_id = %share_id,
-                        key = %key,
+                        key = %String::from_utf8_lossy(entry.key()),
                         error = %err,
                         "ignoring unsafe manifest key"
                     );
-                    let shown: String = rel_raw.chars().take(256).collect();
-                    if let Err(record_err) = state
-                        .mirror_state
-                        .record_conflict(
-                            &share_id,
-                            &shown,
-                            ConflictKind::IncomingSharedPathBlocked,
-                            &format!("Ignored unsafe shared path: {err}"),
-                        )
-                        .await
-                    {
-                        tracing::warn!(
-                            space_id = %share_id,
-                            error = %record_err,
-                            "failed to record unsafe-path conflict"
-                        );
-                    }
+                    record_unsafe_path_conflict(
+                        state,
+                        &share_id,
+                        rel_raw,
+                        &format!("Ignored unsafe shared path: {err}"),
+                    )
+                    .await;
                     continue;
                 }
             };
+            // Non-UTF-8 wire paths are v2-legal but cannot round-trip through
+            // the String-keyed manifest and mirror state yet. Skip them with a
+            // conflict row instead of aliasing distinct names onto one path.
+            let Ok(rel_path) = std::str::from_utf8(rel_path.as_bytes()) else {
+                record_unsafe_path_conflict(
+                    state,
+                    &share_id,
+                    rel_raw,
+                    "non-UTF-8 shared path cannot be mirrored by this node yet",
+                )
+                .await;
+                continue;
+            };
+            let rel_path = rel_path.to_string();
             incoming_manifest.push(IncomingManifestEntry {
                 relative_path: rel_path,
                 content_hash: entry.content_hash().to_string(),
@@ -419,17 +472,54 @@ pub async fn sync_read_mirror_once(
         });
     }
 
-    let apply_results = tokio::task::spawn_blocking({
+    let name_rows = state
+        .mirror_state
+        .list_name_map(&share_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to load name map: {e}")))?;
+    let mut name_index = crate::sync::NameMapIndex::from_rows(name_rows);
+
+    let apply_outcome = tokio::task::spawn_blocking({
         let root_path = root_path.clone();
-        move || crate::sync::apply_batch(&root_path, apply_batch)
+        move || crate::sync::apply_batch_with_names(&root_path, apply_batch, &mut name_index)
     })
     .await?;
+
+    for entry in &apply_outcome.compat_entries {
+        state
+            .mirror_state
+            .upsert_name_map(&share_id, entry)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to record name map row: {e}")))?;
+        let (kind, message) = match &entry.local_path {
+            Some(local) => (
+                ActivityEventKind::MaterializedWithAlias,
+                format!(
+                    "Materialized '{}' as '{}' ({})",
+                    entry.wire_display(),
+                    crate::sync::LocalNamePolicy::display_local(local),
+                    entry.reason.as_str()
+                ),
+            ),
+            None => (
+                ActivityEventKind::NameNotMaterialized,
+                format!(
+                    "Not materialized '{}' ({})",
+                    entry.wire_display(),
+                    entry.reason.as_str()
+                ),
+            ),
+        };
+        state
+            .record_activity(kind, message, Some(share_id.clone()), None, None)
+            .await;
+    }
 
     // Now process all results asynchronously (DB updates)
     let mut processed: u64 = 0;
     let mut throttle = ReadSyncManager::progress_throttle(state.config.sync_progress_throttle);
 
-    for result in apply_results {
+    for result in apply_outcome.results {
         match result.kind {
             FsApplyResultKind::Success {
                 path_kind,
@@ -457,7 +547,8 @@ pub async fn sync_read_mirror_once(
                     .delete_entry(&share_id, &result.relative_path)
                     .await?;
             }
-            FsApplyResultKind::Error { message } => {
+            FsApplyResultKind::NotMaterialized { message, .. }
+            | FsApplyResultKind::Error { message } => {
                 state
                     .mirror_state
                     .record_conflict(
@@ -1376,21 +1467,23 @@ pub async fn resolve_conflict(
                 .map_err(|e| AppError::internal(format!("failed to create mirror root: {e}")))?;
             let root = crate::sync::SafeRoot::new(Path::new(&mirror_root))
                 .map_err(|e| AppError::internal(format!("failed to resolve mirror root: {e}")))?;
-            let rel = crate::sync::SafeRelativePath::parse(&conflict.relative_path)
+            let rel = crate::sync::SafeRelativePath::parse(conflict.relative_path.as_bytes())
                 .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
-            let local_path = root.join(&rel);
-            root.verify_parent(&local_path)
-                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
+            let rows = state
+                .mirror_state
+                .list_name_map(share_id)
+                .await
+                .map_err(|e| AppError::internal(format!("failed to load name map: {e}")))?;
+            let local = crate::sync::NameMapIndex::from_rows(rows).local_path_for(&rel);
 
-            if strategy == ConflictResolveStrategy::KeepBoth && local_path.exists() {
-                let conflict_path = make_conflict_path(&local_path);
-                tokio::fs::rename(&local_path, &conflict_path)
-                    .await
+            if strategy == ConflictResolveStrategy::KeepBoth
+                && std::fs::symlink_metadata(root.canonical().join(local.to_path())).is_ok()
+            {
+                let conflict_local = make_conflict_path(&local)?;
+                root.rename(&local, &conflict_local)
                     .map_err(|e| AppError::internal(format!("failed to rename local file: {e}")))?;
             }
-            root.prepare_write_target(&local_path)
-                .map_err(|e| AppError::bad_request(format!("unsafe conflict path: {e}")))?;
-            apply_remote_content(state, share_id, relative_path, &local_path).await?;
+            apply_remote_content(state, share_id, relative_path, &root, &local).await?;
         }
     }
 
@@ -1421,12 +1514,14 @@ pub async fn resolve_conflict(
     }))
 }
 
-/// Fetch the latest remote content for a file from the iroh doc and write it to disk.
+/// Fetch the latest remote content for a file from the iroh doc and write it
+/// to disk through the mirror root's directory handles.
 async fn apply_remote_content(
     state: &AppState,
     share_id: &str,
     relative_path: &str,
-    local_path: &PathBuf,
+    root: &crate::sync::SafeRoot,
+    local: &crate::sync::LocalRelPath,
 ) -> Result<(), AppError> {
     let doc_id = iroh_docs::NamespaceId::from_str(share_id)
         .map_err(|e| AppError::internal(format!("invalid share_id: {e}")))?;
@@ -1456,33 +1551,34 @@ async fn apply_remote_content(
         .map_err(|e| AppError::internal(format!("failed to fetch blob: {e}")))?;
 
     // Ensure parent dir exists
-    if let Some(parent) = local_path.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
+    if let Some(parent) = local.parent() {
+        root.ensure_dir_all(&parent)
             .map_err(|e| AppError::internal(format!("failed to create parent dirs: {e}")))?;
     }
 
-    tokio::fs::write(local_path, content.as_ref())
-        .await
+    root.write_atomic(local, content.as_ref(), crate::sync::WriteMode::Replace)
         .map_err(|e| AppError::internal(format!("failed to write file: {e}")))?;
 
     Ok(())
 }
 
-/// Generate a conflict path: `foo.txt` → `foo.conflict.txt`, `bar` → `bar.conflict`
-fn make_conflict_path(path: &std::path::Path) -> PathBuf {
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let ext = path.extension().map(|e| e.to_string_lossy().to_string());
-
+/// Generate a conflict name: `foo.txt` → `foo.conflict.txt`, `bar` → `bar.conflict`
+fn make_conflict_path(
+    path: &crate::sync::LocalRelPath,
+) -> Result<crate::sync::LocalRelPath, AppError> {
+    let name = String::from_utf8_lossy(path.file_name()).into_owned();
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem.to_string(), Some(ext.to_string())),
+        _ => (name.clone(), None),
+    };
     let conflict_name = match ext {
         Some(e) => format!("{stem}.conflict.{e}"),
         None => format!("{stem}.conflict"),
     };
-
-    path.with_file_name(conflict_name)
+    path.parent()
+        .unwrap_or_default()
+        .join_segment(conflict_name.as_bytes())
+        .map_err(|e| AppError::internal(format!("invalid conflict name: {e}")))
 }
 
 /// Resolve all active conflicts for a share using a single strategy.

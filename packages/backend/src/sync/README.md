@@ -142,6 +142,7 @@ Each sync cycle goes through well-defined phases:
 ## Error Handling
 
 - **Per-file errors** (e.g., write fails): Recorded as `ConflictKind::FileSystemApplyError`, sync continues
+- **Name and containment hazards** (symlink refusal, names the filesystem cannot store): Recorded as not materialized in the per-share compatibility list (`GET /api/shares/{id}/compat`) with an activity event; the data stays in the doc and blob store and sync continues
 - **Fatal errors** (e.g., manifest fetch fails 50 times): Sets `is_error=true`, phase=`"error"`, continues retrying
 - **Transient failures** (e.g., peer timeout): Automatically retried on next 3-second tick
 
@@ -150,8 +151,10 @@ Each sync cycle goes through well-defined phases:
 Currently:
 
 - ✅ This module: progress tracking + task management
+- ✅ `sync/apply.rs`: handle-bound filesystem apply through `SafeRoot` (temp + rename, symlink refusal)
+- ✅ `sync/name_policy.rs` + `sync/name_map.rs`: cross-OS local name policy, collision aliases, name map
+- ✅ `sync/safe_path.rs` + `sync/safe_root.rs` + `sync/wire_path.rs`: wire grammar and root containment
 - ❌ `sync/runner.rs` (planned): `sync_read_mirror_once`, `start_read_sync_background`
-- ❌ `sync/apply.rs` (planned): FS apply logic + abstracted `FileSystem` trait for testability
 
 Benefits of extraction:
 

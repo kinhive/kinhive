@@ -27,9 +27,18 @@
 
 pub mod apply;
 pub mod multi_source_download;
+pub mod name_map;
+pub mod name_policy;
 pub mod progress;
 pub mod safe_path;
+pub mod safe_root;
+pub mod wire_path;
 
-pub use apply::{FsApplyResultKind, FsApplyWork, apply_batch};
+pub use apply::{
+    ApplyOutcome, FsApplyResultKind, FsApplyWork, apply_batch, apply_batch_with_names,
+};
+pub use name_map::{CompatEntry, NameMapIndex, resolve_wire_path};
+pub use name_policy::{FsCapabilities, LocalNamePolicy, NameMappingReason, NameTarget};
 pub use progress::{ProgressThrottle, ReadSyncManager, SyncProgress};
-pub use safe_path::{SafePathError, SafeRelativePath, SafeRoot};
+pub use safe_path::{SafePathError, SafeRelativePath};
+pub use safe_root::{ContainmentError, LocalRelPath, SafeRoot, WriteMode};

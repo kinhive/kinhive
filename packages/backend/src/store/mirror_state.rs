@@ -1,7 +1,7 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, RwLock},
 };
 
 use anyhow::Result;
@@ -9,6 +9,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use utoipa::ToSchema;
+
+use crate::sync::name_map::{CompatEntry, NameMapIndex};
+use crate::sync::name_policy::NameMappingReason;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PathKind {
@@ -96,6 +99,9 @@ pub struct SyncConflict {
 pub struct MirrorStateStore {
     db_path: PathBuf,
     connection: Arc<Mutex<Connection>>,
+    /// Reverse name-map lookups for the watcher (Story 71): share → local
+    /// name → wire name, seeded per share and updated on every row write.
+    name_map_reverse: RwLock<HashMap<String, NameMapIndex>>,
 }
 
 pub struct MirrorEntryCursor {
@@ -210,6 +216,7 @@ impl MirrorStateStore {
         let store = Self {
             db_path: path,
             connection: Arc::new(Mutex::new(connection)),
+            name_map_reverse: RwLock::new(HashMap::new()),
         };
         store.init_schema().await?;
         Ok(store)
@@ -485,6 +492,92 @@ impl MirrorStateStore {
         Ok(result)
     }
 
+    // ── Name map (Story 71) ───────────────────────────────────────────────────
+
+    /// Record one name-map row: the local name a wire path materialized under,
+    /// or that it could not be materialized at all (`local_path = NULL`).
+    pub async fn upsert_name_map(&self, share_id: &str, entry: &CompatEntry) -> Result<()> {
+        {
+            let connection = self.connection.lock().await;
+            connection.execute(
+                "
+                INSERT INTO name_map (share_id, wire_path, local_path, reason)
+                VALUES (?1, ?2, ?3, ?4)
+                ON CONFLICT(share_id, wire_path) DO UPDATE SET
+                    local_path = excluded.local_path,
+                    reason = excluded.reason,
+                    updated_at = CURRENT_TIMESTAMP
+                ",
+                params![
+                    share_id,
+                    entry.wire_path.as_slice(),
+                    entry.local_path.as_deref(),
+                    entry.reason.as_str(),
+                ],
+            )?;
+        }
+        if let Some(local) = &entry.local_path
+            && let Ok(mut cache) = self.name_map_reverse.write()
+        {
+            cache
+                .entry(share_id.to_string())
+                .or_default()
+                .insert(&CompatEntry {
+                    wire_path: entry.wire_path.clone(),
+                    local_path: Some(local.clone()),
+                    reason: entry.reason,
+                });
+        }
+        Ok(())
+    }
+
+    /// All name-map rows of a share, ordered by wire path.
+    pub async fn list_name_map(&self, share_id: &str) -> Result<Vec<CompatEntry>> {
+        let connection = self.connection.lock().await;
+        let mut stmt = connection.prepare(
+            "SELECT wire_path, local_path, reason FROM name_map
+             WHERE share_id = ?1 ORDER BY wire_path ASC",
+        )?;
+        let rows = stmt.query_map(params![share_id], |row| {
+            Ok((
+                row.get::<_, Vec<u8>>(0)?,
+                row.get::<_, Option<Vec<u8>>>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut entries = Vec::new();
+        for row in rows {
+            let (wire_path, local_path, reason) = row?;
+            if let Some(reason) = NameMappingReason::from_code(&reason) {
+                entries.push(CompatEntry {
+                    wire_path,
+                    local_path,
+                    reason,
+                });
+            }
+        }
+        Ok(entries)
+    }
+
+    /// Seed the in-memory reverse index of a share from the persisted rows.
+    pub async fn prime_name_map_cache(&self, share_id: &str) -> Result<()> {
+        let rows = self.list_name_map(share_id).await?;
+        if let Ok(mut cache) = self.name_map_reverse.write() {
+            cache.insert(share_id.to_string(), NameMapIndex::from_rows(rows));
+        }
+        Ok(())
+    }
+
+    /// Map a local path back to its wire form through recorded rows only:
+    /// aliases map back to their original keys and unrecorded names map to
+    /// themselves. `None` means the share has no name map loaded.
+    pub fn reverse_wire_path(&self, share_id: &str, local: &[u8]) -> Option<Vec<u8>> {
+        let cache = self.name_map_reverse.read().ok()?;
+        cache
+            .get(share_id)
+            .and_then(|index| index.reverse_lookup(local))
+    }
+
     async fn init_schema(&self) -> Result<()> {
         let connection = self.connection.lock().await;
         connection.execute_batch(
@@ -526,6 +619,19 @@ impl MirrorStateStore {
                 author_id TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS name_map (
+                share_id TEXT NOT NULL,
+                wire_path BLOB NOT NULL,
+                local_path BLOB,
+                reason TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (share_id, wire_path)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_name_map_share_local
+            ON name_map(share_id, local_path);
             ",
         )?;
         Ok(())
@@ -739,5 +845,61 @@ mod tests {
         // Different share is independent
         let result = store.get_space_author("share-2").await.expect("get");
         assert!(result.is_none());
+    }
+
+    /// Name-map rows round-trip through the store and drive the watcher's
+    /// reverse lookups: aliases map back to their original wire keys and
+    /// unrecorded names map to themselves.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-012)
+    #[tokio::test]
+    async fn name_map_round_trips_and_reverses_aliases() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+        let store = MirrorStateStore::load(path.clone())
+            .await
+            .expect("load store");
+
+        let alias = CompatEntry {
+            wire_path: b"a.txt".to_vec(),
+            local_path: Some("a\u{F000} (case conflict 1).txt".as_bytes().to_vec()),
+            reason: NameMappingReason::CaseCollision,
+        };
+        let skipped = CompatEntry {
+            wire_path: b"link/x".to_vec(),
+            local_path: None,
+            reason: NameMappingReason::ContainmentRefused,
+        };
+        store
+            .upsert_name_map("share-1", &alias)
+            .await
+            .expect("upsert alias");
+        store
+            .upsert_name_map("share-1", &skipped)
+            .await
+            .expect("upsert not-materialized");
+
+        let rows = store.list_name_map("share-1").await.expect("list");
+        assert_eq!(rows.len(), 2);
+        assert!(rows.contains(&alias));
+        assert!(rows.contains(&skipped));
+
+        store
+            .prime_name_map_cache("share-1")
+            .await
+            .expect("prime cache");
+        assert_eq!(
+            store.reverse_wire_path("share-1", alias.local_path.as_deref().unwrap()),
+            Some(b"a.txt".to_vec())
+        );
+        assert_eq!(
+            store.reverse_wire_path("share-1", b"plain.txt"),
+            Some(b"plain.txt".to_vec())
+        );
+        assert_eq!(
+            store.reverse_wire_path("share-unknown", b"plain.txt"),
+            None,
+            "unprimed shares have no reverse mapping"
+        );
     }
 }

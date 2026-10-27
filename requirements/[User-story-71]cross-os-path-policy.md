@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Analysis complete (`GGQPA-XXX-202610250035-[Analysis]-cross-os-path-policy.md`). Open questions 1, 3, 4, 5 and 8 need owner answers before the Canvas. This story covers slices B1 and B2 (wire grammar v2, lossless producer, handle-based containment, mapping table, case and normalization collision aliases). Slices B3 (Windows and macOS materializers plus CI) and B4 (web UI) are follow-up stories.
+State: In Progress
+Readiness: Analysis complete (`GGQPA-XXX-202610250035-[Analysis]-cross-os-path-policy.md`). Landed: slice B1 (TB-DOC-KEY v2 wire grammar, lossless producer, startup audit) and slice B2 (handle-based containment with openat2/RESOLVE_IN_ROOT + RESOLVE_NO_SYMLINKS or O_NOFOLLOW walks, temp-plus-rename writes, PUA name-mapping table, `LocalNamePolicy`, case/normalization collision aliases with the persistent name map and `GET /api/shares/{id}/compat`). The symlink decision is owner-confirmed (OQ 1): symlinks inside the root are refused during materialization and treated as conflicts. Open questions 3, 4 and 5 are implemented as specified in `specs/sync-reconciliation.md` DOC-KEY-004/009/012 (byte-exact producer, wire renames preserved, reserved-name first-character PUA mapping) and stay owner-reviewable at the Canvas. Slices B3 (Windows and macOS materializers plus CI) and B4 (web UI) are follow-up stories.
 Related: SEC-003 / PR #28 (`SafeRelativePath`), Story 68 TB-DOC-KEY contract, Story 70 three-peer scenario harness (PR #34). Supersedes staged analysis `GGQPA-XXX-202610242330-[Analysis]-strict-canonical-peer-paths.md`.
 
 ## Story

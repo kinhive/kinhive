@@ -357,6 +357,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shares/{id}/compat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_compat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sharesList": {
         parameters: {
             query?: never;
@@ -519,7 +535,7 @@ export interface components {
             ticketId?: string | null;
         };
         /** @enum {string} */
-        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved";
+        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved" | "materialized_with_alias" | "name_not_materialized";
         BulkConflictResolveInput: {
             shareId: string;
             strategy: components["schemas"]["ConflictResolveStrategy"];
@@ -538,6 +554,22 @@ export interface components {
             events_deleted: number;
             /** @description Number of terminal streams whose pre-snapshot events were deleted. */
             streams_compacted: number;
+        };
+        /**
+         * @description One row of a share's cross-OS compatibility list: a wire path that
+         *     materialized under a local alias (or not at all) and why (Story 71).
+         */
+        CompatEntryRecord: {
+            /**
+             * @description The on-disk name without the reserved alias marker; absent when the
+             *     entry could not be materialized at all.
+             */
+            localPath?: string | null;
+            notMaterialized: boolean;
+            reason: components["schemas"]["NameMappingReason"];
+            shareId: string;
+            /** @description Original wire name, exactly as published. */
+            wirePath: string;
         };
         /** @enum {string} */
         ConflictKind: "incoming_shared_path_blocked" | "file_system_apply_error" | "unknown";
@@ -648,6 +680,12 @@ export interface components {
             source: string;
             target: string;
         };
+        /**
+         * @description Why a wire path maps to a non-identity local name, or why it could not be
+         *     materialized at all. Serialized as written (`CaseCollision`).
+         * @enum {string}
+         */
+        NameMappingReason: "ReservedMarker" | "ReservedName" | "ForbiddenChar" | "TrailingDotOrSpace" | "NonUtf8Name" | "CaseCollision" | "NormalizationCollision" | "AliasNameCollision" | "ContainmentRefused" | "UnrepresentableName";
         NodeAddrResponse: {
             addresses: string[];
             nodeId: string;
@@ -1537,6 +1575,38 @@ export interface operations {
             };
             /** @description No sync progress found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_compat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id to list compatibility entries for */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cross-OS compatibility list for the share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompatEntryRecord"][];
+                };
+            };
+            /** @description Failed to list entries */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

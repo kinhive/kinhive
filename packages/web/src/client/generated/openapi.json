@@ -848,6 +848,50 @@
         }
       }
     },
+    "/api/shares/{id}/compat": {
+      "get": {
+        "tags": [
+          "handlers::shares"
+        ],
+        "operationId": "share_compat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share id to list compatibility entries for",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cross-OS compatibility list for the share",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompatEntryRecord"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to list entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sharesList": {
       "get": {
         "tags": [
@@ -1212,7 +1256,9 @@
           "share_removed",
           "peer_revoked",
           "entitlement_expired",
-          "conflict_resolved"
+          "conflict_resolved",
+          "materialized_with_alias",
+          "name_not_materialized"
         ]
       },
       "BulkConflictResolveInput": {
@@ -1268,6 +1314,38 @@
             "type": "integer",
             "description": "Number of terminal streams whose pre-snapshot events were deleted.",
             "minimum": 0
+          }
+        }
+      },
+      "CompatEntryRecord": {
+        "type": "object",
+        "description": "One row of a share's cross-OS compatibility list: a wire path that\nmaterialized under a local alias (or not at all) and why (Story 71).",
+        "required": [
+          "shareId",
+          "wirePath",
+          "reason",
+          "notMaterialized"
+        ],
+        "properties": {
+          "localPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The on-disk name without the reserved alias marker; absent when the\nentry could not be materialized at all."
+          },
+          "notMaterialized": {
+            "type": "boolean"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NameMappingReason"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "wirePath": {
+            "type": "string",
+            "description": "Original wire name, exactly as published."
           }
         }
       },
@@ -1655,6 +1733,22 @@
             "type": "string"
           }
         }
+      },
+      "NameMappingReason": {
+        "type": "string",
+        "description": "Why a wire path maps to a non-identity local name, or why it could not be\nmaterialized at all. Serialized as written (`CaseCollision`).",
+        "enum": [
+          "ReservedMarker",
+          "ReservedName",
+          "ForbiddenChar",
+          "TrailingDotOrSpace",
+          "NonUtf8Name",
+          "CaseCollision",
+          "NormalizationCollision",
+          "AliasNameCollision",
+          "ContainmentRefused",
+          "UnrepresentableName"
+        ]
       },
       "NodeAddrResponse": {
         "type": "object",

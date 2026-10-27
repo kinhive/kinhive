@@ -14,9 +14,12 @@ mod sqlite_seed;
 
 use backend_rs::mirror_state::{MirrorEntry, MirrorStateStore, PathKind};
 use backend_rs::reconciler::{IncomingManifestEntry, ReconcilerConfig, ReconciliationInput};
+use backend_rs::sync::{CompatEntry, NameMapIndex, NameMappingReason};
 
 use rss::RssSampler;
-use sqlite_seed::batch_insert_mirror_entries;
+use sqlite_seed::{
+    batch_insert_mirror_entries, batch_insert_name_map, name_map_local_path, name_map_wire_path,
+};
 use tempfile::TempDir;
 
 // ── Budget constants ────────────────────────────────────────────────────────
@@ -386,4 +389,91 @@ async fn memory_budget_blob_share_index_multi_share() {
     // 10k hashes × 5 shares = 50k entries. At ~132 bytes (32 hash + 5×32 ShareId + overhead)
     // ~6.6 MB. Allow 25 MB (includes Vec + HashMap overhead + SmallVec spill).
     sampler.assert_growth_under(25_000);
+}
+
+// ── Name Map (Story 71) Memory Budget ────────────────────────────────────────
+
+/// Worst-case dataset: every tiny file needs a name-map alias (so the map
+/// grows with file count, unlike identity names which are never recorded).
+const NAME_MAP_TINY_FILES: u64 = 100_000;
+
+/// Max RSS growth for a `NameMapIndex` over 100k tiny aliased names (KB).
+/// Measured: ~25 MB (~256 bytes/file); budget adds ~20% for allocator variance.
+const NAME_MAP_INDEX_100K_GROWTH_KB: u64 = 30_000; // 30 MB growth
+
+/// Max RSS growth for the `MirrorStateStore` name-map cache primed with 100k
+/// tiny aliased names (KB). Measured: ~27 MB (~275 bytes/file, rows included).
+const NAME_MAP_CACHE_100K_GROWTH_KB: u64 = 32_000; // 32 MB growth
+
+/// Batch-scoped `NameMapIndex` (Story 71) over 100k tiny aliased files: RAM
+/// stays within budget.
+///
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-008..010)
+#[test]
+#[ignore]
+fn memory_budget_name_map_index_many_tiny_files() {
+    let rows: Vec<CompatEntry> = (0..NAME_MAP_TINY_FILES)
+        .map(|i| CompatEntry {
+            wire_path: name_map_wire_path(i).into_bytes(),
+            local_path: Some(name_map_local_path(i).into_bytes()),
+            reason: NameMappingReason::ForbiddenChar,
+        })
+        .collect();
+
+    let mut sampler = RssSampler::new();
+
+    let index = NameMapIndex::from_rows(rows);
+    sampler.sample("after_index_build");
+
+    let probe_wire = name_map_wire_path(3);
+    let probe_local = name_map_local_path(3);
+    assert_eq!(
+        index.local_for_wire(probe_wire.as_bytes()),
+        Some(probe_local.as_bytes())
+    );
+
+    let growth_kb = sampler.growth();
+    eprintln!(
+        "name_map index: {} tiny aliased files -> {} KB RSS growth ({} bytes/file)",
+        NAME_MAP_TINY_FILES,
+        growth_kb,
+        growth_kb * 1024 / NAME_MAP_TINY_FILES
+    );
+
+    sampler.assert_growth_under(NAME_MAP_INDEX_100K_GROWTH_KB);
+}
+
+/// `MirrorStateStore` reverse name-map cache (Story 71) primed with 100k tiny
+/// aliased files: RAM stays within budget and lookups keep working.
+///
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-012)
+#[tokio::test]
+#[ignore]
+async fn memory_budget_name_map_cache_prime_many_tiny_files() {
+    let tmp = TempDir::new().unwrap();
+    let db_path = tmp.path().join("mirror.db");
+    MirrorStateStore::load(db_path.clone()).await.unwrap();
+    batch_insert_name_map(&db_path, "test_share", NAME_MAP_TINY_FILES);
+    let store = MirrorStateStore::load(db_path).await.unwrap();
+
+    let mut sampler = RssSampler::new();
+
+    store.prime_name_map_cache("test_share").await.unwrap();
+    sampler.sample("after_prime");
+
+    let probe_local = name_map_local_path(3);
+    assert_eq!(
+        store.reverse_wire_path("test_share", probe_local.as_bytes()),
+        Some(name_map_wire_path(3).into_bytes())
+    );
+
+    let growth_kb = sampler.growth();
+    eprintln!(
+        "name_map cache: {} tiny aliased files -> {} KB RSS growth ({} bytes/file)",
+        NAME_MAP_TINY_FILES,
+        growth_kb,
+        growth_kb * 1024 / NAME_MAP_TINY_FILES
+    );
+
+    sampler.assert_growth_under(NAME_MAP_CACHE_100K_GROWTH_KB);
 }
