@@ -12,7 +12,12 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends GET request for query endpoints", async () => {
-		const fetchMock = mockJsonResponse({ nodeId: "abc" });
+		const fetchMock = mockJsonResponse({
+			nodeId: "abc",
+			nodeAddr: { nodeId: "abc", addresses: [] },
+			activeWatchers: 0,
+			whitelistedPeers: 0,
+		});
 
 		await apiRestClient.getNodeInfo();
 
@@ -24,7 +29,7 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends POST request with serialized body for mutations", async () => {
-		const fetchMock = mockJsonResponse({ id: "s1" });
+		const fetchMock = mockJsonResponse({ id: "s1", capability: "Write" });
 
 		await apiRestClient.createShare({
 			name: "Test share",
@@ -43,7 +48,14 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("URL-encodes share id for sync progress query", async () => {
-		const fetchMock = mockJsonResponse(null);
+		const fetchMock = mockJsonResponse({
+			shareId: "share/with spaces",
+			phase: "queued",
+			processedItems: 0,
+			updatedAt: "2026-10-26T00:00:00Z",
+			message: "",
+			isError: false,
+		});
 
 		await apiRestClient.getShareSyncProgress("share/with spaces");
 
@@ -89,7 +101,17 @@ describe("apiRestClient fetch layer", () => {
 	});
 
 	it("sends POST request for ticket revoke", async () => {
-		const fetchMock = mockJsonResponse({ id: "ticket-1", status: "revoked" });
+		const fetchMock = mockJsonResponse({
+			id: "ticket-1",
+			shareId: "share-1",
+			mode: "Write",
+			ticket: "shtk1_test",
+			status: "revoked",
+			createdAt: "2026-10-26T00:00:00Z",
+			useCount: 0,
+			constraints: [],
+			constraintsLabel: "",
+		});
 
 		await apiRestClient.revokeTicket({ id: "ticket-1" });
 

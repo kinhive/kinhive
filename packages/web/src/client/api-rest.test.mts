@@ -24,7 +24,7 @@ describe("apiRestClient", () => {
 	});
 
 	it("sends POST with payload for createShare", async () => {
-		const fetchMock = mockJsonResponse({ id: "share-1" });
+		const fetchMock = mockJsonResponse({ id: "share-1", capability: "Write" });
 
 		await apiRestClient.createShare({
 			name: "Test",
@@ -43,7 +43,14 @@ describe("apiRestClient", () => {
 	});
 
 	it("URL-encodes share id for share sync progress", async () => {
-		const fetchMock = mockJsonResponse(null);
+		const fetchMock = mockJsonResponse({
+			shareId: "share/with spaces",
+			phase: "queued",
+			processedItems: 0,
+			updatedAt: "2026-10-26T00:00:00Z",
+			message: "",
+			isError: false,
+		});
 
 		await apiRestClient.getShareSyncProgress("share/with spaces");
 

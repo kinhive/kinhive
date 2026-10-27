@@ -96,6 +96,7 @@
 | 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | ✅     |
 | 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | ✅     |
 | 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                | ✅     |
+| 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | ✅     |
 
 ## Archived
 
@@ -104,4 +105,4 @@
 
 ---
 
-_76 active stories · 0 archived stories · last updated 2026-10-25 10:27 UTC_
+_77 active stories · 0 archived stories · last updated 2026-10-26 00:10 UTC_

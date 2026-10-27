@@ -55,6 +55,25 @@ The API client provides typed methods for communicating with the backend.
 - On `401` the stored admin token is dropped and the app returns to the token gate
   (`specs/operator-auth.md` § "Admin Token").
 
+### Response Validation
+
+- **WEBCLIENT-001 (MUST).** Every API response body is validated against zod schemas
+  generated from `packages/web/src/client/generated/openapi.json` before it reaches
+  consumers. An ill-shaped response (missing required field, wrong type, `null` where the
+  spec requires a value, unexpected enum value) MUST fail closed: the client throws
+  `ApiValidationError` and no untyped payload may leak past the API client. Bound test:
+  `packages/web/src/client/api-response-validation.test.mts` § `ill-shaped responses`.
+  The generated validators' inferred types are proven identical to `openapi.d.ts` by a
+  compile-time conformance assertion in
+  `packages/web/src/client/api-response-conformance.mts`, and
+  `pnpm check:openapi:generated` keeps `openapi.json`, `openapi.d.ts` and
+  `openapi.zod.mts` in lockstep.
+- **WEBCLIENT-002 (MUST).** A rejected response surfaces as `ApiValidationError` naming the
+  endpoint, at most 10 zod issue paths, and a body excerpt bounded to 500 characters. A
+  body that is not valid JSON (for example a proxy error page) yields the same error type
+  instead of a parse crash. Bound test:
+  `packages/web/src/client/api-response-validation.test.mts` § `validation error details`.
+
 ### Endpoint Coverage
 
 - Share operations: `listShares`, `createShare`, `removeShare`, sync progress.
