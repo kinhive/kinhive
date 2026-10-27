@@ -2,7 +2,7 @@
 // Do not edit by hand; run `pnpm generate:openapi`.
 import * as z from "zod";
 
-export const ActivityEventKind = z.enum(["share_created", "ticket_issued", "ticket_revoked", "share_joined", "share_removed", "peer_revoked", "entitlement_expired", "conflict_resolved"]);
+export const ActivityEventKind = z.enum(["share_created", "ticket_issued", "ticket_revoked", "share_joined", "share_removed", "peer_revoked", "entitlement_expired", "conflict_resolved", "materialized_with_alias", "name_not_materialized"]);
 
 export const ActivityEvent = z.object({
 	createdAt: z.string(),
@@ -30,6 +30,16 @@ export const BulkConflictResolveResponse = z.object({
 export const CompactionStats = z.object({
 	events_deleted: z.number().int(),
 	streams_compacted: z.number().int().min(0),
+});
+
+export const NameMappingReason = z.enum(["ReservedMarker", "ReservedName", "ForbiddenChar", "TrailingDotOrSpace", "NonUtf8Name", "CaseCollision", "NormalizationCollision", "AliasNameCollision", "ContainmentRefused", "UnrepresentableName"]);
+
+export const CompatEntryRecord = z.object({
+	localPath: z.string().nullable().optional(),
+	notMaterialized: z.boolean(),
+	reason: NameMappingReason,
+	shareId: z.string(),
+	wirePath: z.string(),
 });
 
 export const ConflictKind = z.enum(["incoming_shared_path_blocked", "file_system_apply_error", "unknown"]);
@@ -328,6 +338,8 @@ export const schemas = {
 	BulkConflictResolveInput,
 	BulkConflictResolveResponse,
 	CompactionStats,
+	NameMappingReason,
+	CompatEntryRecord,
 	ConflictKind,
 	ConflictResolveInput,
 	ConflictResolveResponse,

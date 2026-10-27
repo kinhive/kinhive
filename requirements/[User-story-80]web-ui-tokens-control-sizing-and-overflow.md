@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to implement — first step of the UI redesign rollout; CSS-first, low risk, no dependencies; traced to findings 1, 3, 4 and 6 of `spdd/analysis/ui-redesign/redesign-proposal.md`.
+State: Implemented
+Readiness: Implemented and verified against its acceptance criteria on the live UI at 390px (headless Chromium, injected stylesheet A/B): horizontal overflow gone (scrollWidth 404 -> 390 = viewport), zero interactive controls below the 44px tap target (was 7). Awaiting merge.
 
 ## Story
 
