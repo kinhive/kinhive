@@ -4,6 +4,20 @@ Use this file only for commits that intentionally skip full SPDD.
 Update the entry for each commit where you rely on lightweight flow.
 Archive old entries with `bash scripts/spdd-archive.sh waivers`.
 
+## 2026-10-26 — feat(web): WEB_HOST bind knob + probe-first gate (Story 72 web slice)
+
+- Scope: packages/web/src/server.mts, packages/web/src/server.test.mts, packages/web/src/client/main.mts, packages/web/src/client/api-rest.mts, packages/web/src/client/api-rest.test.mts, packages/web/src/client/utils/adminToken.mts, packages/web/src/client/utils/authProbe.mts (new), packages/web/src/client/utils/**tests**/adminToken.test.mts, packages/web/src/client/utils/**tests**/authProbe.test.mts (new), specs/web-infrastructure.md, docs/10-deployment.md, README.md
+- Why lightweight: Web slice of Story 72 whose full SPDD narrative lives in `requirements/[User-story-72]owner-only-web-access-mikrus.md` and `spdd/analysis/GGQPA-XXX-202610260101-[Analysis]-owner-web-access-auth.md` (§3 "Caddy basic_auth", §8 follow-ups). Implements exactly that analysis's two web items — the `WEB_HOST` bind knob (WEBHOST-001) and the probe-first gate (WEBGATE-001/002) — plus their bound tests; no new domain or API-contract logic.
+- Risk check: `pnpm --filter @kinhive/web build` (tsrx-tsc + vite) green; `pnpm --filter @kinhive/web test:unit` 164/164 green including the new bind-default, probe, and no-reload-loop tests; web lint + prettier clean. Covered behavior: unset `WEB_HOST` binds `127.0.0.1` (asserted against a real `listen`), a set-but-empty value binds all interfaces (matches the Story 72 prep's `docker-compose.prod.yml` contract), malformed values fail startup; the boot probe reads delegated auth without sending a Bearer header of its own; a credential-free `401` never triggers the reload loop; a Bearer-carrying `401` still drops the token and reloads (defense-in-depth gate unchanged).
+- Follow-up: Story 72 rollout — deploy Caddy basic-auth on the two hosts and verify AC3/AC11 against the new web image.
+
+## 2026-10-26 — feat(infra): Caddy basic-auth owner access in front of the web UI (Story 72, prepare-only)
+
+- Scope: docker-compose.prod.yml, docs/10-deployment.md, infra/README.md, infra/inventory/inventory.example.yml, infra/playbooks/group_vars/all.yml (moved from infra/group_vars/), infra/playbooks/site.yml, infra/roles/kinhive/tasks/main.yml, infra/roles/kinhive/templates/env.j2, infra/roles/proxy/ (new)
+- Why lightweight: Infra-only slice of Story 72, prepared but NOT deployed: a `proxy` Ansible role installs Caddy with HTTP basic auth in front of the web UI on the two mikr.us hosts per the Story 72 analysis (`spdd/analysis/GGQPA-XXX-202610260101-[Analysis]-owner-web-access-auth.md`); the story and that analysis carry the full narrative. No application code changes.
+- Risk check: `ansible-playbook --syntax-check` clean from `infra/`; variable resolution (group_vars placement, cross-role defaults, role-level `when`) verified with probe plays; the rendered Caddyfile passes `caddy validate` on the pinned `caddy:2.11.7-alpine` image with a real bcrypt hash, and the `header_up` `{file.*}` bearer injection is expanded by the Caddy v2.11.7 replacer (verified in upstream source). Role tasks are idempotent (stat/slurp/template/file; command tasks carry `changed_when`). Also moves `infra/group_vars/` to `infra/playbooks/group_vars/` where Ansible actually loads it — the old location was inert and the values are unchanged.
+- Follow-up: deploy on the two hosts + owner login verification (Story 72 AC3/AC11); the web slice (`WEB_HOST` knob + probe-first gate) must land before rollout so the web UI binds loopback.
+
 ## 2026-10-25 — test(backend): add Spec: traceability links to blob_auth_security and claim_security
 
 - Scope: packages/backend/tests/blob_auth_security.rs, packages/backend/tests/claim_security.rs

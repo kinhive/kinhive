@@ -33,6 +33,30 @@ function loadEnv() {
 	return { webPort, backendStatsPort };
 }
 
+const HOSTNAME_OR_IP = /^[A-Za-z0-9._~:-]+$/;
+
+/**
+ * Resolve the web server bind address. Unset falls back to loopback; a set but
+ * empty value is an explicit opt-in to all interfaces; any other value is the
+ * literal address to bind (an IPv6 literal may arrive bracketed).
+ */
+export function parseWebHost(raw: string | undefined): string | undefined {
+	if (raw === undefined) {
+		return "127.0.0.1";
+	}
+	const host = raw.trim();
+	if (!host) {
+		return undefined;
+	}
+	const bare = host.replace(/^\[(.*)\]$/, "$1");
+	if (!HOSTNAME_OR_IP.test(bare)) {
+		throw new Error(
+			`WEB_HOST "${host}" is not a valid host name or IP literal`,
+		);
+	}
+	return bare;
+}
+
 export function parseBackendStatsHost(raw: string | undefined): string {
 	const entries = (raw ?? "")
 		.split(/[,\s]+/)
@@ -162,16 +186,24 @@ export function createWebServer(
 
 export function startWebServerFromEnv() {
 	const { webPort, backendStatsPort } = loadEnv();
+	const webHost = parseWebHost(process.env.WEB_HOST);
 	const backendStatsHost = parseBackendStatsHost(
 		process.env.BACKEND_STATS_HOST,
 	);
 	const backendStatsUrl = `http://${backendStatsHost}:${backendStatsPort}`;
 	const server = createWebServer(backendStatsUrl);
 
-	server.listen(webPort, () => {
-		console.log(`Web server listening on http://localhost:${webPort}`);
+	const onListening = () => {
+		console.log(
+			`Web server listening on http://${webHost ?? "<all interfaces>"}:${webPort}`,
+		);
 		console.log(`Proxying /api to backend at ${backendStatsUrl}`);
-	});
+	};
+	if (webHost) {
+		server.listen(webPort, webHost, onListening);
+	} else {
+		server.listen(webPort, onListening);
+	}
 
 	return server;
 }

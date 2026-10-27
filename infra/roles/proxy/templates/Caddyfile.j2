@@ -1,0 +1,23 @@
+# Managed by Ansible (kinhive infra/roles/proxy) — do not edit by hand.
+#
+# Owner-only web access (Story 72). HTTP only: TLS terminates at the mikr.us
+# edge. Only the configured host is served; any other Host header gets its
+# connection closed without a response.
+
+:{{ proxy_listen_port }} {
+	@owner host {{ proxy_public_hostname }}
+	handle @owner {
+		basic_auth {
+			{{ proxy_basic_auth_user }} {{ proxy_basic_auth_hash }}
+		}
+		reverse_proxy {{ proxy_upstream_host }}:{{ proxy_upstream_port }} {
+			# The injected bearer is the pinned admin token — full owner
+			# authority, so it never appears in this file.
+			header_up Authorization "Bearer {file./run/secrets/admin_token}"
+		}
+	}
+
+	handle {
+		abort
+	}
+}

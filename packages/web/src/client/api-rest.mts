@@ -89,7 +89,7 @@ async function request<S extends z.ZodType>(
 	});
 
 	if (res.status === 401) {
-		handleUnauthorized();
+		handleUnauthorized(token !== null);
 		throw new Error("API Error: Unauthorized");
 	}
 

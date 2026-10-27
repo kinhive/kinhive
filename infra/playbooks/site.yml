@@ -1,5 +1,5 @@
 ---
-# Full host setup: base → docker → kinhive. Idempotent — safe to re-run.
+# Full host setup: base → docker → kinhive → proxy. Idempotent — safe to re-run.
 #
 # The real inventory is private and lives outside this repository:
 #   ansible-playbook -i <private-inventory> playbooks/site.yml
@@ -10,3 +10,5 @@
     - base
     - docker
     - kinhive
+    - role: proxy
+      when: proxy_enabled | bool

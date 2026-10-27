@@ -1,0 +1,16 @@
+---
+# Shared, non-secret settings for the Kinhive deployment.
+# Per-host data (hostnames, ports) lives in the PRIVATE inventory outside git.
+kinhive_timezone: Europe/Warsaw
+kinhive_dir: /opt/kinhive
+kinhive_image_owner: baterja
+kinhive_backend_stats_port: 46815
+kinhive_rust_log: info
+# The web UI binds loopback only; the `proxy` role's Caddy fronts it on the
+# public port with HTTP basic auth (Story 72).
+kinhive_web_bind_host: 127.0.0.1
+kinhive_web_internal_port: 3000
+# Pinned BACKEND_ADMIN_TOKEN: feeds the backend (.env) and the Caddy upstream
+# injection, so both roles read this one file. Per host, keyed by the Ansible
+# inventory hostname. Lives OUTSIDE git — the value never gets committed.
+backend_admin_token_file: "<private-secrets>/backend_admin_token_{{ inventory_hostname }}"

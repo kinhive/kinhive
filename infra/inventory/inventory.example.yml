@@ -25,3 +25,10 @@ all:
         # Path to a GitHub PAT with read:packages (chmod 600), used for
         # `docker login ghcr.io`. Never commit the PAT itself.
         # ghcr_pat_file: <private-secrets>/ghcr_pat
+        # Owner-only web access (Story 72) — real values never get committed.
+        # The bcrypt hash comes from `caddy hash-password`; the password itself
+        # lives only in the owner's password manager.
+        # proxy_public_hostname: your-host-a.example.com
+        # proxy_basic_auth_user_file: <private-secrets>/web_basic_auth_user_host-a
+        # proxy_basic_auth_hash_file: <private-secrets>/web_basic_auth_hash_host-a
+        # backend_admin_token_file: <private-secrets>/backend_admin_token_host-a
