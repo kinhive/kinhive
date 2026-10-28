@@ -177,6 +177,7 @@ test.describe("Kinhive UI smoke", () => {
 		await openApp(page);
 	});
 
+	// Spec: specs/ui-components.md § "Boot Sequence" [UISHELL-004]
 	test("logs in and lands on Status", async ({ page }) => {
 		await openNavIfCollapsed(page);
 		await expectActive(navItem(page, TABS[0].label));
@@ -190,6 +191,7 @@ test.describe("Kinhive UI smoke", () => {
 		}
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-002, NAVDRAW-007]
 	test("desktop: nav is visible without a menu button", async ({
 		page,
 	}, info) => {
@@ -202,6 +204,7 @@ test.describe("Kinhive UI smoke", () => {
 		).toBeHidden();
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-001, NAVDRAW-003]
 	test("mobile: menu button opens the drawer with focus on the current item", async ({
 		page,
 	}, info) => {
@@ -214,6 +217,7 @@ test.describe("Kinhive UI smoke", () => {
 		await expect(navItem(page, TABS[0].label)).toBeFocused();
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-004, NAVDRAW-005, NAVDRAW-006]
 	test("mobile: Escape, scrim and item selection close the drawer and return focus", async ({
 		page,
 	}, info) => {
@@ -342,6 +346,7 @@ test.describe("Kinhive UI smoke", () => {
 		expect(overflow, "no horizontal overflow").toBeLessThanOrEqual(0);
 	});
 
+	// Spec: specs/ui-components.md § "Boot Sequence" [UISHELL-003]
 	test("mobile: the drawer opens and navigates while the app is still checking", async ({
 		page,
 	}, info) => {
@@ -467,6 +472,8 @@ test.describe("Kinhive UI smoke", () => {
 });
 
 test.describe("Boot shell (deploy-gated: fails on hosts running a bundle older than this fix)", () => {
+	// Spec: specs/ui-components.md § "Boot Sequence" [UISHELL-001, UISHELL-002]
+	// Spec: specs/ui-components.md § "Header and Navigation Source" [UISHELL-005]
 	test("mobile: the drawer nav renders before the startup probe resolves", async ({
 		page,
 	}, info) => {
