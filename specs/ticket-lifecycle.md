@@ -138,6 +138,7 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 Expired tickets are represented by events and projections:
 
 - Expiry enforcement emits expiry/revocation events for tickets and entitlements whose constraints are no longer satisfied
+- The enforcement sweep appends `TicketEvent::EntitlementExpired` for each entitlement it cascade-revokes; the projection then marks that entitlement `Expired` with its expiry processed, so the cascade cannot repeat (AUTH-011 in specs/authorization.md § "Periodic Authorization Enforcement"). `EntitlementRevoked` remains the owner-driven revocation event
 - Projection caches expose the current status used by list and join paths
 - Historical events remain in the append-only log for audit and replay
 

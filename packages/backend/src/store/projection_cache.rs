@@ -135,8 +135,9 @@ impl SqliteTicketStore {
             .find(|ticket| ticket.ticket == ticket_str))
     }
 
-    /// Find the earliest `expires_at` among pending/claimed entitlements.
-    /// Returns `None` if no entitlements have an expiry deadline.
+    /// Find the earliest future `expires_at` among pending/claimed entitlements.
+    /// Deadlines already in the past are left to the fallback sweep. Returns
+    /// `None` when no entitlement has a schedulable deadline.
     pub async fn next_entitlement_expiry(&self) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
         let stream_ids = self.list_stream_ids("ticket:%").await?;
         let mut earliest: Option<chrono::DateTime<chrono::Utc>> = None;
@@ -150,6 +151,12 @@ impl SqliteTicketStore {
                         && let Ok(deadline) = chrono::DateTime::parse_from_rfc3339(expires_at_str)
                     {
                         let deadline_utc = deadline.with_timezone(&chrono::Utc);
+                        // A spent redemption deadline is not actionable: waking on
+                        // it busy-spins the enforcement loop against a deadline the
+                        // sweep cannot clear.
+                        if deadline_utc <= chrono::Utc::now() {
+                            continue;
+                        }
                         if earliest.is_none_or(|e| deadline_utc < e) {
                             earliest = Some(deadline_utc);
                         }
@@ -592,6 +599,7 @@ impl SqliteTicketStore {
                             expires_at: ticket_ref.expires_at.clone(),
                             created_at: ticket_ref.created_at.clone(),
                             cedar_policy,
+                            expiry_cascade_done: false,
                         },
                     );
                 }
@@ -614,6 +622,12 @@ impl SqliteTicketStore {
                 TicketEvent::EntitlementRevoked { entitlement_id } => {
                     if let Some(entitlement) = entitlements.get_mut(&entitlement_id) {
                         entitlement.status = TicketStatus::Revoked;
+                    }
+                }
+                TicketEvent::EntitlementExpired { entitlement_id } => {
+                    if let Some(entitlement) = entitlements.get_mut(&entitlement_id) {
+                        entitlement.status = TicketStatus::Expired;
+                        entitlement.expiry_cascade_done = true;
                     }
                 }
                 TicketEvent::ConsumerBound { consumer_peer_id } => {

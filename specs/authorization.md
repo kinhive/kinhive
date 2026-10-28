@@ -177,6 +177,25 @@ On each enforcement cycle:
 4. **Whitelist cleanup**: Peers with no remaining projected grants are removed from the AuthHook whitelist in strict mode.
 5. **Activity logging**: An `EntitlementExpired` activity event is recorded for each expired entitlement.
 
+- **AUTH-011.** Each entitlement expiry MUST be processed exactly once: the cycle that
+  cascades it appends a `TicketEvent::EntitlementExpired` marker to the ticket stream and
+  records the activity event only after that marker is persisted, and every later cycle
+  MUST skip a marked entitlement entirely — no log line, no activity event, no cascade
+  work. Bound tests: `expiry_cascade_runs_once_per_entitlement` and
+  `claimed_entitlement_past_access_window_cascades_once`
+  (packages/backend/tests/api_grants.rs).
+- **AUTH-012.** The terminal marker MUST be derived from the event log, so it survives a
+  projection rebuild: a sweep after `rebuild_projection_caches()` stays quiet and the
+  projected entitlement keeps `Expired` with its expiry processed. Bound test:
+  `expiry_terminal_marker_survives_projection_rebuild` (packages/backend/tests/api_grants.rs).
+- **AUTH-013.** The deadline-aware wake schedule MUST only consider deadlines in the
+  future (`next_entitlement_expiry`); a spent redemption deadline MUST NOT wake the loop —
+  only a claimed entitlement can still carry one (a pending one projects as `expired`) and
+  the fallback sweep covers it. This keeps the loop from busy-spinning on a deadline no
+  sweep can clear. Bound tests: `next_entitlement_expiry_skips_spent_claimed_deadlines`
+  and `next_entitlement_expiry_tracks_pending_deadline`
+  (packages/backend/tests/projection_cache_tests.rs).
+
 This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked within seconds of expiry without manual intervention.
 
 ## § Sync-Loop Pre-Cycle Authorization Check

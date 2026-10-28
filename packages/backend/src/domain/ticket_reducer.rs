@@ -58,6 +58,8 @@ pub enum TicketEvent {
     },
     /// A specific entitlement was manually revoked.
     EntitlementRevoked { entitlement_id: String },
+    /// An entitlement's expiry was swept: its grants were cascade-revoked.
+    EntitlementExpired { entitlement_id: String },
     /// A consumer peer bound to the ticket.
     ConsumerBound { consumer_peer_id: String },
     /// Ticket constraints were updated.
@@ -178,6 +180,10 @@ impl DomainReducer for TicketReducer {
                 Ok((state.clone(), vec![]))
             }
 
+            (TicketState::Pending { .. }, TicketEvent::EntitlementExpired { .. }) => {
+                Ok((state.clone(), vec![]))
+            }
+
             (TicketState::Pending { .. }, TicketEvent::Revoked) => {
                 let ticket_id = String::new(); // filled by caller
                 Ok((
@@ -231,6 +237,10 @@ impl DomainReducer for TicketReducer {
             }
 
             (TicketState::Claimed { .. }, TicketEvent::EntitlementRevoked { .. }) => {
+                Ok((state.clone(), vec![]))
+            }
+
+            (TicketState::Claimed { .. }, TicketEvent::EntitlementExpired { .. }) => {
                 Ok((state.clone(), vec![]))
             }
 
@@ -331,6 +341,14 @@ impl DomainReducer for TicketReducer {
             }
 
             (TicketState::Expired, TicketEvent::EntitlementRevoked { .. }) => {
+                Ok((state.clone(), vec![]))
+            }
+
+            (TicketState::Revoked, TicketEvent::EntitlementExpired { .. }) => {
+                Ok((state.clone(), vec![]))
+            }
+
+            (TicketState::Expired, TicketEvent::EntitlementExpired { .. }) => {
                 Ok((state.clone(), vec![]))
             }
 

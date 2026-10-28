@@ -271,7 +271,12 @@ pub async fn update_peer_grant(
 /// 2. Re-evaluates Cedar policies for claimed entitlements with `currentTimestamp`.
 /// 3. Finds peer grants linked to newly-expired/denied entitlements.
 /// 4. Cascades: remove grants, stop sync tasks, remove from whitelist.
-/// 5. Records `EntitlementExpired` activity events.
+/// 5. Records `EntitlementExpired` activity events and marks each swept
+///    entitlement terminal (`EntitlementExpired` ticket event), so later
+///    cycles skip it entirely.
+///
+/// Entitlements whose expiry a previous sweep already processed produce no
+/// log line, no activity event, and no cascade work.
 ///
 /// Returns the number of grants that were cascade-removed.
 pub async fn enforce_authorization_once(state: &AppState) -> usize {
@@ -284,7 +289,7 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     };
 
     let now_ts = chrono::Utc::now().timestamp();
-    let mut expired_ent_ids = Vec::new();
+    let mut expired_entitlements: Vec<(String, String)> = Vec::new();
     let mut expired_ticket_ids = Vec::new();
     for ticket in &tickets {
         let entitlements = match state
@@ -303,7 +308,10 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         for entitlement in &entitlements {
             if entitlement.status == TicketStatus::Expired {
                 has_expired = true;
-                expired_ent_ids.push(entitlement.entitlement_id.clone());
+                if !entitlement.expiry_cascade_done {
+                    expired_entitlements
+                        .push((ticket.id.clone(), entitlement.entitlement_id.clone()));
+                }
             } else if entitlement.status == TicketStatus::Claimed {
                 // Re-evaluate Cedar policy for claimed entitlements. Grant
                 // lifetime follows temporal validity only — use-count
@@ -318,7 +326,10 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
                     );
                     if !decision.allowed {
                         has_expired = true;
-                        expired_ent_ids.push(entitlement.entitlement_id.clone());
+                        if !entitlement.expiry_cascade_done {
+                            expired_entitlements
+                                .push((ticket.id.clone(), entitlement.entitlement_id.clone()));
+                        }
                     } else {
                         all_expired = false;
                     }
@@ -334,19 +345,24 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         }
     }
 
-    expired_ent_ids.sort();
-    expired_ent_ids.dedup();
+    expired_entitlements.sort();
+    expired_entitlements.dedup();
     expired_ticket_ids.sort();
     expired_ticket_ids.dedup();
 
-    if expired_ent_ids.is_empty() {
+    if expired_entitlements.is_empty() {
         return 0;
     }
 
     tracing::info!(
-        expired_count = expired_ent_ids.len(),
+        expired_count = expired_entitlements.len(),
         "expired entitlements, cascading to grants"
     );
+
+    let expired_ent_ids: Vec<String> = expired_entitlements
+        .iter()
+        .map(|(_, entitlement_id)| entitlement_id.clone())
+        .collect();
 
     // Step 2: find grants linked to those expired entitlements.
     let affected_grants = match state
@@ -378,19 +394,6 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         if !has_other_grants {
             whitelist_revoked_peers.insert(grant.node_id.clone());
         }
-    }
-
-    // Step 4: record activity events.
-    for ent_id in &expired_ent_ids {
-        state
-            .record_activity(
-                ActivityEventKind::EntitlementExpired,
-                format!("Entitlement {ent_id} expired; grants cascade-revoked"),
-                None,
-                None,
-                None,
-            )
-            .await;
     }
 
     use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
@@ -426,6 +429,14 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
             },
         ));
     }
+    for (ticket_id, entitlement_id) in &expired_entitlements {
+        events.push(ticket_event(
+            ticket_id,
+            TicketEvent::EntitlementExpired {
+                entitlement_id: entitlement_id.clone(),
+            },
+        ));
+    }
     for ticket_id in &expired_ticket_ids {
         events.push(ticket_event(ticket_id, TicketEvent::Expired));
     }
@@ -434,6 +445,20 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     {
         tracing::error!(error = %e, "failed to persist expiration events");
         return 0;
+    }
+
+    // Step 4: record activity events (after the events above are persisted, so
+    // a retried sweep cannot duplicate an activity entry).
+    for (_, ent_id) in &expired_entitlements {
+        state
+            .record_activity(
+                ActivityEventKind::EntitlementExpired,
+                format!("Entitlement {ent_id} expired; grants cascade-revoked"),
+                None,
+                None,
+                None,
+            )
+            .await;
     }
 
     for share_id in &sync_stopped_shares {

@@ -355,6 +355,28 @@ mod ticket_reducer_tests {
             .is_terminal()
         );
     }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket Expiry Cleanup"
+    #[test]
+    fn entitlement_expired_is_noop_in_every_state() {
+        let states = [
+            pending(0, 1, 1),
+            TicketState::Claimed {
+                use_count: 1,
+                max_uses: 1,
+            },
+            TicketState::Expired,
+            TicketState::Revoked,
+        ];
+        for state in states {
+            let event = TicketEvent::EntitlementExpired {
+                entitlement_id: "e1".into(),
+            };
+            let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+            assert_eq!(new_state, state);
+            assert!(effects.is_empty());
+        }
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1236,6 +1258,18 @@ mod event_emission_coverage_tests {
             });
             assert!(parsed.is_object() || parsed.is_string());
         }
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket Expiry Cleanup"
+    #[test]
+    fn entitlement_expired_event_round_trips() {
+        let event = TicketEvent::EntitlementExpired {
+            entitlement_id: "e1".into(),
+        };
+        let envelope = ticket_event("t1", event.clone());
+        assert_eq!(envelope.event_type(), "EntitlementExpired");
+        let decoded: TicketEvent = serde_json::from_str(&envelope.payload_json()).unwrap();
+        assert_eq!(decoded, event);
     }
 }
 

@@ -1,12 +1,14 @@
 mod common;
 
 use axum::body::Body;
-use backend_rs::event_emitter::{emit, peer_event};
+use backend_rs::event_emitter::{emit, peer_event, ticket_event};
+use backend_rs::ticket_policy::TicketStatus;
+use backend_rs::ticket_reducer::TicketEvent;
 use http::{Request, StatusCode};
 use std::str::FromStr;
 use tower::ServiceExt;
 
-use common::support::{json_body, post_json, wait_until, with_app, with_app_state};
+use common::support::{get_request, json_body, post_json, wait_until, with_app, with_app_state};
 
 /// Spec: specs/authorization.md § "Peer Grant Updates"
 #[tokio::test]
@@ -686,6 +688,206 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
         .expect("enforcement loop should fire at deadline, not at fallback interval");
 
         enforcement_handle.abort();
+        Ok(())
+    })
+    .await
+}
+
+/// Seeds a share with an already-expired entitlement and one peer grant for it.
+async fn seed_expired_entitlement_grant(
+    app: &axum::Router,
+    state: &std::sync::Arc<backend_rs::AppState>,
+    peer: &str,
+) -> anyhow::Result<(String, String)> {
+    let resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/shareCreate",
+            r#"{"name":"expiry-once","rootPath":null}"#,
+        )?)
+        .await?;
+    let share = json_body(resp).await?;
+    let share_id = share["id"].as_str().unwrap().to_string();
+
+    let expires_at = (chrono::Utc::now() - chrono::Duration::seconds(5)).to_rfc3339();
+    let resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/invites/create",
+            serde_json::json!({ "spaceId": &share_id, "expiresAt": &expires_at }).to_string(),
+        )?)
+        .await?;
+    let invite = json_body(resp).await?;
+    let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
+
+    emit(
+        &state.ticket_store,
+        &[peer_event(
+            peer,
+            backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                node_id: peer.to_string(),
+                share_id: share_id.clone(),
+                capability: "Read".to_string(),
+                entitlement_id: Some(ent_id.clone()),
+            },
+        )],
+    )
+    .await;
+
+    Ok((share_id, ent_id))
+}
+
+/// Counts `EntitlementExpired` entries in the app's activity stream.
+async fn entitlement_expired_activity_count(app: &axum::Router) -> anyhow::Result<usize> {
+    let resp = app.clone().oneshot(get_request("/api/activity")?).await?;
+    let body = json_body(resp).await?;
+    Ok(body
+        .as_array()
+        .map(|events| {
+            events
+                .iter()
+                .filter(|event| event["kind"] == "entitlement_expired")
+                .count()
+        })
+        .unwrap_or(0))
+}
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-011]
+#[tokio::test]
+async fn expiry_cascade_runs_once_per_entitlement() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let (_share_id, _ent_id) =
+            seed_expired_entitlement_grant(&app, &state, "expiry-once-peer").await?;
+
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 1, "first sweep must cascade-revoke the grant");
+        assert_eq!(
+            entitlement_expired_activity_count(&app).await?,
+            1,
+            "exactly one activity event after the first sweep"
+        );
+
+        for cycle in 2..=3 {
+            let removed =
+                backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+            assert_eq!(
+                removed, 0,
+                "sweep {cycle} must not re-cascade terminal entitlements"
+            );
+        }
+        assert_eq!(
+            entitlement_expired_activity_count(&app).await?,
+            1,
+            "the expiry activity event must not repeat"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-012]
+#[tokio::test]
+async fn expiry_terminal_marker_survives_projection_rebuild() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let (_share_id, ent_id) =
+            seed_expired_entitlement_grant(&app, &state, "expiry-rebuild-peer").await?;
+
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 1, "first sweep must cascade-revoke the grant");
+        state.ticket_store.rebuild_projection_caches().await?;
+
+        let entitlement = state
+            .ticket_store
+            .projected_entitlement_by_id(&ent_id)
+            .await?
+            .expect("entitlement still projected after rebuild");
+        assert_eq!(entitlement.status, TicketStatus::Expired);
+        assert!(
+            entitlement.expiry_cascade_done,
+            "terminal marker must survive the projection rebuild"
+        );
+
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 0, "sweep after rebuild must stay quiet");
+        assert_eq!(
+            entitlement_expired_activity_count(&app).await?,
+            1,
+            "the expiry activity event must not repeat after rebuild"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-011]
+#[tokio::test]
+async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"access-window","rootPath":null}"#,
+            )?)
+            .await?;
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({
+                    "spaceId": &share_id,
+                    "constraints": [{"type": "expires_after", "durationSecs": 1}],
+                })
+                .to_string(),
+            )?)
+            .await?;
+        let invite = json_body(resp).await?;
+        let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
+        let ticket_id = state
+            .ticket_store
+            .projected_entitlement_by_id(&ent_id)
+            .await?
+            .expect("entitlement projected")
+            .issued_ticket_id;
+
+        let peer = "access-window-peer";
+        emit(
+            &state.ticket_store,
+            &[
+                ticket_event(
+                    &ticket_id,
+                    TicketEvent::EntitlementClaimed {
+                        entitlement_id: ent_id.clone(),
+                        claimer_node_id: peer.to_string(),
+                    },
+                ),
+                peer_event(
+                    peer,
+                    backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                        node_id: peer.to_string(),
+                        share_id: share_id.clone(),
+                        capability: "Read".to_string(),
+                        entitlement_id: Some(ent_id.clone()),
+                    },
+                ),
+            ],
+        )
+        .await;
+
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 1, "elapsed access window must cascade once");
+        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 0, "the claimed expiry must not re-cascade");
+        assert_eq!(
+            entitlement_expired_activity_count(&app).await?,
+            1,
+            "exactly one activity event for the claimed expiry"
+        );
         Ok(())
     })
     .await

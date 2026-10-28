@@ -1209,6 +1209,7 @@ fn create_entitlement_batch(
                 expires_at: expires_at.clone(),
                 created_at: created_at.to_string(),
                 cedar_policy: Some(cedar),
+                expiry_cascade_done: false,
             }
         })
         .collect()

@@ -786,3 +786,97 @@ async fn space_trust_directionality() -> Result<()> {
 
     Ok(())
 }
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-013]
+#[tokio::test]
+async fn next_entitlement_expiry_skips_spent_claimed_deadlines() -> Result<()> {
+    let (store, _dir) = fresh_store().await?;
+    let ticket_id = "ticket-wake-spent";
+    append_domain_events(
+        &store,
+        &[
+            ticket_event(
+                ticket_id,
+                TicketEvent::Issued {
+                    ticket_id: ticket_id.to_string(),
+                    share_id: "share-wake".to_string(),
+                    mode: "Read".to_string(),
+                    ticket: "ticket-string-wake-spent".to_string(),
+                    created_at: "2026-01-01T00:00:00Z".to_string(),
+                    expires_at: Some("2026-01-01T00:00:05Z".to_string()),
+                    constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+                    cedar_policy: None,
+                    entitlement_count: 1,
+                    max_uses_per_entitlement: 1,
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: "ent-wake-spent".to_string(),
+                    max_uses: 1,
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementClaimed {
+                    entitlement_id: "ent-wake-spent".to_string(),
+                    claimer_node_id: "peer-wake".to_string(),
+                },
+            ),
+        ],
+    )
+    .await?;
+
+    let next = store.next_entitlement_expiry().await?;
+    assert!(
+        next.is_none(),
+        "a spent redemption deadline on a claimed entitlement must not drive the wake \
+         schedule (it busy-spins the enforcement loop), got {next:?}"
+    );
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-013]
+#[tokio::test]
+async fn next_entitlement_expiry_tracks_pending_deadline() -> Result<()> {
+    let (store, _dir) = fresh_store().await?;
+    let ticket_id = "ticket-wake-future";
+    append_domain_events(
+        &store,
+        &[
+            ticket_event(
+                ticket_id,
+                TicketEvent::Issued {
+                    ticket_id: ticket_id.to_string(),
+                    share_id: "share-wake".to_string(),
+                    mode: "Read".to_string(),
+                    ticket: "ticket-string-wake-future".to_string(),
+                    created_at: "2026-01-01T00:00:00Z".to_string(),
+                    expires_at: Some("2099-01-01T00:00:00Z".to_string()),
+                    constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+                    cedar_policy: None,
+                    entitlement_count: 1,
+                    max_uses_per_entitlement: 1,
+                },
+            ),
+            ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: "ent-wake-future".to_string(),
+                    max_uses: 1,
+                },
+            ),
+        ],
+    )
+    .await?;
+
+    let next = store
+        .next_entitlement_expiry()
+        .await?
+        .expect("a future redemption deadline must be scheduled");
+    let expected =
+        chrono::DateTime::parse_from_rfc3339("2099-01-01T00:00:00Z")?.with_timezone(&chrono::Utc);
+    assert_eq!(next, expected);
+    Ok(())
+}

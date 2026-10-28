@@ -9,4 +9,7 @@ pub struct StoredEntitlement {
     pub expires_at: Option<String>,
     pub created_at: String,
     pub cedar_policy: Option<String>,
+    /// Terminal marker set once the enforcement sweep has cascade-revoked
+    /// this entitlement's expiry.
+    pub expiry_cascade_done: bool,
 }
