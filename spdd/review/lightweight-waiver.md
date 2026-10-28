@@ -34,6 +34,12 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: documentation of existing semantics plus dashboard/CLI visibility; no source, test, or behavior change.
 - Risk check: `bash -n` clean on all touched scripts; the dashboard regenerates (53 active, 17 awaiting verification, 30 archived); `spdd-archive.sh check` reports 0 archivable and 4 implemented awaiting close-out, matching the cards past the cutoff.
 - Follow-up: close out the Implemented cards that predate this rule (13, 16, 28, 43) with measured evidence or an explicit Deferred/Blocked reason.
+## 2026-10-28 — fix(web): wire per-conflict resolution buttons and surface conflict timestamps
+
+- Scope: packages/web/src/client/components/ShareDetails.tsrx (per-conflict keep_local/keep_remote/keep_both buttons bound with `onClick` instead of the inert `click` attribute; conflict rows render created/updated timestamps), packages/web/src/client/i18n/{en,pl}.mts (details.conflictTimes label), packages/backend (SyncConflictRecord + GET /api/shareConflicts expose createdAt/updatedAt; regenerated OpenAPI/zod/type artifacts), specs/sync-reconciliation.md (API field list), regression tests in packages/web/src/client/components/**tests**/ShareDetails.test.mts and packages/backend/tests/api_conflicts.rs.
+- Why lightweight: root-cause bugfix closing user story 16 acceptance criteria (dead button bindings from a wrong Ripple event attribute, missing conflict timestamps); no scope beyond the story.
+- Risk check: additive API response fields only, no state-machine or protocol change; OpenAPI/zod/type artifacts regenerated in the same commit. Verified: web unit suite 220/220, backend lib 174/174 plus api_conflicts 6/6 (keep_remote, keep_both, missing-remote-entry 400, resolve-all failedCount), clippy -D warnings clean, and a real-stack headless-Chromium run where the Keep Local button POSTs /api/conflicts/resolve and the row disappears.
+- Follow-up: none for code; story card close-out is a separate docs change.
 
 ## 2026-10-28 — chore(spdd): archive the finished-story backlog and old waiver entries
 

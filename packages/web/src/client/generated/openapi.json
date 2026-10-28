@@ -2145,9 +2145,15 @@
           "shareId",
           "relativePath",
           "kind",
-          "details"
+          "details",
+          "createdAt",
+          "updatedAt"
         ],
         "properties": {
+          "createdAt": {
+            "type": "string",
+            "description": "When the conflict was first recorded (RFC 3339)."
+          },
           "details": {
             "type": "string"
           },
@@ -2159,6 +2165,10 @@
           },
           "shareId": {
             "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the conflict row last changed (RFC 3339)."
           }
         }
       },

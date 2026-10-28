@@ -14,6 +14,12 @@ const mockApiDataClient = vi.hoisted(() => ({
 	updatePeerGrant: vi.fn(),
 	createInvite: vi.fn(),
 	removeShare: vi.fn(),
+	listShareConflicts: vi.fn(),
+	resolveConflict: vi.fn(),
+	resolveAllConflicts: vi.fn(),
+	listTrustGrants: vi.fn(),
+	revokeTrust: vi.fn(),
+	grantTrust: vi.fn(),
 }));
 
 vi.mock("../../api-data.mts", () => ({
@@ -65,6 +71,17 @@ describe("ShareDetails", () => {
 		]);
 		mockApiDataClient.listSharePeers.mockResolvedValue([]);
 		mockApiDataClient.getShareSyncProgress.mockResolvedValue(null);
+		mockApiDataClient.listShareConflicts.mockResolvedValue([]);
+		mockApiDataClient.resolveConflict.mockResolvedValue({
+			resolved: true,
+			message: "resolved",
+		});
+		mockApiDataClient.resolveAllConflicts.mockResolvedValue({
+			resolvedCount: 0,
+			failedCount: 0,
+			message: "done",
+		});
+		mockApiDataClient.listTrustGrants.mockResolvedValue([]);
 		mockApiDataClient.createInvite.mockResolvedValue({
 			invite: "shinv1_generated_invite",
 			entitlementId: "entitlement-1",
@@ -125,5 +142,98 @@ describe("ShareDetails", () => {
 		expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
 			"shinv1_generated_invite",
 		);
+	});
+
+	it("renders conflicts with type and timestamps and fires per-conflict buttons", async () => {
+		const recorded = "2026-10-28T09:30:00Z";
+		mockApiDataClient.listShareConflicts.mockResolvedValue([
+			{
+				shareId: "share-1",
+				relativePath: "photos/img.jpg",
+				kind: "incoming_shared_path_blocked",
+				details: "local file exists",
+				createdAt: recorded,
+				updatedAt: recorded,
+			},
+		]);
+		const target = mountShareDetails();
+		await flushAsync();
+
+		expect(target.textContent).toContain("photos/img.jpg");
+		expect(target.textContent).toContain("incoming_shared_path_blocked");
+		expect(target.textContent).toContain(new Date(recorded).toLocaleString());
+
+		const clickButton = (label: string) => {
+			const button = Array.from(target.querySelectorAll("button")).find(
+				(candidate) => candidate.textContent?.trim() === label,
+			) as HTMLButtonElement;
+			expect(button).toBeTruthy();
+			button.click();
+		};
+
+		clickButton(t("details.keepLocal"));
+		await flushAsync();
+		expect(mockApiDataClient.resolveConflict).toHaveBeenLastCalledWith({
+			shareId: "share-1",
+			relativePath: "photos/img.jpg",
+			kind: "incoming_shared_path_blocked",
+			strategy: "keep_local",
+		});
+
+		clickButton(t("details.keepRemote"));
+		await flushAsync();
+		expect(mockApiDataClient.resolveConflict).toHaveBeenLastCalledWith({
+			shareId: "share-1",
+			relativePath: "photos/img.jpg",
+			kind: "incoming_shared_path_blocked",
+			strategy: "keep_remote",
+		});
+
+		clickButton(t("details.keepBoth"));
+		await flushAsync();
+		expect(mockApiDataClient.resolveConflict).toHaveBeenLastCalledWith({
+			shareId: "share-1",
+			relativePath: "photos/img.jpg",
+			kind: "incoming_shared_path_blocked",
+			strategy: "keep_both",
+		});
+
+		expect(mockApiDataClient.resolveConflict).toHaveBeenCalledTimes(3);
+	});
+
+	it("resolves every conflict through the resolve-all button", async () => {
+		const recorded = "2026-10-28T09:30:00Z";
+		mockApiDataClient.listShareConflicts.mockResolvedValue([
+			{
+				shareId: "share-1",
+				relativePath: "photos/img.jpg",
+				kind: "incoming_shared_path_blocked",
+				details: "local file exists",
+				createdAt: recorded,
+				updatedAt: recorded,
+			},
+			{
+				shareId: "share-1",
+				relativePath: "docs/notes.md",
+				kind: "file_system_apply_error",
+				details: "apply failed",
+				createdAt: recorded,
+				updatedAt: recorded,
+			},
+		]);
+		const target = mountShareDetails();
+		await flushAsync();
+
+		const resolveAll = Array.from(target.querySelectorAll("button")).find(
+			(button) => button.textContent?.trim() === t("details.resolveAllLocal"),
+		) as HTMLButtonElement;
+		expect(resolveAll).toBeTruthy();
+		resolveAll.click();
+		await flushAsync();
+
+		expect(mockApiDataClient.resolveAllConflicts).toHaveBeenCalledWith({
+			shareId: "share-1",
+			strategy: "keep_local",
+		});
 	});
 });

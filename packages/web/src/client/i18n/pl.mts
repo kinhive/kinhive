@@ -111,6 +111,7 @@ export const pl: Dictionary = {
 	"details.localDir": "Local directory",
 	"details.noLocalDir": "No local directory recorded",
 	"details.conflictsIntro": "Files that could not be synced automatically.",
+	"details.conflictTimes": "Zapisano {created} · Zaktualizowano {updated}",
 	"details.resolveAllLocal": "Resolve All — Keep Local",
 	"details.resolveAllRemote": "Resolve All — Keep Remote",
 	"details.keepLocal": "Keep Local",

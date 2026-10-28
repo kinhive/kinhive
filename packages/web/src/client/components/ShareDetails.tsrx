@@ -454,6 +454,12 @@ export component ShareDetails(&{
                         <p class="text-xs text-(--color-text-muted) mt-1">
                           {c.details}
                         </p>
+                        <p class="text-xs text-(--color-text-muted) mt-1">
+                          {tf("details.conflictTimes", {
+                            created: new Date(c.createdAt).toLocaleString(),
+                            updated: new Date(c.updatedAt).toLocaleString(),
+                          })}
+                        </p>
                       </div>
                       <span
                         class="px-2 py-0.5 rounded text-[10px] font-bold border bg-(--color-danger-bg) text-(--color-danger) border-(--color-danger-border) shrink-0"
@@ -464,7 +470,7 @@ export component ShareDetails(&{
                     <div class="flex gap-2 mt-2">
                       <button
                         class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
-                        click={() => resolveConflict(
+                        onClick={() => resolveConflict(
                           c.relativePath,
                           c.kind,
                           "keep_local",
@@ -474,7 +480,7 @@ export component ShareDetails(&{
                       </button>
                       <button
                         class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
-                        click={() => resolveConflict(
+                        onClick={() => resolveConflict(
                           c.relativePath,
                           c.kind,
                           "keep_remote",
@@ -484,7 +490,7 @@ export component ShareDetails(&{
                       </button>
                       <button
                         class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
-                        click={() => resolveConflict(
+                        onClick={() => resolveConflict(
                           c.relativePath,
                           c.kind,
                           "keep_both",

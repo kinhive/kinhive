@@ -154,6 +154,8 @@ When the reconciler encounters a conflict during sync (e.g., a local file blocks
 - `relativePath`: file path within the share
 - `kind`: conflict type (see table above)
 - `details`: human-readable description of the conflict
+- `createdAt`: when the conflict was first recorded (RFC 3339)
+- `updatedAt`: when the conflict row last changed (RFC 3339)
 
 ## § Content Provider Registry
 

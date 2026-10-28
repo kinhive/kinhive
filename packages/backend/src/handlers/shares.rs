@@ -165,9 +165,22 @@ pub async fn share_conflicts(
                 relative_path: c.relative_path,
                 kind: c.kind,
                 details: c.details,
+                created_at: sqlite_timestamp_to_rfc3339(&c.created_at),
+                updated_at: sqlite_timestamp_to_rfc3339(&c.updated_at),
             })
             .collect(),
     ))
+}
+
+/// Renders a SQLite `CURRENT_TIMESTAMP` value (UTC) as RFC 3339, passing
+/// unrecognized values through unchanged.
+fn sqlite_timestamp_to_rfc3339(raw: &str) -> String {
+    chrono::NaiveDateTime::parse_from_str(raw, "%Y-%m-%d %H:%M:%S")
+        .map(|timestamp| {
+            chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(timestamp, chrono::Utc)
+                .to_rfc3339()
+        })
+        .unwrap_or_else(|_| raw.to_string())
 }
 
 #[utoipa::path(
