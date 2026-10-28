@@ -123,6 +123,7 @@ fn reconciler_handles_owner_deletes_file() {
     }
 }
 
+/// Spec: specs/space-identity.md § "Local Mirror File Conflict Rule" [SPACE-001, SPACE-002, SPACE-003]
 #[test]
 fn reconciler_detects_collision_local_extra_blocks_incoming_file() {
     // Scenario: Bob has a local-only file "personal_notes.txt"
@@ -159,7 +160,7 @@ fn reconciler_detects_collision_local_extra_blocks_incoming_file() {
     );
 }
 
-/// Spec: specs/space-identity.md § "Local Mirror File Conflict Rule"
+/// Spec: specs/space-identity.md § "Local Mirror File Conflict Rule" [SPACE-001]
 #[test]
 fn reconciler_preserves_reader_local_extras() {
     // Scenario: Bob has multiple local-only files that aren't in owner's manifest
@@ -323,7 +324,7 @@ fn reconciler_handles_complex_multifile_scenario() {
     );
 }
 
-/// Spec: specs/space-identity.md § "Local Mirror File Conflict Rule"
+/// Spec: specs/space-identity.md § "Local Mirror File Conflict Rule" [SPACE-003]
 #[test]
 fn reconciler_multiple_collisions() {
     // Edge case: Bob has multiple local-only files that collide with multiple incoming files

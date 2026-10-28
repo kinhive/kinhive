@@ -163,6 +163,7 @@ async fn join_empty_share_returns_within_timeout() -> anyhow::Result<()> {
 /// rootPath after joining with a Read ticket.
 ///
 /// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-005]
 #[tokio::test(flavor = "multi_thread")]
 async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;

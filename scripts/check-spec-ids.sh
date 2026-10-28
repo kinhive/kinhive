@@ -11,15 +11,17 @@
 # A "normative statement" is a block (paragraph, list item or table row)
 # carrying an RFC keyword in capitals; fenced code and `code spans` are
 # ignored. A statement is "ID'd" when its block carries a stable ID token
-# (e.g. AUTH-001, SPACE-003, WEBPROXY-002). An ID is defined where a bold span
-# starts with it (`**AUTH-001.**`, `**WEBHOST-001 (MUST).**`) and cited by any
-# ID token on a `Spec:` comment line under packages/ or tests/ (e.g.
-# `/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001]`).
+# (e.g. AUTH-001, SPACE-003, WEBPROXY-002, DOC-KEY-005). An ID is defined where
+# a bold span starts with it (`**AUTH-001.**`, `**WEBHOST-001 (MUST).**`) and
+# cited by any ID token on a `Spec:` comment line under packages/ or tests/
+# (e.g. `/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001]`).
 # specs/conformance-audit.md is the audit procedure and findings log, not a
 # behavior spec, so it is not scanned.
 #
-# Report-only: always exits 0. --strict exits 1 when anything above is found,
-# for the Story 68 step 6 hard gate once the audited statement set is clean.
+# ID integrity is a hard gate: duplicate IDs, IDs no test cites and citations
+# of IDs no spec defines exit 1 by default. Unnumbered statements and prefixes
+# shared between spec files stay report-only (the Story 68 audit set) until
+# step 6 flips them to the hard gate; --strict exits 1 on any finding.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,7 +36,9 @@ for arg in "$@"; do
         *) SPECS="$arg" ;;
     esac
 done
-ID_RE='\b[A-Z][A-Z0-9]{1,12}-[0-9]{2,4}\b'
+# An ID token is PREFIX-NNN where PREFIX may contain hyphens (DOC-KEY-001);
+# matched whole so a token is never split at an inner hyphen.
+ID_RE='\b[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9]{2,4}\b'
 KEYWORD_RE='\b(MUST NOT|SHOULD NOT|MUST|SHOULD)\b'
 
 # Emit one statement block per line as "<file>\t<block>": consecutive
@@ -68,7 +72,7 @@ defs="$(printf '%s' "$blocks" | awk '
     (i = index($0, "\t")) > 0 {
         file = substr($0, 1, i - 1); line = substr($0, i + 1)
         notmet = (index(line, "**Not met:**") > 0)
-        while (match(line, /\*\*[A-Z][A-Z0-9]+-[0-9][0-9]+/)) {
+        while (match(line, /\*\*[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9][0-9]+/)) {
             print substr(line, RSTART + 2, RLENGTH - 2) "\t" file "\t" notmet
             line = substr(line, RSTART + RLENGTH)
         }
@@ -94,18 +98,21 @@ while IFS=$'\t' read -r f block; do
     fi
 done <<<"$blocks"
 
-problems=${#unbound[@]}
+problems=0
+fatal=0
 section() { printf '\n%s\n' "$1"; }
 item() { printf '  - %s\n' "$1"; problems=$((problems + 1)); }
+gate_item() { item "$1"; fatal=$((fatal + 1)); }
 ids() { printf '%s\n' "$defs" | cut -f1 | grep .; }
 
-echo "=== Spec Statement ID Coverage (audit-only) ==="
+echo "=== Spec Statement ID Coverage (Story 68) ==="
 echo ""
 echo "Normative statements (MUST/SHOULD): $total"
 echo "  with a stable ID:                 $identified"
 echo "  without an ID (audit target):     ${#unbound[@]}"
 
 if [ "${#unbound[@]}" -gt 0 ]; then
+    problems=$((problems + ${#unbound[@]}))
     echo ""
     echo "Statements still needing IDs:"
     for u in "${unbound[@]}"; do
@@ -115,7 +122,7 @@ fi
 
 section "IDs defined more than once:"
 while read -r id; do
-    [ -n "$id" ] && item "$id"
+    [ -n "$id" ] && gate_item "$id"
 done < <(ids | sort | uniq -d)
 
 section "ID prefixes used in more than one spec file:"
@@ -134,22 +141,30 @@ while IFS=$'\t' read -r id file nm; do
     elif [ "$nm" = 1 ]; then
         notmet=$((notmet + 1))
     else
-        item "$id ($file)"
+        gate_item "$id ($file)"
     fi
 done < <(printf '%s\n' "$defs" | awk '!seen[$0]++')
 
 section "Test citations of IDs no spec defines:"
 while IFS=$'\t' read -r id loc; do
     [ -n "$id" ] || continue
-    ids | grep -qx "$id" || item "$id ($loc)"
+    ids | grep -qx "$id" || gate_item "$id ($loc)"
 done <<<"$refs"
 
 echo ""
 echo "$(ids | wc -l | tr -d ' ') IDs: $cited cited by tests, $notmet not met, $problems finding(s) above."
 echo ""
 if [ "$STRICT" = 1 ]; then
-    [ "$problems" -eq 0 ] || exit 1
-    exit 0
+    if [ "$problems" -eq 0 ]; then
+        echo "(strict: no findings)"
+        exit 0
+    fi
+    echo "(strict: exiting 1 on any finding — the Story 68 step 6 hard gate)"
+    exit 1
 fi
-echo "(audit-only: always exits 0 — not yet a gate; --strict exits 1 on any finding)"
+if [ "$fatal" -gt 0 ]; then
+    echo "ID integrity gate: $fatal finding(s) (duplicate, uncited or dangling IDs) — exiting 1."
+    exit 1
+fi
+echo "(ID integrity clean; unnumbered statements and shared prefixes stay report-only until step 6)"
 exit 0

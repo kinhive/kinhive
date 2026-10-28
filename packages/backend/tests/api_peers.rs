@@ -98,7 +98,7 @@ async fn peers_list_includes_joined_peer() -> anyhow::Result<()> {
 
 // ── GET /api/peers — connection path reporting ───────────────────────────────
 
-/// Spec: specs/endpoint-runtime.md § "Connection Path Reporting"
+/// Spec: specs/endpoint-runtime.md § "Connection Path Reporting" [CONNPATH-001, CONNPATH-002, CONNPATH-003]
 #[tokio::test]
 async fn peers_list_reports_direct_path_after_join() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {

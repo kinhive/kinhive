@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use common::support::{json_body, post_json, with_app, with_app_state, with_test_credentials};
 
-/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-002]
 #[tokio::test]
 async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
     with_app_state(|app, state, _dir| async move {
@@ -88,7 +88,7 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Entitlement Claim Flow"
+/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001]
 #[tokio::test]
 async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result<()> {
     with_app_state(|app, state, _dir| async move {
@@ -164,6 +164,7 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
     .await
 }
 
+/// Spec: specs/authorization.md § "Whitelist and Trust Persistence"
 #[tokio::test]
 async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> anyhow::Result<()> {
     let dir = tempdir()?;

@@ -57,7 +57,7 @@ async fn grant_share(store: &SqliteTicketStore, node_id: &str, share_id: &str) {
     .expect("emit grant");
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-006, AUTH-008]
 #[tokio::test]
 async fn untracked_hash_is_denied_by_default() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -71,7 +71,7 @@ async fn untracked_hash_is_denied_by_default() -> Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-008]
 #[tokio::test]
 async fn internal_allow_list_bypasses_share_grants() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -92,7 +92,7 @@ async fn internal_allow_list_bypasses_share_grants() -> Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-007]
 #[tokio::test]
 async fn tracked_hash_without_grant_is_denied() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -109,7 +109,7 @@ async fn tracked_hash_without_grant_is_denied() -> Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-007]
 #[tokio::test]
 async fn grant_for_referencing_share_allows_fetch() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -127,7 +127,7 @@ async fn grant_for_referencing_share_allows_fetch() -> Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-007]
 #[tokio::test]
 async fn grant_for_another_share_does_not_allow_fetch() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -145,7 +145,7 @@ async fn grant_for_another_share_does_not_allow_fetch() -> Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-009]
 #[tokio::test]
 async fn store_error_fails_closed() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -178,7 +178,7 @@ fn sync_only_caps() -> TrustCaps {
     }
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-008]
 #[tokio::test(flavor = "multi_thread")]
 async fn blob_fetches_are_deny_by_default_on_the_wire() -> Result<()> {
     let cluster = TestDownloadCluster::start(3).await?;
@@ -294,7 +294,7 @@ async fn publish_probe_file() -> Result<(TestNode, String, [Hash; 3])> {
     Ok((node, share_id, hashes))
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-006, AUTH-010]
 #[tokio::test(flavor = "multi_thread")]
 async fn rebuild_blob_share_index_registers_all_entry_kinds() -> Result<()> {
     let (node, share_id, hashes) = publish_probe_file().await?;
@@ -319,7 +319,7 @@ async fn rebuild_blob_share_index_registers_all_entry_kinds() -> Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Blob-Level Authorization"
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-010]
 #[tokio::test(flavor = "multi_thread")]
 async fn blob_share_index_is_rebuilt_after_restart() -> Result<()> {
     let (node, share_id, hashes) = publish_probe_file().await?;

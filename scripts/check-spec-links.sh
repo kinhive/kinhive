@@ -2,8 +2,10 @@
 # scripts/check-spec-links.sh
 #
 # Verify that backend test files contain Spec: annotations linking tests
-# to living specifications. Exits 0 if all test files have at least one
-# Spec: annotation (module-level or per-test), non-zero otherwise.
+# to living specifications, then run scripts/check-spec-links.sh's Story 68
+# companion scripts/check-spec-ids.sh (spec ID <-> test citation integrity).
+# Exits 0 if all test files have at least one Spec: annotation and the ID
+# check is clean, non-zero otherwise.
 #
 # Usage: ./scripts/check-spec-links.sh [--strict]
 #
@@ -58,6 +60,15 @@ done
 if [ "$missing_fe" -eq 0 ]; then
     echo "  ✓ All frontend tests have spec links"
 elif [ "$STRICT" = "--strict" ]; then
+    EXIT_CODE=1
+fi
+
+# ── Spec statement-ID check (Story 68) ────────────────────────────────────────
+# Both directions of the binding: a spec ID with no citing Spec: annotation,
+# a Spec: citation of an ID no spec defines, or a duplicate ID fails here.
+
+echo ""
+if ! bash "$SCRIPT_DIR/check-spec-ids.sh"; then
     EXIT_CODE=1
 fi
 

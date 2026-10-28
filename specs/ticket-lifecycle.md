@@ -67,12 +67,17 @@ This enables the owner to invite new peers without revoking existing peers' acce
 
 <!-- Informed by: [User-story-12] -->
 
-| Status    | Meaning                        |
-| --------- | ------------------------------ |
-| `Pending` | Active, can be used for joins  |
-| `Claimed` | All entitlement uses exhausted |
-| `Revoked` | Manually revoked by owner      |
-| `Expired` | Time-based constraint elapsed  |
+| Status    | Meaning                                              |
+| --------- | ---------------------------------------------------- |
+| `Pending` | Active, can be used for joins                        |
+| `Claimed` | At least one entitlement claimed, bound to a grantee |
+| `Revoked` | Manually revoked by owner                            |
+| `Expired` | Time-based constraint elapsed                        |
+
+Use-count exhaustion is not a status and not expiry — it gates new claims only
+and never cascades into grant revocation, while expiry additionally cascades
+into grant revocation at the enforcement sweep (AUTH-004 in
+specs/authorization.md § "Entitlement Claim Flow").
 
 ## § Ticket Revocation
 

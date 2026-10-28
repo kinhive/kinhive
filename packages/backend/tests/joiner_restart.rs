@@ -19,7 +19,7 @@ use common::ticket_string_helper::{GeneratedTicket, generate_ticket};
 use http::StatusCode;
 use iroh_docs::store::Query;
 
-/// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup"
+/// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup" [SYNC-001]
 #[tokio::test(flavor = "multi_thread")]
 async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
