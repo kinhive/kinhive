@@ -280,6 +280,10 @@ pub struct SyncConflictRecord {
     pub relative_path: String,
     pub kind: ConflictKind,
     pub details: String,
+    /// When the conflict was first recorded (RFC 3339).
+    pub created_at: String,
+    /// When the conflict row last changed (RFC 3339).
+    pub updated_at: String,
 }
 
 /// One row of a share's cross-OS compatibility list: a wire path that

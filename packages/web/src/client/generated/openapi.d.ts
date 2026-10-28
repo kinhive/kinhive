@@ -789,10 +789,14 @@ export interface components {
             spaceId: string;
         };
         SyncConflictRecord: {
+            /** @description When the conflict was first recorded (RFC 3339). */
+            createdAt: string;
             details: string;
             kind: components["schemas"]["ConflictKind"];
             relativePath: string;
             shareId: string;
+            /** @description When the conflict row last changed (RFC 3339). */
+            updatedAt: string;
         };
         /**
          * @description Sync phase for read-mirror synchronization progress.

@@ -270,10 +270,12 @@ export const ShareSyncProgressResponse = z.object({
 });
 
 export const SyncConflictRecord = z.object({
+	createdAt: z.string(),
 	details: z.string(),
 	kind: ConflictKind,
 	relativePath: z.string(),
 	shareId: z.string(),
+	updatedAt: z.string(),
 });
 
 export const TicketConstraint = z.union([z.object({

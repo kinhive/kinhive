@@ -95,6 +95,18 @@ pub struct SyncConflict {
     pub details: String,
 }
 
+/// A persisted conflict row with its lifecycle timestamps as stored
+/// (SQLite `CURRENT_TIMESTAMP`, UTC).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredSyncConflict {
+    pub share_id: String,
+    pub relative_path: String,
+    pub kind: ConflictKind,
+    pub details: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug)]
 pub struct MirrorStateStore {
     db_path: PathBuf,
@@ -399,11 +411,11 @@ impl MirrorStateStore {
         Ok(())
     }
 
-    pub async fn list_active_conflicts(&self, share_id: &str) -> Result<Vec<SyncConflict>> {
+    pub async fn list_active_conflicts(&self, share_id: &str) -> Result<Vec<StoredSyncConflict>> {
         let connection = self.connection.lock().await;
         let mut statement = connection.prepare(
             "
-            SELECT share_id, relative_path, kind, details
+            SELECT share_id, relative_path, kind, details, created_at, updated_at
             FROM sync_conflicts
             WHERE share_id = ?1 AND active = 1
             ORDER BY relative_path ASC
@@ -411,11 +423,13 @@ impl MirrorStateStore {
         )?;
 
         let rows = statement.query_map(params![share_id], |row| {
-            Ok(SyncConflict {
+            Ok(StoredSyncConflict {
                 share_id: row.get(0)?,
                 relative_path: row.get(1)?,
                 kind: ConflictKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
                 details: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
             })
         })?;
 
