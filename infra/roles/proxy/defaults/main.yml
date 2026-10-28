@@ -22,3 +22,8 @@ proxy_upstream_port: "{{ kinhive_web_internal_port }}"
 proxy_secrets_dir: "<private-secrets>"
 proxy_basic_auth_user_file: "{{ proxy_secrets_dir }}/web_basic_auth_user_{{ inventory_hostname }}"
 proxy_basic_auth_hash_file: "{{ proxy_secrets_dir }}/web_basic_auth_hash_{{ inventory_hostname }}"
+# Optional extra logins (disposable test accounts), one `<user> <bcrypt-hash>`
+# line per user. Every login gets the same upstream admin token, so an extra
+# login acts with full owner authority — docs/10-deployment.md. Missing file
+# keeps owner-only access.
+proxy_basic_auth_extra_file: "{{ proxy_secrets_dir }}/web_basic_auth_extra_{{ inventory_hostname }}"

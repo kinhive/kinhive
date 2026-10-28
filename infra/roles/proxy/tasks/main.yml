@@ -57,6 +57,47 @@
     proxy_basic_auth_hash: "{{ proxy_basic_auth_hash_raw.content | b64decode | trim }}"
   no_log: true
 
+- name: Check for extra basic auth users (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ proxy_basic_auth_extra_file }}"
+  register: proxy_extra_users_stat
+
+- name: Read the extra basic auth users (operator host)
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ proxy_basic_auth_extra_file }}"
+  register: proxy_extra_users_raw
+  no_log: true
+  when: proxy_extra_users_stat.stat.exists
+
+- name: Collect the extra basic auth entries
+  ansible.builtin.set_fact:
+    proxy_basic_auth_extra_lines: "{{ (proxy_extra_users_raw.content | b64decode).splitlines() | map('trim') | reject('equalto', '') | list }}"
+  no_log: true
+  when: proxy_extra_users_stat.stat.exists
+
+- name: Keep extra basic auth entries empty when the file is absent
+  ansible.builtin.set_fact:
+    proxy_basic_auth_extra_lines: []
+  when: not proxy_extra_users_stat.stat.exists
+
+- name: Verify every extra basic auth entry is `<user> <bcrypt-hash>`
+  ansible.builtin.assert:
+    that:
+      - entry.split() | length == 2 and entry.split()[1] is match('^\$2[aby]\$[0-9]{2}\$.+')
+    fail_msg: >-
+      An entry in {{ proxy_basic_auth_extra_file }} is not
+      `<user> <bcrypt-hash>` (hash from `caddy hash-password`). Fix the file
+      and re-run.
+  vars:
+    entry: "{{ proxy_basic_auth_extra_lines[item] }}"
+  loop: "{{ range(proxy_basic_auth_extra_lines | length) | list }}"
+  loop_control:
+    label: "{{ proxy_basic_auth_extra_lines[item].split()[0] | default('<malformed>') }}"
+
 - name: Read the pinned admin token (operator host)
   delegate_to: localhost
   become: false

@@ -5,10 +5,27 @@
 # connection closed without a response.
 
 :{{ proxy_listen_port }} {
+	log {
+		output stdout
+		# Access log with the authenticated user (`user_id`); credential
+		# headers never reach it (Authorization is base64 user:password).
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>Proxy-Authorization delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
 	@owner expression "host('{{ proxy_public_hostname }}'){% if proxy_https_hostname %} || host('{{ proxy_https_hostname }}'){% endif %}"
 	handle @owner {
 		basic_auth {
 			{{ proxy_basic_auth_user }} {{ proxy_basic_auth_hash }}
+{% for entry in proxy_basic_auth_extra_lines %}
+			{{ entry }}
+{% endfor %}
 		}
 		reverse_proxy {{ proxy_upstream_host }}:{{ proxy_upstream_port }} {
 			# The injected bearer is the pinned admin token — full owner
