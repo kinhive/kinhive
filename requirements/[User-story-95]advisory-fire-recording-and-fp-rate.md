@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: In Progress
-- Readiness: Implementation landed in the PR branch (gate recording, `scripts/advisory-fire-rate.sh`, doc updates); verification and close-out follow.
+- State: Done
+- Readiness: Verified by running the tooling itself: 11/11 fixture scenarios green (judged-spurious record, single unanswered-fire warning, kept-fire record with `yes`, `specs/` suppression, docs-only non-fire, unknown-value warning, amend idempotence, `path, ast` record) and `scripts/advisory-fire-rate.sh` over the fixture history (5 fires, 2 judged-spurious 40.0%; path 5/2, ast 1/1); the PR commits pass the lefthook gates without `--no-verify`.
 - Related: GH-61, GH-58 (open question on advisory-warning precision), Story 28 (SPDD AI-first workflow guardrails), Story 41 (tree-sitter advisory SPDD lint)
 
 ## Story
@@ -59,14 +59,14 @@ Existing history carries no `Advisory-Fire:` lines; measurement starts with the 
 
 ## Acceptance Criteria
 
-- [ ] Given a staged source diff that fires the path heuristic and a message with `Behavior-Changed: no`, When the commit-msg gate runs, Then it prints no lint warning and appends `Advisory-Fire: path (judged-spurious)`.
-- [ ] Given a firing staged diff and no `Behavior-Changed:` trailer, When the gate runs, Then it prints exactly one lint warning naming the fired checks and appends `Advisory-Fire: <checks>` without suffix.
-- [ ] Given a firing staged diff and `Behavior-Changed: yes`, When the gate runs, Then it appends `Advisory-Fire: <checks>` and prints the existing "no specs/ file staged" warning plus one kept-fire record line.
-- [ ] Given a firing source diff with a `specs/` file staged, When the gate runs, Then nothing is recorded or warned.
-- [ ] Given a docs-only staged change containing `.get(`, When the gate runs, Then the lint does not fire.
-- [ ] Given `Behavior-Changed: maybe`, When the gate runs, Then it warns that the value is not `yes|no`, and the commit is not blocked.
-- [ ] Given a message already containing an `Advisory-Fire:` line, When the gate runs again, Then the line is unchanged and not duplicated.
-- [ ] Given `scripts/hooks/advisory-spdd-lint.sh`, When inspected, Then it contains only the SPDD-archive nudge and the lightweight-on-high-risk-paths check.
-- [ ] Given a commit range, When `scripts/advisory-fire-rate.sh <range>` runs, Then it prints commits scanned, recorded fires, judged-spurious fires, FP rate, and per-check (`path`, `ast`) fires and FP rates.
-- [ ] Given `docs/spdd-workflow-reference.md` § "Git Commit Conventions", `.github/copilot-instructions.md`, `docs/spdd-guideline-audit-checklist.md` § 5 and `.gitmessage.spdd.txt`, When read, Then they document `Behavior-Changed: yes|no`, `Advisory-Fire:`, and the checklist FP-rate bullet names `scripts/advisory-fire-rate.sh`.
-- [ ] Given the implementing commit, When committed through lefthook, Then all gates pass without `--no-verify`.
+- [x] Given a staged source diff that fires the path heuristic and a message with `Behavior-Changed: no`, When the commit-msg gate runs, Then it prints no lint warning and appends `Advisory-Fire: path (judged-spurious)`.
+- [x] Given a firing staged diff and no `Behavior-Changed:` trailer, When the gate runs, Then it prints exactly one lint warning naming the fired checks and appends `Advisory-Fire: <checks>` without suffix.
+- [x] Given a firing staged diff and `Behavior-Changed: yes`, When the gate runs, Then it appends `Advisory-Fire: <checks>` and prints the existing "no specs/ file staged" warning plus one kept-fire record line.
+- [x] Given a firing source diff with a `specs/` file staged, When the gate runs, Then nothing is recorded or warned.
+- [x] Given a docs-only staged change containing `.get(`, When the gate runs, Then the lint does not fire.
+- [x] Given `Behavior-Changed: maybe`, When the gate runs, Then it warns that the value is not `yes|no`, and the commit is not blocked.
+- [x] Given a message already containing an `Advisory-Fire:` line, When the gate runs again, Then the line is unchanged and not duplicated.
+- [x] Given `scripts/hooks/advisory-spdd-lint.sh`, When inspected, Then it contains only the SPDD-archive nudge and the lightweight-on-high-risk-paths check.
+- [x] Given a commit range, When `scripts/advisory-fire-rate.sh <range>` runs, Then it prints commits scanned, recorded fires, judged-spurious fires, FP rate, and per-check (`path`, `ast`) fires and FP rates.
+- [x] Given `docs/spdd-workflow-reference.md` § "Git Commit Conventions", `.github/copilot-instructions.md`, `docs/spdd-guideline-audit-checklist.md` § 5 and `.gitmessage.spdd.txt`, When read, Then they document `Behavior-Changed: yes|no`, `Advisory-Fire:`, and the checklist FP-rate bullet names `scripts/advisory-fire-rate.sh`.
+- [x] Given the implementing commit, When committed through lefthook, Then all gates pass without `--no-verify`.
