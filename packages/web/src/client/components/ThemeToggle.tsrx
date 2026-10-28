@@ -1,4 +1,5 @@
 import { track } from "ripple";
+import { t } from "../i18n/index.mts";
 
 type Theme = "light" | "dark";
 
@@ -35,8 +36,8 @@ export component ThemeToggle() {
   <button
     class="theme-toggle"
     onClick={toggle}
-    aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
-    title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+    aria-label={theme === "light" ? t("theme.toDark") : t("theme.toLight")}
+    title={theme === "light" ? t("theme.toDark") : t("theme.toLight")}
   >
     if (theme === "light") {
       <svg

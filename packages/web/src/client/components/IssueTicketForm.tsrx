@@ -1,6 +1,7 @@
 import { track } from "ripple";
 import type { Share, MountInfo, TicketConstraint } from "../api-contracts.mts";
 import { resolveMountForPath } from "../utils/mountUtils.mts";
+import { t, tf } from "../i18n/index.mts";
 
 type Props = {
   shares: Share[];
@@ -54,8 +55,10 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
         : null;
 
     if (mode === "Write" && selectedMount?.isReadOnly) {
-      error =
-        `Cannot issue Write ticket: ${selectedShare?.rootPath} is on read-only mount ${selectedMount.target}.`;
+      error = tf("issue.readOnlyEditError", {
+        path: selectedShare?.rootPath ?? "",
+        target: selectedMount.target,
+      });
       return;
     }
 
@@ -81,11 +84,11 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
 
   <div class="panel p-5 space-y-4">
     <h2 class="text-lg font-semibold text-(--color-text-heading)">
-      "Create Link"
+      {t("issue.title")}
     </h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
       <label class="space-y-1">
-        <span class="field-label">"Folder"</span>
+        <span class="field-label">{t("issue.folder")}</span>
         <select
           class="field-input"
           value={shareId}
@@ -94,14 +97,14 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
           }}
           disabled={isBusy}
         >
-          <option value="">"Select folder"</option>
+          <option value="">{t("issue.selectFolder")}</option>
           for (const s of shares; key s.id) {
             <option value={s.id}>{s.name || s.id}</option>
           }
         </select>
       </label>
       <label class="space-y-1">
-        <span class="field-label">"Access Level"</span>
+        <span class="field-label">{t("issue.accessLevel")}</span>
         <select
           class="field-input"
           value={mode}
@@ -110,12 +113,12 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
           }}
           disabled={isBusy}
         >
-          <option value="Read">"View"</option>
-          <option value="Write">"Edit"</option>
+          <option value="Read">{t("access.view")}</option>
+          <option value="Write">{t("access.edit")}</option>
         </select>
       </label>
       <label class="space-y-1">
-        <span class="field-label">"Reuse Policy"</span>
+        <span class="field-label">{t("issue.reusePolicy")}</span>
         <select
           class="field-input"
           value={reuseMode}
@@ -125,14 +128,14 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
           }}
           disabled={isBusy}
         >
-          <option value="single">"Single-use"</option>
-          <option value="reusable">"Reusable (unlimited)"</option>
-          <option value="limited">"Limited uses"</option>
+          <option value="single">{t("reuse.single")}</option>
+          <option value="reusable">{t("reuse.reusableUnlimited")}</option>
+          <option value="limited">{t("reuse.limited")}</option>
         </select>
       </label>
       if (reuseMode === "limited") {
         <label class="space-y-1">
-          <span class="field-label">"Max Uses"</span>
+          <span class="field-label">{t("issue.maxUses")}</span>
           <input
             class="field-input"
             type="number"
@@ -147,7 +150,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
         </label>
       }
       <label class="space-y-1">
-        <span class="field-label">"Expires At"</span>
+        <span class="field-label">{t("issue.expiresAt")}</span>
         <input
           class="field-input"
           type="datetime-local"
@@ -172,11 +175,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
       onClick={handleIssueTicket}
       disabled={isBusy || !shareId}
     >
-      if (isBusy) {
-        "Creating..."
-      } else {
-        "Create Link"
-      }
+      {isBusy ? t("issue.creating") : t("issue.title")}
     </button>
   </div>
 }

@@ -366,6 +366,12 @@
 		color: var(--color-text-secondary);
 	}
 
+	.field-required::after {
+		content: "*";
+		color: var(--color-danger);
+		margin-left: 0.15rem;
+	}
+
 	.field-input {
 		width: 100%;
 		background: var(--color-surface-muted);

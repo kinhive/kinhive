@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 
+import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { SharePeerList } from "../SharePeerList.tsrx";
 
@@ -35,10 +36,14 @@ describe("SharePeerList", () => {
 			},
 		});
 		expect(target.textContent).toContain("PE");
-		expect(target.textContent).toContain("Person peer-alpha...7890");
-		expect(target.textContent).toContain("Can view · Up to date");
 		expect(target.textContent).toContain(
-			"Relay connection · Receiving changes",
+			`${t("peers.person")} peer-alpha...7890`,
+		);
+		expect(target.textContent).toContain(
+			`${t("access.view")} · ${t("sync.upToDate")}`,
+		);
+		expect(target.textContent).toContain(
+			`${t("conn.relay")} · ${t("dir.download")}`,
 		);
 	});
 

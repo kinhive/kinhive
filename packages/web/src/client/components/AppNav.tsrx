@@ -11,11 +11,10 @@ type Props = {
   onClose: () => void;
 };
 
-const PINNED_GROUP = "Settings";
-
 type NavSection = {
   key: string;
   label?: string;
+  pinned: boolean;
   items: NavItem[];
 };
 
@@ -26,10 +25,11 @@ function buildSections(items: readonly NavItem[]): NavSection[] {
     const key = item.group ?? item.id;
     let section = byGroup.get(key);
     if (!section) {
-      section = { key, label: item.group, items: [] };
+      section = { key, label: item.group, pinned: false, items: [] };
       byGroup.set(key, section);
       sections.push(section);
     }
+    if (item.pinned) section.pinned = true;
     section.items.push(item);
   }
   return sections;
@@ -67,12 +67,8 @@ export component AppNav(&{ items, active, isOpen, onSelect, onClose }: Props) {
     }}
   >
     for (const section of buildSections(items); key section.key) {
-      <div
-        class={section.label === PINNED_GROUP
-          ? "nav-section nav-footer"
-          : "nav-section"}
-      >
-        if (section.label && section.label !== PINNED_GROUP) {
+      <div class={section.pinned ? "nav-section nav-footer" : "nav-section"}>
+        if (section.label && !section.pinned) {
           <p class="nav-group">{section.label}</p>
         }
         <ul class="nav-list">

@@ -1,6 +1,7 @@
 import { track } from "ripple";
 import type { MountInfo } from "../api-contracts.mts";
 import { getReadOnlyMountError } from "../utils/mountUtils.mts";
+import { t } from "../i18n/index.mts";
 import { Modal } from "./Modal.tsrx";
 import { MountQuickSelect } from "./MountQuickSelect.tsrx";
 
@@ -29,7 +30,7 @@ export component CreateShareForm(&{
     const trimmedPath = rootPath.trim();
     if (!trimmedName || !trimmedPath) {
       if (!trimmedPath) {
-        validationError = "Local directory is required.";
+        validationError = t("share.pathRequired");
       }
       return;
     }
@@ -63,34 +64,36 @@ export component CreateShareForm(&{
     }
   }
 
-  <Modal title="New Shared Folder" {isOpen} {onClose} busy={isBusy}>
+  <Modal title={t("share.title")} {isOpen} {onClose} busy={isBusy}>
     <div class="space-y-4">
       <label class="space-y-1 block">
-        <span class="field-label">"Folder Name"</span>
+        <span class="field-label field-required">{t("field.name")}</span>
         <input
           class="field-input"
           type="text"
           value={name}
+          aria-required="true"
           onInput={(e) => {
             name = (e.target as HTMLInputElement).value;
           }}
-          placeholder="Project docs"
+          placeholder={t("share.namePlaceholder")}
           disabled={isBusy}
         />
       </label>
 
       <label class="space-y-1 block">
-        <span class="field-label">"Local Folder (required)"</span>
+        <span class="field-label field-required">{t("field.localPath")}</span>
         <div class="flex items-center gap-2">
           <input
             class="field-input"
             type="text"
             value={rootPath}
+            aria-required="true"
             onInput={(e) => {
               rootPath = (e.target as HTMLInputElement).value;
               validationError = null;
             }}
-            placeholder="/data/shared/docs"
+            placeholder={t("share.pathPlaceholder")}
             disabled={isBusy}
           />
           <button
@@ -98,7 +101,7 @@ export component CreateShareForm(&{
             onClick={pickPath}
             disabled={isBusy || !onPickPath}
           >
-            "Browse"
+            {t("action.choose")}
           </button>
         </div>
       </label>
@@ -125,14 +128,10 @@ export component CreateShareForm(&{
           onClick={handleCreate}
           disabled={isBusy || !name.trim() || !rootPath.trim()}
         >
-          if (isBusy) {
-            "Creating..."
-          } else {
-            "Create"
-          }
+          {isBusy ? t("share.creating") : t("share.submit")}
         </button>
         <button class="action-secondary" onClick={onClose} disabled={isBusy}>
-          "Cancel"
+          {t("action.cancel")}
         </button>
       </div>
     </div>

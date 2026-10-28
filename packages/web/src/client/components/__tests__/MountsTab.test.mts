@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 
+import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { MountsTab } from "../MountsTab.tsrx";
 
@@ -27,7 +28,7 @@ describe("MountsTab", () => {
 			mountsLoading: false,
 			mountsError: null,
 		});
-		expect(el.textContent).toContain("Storage");
+		expect(el.textContent).toContain(t("nav.settings"));
 	});
 
 	it("shows loading message when loading", () => {

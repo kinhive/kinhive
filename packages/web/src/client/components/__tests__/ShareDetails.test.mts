@@ -3,6 +3,7 @@ import { flushSync } from "ripple";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountComponent } from "../../testUtils/mountComponent.mts";
+import { t } from "../../i18n/index.mts";
 import { ShareDetails } from "../ShareDetails.tsrx";
 
 const mockApiDataClient = vi.hoisted(() => ({
@@ -85,7 +86,7 @@ describe("ShareDetails", () => {
 			"Project Files",
 		);
 		expect(target.textContent).toContain("Project Files");
-		expect(target.textContent).toContain("People with access");
+		expect(target.textContent).toContain(t("nav.people"));
 		expect(target.textContent).toContain("Create invite link");
 		expect(target.textContent).toContain("Single-use");
 		expect(target.textContent).toContain("Copy link");

@@ -47,12 +47,13 @@ function pressEscape() {
 	});
 }
 
-function navButton(target: HTMLElement, label: string): HTMLButtonElement {
+function navButton(target: HTMLElement, tab: WorkspaceTab): HTMLButtonElement {
+	const label = NAV_ITEMS.find((item) => item.id === tab)?.label;
 	const button = Array.from(target.querySelectorAll("button.nav-item")).find(
 		(el) => el.textContent?.trim() === label,
 	);
 	if (!(button instanceof HTMLButtonElement)) {
-		throw new Error(`no nav button named ${label}`);
+		throw new Error(`no nav button for ${tab}`);
 	}
 	return button;
 }
@@ -74,12 +75,14 @@ describe("AppNav", () => {
 		expect(target.querySelectorAll("[aria-current]")).toHaveLength(1);
 		const current = target.querySelectorAll('[aria-current="page"]');
 		expect(current).toHaveLength(1);
-		expect(current[0]?.textContent?.trim()).toBe("Links");
+		expect(current[0]?.textContent?.trim()).toBe(
+			NAV_ITEMS.find((item) => item.id === "links")?.label,
+		);
 	});
 
 	it("focuses the current item when the drawer is open", () => {
 		const { target } = mountAppNav({ active: "people", isOpen: true });
-		expect(document.activeElement).toBe(navButton(target, "People"));
+		expect(document.activeElement).toBe(navButton(target, "people"));
 	});
 
 	it("closes on Escape while open", () => {
@@ -109,7 +112,7 @@ describe("AppNav", () => {
 		const onSelect = vi.fn();
 		const onClose = vi.fn();
 		const { target } = mountAppNav({ isOpen: true, onSelect, onClose });
-		click(navButton(target, "Storage"));
+		click(navButton(target, "storage"));
 		expect(onSelect).toHaveBeenCalledWith("storage");
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
@@ -118,7 +121,7 @@ describe("AppNav", () => {
 		const onSelect = vi.fn();
 		const onClose = vi.fn();
 		const { target } = mountAppNav({ isOpen: false, onSelect, onClose });
-		click(navButton(target, "Folders"));
+		click(navButton(target, "folders"));
 		expect(onSelect).toHaveBeenCalledWith("folders");
 		expect(onClose).not.toHaveBeenCalled();
 	});

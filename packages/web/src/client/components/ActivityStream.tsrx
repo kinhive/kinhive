@@ -1,4 +1,5 @@
 import type { ActivityEvent } from "../api-contracts.mts";
+import { t } from "../i18n/index.mts";
 import { formatTelemetryLabel } from "../utils/telemetry.mts";
 
 export component ActivityStream(&{
@@ -12,13 +13,13 @@ export component ActivityStream(&{
     class="panel p-4 space-y-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto"
   >
     <h2 class="text-sm uppercase tracking-[0.15em] text-(--color-text-label)">
-      "Activity"
+      {t("activity.title")}
     </h2>
     if (activityError) {
       <p class="text-sm text-rose-700">{activityError}</p>
     } else if (activity.length === 0) {
       <p class="text-sm text-(--color-text-muted)">
-        "No lifecycle events yet."
+        {t("activity.empty")}
       </p>
     } else {
       for (const event of activity.slice(0, 8); key event.id) {

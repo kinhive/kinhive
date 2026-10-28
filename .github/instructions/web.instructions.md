@@ -47,31 +47,43 @@ applyTo: "packages/web/**"
 User-facing text must use consumer-friendly language, **not** P2P/library jargon.
 Backend API names remain unchanged — mapping happens only in the frontend.
 
-| Internal / API Term    | User-Facing Label      | Context                       |
-| ---------------------- | ---------------------- | ----------------------------- |
-| Share (noun)           | Shared Folder / Folder | Tab: "Folders"                |
-| Ticket                 | Link / Invite Link     | Tab: "Links"                  |
-| Generate Read Ticket   | Get view-only link     | ShareDetails action           |
-| Generate Write Ticket  | Get edit link          | ShareDetails action           |
-| Join via Ticket        | Add Shared Folder      | Header button / modal title   |
-| Peers                  | People                 | Tab: "People"                 |
-| Node Health            | Device Status          | OverviewTab heading           |
-| Node Id                | Device ID              | OverviewTab label             |
-| Issued Tickets         | Active Links           | TicketsTab section            |
-| Joined Tickets         | Shared with me         | TicketsTab section            |
-| Overview               | Status                 | Tab: "Status"                 |
-| Mounts                 | Storage                | Tab: "Storage"                |
-| Revoke (peer)          | Remove access          | PeersTab button               |
-| Revoke (ticket)        | Disable                | TicketsTab button             |
-| Capability: Read/Write | Access: View/Edit      | ShareDetails, IssueTicketForm |
+All user-facing strings live in the terminology dictionary
+`packages/web/src/client/i18n/`: `pl.mts` carries the shipped Polish product labels and `en.mts` the
+English code/fallback values (identical key sets, typed by `keyof typeof en`). Components read labels
+through `t()`/`tf()` from `i18n/index.mts` and never hardcode a label the dictionary defines. Tab and
+group labels change only in `packages/web/src/client/navigation.mts`. Strings without a dictionary row
+keep their current English text in both dictionaries (they are not translated).
 
-When adding new UI text, follow these conventions:
+| Internal / API Term    | Key                                       | Shipped Label (PL)                                   | Fallback (EN)                               |
+| ---------------------- | ----------------------------------------- | ---------------------------------------------------- | ------------------------------------------- |
+| Share (noun)           | `folder.*`, `list.*`                      | folder / Folder                                      | settled                                     |
+| Ticket                 | `links.*`                                 | Link / Invite Link                                   | settled                                     |
+| Join via Ticket        | `action.addFromLink`, `join.*`            | Dodaj z linku / Dodaj folder z linku                 | Add from link / Add folder from link        |
+| Share a Folder         | `action.shareFolder`, `share.*`           | Udostępnij folder / Udostępnij                       | Share folder / Share                        |
+| Peers                  | `nav.people`, `people.*`                  | Osoby z dostępem                                     | People with access                          |
+| Revoke (peer)          | `people.revoke`                           | Odbierz dostęp                                       | Remove access                               |
+| Revoke (ticket)        | `links.disable`                           | Wyłącz link                                          | Turn off link                               |
+| Capability: Read/Write | `access.view`, `access.edit`              | Tylko podgląd / Może edytować                        | View only / Can edit                        |
+| Node Health / Node Id  | `device.this`, `device.id`, `device.tech` | To urządzenie / ID urządzenia / Szczegóły techniczne | This device / Device ID / Technical details |
+| Issued Tickets         | `links.title`                             | Aktywne zaproszenia                                  | Active invites                              |
+| Joined Tickets         | `nav.shared`                              | Udostępnione mi                                      | Shared with me                              |
+| Overview               | `nav.overview`                            | Przegląd                                             | Overview                                    |
+| Mounts                 | `nav.settings`, `storage.*`               | Lokalizacje                                          | Locations                                   |
 
-- Prefer verbs users understand: "Create", "Add", "Remove", "Disable" over "Issue", "Revoke", "Join".
-- Never expose "ticket", "peer", "node", "entitlement", or "mount" in user-facing strings.
-- Use "folder" (not "share") when referring to the thing being shared.
-- Use "link" (not "ticket") when referring to the sharing mechanism.
-- Use "people" (not "peers") when referring to connected users/devices.
+Effective rules (the analysis table in `spdd/analysis/ui-redesign/redesign-proposal.md` is
+authoritative where it differs from older labels):
+
+- Polish product labels ship (`pl.mts` active); English values live in `en.mts` as the code/fallback
+  dictionary.
+- "folder" (not "share") for the thing being shared; "link" (not "ticket") for the sharing
+  mechanism; "people" (not "peers") for connected users/devices — settled.
+- Never expose "ticket", "peer", "node", "entitlement" or "mount" in user-facing strings (API
+  identifiers such as `issuedTicketId`, `peerId`, `nodeId`, `/api/mountsList` and code identifiers are
+  not user-facing text).
+- Trigger, dialog title and submit of one flow share a dictionary family (`action.*`/`share.*`,
+  `action.addFromLink`/`join.*`) so labels cannot drift apart.
+- Invite meta derives from API constraints and shows only the status words Active / Used / Turned off
+  (`links.status.*`); a single-use link never shows a use count.
 
 ## Semantic HTML and Accessibility
 

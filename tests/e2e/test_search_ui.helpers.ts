@@ -32,7 +32,7 @@ export async function waitForSharesReady(page: Page) {
 			const pageText = document.body.textContent || "";
 			return (
 				pageText.includes("No shared folders yet") ||
-				pageText.includes("Details")
+				pageText.includes("Szczegóły")
 			);
 		},
 		{ timeout: E2E_TIMEOUTS.waitForSharesReady },
@@ -65,7 +65,7 @@ export async function openShareDetails(page: Page, shareName?: string) {
 		: page.locator("div.group").first();
 
 	await expect(card).toBeVisible();
-	await card.getByRole("button", { name: "Details" }).click();
+	await card.getByRole("button", { name: "Szczegóły" }).click();
 	await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
 	await expect(page.getByText("Folder ID")).toBeVisible({
 		timeout: E2E_TIMEOUTS.openShareDetails,
@@ -105,15 +105,15 @@ export async function createShareViaModal(
 	name: string,
 	rootPath: string,
 ) {
-	await page.getByRole("button", { name: "Share a Folder" }).click();
+	await page.getByRole("button", { name: "Udostępnij folder" }).click();
 	await expect(
-		page.getByRole("heading", { name: "New Shared Folder" }),
+		page.getByRole("heading", { name: "Udostępnij folder" }),
 	).toBeVisible();
-	await page.getByLabel("Folder Name").fill(name);
-	await page.getByLabel("Local Folder (required)").fill(rootPath);
-	await page.getByRole("button", { name: "Create" }).click();
+	await page.getByLabel("Nazwa").fill(name);
+	await page.getByLabel("Folder na tym urządzeniu").fill(rootPath);
+	await page.getByRole("button", { name: "Udostępnij", exact: true }).click();
 	await expect(
-		page.getByRole("heading", { name: "New Shared Folder" }),
+		page.getByRole("heading", { name: "Udostępnij folder" }),
 	).not.toBeVisible();
 	await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
@@ -123,16 +123,16 @@ export async function joinShareViaModal(
 	ticket: string,
 	rootPath?: string,
 ) {
-	await page.getByRole("button", { name: "Join Shared Folder" }).click();
+	await page.getByRole("button", { name: "Dodaj z linku" }).click();
 	await expect(
-		page.getByRole("heading", { name: "Add Shared Folder" }),
+		page.getByRole("heading", { name: "Dodaj folder z linku" }),
 	).toBeVisible();
-	await page.getByLabel("Invite Link").fill(ticket);
+	await page.getByLabel("Link zaproszenia").fill(ticket);
 	if (rootPath) {
-		await page.getByLabel("Destination directory").fill(rootPath);
+		await page.getByLabel("Folder na tym urządzeniu").fill(rootPath);
 	}
-	await page.getByRole("button", { name: "Add Folder" }).click();
+	await page.getByRole("button", { name: "Dodaj", exact: true }).click();
 	await expect(
-		page.getByRole("heading", { name: "Add Shared Folder" }),
+		page.getByRole("heading", { name: "Dodaj folder z linku" }),
 	).not.toBeVisible();
 }

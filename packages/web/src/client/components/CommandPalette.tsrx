@@ -5,6 +5,7 @@ import {
 } from "../utils/platform.mts";
 import type { WorkspaceTab } from "../types.mts";
 import { NAV_ITEMS } from "../navigation.mts";
+import { t } from "../i18n/index.mts";
 import { Modal } from "./Modal.tsrx";
 
 type CommandAction = {
@@ -27,20 +28,20 @@ export component CommandPalette(&{
   const actions: CommandAction[] = [
     ...NAV_ITEMS.map(
       (item) => ({
-        label: `Go to ${item.label}`,
+        label: `${t("command.goTo")} ${item.label}`,
         run: () => {
           onNavigate(item.id);
         },
       }),
     ),
     {
-      label: "Share a Folder",
+      label: t("action.shareFolder"),
       run: () => {
         onOpenCreate();
       },
     },
     {
-      label: "Join Shared Folder",
+      label: t("action.addFromLink"),
       run: () => {
         onOpenJoin();
       },
@@ -69,7 +70,7 @@ export component CommandPalette(&{
     filter = "";
   }
 
-  <Modal title="Command Palette" {isOpen} onClose={closePalette}>
+  <Modal title={t("command.title")} {isOpen} onClose={closePalette}>
     <input
       class="field-input"
       type="text"
@@ -77,7 +78,7 @@ export component CommandPalette(&{
       onInput={(e) => {
         filter = (e.target as HTMLInputElement).value;
       }}
-      placeholder="Type a command..."
+      placeholder={t("command.placeholder")}
     />
     <div class="mt-3 space-y-2 max-h-72 overflow-y-auto">
       for (const action of actions.filter(

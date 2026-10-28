@@ -9,40 +9,49 @@ type Tab = { label: string; landmark: (page: Page) => Locator };
 
 const TABS: Tab[] = [
 	{
-		label: "Status",
-		landmark: (p) => p.getByRole("heading", { name: "Device Status" }),
+		label: "Przegląd",
+		landmark: (p) => p.getByRole("heading", { name: "To urządzenie" }),
 	},
 	{
-		label: "Folders",
+		label: "Moje foldery",
 		landmark: (p) =>
 			p
 				.getByText("No shared folders yet")
-				.or(p.getByRole("button", { name: "Details" }))
+				.or(p.getByRole("button", { name: "Szczegóły" }))
 				.first(),
 	},
 	{
-		label: "Links",
-		landmark: (p) => p.getByRole("heading", { name: "Active Links" }),
+		label: "Zaproszenia",
+		landmark: (p) => p.getByRole("heading", { name: "Aktywne zaproszenia" }),
 	},
 	{
-		label: "Shared with me",
+		label: "Udostępnione mi",
 		landmark: (p) =>
-			p.getByRole("heading", { name: "Shared with me", exact: true }),
+			p.getByRole("heading", { name: "Udostępnione mi", exact: true }),
 	},
 	{
-		label: "People",
-		landmark: (p) => p.getByRole("heading", { name: "People", exact: true }),
+		label: "Osoby z dostępem",
+		landmark: (p) =>
+			p.getByRole("heading", { name: "Osoby z dostępem", exact: true }),
 	},
 	{
-		label: "Storage",
-		landmark: (p) => p.getByRole("heading", { name: "Storage", exact: true }),
+		label: "Lokalizacje",
+		landmark: (p) =>
+			p.getByRole("heading", { name: "Lokalizacje", exact: true }),
 	},
 ];
 
-const SHARE_ACTION = "Share a Folder";
-const SHARE_DIALOG_TITLE = "New Shared Folder";
-const JOIN_ACTION = "Join Shared Folder";
-const JOIN_DIALOG_TITLE = "Add Shared Folder";
+const SHARE_ACTION = "Udostępnij folder";
+const SHARE_DIALOG_TITLE = "Udostępnij folder";
+const SHARE_SUBMIT = "Udostępnij";
+const SHARE_NAME_LABEL = "Nazwa";
+const JOIN_ACTION = "Dodaj z linku";
+const JOIN_DIALOG_TITLE = "Dodaj folder z linku";
+const JOIN_SUBMIT = "Dodaj";
+const JOIN_LINK_LABEL = "Link zaproszenia";
+const LINKS_STATUS_WORDS = ["Aktywny", "Wykorzystany", "Wyłączony"];
+const THEME_TO_DARK = "Przełącz na tryb ciemny";
+const THEME_TO_LIGHT = "Switch to light mode";
 const MIN_TOUCH_TARGET_PX = 44;
 
 const test = base.extend<{ consoleErrors: string[] }>({
@@ -125,7 +134,7 @@ test.describe("Kinhive UI smoke", () => {
 
 	test("logs in and lands on Status", async ({ page }) => {
 		await openNavIfCollapsed(page);
-		await expectActive(navItem(page, "Status"));
+		await expectActive(navItem(page, TABS[0].label));
 	});
 
 	test("navigates all six tabs", async ({ page }) => {
@@ -157,7 +166,7 @@ test.describe("Kinhive UI smoke", () => {
 		await menu.click();
 		await expect(menu).toHaveAttribute("aria-expanded", "true");
 		await expect(page.locator("main")).toHaveAttribute("inert", "");
-		await expect(navItem(page, "Status")).toBeFocused();
+		await expect(navItem(page, TABS[0].label)).toBeFocused();
 	});
 
 	test("mobile: Escape, scrim and item selection close the drawer and return focus", async ({
@@ -180,22 +189,25 @@ test.describe("Kinhive UI smoke", () => {
 		await expect(menu).toBeFocused();
 
 		await menu.click();
-		await navItem(page, "Folders").click();
+		await navItem(page, TABS[1].label).click();
 		await expect(menu).toHaveAttribute("aria-expanded", "false");
 		await expect(menu).toBeFocused();
 		await expect(TABS[1].landmark(page)).toBeVisible();
 	});
 
-	test("opens and closes the Share a Folder form", async ({ page }) => {
+	test("opens and closes the Share folder form", async ({ page }) => {
 		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
 		const dialog = dialogPanel(page, SHARE_DIALOG_TITLE);
 		await expect(dialog).toBeVisible();
 		await expect(
-			dialog.getByLabel("Folder Name", { exact: true }),
+			dialog.getByLabel(SHARE_NAME_LABEL, { exact: true }),
 		).toBeEditable();
+		await expect(
+			dialog.getByLabel(SHARE_NAME_LABEL, { exact: true }),
+		).toHaveAttribute("aria-required", "true");
 		await expect(dialog.getByRole("textbox").nth(1)).toBeEditable();
 		await expect(
-			dialog.getByRole("button", { name: "Create", exact: true }),
+			dialog.getByRole("button", { name: SHARE_SUBMIT, exact: true }),
 		).toBeVisible();
 		await dialog.getByRole("button", { name: "Cancel" }).click();
 		await expect(
@@ -203,13 +215,13 @@ test.describe("Kinhive UI smoke", () => {
 		).toBeHidden();
 	});
 
-	test("opens and closes the Join Shared Folder form", async ({ page }) => {
+	test("opens and closes the Add from link form", async ({ page }) => {
 		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
 		const dialog = dialogPanel(page, JOIN_DIALOG_TITLE);
 		await expect(dialog).toBeVisible();
-		await expect(dialog.getByLabel("Invite Link")).toBeEditable();
+		await expect(dialog.getByLabel(JOIN_LINK_LABEL)).toBeEditable();
 		await expect(
-			dialog.getByRole("button", { name: "Add Folder", exact: true }),
+			dialog.getByRole("button", { name: JOIN_SUBMIT, exact: true }),
 		).toBeVisible();
 		await dialog.getByRole("button", { name: "Close" }).click();
 		await expect(
@@ -225,15 +237,19 @@ test.describe("Kinhive UI smoke", () => {
 	}) => {
 		const html = page.locator("html");
 		const toggle = page.getByRole("button", {
-			name: /^Switch to (dark|light) mode$/,
+			name: new RegExp(`^(${THEME_TO_DARK}|${THEME_TO_LIGHT})$`),
 		});
 		const initial = (await html.getAttribute("data-theme")) ?? "light";
 		const next = initial === "dark" ? "light" : "dark";
 
-		await expect(toggle).toHaveAccessibleName(`Switch to ${next} mode`);
+		await expect(toggle).toHaveAccessibleName(
+			next === "dark" ? THEME_TO_DARK : THEME_TO_LIGHT,
+		);
 		await toggle.click();
 		await expect(html).toHaveAttribute("data-theme", next);
-		await expect(toggle).toHaveAccessibleName(`Switch to ${initial} mode`);
+		await expect(toggle).toHaveAccessibleName(
+			initial === "dark" ? THEME_TO_DARK : THEME_TO_LIGHT,
+		);
 
 		await page.reload({ waitUntil: "domcontentloaded" });
 		await expect(html).toHaveAttribute("data-theme", next);
@@ -262,7 +278,7 @@ test.describe("Kinhive UI smoke", () => {
 		expect(closeBox.height).toBeGreaterThanOrEqual(44);
 
 		const primary = dialog.getByRole("button", {
-			name: "Create",
+			name: SHARE_SUBMIT,
 			exact: true,
 		});
 		const cancel = dialog.getByRole("button", { name: "Cancel" });
@@ -385,5 +401,107 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 				.filter((t) => t.w < min || t.h < min);
 		}, MIN_TOUCH_TARGET_PX);
 		expect(undersized).toEqual([]);
+	});
+
+	test("no developer preview copy in the Join form (finding 7)", async ({
+		page,
+	}) => {
+		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
+		const dialog = page.getByRole("dialog", { name: JOIN_DIALOG_TITLE });
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByText(/preview/i)).toHaveCount(0);
+		await expect(dialog.getByText(/introspection/i)).toHaveCount(0);
+		await expect(dialog.getByText(/planned/i)).toHaveCount(0);
+		await page.keyboard.press("Escape");
+	});
+
+	test("Share and Join flows use one label family (finding 9)", async ({
+		page,
+	}) => {
+		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		await expect(
+			page.getByRole("heading", { name: SHARE_DIALOG_TITLE }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: SHARE_SUBMIT, exact: true }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
+		await expect(
+			page.getByRole("heading", { name: JOIN_DIALOG_TITLE }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: JOIN_SUBMIT, exact: true }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+	});
+
+	test("invite meta shows honest single-use state and status (finding 11)", async ({
+		page,
+	}) => {
+		await page.route("**/api/sharesList", (route) =>
+			route.fulfill({
+				json: [
+					{
+						id: "share1",
+						name: "My Folder",
+						capability: "Write",
+						createdAt: null,
+						rootPath: null,
+					},
+				],
+			}),
+		);
+		await page.route("**/api/tickets/issued", (route) =>
+			route.fulfill({
+				json: [
+					{
+						id: "t-single",
+						shareId: "share1",
+						mode: "Read",
+						ticket: "docsingle00000000",
+						status: "claimed",
+						createdAt: "2024-01-15T10:30:00Z",
+						expiresAt: null,
+						useCount: 5,
+						constraints: [{ type: "max_uses", max: 1 }],
+						constraintsLabel: "single-use",
+					},
+					{
+						id: "t-limited",
+						shareId: "share1",
+						mode: "Write",
+						ticket: "doclimited0000000",
+						status: "pending",
+						createdAt: "2024-01-15T10:30:00Z",
+						expiresAt: null,
+						useCount: 2,
+						constraints: [{ type: "max_uses", max: 5 }],
+						constraintsLabel: "max 5 uses",
+					},
+				],
+			}),
+		);
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await goToTab(page, TABS[2].label);
+
+		const rows = page.locator(".ticket-row");
+		await expect(rows).toHaveCount(2);
+
+		const singleUse = rows.first();
+		await expect(singleUse).toContainText("Single-use");
+		await expect(singleUse).not.toContainText(/Uses:\s*[2-9]/);
+		await expect(singleUse).toContainText(LINKS_STATUS_WORDS[1]);
+
+		const limited = rows.nth(1);
+		await expect(limited).toContainText("max 5 uses");
+		await expect(limited).toContainText(LINKS_STATUS_WORDS[0]);
+
+		const meta = (await rows.first().textContent()) ?? "";
+		expect(
+			LINKS_STATUS_WORDS.some((word) => meta.includes(word)),
+			`status word from the fixed vocabulary in ${meta}`,
+		).toBe(true);
 	});
 });

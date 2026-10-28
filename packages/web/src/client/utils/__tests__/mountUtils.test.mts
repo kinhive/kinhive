@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MountInfo } from "../../api-contracts.mts";
+import { tf } from "../../i18n/index.mts";
 import {
 	getReadOnlyMountError,
 	isPathReadOnly,
@@ -92,7 +93,7 @@ describe("Mount Utils", () => {
 				mockMounts,
 				"source",
 			);
-			expect(error).toContain("Cannot share from read-only mount");
+			expect(error).toBe(tf("error.readOnlySource", { target: "/mnt/ro" }));
 			expect(error).toContain("/mnt/ro");
 		});
 
@@ -102,7 +103,7 @@ describe("Mount Utils", () => {
 				mockMounts,
 				"target",
 			);
-			expect(error).toContain("Cannot sync into read-only mount");
+			expect(error).toBe(tf("error.readOnlyTarget", { target: "/mnt/ro" }));
 			expect(error).toContain("/mnt/ro");
 		});
 
