@@ -7,12 +7,16 @@
  * new/removed enum variants, modified match arms) that likely represent
  * behavior changes.
  *
- * Non-blocking: always exits 0. Outputs advisory warnings only.
+ * Non-blocking: always exits 0. Outputs advisory warnings only. Silent when
+ * clean or when a specs/ file is staged.
  *
  * Usage: node scripts/hooks/advisory-spdd-lint-ast.mjs [--staged]
  *   --staged: analyze staged diff (default when called from hooks)
  *
- * Falls back to regex heuristics when tree-sitter is unavailable.
+ * Invoked by scripts/hooks/commitmsg-spdd-instruction-gate.sh, which answers
+ * the warning via Behavior-Changed: and records the fire as an Advisory-Fire:
+ * trailer (counted by scripts/advisory-fire-rate.sh). When tree-sitter is
+ * unavailable the script is silent and the gate's path heuristic still applies.
  */
 
 import { execSync } from "node:child_process";
@@ -322,7 +326,7 @@ async function main() {
 			console.log(`  ... and ${findings.length - 5} more files`);
 		}
 		console.log(
-			"  Consider updating the relevant spec in specs/ or adding Behavior-Changed: yes trailer.",
+			"  Consider updating the relevant spec in specs/ or adding a Behavior-Changed: yes|no trailer.",
 		);
 	}
 }

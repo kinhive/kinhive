@@ -119,7 +119,7 @@ Run end-to-end at least once per quarter and whenever the in-scope files grow by
 This section bridges Phase 5 (deterministic baseline, shipped) and Phase 5b (LLM/SLM advisory layer, deferred). It applies to any advisory check — deterministic or LLM-backed — being considered for promotion.
 
 - [ ] **False-positive rate measured.** A documented FP rate exists for the check, drawn from at least one of:
-  - For deterministic checks: a count of "advisory fired but author judged spurious" instances, kept in PR comments or commit notes for the measurement window.
+  - For deterministic checks: `scripts/advisory-fire-rate.sh <rev-range>` over the measurement window — fires recorded as `Advisory-Fire:` trailers by the `commit-msg` gate, judged-spurious ones answered by `Behavior-Changed: no`.
   - For LLM/SLM checks: entries in `spdd/review/advisory-fp-log.md` covering the measurement window.
 - [ ] **Promotion criterion met.** The check satisfies the documented bar (e.g. < X% FP rate over N commits, or zero FPs over M consecutive triggers). The bar itself is recorded in the check's source comment.
 - [ ] **Reversal path documented.** The PR notes how the check would be demoted back to advisory if blocking causes regressions in the first month.

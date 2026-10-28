@@ -7,6 +7,13 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-28 — docs(spdd): close out Story 95 with fixture evidence
+
+- Scope: requirements/[User-story-95]advisory-fire-recording-and-fp-rate.md (State -> Done with the fixture evidence in Readiness, acceptance criteria ticked), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: docs-only reconciliation of the story with what this PR implements; no code change.
+- Risk check: no source or spec files touched; the 11-scenario fixture run and the scripts/advisory-fire-rate.sh output are recorded in the Readiness line; prettier clean.
+- Follow-up: none.
+
 ## 2026-10-28 — docs(ui): spec the boot shell and drawer navigation
 
 - Scope: specs/ui-components.md (new "App Shell and Drawer Navigation" chapter: UISHELL-001…005 for the boot sequence and the shared header/navigation source, NAVDRAW-001…007 for the drawer contract, every statement bound to a named test), packages/web/e2e/ui-smoke.spec.mts and packages/web/src/client/components/**tests**/AppNav.test.mts (comment-only `Spec:` citations naming the bound tests).
@@ -20,6 +27,7 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: root-cause bugfix for Story 94 (drawer nav unreachable while the app is still checking) plus its regression tests; no domain, API, sync or permission logic.
 - Risk check: local `e2e:ui-smoke` green against a stack running this bundle (39 passed, 10 project-skips); live `e2e:ui-smoke` green on both hosts in both projects; web unit 220 + integration 28 green; `build:web` (tsrx-tsc type-check + vite) green; no backend code touched, so backend gates are unaffected.
 - Follow-up: Done after merge; the remaining tree-wide live-hostname mentions (Story 72, Story 75, spdd/analysis/ui-redesign/redesign-proposal.md) are tracked on the board.
+
 ## 2026-10-28 — docs(spdd): record story 93 implementation evidence
 
 - Scope: requirements/[User-story-93]expiry-sweep-recascades-terminal-entitlements.md (State: Implemented, per-criterion evidence in the acceptance criteria and Readiness, implementation note in Design), requirements/README.md (regenerated).
@@ -33,6 +41,7 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: root-cause bugfix closing user story 93 acceptance criteria (the sweep re-cascaded terminal entitlements and re-logged them every cycle); no behavior beyond the story's stated AC.
 - Risk check: the marker is event-log-sourced so it survives projection rebuilds; exactly-once verified by `expiry_cascade_runs_once_per_entitlement`, `claimed_entitlement_past_access_window_cascades_once`, `expiry_terminal_marker_survives_projection_rebuild`; the wake-schedule busy-spin is covered by `next_entitlement_expiry_skips_spent_claimed_deadlines` with regression guard `next_entitlement_expiry_tracks_pending_deadline`; reducer and event round-trip covered in reducer_tests. Gate: `cargo fmt --check`, `cargo clippy --tests -- -D warnings`, `pnpm test:backend` (458 passed, 9 skipped) all green.
 - Follow-up: story 87 (re-issued entitlements inherit the original expiry) stays open — its stuck-expired records now cascade once and go quiet; story 93 AC3 (live activity stream over an hour) needs the deployed run.
+
 
 ## 2026-10-28 — docs(spdd): renumber the duplicate Story 68 card (living docs) to Story 92
 
