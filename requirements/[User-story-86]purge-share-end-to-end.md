@@ -81,6 +81,8 @@ live gate:
 
 ## Out of Scope
 
+- The peer-side counter-measure (a peer choosing not to apply propagated removals or
+  other destructive operations) — tracked as Story 87, analysis-only, low priority.
 - The restart live-sync fix (Story 85 / PR #72) — orthogonal, already in flight.
 - Conflict resolution UI (Story 16).
 - Garbage collection of orphaned blobs unrelated to a purge.

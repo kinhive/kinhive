@@ -75,6 +75,21 @@
 | 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | 🟡     |
 | 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | 🟡     |
 | 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | 🟡     |
+| 87  | [Peer-side policy for propagated destructive operations (opt-out)]([User-story-87]peer-opt-out-of-destructive-operations.md)                  | ⏸️📐   |
+| 1   | [Backend Memory Budgets and Regression Guards]([User-story-1]backend-memory-budgets-and-regression-guards.md)                                 | ✅     |
+| 2   | [Dependency Upgrade Program and Verification]([User-story-2]dependency-upgrade-program-and-verification.md)                                   | ✅     |
+| 3   | [Shared Folder UI Flow Redesign (Phase 2 and 3)]([User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md)                               | ✅     |
+| 4   | [Component Preview Environment for TSRX]([User-story-4]component-preview-environment-for-tsrx.md)                                             | ✅     |
+| 5   | [Watcher-Origin Tracking for Bidirectional Sync]([User-story-5]watcher-origin-tracking-for-bidirectional-sync.md)                             | ✅     |
+| 7   | [Per-Space Author Identity to Prevent Cross-Space Correlation]([User-story-7]per-space-author-identity.md)                                    | ✅     |
+| 8   | [Living Specification Documents for Evergreen Test Traceability]([User-story-8]living-specification-documents.md)                             | ✅     |
+| 9   | [Smart Entitlement Expiry Enforcement]([User-story-9]smart-entitlement-expiry-enforcement.md)                                                 | ✅     |
+| 10  | [Improve Polling Fallback for File Watchers]([User-story-10]remove-polling-fallback-from-file-watchers.md)                                    | ✅     |
+| 11  | [Gate Sync Behind Watcher Initial Scan Completion]([User-story-11]gate-sync-behind-watcher-initial-scan.md)                                   | ✅     |
+| 12  | [Full Event-Sourcing Migration — Dual-Write Removal]([User-story-12]full-event-sourcing-migration.md)                                         | ✅     |
+| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                | ✅     |
+| 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                            | ✅     |
+| 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | ✅     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                      | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                  | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | ✅     |
@@ -118,3 +133,5 @@
 ---
 
 _57 active stories · 14 awaiting verification · 30 archived stories · last updated 2026-10-28 11:27 UTC_
+_53 active stories · 30 archived stories · last updated 2026-10-28 10:54 UTC_
+_85 active stories · 0 archived stories · last updated 2026-10-28 10:47 UTC_

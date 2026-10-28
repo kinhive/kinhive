@@ -378,3 +378,10 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Requirements-only — one new user story card capturing the `shareRemove` purge gap reported from the two-host deployment (2026-10-28). No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation; the card only records observed behaviour and a proposed outcome.
 - Follow-up: The purge/unjoin implementation will use full SPDD (new API semantics + destructive data handling).
+
+## 2026-10-28 — Story 87: peer-side counter-measure for propagated destructive operations (analysis card)
+
+- Scope: requirements/[User-story-87]peer-opt-out-of-destructive-operations.md, requirements/[User-story-86]purge-share-end-to-end.md, requirements/README.md
+- Why lightweight: Requirements-only — one new analysis-scoped user story card (owner request on PR #73: a peer should be able to choose not to apply propagated removals / destructive operations) plus a cross-reference from Story 86 and a regenerated dashboard. No runtime code changes.
+- Risk check: Zero runtime impact. Pure documentation. State `Deferred` (low priority) and scope limited to a broader analysis, per the owner's instruction to plan this only and think about the approach.
+- Follow-up: the analysis deliverable (`spdd/analysis/`) when the card is picked up; it feeds Story 86's owner-purge-propagation decision.
