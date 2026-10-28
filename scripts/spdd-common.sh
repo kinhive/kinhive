@@ -45,7 +45,8 @@ spdd_state_is_valid() {
 # empty and returns non-zero for an unknown state.
 spdd_badge_reply() {
     case "$1" in
-        Done|Implemented)    REPLY='✅' ;;
+        Done)                REPLY='✅' ;;
+        Implemented)         REPLY='🟡' ;;
         Partial|'In Progress') REPLY='🔶' ;;
         Defined)             REPLY='📐' ;;
         Draft)               REPLY='📝' ;;

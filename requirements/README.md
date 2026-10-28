@@ -5,14 +5,15 @@
 
 ## Status Legend
 
-| Badge | Meaning                                         |
-| ----- | ----------------------------------------------- |
-| ✅    | **Done** — all phases implemented               |
-| 🔶    | **Partial** — some phases done, more remaining  |
-| 📐    | **Defined** — specified and ready to implement  |
-| 📝    | **Draft** — needs refinement before work starts |
-| 🚫    | **Blocked** — waiting on dependency             |
-| ⏸️    | **Deferred** — intentionally postponed (prefix) |
+| Badge | Meaning                                                |
+| ----- | ------------------------------------------------------ |
+| ✅    | **Done** — verified and closed (evidence in Readiness) |
+| 🟡    | **Implemented** — shipped, awaiting verification       |
+| 🔶    | **Partial** — some phases done, more remaining         |
+| 📐    | **Defined** — specified and ready to implement         |
+| 📝    | **Draft** — needs refinement before work starts        |
+| 🚫    | **Blocked** — waiting on dependency                    |
+| ⏸️    | **Deferred** — intentionally postponed (prefix)        |
 
 > ⏸️ combines with other icons: ⏸️📐 = defined but deferred, ⏸️📝 = draft and deferred.
 
@@ -47,32 +48,32 @@
 | 54  | [Chunk-Level Parallel Downloads from Multiple Providers]([User-story-54]chunk-level-parallel-downloads.md)                                    | 📝     |
 | 59  | [Node Runtime Upgrade to Node 26]([User-story-59]node-runtime-upgrade-to-26.md)                                                               | 📝     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                           | ⏸️🔶   |
+| 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                            | ⏸️🟡   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                   | ⏸️🔶   |
 | 26  | [Event Stream Archival (Deferred)]([User-story-26]event-stream-archival.md)                                                                   | ⏸️📐   |
+| 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                      | ⏸️🟡   |
 | 40  | [CI Performance Improvements (Remaining Items)]([User-story-40]ci-performance-remaining-items.md)                                             | ⏸️🔶   |
+| 44  | [Test Categorization and Selective Execution]([User-story-44]test-categorization-and-selective-execution.md)                                  | ⏸️🟡   |
 | 46  | [BlobShareIndex Bounded Memory (SQLite-Backed)]([User-story-46]blob-share-index-bounded-memory.md)                                            | ⏸️📝   |
+| 60  | [Playwright Agent CLI Migration (MCP → CLI)]([User-story-60]playwright-agent-cli-migration.md)                                                | ⏸️🟡   |
 | 61  | [Clean Up pnpm Overrides When Upstream Ships Patched Versions]([User-story-61]clean-up-pnpm-overrides-when-upstream-ship-patched-versions.md) | ⏸️📐   |
+| 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ⏸️🟡   |
 | 73  | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md)                                            | ⏸️📐   |
 | 74  | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md)                                          | ⏸️📐   |
-| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                | ✅     |
-| 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                            | ✅     |
-| 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | ✅     |
-| 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                      | ✅     |
-| 42  | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md)                                                                | ✅     |
-| 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                  | ✅     |
-| 44  | [Test Categorization and Selective Execution]([User-story-44]test-categorization-and-selective-execution.md)                                  | ✅     |
-| 60  | [Playwright Agent CLI Migration (MCP → CLI)]([User-story-60]playwright-agent-cli-migration.md)                                                | ✅     |
-| 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | ✅     |
-| 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ✅     |
-| 64  | [Persist Iroh Node Identity Across Restarts]([User-story-64]persistent-iroh-node-id.md)                                                       | ✅     |
-| 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | ✅     |
-| 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | ✅     |
+| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                | 🟡     |
+| 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | 🟡     |
+| 42  | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md)                                                                | 🟡     |
+| 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                  | 🟡     |
+| 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | 🟡     |
+| 64  | [Persist Iroh Node Identity Across Restarts]([User-story-64]persistent-iroh-node-id.md)                                                       | 🟡     |
+| 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | 🟡     |
+| 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | 🟡     |
+| 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                | 🟡     |
+| 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | 🟡     |
+| 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | 🟡     |
+| 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | 🟡     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | ✅     |
-| 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                | ✅     |
-| 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | ✅     |
 | 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | ✅     |
-| 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | ✅     |
-| 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | ✅     |
 
 ## Archived
 
@@ -111,4 +112,4 @@
 
 ---
 
-_53 active stories · 30 archived stories · last updated 2026-10-28 10:54 UTC_
+_53 active stories · 17 awaiting verification · 30 archived stories · last updated 2026-10-28 11:08 UTC_

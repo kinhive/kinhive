@@ -163,6 +163,43 @@ Every user story MUST have a `## Status` section with at minimum:
 - `State:` — exactly one of: `Draft`, `Defined`, `In Progress`, `Partial`, `Implemented`, `Done`, `Blocked`, `Deferred`. Case-sensitive, no trailing prose. Move qualifiers (e.g. “Phase 1 done”) into the Readiness line.
 - `Readiness:` — free-text description of implementation readiness (e.g., “Ready”, “Not started”, “Phases 1-2 complete”, “Not ready (depends on Story X)”).
 
+### Story states and transitions
+
+| State         | Meaning                                                                         | Leaves for                                                          |
+| ------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `Draft`       | Idea, needs refinement                                                          | `Defined` once scope and acceptance criteria exist                  |
+| `Defined`     | Specified (scope + acceptance criteria), not started                            | `In Progress`                                                       |
+| `In Progress` | Implementation underway                                                         | `Partial`, `Implemented`, `Blocked`                                 |
+| `Partial`     | Some phases shipped, the rest deferred — say which in Readiness                 | `Implemented` once the remainder lands                              |
+| `Implemented` | Code merged and acceptance criteria ticked, not yet verified in real conditions | `Done` once Readiness records the evidence                          |
+| `Done`        | Verified and closed — evidence recorded in Readiness                            | `Archived` via `spdd-archive.sh story` once past the archive cutoff |
+| `Blocked`     | Cannot proceed — name the dependency in Readiness                               | the prior state once cleared                                        |
+| `Deferred`    | Intentionally postponed — say why in Readiness                                  | `Draft`/`Defined` when revived                                      |
+
+- `Implemented` is a waiting room, not a resting place: a card may sit there only while its
+  verification is genuinely pending. Older than `SPDD_ARCHIVE_AFTER_DAYS` it must get either
+  the evidence (`Done`) or an explicit `Deferred`/`Blocked` with the reason in Readiness.
+  `spdd-archive.sh check` reports such cards as _implemented awaiting close-out_, and the
+  dashboard footer counts them separately from done work.
+- Closing `Implemented` → `Done` is a docs-only `SPDD: lightweight` commit whose Readiness line
+  records the evidence: what was measured, where and when. "Looks done" is not evidence.
+
+#### Verifying a card (Implemented → Done)
+
+The evidence comes from running the system, not from reading the diff:
+
+- **Live gates on the two-host deployment** (`host-a`/`host-b`, deployed through the
+  Ansible playbooks in `infra/`): sync, sharing, ticket and web-perimeter behaviour is measured
+  on the running hosts — the convention used for the Story 67/72 close-outs. Record each gate
+  result in the Readiness line.
+- **Playwright e2e locally** (`packages/web/e2e/`): UI flows (conflict resolution, share flows,
+  tokens/control sizing) verified against a locally started stack.
+- **Optional third local instance**: a locally started backend joining the two hosts as a third
+  peer, for scenarios two peers cannot express (multi-peer download, transitive re-share, swarm
+  rules).
+- **Tooling and process stories**: verified by running the tooling itself (hooks, lint, CI
+  configuration) and recording the run output in the Readiness line.
+
 Both fields are enforced on pre-commit:
 
 - `scripts/hooks/story-status-check.sh` blocks commits with a missing `## Status`, missing `State:`, or an unrecognized State value (the canonical set above).
