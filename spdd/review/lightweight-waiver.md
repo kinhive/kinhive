@@ -13,6 +13,19 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: root-cause bugfix for Story 94 (drawer nav unreachable while the app is still checking) plus its regression tests; no domain, API, sync or permission logic.
 - Risk check: local `e2e:ui-smoke` green against a stack running this bundle (39 passed, 10 project-skips); live `e2e:ui-smoke` green on both hosts in both projects; web unit 220 + integration 28 green; `build:web` (tsrx-tsc type-check + vite) green; no backend code touched, so backend gates are unaffected.
 - Follow-up: Done after merge; the remaining tree-wide live-hostname mentions (Story 72, Story 75, spdd/analysis/ui-redesign/redesign-proposal.md) are tracked on the board.
+## 2026-10-28 — docs(spdd): record story 93 implementation evidence
+
+- Scope: requirements/[User-story-93]expiry-sweep-recascades-terminal-entitlements.md (State: Implemented, per-criterion evidence in the acceptance criteria and Readiness, implementation note in Design), requirements/README.md (regenerated).
+- Why lightweight: docs-only story-card reconciliation after the fix landed; no source, test, or behavior change.
+- Risk check: evidence names the tests that verify each criterion (`expiry_cascade_runs_once_per_entitlement`, `claimed_entitlement_past_access_window_cascades_once`, `expiry_terminal_marker_survives_projection_rebuild`); AC3 is explicitly left open pending the live run rather than ticked on local evidence.
+- Follow-up: close story 93 to Done after the deployed activity stream is observed quiet for an hour.
+
+## 2026-10-28 — fix(backend): cascade entitlement expiry exactly once
+
+- Scope: packages/backend/src/domain/ticket_reducer.rs (new `TicketEvent::EntitlementExpired` marker event, no-op transition in every ticket state), packages/backend/src/domain/events.rs (event type string), packages/backend/src/store/entitlement_store.rs and packages/backend/src/store/projection_cache.rs (projection derives `expiry_cascade_done` from the event log and marks the entitlement `Expired`; `next_entitlement_expiry` schedules only future deadlines), packages/backend/src/services/share_service.rs (constructor), packages/backend/src/services/peer_service.rs (sweep skips already-processed entitlements and emits the marker before recording the activity event), specs/authorization.md (AUTH-011..013), specs/ticket-lifecycle.md (§ Ticket Expiry Cleanup), regression tests in packages/backend/tests/api_grants.rs, packages/backend/tests/projection_cache_tests.rs, packages/backend/tests/reducer_tests.rs.
+- Why lightweight: root-cause bugfix closing user story 93 acceptance criteria (the sweep re-cascaded terminal entitlements and re-logged them every cycle); no behavior beyond the story's stated AC.
+- Risk check: the marker is event-log-sourced so it survives projection rebuilds; exactly-once verified by `expiry_cascade_runs_once_per_entitlement`, `claimed_entitlement_past_access_window_cascades_once`, `expiry_terminal_marker_survives_projection_rebuild`; the wake-schedule busy-spin is covered by `next_entitlement_expiry_skips_spent_claimed_deadlines` with regression guard `next_entitlement_expiry_tracks_pending_deadline`; reducer and event round-trip covered in reducer_tests. Gate: `cargo fmt --check`, `cargo clippy --tests -- -D warnings`, `pnpm test:backend` (458 passed, 9 skipped) all green.
+- Follow-up: story 87 (re-issued entitlements inherit the original expiry) stays open — its stuck-expired records now cascade once and go quiet; story 93 AC3 (live activity stream over an hour) needs the deployed run.
 
 ## 2026-10-28 — docs(spdd): renumber the duplicate Story 68 card (living docs) to Story 92
 

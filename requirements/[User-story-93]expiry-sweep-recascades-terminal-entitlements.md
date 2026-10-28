@@ -2,10 +2,13 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to take — reproduced continuously on the live two-host deployment on 2026-10-28
-after deploying master@3064d55; the trigger mechanism is isolated (two entitlement ids stuck in the
-sweep), the fix belongs in the enforcement loop and/or the expiry projection (see Story 87).
+State: Implemented
+Readiness: Implemented 2026-10-28 on branch `fix/expiry-cascade-once` — the sweep now marks each
+cascaded entitlement terminal with a `TicketEvent::EntitlementExpired` event (rebuild-safe,
+AUTH-011/AUTH-012 in specs/authorization.md § "Periodic Authorization Enforcement") and the
+deadline-aware wake schedule ignores spent deadlines (AUTH-013). AC1/AC2/AC4 verified by local
+tests (see the criteria below); AC3 needs an hour of live activity stream after this is deployed —
+awaiting verification.
 
 ## Story
 
@@ -40,9 +43,16 @@ revoked-expired, later sweeps must skip it and emit nothing. If the root cause i
 projection from Story 87, fix that first — but the sweep must not spam even while a stale
 `expired` record exists.
 
+Implemented as the terminal marker: the cascade appends `TicketEvent::EntitlementExpired` per
+swept entitlement and the projection derives `expiry_cascade_done` from that event, so the marker
+survives projection rebuilds. Story 87's stuck-expired projection stays open and is now silent in
+the sweep. Related loop fix bundled here: the wake schedule (`next_entitlement_expiry`) no longer
+returns spent deadlines, which busy-spun the enforcement loop on claimed entitlements past their
+redemption window (AUTH-013).
+
 ## Acceptance Criteria
 
-- [ ] Given an expired entitlement whose grants were cascade-revoked, When the enforcement loop runs again, Then it emits no log line and no activity event for that entitlement.
-- [ ] Given a genuinely new expiry, When the enforcement loop runs, Then exactly one cascade and one activity event are emitted.
-- [ ] Given the live activity stream over an hour, When no real events occur, Then no repeated identical `Entitlement Expired` entries appear.
-- [ ] Rebuild-safety: the terminal marker survives a projection rebuild from the event log.
+- [x] Given an expired entitlement whose grants were cascade-revoked, When the enforcement loop runs again, Then it emits no log line and no activity event for that entitlement. (verified: `expiry_cascade_runs_once_per_entitlement`)
+- [x] Given a genuinely new expiry, When the enforcement loop runs, Then exactly one cascade and one activity event are emitted. (verified: `expiry_cascade_runs_once_per_entitlement`, `claimed_entitlement_past_access_window_cascades_once`)
+- [ ] Given the live activity stream over an hour, When no real events occur, Then no repeated identical `Entitlement Expired` entries appear. (pending live verification after deploy)
+- [x] Rebuild-safety: the terminal marker survives a projection rebuild from the event log. (verified: `expiry_terminal_marker_survives_projection_rebuild`)
