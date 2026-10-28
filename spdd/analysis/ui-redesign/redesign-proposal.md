@@ -1,6 +1,6 @@
 # Kinhive web UI — mobile/UX redesign & terminology proposal
 
-Evidence: live app https://host-a-30123.wykr.es/ inspected with headless Chromium at 1280×900 and 390×844
+Evidence: live app https://host-a-30123.dyn.example/ inspected with headless Chromium at 1280×900 and 390×844
 (screenshots in `shots/`). Mock: `redesign-mock.html` (`shots/mock-390.png`, `mock-390-drawer.png`, `mock-1280.png`).
 
 > Stack note: the client is **Ripple/TSRX + Tailwind v4** (`packages/web/src/client/App.tsrx`, `tailwind.css`), not Preact.

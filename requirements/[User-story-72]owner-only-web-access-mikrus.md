@@ -85,7 +85,7 @@ Facts checked on both hosts (2026-10-24):
 
 Per https://wiki.mikr.us/darmowa_subdomena_dla_vps/:
 
-- **Dynamic subdomain (`wykr.es`)**: `serwer-numer_portu.wykr.es`, e.g. `host-a-30123.wykr.es`. Automatic SSL, no configuration. Requires the app to listen on one of the host's assigned IPv4 port-pool ports (e.g. `30123`, `30124`).
+- **Dynamic subdomain (`dyn.example`)**: `serwer-numer_portu.dyn.example`, e.g. `host-a-30123.dyn.example`. Automatic SSL, no configuration. Requires the app to listen on one of the host's assigned IPv4 port-pool ports (e.g. `30123`, `30124`).
 - **Dynamic subdomain (`mikrus.cloud`)**: `serwer-numer_portu.mikrus.cloud`. Requires the app to bind IPv6 (`::`), which the web container already does via `network_mode: host`.
 - **Dedicated subdomain (panel, e.g. `moja.bieda.it`)**: also automatic SSL; requires the app to bind IPv6; more control over naming.
 
@@ -95,7 +95,7 @@ In all cases mikr.us terminates TLS itself and forwards plain HTTP/HTTPS to the 
 
 **Decision made (owner, 2026-10-25): the `mikrus.cloud` dynamic subdomain.**
 
-- dynamic `wykr.es` (e.g. `host-a-30123.wykr.es`) — zero config, works with an assigned IPv4 port;
+- dynamic `dyn.example` (e.g. `host-a-30123.dyn.example`) — zero config, works with an assigned IPv4 port;
 - **dynamic `mikrus.cloud` (CHOSEN)** — `serwer-numer_portu.mikrus.cloud`; requires the auth proxy to bind `::` (trivial, web already does via `network_mode: host`);
 - dedicated `bieda.it` subdomain via the mikr.us panel — nicer name, same setup cost.
 
