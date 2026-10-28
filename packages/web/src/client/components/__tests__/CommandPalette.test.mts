@@ -2,8 +2,15 @@
 import { flushSync } from "ripple";
 import { describe, expect, it, vi } from "vitest";
 
+import { t } from "../../i18n/index.mts";
+import { NAV_ITEMS } from "../../navigation.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { CommandPalette } from "../CommandPalette.tsrx";
+
+function goLabel(tab: string): string {
+	const item = NAV_ITEMS.find((i) => i.id === tab);
+	return `${t("command.goTo")} ${item?.label ?? ""}`;
+}
 
 function mountCommandPalette(props?: {
 	onNavigate?: (tab: string) => void;
@@ -57,14 +64,14 @@ describe("CommandPalette", () => {
 		const { target } = mountCommandPalette();
 		triggerCommandPalette();
 		flush();
-		expect(target.textContent).toContain("Go to Status");
-		expect(target.textContent).toContain("Go to Folders");
-		expect(target.textContent).toContain("Go to Links");
-		expect(target.textContent).toContain("Go to Shared with me");
-		expect(target.textContent).toContain("Go to People");
-		expect(target.textContent).toContain("Go to Storage");
-		expect(target.textContent).toContain("Share a Folder");
-		expect(target.textContent).toContain("Join Shared Folder");
+		expect(target.textContent).toContain(goLabel("status"));
+		expect(target.textContent).toContain(goLabel("folders"));
+		expect(target.textContent).toContain(goLabel("links"));
+		expect(target.textContent).toContain(goLabel("shared"));
+		expect(target.textContent).toContain(goLabel("people"));
+		expect(target.textContent).toContain(goLabel("storage"));
+		expect(target.textContent).toContain(t("action.shareFolder"));
+		expect(target.textContent).toContain(t("action.addFromLink"));
 	});
 
 	it("navigates to Shared with me from the command palette", () => {
@@ -74,7 +81,7 @@ describe("CommandPalette", () => {
 		flush();
 		const buttons = target.querySelectorAll("button.action-row");
 		const btn = Array.from(buttons).find(
-			(b) => b.textContent?.trim() === "Go to Shared with me",
+			(b) => b.textContent?.trim() === goLabel("shared"),
 		) as HTMLButtonElement;
 		btn.click();
 		expect(onNavigate).toHaveBeenCalledWith("shared");
@@ -103,9 +110,9 @@ describe("CommandPalette", () => {
 
 		const buttons = target.querySelectorAll("button.action-row");
 		const labels = Array.from(buttons).map((b) => b.textContent?.trim());
-		expect(labels).toContain("Go to Folders");
-		expect(labels).toContain("Share a Folder");
-		expect(labels).not.toContain("Go to People");
+		expect(labels).toContain(goLabel("folders"));
+		expect(labels).toContain(t("action.shareFolder"));
+		expect(labels).not.toContain(goLabel("people"));
 	});
 
 	it("calls onNavigate when a navigation command is run", () => {
@@ -115,7 +122,7 @@ describe("CommandPalette", () => {
 		flush();
 		const buttons = target.querySelectorAll("button.action-row");
 		const sharesBtn = Array.from(buttons).find(
-			(b) => b.textContent?.trim() === "Go to Folders",
+			(b) => b.textContent?.trim() === goLabel("folders"),
 		) as HTMLButtonElement;
 		sharesBtn.click();
 		expect(onNavigate).toHaveBeenCalledWith("folders");
@@ -131,27 +138,27 @@ describe("CommandPalette", () => {
 		expect(target.querySelector("input")).toBeNull();
 	});
 
-	it("calls onOpenCreate when Share a Folder command is run", () => {
+	it("calls onOpenCreate when the share folder command is run", () => {
 		const onOpenCreate = vi.fn();
 		const { target } = mountCommandPalette({ onOpenCreate });
 		triggerCommandPalette();
 		flush();
 		const buttons = target.querySelectorAll("button.action-row");
 		const btn = Array.from(buttons).find(
-			(b) => b.textContent?.trim() === "Share a Folder",
+			(b) => b.textContent?.trim() === t("action.shareFolder"),
 		) as HTMLButtonElement;
 		btn.click();
 		expect(onOpenCreate).toHaveBeenCalled();
 	});
 
-	it("calls onOpenJoin when Join Shared Folder command is run", () => {
+	it("calls onOpenJoin when the add from link command is run", () => {
 		const onOpenJoin = vi.fn();
 		const { target } = mountCommandPalette({ onOpenJoin });
 		triggerCommandPalette();
 		flush();
 		const buttons = target.querySelectorAll("button.action-row");
 		const btn = Array.from(buttons).find(
-			(b) => b.textContent?.trim() === "Join Shared Folder",
+			(b) => b.textContent?.trim() === t("action.addFromLink"),
 		) as HTMLButtonElement;
 		btn.click();
 		expect(onOpenJoin).toHaveBeenCalled();

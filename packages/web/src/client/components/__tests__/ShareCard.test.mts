@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 
+import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { ShareCard } from "../ShareCard.tsrx";
 
@@ -26,8 +27,8 @@ describe("ShareCard", () => {
 	it("surfaces folder-context sharing actions", () => {
 		const el = mountShareCard();
 		expect(el.textContent).toContain("Project Files");
-		expect(el.textContent).toContain("Share");
-		expect(el.textContent).toContain("Details");
+		expect(el.textContent).toContain(t("folder.invite"));
+		expect(el.textContent).toContain(t("folder.details"));
 		expect(el.textContent).toContain(
 			"Manage people, access level, and invite links",
 		);
@@ -37,7 +38,7 @@ describe("ShareCard", () => {
 		const onViewDetails = vi.fn();
 		const el = mountShareCard(onViewDetails);
 		const shareButton = Array.from(el.querySelectorAll("button")).find(
-			(button) => button.textContent?.trim() === "Share",
+			(button) => button.textContent?.trim() === t("folder.invite"),
 		) as HTMLButtonElement;
 		shareButton.click();
 		expect(onViewDetails).toHaveBeenCalledTimes(1);
@@ -59,7 +60,7 @@ describe("ShareCard", () => {
 				onViewDetails: vi.fn(),
 			},
 		});
-		expect(target.textContent).toContain("3 conflicts");
+		expect(target.textContent).toContain(`3 ${t("conflict.many")}`);
 	});
 
 	it("hides conflict badge when conflictCount is zero", () => {

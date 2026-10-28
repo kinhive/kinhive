@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { PeerSession } from "../../api-contracts.mts";
+import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { PeersTab } from "../PeersTab.tsrx";
 
@@ -42,7 +43,7 @@ describe("PeersTab", () => {
 			peersError: null,
 			onRevokePeer: vi.fn(),
 		});
-		expect(el.textContent).toContain("People");
+		expect(el.textContent).toContain(t("nav.people"));
 	});
 
 	it("shows loading message", () => {
@@ -97,7 +98,7 @@ describe("PeersTab", () => {
 		});
 		const buttons = el.querySelectorAll("button");
 		expect(buttons.length).toBe(2);
-		expect(buttons[0]?.textContent).toContain("Remove access");
+		expect(buttons[0]?.textContent).toContain(t("people.revoke"));
 	});
 
 	it("calls onRevokePeer when revoke is clicked", () => {

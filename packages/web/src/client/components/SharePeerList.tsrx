@@ -1,4 +1,5 @@
 import type { SharePeer } from "../api-contracts.mts";
+import { t } from "../i18n/index.mts";
 import {
   SpaceTrustControls,
   type SpaceTrustValues,
@@ -32,37 +33,37 @@ function shortPeerId(peerId: string): string {
 function connectionLabel(value: string): string {
   switch (value) {
     case "direct":
-      return "Direct connection";
+      return t("conn.direct");
     case "relay":
-      return "Relay connection";
+      return t("conn.relay");
     default:
-      return "Connection pending";
+      return t("conn.pending");
   }
 }
 
 function directionLabel(value: string): string {
   switch (value) {
     case "upload":
-      return "Sending changes";
+      return t("dir.upload");
     case "download":
-      return "Receiving changes";
+      return t("dir.download");
     case "bidirectional":
-      return "Two-way sync";
+      return t("dir.bidirectional");
     default:
-      return "Idle";
+      return t("dir.idle");
   }
 }
 
 function syncLabel(value: string): string {
   switch (value) {
     case "syncing":
-      return "Syncing";
+      return t("sync.syncing");
     case "completed":
-      return "Up to date";
+      return t("sync.upToDate");
     case "error":
-      return "Needs attention";
+      return t("sync.needsAttention");
     default:
-      return "Ready";
+      return t("sync.ready");
   }
 }
 
@@ -87,10 +88,10 @@ export component SharePeerList(&{
   <div>
     <div>
       <div class="text-(--color-text-secondary) mb-1 font-semibold">
-        "People with access"
+        {t("nav.people")}
       </div>
       <p class="text-xs text-(--color-text-muted) mb-3">
-        "Manage devices and people that can open this folder."
+        {t("peers.manage")}
       </p>
     </div>
     <div
@@ -99,11 +100,10 @@ export component SharePeerList(&{
       if (peers.length === 0) {
         <div class="empty-state space-y-2">
           <p class="text-base font-semibold text-(--color-text-heading)">
-            "Only you have access"
+            {t("peers.emptyTitle")}
           </p>
           <p class="text-sm text-(--color-text-secondary)">
-            "Create a link below and share it with someone you trust. Joined
-            people will appear here with their access level."
+            {t("peers.emptyBody")}
           </p>
         </div>
       } else {
@@ -124,11 +124,13 @@ export component SharePeerList(&{
                 <p
                   class="text-sm font-semibold text-(--color-text-heading) truncate"
                 >
-                  {`Person ${shortPeerId(peer.peerId)}`}
+                  {`${t("peers.person")} ${shortPeerId(peer.peerId)}`}
                 </p>
                 <p class="text-xs text-(--color-text-secondary)">
                   {`${
-                    peer.capability === "Write" ? "Can edit" : "Can view"
+                    peer.capability === "Write"
+                      ? t("access.edit")
+                      : t("access.view")
                   } · ${syncLabel(peer.syncState)}`}
                 </p>
                 <p class="text-xs text-(--color-text-muted)">
@@ -160,15 +162,15 @@ export component SharePeerList(&{
                     onCapabilityChange(peer.peerId, next);
                   }}
                 >
-                  <option value="Read">"View"</option>
-                  <option value="Write">"Edit"</option>
+                  <option value="Read">{t("access.view")}</option>
+                  <option value="Write">{t("access.edit")}</option>
                 </select>
               }
               <button
                 class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 text-xs font-semibold transition"
                 onClick={() => onRevoke(peer.peerId)}
               >
-                "Remove"
+                {t("people.revoke")}
               </button>
             </div>
           </div>

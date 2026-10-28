@@ -2,6 +2,7 @@ import { ShareCard } from "./ShareCard.tsrx";
 import { track, effect } from "ripple";
 import type { Share } from "../api-contracts.mts";
 import { apiDataClient } from "../api-data.mts";
+import { t, tf } from "../i18n/index.mts";
 
 export component ShareList(&{
   shares,
@@ -43,11 +44,10 @@ export component ShareList(&{
       >
         <div class="text-5xl opacity-30 text-(--color-text-secondary)">"+"</div>
         <div class="text-xl text-(--color-text-heading) font-medium">
-          "No shared folders yet"
+          {t("list.emptyTitle")}
         </div>
         <div class="text-sm text-(--color-text-secondary) max-w-md">
-          "Start by sharing a local folder from the top bar. Once a folder
-          appears here, use its Share button to invite people and manage links."
+          {tf("list.emptyBody", { invite: t("folder.invite") })}
         </div>
       </div>
     } else {

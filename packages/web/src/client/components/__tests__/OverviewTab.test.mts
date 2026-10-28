@@ -7,6 +7,7 @@ import type {
 	NodeInfo,
 	Share,
 } from "../../api-contracts.mts";
+import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { OverviewTab } from "../OverviewTab.tsrx";
 
@@ -103,12 +104,12 @@ describe("OverviewTab", () => {
 			issuedTickets: [],
 			joinedTickets: [],
 		});
-		expect(el.textContent).toContain("Shared Folders");
-		expect(el.textContent).toContain("Active Links");
-		expect(el.textContent).toContain("Shared with me");
+		expect(el.textContent).toContain(t("nav.folders"));
+		expect(el.textContent).toContain(t("nav.links"));
+		expect(el.textContent).toContain(t("nav.shared"));
 	});
 
-	it("renders node health when nodeInfo is available", () => {
+	it("renders device headings from the dictionary", () => {
 		const el = mountOverviewTab({
 			shares: [],
 			nodeInfo: mockNodeInfo,
@@ -116,7 +117,12 @@ describe("OverviewTab", () => {
 			issuedTickets: [],
 			joinedTickets: [],
 		});
-		expect(el.textContent).toContain("Device Status");
+		const headings = [...el.querySelectorAll("h2, h3")].map((h) =>
+			h.textContent?.trim(),
+		);
+		expect(headings).toContain(t("device.this"));
+		expect(headings).toContain(t("device.id"));
+		expect(headings).toContain(t("device.tech"));
 		expect(el.textContent).toContain("a".repeat(64));
 		expect(el.textContent).toContain("https://relay.example.com");
 		expect(el.textContent).toContain("3"); // activeWatchers
@@ -141,6 +147,6 @@ describe("OverviewTab", () => {
 			issuedTickets: [],
 			joinedTickets: [],
 		});
-		expect(el.textContent).toContain("Fetching device status...");
+		expect(el.textContent).toContain(t("overview.fetching"));
 	});
 });

@@ -1,4 +1,5 @@
 import type { Share } from "../api-contracts.mts";
+import { t } from "../i18n/index.mts";
 
 export component ShareCard(&{
   share,
@@ -20,7 +21,7 @@ export component ShareCard(&{
             class="text-lg font-semibold text-(--color-text-heading) leading-snug truncate"
             title={share.name || share.id}
           >
-            {share.name || "Unnamed Folder"}
+            {share.name || t("card.unnamed")}
           </h3>
           <div class="flex gap-2 shrink-0">
             <span
@@ -30,22 +31,26 @@ export component ShareCard(&{
                   : "bg-(--color-secondary-bg) text-(--color-text-nav) border-(--color-border-strong)"
               }`}
             >
-              {share.capability === "Write" ? "EDIT" : "VIEW"}
+              {share.capability === "Write"
+                ? t("access.edit")
+                : t("access.view")}
             </span>
             if (conflictCount != null && conflictCount > 0) {
               <span
                 class="px-2 py-0.5 rounded text-[10px] font-bold border bg-(--color-danger-bg) text-(--color-danger) border-(--color-danger-border)"
-                title={`${conflictCount} sync conflict${
-                  conflictCount === 1 ? "" : "s"
+                title={`${conflictCount} ${
+                  conflictCount === 1 ? t("conflict.one") : t("conflict.many")
                 }`}
               >
-                {`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`}
+                {`${conflictCount} ${
+                  conflictCount === 1 ? t("conflict.one") : t("conflict.many")
+                }`}
               </span>
             }
           </div>
         </div>
         <p class="text-sm text-(--color-text-secondary) mb-2">
-          "Manage people, access level, and invite links from this folder."
+          {t("card.desc")}
         </p>
 
         <div
@@ -56,7 +61,7 @@ export component ShareCard(&{
 
         if (share.rootPath) {
           <p class="text-xs text-(--color-text-muted) truncate">
-            {`Root: ${share.rootPath}`}
+            {`${t("card.root")} ${share.rootPath}`}
           </p>
         }
       </div>
@@ -69,7 +74,7 @@ export component ShareCard(&{
             onViewDetails();
           }}
         >
-          "Share"
+          {t("folder.invite")}
         </button>
         <button
           class="action-secondary flex-1 md:flex-none"
@@ -78,7 +83,7 @@ export component ShareCard(&{
             onViewDetails();
           }}
         >
-          "Details"
+          {t("folder.details")}
         </button>
       </div>
     </div>

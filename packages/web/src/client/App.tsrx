@@ -23,6 +23,7 @@ import { apiQueryClient } from "./cache/queryClient.mts";
 import { queryKeys } from "./cache/queryKeys.mts";
 import { pathPicker } from "./utils/pathPicker.mts";
 import { NAV_ITEMS } from "./navigation.mts";
+import { t } from "./i18n/index.mts";
 import "./tailwind.css";
 import type { WorkspaceTab } from "./types.mts";
 
@@ -103,7 +104,7 @@ export component App() {
           <button
             type="button"
             class="btn btn-ghost btn-icon lg:hidden"
-            aria-label="Menu"
+            aria-label={t("app.menu")}
             aria-expanded={isNavOpen ? "true" : "false"}
             aria-controls="app-nav"
             ref={(el: HTMLButtonElement | null) => {
@@ -114,13 +115,8 @@ export component App() {
             "☰"
           </button>
           <div class="min-w-0">
-            <p
-              class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
-            >
-              "Kinhive"
-            </p>
             <h1 class="text-2xl font-semibold text-(--color-text-heading)">
-              "Filesharing Control Plane"
+              {t("app.title")}
             </h1>
           </div>
         </div>
@@ -132,7 +128,7 @@ export component App() {
               createModalOpen = true;
             }}
           >
-            "Share a Folder"
+            {t("action.shareFolder")}
           </button>
           <button
             class="action-primary"
@@ -140,7 +136,7 @@ export component App() {
               joinModalOpen = true;
             }}
           >
-            "Join Shared Folder"
+            {t("action.addFromLink")}
           </button>
         </div>
       </div>

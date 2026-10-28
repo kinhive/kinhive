@@ -1,0 +1,218 @@
+// User-facing labels in English. Keys follow the terminology dictionary of
+// requirements/[User-story-83]web-ui-terminology-dictionary.md; Polish product
+// labels live in pl.mts and ship active (see i18n/index.mts). Strings without a
+// terminology-table row carry their current English text unchanged in both
+// dictionaries.
+export const en = {
+	"app.title": "Kinhive",
+	"app.loading": "Loading...",
+	"app.menu": "Menu",
+
+	"nav.overview": "Overview",
+	"nav.folders": "My folders",
+	"nav.shared": "Shared with me",
+	"nav.links": "Invites",
+	"nav.people": "People with access",
+	"nav.settings": "Settings",
+	"nav.group.folders": "Folders",
+	"nav.group.access": "Access",
+	"nav.group.settings": "Settings",
+
+	"action.shareFolder": "Share folder",
+	"action.addFromLink": "Add from link",
+	"action.choose": "Choose…",
+	"action.cancel": "Cancel",
+
+	"share.title": "Share folder",
+	"share.submit": "Share",
+	"share.creating": "Creating...",
+	"share.namePlaceholder": "Project docs",
+	"share.pathPlaceholder": "/data/shared/docs",
+	"share.pathRequired": "Local directory is required.",
+
+	"join.title": "Add folder from link",
+	"join.submit": "Add",
+	"join.adding": "Adding...",
+	"join.invitePlaceholder": "Paste invite link",
+	"join.pathPlaceholder": "/data/sync/incoming",
+
+	"field.name": "Name",
+	"field.localPath": "Folder on this device",
+	"field.inviteLink": "Invite link",
+	"field.suggested": "Suggested locations",
+
+	"folder.invite": "Invite",
+	"folder.details": "Details",
+
+	"access.edit": "Can edit",
+	"access.view": "View only",
+
+	"reuse.single": "Single-use",
+	"reuse.reusable": "Reusable",
+	"reuse.reusableUnlimited": "Reusable (unlimited)",
+	"reuse.limited": "Limited uses",
+
+	"links.title": "Active invites",
+	"links.disable": "Turn off link",
+	"links.status.active": "Active",
+	"links.status.used": "Used",
+	"links.status.off": "Turned off",
+	"links.emptyTitle": "No active outgoing links",
+	"links.emptyBody":
+		"Open a folder and choose {invite} to create a view or edit link. Generated links will appear here until disabled or expired.",
+	"links.viewOnlyLink": "View-only link",
+	"links.editLink": "Edit link",
+	"links.folder": "Folder:",
+	"links.policy.maxUses": "max {max} uses",
+	"links.policy.reusable": "reusable",
+	"links.uses": "Uses:",
+	"links.expires": "Expires:",
+
+	"people.revoke": "Remove access",
+
+	"device.this": "This device",
+	"device.id": "Device ID",
+	"device.tech": "Technical details",
+
+	"activity.title": "Activity",
+	"activity.empty": "No activity yet.",
+
+	"theme.toDark": "Switch to dark mode",
+	"theme.toLight": "Switch to light mode",
+
+	"admin.title": "Admin Token Required",
+	"admin.body":
+		"The app is locked. Paste this device's admin token (admin.token in the data directory) to continue.",
+	"admin.fieldLabel": "Admin token",
+	"admin.placeholder": "admin token",
+	"admin.unlock": "Unlock",
+
+	"command.title": "Command Palette",
+	"command.placeholder": "Type a command...",
+	"command.goTo": "Go to",
+
+	"issue.title": "Create Link",
+	"issue.folder": "Folder",
+	"issue.selectFolder": "Select folder",
+	"issue.accessLevel": "Access Level",
+	"issue.reusePolicy": "Reuse Policy",
+	"issue.maxUses": "Max Uses",
+	"issue.expiresAt": "Expires At",
+	"issue.creating": "Creating...",
+	"issue.readOnlyEditError":
+		"Cannot create an edit link: {path} is on read-only location {target}.",
+
+	"details.title": "Folder details",
+	"details.intro":
+		"Invite people, tune link access, and monitor sync from one place.",
+	"details.loading": "Loading folder sharing details...",
+	"details.folderId": "Folder ID",
+	"details.yourAccess": "Your access",
+	"details.localDir": "Local directory",
+	"details.noLocalDir": "No local directory recorded",
+	"details.conflictsIntro": "Files that could not be synced automatically.",
+	"details.resolveAllLocal": "Resolve All — Keep Local",
+	"details.resolveAllRemote": "Resolve All — Keep Remote",
+	"details.keepLocal": "Keep Local",
+	"details.keepRemote": "Keep Remote",
+	"details.keepBoth": "Keep Both",
+	"details.createLink": "Create invite link",
+	"details.createLinkIntro":
+		"Choose what this folder link allows before sharing it.",
+	"details.reuse": "Reuse",
+	"details.badgeUsesMax": "{count} uses max",
+	"details.badgeExpires": "Expires {date}",
+	"details.badgeNoExpiry": "No expiry",
+	"details.useLimit": "Use limit",
+	"details.expireLink": "Expire this link",
+	"details.expiry": "Expiry",
+	"details.creatingLink": "Creating link...",
+	"details.createLinkButton": "Create link",
+	"details.linkPlaceholder": "Your generated link will appear here.",
+	"details.copyLink": "Copy link",
+	"details.copied": "Copied",
+	"details.removeFolder": "Remove folder",
+	"details.removeConfirmTitle": "Remove folder?",
+	"details.removeConfirmBody":
+		"This will disable all active links for this folder. Files on disk will not be deleted.",
+	"details.removeConfirmWarn": "This action cannot be undone.",
+	"details.removing": "Removing...",
+	"details.remove": "Remove",
+
+	"conflict.one": "sync conflict",
+	"conflict.many": "sync conflicts",
+
+	"overview.relay": "Relay",
+	"overview.directOnly": "Direct only",
+	"overview.addresses": "Known Addresses",
+	"overview.watchers": "Active Watchers",
+	"overview.fetching": "Fetching device status...",
+
+	"peers.empty": "No one connected yet.",
+	"peers.path": "Path:",
+	"peers.direction": "Direction:",
+	"peers.syncLabel": "Sync:",
+	"peers.shareCount": "shares",
+	"peers.manage": "Manage devices and people that can open this folder.",
+	"peers.emptyTitle": "Only you have access",
+	"peers.emptyBody":
+		"Create a link below and share it with someone you trust. Joined people will appear here with their access level.",
+	"peers.person": "Person",
+
+	"sync.syncing": "Syncing",
+	"sync.upToDate": "Up to date",
+	"sync.needsAttention": "Needs attention",
+	"sync.ready": "Ready",
+	"sync.complete": "Sync complete",
+	"sync.error": "Sync error",
+	"sync.phase.discovering": "Scanning local files...",
+	"sync.phase.fetching": "Fetching file list from other device...",
+	"sync.phase.applying": "Applying changes...",
+	"sync.items": "items",
+	"sync.waiting": "Waiting for sync",
+	"sync.waitingBody":
+		"Sync status will appear here after this folder starts exchanging changes.",
+
+	"conn.direct": "Direct connection",
+	"conn.relay": "Relay connection",
+	"conn.pending": "Connection pending",
+
+	"dir.upload": "Sending changes",
+	"dir.download": "Receiving changes",
+	"dir.bidirectional": "Two-way sync",
+	"dir.idle": "Idle",
+
+	"storage.inspecting": "Inspecting storage...",
+	"storage.empty": "No storage detected.",
+	"storage.readOnly": "RO",
+	"storage.readWrite": "RW",
+
+	"shared.desc":
+		"Folders you joined from someone else's invite link appear here.",
+	"shared.emptyTitle": "No incoming folders yet",
+	"shared.emptyBody":
+		"Use {action} when someone sends you an invite link. Joined folders will show their local destination here.",
+	"shared.folder": "Shared folder",
+	"shared.localDest": "Local destination:",
+	"shared.noDest": "choose a destination when joining",
+	"shared.linkToken": "Link token",
+
+	"list.emptyTitle": "No shared folders yet",
+	"list.emptyBody":
+		"Start by sharing a local folder from the top bar. Once a folder appears here, use its {invite} button to invite people and manage links.",
+
+	"card.unnamed": "Unnamed Folder",
+	"card.desc":
+		"Manage people, access level, and invite links from this folder.",
+	"card.root": "Root:",
+
+	"quickSelect.select": "Select",
+
+	"error.readOnlySource":
+		"Cannot share from read-only location {target}. Choose a writable source directory.",
+	"error.readOnlyTarget":
+		"Cannot sync into read-only location {target}. Choose a writable destination.",
+} as const;
+
+export type DictionaryKey = keyof typeof en;
+export type Dictionary = Record<DictionaryKey, string>;

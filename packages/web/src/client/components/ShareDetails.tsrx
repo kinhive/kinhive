@@ -11,6 +11,7 @@ import type {
   TicketConstraint,
 } from "../api-contracts.mts";
 import { startPolling } from "../utils/polling.mts";
+import { t, tf } from "../i18n/index.mts";
 import { Modal } from "./Modal.tsrx";
 import { ShareSyncStatus } from "./ShareSyncStatus.tsrx";
 import { SharePeerList } from "./SharePeerList.tsrx";
@@ -84,16 +85,18 @@ export component ShareDetails(&{
   function constraintBadges(): string[] {
     const badges = [
       reuseMode === "single"
-        ? "Single-use"
+        ? t("reuse.single")
         : reuseMode === "limited"
-          ? `${Math.max(2, maxUses)} uses max`
-          : "Reusable",
+          ? tf("details.badgeUsesMax", { count: Math.max(2, maxUses) })
+          : t("reuse.reusable"),
     ];
 
     badges.push(
       useExpiry && expiresAt
-        ? `Expires ${new Date(expiresAt).toLocaleString()}`
-        : "No expiry",
+        ? tf("details.badgeExpires", {
+            date: new Date(expiresAt).toLocaleString(),
+          })
+        : t("details.badgeNoExpiry"),
     );
 
     return badges;
@@ -340,20 +343,20 @@ export component ShareDetails(&{
   });
 
   <Modal
-    title={share?.name || "Folder details"}
+    title={share?.name || t("details.title")}
     isOpen={true}
     {onClose}
     busy={issuing || removing}
     wide={true}
   >
     <p class="text-sm text-(--color-text-secondary) mb-4">
-      "Invite people, tune link access, and monitor sync from one place."
+      {t("details.intro")}
     </p>
 
     <div>
       if (loading) {
         <div class="text-center py-12 text-(--color-text-muted)">
-          "Loading folder sharing details..."
+          {t("details.loading")}
         </div>
       } else {
         <div class="space-y-6">
@@ -369,7 +372,7 @@ export component ShareDetails(&{
             <div
               class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
             >
-              <p class="field-label">"Folder ID"</p>
+              <p class="field-label">{t("details.folderId")}</p>
               <p
                 class="font-mono text-xs text-(--color-text-muted) break-all mt-2"
               >
@@ -379,7 +382,7 @@ export component ShareDetails(&{
             <div
               class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
             >
-              <p class="field-label">"Your access"</p>
+              <p class="field-label">{t("details.yourAccess")}</p>
               <p
                 class={`text-sm font-bold mt-2 ${
                   share?.capability === "Write"
@@ -387,17 +390,19 @@ export component ShareDetails(&{
                     : "text-(--color-text-muted)"
                 }`}
               >
-                {share?.capability === "Write" ? "Can edit" : "Can view"}
+                {share?.capability === "Write"
+                  ? t("access.edit")
+                  : t("access.view")}
               </p>
             </div>
             <div
               class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
             >
-              <p class="field-label">"Local directory"</p>
+              <p class="field-label">{t("details.localDir")}</p>
               <p
                 class="font-mono text-xs text-(--color-text-muted) break-all mt-2"
               >
-                {share?.rootPath || "No local directory recorded"}
+                {share?.rootPath || t("details.noLocalDir")}
               </p>
             </div>
           </div>
@@ -408,12 +413,14 @@ export component ShareDetails(&{
             <div>
               <div class="mb-3">
                 <div class="text-(--color-danger) mb-1 font-semibold">
-                  {`${conflicts.length} sync conflict${
-                    conflicts.length === 1 ? "" : "s"
+                  {`${conflicts.length} ${
+                    conflicts.length === 1
+                      ? t("conflict.one")
+                      : t("conflict.many")
                   }`}
                 </div>
                 <p class="text-xs text-(--color-text-muted)">
-                  "Files that could not be synced automatically."
+                  {t("details.conflictsIntro")}
                 </p>
                 if (conflicts.length > 1) {
                   <div class="flex gap-2 mt-2">
@@ -421,13 +428,13 @@ export component ShareDetails(&{
                       class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
                       onClick={() => resolveAllConflicts("keep_local")}
                     >
-                      "Resolve All — Keep Local"
+                      {t("details.resolveAllLocal")}
                     </button>
                     <button
                       class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
                       onClick={() => resolveAllConflicts("keep_remote")}
                     >
-                      "Resolve All — Keep Remote"
+                      {t("details.resolveAllRemote")}
                     </button>
                   </div>
                 }
@@ -463,7 +470,7 @@ export component ShareDetails(&{
                           "keep_local",
                         )}
                       >
-                        "Keep Local"
+                        {t("details.keepLocal")}
                       </button>
                       <button
                         class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
@@ -473,7 +480,7 @@ export component ShareDetails(&{
                           "keep_remote",
                         )}
                       >
-                        "Keep Remote"
+                        {t("details.keepRemote")}
                       </button>
                       <button
                         class="px-2 py-1 rounded text-xs bg-(--color-surface) border border-(--color-border) hover:bg-(--color-surface-hover)"
@@ -483,7 +490,7 @@ export component ShareDetails(&{
                           "keep_both",
                         )}
                       >
-                        "Keep Both"
+                        {t("details.keepBoth")}
                       </button>
                     </div>
                   </li>
@@ -504,10 +511,10 @@ export component ShareDetails(&{
           <div>
             <div class="mb-3">
               <div class="text-(--color-text-secondary) mb-1 font-semibold">
-                "Create invite link"
+                {t("details.createLink")}
               </div>
               <p class="text-xs text-(--color-text-muted)">
-                "Choose what this folder link allows before sharing it."
+                {t("details.createLinkIntro")}
               </p>
             </div>
             <div
@@ -515,7 +522,7 @@ export component ShareDetails(&{
             >
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <label class="space-y-1">
-                  <span class="field-label">"Reuse"</span>
+                  <span class="field-label">{t("details.reuse")}</span>
                   <select
                     class="field-input"
                     value={reuseMode}
@@ -525,14 +532,14 @@ export component ShareDetails(&{
                     }}
                     disabled={issuing}
                   >
-                    <option value="single">"Single-use"</option>
-                    <option value="reusable">"Reusable"</option>
-                    <option value="limited">"Limited uses"</option>
+                    <option value="single">{t("reuse.single")}</option>
+                    <option value="reusable">{t("reuse.reusable")}</option>
+                    <option value="limited">{t("reuse.limited")}</option>
                   </select>
                 </label>
                 if (reuseMode === "limited") {
                   <label class="space-y-1">
-                    <span class="field-label">"Use limit"</span>
+                    <span class="field-label">{t("details.useLimit")}</span>
                     <input
                       class="field-input"
                       type="number"
@@ -562,11 +569,11 @@ export component ShareDetails(&{
                   }}
                   disabled={issuing}
                 />
-                <span>"Expire this link"</span>
+                <span>{t("details.expireLink")}</span>
               </label>
               if (useExpiry) {
                 <label class="block space-y-1 max-w-xs">
-                  <span class="field-label">"Expiry"</span>
+                  <span class="field-label">{t("details.expiry")}</span>
                   <input
                     class="field-input"
                     type="datetime-local"
@@ -596,13 +603,15 @@ export component ShareDetails(&{
                   onClick={generateTicket}
                   disabled={issuing}
                 >
-                  {issuing ? "Creating link..." : "Create link"}
+                  {issuing
+                    ? t("details.creatingLink")
+                    : t("details.createLinkButton")}
                 </button>
                 <textarea
                   class="block w-full min-h-24 px-3 py-2 border border-(--color-border-input) rounded-lg leading-5 bg-(--color-surface-muted) text-(--color-text-muted) placeholder-(--color-text-secondary) focus:outline-none focus:border-(--color-accent-focus) focus:ring-1 focus:ring-(--color-accent-ring) text-xs font-mono"
                   readonly
                   value={ticket}
-                  placeholder="Your generated link will appear here."
+                  placeholder={t("details.linkPlaceholder")}
                 />
               </div>
             </div>
@@ -615,7 +624,7 @@ export component ShareDetails(&{
       class="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-4 border-t border-(--color-modal-divider)"
     >
       <button class="action-primary" onClick={copyTicket} disabled={!ticket}>
-        {copiedTicket ? "Copied" : "Copy link"}
+        {copiedTicket ? t("details.copied") : t("details.copyLink")}
       </button>
       <button
         class="action-danger"
@@ -623,13 +632,13 @@ export component ShareDetails(&{
           showRemoveConfirm = true;
         }}
       >
-        "Remove folder"
+        {t("details.removeFolder")}
       </button>
     </div>
 
     if (showRemoveConfirm) {
       <Modal
-        title="Remove folder?"
+        title={t("details.removeConfirmTitle")}
         isOpen={true}
         onClose={() => {
           showRemoveConfirm = false;
@@ -637,14 +646,13 @@ export component ShareDetails(&{
         busy={removing}
       >
         <p class="text-(--color-text-muted) text-sm mb-4">
-          "This will disable all active links for this folder. Files on disk
-          will not be deleted."
+          {t("details.removeConfirmBody")}
         </p>
         <div
           class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-lg p-3"
         >
           <p class="text-xs text-(--color-warning)">
-            "This action cannot be undone."
+            {t("details.removeConfirmWarn")}
           </p>
         </div>
         <div
@@ -655,7 +663,7 @@ export component ShareDetails(&{
             onClick={handleRemoveConfirm}
             disabled={removing}
           >
-            {removing ? "Removing..." : "Remove"}
+            {removing ? t("details.removing") : t("details.remove")}
           </button>
           <button
             class="action-secondary"
@@ -664,7 +672,7 @@ export component ShareDetails(&{
             }}
             disabled={removing}
           >
-            "Cancel"
+            {t("action.cancel")}
           </button>
         </div>
       </Modal>

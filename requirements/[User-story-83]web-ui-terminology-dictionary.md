@@ -5,6 +5,28 @@
 State: Defined
 Readiness: Ready to implement independently of Stories 80-82 (touches labels only; if Story 82 has landed, nav labels change in `navigation.mts` only); traced to findings 7, 9 and 11 of `spdd/analysis/ui-redesign/redesign-proposal.md`.
 
+Progress: Implemented as the terminology dictionary `packages/web/src/client/i18n/` (`en.mts` as
+`as const`, `pl.mts` typed against `keyof typeof en`, one accessor `t()`/`tf()` in `i18n/index.mts`);
+`pl.mts` ships active (Polish product labels verbatim from the analysis table, English mapping
+values in `en.mts` as the code/fallback). Every user-facing string of the client components reads
+from the dictionary and nav labels change only in `navigation.mts` (`NavItem` gained a `pinned`
+flag so `AppNav` no longer pins by group label). Share and Join flows are one label family each
+(`action.shareFolder`/`share.*`, `action.addFromLink`/`join.*`), required fields carry
+`aria-required` plus a visual asterisk (no "(required)" text), the Join modal preview note is gone,
+the "Filesharing Control Plane" tagline is dropped, and the invite meta derives from the API
+constraints (a single-use link shows no use count; status is one of Active / Used / Turned off,
+`links.status.*`). Verified: `pnpm test:frontend` (unit 205 incl. new i18n tests for identical key
+sets, label families, banned wording and the status vocabulary, plus the single-use meta test;
+integration 28; functional e2e 14), `pnpm lint`, `pnpm format:check`, `pnpm build` all green;
+removing a key from `pl.mts` fails the build (TS2741); the grep check finds no "Control Plane",
+"preview stage", "lifecycle events" or "Join Shared Folder" in `packages/web/src/client`. The
+`ui-smoke` e2e suite runs green (30 passed, 6 project-skips at 1280px and 390px) with the label
+constants updated and the finding 7, 9 and 11 defect tests added as passing tests without
+`test.fail` (the spec carried no pre-existing defect tests for these findings, so there were no
+markers to remove). A pre-existing 83px horizontal overflow of the peer row at 390px (the nowrap
+revoke button spilling out of its shrunken block) is fixed with `shrink-0` on the row's action
+block; it surfaces only when the People tab renders live peer rows.
+
 ## Story
 
 As a Kinhive user, I want every action to keep the same name from the button I press to the
@@ -111,42 +133,42 @@ From the UI/UX review (`spdd/analysis/ui-redesign/redesign-proposal.md`, publish
 
 ## Acceptance Criteria
 
-1. [ ] **Given** the Share action
+1. [x] **Given** the Share action
        **When** the user reads the trigger button, opens the modal and looks at the submit button
        **Then** they read "Share folder", "Share folder" and "Share" respectively, all sourced from
        the dictionary (terminology mapping applied consistently across trigger, title and submit).
 
-2. [ ] **Given** the Join action
+2. [x] **Given** the Join action
        **When** the user reads the trigger button, the modal title and the submit button
        **Then** they read "Add from link", "Add folder from link" and "Add" respectively, all sourced
        from the dictionary.
 
-3. [ ] **Given** the navigation and command palette
+3. [x] **Given** the navigation and command palette
        **When** they render
        **Then** tab labels match the mapping table and are identical in both places.
 
-4. [ ] **Given** the Join modal
+4. [x] **Given** the Join modal
        **When** it opens
        **Then** no developer or preview copy is shown.
 
-5. [ ] **Given** a single-use invite in the Invites tab
+5. [x] **Given** a single-use invite in the Invites tab
        **When** it renders
        **Then** its meta never shows a use count above 1 and its status is one of Active, Used or
        Turned off.
 
-6. [ ] **Given** `i18n/en.mts` and `i18n/pl.mts`
+6. [x] **Given** `i18n/en.mts` and `i18n/pl.mts`
        **When** a key exists in one but not the other
        **Then** the build fails.
 
-7. [ ] **Given** `packages/web/src/client`
+7. [x] **Given** `packages/web/src/client`
        **When** searched after this story
        **Then** no user-facing string from the "Current" column that the mapping replaces remains as
        a literal in components.
 
-8. [ ] **Given** `.github/instructions/web.instructions.md`
+8. [x] **Given** `.github/instructions/web.instructions.md`
        **When** this story is done
        **Then** its "UI Terminology" section reflects the mapping table.
 
-9. [ ] **Given** `packages/web/e2e/ui-smoke.spec.mts`
+9. [x] **Given** `packages/web/e2e/ui-smoke.spec.mts`
        **When** it runs after this story
        **Then** the finding 7, 9 and 11 defect tests pass without `test.fail`.

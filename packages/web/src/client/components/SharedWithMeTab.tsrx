@@ -1,4 +1,5 @@
 import type { JoinedTicket } from "../api-contracts.mts";
+import { t, tf } from "../i18n/index.mts";
 
 function shortId(value: string): string {
   return value.length > 16
@@ -16,10 +17,10 @@ export component SharedWithMeTab(&{
   <div class="panel p-5 space-y-4">
     <div>
       <h2 class="text-lg font-semibold text-(--color-text-heading)">
-        "Shared with me"
+        {t("nav.shared")}
       </h2>
       <p class="text-sm text-(--color-text-secondary) mt-1">
-        "Folders you joined from someone else's invite link appear here."
+        {t("shared.desc")}
       </p>
     </div>
     if (ticketsError) {
@@ -28,11 +29,10 @@ export component SharedWithMeTab(&{
     if (joinedTickets.length === 0) {
       <div class="empty-state space-y-2">
         <p class="text-base font-semibold text-(--color-text-heading)">
-          "No incoming folders yet"
+          {t("shared.emptyTitle")}
         </p>
         <p class="text-sm text-(--color-text-secondary)">
-          "Use Join Shared Folder when someone sends you an invite link. Joined
-          folders will show their local destination here."
+          {tf("shared.emptyBody", { action: t("action.addFromLink") })}
         </p>
       </div>
     } else {
@@ -41,15 +41,15 @@ export component SharedWithMeTab(&{
           <div class="ticket-row">
             <div class="min-w-0">
               <p class="text-sm font-medium text-(--color-text-heading)">
-                {`Shared folder ${shortId(ticket.shareId)}`}
+                {`${t("shared.folder")} ${shortId(ticket.shareId)}`}
               </p>
               <p class="text-xs text-(--color-text-muted)">
-                {`Local destination: ${
-                  ticket.rootPath || "choose a destination when joining"
+                {`${t("shared.localDest")} ${
+                  ticket.rootPath || t("shared.noDest")
                 }`}
               </p>
               <p class="text-xs font-mono text-(--color-text-muted) truncate">
-                {`Link token ${shortId(ticket.ticket)}`}
+                {`${t("shared.linkToken")} ${shortId(ticket.ticket)}`}
               </p>
             </div>
             <p class="text-xs text-(--color-text-muted) shrink-0">

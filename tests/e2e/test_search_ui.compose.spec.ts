@@ -91,7 +91,7 @@ async function sleep(ms: number) {
 test("compose: create folder and generate link @docker", async ({ page }) => {
 	await page.goto(peer1Web);
 	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
-	await page.getByRole("button", { name: "Folders" }).click();
+	await page.getByRole("button", { name: "Moje foldery" }).click();
 	await waitForSharesReady(page);
 
 	// Create the share directory on the host; the container sees it as /shared/<slug>.
@@ -130,7 +130,7 @@ test("compose: syncs a file from peer one into peer two @docker", async ({
 
 	await page.goto(peer1Web);
 	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
-	await page.getByRole("button", { name: "Folders" }).click();
+	await page.getByRole("button", { name: "Moje foldery" }).click();
 	await waitForSharesReady(page);
 
 	const shareName = `Compose Sync ${Date.now()}`;
@@ -159,7 +159,7 @@ test("compose: syncs a file from peer one into peer two @docker", async ({
 	const peer2 = await context.newPage();
 	await peer2.goto(peer2Web);
 	await expect(peer2).toHaveTitle(APP_TITLE_PATTERN);
-	await peer2.getByRole("button", { name: "Folders" }).click();
+	await peer2.getByRole("button", { name: "Moje foldery" }).click();
 	await waitForSharesReady(peer2);
 
 	// The container syncs into /sync/<slug> which maps to peer-2-sync/<slug> on host.

@@ -1,17 +1,18 @@
 import type { SyncProgress } from "../api-contracts.mts";
+import { t } from "../i18n/index.mts";
 
 function phaseLabel(phase: string): string {
   switch (phase) {
     case "discovering-local-state":
-      return "Scanning local files...";
+      return t("sync.phase.discovering");
     case "fetching-manifest":
-      return "Fetching file list from other device...";
+      return t("sync.phase.fetching");
     case "applying-plan":
-      return "Applying changes...";
+      return t("sync.phase.applying");
     case "completed":
-      return "Sync complete";
+      return t("sync.complete");
     case "error":
-      return "Sync error";
+      return t("sync.error");
     default:
       return phase.split("-").map(
         (word) => word.charAt(0).toUpperCase() + word.slice(1),
@@ -20,9 +21,9 @@ function phaseLabel(phase: string): string {
 }
 
 function statusLabel(progress: SyncProgress): string {
-  if (progress.isError) return "Needs attention";
-  if (progress.phase === "completed") return "Up to date";
-  return "Syncing";
+  if (progress.isError) return t("sync.needsAttention");
+  if (progress.phase === "completed") return t("sync.upToDate");
+  return t("sync.syncing");
 }
 
 function progressPct(p: SyncProgress): number | null {
@@ -81,7 +82,7 @@ export component ShareSyncStatus(&{
           </span>
         } else if (progress.processedItems > 0) {
           <span class="text-(--color-text-secondary) text-xs tabular-nums">
-            {`${progress.processedItems} items`}
+            {`${progress.processedItems} ${t("sync.items")}`}
           </span>
         }
       </div>
@@ -117,12 +118,11 @@ export component ShareSyncStatus(&{
         class="inline-flex w-2.5 h-2.5 rounded-full bg-(--color-text-muted)"
       />
       <span class="font-semibold text-(--color-text-primary)">
-        "Waiting for sync"
+        {t("sync.waiting")}
       </span>
     </div>
     <p class="text-xs text-(--color-text-secondary)">
-      "Sync status will appear here after this folder starts exchanging
-      changes."
+      {t("sync.waitingBody")}
     </p>
   </div>
 }

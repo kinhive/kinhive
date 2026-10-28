@@ -1,5 +1,6 @@
 import { track } from "ripple";
 import { setAdminToken } from "../utils/adminToken.mts";
+import { t } from "../i18n/index.mts";
 
 export component AdminTokenGate() {
   let &[token] = track("");
@@ -17,20 +18,19 @@ export component AdminTokenGate() {
     <div class="panel w-full max-w-md p-6 space-y-4">
       <div>
         <p class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)">
-          "Kinhive"
+          {t("app.title")}
         </p>
         <h1 class="text-2xl font-semibold text-(--color-text-heading)">
-          "Admin Token Required"
+          {t("admin.title")}
         </h1>
       </div>
 
       <p class="text-sm text-(--color-text-label)">
-        "The control plane is locked. Paste the node's admin token (admin.token
-        in the data directory) to continue."
+        {t("admin.body")}
       </p>
 
       <label class="space-y-1 block">
-        <span class="field-label">"Admin token"</span>
+        <span class="field-label">{t("admin.fieldLabel")}</span>
         <input
           class="field-input"
           type="password"
@@ -38,13 +38,13 @@ export component AdminTokenGate() {
           onInput={(e) => {
             token = (e.target as HTMLInputElement).value;
           }}
-          placeholder="admin token"
+          placeholder={t("admin.placeholder")}
           disabled={busy}
         />
       </label>
 
       <button class="action-secondary w-full" onClick={unlock} disabled={busy}>
-        "Unlock"
+        {t("admin.unlock")}
       </button>
     </div>
   </div>

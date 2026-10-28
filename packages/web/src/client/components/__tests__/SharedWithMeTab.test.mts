@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 
+import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { SharedWithMeTab } from "../SharedWithMeTab.tsrx";
 
@@ -22,9 +23,9 @@ function mountSharedWithMeTab(props: {
 describe("SharedWithMeTab", () => {
 	it("renders incoming folder empty guidance", () => {
 		const el = mountSharedWithMeTab({ joinedTickets: [], ticketsError: null });
-		expect(el.textContent).toContain("Shared with me");
-		expect(el.textContent).toContain("No incoming folders yet");
-		expect(el.textContent).toContain("Use Join Shared Folder");
+		expect(el.textContent).toContain(t("nav.shared"));
+		expect(el.textContent).toContain(t("shared.emptyTitle"));
+		expect(el.textContent).toContain(`Use ${t("action.addFromLink")}`);
 	});
 
 	it("renders joined folder details", () => {
@@ -40,8 +41,10 @@ describe("SharedWithMeTab", () => {
 			],
 			ticketsError: null,
 		});
-		expect(el.textContent).toContain("Shared folder aaaaaaaa...aaaa");
-		expect(el.textContent).toContain("Local destination: /home/user/shared");
-		expect(el.textContent).toContain("Link token token-value");
+		expect(el.textContent).toContain(`${t("shared.folder")} aaaaaaaa...aaaa`);
+		expect(el.textContent).toContain(
+			`${t("shared.localDest")} /home/user/shared`,
+		);
+		expect(el.textContent).toContain(`${t("shared.linkToken")} token-value`);
 	});
 });

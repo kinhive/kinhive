@@ -1,4 +1,5 @@
 import type { MountInfo } from "../api-contracts.mts";
+import { tf } from "../i18n/index.mts";
 
 /**
  * Find the best-matching mount for a given path.
@@ -43,7 +44,7 @@ export function isPathReadOnly(path: string, mounts: MountInfo[]): boolean {
 }
 
 /**
- * Get user-friendly error message for read-only mount violations.
+ * Get user-friendly error message for read-only location violations.
  */
 export function getReadOnlyMountError(
 	path: string,
@@ -54,6 +55,6 @@ export function getReadOnlyMountError(
 	if (!mount?.isReadOnly) return null;
 
 	return purpose === "source"
-		? `Cannot share from read-only mount ${mount.target}. Choose a writable source directory.`
-		: `Cannot sync into read-only mount ${mount.target}. Choose a writable destination.`;
+		? tf("error.readOnlySource", { target: mount.target })
+		: tf("error.readOnlyTarget", { target: mount.target });
 }

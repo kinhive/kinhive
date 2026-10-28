@@ -1,6 +1,7 @@
 import { track } from "ripple";
 import type { MountInfo } from "../api-contracts.mts";
 import { getReadOnlyMountError } from "../utils/mountUtils.mts";
+import { t } from "../i18n/index.mts";
 import { Modal } from "./Modal.tsrx";
 import { MountQuickSelect } from "./MountQuickSelect.tsrx";
 
@@ -61,23 +62,24 @@ export component JoinShareForm(&{
     }
   }
 
-  <Modal title="Add Shared Folder" {isOpen} {onClose} busy={isBusy}>
+  <Modal title={t("join.title")} {isOpen} {onClose} busy={isBusy}>
     <div class="space-y-4">
       <label class="space-y-1 block">
-        <span class="field-label">"Invite Link"</span>
+        <span class="field-label field-required">{t("field.inviteLink")}</span>
         <textarea
           class="field-input min-h-28"
           value={ticket}
+          aria-required="true"
           onInput={(e) => {
             ticket = (e.target as HTMLTextAreaElement).value;
           }}
-          placeholder="Paste invite link"
+          placeholder={t("join.invitePlaceholder")}
           disabled={isBusy}
         />
       </label>
 
       <label class="space-y-1 block">
-        <span class="field-label">"Destination directory"</span>
+        <span class="field-label">{t("field.localPath")}</span>
         <div class="flex items-center gap-2">
           <input
             class="field-input"
@@ -87,7 +89,7 @@ export component JoinShareForm(&{
               rootPath = (e.target as HTMLInputElement).value;
               validationError = null;
             }}
-            placeholder="/data/sync/peer-content"
+            placeholder={t("join.pathPlaceholder")}
             disabled={isBusy}
           />
           <button
@@ -95,7 +97,7 @@ export component JoinShareForm(&{
             onClick={pickPath}
             disabled={isBusy || !onPickPath}
           >
-            "Browse"
+            {t("action.choose")}
           </button>
         </div>
       </label>
@@ -116,32 +118,16 @@ export component JoinShareForm(&{
         </div>
       }
 
-      <div
-        class="rounded-xl border border-(--color-border-input) bg-(--color-surface-muted) p-3 text-sm text-(--color-text-nav)"
-      >
-        <p class="font-semibold text-(--color-text-heading)">
-          "Link Details (preview stage)"
-        </p>
-        <p>
-          "Backend link-introspection endpoint is planned; this modal is now the
-          dedicated place for access and expiration preview."
-        </p>
-      </div>
-
       <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
         <button
           class="action-primary"
           onClick={handleJoin}
           disabled={isBusy || !ticket.trim()}
         >
-          if (isBusy) {
-            "Adding..."
-          } else {
-            "Add Folder"
-          }
+          {isBusy ? t("join.adding") : t("join.submit")}
         </button>
         <button class="action-secondary" onClick={onClose} disabled={isBusy}>
-          "Cancel"
+          {t("action.cancel")}
         </button>
       </div>
     </div>
