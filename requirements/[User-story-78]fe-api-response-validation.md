@@ -7,7 +7,7 @@ Readiness: Implemented — zod schemas are generated from `openapi.json` as a th
 SPDD classification: full (schema generation from the OpenAPI spec lands; trust-boundary change in `packages/web`).
 Related: generated types `packages/web/src/client/generated/openapi.d.ts` (openapi-typescript),
 Story 52 (event schema versioning — wire-shape discipline on the backend side), Story 8 /
-Story 68 living docs (spec statements bound to tests).
+Story 92 living docs (spec statements bound to tests).
 
 ## Story
 

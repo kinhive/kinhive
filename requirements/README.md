@@ -33,6 +33,7 @@
 | 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                     | 📐     |
 | 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                    | 📐     |
 | 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                      | 📐     |
+| 86  | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md)                                                                          | 📐     |
 | 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)          | 📐     |
 | 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                    | 📐     |
 | 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                     | 📐     |
@@ -64,6 +65,7 @@
 | 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ⏸️🟡   |
 | 73  | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md)                                            | ⏸️📐   |
 | 74  | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md)                                          | ⏸️📐   |
+| 91  | [Peer-side policy for propagated destructive operations (opt-out)]([User-story-91]peer-opt-out-of-destructive-operations.md)                  | ⏸️📐   |
 | 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | 🟡     |
 | 42  | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md)                                                                | 🟡     |
 | 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | 🟡     |
@@ -71,9 +73,9 @@
 | 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | 🟡     |
 | 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | 🟡     |
 | 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                | 🟡     |
-| 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | 🟡     |
 | 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | 🟡     |
 | 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | 🟡     |
+| 92  | [Living Docs Conformance]([User-story-92]living-docs-conformance.md)                                                                          | 🟡     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                      | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                  | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | ✅     |
@@ -116,4 +118,4 @@
 
 ---
 
-_57 active stories · 14 awaiting verification · 30 archived stories · last updated 2026-10-28 11:27 UTC_
+_59 active stories · 14 awaiting verification · 30 archived stories · last updated 2026-10-28 12:02 UTC_

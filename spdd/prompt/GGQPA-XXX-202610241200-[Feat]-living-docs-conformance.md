@@ -3,7 +3,7 @@
 ## Linked Work Items
 
 - No GitHub issue — GGQPA-XXX placeholder.
-- Story: `requirements/[User-story-68]living-docs-conformance.md`.
+- Story: `requirements/[User-story-92]living-docs-conformance.md`.
 - Analysis: `spdd/analysis/GGQPA-XXX-202610241200-[Analysis]-living-docs-conformance.md`.
 - Prior art: external audit `kinhive-review-2026-10` (46 findings; provenance comment at `specs/authorization.md:26`); stories 8, 41, 6, 9, 11.
 
