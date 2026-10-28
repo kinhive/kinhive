@@ -1,4 +1,4 @@
-import { track } from "ripple";
+import { effect, track } from "ripple";
 import { useShares } from "./hooks/useShares.tsrx";
 import { useNodeInfo } from "./hooks/useNodeInfo.tsrx";
 import { useMounts } from "./hooks/useMounts.tsrx";
@@ -15,12 +15,14 @@ import { TicketsTab } from "./components/TicketsTab.tsrx";
 import { SharedWithMeTab } from "./components/SharedWithMeTab.tsrx";
 import { PeersTab } from "./components/PeersTab.tsrx";
 import { MountsTab } from "./components/MountsTab.tsrx";
+import { AppNav } from "./components/AppNav.tsrx";
 import { CommandPalette } from "./components/CommandPalette.tsrx";
 import { ActivityStream } from "./components/ActivityStream.tsrx";
 import { ThemeToggle } from "./components/ThemeToggle.tsrx";
 import { apiQueryClient } from "./cache/queryClient.mts";
 import { queryKeys } from "./cache/queryKeys.mts";
 import { pathPicker } from "./utils/pathPicker.mts";
+import { NAV_ITEMS } from "./navigation.mts";
 import "./tailwind.css";
 import type { WorkspaceTab } from "./types.mts";
 
@@ -43,6 +45,33 @@ export component App() {
   let &[selectedShareId] = track<string | null>(null);
   let &[createModalOpen] = track(false);
   let &[joinModalOpen] = track(false);
+  let &[isNavOpen] = track(false);
+  let &[menuButtonEl] = track<HTMLButtonElement | null>(null);
+  let &[mainEl] = track<HTMLElement | null>(null);
+
+  function toggleNav() {
+    isNavOpen = !isNavOpen;
+  }
+
+  function closeNav() {
+    isNavOpen = false;
+    menuButtonEl?.focus();
+  }
+
+  effect(() => {
+    mainEl?.toggleAttribute("inert", isNavOpen);
+  });
+
+  effect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const resetDrawer = () => {
+      isNavOpen = false;
+    };
+    query.addEventListener("change", resetDrawer);
+    return () => {
+      query.removeEventListener("change", resetDrawer);
+    };
+  });
 
   async function pickPath(): Promise<string | undefined> {
     const selected = await pathPicker.pickPath();
@@ -70,15 +99,30 @@ export component App() {
   <div class="min-h-screen">
     <header class="app-header px-5 py-4 md:px-8 md:py-5">
       <div class="max-w-350 mx-auto flex items-center justify-between gap-4">
-        <div>
-          <p
-            class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
+        <div class="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon lg:hidden"
+            aria-label="Menu"
+            aria-expanded={isNavOpen ? "true" : "false"}
+            aria-controls="app-nav"
+            ref={(el: HTMLButtonElement | null) => {
+              menuButtonEl = el;
+            }}
+            onClick={toggleNav}
           >
-            "Kinhive"
-          </p>
-          <h1 class="text-2xl font-semibold text-(--color-text-heading)">
-            "Filesharing Control Plane"
-          </h1>
+            "☰"
+          </button>
+          <div class="min-w-0">
+            <p
+              class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
+            >
+              "Kinhive"
+            </p>
+            <h1 class="text-2xl font-semibold text-(--color-text-heading)">
+              "Filesharing Control Plane"
+            </h1>
+          </div>
         </div>
         <div class="flex items-center gap-2">
           <ThemeToggle />
@@ -102,131 +146,80 @@ export component App() {
       </div>
     </header>
 
-    <main
-      class="max-w-350 mx-auto p-4 md:p-8 grid grid-cols-1 xl:grid-cols-[220px_1fr_320px] gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)] xl:items-start"
+    <div
+      class="max-w-350 mx-auto p-4 md:p-8 flex flex-col lg:flex-row lg:items-start gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)]"
     >
-      <aside class="panel p-3 xl:h-[calc(100vh-172px)] xl:overflow-y-auto">
-        <p
-          class="px-3 py-2 text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
-        >
-          "Workspace"
-        </p>
-        <div class="space-y-1">
-          <button
-            class={`nav-item ${
-              activeTab === "status" ? "nav-item-active" : ""
-            }`}
-            onClick={() => {
-              activeTab = "status";
-            }}
-          >
-            "Status"
-          </button>
-          <button
-            class={`nav-item ${
-              activeTab === "folders" ? "nav-item-active" : ""
-            }`}
-            onClick={() => {
-              activeTab = "folders";
-            }}
-          >
-            "Folders"
-          </button>
-          <button
-            class={`nav-item ${activeTab === "links" ? "nav-item-active" : ""}`}
-            onClick={() => {
-              activeTab = "links";
-            }}
-          >
-            "Links"
-          </button>
-          <button
-            class={`nav-item ${
-              activeTab === "shared" ? "nav-item-active" : ""
-            }`}
-            onClick={() => {
-              activeTab = "shared";
-            }}
-          >
-            "Shared with me"
-          </button>
-          <button
-            class={`nav-item ${
-              activeTab === "people" ? "nav-item-active" : ""
-            }`}
-            onClick={() => {
-              activeTab = "people";
-            }}
-          >
-            "People"
-          </button>
-          <button
-            class={`nav-item ${
-              activeTab === "storage" ? "nav-item-active" : ""
-            }`}
-            onClick={() => {
-              activeTab = "storage";
-            }}
-          >
-            "Storage"
-          </button>
-        </div>
-      </aside>
+      <AppNav
+        items={NAV_ITEMS}
+        active={activeTab}
+        isOpen={isNavOpen}
+        onSelect={(tab) => {
+          activeTab = tab;
+        }}
+        onClose={closeNav}
+      />
 
-      <section class="space-y-4">
-        if (lastError) {
-          <ErrorDisplay error={lastError} />
-        }
+      <main
+        ref={(el: HTMLElement | null) => {
+          mainEl = el;
+        }}
+        class="flex-1 min-w-0 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 md:gap-6 xl:items-start"
+      >
+        <section class="space-y-4">
+          if (lastError) {
+            <ErrorDisplay error={lastError} />
+          }
 
-        if (activeTab === "status") {
-          <OverviewTab
-            {shares}
-            {nodeInfo}
-            {nodeInfoError}
-            {issuedTickets}
-            {joinedTickets}
-          />
-        }
+          if (activeTab === "status") {
+            <OverviewTab
+              {shares}
+              {nodeInfo}
+              {nodeInfoError}
+              {issuedTickets}
+              {joinedTickets}
+            />
+          }
 
-        if (activeTab === "folders") {
-          <ShareList
-            {shares}
-            {lastError}
-            onSelectShare={(shareId) => {
-              selectedShareId = shareId;
-            }}
-          />
-        }
+          if (activeTab === "folders") {
+            <ShareList
+              {shares}
+              {lastError}
+              onSelectShare={(shareId) => {
+                selectedShareId = shareId;
+              }}
+            />
+          }
 
-        if (activeTab === "links") {
-          <TicketsTab
-            {issuedTickets}
-            {ticketsError}
-            {shares}
-            onRevokeTicket={revokeIssuedTicket}
-          />
-        }
+          if (activeTab === "links") {
+            <TicketsTab
+              {issuedTickets}
+              {ticketsError}
+              {shares}
+              onRevokeTicket={revokeIssuedTicket}
+            />
+          }
 
-        if (activeTab === "shared") {
-          <SharedWithMeTab {joinedTickets} {ticketsError} />
-        }
+          if (activeTab === "shared") {
+            <SharedWithMeTab {joinedTickets} {ticketsError} />
+          }
 
-        if (activeTab === "people") {
-          <PeersTab
-            {peers}
-            {peersLoading}
-            {peersError}
-            onRevokePeer={revokePeer}
-          />
-        }
+          if (activeTab === "people") {
+            <PeersTab
+              {peers}
+              {peersLoading}
+              {peersError}
+              onRevokePeer={revokePeer}
+            />
+          }
 
-        if (activeTab === "storage") {
-          <MountsTab {mounts} {mountsLoading} {mountsError} />
-        }
-      </section>
+          if (activeTab === "storage") {
+            <MountsTab {mounts} {mountsLoading} {mountsError} />
+          }
+        </section>
 
-      <ActivityStream {activity} {activityError} />
-    </main>
+        <ActivityStream {activity} {activityError} />
+      </main>
+    </div>
 
     <CreateShareForm
       isOpen={createModalOpen}

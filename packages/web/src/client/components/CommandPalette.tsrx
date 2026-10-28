@@ -4,6 +4,7 @@ import {
   onGlobalKeydown,
 } from "../utils/platform.mts";
 import type { WorkspaceTab } from "../types.mts";
+import { NAV_ITEMS } from "../navigation.mts";
 import { Modal } from "./Modal.tsrx";
 
 type CommandAction = {
@@ -24,42 +25,14 @@ export component CommandPalette(&{
   let &[filter] = track("");
 
   const actions: CommandAction[] = [
-    {
-      label: "Go to Status",
-      run: () => {
-        onNavigate("status");
-      },
-    },
-    {
-      label: "Go to Folders",
-      run: () => {
-        onNavigate("folders");
-      },
-    },
-    {
-      label: "Go to Links",
-      run: () => {
-        onNavigate("links");
-      },
-    },
-    {
-      label: "Go to Shared with me",
-      run: () => {
-        onNavigate("shared");
-      },
-    },
-    {
-      label: "Go to People",
-      run: () => {
-        onNavigate("people");
-      },
-    },
-    {
-      label: "Go to Storage",
-      run: () => {
-        onNavigate("storage");
-      },
-    },
+    ...NAV_ITEMS.map(
+      (item) => ({
+        label: `Go to ${item.label}`,
+        run: () => {
+          onNavigate(item.id);
+        },
+      }),
+    ),
     {
       label: "Share a Folder",
       run: () => {

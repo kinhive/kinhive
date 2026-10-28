@@ -10,7 +10,7 @@ export component ShareCard(&{
   onViewDetails: () => void;
 }) {
   <div
-    class="group rounded-2xl border border-(--color-border-strong) bg-(--color-row-bg) p-4 transition-all duration-200 hover:shadow-(--shadow-card-hover) cursor-pointer"
+    class="group min-w-0 rounded-2xl border border-(--color-border-strong) bg-(--color-row-bg) p-4 transition-all duration-200 hover:shadow-(--shadow-card-hover) cursor-pointer"
     onClick={onViewDetails}
   >
     <div class="flex flex-col md:flex-row gap-4 items-start md:items-center">
