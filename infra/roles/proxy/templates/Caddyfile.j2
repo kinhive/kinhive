@@ -5,6 +5,20 @@
 # connection closed without a response.
 
 :{{ proxy_listen_port }} {
+	log {
+		output stdout
+		# Access log with the authenticated user (`user_id`); credential
+		# headers never reach it (Authorization is base64 user:password).
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>Proxy-Authorization delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
 	@owner expression "host('{{ proxy_public_hostname }}'){% if proxy_https_hostname %} || host('{{ proxy_https_hostname }}'){% endif %}"
 	handle @owner {
 		basic_auth {

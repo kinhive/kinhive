@@ -25,7 +25,9 @@ Idempotent host setup + stack deployment, run **from the operator's machine**
   header gets its connection closed. Renders the 0600 Caddyfile from the
   out-of-git secrets (owner pair plus optional extra logins from
   `web_basic_auth_extra_<host>`), validates it, starts the `proxy` compose
-  profile and verifies the challenge. Disable with `proxy_enabled: false`.
+  profile and verifies the challenge. Access requests are logged to stdout with
+  the authenticated login (`user_id`), credential headers stripped. Disable
+  with `proxy_enabled: false`.
 
 ## Usage
 

@@ -205,6 +205,15 @@ the UI during a demo. The proxy injects the same upstream admin token for
 it as a restricted account. Delete the line and re-run the playbook when the
 demo is over.
 
+### Access logs
+
+The proxy logs every request as JSON to the container's stdout
+(`docker logs <proxy>`): status, method, URI, client IP and `user_id` — the
+basic-auth login that was used. Credential-bearing headers (`Authorization`,
+`Cookie`, `Proxy-Authorization`, `Set-Cookie`) are stripped from the record, so
+passwords never reach a log. Requests without credentials show up with status
+`401` and no `user_id`.
+
 ### Rollout
 
 Prerequisite: the web image must honor `WEB_HOST` so the web UI binds loopback
