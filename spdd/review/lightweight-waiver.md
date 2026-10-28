@@ -7,6 +7,27 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-28 — docs(spdd): record story 13 evidence, file defects 87-90
+
+- Scope: `requirements/[User-story-13]ticket-re-sharing-with-entitlement-isolation.md` (live-gate evidence in Readiness, state → Blocked on Story 87), new defect/ops cards `requirements/[User-story-87..90]*.md`, `requirements/README.md` (regenerated).
+- Why lightweight: docs-only — evidence recording and backlog cards from a verification run; no source, test, or behavior change.
+- Risk check: evidence measured live 2026-10-28 (two-host deployment + throwaway third node; all test artifacts cleaned up, pre-gate baseline restored); cards carry the measured behavior, impact and acceptance criteria; dashboard regenerates.
+- Follow-up: Story 16's dead conflict buttons are fixed separately (code change + regression tests).
+
+## 2026-10-28 — docs(spdd): close out stories 28 and 43 with measured evidence
+
+- Scope: `requirements/[User-story-28]spdd-ai-first-workflow-guardrails.md`, `requirements/[User-story-43]ci-minutes-budget-reduction.md` (State: Implemented → Done with evidence in Readiness), `requirements/README.md` (regenerated).
+- Why lightweight: docs-only state close-out under the story-state rule; no source, test, or behavior change.
+- Risk check: evidence measured 2026-10-28 (hook exit codes for the guardrails; ci.yml job/step/cache inventory and the 2026-10-24 green-run wall-clock for the CI budget); dashboard regenerates with 15 awaiting verification.
+- Follow-up: stories 13 and 16 close on live-gate and e2e evidence (in progress); the exhausted Actions minutes are a separate operational decision.
+
+## 2026-10-28 — docs(spdd): define story-state semantics and implement close-out visibility
+
+- Scope: `docs/spdd-workflow-reference.md` (state table, transitions, verification surfaces), `scripts/spdd-common.sh` (distinct badge for `Implemented`), `scripts/generate-requirements-dashboard.sh` (legend, awaiting-verification footer count), `scripts/spdd-archive.sh` (`check` reports implemented stories past the cutoff), `requirements/README.md` (regenerated).
+- Why lightweight: documentation of existing semantics plus dashboard/CLI visibility; no source, test, or behavior change.
+- Risk check: `bash -n` clean on all touched scripts; the dashboard regenerates (53 active, 17 awaiting verification, 30 archived); `spdd-archive.sh check` reports 0 archivable and 4 implemented awaiting close-out, matching the cards past the cutoff.
+- Follow-up: close out the Implemented cards that predate this rule (13, 16, 28, 43) with measured evidence or an explicit Deferred/Blocked reason.
+
 ## 2026-10-28 — chore(spdd): archive the finished-story backlog and old waiver entries
 
 - Scope: `scripts/spdd-archive.sh` (waiver-log parsing and link-rewrite fixes), 30 `requirements/[User-story-*]` cards moved to `spdd/archive/User-story-*/`, 55 old waiver entries moved to `spdd/archive/lightweight-waiver-2026-05.md`, entry template moved to `spdd/template/lightweight-waiver-entry.md`, `requirements/README.md` regenerated.

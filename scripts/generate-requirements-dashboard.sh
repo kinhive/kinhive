@@ -87,6 +87,7 @@ basename_reply() {
 
 declare -a ROWS=()
 active_count=0
+awaiting_count=0
 
 declare -a STORY_FILES=()
 for f in "$REQ_DIR"/\[User-story-*\]*.md; do
@@ -158,7 +159,8 @@ while IFS="$SPDD_US" read -r f has_h1 title _has_status _has_state state has_rea
         *📐*) sort_priority=2 ;;
         *📝*) sort_priority=3 ;;
         *🚫*) sort_priority=4 ;;
-        *✅*) sort_priority=6 ;;
+        *🟡*) sort_priority=6 ;;
+        *✅*) sort_priority=7 ;;
         *)
             echo "[dashboard] ERROR: unmapped badge '$badge' for $f — update the case below." >&2
             exit 1
@@ -168,6 +170,9 @@ while IFS="$SPDD_US" read -r f has_h1 title _has_status _has_state state has_rea
     cell_link_reply "${REL_PATHS[$i]}" "$title"
     ROWS+=("${sort_priority}|${num}| $num | $REPLY | $badge |")
     active_count=$((active_count + 1))
+    if [ "$state" = "Implemented" ]; then
+        awaiting_count=$((awaiting_count + 1))
+    fi
 done <<< "$dump"
 
 IFS=$'\n' SORTED=($(printf '%s\n' "${ROWS[@]}" | sort -t'|' -k1,1n -k2,2n | sed 's/^[0-9]*|[0-9]*//'))
@@ -252,7 +257,8 @@ cat > "$OUTPUT" << 'HEADER'
 
 | Badge | Meaning                                          |
 | ----- | ------------------------------------------------ |
-| ✅    | **Done** — all phases implemented                |
+| ✅    | **Done** — verified and closed (evidence in Readiness) |
+| 🟡    | **Implemented** — shipped, awaiting verification  |
 | 🔶    | **Partial** — some phases done, more remaining   |
 | 📐    | **Defined** — specified and ready to implement   |
 | 📝    | **Draft** — needs refinement before work starts  |
@@ -286,7 +292,7 @@ done
 echo "" >> "$OUTPUT"
 echo "---" >> "$OUTPUT"
 echo "" >> "$OUTPUT"
-echo "_$active_count active stories · $archived_count archived stories · last updated $(date -u '+%Y-%m-%d %H:%M UTC')_" >> "$OUTPUT"
+echo "_$active_count active stories · $awaiting_count awaiting verification · $archived_count archived stories · last updated $(date -u '+%Y-%m-%d %H:%M UTC')_" >> "$OUTPUT"
 
 # The workspace's prettier directly when it is installed: `pnpm exec` adds
 # about 0.35 s of pnpm start-up to every dashboard run.
@@ -296,4 +302,4 @@ else
     pnpm exec prettier --write "$OUTPUT" >/dev/null
 fi
 
-echo "[dashboard] Regenerated $OUTPUT ($active_count active, $archived_count archived)"
+echo "[dashboard] Regenerated $OUTPUT ($active_count active, $awaiting_count awaiting verification, $archived_count archived)"

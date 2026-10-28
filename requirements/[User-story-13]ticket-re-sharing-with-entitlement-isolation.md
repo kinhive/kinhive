@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Implemented
-- Readiness: Phases 1, 2, 4 implemented. Phase 3 (frontend UX) superseded by invite model (Story 32).
+- State: Blocked
+- Readiness: Implemented and verified live 2026-10-28 on the two-host deployment plus one throwaway third node running the deployed backend image — re-share of a fully-claimed ticket PASS (same ticket string, fresh entitlement id, existing peer's grant and sync untouched), entitlement isolation PASS (revoke one -> the untouched sibling keeps syncing), peer-metadata isolation PASS (0 hits for the other peer's node id or addresses in either direction, invite payload carries the owner only), uninterrupted sync PASS (<=12 s file latency across the re-issue), event log PASS (TicketReIssued + EntitlementCreated with the new entitlement id, activity line recorded), revoked-ticket terminality PASS from a Pending ticket. BLOCKED on Story 87 for AC2: re-share of an expired ticket creates the entitlement but the invitation is unclaimable (403, stale expiry projection). Revocation gaps found alongside are Stories 88 and 89; deployment findings are Story 90. Frontend AC superseded by the invite model (Story 32), per-entitlement listing verified live.
 - Priority: Low (remaining items are minor polish, not blocking)
 - SPDD Canvas: `spdd/prompt/GGQPA-013-202605101200-[Canvas]-ticket-re-sharing-phase1.md`
 - References:
@@ -146,8 +146,8 @@ The new entitlement ID is a fresh UUID unknown to any existing peer. The ticket 
 ## Acceptance Criteria
 
 - [x] Owner can re-share a fully-claimed ticket without revoking existing access
-- [x] Owner can re-share an expired ticket to extend invitations
-- [x] Revoked tickets remain terminal (cannot re-issue)
+- [~] Owner can re-share an expired ticket to extend invitations — re-share creates the entitlement but the invitation is unclaimable (stale expiry projection) — tracked as Story 87.
+- [x] Revoked tickets remain terminal (cannot re-issue) — verified 409 from a Pending ticket; reaching `Revoked` from a fully-claimed ticket is a separate gap (Story 89).
 - [x] New entitlements are independent: revoking one does not affect others
 - [x] New peer cannot discover existing peers' node_ids through sync or API (verified: iroh-docs isolation + invite model hides peer info)
 - [x] Existing peers' sync is uninterrupted during re-issue (verified: additive-only, no state change for existing grants)

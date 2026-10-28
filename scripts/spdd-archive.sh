@@ -325,7 +325,7 @@ cmd_check() {
     local cutoff
     cutoff="$(cutoff_date "$SPDD_ARCHIVE_AFTER_DAYS")"
 
-    local f state d story_count=0 spec_missing=0 waiver_old=0 review_count=0
+    local f state d story_count=0 spec_missing=0 waiver_old=0 review_count=0 close_out=0
     local has_state has_spec _x dump="" stop=""
     local -a stories=()
 
@@ -345,8 +345,14 @@ cmd_check() {
         # A story without a State: line ends the check with status 1, as
         # story_state's failing grep does under set -e.
         [ "$has_state" = 1 ] || exit 1
-        [ "$state" = "Done" ] || continue
         d="$(file_last_commit_date "$f")"
+        if [ "$state" = "Implemented" ]; then
+            [ -n "$d" ] && [[ "$d" < "$cutoff" ]] || continue
+            close_out=$((close_out + 1))
+            [ "$quiet" -eq 0 ] && info "story ${f##*/}: Implemented, last touched $d (< $cutoff), needs close-out (evidence -> Done, or Deferred/Blocked with reason)"
+            continue
+        fi
+        [ "$state" = "Done" ] || continue
         [ -n "$d" ] && [[ "$d" < "$cutoff" ]] || continue
         story_count=$((story_count + 1))
         if [ "$has_spec" != 1 ]; then
@@ -387,7 +393,7 @@ cmd_check() {
     if [ "$quiet" -eq 1 ]; then
         local total
         total=$((story_count + waiver_old + review_count))
-        [ "$total" -gt 0 ] && info "check: $story_count stories, $waiver_old waivers, $review_count reviews archivable"
+        { [ "$total" -gt 0 ] || [ "$close_out" -gt 0 ]; } && info "check: $story_count stories, $waiver_old waivers, $review_count reviews archivable, $close_out implemented awaiting close-out"
     fi
     return 0
 }
