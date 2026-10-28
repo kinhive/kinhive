@@ -2,6 +2,8 @@
 
 Secure peer-to-peer file synchronization over Iroh.
 
+> Polish version / Wersja polska: [README.pl.md](README.pl.md)
+
 Kinhive is a monorepo for sharing local folders as access-controlled peer-to-peer Spaces. It combines a Rust backend built on Iroh, axum, SQLite, and Cedar with a Ripple/TSRX web UI served through a small Node HTTP proxy.
 
 > Naming note: the repository directory is still `kinhive`, while package, Docker, and UI artifacts mostly use `kinhive`. Story 35 tracks the pending project-wide naming cleanup.
@@ -12,8 +14,13 @@ Kinhive is a monorepo for sharing local folders as access-controlled peer-to-pee
 - Invite another peer with a user-facing Space Invite string (`shinv1_...`) created by `POST /api/invites/create`.
 - Redeem invites with `POST /api/invites/redeem` and sync the Space into a local root path.
 - Run bidirectional sync for Write-capable Spaces and read-sync for Read-capable Spaces.
+- Download content from multiple providers concurrently (`GET /api/contentProviders`, `MAX_CONCURRENT_DOWNLOADS`).
 - Track sync progress, filesystem conflicts, activity, issued/joined tickets, entitlements, and peer grants.
+- Resolve filesystem conflicts through the UI or `POST /api/conflicts/resolve` and `POST /api/conflicts/resolve-all`.
 - Enforce ticket and entitlement constraints with Cedar policies and event-sourced projections.
+- Manage per-space directional trust grants and discoverable peers (`/api/trust/*`).
+- Authenticate every HTTP route with a per-node admin bearer token (`specs/operator-auth.md`).
+- Compact the event stream periodically or on demand (`POST /api/admin/compact`).
 - Optionally run strict peer whitelist checks with `IROH_PEER_WHITELIST=strict`.
 
 ## Quick Start
@@ -63,8 +70,10 @@ pnpm build
 pnpm build:web
 pnpm build:backend
 
-# Backend tests
-pnpm test:backend
+# Backend tests (cargo nextest)
+pnpm test:backend          # full backend suite
+pnpm test:backend:fast     # unit tests only
+pnpm test:backend:integ    # integration tests only
 
 # Frontend unit and integration tests
 pnpm test:frontend:unit
@@ -75,6 +84,13 @@ pnpm test:frontend
 
 # Main local E2E workflow
 pnpm test:e2e
+
+# Playwright split by tag
+pnpm test:e2e:quick        # everything except @docker-tagged specs
+pnpm test:e2e:compose      # @docker specs against the compose stack
+
+# Backend API E2E (Vitest)
+pnpm test:e2e:backend
 
 # CI-equivalent checks
 pnpm test:ci
@@ -87,8 +103,16 @@ pnpm lint
 Generated OpenAPI artifacts are committed and checked by CI:
 
 ```bash
-pnpm generate:openapi
+pnpm generate:openapi      # backend JSON + generated TypeScript types
+pnpm generate:openapi:zod  # zod schemas derived from the generated OpenAPI
 pnpm check:openapi:generated
+```
+
+Repository maintenance helpers:
+
+```bash
+pnpm check:spec-links      # verify links between specs, docs, and requirements
+pnpm generate:dashboard    # regenerate requirements/README.md backlog dashboard
 ```
 
 ## Docker Compose Multi-Peer Test
@@ -112,6 +136,8 @@ Default compose ports intentionally avoid the normal dev ports:
 
 Override with `PEER1_WEB_PORT`, `PEER2_WEB_PORT`, `PEER1_BACKEND_PORT`, and `PEER2_BACKEND_PORT`. See `compose-e2e.env` and `docs/07-testing-strategy.md` for host/devcontainer details.
 
+For production-style deployments (reverse proxy, TLS, auth), see `docs/10-deployment.md`, `docker-compose.prod.yml`, and the Ansible playbooks under `infra/`.
+
 ## Repository Layout
 
 ```text
@@ -127,17 +153,22 @@ Override with `PEER1_WEB_PORT`, `PEER2_WEB_PORT`, `PEER1_BACKEND_PORT`, and `PEE
 │   │   │   ├── store/        # SQLite stores and projection caches
 │   │   │   ├── sync/         # read-sync lifecycle and progress
 │   │   │   └── lib.rs        # app composition and route registration
-│   │   ├── tests/            # backend integration and E2E tests
+│   │   ├── tests/            # backend integration tests
 │   │   └── README.md         # backend-specific documentation
 │   └── web/                  # Ripple/TSRX frontend and Node proxy server
+│       ├── e2e/              # Playwright UI smoke specs
 │       ├── src/client/       # UI, hooks, REST client, generated OpenAPI types
 │       └── src/server.mts    # static server and /api proxy
+├── tests/e2e/                # Playwright and Vitest E2E specs and helpers
 ├── docs/                     # contributor and process documentation
 ├── specs/                    # living specifications for current behavior
 ├── requirements/             # SPDD user-story backlog and dashboard
 ├── spdd/                     # SPDD prompts, analysis, and review artifacts
-├── tests/                    # Node/Vitest E2E support
-└── test_search_ui*.spec.ts   # Playwright browser E2E specs
+├── infra/                    # Ansible deployment for self-hosted VPS hosts
+├── scripts/                  # repo tooling: OpenAPI checks, spec links, hooks
+├── docker-compose.yml        # two-peer local test stack
+├── docker-compose.prod.yml   # production compose stack
+└── playwright.config.ts      # root Playwright config (tests/e2e)
 ```
 
 ## Runtime Model
@@ -146,9 +177,9 @@ A Space is the core sharing unit. It is backed by an Iroh docs namespace, has a 
 
 Write-capable Spaces run a filesystem watcher first, then read-sync after the initial watcher baseline completes. This prevents read-sync from re-downloading files that already exist locally. Read-only Spaces skip the watcher and run read-sync directly.
 
-Sync uses Iroh docs for metadata and Iroh blobs for content. Per-file errors are recorded as conflicts so the sync loop can continue processing other files. Conflicts are exposed through `GET /api/shareConflicts?shareId=...` and shown in the web UI.
+Sync uses Iroh docs for metadata and Iroh blobs for content. Per-file errors are recorded as conflicts so the sync loop can continue processing other files. Conflicts are exposed through `GET /api/shareConflicts?shareId=...` and shown in the web UI, where they can be resolved individually or in bulk. Content downloads can race several providers for the same blob.
 
-Tickets and peer trust are event-sourced. Issued tickets, entitlements, peer grants, and revocations are appended as events and materialized into projection caches. Cedar policies evaluate ticket and entitlement constraints, including periodic expiry enforcement.
+Tickets and peer trust are event-sourced. Issued tickets, entitlements, peer grants, and revocations are appended as events and materialized into projection caches. Cedar policies evaluate ticket and entitlement constraints, including periodic expiry enforcement. The event stream is snapshotted periodically and compacted to bound storage growth.
 
 ## HTTP API
 
@@ -160,14 +191,17 @@ in `<IROH_DATA_DIR>/admin.token` (or `BACKEND_ADMIN_TOKEN`) and the web UI promp
 
 Main endpoint groups:
 
-| Area         | Endpoints                                                                                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| System       | `GET /api/openapi.json`, `GET /api/nodeInfo`, `GET /api/mounts`, `GET /api/activity`                                                                       |
-| Spaces       | `GET /api/sharesList`, `POST /api/shareCreate`, `POST /api/shareRemove`, `GET /api/shareSyncProgress`, `GET /api/shareConflicts`, `POST /api/validatePath` |
-| Invites      | `POST /api/invites/create`, `GET /api/invites/list`, `POST /api/invites/redeem`                                                                            |
-| Tickets      | `GET /api/tickets/issued`, `GET /api/tickets/joined`, `POST /api/tickets/revoke`, `POST /api/tickets/constraints`                                          |
-| Entitlements | `GET /api/entitlements`, `POST /api/entitlements/revoke`                                                                                                   |
-| Peers        | `GET /api/peers`, `POST /api/peers/grant`, `POST /api/peers/revoke`, `POST /api/peers/revokeShare`, `GET /api/sharePeers`                                  |
+| Area         | Endpoints                                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| System       | `GET /api/openapi.json`, `GET /api/nodeInfo`, `GET /api/mounts`, `GET /api/contentProviders`, `GET /api/activity`                                              |
+| Spaces       | `GET /api/sharesList`, `POST /api/shareCreate`, `POST /api/shareRemove`, `GET /api/shareSyncProgress`, `GET /api/shares/{id}/compat`, `POST /api/validatePath` |
+| Conflicts    | `GET /api/shareConflicts`, `POST /api/conflicts/resolve`, `POST /api/conflicts/resolve-all`                                                                    |
+| Invites      | `POST /api/invites/create`, `GET /api/invites/list`, `POST /api/invites/redeem`                                                                                |
+| Tickets      | `GET /api/tickets/issued`, `GET /api/tickets/joined`, `POST /api/tickets/revoke`, `POST /api/tickets/constraints`                                              |
+| Entitlements | `GET /api/entitlements`, `POST /api/entitlements/revoke`                                                                                                       |
+| Peers        | `GET /api/peers`, `POST /api/peers/grant`, `POST /api/peers/revoke`, `POST /api/peers/revokeShare`, `GET /api/sharePeers`                                      |
+| Trust        | `GET /api/trust/grants`, `POST /api/trust/grant`, `DELETE /api/trust/grant`, `GET /api/trust/discoverable`                                                     |
+| Admin        | `POST /api/admin/compact`                                                                                                                                      |
 
 Legacy share-ticket and share-join routes are kept only for targeted tests via `with_legacy_share_routes`; the public invite flow uses `/api/invites/*`.
 
@@ -190,9 +224,30 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 | `SHARE_IMPORT_TIMEOUT_SECS`      | `10`              | Timeout for document import during invite redemption                  |
 | `SHARE_MANIFEST_TIMEOUT_SECS`    | `2`               | Timeout per manifest fetch attempt                                    |
 | `SHARE_MANIFEST_MAX_ATTEMPTS`    | `50`              | Maximum manifest fetch attempts                                       |
+| `MAX_CONCURRENT_DOWNLOADS`       | `3`               | Max concurrent provider download attempts per blob                    |
 | `STORE_MAX_ACTIVITY_EVENTS`      | `200`             | In-memory activity event cap                                          |
 | `STORE_SNAPSHOT_THRESHOLD`       | `100`             | Events before projection snapshot                                     |
 | `MIRROR_CURSOR_BATCH_SIZE`       | `2048`            | Mirror cursor page size                                               |
+| `EVENT_STREAM_RETENTION_DAYS`    | `90`              | Min age before events become eligible for compaction                  |
+| `COMPACTION_IDLE_THRESHOLD_SECS` | `120`             | Seconds of silence before the node counts as idle for compaction      |
+| `COMPACTION_INTERVAL_DAYS`       | `30`              | Min days between automatic compactions                                |
+| `COMPACTION_EVENT_THRESHOLD`     | `5000`            | New events since last compaction that force an early pass             |
+
+Filesystem watcher tuning (`packages/backend/src/fs/watcher_config.rs`):
+
+| Variable                               | Default  | Purpose                                                |
+| -------------------------------------- | -------- | ------------------------------------------------------ |
+| `WATCHER_DEBOUNCE_TIME_MS`             | `500`    | Debounce window absorbing editor burst-writes          |
+| `WATCHER_DEBOUNCE_MAX_EVENTS`          | `100`    | Event count that triggers a flush during bulk copies   |
+| `WATCHER_POLL_MIN_SECS`                | `10`     | Polling fallback lower bound                           |
+| `WATCHER_POLL_MAX_SECS`                | `120`    | Polling fallback upper bound (idle backoff)            |
+| `WATCHER_POLL_BACKOFF_FACTOR`          | `2`      | Exponential polling backoff factor                     |
+| `WATCHER_CACHE_MAX_FILES_PER_DIR`      | `5000`   | Per-directory watcher index size cap                   |
+| `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` | `524288` | Per-directory path byte budget                         |
+| `WATCHER_PHASE2_PARALLELISM`           | `8`      | Parallelism of the watcher's second phase (1–32)       |
+| `WATCHER_LINUX_NICE_LEVEL`             | `10`     | Nice level for polling threads on Linux                |
+| `WATCHER_FORCE_POLLING`                | `false`  | Skip notify and always use polling (tests/debugging)   |
+| `WATCHER_INITIAL_SCAN_TIMEOUT_SECS`    | `60`     | Bounds read-sync gating during startup and write joins |
 
 ### Web
 
@@ -207,8 +262,13 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 ## Documentation Map
 
 - `packages/backend/README.md` - backend module and API details.
-- `docs/07-testing-strategy.md` - current test tiers, ports, and compose workflow.
+- `docs/05-project-structure-and-guidelines.md` - repository structure, working conventions, goals and non-goals.
 - `docs/06-openapi-frontend-discovery.md` - OpenAPI generation and discovery.
-- `specs/` - living specifications for Space identity, sync, authorization, tickets, watcher behavior, UI, and web infrastructure.
-- `requirements/README.md` - generated backlog dashboard.
+- `docs/07-testing-strategy.md` - current test tiers, ports, and compose workflow.
+- `docs/09-ci-performance-analysis.md` - CI and local build performance analysis.
+- `docs/10-deployment.md` - production deployment on small self-hosted VPS hosts.
+- `docs/e2e-sync-flow-diagram.md` - traced owner-to-joiner sync flow over a Space Invite.
+- `specs/` - living specifications for Space identity, sync, authorization, tickets, watcher behavior, UI, and web infrastructure, plus the conformance audit.
+- `requirements/README.md` - generated backlog dashboard (`pnpm generate:dashboard`).
 - `spdd/` - SPDD process artifacts, prompts, reviews, and analysis.
+- `README.pl.md` - Polish translation of this document.
