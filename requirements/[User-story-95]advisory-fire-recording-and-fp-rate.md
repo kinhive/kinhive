@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Planning artifacts landed (story, analysis `spdd/analysis/GH-61-202610282053-[Analysis]-advisory-fire-recording-and-fp-rate.md`, Canvas `spdd/prompt/GH-61-202610282053-[Feat]-advisory-fire-recording-and-fp-rate.md`); implementation pending.
+- State: In Progress
+- Readiness: Implementation landed in the PR branch (gate recording, `scripts/advisory-fire-rate.sh`, doc updates); verification and close-out follow.
 - Related: GH-61, GH-58 (open question on advisory-warning precision), Story 28 (SPDD AI-first workflow guardrails), Story 41 (tree-sitter advisory SPDD lint)
 
 ## Story

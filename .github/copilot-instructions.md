@@ -110,7 +110,7 @@ Enforcement in this repository:
   - `Instructions-Read: ...`
   - `SPDD-Reason: ...` (required when lightweight)
   - `SPDD-Prompt: <path>` (optional; validated if present)
-  - `Behavior-Changed: yes|no` (optional; advises specs/ update when `yes`)
+  - `Behavior-Changed: yes|no` (optional; `yes` advises a specs/ update, `no` judges an advisory lint fire spurious — fires are recorded as `Advisory-Fire:` trailers)
 
 ## PR Checklist Additions
 
