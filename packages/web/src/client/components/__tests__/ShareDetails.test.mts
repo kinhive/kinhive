@@ -79,7 +79,11 @@ describe("ShareDetails", () => {
 	it("combines metadata, people, sync, and link controls", async () => {
 		const target = mountShareDetails();
 		await flushAsync();
-		expect(target.textContent).toContain("Folder sharing");
+		const dialog = target.querySelector("dialog") as HTMLDialogElement;
+		const titleId = dialog.getAttribute("aria-labelledby") as string;
+		expect(target.querySelector(`#${titleId}`)?.textContent).toBe(
+			"Project Files",
+		);
 		expect(target.textContent).toContain("Project Files");
 		expect(target.textContent).toContain("People with access");
 		expect(target.textContent).toContain("Create invite link");

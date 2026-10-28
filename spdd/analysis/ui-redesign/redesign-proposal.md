@@ -14,20 +14,20 @@ layout (no mobile breakpoint strategy below `xl`), interaction a11y (modals), an
 
 ## Measured findings (390px unless noted)
 
-| # | Sev | Finding | Evidence |
-|---|-----|---------|----------|
-| 1 | High | Horizontal overflow: `scrollWidth` 404 (header) / 512 (Folders tab) > 390 | Join button at x=307 w=98; share ID `<code>` doesn't wrap |
-| 2 | High | Nav = 6 stacked 332×42 buttons in a card; first content at **y=507** (60% of viewport) | `aside.panel` h=330 |
-| 3 | High | Header 145px tall: H1 "Filesharing Control Plane" wraps to 3 lines (h=96); buttons wrap "Share / a / Folder" → 86×83 and 98×81 | `.action-*` have no `white-space:nowrap`, header `flex justify-between` without wrap strategy |
-| 4 | High | Theme toggle squashed to **18×32** (flex-shrink) | `.theme-toggle` w=2rem, no `flex-shrink:0` |
-| 5 | Med | Modals: no `role="dialog"`/`aria-modal`, Escape does nothing, overlay blocks the page | Playwright: overlay intercepts clicks; Esc no-op |
-| 6 | Med | Inconsistent sizes: `.action-*` 39–41px, `.action-danger` ~35px, quick-select chips 30px, nav 42px, toggle 32px | DOM measurements |
-| 7 | Med | Dev copy shown to users: "Link Details (preview stage) — Backend link-introspection endpoint is planned…" | Join modal |
-| 8 | Med | Quick-select offers files (`hostname`, `hosts`, `resolv.conf`) as folder destinations; Storage lists `/etc/*` bind mounts with `/dev/mapper/...` | Share/Join modals, Storage tab |
-| 9 | Med | Label drift: "Share a Folder" opens "New Shared Folder"; "Join Shared Folder" opens "Add Shared Folder" with submit "Add Folder" | modals |
-| 10 | Low | Desktop: Activity column (320px) and nav panel (728px tall) mostly empty; 3 equal-weight columns flatten hierarchy | 1280 screenshot |
-| 11 | Low | Contradictory link meta: "single-use · Uses: 5" | Links tab |
-| 12 | Low | Nav lacks `<nav>` landmark and `aria-current` | App.tsrx |
+| #   | Sev  | Finding                                                                                                                                          | Evidence                                                                                      |
+| --- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| 1   | High | Horizontal overflow: `scrollWidth` 404 (header) / 512 (Folders tab) > 390                                                                        | Join button at x=307 w=98; share ID `<code>` doesn't wrap                                     |
+| 2   | High | Nav = 6 stacked 332×42 buttons in a card; first content at **y=507** (60% of viewport)                                                           | `aside.panel` h=330                                                                           |
+| 3   | High | Header 145px tall: H1 "Filesharing Control Plane" wraps to 3 lines (h=96); buttons wrap "Share / a / Folder" → 86×83 and 98×81                   | `.action-*` have no `white-space:nowrap`, header `flex justify-between` without wrap strategy |
+| 4   | High | Theme toggle squashed to **18×32** (flex-shrink)                                                                                                 | `.theme-toggle` w=2rem, no `flex-shrink:0`                                                    |
+| 5   | Med  | Modals: no `role="dialog"`/`aria-modal`, Escape does nothing, overlay blocks the page                                                            | Playwright: overlay intercepts clicks; Esc no-op                                              |
+| 6   | Med  | Inconsistent sizes: `.action-*` 39–41px, `.action-danger` ~35px, quick-select chips 30px, nav 42px, toggle 32px                                  | DOM measurements                                                                              |
+| 7   | Med  | Dev copy shown to users: "Link Details (preview stage) — Backend link-introspection endpoint is planned…"                                        | Join modal                                                                                    |
+| 8   | Med  | Quick-select offers files (`hostname`, `hosts`, `resolv.conf`) as folder destinations; Storage lists `/etc/*` bind mounts with `/dev/mapper/...` | Share/Join modals, Storage tab                                                                |
+| 9   | Med  | Label drift: "Share a Folder" opens "New Shared Folder"; "Join Shared Folder" opens "Add Shared Folder" with submit "Add Folder"                 | modals                                                                                        |
+| 10  | Low  | Desktop: Activity column (320px) and nav panel (728px tall) mostly empty; 3 equal-weight columns flatten hierarchy                               | 1280 screenshot                                                                               |
+| 11  | Low  | Contradictory link meta: "single-use · Uses: 5"                                                                                                  | Links tab                                                                                     |
+| 12  | Low  | Nav lacks `<nav>` landmark and `aria-current`                                                                                                    | App.tsrx                                                                                      |
 
 ## Redesign
 
@@ -56,14 +56,23 @@ flowchart LR
 
 ```css
 :root {
-	--space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
 	--gutter: var(--space-4);
 	--tap: 44px;
 	--header-h: 56px;
 	--radius-control: 10px;
 	--radius-card: 12px;
 }
-@media (min-width: 768px) { :root { --gutter: var(--space-5); } }
+@media (min-width: 768px) {
+	:root {
+		--gutter: var(--space-5);
+	}
+}
 ```
 
 Rules: one horizontal gutter (`--gutter`) for header, main, cards; card padding = `--space-4`; vertical gap
@@ -74,20 +83,64 @@ between cards = `--space-4`; between groups = `--space-5`. Replace ad-hoc `p-3/p
 ```css
 @layer components {
 	.btn {
-		display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-		min-height: var(--tap); min-width: var(--tap); padding: 0 var(--space-4);
-		border-radius: var(--radius-control); border: 1px solid transparent;
-		font-size: 0.9375rem; font-weight: 600; line-height: 1; white-space: nowrap; flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
+		min-height: var(--tap);
+		min-width: var(--tap);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius-control);
+		border: 1px solid transparent;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		line-height: 1;
+		white-space: nowrap;
+		flex-shrink: 0;
 	}
-	.btn-primary { color: #fff; background: linear-gradient(125deg, var(--color-accent), var(--color-accent-dark)); }
-	.btn-secondary { background: var(--color-secondary-bg); border-color: var(--color-secondary-border); color: var(--color-text-primary); }
-	.btn-danger { background: var(--color-danger-bg); border-color: var(--color-danger-border); color: var(--color-danger); }
-	.btn-ghost { background: transparent; color: var(--color-text-secondary); }
-	.btn-icon { padding: 0; width: var(--tap); }
-	.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-	.btn:focus-visible { outline: 3px solid var(--color-accent-focus); outline-offset: 2px; }
-	.chip { min-height: 36px; padding: 0 var(--space-3); }
-	@media (pointer: coarse) { .chip { min-height: var(--tap); } }
+	.btn-primary {
+		color: #fff;
+		background: linear-gradient(
+			125deg,
+			var(--color-accent),
+			var(--color-accent-dark)
+		);
+	}
+	.btn-secondary {
+		background: var(--color-secondary-bg);
+		border-color: var(--color-secondary-border);
+		color: var(--color-text-primary);
+	}
+	.btn-danger {
+		background: var(--color-danger-bg);
+		border-color: var(--color-danger-border);
+		color: var(--color-danger);
+	}
+	.btn-ghost {
+		background: transparent;
+		color: var(--color-text-secondary);
+	}
+	.btn-icon {
+		padding: 0;
+		width: var(--tap);
+	}
+	.btn:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+	.btn:focus-visible {
+		outline: 3px solid var(--color-accent-focus);
+		outline-offset: 2px;
+	}
+	.chip {
+		min-height: 36px;
+		padding: 0 var(--space-3);
+	}
+	@media (pointer: coarse) {
+		.chip {
+			min-height: var(--tap);
+		}
+	}
 }
 ```
 
@@ -138,34 +191,34 @@ Remove the eyebrow labels ("Create", "Add Folder") — title alone. Drop the red
 Keep `WorkspaceTab` ids and API names unchanged; put labels in `src/client/i18n/pl.mts` / `en.mts` (`as const` objects,
 typed by `keyof typeof en`) and update `.github/instructions/web.instructions.md` → "UI Terminology".
 
-| Area | Current | Proposed PL | Proposed EN | Code key | Rationale |
-|------|---------|-------------|-------------|----------|-----------|
-| App | Kinhive / Filesharing Control Plane | Kinhive | Kinhive | `app.title` | "Control plane" is infra jargon |
-| Tab | Status | Przegląd | Overview | `nav.overview` | Page shows a summary, not just status |
-| Tab | Folders | Moje foldery | My folders | `nav.folders` | Contrasts with "Shared with me" |
-| Tab | Shared with me | Udostępnione mi | Shared with me | `nav.shared` | Keep — Drive/Dropbox convention |
-| Tab | Links | Zaproszenia | Invites | `nav.links` | Users send invites; "link" is the medium |
-| Tab | People | Osoby z dostępem | People with access | `nav.people` | Says *why* they're listed |
-| Tab | Storage | Ustawienia → Lokalizacje | Settings → Locations | `nav.settings` | Rare, admin-ish; not a primary job |
-| Group | Workspace | Foldery / Dostęp | Folders / Access | `nav.group.*` | Groups by job |
-| Action | Share a Folder | Udostępnij folder | Share folder | `action.shareFolder` | Same verb on button, title, submit |
-| Modal | New Shared Folder / Create | Udostępnij folder / Udostępnij | Share folder / Share | `share.title`, `share.submit` | One label per action end-to-end |
-| Action | Join Shared Folder | Dodaj z linku | Add from link | `action.addFromLink` | Says what the user has (a link) |
-| Modal | Add Shared Folder / Add Folder | Dodaj folder z linku / Dodaj | Add folder from link / Add | `join.title`, `join.submit` | Consistent with trigger |
-| Field | Folder Name | Nazwa | Name | `field.name` | Context already says "folder" |
-| Field | Local Folder (required) / Destination directory | Folder na tym urządzeniu | Folder on this device | `field.localPath` | Same concept, one name; required via `aria-required` + `*` |
-| Field | Invite Link | Link zaproszenia | Invite link | `field.inviteLink` | |
-| Field | Quick Select Storage | Sugerowane lokalizacje | Suggested locations | `field.suggested` | |
-| Button | Browse | Wybierz… | Choose… | `action.choose` | |
-| Card | Share / Details | Zaproś / Szczegóły | Invite / Details | `folder.invite` | "Share" on an already-shared folder is ambiguous |
-| Badge | EDIT / VIEW | Może edytować / Tylko podgląd | Can edit / View only | `access.edit/view` | Sentence-case, no all-caps |
-| Links | Active Links | Aktywne zaproszenia | Active invites | `links.title` | |
-| Links | Disable | Wyłącz link | Turn off link | `links.disable` | Object in label |
-| People | Remove access | Odbierz dostęp | Remove access | `people.revoke` | |
-| Overview | Device Status / Device ID | To urządzenie / ID urządzenia | This device / Device ID | `device.*` | |
-| Overview | Relay / Known addresses / Active watchers | Szczegóły techniczne (zwinięte) | Technical details | `device.tech` | Hide jargon by default |
-| Activity | No lifecycle events yet. | Nic się jeszcze nie wydarzyło. | No activity yet. | `activity.empty` | "lifecycle" is jargon |
-| Theme | Switch to dark mode | Przełącz na tryb ciemny | Switch to dark mode | `theme.toDark` | |
+| Area     | Current                                         | Proposed PL                     | Proposed EN                | Code key                      | Rationale                                                  |
+| -------- | ----------------------------------------------- | ------------------------------- | -------------------------- | ----------------------------- | ---------------------------------------------------------- |
+| App      | Kinhive / Filesharing Control Plane          | Kinhive                      | Kinhive                 | `app.title`                   | "Control plane" is infra jargon                            |
+| Tab      | Status                                          | Przegląd                        | Overview                   | `nav.overview`                | Page shows a summary, not just status                      |
+| Tab      | Folders                                         | Moje foldery                    | My folders                 | `nav.folders`                 | Contrasts with "Shared with me"                            |
+| Tab      | Shared with me                                  | Udostępnione mi                 | Shared with me             | `nav.shared`                  | Keep — Drive/Dropbox convention                            |
+| Tab      | Links                                           | Zaproszenia                     | Invites                    | `nav.links`                   | Users send invites; "link" is the medium                   |
+| Tab      | People                                          | Osoby z dostępem                | People with access         | `nav.people`                  | Says _why_ they're listed                                  |
+| Tab      | Storage                                         | Ustawienia → Lokalizacje        | Settings → Locations       | `nav.settings`                | Rare, admin-ish; not a primary job                         |
+| Group    | Workspace                                       | Foldery / Dostęp                | Folders / Access           | `nav.group.*`                 | Groups by job                                              |
+| Action   | Share a Folder                                  | Udostępnij folder               | Share folder               | `action.shareFolder`          | Same verb on button, title, submit                         |
+| Modal    | New Shared Folder / Create                      | Udostępnij folder / Udostępnij  | Share folder / Share       | `share.title`, `share.submit` | One label per action end-to-end                            |
+| Action   | Join Shared Folder                              | Dodaj z linku                   | Add from link              | `action.addFromLink`          | Says what the user has (a link)                            |
+| Modal    | Add Shared Folder / Add Folder                  | Dodaj folder z linku / Dodaj    | Add folder from link / Add | `join.title`, `join.submit`   | Consistent with trigger                                    |
+| Field    | Folder Name                                     | Nazwa                           | Name                       | `field.name`                  | Context already says "folder"                              |
+| Field    | Local Folder (required) / Destination directory | Folder na tym urządzeniu        | Folder on this device      | `field.localPath`             | Same concept, one name; required via `aria-required` + `*` |
+| Field    | Invite Link                                     | Link zaproszenia                | Invite link                | `field.inviteLink`            |                                                            |
+| Field    | Quick Select Storage                            | Sugerowane lokalizacje          | Suggested locations        | `field.suggested`             |                                                            |
+| Button   | Browse                                          | Wybierz…                        | Choose…                    | `action.choose`               |                                                            |
+| Card     | Share / Details                                 | Zaproś / Szczegóły              | Invite / Details           | `folder.invite`               | "Share" on an already-shared folder is ambiguous           |
+| Badge    | EDIT / VIEW                                     | Może edytować / Tylko podgląd   | Can edit / View only       | `access.edit/view`            | Sentence-case, no all-caps                                 |
+| Links    | Active Links                                    | Aktywne zaproszenia             | Active invites             | `links.title`                 |                                                            |
+| Links    | Disable                                         | Wyłącz link                     | Turn off link              | `links.disable`               | Object in label                                            |
+| People   | Remove access                                   | Odbierz dostęp                  | Remove access              | `people.revoke`               |                                                            |
+| Overview | Device Status / Device ID                       | To urządzenie / ID urządzenia   | This device / Device ID    | `device.*`                    |                                                            |
+| Overview | Relay / Known addresses / Active watchers       | Szczegóły techniczne (zwinięte) | Technical details          | `device.tech`                 | Hide jargon by default                                     |
+| Activity | No lifecycle events yet.                        | Nic się jeszcze nie wydarzyło.  | No activity yet.           | `activity.empty`              | "lifecycle" is jargon                                      |
+| Theme    | Switch to dark mode                             | Przełącz na tryb ciemny         | Switch to dark mode        | `theme.toDark`                |                                                            |
 
 ## Tests delivered
 

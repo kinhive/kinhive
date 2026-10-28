@@ -1,151 +1,541 @@
 <!doctype html>
 <html lang="pl">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Kinhive – redesign mock</title>
-<style>
-:root{
-  --color-surface:#e9f4f4;--color-surface-elevated:#fff;--color-surface-hover:#eef7f7;--color-surface-active:#dff1f1;
-  --color-text-primary:#12262f;--color-text-secondary:#4a6a73;--color-text-heading:#16343a;--color-border:rgba(16,71,82,.12);
-  --color-border-strong:#c2d8dc;--color-accent:#1a7f86;--color-accent-dark:#145f70;--color-secondary-bg:#eef7f7;--color-secondary-border:#9ebfc4;
-  --color-overlay:rgba(12,30,38,.5);--color-success:#1c6f42;--color-success-bg:#dcf3e5;
-  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;
-  --gutter:var(--space-4);--radius:12px;--tap:44px;--header-h:56px;--nav-w:240px;
-}
-@media (min-width:768px){:root{--gutter:var(--space-5)}}
-*{box-sizing:border-box}
-body{margin:0;font-family:"Space Grotesk","IBM Plex Sans","Segoe UI",sans-serif;background:var(--color-surface);color:var(--color-text-primary);overflow-x:hidden}
-button{font:inherit;cursor:pointer}
-:focus-visible{outline:3px solid var(--color-accent);outline-offset:2px}
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Kinhive – redesign mock</title>
+		<style>
+			:root {
+				--color-surface: #e9f4f4;
+				--color-surface-elevated: #fff;
+				--color-surface-hover: #eef7f7;
+				--color-surface-active: #dff1f1;
+				--color-text-primary: #12262f;
+				--color-text-secondary: #4a6a73;
+				--color-text-heading: #16343a;
+				--color-border: rgba(16, 71, 82, 0.12);
+				--color-border-strong: #c2d8dc;
+				--color-accent: #1a7f86;
+				--color-accent-dark: #145f70;
+				--color-secondary-bg: #eef7f7;
+				--color-secondary-border: #9ebfc4;
+				--color-overlay: rgba(12, 30, 38, 0.5);
+				--color-success: #1c6f42;
+				--color-success-bg: #dcf3e5;
+				--space-1: 4px;
+				--space-2: 8px;
+				--space-3: 12px;
+				--space-4: 16px;
+				--space-5: 24px;
+				--space-6: 32px;
+				--gutter: var(--space-4);
+				--radius: 12px;
+				--tap: 44px;
+				--header-h: 56px;
+				--nav-w: 240px;
+			}
+			@media (min-width: 768px) {
+				:root {
+					--gutter: var(--space-5);
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				font-family: "Space Grotesk", "IBM Plex Sans", "Segoe UI", sans-serif;
+				background: var(--color-surface);
+				color: var(--color-text-primary);
+				overflow-x: hidden;
+			}
+			button {
+				font: inherit;
+				cursor: pointer;
+			}
+			:focus-visible {
+				outline: 3px solid var(--color-accent);
+				outline-offset: 2px;
+			}
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:var(--tap);min-width:var(--tap);padding:0 var(--space-4);border-radius:10px;font-size:15px;font-weight:600;line-height:1;white-space:nowrap;border:1px solid transparent}
-.btn-primary{color:#fff;background:linear-gradient(125deg,var(--color-accent),var(--color-accent-dark))}
-.btn-secondary{background:var(--color-secondary-bg);border-color:var(--color-secondary-border);color:var(--color-text-primary)}
-.btn-ghost{background:transparent;color:var(--color-text-secondary)}
-.btn-icon{padding:0;width:var(--tap)}
-.btn-block{width:100%}
+			.btn {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				gap: var(--space-2);
+				min-height: var(--tap);
+				min-width: var(--tap);
+				padding: 0 var(--space-4);
+				border-radius: 10px;
+				font-size: 15px;
+				font-weight: 600;
+				line-height: 1;
+				white-space: nowrap;
+				border: 1px solid transparent;
+			}
+			.btn-primary {
+				color: #fff;
+				background: linear-gradient(
+					125deg,
+					var(--color-accent),
+					var(--color-accent-dark)
+				);
+			}
+			.btn-secondary {
+				background: var(--color-secondary-bg);
+				border-color: var(--color-secondary-border);
+				color: var(--color-text-primary);
+			}
+			.btn-ghost {
+				background: transparent;
+				color: var(--color-text-secondary);
+			}
+			.btn-icon {
+				padding: 0;
+				width: var(--tap);
+			}
+			.btn-block {
+				width: 100%;
+			}
 
-.app-header{position:sticky;top:0;z-index:30;height:var(--header-h);display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-2) 0 var(--space-2);background:rgba(255,255,255,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--color-border)}
-.brand{font-weight:700;font-size:18px;color:var(--color-text-heading);margin:0;flex:1;min-width:0}
-.header-actions{display:flex;gap:var(--space-2);align-items:center}
-.only-desktop{display:none}
-.card.only-mobile{display:block}
+			.app-header {
+				position: sticky;
+				top: 0;
+				z-index: 30;
+				height: var(--header-h);
+				display: flex;
+				align-items: center;
+				gap: var(--space-2);
+				padding: 0 var(--space-2) 0 var(--space-2);
+				background: rgba(255, 255, 255, 0.85);
+				backdrop-filter: blur(8px);
+				border-bottom: 1px solid var(--color-border);
+			}
+			.brand {
+				font-weight: 700;
+				font-size: 18px;
+				color: var(--color-text-heading);
+				margin: 0;
+				flex: 1;
+				min-width: 0;
+			}
+			.header-actions {
+				display: flex;
+				gap: var(--space-2);
+				align-items: center;
+			}
+			.only-desktop {
+				display: none;
+			}
+			.card.only-mobile {
+				display: block;
+			}
 
-.layout{display:block}
-.side-nav{position:fixed;inset:0 auto 0 0;z-index:50;width:min(84vw,300px);background:var(--color-surface-elevated);transform:translateX(-100%);transition:transform .2s ease;padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-1);box-shadow:0 10px 30px rgba(0,0,0,.15)}
-.side-nav[data-open="true"]{transform:none}
-.scrim{position:fixed;inset:0;z-index:40;background:var(--color-overlay);display:none}
-.scrim[data-open="true"]{display:block}
-.nav-head{display:flex;align-items:center;justify-content:space-between;padding:0 0 var(--space-2) var(--space-3);border-bottom:1px solid var(--color-border);margin-bottom:var(--space-2)}
-.nav-group{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--color-text-secondary);padding:var(--space-3) var(--space-3) var(--space-1)}
-.nav-item{display:flex;align-items:center;gap:var(--space-3);min-height:48px;padding:0 var(--space-3);border-radius:10px;border:0;background:none;text-align:left;font-size:16px;color:var(--color-text-secondary);width:100%}
-.nav-item:hover{background:var(--color-surface-hover)}
-.nav-item[aria-current="page"]{background:var(--color-surface-active);color:var(--color-text-heading);font-weight:600}
-.nav-item .count{margin-left:auto;font-size:13px;background:var(--color-surface-hover);border-radius:999px;padding:2px 8px}
-.nav-footer{margin-top:auto;display:flex;flex-direction:column;gap:var(--space-2);padding-top:var(--space-3);border-top:1px solid var(--color-border)}
+			.layout {
+				display: block;
+			}
+			.side-nav {
+				position: fixed;
+				inset: 0 auto 0 0;
+				z-index: 50;
+				width: min(84vw, 300px);
+				background: var(--color-surface-elevated);
+				transform: translateX(-100%);
+				transition: transform 0.2s ease;
+				padding: var(--space-3);
+				display: flex;
+				flex-direction: column;
+				gap: var(--space-1);
+				box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+			}
+			.side-nav[data-open="true"] {
+				transform: none;
+			}
+			.scrim {
+				position: fixed;
+				inset: 0;
+				z-index: 40;
+				background: var(--color-overlay);
+				display: none;
+			}
+			.scrim[data-open="true"] {
+				display: block;
+			}
+			.nav-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				padding: 0 0 var(--space-2) var(--space-3);
+				border-bottom: 1px solid var(--color-border);
+				margin-bottom: var(--space-2);
+			}
+			.nav-group {
+				font-size: 12px;
+				text-transform: uppercase;
+				letter-spacing: 0.08em;
+				color: var(--color-text-secondary);
+				padding: var(--space-3) var(--space-3) var(--space-1);
+			}
+			.nav-item {
+				display: flex;
+				align-items: center;
+				gap: var(--space-3);
+				min-height: 48px;
+				padding: 0 var(--space-3);
+				border-radius: 10px;
+				border: 0;
+				background: none;
+				text-align: left;
+				font-size: 16px;
+				color: var(--color-text-secondary);
+				width: 100%;
+			}
+			.nav-item:hover {
+				background: var(--color-surface-hover);
+			}
+			.nav-item[aria-current="page"] {
+				background: var(--color-surface-active);
+				color: var(--color-text-heading);
+				font-weight: 600;
+			}
+			.nav-item .count {
+				margin-left: auto;
+				font-size: 13px;
+				background: var(--color-surface-hover);
+				border-radius: 999px;
+				padding: 2px 8px;
+			}
+			.nav-footer {
+				margin-top: auto;
+				display: flex;
+				flex-direction: column;
+				gap: var(--space-2);
+				padding-top: var(--space-3);
+				border-top: 1px solid var(--color-border);
+			}
 
-main{padding:var(--gutter);display:flex;flex-direction:column;gap:var(--space-4);max-width:960px;min-width:0}
-.page-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap}
-.page-head h2{margin:0;font-size:22px;color:var(--color-text-heading)}
-.card{background:var(--color-surface-elevated);border:1px solid var(--color-border);border-radius:var(--radius);padding:var(--space-4);min-width:0}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2)}
-.stat{padding:var(--space-3)}
-.stat b{display:block;font-size:24px}
-.stat span{font-size:13px;color:var(--color-text-secondary)}
-.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2)}
-.row{display:grid;grid-template-columns:1fr auto;gap:var(--space-3);align-items:center}
-.row h3{margin:0;font-size:16px}
-.meta{font-size:13px;color:var(--color-text-secondary);overflow-wrap:anywhere}
-.mono{font-family:ui-monospace,monospace;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}
-.badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--color-success-bg);color:var(--color-success);margin-left:var(--space-2)}
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);margin-top:var(--space-3)}
-details summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer;color:var(--color-text-secondary)}
-.fab{position:fixed;right:var(--space-4);bottom:calc(var(--space-4) + env(safe-area-inset-bottom));z-index:20;height:56px;border-radius:16px;padding:0 var(--space-5);box-shadow:0 8px 20px rgba(20,95,112,.35)}
-.annot{border:2px dashed #e0742b;position:relative}
-.annot::after{content:attr(data-note);position:absolute;right:4px;top:-10px;background:#e0742b;color:#fff;font-size:11px;padding:1px 6px;border-radius:4px;font-family:sans-serif;white-space:nowrap}
+			main {
+				padding: var(--gutter);
+				display: flex;
+				flex-direction: column;
+				gap: var(--space-4);
+				max-width: 960px;
+				min-width: 0;
+			}
+			.page-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: var(--space-3);
+				flex-wrap: wrap;
+			}
+			.page-head h2 {
+				margin: 0;
+				font-size: 22px;
+				color: var(--color-text-heading);
+			}
+			.card {
+				background: var(--color-surface-elevated);
+				border: 1px solid var(--color-border);
+				border-radius: var(--radius);
+				padding: var(--space-4);
+				min-width: 0;
+			}
+			.stats {
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: var(--space-2);
+			}
+			.stat {
+				padding: var(--space-3);
+			}
+			.stat b {
+				display: block;
+				font-size: 24px;
+			}
+			.stat span {
+				font-size: 13px;
+				color: var(--color-text-secondary);
+			}
+			.list {
+				list-style: none;
+				margin: 0;
+				padding: 0;
+				display: flex;
+				flex-direction: column;
+				gap: var(--space-2);
+			}
+			.row {
+				display: grid;
+				grid-template-columns: 1fr auto;
+				gap: var(--space-3);
+				align-items: center;
+			}
+			.row h3 {
+				margin: 0;
+				font-size: 16px;
+			}
+			.meta {
+				font-size: 13px;
+				color: var(--color-text-secondary);
+				overflow-wrap: anywhere;
+			}
+			.mono {
+				font-family: ui-monospace, monospace;
+				font-size: 12px;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				display: block;
+				max-width: 100%;
+			}
+			.badge {
+				display: inline-block;
+				font-size: 12px;
+				font-weight: 600;
+				padding: 2px 8px;
+				border-radius: 999px;
+				background: var(--color-success-bg);
+				color: var(--color-success);
+				margin-left: var(--space-2);
+			}
+			.actions {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: var(--space-2);
+				margin-top: var(--space-3);
+			}
+			details summary {
+				min-height: var(--tap);
+				display: flex;
+				align-items: center;
+				cursor: pointer;
+				color: var(--color-text-secondary);
+			}
+			.fab {
+				position: fixed;
+				right: var(--space-4);
+				bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+				z-index: 20;
+				height: 56px;
+				border-radius: 16px;
+				padding: 0 var(--space-5);
+				box-shadow: 0 8px 20px rgba(20, 95, 112, 0.35);
+			}
+			.annot {
+				border: 2px dashed #e0742b;
+				position: relative;
+			}
+			.annot::after {
+				content: attr(data-note);
+				position: absolute;
+				right: 4px;
+				top: -10px;
+				background: #e0742b;
+				color: #fff;
+				font-size: 11px;
+				padding: 1px 6px;
+				border-radius: 4px;
+				font-family: sans-serif;
+				white-space: nowrap;
+			}
 
-@media (min-width:1024px){
-  .only-mobile,.card.only-mobile{display:none}
-  .only-desktop{display:inline-flex}
-  .app-header{padding:0 var(--space-5)}
-  .layout{display:grid;grid-template-columns:var(--nav-w) minmax(0,1fr) 300px;gap:var(--space-5);max-width:1400px;margin:0 auto;padding:0 var(--space-5)}
-  .side-nav{position:sticky;top:calc(var(--header-h) + var(--space-5));height:calc(100vh - var(--header-h) - 2*var(--space-5));transform:none;box-shadow:none;width:auto;background:transparent;padding:var(--space-5) 0;z-index:1}
-  .nav-head{display:none}
-  .nav-item{min-height:40px;font-size:15px}
-  main{padding:var(--space-5) 0}
-  .scrim{display:none!important}
-  .fab{display:none}
-  .activity{display:block;margin-top:var(--space-5)}
-}
-@media (max-width:1023px){.activity-col{display:none}}
-</style>
-</head>
-<body>
-<header class="app-header">
-  <button class="btn btn-ghost btn-icon only-mobile" aria-label="Menu" aria-expanded="false" aria-controls="nav" id="burger">☰</button>
-  <h1 class="brand">Kinhive</h1>
-  <div class="header-actions">
-    <button class="btn btn-ghost btn-icon" aria-label="Przełącz na tryb ciemny">☾</button>
-    <button class="btn btn-secondary only-desktop">Dodaj z linku</button>
-    <button class="btn btn-primary only-desktop">Udostępnij folder</button>
-  </div>
-</header>
+			@media (min-width: 1024px) {
+				.only-mobile,
+				.card.only-mobile {
+					display: none;
+				}
+				.only-desktop {
+					display: inline-flex;
+				}
+				.app-header {
+					padding: 0 var(--space-5);
+				}
+				.layout {
+					display: grid;
+					grid-template-columns: var(--nav-w) minmax(0, 1fr) 300px;
+					gap: var(--space-5);
+					max-width: 1400px;
+					margin: 0 auto;
+					padding: 0 var(--space-5);
+				}
+				.side-nav {
+					position: sticky;
+					top: calc(var(--header-h) + var(--space-5));
+					height: calc(100vh - var(--header-h) - 2 * var(--space-5));
+					transform: none;
+					box-shadow: none;
+					width: auto;
+					background: transparent;
+					padding: var(--space-5) 0;
+					z-index: 1;
+				}
+				.nav-head {
+					display: none;
+				}
+				.nav-item {
+					min-height: 40px;
+					font-size: 15px;
+				}
+				main {
+					padding: var(--space-5) 0;
+				}
+				.scrim {
+					display: none !important;
+				}
+				.fab {
+					display: none;
+				}
+				.activity {
+					display: block;
+					margin-top: var(--space-5);
+				}
+			}
+			@media (max-width: 1023px) {
+				.activity-col {
+					display: none;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header class="app-header">
+			<button
+				class="btn btn-ghost btn-icon only-mobile"
+				aria-label="Menu"
+				aria-expanded="false"
+				aria-controls="nav"
+				id="burger"
+			>
+				☰
+			</button>
+			<h1 class="brand">Kinhive</h1>
+			<div class="header-actions">
+				<button
+					class="btn btn-ghost btn-icon"
+					aria-label="Przełącz na tryb ciemny"
+				>
+					☾
+				</button>
+				<button class="btn btn-secondary only-desktop">Dodaj z linku</button>
+				<button class="btn btn-primary only-desktop">Udostępnij folder</button>
+			</div>
+		</header>
 
-<div class="scrim" id="scrim" data-open="false"></div>
-<div class="layout">
-  <nav class="side-nav" id="nav" data-open="false" aria-label="Główna nawigacja">
-    <div class="nav-head"><strong>Menu</strong><button class="btn btn-ghost btn-icon" aria-label="Zamknij menu" id="close">✕</button></div>
-    <button class="nav-item" aria-current="page">Przegląd</button>
-    <div class="nav-group">Foldery</div>
-    <button class="nav-item">Moje foldery <span class="count">1</span></button>
-    <button class="nav-item">Udostępnione mi <span class="count">0</span></button>
-    <div class="nav-group">Dostęp</div>
-    <button class="nav-item">Zaproszenia <span class="count">1</span></button>
-    <button class="nav-item">Osoby z dostępem</button>
-    <div class="nav-footer">
-      <button class="nav-item">Ustawienia</button>
-    </div>
-  </nav>
+		<div class="scrim" id="scrim" data-open="false"></div>
+		<div class="layout">
+			<nav
+				class="side-nav"
+				id="nav"
+				data-open="false"
+				aria-label="Główna nawigacja"
+			>
+				<div class="nav-head">
+					<strong>Menu</strong
+					><button
+						class="btn btn-ghost btn-icon"
+						aria-label="Zamknij menu"
+						id="close"
+					>
+						✕
+					</button>
+				</div>
+				<button class="nav-item" aria-current="page">Przegląd</button>
+				<div class="nav-group">Foldery</div>
+				<button class="nav-item">
+					Moje foldery <span class="count">1</span>
+				</button>
+				<button class="nav-item">
+					Udostępnione mi <span class="count">0</span>
+				</button>
+				<div class="nav-group">Dostęp</div>
+				<button class="nav-item">
+					Zaproszenia <span class="count">1</span>
+				</button>
+				<button class="nav-item">Osoby z dostępem</button>
+				<div class="nav-footer">
+					<button class="nav-item">Ustawienia</button>
+				</div>
+			</nav>
 
-  <main>
-    <div class="page-head"><h2>Przegląd</h2></div>
-    <div class="stats">
-      <div class="card stat"><b>1</b><span>Moje foldery</span></div>
-      <div class="card stat"><b>1</b><span>Zaproszenia</span></div>
-      <div class="card stat"><b>0</b><span>Udostępnione mi</span></div>
-    </div>
-    <section class="card" aria-labelledby="f">
-      <div class="page-head"><h2 id="f" style="font-size:18px">Moje foldery</h2></div>
-      <ul class="list" style="margin-top:12px">
-        <li class="card annot" data-note="ID ucięte, bez overflow">
-          <div class="row"><h3>e2e <span class="badge">Edycja</span></h3></div>
-          <p class="meta" style="margin:4px 0">/data/e2e-share</p>
-          <code class="mono">b04d9bb5f7d692e362cffb40d63de914df7a28c205108285634246e7d59c047e</code>
-          <div class="actions"><button class="btn btn-primary">Zaproś</button><button class="btn btn-secondary">Szczegóły</button></div>
-        </li>
-      </ul>
-    </section>
-    <section class="card">
-      <h2 style="font-size:18px;margin:0 0 4px">To urządzenie</h2>
-      <p class="meta">Online · połączone przez serwer pośredniczący</p>
-      <details><summary>Szczegóły techniczne</summary><p class="meta">ID urządzenia, adresy, przekaźnik…</p></details>
-    </section>
-    <section class="card only-mobile">
-      <h2 style="font-size:16px;margin:0">Aktywność</h2><p class="meta">Brak aktywności.</p>
-    </section>
-  </main>
+			<main>
+				<div class="page-head"><h2>Przegląd</h2></div>
+				<div class="stats">
+					<div class="card stat"><b>1</b><span>Moje foldery</span></div>
+					<div class="card stat"><b>1</b><span>Zaproszenia</span></div>
+					<div class="card stat"><b>0</b><span>Udostępnione mi</span></div>
+				</div>
+				<section class="card" aria-labelledby="f">
+					<div class="page-head">
+						<h2 id="f" style="font-size: 18px">Moje foldery</h2>
+					</div>
+					<ul class="list" style="margin-top: 12px">
+						<li class="card annot" data-note="ID ucięte, bez overflow">
+							<div class="row">
+								<h3>e2e <span class="badge">Edycja</span></h3>
+							</div>
+							<p class="meta" style="margin: 4px 0">/data/e2e-share</p>
+							<code class="mono"
+								>b04d9bb5f7d692e362cffb40d63de914df7a28c205108285634246e7d59c047e</code
+							>
+							<div class="actions">
+								<button class="btn btn-primary">Zaproś</button
+								><button class="btn btn-secondary">Szczegóły</button>
+							</div>
+						</li>
+					</ul>
+				</section>
+				<section class="card">
+					<h2 style="font-size: 18px; margin: 0 0 4px">To urządzenie</h2>
+					<p class="meta">Online · połączone przez serwer pośredniczący</p>
+					<details>
+						<summary>Szczegóły techniczne</summary>
+						<p class="meta">ID urządzenia, adresy, przekaźnik…</p>
+					</details>
+				</section>
+				<section class="card only-mobile">
+					<h2 style="font-size: 16px; margin: 0">Aktywność</h2>
+					<p class="meta">Brak aktywności.</p>
+				</section>
+			</main>
 
-  <aside class="activity-col"><div class="card activity"><h2 style="font-size:14px;text-transform:uppercase;letter-spacing:.1em;margin:0">Aktywność</h2><p class="meta">Brak aktywności.</p></div></aside>
-</div>
+			<aside class="activity-col">
+				<div class="card activity">
+					<h2
+						style="
+							font-size: 14px;
+							text-transform: uppercase;
+							letter-spacing: 0.1em;
+							margin: 0;
+						"
+					>
+						Aktywność
+					</h2>
+					<p class="meta">Brak aktywności.</p>
+				</div>
+			</aside>
+		</div>
 
-<button class="btn btn-primary fab only-mobile" aria-haspopup="menu">+ Dodaj</button>
+		<button class="btn btn-primary fab only-mobile" aria-haspopup="menu">
+			+ Dodaj
+		</button>
 
-<script>
-const nav=document.getElementById("nav"),scrim=document.getElementById("scrim"),burger=document.getElementById("burger");
-function setOpen(o){nav.dataset.open=scrim.dataset.open=String(o);burger.setAttribute("aria-expanded",String(o));if(o)nav.querySelector("[aria-current]").focus();else burger.focus();}
-burger.onclick=()=>setOpen(true);document.getElementById("close").onclick=()=>setOpen(false);scrim.onclick=()=>setOpen(false);
-addEventListener("keydown",e=>{if(e.key==="Escape")setOpen(false)});
-</script>
-</body>
+		<script>
+			const nav = document.getElementById("nav"),
+				scrim = document.getElementById("scrim"),
+				burger = document.getElementById("burger");
+			function setOpen(o) {
+				nav.dataset.open = scrim.dataset.open = String(o);
+				burger.setAttribute("aria-expanded", String(o));
+				if (o) nav.querySelector("[aria-current]").focus();
+				else burger.focus();
+			}
+			burger.onclick = () => setOpen(true);
+			document.getElementById("close").onclick = () => setOpen(false);
+			scrim.onclick = () => setOpen(false);
+			addEventListener("keydown", (e) => {
+				if (e.key === "Escape") setOpen(false);
+			});
+		</script>
+	</body>
 </html>

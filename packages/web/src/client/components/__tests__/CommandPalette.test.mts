@@ -157,13 +157,13 @@ describe("CommandPalette", () => {
 		expect(onOpenJoin).toHaveBeenCalled();
 	});
 
-	it("closes when overlay is clicked", () => {
+	it("closes when the backdrop is clicked", () => {
 		const { target } = mountCommandPalette();
 		triggerCommandPalette();
 		flush();
 		expect(target.querySelector("input")).not.toBeNull();
-		const overlay = target.querySelector(".fixed") as HTMLElement;
-		overlay.click();
+		const dialog = target.querySelector("dialog") as HTMLElement;
+		dialog.click();
 		flush();
 		expect(target.querySelector("input")).toBeNull();
 	});
