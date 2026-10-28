@@ -23,16 +23,15 @@
 | 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                         | 🔶     |
 | 71  | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md)                              | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
-| 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | 📐     |
 | 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                     | 📐     |
 | 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                | 📐     |
-| 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | 📐     |
 | 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                              | 📐     |
 | 76  | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md)                                  | 📐     |
 | 81  | [Accessible shared modal wrapper on native dialog]([User-story-81]web-ui-modal-dialog-wrapper.md)                                             | 📐     |
 | 82  | [Drawer navigation with a shared navigation source]([User-story-82]web-ui-drawer-navigation.md)                                               | 📐     |
 | 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                     | 📐     |
 | 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                    | 📐     |
+| 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                      | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
@@ -98,8 +97,10 @@
 | 64  | [Persist Iroh Node Identity Across Restarts]([User-story-64]persistent-iroh-node-id.md)                                                       | ✅     |
 | 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | ✅     |
 | 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | ✅     |
+| 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | ✅     |
 | 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                | ✅     |
 | 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | ✅     |
+| 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | ✅     |
 | 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | ✅     |
 | 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | ✅     |
 
@@ -110,6 +111,4 @@
 
 ---
 
-_82 active stories · 0 archived stories · last updated 2026-10-28 03:34 UTC_
-_82 active stories · 0 archived stories · last updated 2026-10-28 02:22 UTC_
-_82 active stories · 0 archived stories · last updated 2026-10-28 03:48 UTC_
+_83 active stories · 0 archived stories · last updated 2026-10-28 10:16 UTC_

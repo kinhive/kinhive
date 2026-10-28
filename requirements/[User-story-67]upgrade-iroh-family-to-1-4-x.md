@@ -2,9 +2,14 @@
 
 ## Status
 
-- State: Defined
-- Readiness: Specified and unblocked — full evidence gathered (crate versions, release notes, live log proof of canary relays). Ready to implement; the live gate reuses the two-host Ansible environment from Story 66.
-- Related: Story 63 (bind port pinning), Story 64 (node identity), Story 66 (Ansible deployment); follow-up candidate for `connectionPath` reporting (decide at implementation whether it is fixed here or in its own story)
+- State: Done
+- Readiness: Shipped via PR #52 (commit 3f99c8b, iroh family 1.4.x). Live gates measured on the two-host deployment 2026-10-28 — all three PASS; closed as Done.
+- Live gate results (two-host deployment, 2026-10-28):
+  - Relay gate — PASS: the runtime reports the production n0 relay (nodeInfo `relayUrl` `euc1-1.relay.n0.iroh.link`) and zero `iroh-canary` log lines after the 2026-10-28 deploy (the 773/794 older canary lines predate the deploy).
+  - ConnectionPath gate — PASS: `GET /api/peers` reports `direct` on both hosts instead of the old stuck `unknown`, re-measured live.
+  - File sync gate — PASS on fresh shares: create share + invite + redeem — initial sync under 10 s and incremental adds under 10 s, byte counts match.
+- Defect found outside this story's scope during the live gate: after a backend restart, live sync for EXISTING shares never resumes — filed as Story 85 (`[User-story-85]restart-stops-live-sync.md`).
+- Related: Story 63 (bind port pinning), Story 64 (node identity), Story 66 (Ansible deployment); `connectionPath` reporting fixed and verified in this story's live gate (see above).
 
 ## Story
 

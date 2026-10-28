@@ -2,9 +2,9 @@
 
 ## Status
 
-State: Defined
-Readiness: Planned only. Pick an auth option (Open Questions) before implementing. Depends on Story 69 (delegated auth contract, compose bridge network).
-Related: Story 69 (compose bridge network and delegated auth), PR #29 (admin token), `infra/` Ansible roles
+State: Done
+Readiness: Deployed and verified on both mikr.us hosts (2026-10-27/28) — Caddy basic-auth perimeter with owner login, 401 without credentials on every path, foreign-Host abort verified, extra basic-auth logins (test accounts) and access logging with user_id merged via PR #65, e2e test login removed on request. Closed as Done.
+Related: Story 69 (compose bridge network and delegated auth), PR #29 (admin token), PR #65 (extra basic-auth users + access logging), `infra/` Ansible roles
 
 ## Story
 

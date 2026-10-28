@@ -1,0 +1,85 @@
+# User Story 85: Restart stops live sync for existing shares
+
+## Status
+
+State: Defined
+Readiness: Ready to take — defect measured and reproduced live on the two-host deployment (2026-10-28), log signatures captured, reproduction steps written. No design decisions pending; fix is in the backend sync resume path.
+
+## Story
+
+As a maintainer running Kinhive on real hosts, I want live/incremental doc sync to resume for
+shares that already exist after either peer's backend restarts, so that files added or deleted
+after a restart keep propagating instead of the share silently going stale.
+
+## Problem
+
+Measured live on the two-host deployment (2026-10-28, after the Story 67 deploy restart):
+
+- **Symptom.** After restarting a backend, live/incremental doc sync for shares that existed
+  before the restart never resumes. Files added on the owner never reach the joiner; deletions
+  (tombstones registered on the owner, log line `removed file from doc`) never apply on the
+  joiner. The joiner's mirror loop keeps reporting `Mirror sync completed` with 0 of 0 items.
+  Stale shares stay stale for hours — the demo share went stale after the 2026-10-28 deploy
+  restart.
+- **Fresh shares work fine in the same process.** Create share + invite + redeem syncs the first
+  file in under 10 s and a later-added file in under 10 s (Story 67 live gate, same deployment,
+  same day).
+- **Reproduction.** Create share `synctest` with one file on peer A, invite + redeem on peer B,
+  verify both files sync; then restart peer A's backend; add a third file on A; it never arrives
+  on B (checked for 90 s and longer).
+- **Log signatures.**
+  - Joiner side: `iroh_docs::engine::live: sync failed origin=Connect(DirectJoin) err=Failed to close connection1` — also appears in working cases, so it is not diagnostic by itself.
+  - Owner side, at the joiner's startup attempt: `iroh_docs::engine::live: sync failed origin=Accept err=Aborted sync of NamespaceId(...) with PublicKey(...): NotFound` for the pre-restart spaces.
+
+## Desired Outcome
+
+- Restart of either peer (owner, joiner, or both) resumes live sync for existing shares within
+  the normal sync loop cadence (`sync_loop_interval_secs=3`), including tombstone application.
+- No `NotFound` aborts for spaces that still exist.
+- Regression tests alongside `packages/backend/tests/joiner_restart.rs`, which covers the
+  joiner-restart row of `specs/sync-reconciliation.md` but evidently not the resumed-live-sync
+  behaviour.
+
+## Migration Plan
+
+1. Reproduce in an integration test first (fresh share, restart one peer's backend, assert a
+   later file add and a deletion propagate) so the test fails before the fix.
+2. Trace the post-restart sync resume path (`resume_joined_doc_syncs`, live-sync accept/connect
+   handling) against the `NotFound` abort on the owner for pre-restart namespaces.
+3. Fix the resume path so existing shares re-establish live sync on restart; keep the fresh-share
+   behaviour unchanged (it is verified working).
+4. Run the backend suite and the two-host reproduction against the fixed build.
+
+## Verification
+
+- The new regression test reproduces the defect before the fix (red) and passes after (green).
+- Two-host live check: restart one backend, add a file on the owner, it arrives on the joiner
+  within the sync loop cadence; delete a file, the tombstone applies on the joiner.
+- Owner restart, joiner restart, and both-restart cases each verified.
+- `specs/sync-reconciliation.md` updated if the intended restart semantics need spelling out.
+
+## Risks
+
+- The restart resume path interacts with blob authorization and node identity (Stories 63/64);
+  a fix that re-mints keys or bypasses auth would regress those guarantees — the persistent
+  node key and deny-by-default blob auth must stay intact.
+- The joiner-side `Failed to close connection1` line appears in working cases too; treating it
+  as the root cause is a trap — the owner-side `NotFound` abort is the discriminating signal.
+- Mirror loop's `0 of 0 items` reports success-shaped output for a stale share, which can mask
+  regressions in tests that only assert the loop runs.
+
+## Out of Scope
+
+- UI.
+- Relay configuration.
+- Performance tuning.
+
+## Acceptance Criteria
+
+- [ ] Given a share that existed before an owner backend restart, When the owner restarts and a file is added, Then live sync resumes and the file reaches the joiner within the sync loop cadence.
+- [ ] Given a share that existed before a joiner backend restart, When the joiner restarts and the owner adds a file, Then live sync resumes and the file reaches the joiner within the sync loop cadence.
+- [ ] Given both peers restart, When either side adds a file afterwards, Then live sync resumes and the file propagates.
+- [ ] Given a running share with a deleted file, When either peer restarts, Then the deletion (tombstone) still applies on the joiner.
+- [ ] Given the defect, When a regression test is added, Then it fails before the fix and passes after.
+- [ ] Given no spaces were removed, When a peer restarts, Then no `NotFound` aborts appear for spaces that still exist.
+- [ ] Given `specs/sync-reconciliation.md`, When restart semantics are reviewed, Then any intended restart behaviour is spelled out (or an explicit "unchanged" note is recorded).
