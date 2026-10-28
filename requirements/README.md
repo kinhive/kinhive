@@ -65,7 +65,7 @@
 | 63 | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md) | ⏸️🟡 |
 | 73 | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md) | ⏸️📐 |
 | 74 | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md) | ⏸️📐 |
-| 87 | [Peer-side policy for propagated destructive operations (opt-out)]([User-story-87]peer-opt-out-of-destructive-operations.md) | ⏸️📐 |
+| 91 | [Peer-side policy for propagated destructive operations (opt-out)]([User-story-91]peer-opt-out-of-destructive-operations.md) | ⏸️📐 |
 | 22 | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md) | 🟡 |
 | 42 | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md) | 🟡 |
 | 62 | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md) | 🟡 |

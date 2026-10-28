@@ -1,4 +1,4 @@
-# User Story 87: Peer-side policy for propagated destructive operations (opt-out)
+# User Story 91: Peer-side policy for propagated destructive operations (opt-out)
 
 ## Status
 

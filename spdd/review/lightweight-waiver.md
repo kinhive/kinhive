@@ -379,9 +379,9 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Risk check: Zero runtime impact. Pure documentation; the card only records observed behaviour and a proposed outcome.
 - Follow-up: The purge/unjoin implementation will use full SPDD (new API semantics + destructive data handling).
 
-## 2026-10-28 — Story 87: peer-side counter-measure for propagated destructive operations (analysis card)
+## 2026-10-28 — Story 91: peer-side counter-measure for propagated destructive operations (analysis card)
 
-- Scope: requirements/[User-story-87]peer-opt-out-of-destructive-operations.md, requirements/[User-story-86]purge-share-end-to-end.md, requirements/README.md
+- Scope: requirements/[User-story-91]peer-opt-out-of-destructive-operations.md, requirements/[User-story-86]purge-share-end-to-end.md, requirements/README.md
 - Why lightweight: Requirements-only — one new analysis-scoped user story card (owner request on PR #73: a peer should be able to choose not to apply propagated removals / destructive operations) plus a cross-reference from Story 86 and a regenerated dashboard. No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation. State `Deferred` (low priority) and scope limited to a broader analysis, per the owner's instruction to plan this only and think about the approach.
 - Follow-up: the analysis deliverable (`spdd/analysis/`) when the card is picked up; it feeds Story 86's owner-purge-propagation decision.
@@ -391,4 +391,11 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Scope: requirements/README.md
 - Why lightweight: Generated-file fix requested in PR #73 review — the dashboard had a bad merge (duplicated done-story rows for 1-12 in the active index and two conflicting footer lines). Resolved by rerunning `scripts/generate-requirements-dashboard.sh`; no manual edits. No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation; diff is exactly the 12 spurious rows and the stale footer removed.
+- Follow-up: none.
+
+## 2026-10-28 — fix: renumber peer opt-out card to Story 91 (PR #73)
+
+- Scope: requirements/[User-story-91]peer-opt-out-of-destructive-operations.md, requirements/[User-story-86]purge-share-end-to-end.md, requirements/README.md
+- Why lightweight: Requirements-only renumber resolving a story-number collision with master's Story 87 (re-issued entitlements, PR #77); cross-references and regenerated dashboard included. No runtime code changes.
+- Risk check: Zero runtime impact. Pure documentation and numbering.
 - Follow-up: none.
