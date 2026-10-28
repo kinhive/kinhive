@@ -35,7 +35,7 @@ Source: owner instruction for the tracker task, which is binding.
   - SEC-003 (doc-key path traversal), fixed in PR #28.
   - Staged analysis `GGQPA-XXX-202610242330-[Analysis]-strict-canonical-peer-paths.md`. That analysis recommended a _strict allowlist_ grammar rejecting `\`, `:`, trailing dot or space and `CON`. **This analysis supersedes it.** The owner goal makes those names legal, so they must turn into warnings rather than rejections. Its aliasing and TOCTOU findings are reused.
 - **Related:**
-  - Story 68 trust-boundary contract TB-DOC-KEY (`requirements/[User-story-68]living-docs-conformance.md`).
+  - Story 92 trust-boundary contract TB-DOC-KEY (`requirements/[User-story-92]living-docs-conformance.md`).
   - Story 70 (three-peer scenario tests, PR #34). Its scenario harness is the natural place for the cross-peer tests.
 
 ## Project Fingerprint
@@ -477,7 +477,7 @@ The model has two layers.
   - Old peers reject `a:b` and `a\b` (a skip plus a conflict row); they never mis-write.
   - Old peers _accept_ non-canonical keys that new peers reject. Only a malicious peer emits those, so the behavior is unchanged from today.
   - **No protocol version bump is required.** The `file:` prefix stays.
-- **Spec:** update TB-DOC-KEY in the Story 68 living docs to v2, binding it to the table tests and property tests.
+- **Spec:** update TB-DOC-KEY in the Story 92 living docs to v2, binding it to the table tests and property tests.
 
 ## Risks & Gaps
 

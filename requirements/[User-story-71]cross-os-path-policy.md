@@ -4,7 +4,7 @@
 
 State: In Progress
 Readiness: Analysis complete (`GGQPA-XXX-202610250035-[Analysis]-cross-os-path-policy.md`). Landed: slice B1 (TB-DOC-KEY v2 wire grammar, lossless producer, startup audit) and slice B2 (handle-based containment with openat2/RESOLVE_IN_ROOT + RESOLVE_NO_SYMLINKS or O_NOFOLLOW walks, temp-plus-rename writes, PUA name-mapping table, `LocalNamePolicy`, case/normalization collision aliases with the persistent name map and `GET /api/shares/{id}/compat`). The symlink decision is owner-confirmed (OQ 1): symlinks inside the root are refused during materialization and treated as conflicts. Open questions 3, 4 and 5 are implemented as specified in `specs/sync-reconciliation.md` DOC-KEY-004/009/012 (byte-exact producer, wire renames preserved, reserved-name first-character PUA mapping) and stay owner-reviewable at the Canvas. Slices B3 (Windows and macOS materializers plus CI) and B4 (web UI) are follow-up stories.
-Related: SEC-003 / PR #28 (`SafeRelativePath`), Story 68 TB-DOC-KEY contract, Story 70 three-peer scenario harness (PR #34). Supersedes staged analysis `GGQPA-XXX-202610242330-[Analysis]-strict-canonical-peer-paths.md`.
+Related: SEC-003 / PR #28 (`SafeRelativePath`), Story 92 TB-DOC-KEY contract, Story 70 three-peer scenario harness (PR #34). Supersedes staged analysis `GGQPA-XXX-202610242330-[Analysis]-strict-canonical-peer-paths.md`.
 
 ## Story
 
@@ -61,7 +61,7 @@ As a Kinhive user on any operating system or NAS, I want to share any file or di
    - Trigger: on the first scan after the upgrade, the watcher finds a local file named with `\`, the old rewritten key `file:<with />` exists, and no local file exists at that nested path.
    - Action: the watcher emits a delete for the stale key.
 4. **Mapping table.** A new `mirror_state` table is created by a migration. The probe results for each existing mirror root are computed at startup.
-5. **Spec update.** Update TB-DOC-KEY in the Story 68 living docs to the v2 grammar, bound to the tests below.
+5. **Spec update.** Update TB-DOC-KEY in the Story 92 living docs to the v2 grammar, bound to the tests below.
 
 ## Verification
 

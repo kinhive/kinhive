@@ -2,7 +2,7 @@
 
 ## Business Input
 
-From the production debugging night (story 68, "Living docs conformance"):
+From the production debugging night (story 92, "Living docs conformance"):
 
 > Make the living docs close enough to truth that bugs can be found by reading docs and diagrams alone.
 

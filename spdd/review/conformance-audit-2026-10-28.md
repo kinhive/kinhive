@@ -1,13 +1,13 @@
 # Conformance Audit — First Execution (2026-10-28)
 
 Record of the first run of `specs/conformance-audit.md` § "The Checklist",
-executed during Story 68 (living docs conformance). Per the checklist, findings
+executed during Story 92 (living docs conformance). Per the checklist, findings
 are logged with `CONFORM-NNN` numbers in `specs/conformance-audit.md` §
 "Findings Log" (this record references them; closed findings are archived under
 `spdd/review/`).
 
 Scope: `specs/*.md` (the conformance-audit checklist itself excluded), the
-statement-ID/checker tooling, and the sections Story 68 touches.
+statement-ID/checker tooling, and the sections Story 92 touches.
 
 ## Step 1 — ID coverage run
 
@@ -21,7 +21,7 @@ statement-ID/checker tooling, and the sections Story 68 touches.
 - Test citations of IDs no spec defines: none.
 
 No findings. (Statements without IDs and shared prefixes stay report-only until
-the Story 68 step 6 hard gate.)
+the Story 92 step 6 hard gate.)
 
 ## Step 2 — Lifecycle-matrix cell sampling
 

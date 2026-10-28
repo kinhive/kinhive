@@ -7,6 +7,13 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-28 — docs(spdd): renumber the duplicate Story 68 card (living docs) to Story 92
+
+- Scope: `requirements/[User-story-68]living-docs-conformance.md` renamed to `requirements/[User-story-92]living-docs-conformance.md` (H1 follows), cross-references updated in `requirements/[User-story-70]three-peer-scenario-tests.md`, `requirements/[User-story-71]cross-os-path-policy.md`, `requirements/[User-story-78]fe-api-response-validation.md`, `spdd/analysis/GGQPA-XXX-202610241200-[Analysis]-living-docs-conformance.md`, `spdd/analysis/GGQPA-XXX-202610250035-[Analysis]-cross-os-path-policy.md`, `spdd/prompt/GGQPA-XXX-202610241200-[Feat]-living-docs-conformance.md`, `spdd/review/conformance-audit-2026-10-28.md`, older waiver entries, `requirements/README.md` (regenerated).
+- Why lightweight: docs-only ID-collision fix (owner review request on PR #73); no source, test, or behavior change.
+- Risk check: Story 68 keeps its first claimant (the control-plane card, created 2026-10-24 02:35 and opened as PR #29 before the living-docs card was created at 12:19); every `Story 68`/`[User-story-68]` reference to the living-docs card now reads Story 92, control-plane references are untouched, and the dashboard shows unique story numbers.
+- Follow-up: none — the `[User-story-68]` ID collision noted in the 2026-10-28 archival entry is resolved.
+
 ## 2026-10-28 — docs(spdd): record story 13 evidence, file defects 87-90
 
 - Scope: `requirements/[User-story-13]ticket-re-sharing-with-entitlement-isolation.md` (live-gate evidence in Readiness, state → Blocked on Story 87), new defect/ops cards `requirements/[User-story-87..90]*.md`, `requirements/README.md` (regenerated).
@@ -33,7 +40,7 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Scope: `scripts/spdd-archive.sh` (waiver-log parsing and link-rewrite fixes), 30 `requirements/[User-story-*]` cards moved to `spdd/archive/User-story-*/`, 55 old waiver entries moved to `spdd/archive/lightweight-waiver-2026-05.md`, entry template moved to `spdd/template/lightweight-waiver-entry.md`, `requirements/README.md` regenerated.
 - Why lightweight: mechanical run of the existing archival tooling plus small shell fixes — no source, test, or behavior change.
 - Risk check: `spdd-archive.sh check` reports nothing archivable afterwards; every relative markdown link in the tree resolves (only pre-existing broken links in `spdd/analysis/0*-*.md` remain); the dashboard renders 53 active / 30 archived; a second `waivers` run is a no-op.
-- Follow-up: three non-markdown `Spec:` references still name pre-archive paths (`packages/backend/tests/multi_peer_download.rs`, `packages/backend/tests/common/test_download_cluster.rs`, `scripts/leann-rebuild.sh`); the two `[User-story-68]` cards remain an ID collision.
+- Follow-up: three non-markdown `Spec:` references still name pre-archive paths (`packages/backend/tests/multi_peer_download.rs`, `packages/backend/tests/common/test_download_cluster.rs`, `scripts/leann-rebuild.sh`); the two `[User-story-68]` cards remained an ID collision (resolved later 2026-10-28: living-docs card renumbered to Story 92).
 
 ## 2026-10-27 — fix(web): regenerate stale openapi zod schemas
 
@@ -52,14 +59,14 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 ## 2026-10-27 — feat(spdd): report duplicate, uncited and unknown spec IDs
 
 - Scope: scripts/check-spec-ids.sh, specs/conformance-audit.md
-- Why lightweight: Report-only tooling (Story 68 migration step 4, without the gate). check-spec-ids.sh keeps its coverage report and now also lists IDs defined twice, ID prefixes used in more than one spec file, IDs no `Spec:` test citation names (except **Not met:** statements) and citations of IDs no spec defines; code spans, fenced code and specs/conformance-audit.md are not scanned, and table rows count as separate statements. `--strict` exits 1 on any finding for the step 6 gate; nothing calls it yet. No product code.
+- Why lightweight: Report-only tooling (Story 92 migration step 4, without the gate). check-spec-ids.sh keeps its coverage report and now also lists IDs defined twice, ID prefixes used in more than one spec file, IDs no `Spec:` test citation names (except **Not met:** statements) and citations of IDs no spec defines; code spans, fenced code and specs/conformance-audit.md are not scanned, and table rows count as separate statements. `--strict` exits 1 on any finding for the step 6 gate; nothing calls it yet. No product code.
 - Risk check: on master it reports 15/15 statements ID'd, no duplicates or shared prefixes, 4 IDs cited by tests and 11 uncited (bound only by the spec's "Bound test:" lines), no unknown citations; a fixture with a duplicate, a cross-file prefix, a **Not met:** statement, an unknown citation, a code-span and fenced keyword and table rows produced each expected line. Default exit code stays 0.
-- Follow-up: Story 68 step 4 — add `[ID]` lists to the tests that prove the 11 uncited IDs; step 6 — call `check-spec-ids.sh --strict` from `scripts/check-spec-links.sh`.
+- Follow-up: Story 92 step 4 — add `[ID]` lists to the tests that prove the 11 uncited IDs; step 6 — call `check-spec-ids.sh --strict` from `scripts/check-spec-links.sh`.
 
 ## 2026-10-27 — docs(spdd): state the living-spec conventions
 
 - Scope: docs/spdd-workflow-reference.md, .github/copilot-instructions.md
-- Why lightweight: Docs only. Consolidates the spec conventions that Story 68 and the existing specs already follow (BCP 14 keywords in capitals, bold append-only statement IDs, `Spec: … [ID]` test citations, **Not met:** for tracked gaps, lifecycle matrices with a restart column, trust boundaries, Mermaid diagrams) into one section of the canonical workflow doc; the always-on test-annotation rule gains the ID list in place.
+- Why lightweight: Docs only. Consolidates the spec conventions that Story 92 and the existing specs already follow (BCP 14 keywords in capitals, bold append-only statement IDs, `Spec: … [ID]` test citations, **Not met:** for tracked gaps, lifecycle matrices with a restart column, trust boundaries, Mermaid diagrams) into one section of the canonical workflow doc; the always-on test-annotation rule gains the ID list in place.
 - Risk check: no code or hook change; `.github/copilot-instructions.md` keeps its line count (one line amended in place).
 
 ## 2026-10-27 — perf(spdd): read all stories with one awk call in the SPDD scripts
@@ -86,19 +93,19 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 ## 2026-10-25 — test(backend): add Spec: traceability links to blob_auth_security and claim_security
 
 - Scope: packages/backend/tests/blob_auth_security.rs, packages/backend/tests/claim_security.rs
-- Why lightweight: Story 68 traceability — comment-only `/// Spec:` annotations binding the two test files (SEC-005 blob auth, remote claim enforcement) to specs/authorization.md sections. No behavior change.
+- Why lightweight: Story 92 traceability — comment-only `/// Spec:` annotations binding the two test files (SEC-005 blob auth, remote claim enforcement) to specs/authorization.md sections. No behavior change.
 - Risk check: `scripts/check-spec-links.sh` now reports all files linked (9 + 4 links); `cargo check --tests` clean; the annotated tests are unchanged.
 
-## 2026-10-25 — docs(specs): ID the literal MUST/SHOULD statements + add check-spec-ids.sh (Story 68 step 1+3)
+## 2026-10-25 — docs(specs): ID the literal MUST/SHOULD statements + add check-spec-ids.sh (Story 92 step 1+3)
 
 - Scope: specs/authorization.md, specs/space-identity.md, scripts/check-spec-ids.sh (new)
-- Why lightweight: Docs + tooling only (Story 68 migration steps 1 and 3 for the literal-RFC-keyword set). Adds stable IDs to the 5 literal MUST/MUST NOT statements (AUTH-001/002, SPACE-001/002/003) and an audit-only `check-spec-ids.sh` that reports ID coverage. No behavior change — labels only.
-- Risk check: `./scripts/check-spec-ids.sh` reports 7/7 literal statements ID'd (5 new + WEBPROXY-001/002), 0 unbound. Block-based detection verified against multi-line statements. Declarative statements remain for the audit walk (Story 68).
+- Why lightweight: Docs + tooling only (Story 92 migration steps 1 and 3 for the literal-RFC-keyword set). Adds stable IDs to the 5 literal MUST/MUST NOT statements (AUTH-001/002, SPACE-001/002/003) and an audit-only `check-spec-ids.sh` that reports ID coverage. No behavior change — labels only.
+- Risk check: `./scripts/check-spec-ids.sh` reports 7/7 literal statements ID'd (5 new + WEBPROXY-001/002), 0 unbound. Block-based detection verified against multi-line statements. Declarative statements remain for the audit walk (Story 92).
 
-## 2026-10-25 — docs(specs): add the conformance-audit checklist (Story 68 step 4)
+## 2026-10-25 — docs(specs): add the conformance-audit checklist (Story 92 step 4)
 
 - Scope: specs/conformance-audit.md (new)
-- Why lightweight: Docs-only living-doc addition — the repeatable spec-vs-code review checklist (Story 68 migration step 4), seeded with the two spec-gap findings from Story 70 (joiner re-share, revocation cascade) as CONFORM-001/002. No code change; the disputed semantics are recorded as findings for the owner to decide, not codified here.
+- Why lightweight: Docs-only living-doc addition — the repeatable spec-vs-code review checklist (Story 92 migration step 4), seeded with the two spec-gap findings from Story 70 (joiner re-share, revocation cascade) as CONFORM-001/002. No code change; the disputed semantics are recorded as findings for the owner to decide, not codified here.
 - Risk check: docs-only, no tests affected. Findings reference real tests in packages/backend/tests/three_peer_transitivity.rs (PR #45).
 
 ## 2026-10-25 — test(backend): pin three-peer re-share transitivity semantics (Story 70 AC 1–3)

@@ -4,7 +4,7 @@
 
 State: Defined
 Readiness: Ready to implement. It builds on the Story 55 multi-peer harness and needs no production code change for the first part.
-Related: Story 55 (multi-peer integration test harness), Story 68 (living docs conformance), SEC-004/005/006 (claim and blob authorization)
+Related: Story 55 (multi-peer integration test harness), Story 92 (living docs conformance), SEC-004/005/006 (claim and blob authorization)
 
 ## Story
 
@@ -40,7 +40,7 @@ As the operator of a Kinhive deployment, I want automated scenarios that run thr
      - It runs N real `kinhive` binaries on one machine, each with a separate data directory and Iroh/HTTP ports. No Docker is required, so it runs inside the agent container.
      - It drives them through the public HTTP API with the admin bearer token.
      - It uses the same binary that hot-patch deploys (static musl), so it tests exactly what ships.
-- A **scenario catalog** (see Acceptance Criteria). Each scenario is bound to a spec statement, in Story 68 style. Where the spec is silent, the scenario documents current behavior first and the spec is updated to match.
+- A **scenario catalog** (see Acceptance Criteria). Each scenario is bound to a spec statement, in Story 92 style. Where the spec is silent, the scenario documents current behavior first and the spec is updated to match.
 - Optional **hybrid mode**: the process layer can treat host-a and host-b as peers 2 and 3, with the local node as peer 1. Its purpose is to test real NAT and IPv6 paths. It is opt-in and never part of CI.
 
 ## Migration Plan
