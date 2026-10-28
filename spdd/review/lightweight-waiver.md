@@ -385,3 +385,10 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Requirements-only — one new analysis-scoped user story card (owner request on PR #73: a peer should be able to choose not to apply propagated removals / destructive operations) plus a cross-reference from Story 86 and a regenerated dashboard. No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation. State `Deferred` (low priority) and scope limited to a broader analysis, per the owner's instruction to plan this only and think about the approach.
 - Follow-up: the analysis deliverable (`spdd/analysis/`) when the card is picked up; it feeds Story 86's owner-purge-propagation decision.
+
+## 2026-10-28 — fix: regenerate requirements/README.md after bad merge (PR #73)
+
+- Scope: requirements/README.md
+- Why lightweight: Generated-file fix requested in PR #73 review — the dashboard had a bad merge (duplicated done-story rows for 1-12 in the active index and two conflicting footer lines). Resolved by rerunning `scripts/generate-requirements-dashboard.sh`; no manual edits. No runtime code changes.
+- Risk check: Zero runtime impact. Pure documentation; diff is exactly the 12 spurious rows and the stale footer removed.
+- Follow-up: none.

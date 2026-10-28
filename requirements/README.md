@@ -5,133 +5,117 @@
 
 ## Status Legend
 
-| Badge | Meaning                                                |
-| ----- | ------------------------------------------------------ |
+| Badge | Meaning                                          |
+| ----- | ------------------------------------------------ |
 | ✅    | **Done** — verified and closed (evidence in Readiness) |
-| 🟡    | **Implemented** — shipped, awaiting verification       |
-| 🔶    | **Partial** — some phases done, more remaining         |
-| 📐    | **Defined** — specified and ready to implement         |
-| 📝    | **Draft** — needs refinement before work starts        |
-| 🚫    | **Blocked** — waiting on dependency                    |
-| ⏸️    | **Deferred** — intentionally postponed (prefix)        |
+| 🟡    | **Implemented** — shipped, awaiting verification  |
+| 🔶    | **Partial** — some phases done, more remaining   |
+| 📐    | **Defined** — specified and ready to implement   |
+| 📝    | **Draft** — needs refinement before work starts  |
+| 🚫    | **Blocked** — waiting on dependency              |
+| ⏸️    | **Deferred** — intentionally postponed (prefix)  |
 
 > ⏸️ combines with other icons: ⏸️📐 = defined but deferred, ⏸️📝 = draft and deferred.
 
 ## Story Index
 
-| #   | Story                                                                                                                                         | Status |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                         | 🔶     |
-| 71  | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md)                              | 🔶     |
-| 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                          | 📐     |
-| 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                     | 📐     |
-| 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                | 📐     |
-| 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                              | 📐     |
-| 76  | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md)                                  | 📐     |
-| 81  | [Accessible shared modal wrapper on native dialog]([User-story-81]web-ui-modal-dialog-wrapper.md)                                             | 📐     |
-| 82  | [Drawer navigation with a shared navigation source]([User-story-82]web-ui-drawer-navigation.md)                                               | 📐     |
-| 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                     | 📐     |
-| 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                    | 📐     |
-| 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                      | 📐     |
-| 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)          | 📐     |
-| 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                    | 📐     |
-| 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                     | 📐     |
-| 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                         | 📐     |
-| 86  | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md)                                                                          | 📐     |
-| 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
-| 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
-| 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
-| 34  | [Distributed Tracing and Span Instrumentation]([User-story-34]distributed-tracing-and-span-instrumentation.md)                                | 📝     |
-| 35  | [Consistent Project Identity and Naming]([User-story-35]consistent-project-identity-and-naming.md)                                            | 📝     |
-| 47  | [SQLite VACUUM on Idle]([User-story-47]sqlite-vacuum-on-idle.md)                                                                              | 📝     |
-| 48  | [Standardize Event Emission on emit_strict]([User-story-48]standardize-emit-strict.md)                                                        | 📝     |
-| 49  | [Transaction Wrapping for Multi-Event Batches]([User-story-49]event-batch-transaction-wrapping.md)                                            | 📝     |
-| 50  | [Repository Abstraction for Projection Caches]([User-story-50]repository-abstraction-layer.md)                                                | 📝     |
-| 51  | [Service Layer Consolidation for Revocation Logic]([User-story-51]service-layer-consolidation.md)                                             | 📝     |
-| 52  | [Event Schema Versioning]([User-story-52]event-schema-versioning.md)                                                                          | 📝     |
-| 53  | [Trust Management UI]([User-story-53]trust-management-ui.md)                                                                                  | 📝     |
-| 54  | [Chunk-Level Parallel Downloads from Multiple Providers]([User-story-54]chunk-level-parallel-downloads.md)                                    | 📝     |
-| 59  | [Node Runtime Upgrade to Node 26]([User-story-59]node-runtime-upgrade-to-26.md)                                                               | 📝     |
-| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                | 🚫     |
-| 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                           | ⏸️🔶   |
-| 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                            | ⏸️🟡   |
-| 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                   | ⏸️🔶   |
-| 26  | [Event Stream Archival (Deferred)]([User-story-26]event-stream-archival.md)                                                                   | ⏸️📐   |
-| 40  | [CI Performance Improvements (Remaining Items)]([User-story-40]ci-performance-remaining-items.md)                                             | ⏸️🔶   |
-| 44  | [Test Categorization and Selective Execution]([User-story-44]test-categorization-and-selective-execution.md)                                  | ⏸️🟡   |
-| 46  | [BlobShareIndex Bounded Memory (SQLite-Backed)]([User-story-46]blob-share-index-bounded-memory.md)                                            | ⏸️📝   |
-| 60  | [Playwright Agent CLI Migration (MCP → CLI)]([User-story-60]playwright-agent-cli-migration.md)                                                | ⏸️🟡   |
-| 61  | [Clean Up pnpm Overrides When Upstream Ships Patched Versions]([User-story-61]clean-up-pnpm-overrides-when-upstream-ship-patched-versions.md) | ⏸️📐   |
-| 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ⏸️🟡   |
-| 73  | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md)                                            | ⏸️📐   |
-| 74  | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md)                                          | ⏸️📐   |
-| 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | 🟡     |
-| 42  | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md)                                                                | 🟡     |
-| 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | 🟡     |
-| 64  | [Persist Iroh Node Identity Across Restarts]([User-story-64]persistent-iroh-node-id.md)                                                       | 🟡     |
-| 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | 🟡     |
-| 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                     | 🟡     |
-| 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                | 🟡     |
-| 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | 🟡     |
-| 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | 🟡     |
-| 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | 🟡     |
-| 87  | [Peer-side policy for propagated destructive operations (opt-out)]([User-story-87]peer-opt-out-of-destructive-operations.md)                  | ⏸️📐   |
-| 1   | [Backend Memory Budgets and Regression Guards]([User-story-1]backend-memory-budgets-and-regression-guards.md)                                 | ✅     |
-| 2   | [Dependency Upgrade Program and Verification]([User-story-2]dependency-upgrade-program-and-verification.md)                                   | ✅     |
-| 3   | [Shared Folder UI Flow Redesign (Phase 2 and 3)]([User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md)                               | ✅     |
-| 4   | [Component Preview Environment for TSRX]([User-story-4]component-preview-environment-for-tsrx.md)                                             | ✅     |
-| 5   | [Watcher-Origin Tracking for Bidirectional Sync]([User-story-5]watcher-origin-tracking-for-bidirectional-sync.md)                             | ✅     |
-| 7   | [Per-Space Author Identity to Prevent Cross-Space Correlation]([User-story-7]per-space-author-identity.md)                                    | ✅     |
-| 8   | [Living Specification Documents for Evergreen Test Traceability]([User-story-8]living-specification-documents.md)                             | ✅     |
-| 9   | [Smart Entitlement Expiry Enforcement]([User-story-9]smart-entitlement-expiry-enforcement.md)                                                 | ✅     |
-| 10  | [Improve Polling Fallback for File Watchers]([User-story-10]remove-polling-fallback-from-file-watchers.md)                                    | ✅     |
-| 11  | [Gate Sync Behind Watcher Initial Scan Completion]([User-story-11]gate-sync-behind-watcher-initial-scan.md)                                   | ✅     |
-| 12  | [Full Event-Sourcing Migration — Dual-Write Removal]([User-story-12]full-event-sourcing-migration.md)                                         | ✅     |
-| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                | ✅     |
-| 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                            | ✅     |
-| 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | ✅     |
-| 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                      | ✅     |
-| 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                  | ✅     |
-| 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | ✅     |
-| 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | ✅     |
+| #   | Story                                          | Status |
+| --- | ---------------------------------------------- | ------ |
+| 19 | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md) | 🔶 |
+| 71 | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md) | 🔶 |
+| 57 | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md) | 📐 |
+| 69 | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md) | 📐 |
+| 70 | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md) | 📐 |
+| 75 | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md) | 📐 |
+| 76 | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md) | 📐 |
+| 81 | [Accessible shared modal wrapper on native dialog]([User-story-81]web-ui-modal-dialog-wrapper.md) | 📐 |
+| 82 | [Drawer navigation with a shared navigation source]([User-story-82]web-ui-drawer-navigation.md) | 📐 |
+| 83 | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md) | 📐 |
+| 84 | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md) | 📐 |
+| 85 | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md) | 📐 |
+| 86 | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md) | 📐 |
+| 87 | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md) | 📐 |
+| 88 | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md) | 📐 |
+| 89 | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md) | 📐 |
+| 90 | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md) | 📐 |
+| 17 | [Backup Space Model]([User-story-17]backup-space-model.md) | 📝 |
+| 21 | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md) | 📝 |
+| 33 | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md) | 📝 |
+| 34 | [Distributed Tracing and Span Instrumentation]([User-story-34]distributed-tracing-and-span-instrumentation.md) | 📝 |
+| 35 | [Consistent Project Identity and Naming]([User-story-35]consistent-project-identity-and-naming.md) | 📝 |
+| 47 | [SQLite VACUUM on Idle]([User-story-47]sqlite-vacuum-on-idle.md) | 📝 |
+| 48 | [Standardize Event Emission on emit_strict]([User-story-48]standardize-emit-strict.md) | 📝 |
+| 49 | [Transaction Wrapping for Multi-Event Batches]([User-story-49]event-batch-transaction-wrapping.md) | 📝 |
+| 50 | [Repository Abstraction for Projection Caches]([User-story-50]repository-abstraction-layer.md) | 📝 |
+| 51 | [Service Layer Consolidation for Revocation Logic]([User-story-51]service-layer-consolidation.md) | 📝 |
+| 52 | [Event Schema Versioning]([User-story-52]event-schema-versioning.md) | 📝 |
+| 53 | [Trust Management UI]([User-story-53]trust-management-ui.md) | 📝 |
+| 54 | [Chunk-Level Parallel Downloads from Multiple Providers]([User-story-54]chunk-level-parallel-downloads.md) | 📝 |
+| 59 | [Node Runtime Upgrade to Node 26]([User-story-59]node-runtime-upgrade-to-26.md) | 📝 |
+| 13 | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md) | 🚫 |
+| 6 | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md) | ⏸️🔶 |
+| 16 | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md) | ⏸️🟡 |
+| 23 | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md) | ⏸️🔶 |
+| 26 | [Event Stream Archival (Deferred)]([User-story-26]event-stream-archival.md) | ⏸️📐 |
+| 40 | [CI Performance Improvements (Remaining Items)]([User-story-40]ci-performance-remaining-items.md) | ⏸️🔶 |
+| 44 | [Test Categorization and Selective Execution]([User-story-44]test-categorization-and-selective-execution.md) | ⏸️🟡 |
+| 46 | [BlobShareIndex Bounded Memory (SQLite-Backed)]([User-story-46]blob-share-index-bounded-memory.md) | ⏸️📝 |
+| 60 | [Playwright Agent CLI Migration (MCP → CLI)]([User-story-60]playwright-agent-cli-migration.md) | ⏸️🟡 |
+| 61 | [Clean Up pnpm Overrides When Upstream Ships Patched Versions]([User-story-61]clean-up-pnpm-overrides-when-upstream-ship-patched-versions.md) | ⏸️📐 |
+| 63 | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md) | ⏸️🟡 |
+| 73 | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md) | ⏸️📐 |
+| 74 | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md) | ⏸️📐 |
+| 87 | [Peer-side policy for propagated destructive operations (opt-out)]([User-story-87]peer-opt-out-of-destructive-operations.md) | ⏸️📐 |
+| 22 | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md) | 🟡 |
+| 42 | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md) | 🟡 |
+| 62 | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md) | 🟡 |
+| 64 | [Persist Iroh Node Identity Across Restarts]([User-story-64]persistent-iroh-node-id.md) | 🟡 |
+| 65 | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md) | 🟡 |
+| 66 | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md) | 🟡 |
+| 68 | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md) | 🟡 |
+| 68 | [Living Docs Conformance]([User-story-68]living-docs-conformance.md) | 🟡 |
+| 78 | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md) | 🟡 |
+| 80 | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md) | 🟡 |
+| 28 | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md) | ✅ |
+| 43 | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md) | ✅ |
+| 67 | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md) | ✅ |
+| 72 | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md) | ✅ |
 
 ## Archived
 
-| #   | Story                                                                                                                                                          | Status | Spec                                                | Archived   |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------- | ---------- |
-| 58  | [LEANN Local Semantic Code Search via MCP](../spdd/archive/User-story-58/requirements/[User-story-58]leann-local-semantic-code-search.md)                      | Done   | -                                                   | 2026-10-28 |
-| 55  | [Multi-Peer Integration Test Harness for Download Tests](../spdd/archive/User-story-55/requirements/[User-story-55]multi-peer-integration-test-harness.md)     | Done   | -                                                   | 2026-10-28 |
-| 45  | [BlobShareIndex Scalability Optimizations](../spdd/archive/User-story-45/requirements/[User-story-45]blob-share-index-scalability-optimizations.md)            | Done   | -                                                   | 2026-10-28 |
-| 41  | [Tree-Sitter Based Advisory SPDD Lint](../spdd/archive/User-story-41/requirements/[User-story-41]tree-sitter-advisory-spdd-lint.md)                            | Done   | -                                                   | 2026-10-28 |
-| 39  | [Adopt `cargo-nextest` for Test Execution](../spdd/archive/User-story-39/requirements/[User-story-39]adopt-cargo-nextest.md)                                   | Done   | -                                                   | 2026-10-28 |
-| 38  | [Adopt `mold` Linker for Faster Rust Link Times](../spdd/archive/User-story-38/requirements/[User-story-38]adopt-mold-linker.md)                               | Done   | -                                                   | 2026-10-28 |
-| 37  | [Split `api.rs` Integration Tests into Logical Modules](../spdd/archive/User-story-37/requirements/[User-story-37]split-api-integration-tests-into-modules.md) | Done   | -                                                   | 2026-10-28 |
-| 36  | [Remove Legacy Backward Compatibility Shims](../spdd/archive/User-story-36/requirements/[User-story-36]remove-legacy-backward-compatibility-shims.md)          | Done   | [authorization.md](../specs/authorization.md)       | 2026-10-28 |
-| 32  | [Space Invite as User-Facing Primitive](../spdd/archive/User-story-32/requirements/[User-story-32]space-invite-as-user-facing-primitive.md)                    | Done   | -                                                   | 2026-10-28 |
-| 31  | [Structured Logging Migration (println → tracing)](../spdd/archive/User-story-31/requirements/[User-story-31]structured-logging-migration.md)                  | Done   | -                                                   | 2026-10-28 |
-| 30  | [Cross-Version Enum Compatibility](../spdd/archive/User-story-30/requirements/[User-story-30]cross-version-enum-compatibility.md)                              | Done   | -                                                   | 2026-10-28 |
-| 29  | [Pre-Commit Tooling Evaluation](../spdd/archive/User-story-29/requirements/[User-story-29]pre-commit-tooling-evaluation.md)                                    | Done   | -                                                   | 2026-10-28 |
-| 27  | [Configurable Backend Tuning Parameters](../spdd/archive/User-story-27/requirements/[User-story-27]configurable-backend-tuning-parameters.md)                  | Done   | -                                                   | 2026-10-28 |
-| 25  | [Upgrade Iroh to v1.0.0-rc.0](../spdd/archive/User-story-25/requirements/[User-story-25]iroh-v1-rc-upgrade.md)                                                 | Done   | -                                                   | 2026-10-28 |
-| 24  | [Active Peer Disconnection on Access Revocation](../spdd/archive/User-story-24/requirements/[User-story-24]active-peer-disconnection-on-revocation.md)         | Done   | -                                                   | 2026-10-28 |
-| 20  | [Comprehensive Prettier Enforcement Across All Tools](../spdd/archive/User-story-20/requirements/[User-story-20]comprehensive-prettier-enforcement.md)         | Done   | -                                                   | 2026-10-28 |
-| 18  | [Per-Space Directional Trust Model](../spdd/archive/User-story-18/requirements/[User-story-18]per-space-directional-trust-model.md)                            | Done   | -                                                   | 2026-10-28 |
-| 15  | [Documentation Directory Restructuring](../spdd/archive/User-story-15/requirements/[User-story-15]documentation-directory-restructuring.md)                    | Done   | -                                                   | 2026-10-28 |
-| 14  | [Multi-Source Sync and Space Identity Model](../spdd/archive/User-story-14/requirements/[User-story-14]multi-source-sync-and-space-identity.md)                | Done   | [space-identity.md](../specs/space-identity.md)     | 2026-10-28 |
-| 12  | [Full Event-Sourcing Migration — Dual-Write Removal](../spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md)               | Done   | -                                                   | 2026-10-28 |
-| 11  | [Gate Sync Behind Watcher Initial Scan Completion](../spdd/archive/User-story-11/requirements/[User-story-11]gate-sync-behind-watcher-initial-scan.md)         | Done   | [watcher-behavior.md](../specs/watcher-behavior.md) | 2026-10-28 |
-| 10  | [Improve Polling Fallback for File Watchers](../spdd/archive/User-story-10/requirements/[User-story-10]remove-polling-fallback-from-file-watchers.md)          | Done   | [watcher-behavior.md](../specs/watcher-behavior.md) | 2026-10-28 |
-| 9   | [Smart Entitlement Expiry Enforcement](../spdd/archive/User-story-9/requirements/[User-story-9]smart-entitlement-expiry-enforcement.md)                        | Done   | [authorization.md](../specs/authorization.md)       | 2026-10-28 |
-| 8   | [Living Specification Documents for Evergreen Test Traceability](../spdd/archive/User-story-8/requirements/[User-story-8]living-specification-documents.md)    | Done   | -                                                   | 2026-10-28 |
-| 7   | [Per-Space Author Identity to Prevent Cross-Space Correlation](../spdd/archive/User-story-7/requirements/[User-story-7]per-space-author-identity.md)           | Done   | [space-identity.md](../specs/space-identity.md)     | 2026-10-28 |
-| 5   | [Watcher-Origin Tracking for Bidirectional Sync](../spdd/archive/User-story-5/requirements/[User-story-5]watcher-origin-tracking-for-bidirectional-sync.md)    | Done   | -                                                   | 2026-10-28 |
-| 4   | [Component Preview Environment for TSRX](../spdd/archive/User-story-4/requirements/[User-story-4]component-preview-environment-for-tsrx.md)                    | Done   | -                                                   | 2026-10-28 |
-| 3   | [Shared Folder UI Flow Redesign (Phase 2 and 3)](../spdd/archive/User-story-3/requirements/[User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md)      | Done   | -                                                   | 2026-10-28 |
-| 2   | [Dependency Upgrade Program and Verification](../spdd/archive/User-story-2/requirements/[User-story-2]dependency-upgrade-program-and-verification.md)          | Done   | -                                                   | 2026-10-28 |
-| 1   | [Backend Memory Budgets and Regression Guards](../spdd/archive/User-story-1/requirements/[User-story-1]backend-memory-budgets-and-regression-guards.md)        | Done   | -                                                   | 2026-10-28 |
+| #   | Story | Status | Spec | Archived |
+| --- | ----- | ------ | ---- | -------- |
+| 58 | [LEANN Local Semantic Code Search via MCP](../spdd/archive/User-story-58/requirements/[User-story-58]leann-local-semantic-code-search.md) | Done | - | 2026-10-28 |
+| 55 | [Multi-Peer Integration Test Harness for Download Tests](../spdd/archive/User-story-55/requirements/[User-story-55]multi-peer-integration-test-harness.md) | Done | - | 2026-10-28 |
+| 45 | [BlobShareIndex Scalability Optimizations](../spdd/archive/User-story-45/requirements/[User-story-45]blob-share-index-scalability-optimizations.md) | Done | - | 2026-10-28 |
+| 41 | [Tree-Sitter Based Advisory SPDD Lint](../spdd/archive/User-story-41/requirements/[User-story-41]tree-sitter-advisory-spdd-lint.md) | Done | - | 2026-10-28 |
+| 39 | [Adopt `cargo-nextest` for Test Execution](../spdd/archive/User-story-39/requirements/[User-story-39]adopt-cargo-nextest.md) | Done | - | 2026-10-28 |
+| 38 | [Adopt `mold` Linker for Faster Rust Link Times](../spdd/archive/User-story-38/requirements/[User-story-38]adopt-mold-linker.md) | Done | - | 2026-10-28 |
+| 37 | [Split `api.rs` Integration Tests into Logical Modules](../spdd/archive/User-story-37/requirements/[User-story-37]split-api-integration-tests-into-modules.md) | Done | - | 2026-10-28 |
+| 36 | [Remove Legacy Backward Compatibility Shims](../spdd/archive/User-story-36/requirements/[User-story-36]remove-legacy-backward-compatibility-shims.md) | Done | [authorization.md](../specs/authorization.md) | 2026-10-28 |
+| 32 | [Space Invite as User-Facing Primitive](../spdd/archive/User-story-32/requirements/[User-story-32]space-invite-as-user-facing-primitive.md) | Done | - | 2026-10-28 |
+| 31 | [Structured Logging Migration (println → tracing)](../spdd/archive/User-story-31/requirements/[User-story-31]structured-logging-migration.md) | Done | - | 2026-10-28 |
+| 30 | [Cross-Version Enum Compatibility](../spdd/archive/User-story-30/requirements/[User-story-30]cross-version-enum-compatibility.md) | Done | - | 2026-10-28 |
+| 29 | [Pre-Commit Tooling Evaluation](../spdd/archive/User-story-29/requirements/[User-story-29]pre-commit-tooling-evaluation.md) | Done | - | 2026-10-28 |
+| 27 | [Configurable Backend Tuning Parameters](../spdd/archive/User-story-27/requirements/[User-story-27]configurable-backend-tuning-parameters.md) | Done | - | 2026-10-28 |
+| 25 | [Upgrade Iroh to v1.0.0-rc.0](../spdd/archive/User-story-25/requirements/[User-story-25]iroh-v1-rc-upgrade.md) | Done | - | 2026-10-28 |
+| 24 | [Active Peer Disconnection on Access Revocation](../spdd/archive/User-story-24/requirements/[User-story-24]active-peer-disconnection-on-revocation.md) | Done | - | 2026-10-28 |
+| 20 | [Comprehensive Prettier Enforcement Across All Tools](../spdd/archive/User-story-20/requirements/[User-story-20]comprehensive-prettier-enforcement.md) | Done | - | 2026-10-28 |
+| 18 | [Per-Space Directional Trust Model](../spdd/archive/User-story-18/requirements/[User-story-18]per-space-directional-trust-model.md) | Done | - | 2026-10-28 |
+| 15 | [Documentation Directory Restructuring](../spdd/archive/User-story-15/requirements/[User-story-15]documentation-directory-restructuring.md) | Done | - | 2026-10-28 |
+| 14 | [Multi-Source Sync and Space Identity Model](../spdd/archive/User-story-14/requirements/[User-story-14]multi-source-sync-and-space-identity.md) | Done | [space-identity.md](../specs/space-identity.md) | 2026-10-28 |
+| 12 | [Full Event-Sourcing Migration — Dual-Write Removal](../spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md) | Done | - | 2026-10-28 |
+| 11 | [Gate Sync Behind Watcher Initial Scan Completion](../spdd/archive/User-story-11/requirements/[User-story-11]gate-sync-behind-watcher-initial-scan.md) | Done | [watcher-behavior.md](../specs/watcher-behavior.md) | 2026-10-28 |
+| 10 | [Improve Polling Fallback for File Watchers](../spdd/archive/User-story-10/requirements/[User-story-10]remove-polling-fallback-from-file-watchers.md) | Done | [watcher-behavior.md](../specs/watcher-behavior.md) | 2026-10-28 |
+| 9 | [Smart Entitlement Expiry Enforcement](../spdd/archive/User-story-9/requirements/[User-story-9]smart-entitlement-expiry-enforcement.md) | Done | [authorization.md](../specs/authorization.md) | 2026-10-28 |
+| 8 | [Living Specification Documents for Evergreen Test Traceability](../spdd/archive/User-story-8/requirements/[User-story-8]living-specification-documents.md) | Done | - | 2026-10-28 |
+| 7 | [Per-Space Author Identity to Prevent Cross-Space Correlation](../spdd/archive/User-story-7/requirements/[User-story-7]per-space-author-identity.md) | Done | [space-identity.md](../specs/space-identity.md) | 2026-10-28 |
+| 5 | [Watcher-Origin Tracking for Bidirectional Sync](../spdd/archive/User-story-5/requirements/[User-story-5]watcher-origin-tracking-for-bidirectional-sync.md) | Done | - | 2026-10-28 |
+| 4 | [Component Preview Environment for TSRX](../spdd/archive/User-story-4/requirements/[User-story-4]component-preview-environment-for-tsrx.md) | Done | - | 2026-10-28 |
+| 3 | [Shared Folder UI Flow Redesign (Phase 2 and 3)](../spdd/archive/User-story-3/requirements/[User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md) | Done | - | 2026-10-28 |
+| 2 | [Dependency Upgrade Program and Verification](../spdd/archive/User-story-2/requirements/[User-story-2]dependency-upgrade-program-and-verification.md) | Done | - | 2026-10-28 |
+| 1 | [Backend Memory Budgets and Regression Guards](../spdd/archive/User-story-1/requirements/[User-story-1]backend-memory-budgets-and-regression-guards.md) | Done | - | 2026-10-28 |
 
 ---
 
-_57 active stories · 14 awaiting verification · 30 archived stories · last updated 2026-10-28 11:27 UTC_
-_53 active stories · 30 archived stories · last updated 2026-10-28 10:54 UTC_
-_85 active stories · 0 archived stories · last updated 2026-10-28 10:47 UTC_
+_59 active stories · 14 awaiting verification · 30 archived stories · last updated 2026-10-28 11:54 UTC_
