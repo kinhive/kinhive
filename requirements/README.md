@@ -33,6 +33,10 @@
 | 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                     | 📐     |
 | 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                    | 📐     |
 | 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                      | 📐     |
+| 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)          | 📐     |
+| 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                    | 📐     |
+| 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                     | 📐     |
+| 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                         | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
@@ -47,6 +51,7 @@
 | 53  | [Trust Management UI]([User-story-53]trust-management-ui.md)                                                                                  | 📝     |
 | 54  | [Chunk-Level Parallel Downloads from Multiple Providers]([User-story-54]chunk-level-parallel-downloads.md)                                    | 📝     |
 | 59  | [Node Runtime Upgrade to Node 26]([User-story-59]node-runtime-upgrade-to-26.md)                                                               | 📝     |
+| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                | 🚫     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                           | ⏸️🔶   |
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                            | ⏸️🟡   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                   | ⏸️🔶   |
@@ -59,7 +64,6 @@
 | 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                  | ⏸️🟡   |
 | 73  | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md)                                            | ⏸️📐   |
 | 74  | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md)                                          | ⏸️📐   |
-| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                | 🟡     |
 | 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | 🟡     |
 | 42  | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md)                                                                | 🟡     |
 | 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | 🟡     |
@@ -112,4 +116,4 @@
 
 ---
 
-_53 active stories · 15 awaiting verification · 30 archived stories · last updated 2026-10-28 11:11 UTC_
+_57 active stories · 14 awaiting verification · 30 archived stories · last updated 2026-10-28 11:27 UTC_
