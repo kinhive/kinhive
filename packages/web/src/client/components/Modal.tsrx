@@ -40,10 +40,36 @@ export component Modal(&{
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    e.stopPropagation();
-    requestClose();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      requestClose();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const el = dialogEl;
+    if (!el?.open) return;
+    const focusables = [
+      ...el.querySelectorAll<HTMLElement>(
+        "a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex='-1'])",
+      ),
+    ].filter((node) => node.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    // Tab navigation inside a modal dialog restarts at the document root
+    // after the last control; wrap within the dialog instead so focus never
+    // lands outside it.
+    if (e.shiftKey) {
+      if (active === first || !el.contains(active)) {
+        e.preventDefault();
+        last?.focus();
+      }
+    } else if (active === last || !el.contains(active)) {
+      e.preventDefault();
+      first?.focus();
+    }
   }
 
   function handleCancel(e: Event) {

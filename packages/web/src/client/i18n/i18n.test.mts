@@ -33,6 +33,13 @@ const TABLE_ROWS: Array<[DictionaryKey, string, string]> = [
 	["device.this", "This device", "To urządzenie"],
 	["device.id", "Device ID", "ID urządzenia"],
 	["device.tech", "Technical details", "Szczegóły techniczne"],
+	["settings.locations", "Locations", "Lokalizacje"],
+	["overview.online", "Online", "Online"],
+	["overview.offline", "Offline", "Brak połączenia"],
+	["overview.checking", "Checking…", "Sprawdzanie…"],
+	["overview.folders", "Folders", "Foldery"],
+	["overview.pending", "Pending", "Oczekujące"],
+	["overview.allFolders", "All folders", "Wszystkie foldery"],
 	["activity.empty", "No activity yet.", "Nic się jeszcze nie wydarzyło."],
 	["theme.toDark", "Switch to dark mode", "Przełącz na tryb ciemny"],
 ];

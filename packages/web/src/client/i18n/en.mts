@@ -142,6 +142,12 @@ export const en = {
 	"conflict.one": "sync conflict",
 	"conflict.many": "sync conflicts",
 
+	"overview.online": "Online",
+	"overview.offline": "Offline",
+	"overview.checking": "Checking…",
+	"overview.folders": "Folders",
+	"overview.pending": "Pending",
+	"overview.allFolders": "All folders",
 	"overview.relay": "Relay",
 	"overview.directOnly": "Direct only",
 	"overview.addresses": "Known Addresses",
@@ -186,6 +192,8 @@ export const en = {
 	"storage.empty": "No storage detected.",
 	"storage.readOnly": "RO",
 	"storage.readWrite": "RW",
+
+	"settings.locations": "Locations",
 
 	"shared.desc":
 		"Folders you joined from someone else's invite link appear here.",

@@ -3,6 +3,7 @@ import type { MountInfo } from "../../api-contracts.mts";
 import { tf } from "../../i18n/index.mts";
 import {
 	getReadOnlyMountError,
+	isDirectoryMount,
 	isPathReadOnly,
 	resolveMountForPath,
 } from "../mountUtils.mts";
@@ -123,6 +124,32 @@ describe("Mount Utils", () => {
 				"source",
 			);
 			expect(error).toBeNull();
+		});
+	});
+
+	describe("isDirectoryMount", () => {
+		const fileMount = (target: string): MountInfo => ({
+			source: "/dev/mapper/vg-root",
+			target,
+			fsType: "ext4",
+			isReadOnly: false,
+		});
+
+		it("keeps directory mount targets", () => {
+			expect(isDirectoryMount(fileMount("/"))).toBe(true);
+			expect(isDirectoryMount(fileMount("/home"))).toBe(true);
+			expect(isDirectoryMount(fileMount("/srv/data"))).toBe(true);
+		});
+
+		it("drops container system-file bind mounts", () => {
+			expect(isDirectoryMount(fileMount("/etc/hostname"))).toBe(false);
+			expect(isDirectoryMount(fileMount("/etc/hosts"))).toBe(false);
+			expect(isDirectoryMount(fileMount("/etc/resolv.conf"))).toBe(false);
+		});
+
+		it("drops targets whose basename carries a file extension", () => {
+			expect(isDirectoryMount(fileMount("/etc/resolv.conf"))).toBe(false);
+			expect(isDirectoryMount(fileMount("/srv/backup.tar"))).toBe(false);
 		});
 	});
 });
