@@ -1,13 +1,13 @@
 # REASONS Canvas — ES Phase A.7: Sync ProgressUpdated Throttle
 
-| Field       | Value                                                                             |
-| ----------- | --------------------------------------------------------------------------------- |
-| Canvas ID   | GGQPA-XXX-202605071130-[Canvas]-es-phase-a7-sync-progress-updates                 |
-| Story       | `requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.7          |
-| Status      | Implemented                                                                       |
-| Norms       | `spdd/template/backend-norms.md`                                                  |
-| Safeguards  | `spdd/template/global-safeguards.md`                                              |
-| Predecessor | `spdd/analysis/GGQPA-XXX-202605060900-[Analysis]-sync-progress-event-throttle.md` |
+| Field       | Value                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------- |
+| Canvas ID   | GGQPA-XXX-202605071130-[Canvas]-es-phase-a7-sync-progress-updates                                   |
+| Story       | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.7 |
+| Status      | Implemented                                                                                         |
+| Norms       | `spdd/template/backend-norms.md`                                                                    |
+| Safeguards  | `spdd/template/global-safeguards.md`                                                                |
+| Predecessor | `spdd/analysis/GGQPA-XXX-202605060900-[Analysis]-sync-progress-event-throttle.md`                   |
 
 ---
 

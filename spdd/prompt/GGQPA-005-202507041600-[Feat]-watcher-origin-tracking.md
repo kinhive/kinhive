@@ -12,7 +12,7 @@
 
 ## R — Requirements
 
-Source: `requirements/[User-story-5]watcher-origin-tracking-for-bidirectional-sync.md`
+Source: `spdd/archive/User-story-5/requirements/[User-story-5]watcher-origin-tracking-for-bidirectional-sync.md`
 
 ### Acceptance Criteria
 
