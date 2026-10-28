@@ -59,6 +59,7 @@ function navButton(target: HTMLElement, tab: WorkspaceTab): HTMLButtonElement {
 }
 
 describe("AppNav", () => {
+	// Spec: specs/ui-components.md § "Header and Navigation Source" [UISHELL-005]
 	it("renders one button per shared navigation item", () => {
 		const { target } = mountAppNav();
 		const labels = Array.from(target.querySelectorAll("button.nav-item")).map(
@@ -70,6 +71,7 @@ describe("AppNav", () => {
 		);
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-007]
 	it("sets aria-current on exactly one item", () => {
 		const { target } = mountAppNav({ active: "links" });
 		expect(target.querySelectorAll("[aria-current]")).toHaveLength(1);
@@ -80,11 +82,13 @@ describe("AppNav", () => {
 		);
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-003]
 	it("focuses the current item when the drawer is open", () => {
 		const { target } = mountAppNav({ active: "people", isOpen: true });
 		expect(document.activeElement).toBe(navButton(target, "people"));
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-004]
 	it("closes on Escape while open", () => {
 		const onClose = vi.fn();
 		mountAppNav({ isOpen: true, onClose });
@@ -92,6 +96,7 @@ describe("AppNav", () => {
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-004]
 	it("does not handle Escape while closed", () => {
 		const onClose = vi.fn();
 		mountAppNav({ isOpen: false, onClose });
@@ -99,6 +104,7 @@ describe("AppNav", () => {
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-005]
 	it("closes when the scrim is clicked", () => {
 		const onClose = vi.fn();
 		const { target } = mountAppNav({ isOpen: true, onClose });
@@ -108,6 +114,7 @@ describe("AppNav", () => {
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-006]
 	it("selects a tab and closes the drawer when an item is clicked", () => {
 		const onSelect = vi.fn();
 		const onClose = vi.fn();
@@ -117,6 +124,7 @@ describe("AppNav", () => {
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
+	// Spec: specs/ui-components.md § "Drawer Behavior" [NAVDRAW-006]
 	it("selects a tab without closing while the drawer is closed", () => {
 		const onSelect = vi.fn();
 		const onClose = vi.fn();

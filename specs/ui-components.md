@@ -4,6 +4,94 @@ Living specification for frontend component behavior.
 
 ---
 
+## App Shell and Drawer Navigation
+
+The web client wraps every tab in one shell: a shared header banner and the navigation source
+(`NAV_ITEMS`, also read by the command palette). The shell has two hosts — the boot shell that
+mounts while the startup auth probe is pending, and the app itself — and the drawer contract is
+identical in both.
+
+### Boot Sequence
+
+- **UISHELL-001 (MUST).** `#app` renders the boot shell synchronously on mount, before the
+  startup auth probe (`resolveStartupAuth()`, see `specs/web-infrastructure.md § "Probe-First
+Auth Gate"`) settles: the header banner with the `☰ Menu` trigger, the shared navigation with
+  every section, and a `main` region whose first line is the checking status ("Sprawdzanie…").
+  `#app` MUST NOT be empty while the probe is pending. Bound test:
+  `packages/web/e2e/ui-smoke.spec.mts` § "mobile: the drawer nav renders before the startup
+  probe resolves" (annotated `deploy-gated`: it asserts boot-shell behaviour and fails on hosts
+  running an older bundle).
+- **UISHELL-002 (MUST).** While the probe is pending, deferred content renders disabled instead
+  of absent: every navigation item is visible but `disabled`, so the drawer never drops a
+  section. Bound test: `packages/web/e2e/ui-smoke.spec.mts` § "mobile: the drawer nav renders
+  before the startup probe resolves".
+- **UISHELL-003 (MUST).** The app stays fully navigable while the status line still reads
+  "Sprawdzanie…": the drawer opens and every nav item is visible, enabled and switches tabs.
+  Bound test: `packages/web/e2e/ui-smoke.spec.mts` § "mobile: the drawer opens and navigates
+  while the app is still checking".
+- **UISHELL-004 (MUST).** When the probe settles, the boot shell unmounts and the probe's screen
+  replaces it — `App` for `app`, `AdminTokenGate` for `admin` (the decision itself is
+  WEBGATE-001) — so exactly one screen is mounted at a time. Bound test:
+  `packages/web/e2e/ui-smoke.spec.mts` § "logs in and lands on Status" (the Status landmark
+  exists only in `App`, so the assertion observes the replacement).
+
+While the boot shell is up, its header actions ("Share a folder", "Add from link") render
+disabled.
+
+### Header and Navigation Source
+
+- **UISHELL-005 (MUST).** The boot shell and the app share one header and one navigation source
+  (`AppHeader` + `AppNav` over `NAV_ITEMS`): the trigger's accessible name and `aria-controls`
+  target, the nav landmark and the item list are identical in both phases. Bound tests:
+  `packages/web/e2e/ui-smoke.spec.mts` § "mobile: the drawer nav renders before the startup
+  probe resolves"; `packages/web/src/client/components/__tests__/AppNav.test.mts` § "renders one
+  button per shared navigation item".
+
+### Drawer Behavior
+
+- **NAVDRAW-001 (MUST).** Below the `lg` (1024px) breakpoint the `☰ Menu` trigger toggles the
+  drawer and reflects the state in `aria-expanded`. Bound test:
+  `packages/web/e2e/ui-smoke.spec.mts` § "mobile: menu button opens the drawer with focus on the
+  current item".
+- **NAVDRAW-002 (MUST).** At desktop widths the navigation is visible without a menu trigger —
+  the trigger is hidden. Bound test: `packages/web/e2e/ui-smoke.spec.mts` § "desktop: nav is
+  visible without a menu button".
+- **NAVDRAW-003 (MUST).** While the drawer is open, `main` carries the `inert` attribute (the
+  background is unreachable) and focus lands on the current nav item. Bound tests:
+  `packages/web/e2e/ui-smoke.spec.mts` § "mobile: menu button opens the drawer with focus on the
+  current item"; `packages/web/src/client/components/__tests__/AppNav.test.mts` § "focuses the
+  current item when the drawer is open".
+- **NAVDRAW-004 (MUST).** `Escape` closes the drawer and returns focus to the `☰ Menu` trigger;
+  while the drawer is closed, the drawer ignores `Escape`. Bound tests:
+  `packages/web/e2e/ui-smoke.spec.mts` § "mobile: Escape, scrim and item selection close the
+  drawer and return focus"; `packages/web/src/client/components/__tests__/AppNav.test.mts` §
+  "closes on Escape while open" and § "does not handle Escape while closed".
+- **NAVDRAW-005 (MUST).** The scrim (a "Close menu" button behind the drawer) closes the drawer.
+  Bound tests: `packages/web/e2e/ui-smoke.spec.mts` § "mobile: Escape, scrim and item selection
+  close the drawer and return focus"; `packages/web/src/client/components/__tests__/AppNav.test.mts`
+  § "closes when the scrim is clicked".
+- **NAVDRAW-006 (MUST).** Clicking a nav item while the drawer is open switches the tab, closes
+  the drawer and returns focus to the trigger; with the drawer closed the click only switches
+  tabs. Bound tests: `packages/web/e2e/ui-smoke.spec.mts` § "mobile: Escape, scrim and item
+  selection close the drawer and return focus";
+  `packages/web/src/client/components/__tests__/AppNav.test.mts` § "selects a tab and closes the
+  drawer when an item is clicked" and § "selects a tab without closing while the drawer is
+  closed".
+- **NAVDRAW-007 (MUST).** The navigation is a `navigation` landmark labelled "Main navigation"
+  and exactly one item carries `aria-current="page"`. Bound tests:
+  `packages/web/src/client/components/__tests__/AppNav.test.mts` § "sets aria-current on exactly
+  one item"; `packages/web/e2e/ui-smoke.spec.mts` § "desktop: nav is visible without a menu
+  button".
+
+Resizing from the drawer breakpoint to desktop closes the drawer. A disabled nav item is styled
+muted with the default cursor (`packages/web/src/client/tailwind.css`, `.nav-item:disabled`).
+
+### Spec Links
+
+- Startup probe and the `app`/`admin` screen decision: see `specs/web-infrastructure.md § "Probe-First Auth Gate"`.
+
+---
+
 ## Command Palette
 
 The command palette provides keyboard-driven navigation and actions.
