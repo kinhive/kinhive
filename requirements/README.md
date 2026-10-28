@@ -51,7 +51,6 @@
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                            | ⏸️🟡   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                   | ⏸️🔶   |
 | 26  | [Event Stream Archival (Deferred)]([User-story-26]event-stream-archival.md)                                                                   | ⏸️📐   |
-| 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                      | ⏸️🟡   |
 | 40  | [CI Performance Improvements (Remaining Items)]([User-story-40]ci-performance-remaining-items.md)                                             | ⏸️🔶   |
 | 44  | [Test Categorization and Selective Execution]([User-story-44]test-categorization-and-selective-execution.md)                                  | ⏸️🟡   |
 | 46  | [BlobShareIndex Bounded Memory (SQLite-Backed)]([User-story-46]blob-share-index-bounded-memory.md)                                            | ⏸️📝   |
@@ -63,7 +62,6 @@
 | 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                | 🟡     |
 | 22  | [Drop minimatch pnpm Override After Dependency Update]([User-story-22]drop-minimatch-override.md)                                             | 🟡     |
 | 42  | [Lightweight Waiver Archiving]([User-story-42]lightweight-waiver-archiving.md)                                                                | 🟡     |
-| 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                  | 🟡     |
 | 62  | [SPDD Artifact Archiving and Single-Source Dashboard Cells]([User-story-62]spdd-artifact-archiving-and-single-source-dashboard.md)            | 🟡     |
 | 64  | [Persist Iroh Node Identity Across Restarts]([User-story-64]persistent-iroh-node-id.md)                                                       | 🟡     |
 | 65  | [Ship a Production Compose Stack and Deployment Guide]([User-story-65]ghcr-image-publishing-and-prod-compose.md)                              | 🟡     |
@@ -72,6 +70,8 @@
 | 68  | [Living Docs Conformance]([User-story-68]living-docs-conformance.md)                                                                          | 🟡     |
 | 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                        | 🟡     |
 | 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                | 🟡     |
+| 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                      | ✅     |
+| 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                  | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                      | ✅     |
 | 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                 | ✅     |
 
@@ -112,4 +112,4 @@
 
 ---
 
-_53 active stories · 17 awaiting verification · 30 archived stories · last updated 2026-10-28 11:08 UTC_
+_53 active stories · 15 awaiting verification · 30 archived stories · last updated 2026-10-28 11:11 UTC_

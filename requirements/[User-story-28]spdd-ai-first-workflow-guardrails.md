@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Implemented
-- Readiness: Phases 1–6 (deterministic baseline + guideline audit checklist) shipped. Phase 5b (LLM/SLM advisory layer) intentionally deferred and tracked separately.
+- State: Done
+- Readiness: Done — guardrails verified live 2026-10-28: precommit-spdd-gate blocks source changes without SPDD artifacts and passes clean commits (exit 1/0), commitmsg-spdd-instruction-gate rejects messages without SPDD/Instructions-Read trailers and accepts complete ones, advisory-spdd-lint (regex + tree-sitter AST) runs non-blocking; `docs/spdd-workflow-reference.md` is the single canonical flow (linked from `.github/copilot-instructions.md`) and `docs/spdd-guideline-audit-checklist.md` is in place. Phase 5b (LLM/SLM advisory layer) intentionally deferred and tracked separately.
 - Priority: Medium (developer experience, AI alignment, long-term artifact hygiene)
 - Depends on: Story 8 (living specification documents) — Done
 - Related: `docs/spdd-workflow-reference.md`, `docs/spdd-migration.md`, `.github/copilot-instructions.md`, `scripts/hooks/precommit-spdd-gate.sh`, `scripts/hooks/commitmsg-spdd-instruction-gate.sh`, `scripts/hooks/advisory-spdd-lint.sh`, `scripts/hooks/advisory-spdd-lint-ast.mjs`

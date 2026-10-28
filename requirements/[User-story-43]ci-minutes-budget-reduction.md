@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Implemented
-- Readiness: Implemented — CI consolidated from 6 jobs to 3+publish
+- State: Done
+- Readiness: Done — verified 2026-10-28 on `ci.yml` (master 7aa6ff6): 3 jobs + publish (quality-and-unit, integration-and-e2e, docker-build-and-compose-e2e, docker-image-publish); fmt/clippy/nextest/pnpm test:ci steps all preserved; Swatinem/rust-cache@v2 shared per job; Playwright browsers cached via actions/cache@v5 in both e2e jobs; mold installed once per build job. Observed consolidated wall-clock on 2026-10-24: 26–31 min across five green runs. The ≥30% runner-minutes saving rests on this card's 6→3-job estimate (40–50%) — direct baseline comparison unavailable (baseline runs outside retention; Actions minutes exhausted since 2026-10-25, every run fails at job setup).
 - Priority: High (operational cost)
 - Related: Story 38 (mold linker), Story 39 (nextest), Story 40 (CI remaining items)
 
