@@ -36,29 +36,41 @@ A reusable error component for displaying error states.
 
 ## Overview Tab
 
-Dashboard tab displaying aggregate metrics and device status.
+Dashboard tab: a status summary first, then the user's folders, then device internals.
 
-### Metric Cards
+### Status Line
 
-- Renders metric cards with numerical counts (shares, peers, tickets).
-- Each card includes a descriptive label.
+- The first element on the tab is a status line with the online state, the folder count and the
+  pending invite count.
 
-### Device Status
+### My Folders
 
-- When `nodeInfo` is available, renders node health information.
-- When `nodeInfoError` is set, shows the error message.
-- When neither is available, shows a "fetching" loading message.
+- Lists at most three of the user's folders, each with its name and access badge.
+- A "All folders" action opens the full folder list.
+- When there are no folders, shows the shared empty-state title.
+
+### This Device
+
+- Renders the "This device" heading; technical details (Device ID, relay, addresses, watchers)
+  sit inside a `<details>` element collapsed by default.
+- When `nodeInfoError` is set, shows the error message inside the details.
+- When neither is available, shows a "fetching" loading message inside the details.
 
 ---
 
 ## Share Card
 
-Displays a single shared folder with capability badge and actions.
+Displays a single shared folder with access badge and actions.
+
+### Layout
+
+- Order on the card: name with access badge, then path, then actions. The full share ID is not
+  shown on the card (it lives in the folder details view).
 
 ### Capability Badge
 
-- Shows "EDIT" badge (green) when `capability` is `Write`.
-- Shows "VIEW" badge (neutral) when `capability` is `Read`.
+- Shows "Can edit" badge (green) when `capability` is `Write`.
+- Shows "View only" badge (neutral) when `capability` is `Read`.
 
 ### Conflict Badge
 
@@ -67,7 +79,7 @@ Displays a single shared folder with capability badge and actions.
 
 ### Actions
 
-- "Share" and "Details" buttons both invoke `onViewDetails`.
+- "Invite" and "Details" buttons both invoke `onViewDetails`.
 
 ---
 
@@ -87,23 +99,21 @@ Modal for managing a specific shared folder.
 
 ## Tickets Tab
 
-Displays issued and joined tickets with management actions.
+Displays the issued invites with management actions.
 
 ### Layout
 
-- Renders separate headings for "Issued Tickets" and "Joined Tickets".
-- Shows empty-state messages when no tickets exist in either category.
-- Shows error messages when ticket data cannot be loaded.
+- Invites are grouped under a heading per folder, in first-appearance order.
+- Shows empty-state messages when no invites exist.
+- Shows error messages when invite data cannot be loaded.
 
-### Issued Tickets
+### Issued Invites
 
-- Renders ticket details (ID, share, status).
-- Each issued ticket has a "Revoke" button.
-- Clicking "Revoke" invokes the `onRevokeTicket` callback with the ticket ID.
-
-### Joined Tickets
-
-- Renders joined ticket details (ID, share, join date).
+- Each invite row shows its mode (view-only or edit), a status pill (Active / Used / Turned off),
+  its reuse policy, and a truncated ticket reference.
+- A single-use invite never shows a use count.
+- Each invite has a "Turn off link" button, disabled unless the invite is active.
+- Clicking "Turn off link" invokes the `onRevokeTicket` callback with the ticket ID.
 
 ### Spec Links
 
@@ -134,20 +144,22 @@ Displays connected peers with revocation controls.
 
 ---
 
-## Mounts Tab
+## Settings
 
-Displays filesystem mount information.
+The Settings view hosts the "Locations" section with the folder locations visible to this device.
 
 ### Layout
 
-- Renders a heading for the mounts section.
-- Shows loading state while mounts are being fetched.
-- Shows error messages when mount data fails to load.
-- Shows empty-state message when no mounts exist.
+- Renders the "Locations" heading.
+- Shows loading state while locations are being fetched.
+- Shows error messages when location data fails to load.
+- Shows empty-state message when no directory locations exist.
 
-### Mount Entries
+### Location Entries
 
-- Renders an entry for each filesystem mount.
+- Lists directory locations only; file bind mounts are never listed.
+- Each entry shows its target path and a read-only/read-write badge.
+- Device paths (source and filesystem type) sit behind a `<details>` element collapsed by default.
 
 ---
 

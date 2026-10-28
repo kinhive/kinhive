@@ -14,7 +14,7 @@ import { OverviewTab } from "./components/OverviewTab.tsrx";
 import { TicketsTab } from "./components/TicketsTab.tsrx";
 import { SharedWithMeTab } from "./components/SharedWithMeTab.tsrx";
 import { PeersTab } from "./components/PeersTab.tsrx";
-import { MountsTab } from "./components/MountsTab.tsrx";
+import { SettingsTab } from "./components/SettingsTab.tsrx";
 import { AppNav } from "./components/AppNav.tsrx";
 import { CommandPalette } from "./components/CommandPalette.tsrx";
 import { ActivityStream } from "./components/ActivityStream.tsrx";
@@ -159,9 +159,9 @@ export component App() {
         ref={(el: HTMLElement | null) => {
           mainEl = el;
         }}
-        class="flex-1 min-w-0 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 md:gap-6 xl:items-start"
+        class="flex-1 min-w-0 flex items-start gap-4 md:gap-6"
       >
-        <section class="space-y-4">
+        <section class="flex-1 min-w-0 max-w-[960px] space-y-3">
           if (lastError) {
             <ErrorDisplay error={lastError} />
           }
@@ -172,8 +172,13 @@ export component App() {
               {nodeInfo}
               {nodeInfoError}
               {issuedTickets}
-              {joinedTickets}
+              onShowAllFolders={() => {
+                activeTab = "folders";
+              }}
             />
+            <div data-testid="ActivityCard" class="xl:hidden">
+              <ActivityStream {activity} {activityError} />
+            </div>
           }
 
           if (activeTab === "folders") {
@@ -209,11 +214,16 @@ export component App() {
           }
 
           if (activeTab === "storage") {
-            <MountsTab {mounts} {mountsLoading} {mountsError} />
+            <SettingsTab {mounts} {mountsLoading} {mountsError} />
           }
         </section>
 
-        <ActivityStream {activity} {activityError} />
+        <div
+          data-testid="ActivityRail"
+          class="hidden xl:block w-[320px] shrink-0"
+        >
+          <ActivityStream {activity} {activityError} />
+        </div>
       </main>
     </div>
 

@@ -94,20 +94,42 @@ describe("TicketsTab", () => {
 		expect(el.textContent).toContain("Failed to fetch tickets");
 	});
 
-	it("renders issued ticket details", () => {
+	it("renders issued ticket details grouped by folder", () => {
 		const el = mountTicketsTab({
 			issuedTickets: mockIssued,
 			ticketsError: null,
 			onRevokeTicket: vi.fn(),
 			shares: mockShares,
 		});
-		expect(el.textContent).toContain(
-			`${t("links.viewOnlyLink")} · ${t("links.status.active")}`,
+		const text = el.textContent ?? "";
+		expect(text).toContain(t("links.viewOnlyLink"));
+		expect(text).toContain(t("links.status.active"));
+		expect(text).toContain("max 5 uses");
+		expect(text).toContain(`${t("links.uses")} 2`);
+		expect(text).toContain("docabc123");
+
+		const groupHeadings = [...el.querySelectorAll("h3")].map((h) =>
+			h.textContent?.trim(),
 		);
-		expect(el.textContent).toContain(`${t("links.folder")} My Folder`);
-		expect(el.textContent).toContain("max 5 uses");
-		expect(el.textContent).toContain(`${t("links.uses")} 2`);
-		expect(el.textContent).toContain("docabc123");
+		expect(groupHeadings).toEqual(["My Folder", "Work Folder"]);
+		const firstGroup = el.querySelector("section");
+		expect(firstGroup?.textContent).toContain("docabc123");
+		expect(firstGroup?.textContent).not.toContain("docdef456");
+	});
+
+	it("shows the status as a pill per invite", () => {
+		const el = mountTicketsTab({
+			issuedTickets: mockIssued,
+			ticketsError: null,
+			onRevokeTicket: vi.fn(),
+			shares: mockShares,
+		});
+		const rows = el.querySelectorAll(".ticket-row");
+		expect(rows.length).toBe(2);
+		const pills = el.querySelectorAll(".ticket-row span[class*='rounded']");
+		expect(pills.length).toBe(2);
+		expect(pills[0]?.textContent).toBe(t("links.status.active"));
+		expect(pills[1]?.textContent).toBe(t("links.status.off"));
 	});
 
 	it("uses the fixed invite status vocabulary", () => {

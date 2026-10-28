@@ -24,14 +24,24 @@ function mountShareCard(onViewDetails = vi.fn()) {
 }
 
 describe("ShareCard", () => {
-	it("surfaces folder-context sharing actions", () => {
+	it("orders name with access badge, path, then actions", () => {
 		const el = mountShareCard();
-		expect(el.textContent).toContain("Project Files");
-		expect(el.textContent).toContain(t("folder.invite"));
-		expect(el.textContent).toContain(t("folder.details"));
-		expect(el.textContent).toContain(
-			"Manage people, access level, and invite links",
-		);
+		const text = el.textContent ?? "";
+		expect(text).toContain("Project Files");
+		expect(text).toContain(t("access.edit"));
+		expect(text).toContain(t("folder.invite"));
+		expect(text).toContain(t("folder.details"));
+		const nameIndex = text.indexOf("Project Files");
+		const pathIndex = text.indexOf("/home/user/project");
+		const actionsIndex = text.indexOf(t("folder.invite"));
+		expect(nameIndex).toBeGreaterThanOrEqual(0);
+		expect(pathIndex).toBeGreaterThan(nameIndex);
+		expect(actionsIndex).toBeGreaterThan(pathIndex);
+	});
+
+	it("keeps the full share ID off the card", () => {
+		const el = mountShareCard();
+		expect(el.textContent).not.toContain("share-1");
 	});
 
 	it("opens folder details from Share", () => {

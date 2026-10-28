@@ -58,3 +58,34 @@ export function getReadOnlyMountError(
 		? tf("error.readOnlySource", { target: mount.target })
 		: tf("error.readOnlyTarget", { target: mount.target });
 }
+
+// Known container system-file bind mounts: their targets are regular files,
+// not folder locations.
+const SYSTEM_FILE_TARGETS: ReadonlySet<string> = new Set([
+	"/etc/hostname",
+	"/etc/hosts",
+	"/etc/resolv.conf",
+	"/etc/nsswitch.conf",
+	"/etc/localtime",
+	"/etc/machine-id",
+	"/etc/timezone",
+]);
+
+// Timezone databases are trees of files, never folder locations.
+const SYSTEM_FILE_PREFIXES: readonly string[] = ["/usr/share/zoneinfo/"];
+
+/**
+ * Whether a mount entry names a folder location. The mounts API exposes only
+ * source/target/fsType/isReadOnly — it carries no directory flag — so file
+ * bind mounts are filtered out client-side by target shape: a known system
+ * file, a timezone-database path, or a basename with a file extension is not
+ * a folder.
+ */
+export function isDirectoryMount(mount: MountInfo): boolean {
+	const basename = mount.target.split("/").pop() ?? "";
+	return (
+		!basename.includes(".") &&
+		!SYSTEM_FILE_TARGETS.has(mount.target) &&
+		!SYSTEM_FILE_PREFIXES.some((prefix) => mount.target.startsWith(prefix))
+	);
+}

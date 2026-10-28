@@ -142,6 +142,12 @@ export const pl: Dictionary = {
 	"conflict.one": "sync conflict",
 	"conflict.many": "sync conflicts",
 
+	"overview.online": "Online",
+	"overview.offline": "Brak połączenia",
+	"overview.checking": "Sprawdzanie…",
+	"overview.folders": "Foldery",
+	"overview.pending": "Oczekujące",
+	"overview.allFolders": "Wszystkie foldery",
 	"overview.relay": "Relay",
 	"overview.directOnly": "Direct only",
 	"overview.addresses": "Known Addresses",
@@ -186,6 +192,8 @@ export const pl: Dictionary = {
 	"storage.empty": "No storage detected.",
 	"storage.readOnly": "RO",
 	"storage.readWrite": "RW",
+
+	"settings.locations": "Lokalizacje",
 
 	"shared.desc":
 		"Folders you joined from someone else's invite link appear here.",

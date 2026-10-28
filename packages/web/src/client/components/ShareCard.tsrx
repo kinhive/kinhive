@@ -19,7 +19,7 @@ export component ShareCard(&{
         <div class="flex items-center gap-3 mb-1.5">
           <h3
             class="text-lg font-semibold text-(--color-text-heading) leading-snug truncate"
-            title={share.name || share.id}
+            title={share.name || t("card.unnamed")}
           >
             {share.name || t("card.unnamed")}
           </h3>
@@ -49,23 +49,13 @@ export component ShareCard(&{
             }
           </div>
         </div>
-        <p class="text-sm text-(--color-text-secondary) mb-2">
-          {t("card.desc")}
-        </p>
-
-        <div
-          class="flex items-center gap-2 text-xs font-mono text-(--color-text-secondary) mb-2"
-        >
-          <span class="truncate">{share.id}</span>
-        </div>
 
         if (share.rootPath) {
-          <p class="text-xs text-(--color-text-muted) truncate">
+          <p class="text-xs text-(--color-text-muted) truncate mb-2">
             {`${t("card.root")} ${share.rootPath}`}
           </p>
         }
       </div>
-
       <div class="flex gap-2 w-full md:w-auto shrink-0">
         <button
           class="action-primary flex-1 md:flex-none"

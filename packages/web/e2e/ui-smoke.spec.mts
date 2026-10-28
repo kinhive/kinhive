@@ -50,6 +50,43 @@ const JOIN_DIALOG_TITLE = "Dodaj folder z linku";
 const JOIN_SUBMIT = "Dodaj";
 const JOIN_LINK_LABEL = "Link zaproszenia";
 const LINKS_STATUS_WORDS = ["Aktywny", "Wykorzystany", "Wyłączony"];
+const LOCATIONS_TAB_LABEL = "Lokalizacje";
+
+// A mounts payload as the container image ships it: real folder mounts plus
+// the system-file bind mounts that must never be offered as destinations.
+const MOUNTS_WITH_FILE_BINDS = [
+	{
+		source: "/dev/mapper/vg-root",
+		target: "/",
+		fsType: "ext4",
+		isReadOnly: false,
+	},
+	{ source: "/dev/sda1", target: "/home", fsType: "ext4", isReadOnly: false },
+	{
+		source: "/dev/mapper/vg-data",
+		target: "/srv/data",
+		fsType: "ext4",
+		isReadOnly: false,
+	},
+	{
+		source: "/dev/mapper/vg-root",
+		target: "/etc/hostname",
+		fsType: "ext4",
+		isReadOnly: false,
+	},
+	{
+		source: "/dev/mapper/vg-root",
+		target: "/etc/hosts",
+		fsType: "ext4",
+		isReadOnly: false,
+	},
+	{
+		source: "/dev/mapper/vg-root",
+		target: "/etc/resolv.conf",
+		fsType: "ext4",
+		isReadOnly: false,
+	},
+];
 const THEME_TO_DARK = "Przełącz na tryb ciemny";
 const THEME_TO_LIGHT = "Switch to light mode";
 const MIN_TOUCH_TARGET_PX = 44;
@@ -383,24 +420,36 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		page,
 	}, info) => {
 		test.skip(info.project.name !== "mobile", "mobile-only layout check");
-		const undersized = await page.evaluate((min) => {
-			return [
-				...document.querySelectorAll<HTMLElement>(
-					"button, a[href], input, textarea, select",
-				),
-			]
-				.filter((el) => el.offsetParent !== null)
-				.map((el) => {
-					const r = el.getBoundingClientRect();
-					const name =
-						el.getAttribute("aria-label") ??
-						el.textContent?.trim() ??
-						el.tagName;
-					return { name, w: Math.round(r.width), h: Math.round(r.height) };
-				})
-				.filter((t) => t.w < min || t.h < min);
-		}, MIN_TOUCH_TARGET_PX);
-		expect(undersized).toEqual([]);
+		const measure = async (state: string) => {
+			const undersized = await page.evaluate((min) => {
+				return [
+					...document.querySelectorAll<HTMLElement>(
+						"button, a[href], input, textarea, select, summary",
+					),
+				]
+					.filter((el) => el.offsetParent !== null)
+					.map((el) => {
+						const r = el.getBoundingClientRect();
+						const name =
+							el.getAttribute("aria-label") ??
+							el.textContent?.trim() ??
+							el.tagName;
+						return { name, w: Math.round(r.width), h: Math.round(r.height) };
+					})
+					.filter((t) => t.w < min || t.h < min);
+			}, MIN_TOUCH_TARGET_PX);
+			return undersized.map((t) => `${state}: ${t.name} ${t.w}x${t.h}`);
+		};
+		const problems = [...(await measure("overview"))];
+		await goToTab(page, LOCATIONS_TAB_LABEL);
+		problems.push(...(await measure("locations")));
+		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		await expect(
+			page.getByRole("dialog", { name: SHARE_DIALOG_TITLE }),
+		).toBeVisible();
+		problems.push(...(await measure("share dialog")));
+		await page.keyboard.press("Escape");
+		expect(problems).toEqual([]);
 	});
 
 	test("no developer preview copy in the Join form (finding 7)", async ({
@@ -503,5 +552,118 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 			LINKS_STATUS_WORDS.some((word) => meta.includes(word)),
 			`status word from the fixed vocabulary in ${meta}`,
 		).toBe(true);
+	});
+
+	test("folder suggestions list only directories (finding 8)", async ({
+		page,
+	}) => {
+		await page.route("**/api/mounts", (route) =>
+			route.fulfill({ json: MOUNTS_WITH_FILE_BINDS }),
+		);
+		await page.reload({ waitUntil: "domcontentloaded" });
+
+		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		const dialog = page.getByRole("dialog", { name: SHARE_DIALOG_TITLE });
+		await expect(dialog).toBeVisible();
+		await expect(
+			dialog.getByRole("button", { name: "data", exact: true }),
+		).toBeVisible();
+		await expect(
+			dialog.getByRole("button", { name: "hostname", exact: true }),
+		).toHaveCount(0);
+		await expect(
+			dialog.getByRole("button", { name: "hosts", exact: true }),
+		).toHaveCount(0);
+		await expect(
+			dialog.getByRole("button", { name: "resolv.conf", exact: true }),
+		).toHaveCount(0);
+		await page.keyboard.press("Escape");
+
+		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
+		const joinDialog = page.getByRole("dialog", { name: JOIN_DIALOG_TITLE });
+		await expect(joinDialog).toBeVisible();
+		await expect(
+			joinDialog.getByRole("button", { name: "data", exact: true }),
+		).toBeVisible();
+		await expect(
+			joinDialog.getByRole("button", { name: "hostname", exact: true }),
+		).toHaveCount(0);
+		await expect(
+			joinDialog.getByRole("button", { name: "hosts", exact: true }),
+		).toHaveCount(0);
+		await expect(
+			joinDialog.getByRole("button", { name: "resolv.conf", exact: true }),
+		).toHaveCount(0);
+		await page.keyboard.press("Escape");
+	});
+
+	test("locations list only directories and hide device paths behind details (finding 8)", async ({
+		page,
+	}) => {
+		await page.route("**/api/mounts", (route) =>
+			route.fulfill({ json: MOUNTS_WITH_FILE_BINDS }),
+		);
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await goToTab(page, LOCATIONS_TAB_LABEL);
+
+		const workspace = page.getByRole("main");
+		await expect(workspace.getByText("/srv/data")).toBeVisible();
+		await expect(workspace.getByText("/etc/hostname")).toHaveCount(0);
+		await expect(workspace.getByText("/etc/hosts")).toHaveCount(0);
+		await expect(workspace.getByText("/etc/resolv.conf")).toHaveCount(0);
+
+		const tech = workspace.locator("details", {
+			hasText: "/dev/mapper/vg-data · ext4",
+		});
+		await expect(tech).toHaveCount(1);
+		await expect(tech.locator("p")).toBeHidden();
+		await tech.locator("summary").click();
+		await expect(tech.locator("p")).toBeVisible();
+	});
+
+	test("desktop: activity is a right rail beside capped-width content (finding 10)", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "desktop", "desktop-only layout check");
+		const content = page.locator("main > section");
+		const rail = page.getByTestId("ActivityRail");
+		const card = page.getByTestId("ActivityCard");
+		await expect(rail).toBeVisible();
+		await expect(card).toBeHidden();
+
+		const contentBox = (await content.boundingBox())!;
+		const railBox = (await rail.boundingBox())!;
+		expect(contentBox.width).toBeLessThanOrEqual(960 + 2);
+		expect(contentBox.width).toBeGreaterThan(railBox.width);
+		expect(railBox.x).toBeGreaterThanOrEqual(
+			contentBox.x + contentBox.width - 2,
+		);
+
+		await page.setViewportSize({ width: 1600, height: 900 });
+		const wideBox = (await content.boundingBox())!;
+		expect(wideBox.width).toBeLessThanOrEqual(960 + 2);
+
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await goToTab(page, TABS[1].label);
+		await expect(rail).toBeVisible();
+	});
+
+	test("mobile: activity is a card at the end of Overview only (finding 10)", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "mobile", "mobile-only layout check");
+		const rail = page.getByTestId("ActivityRail");
+		const card = page.getByTestId("ActivityCard");
+		await expect(rail).toBeHidden();
+		await expect(card).toBeVisible();
+
+		const cardBox = (await card.boundingBox())!;
+		const deviceBox = (await page.locator("main details").boundingBox())!;
+		expect(cardBox.y).toBeGreaterThanOrEqual(
+			deviceBox.y + deviceBox.height - 2,
+		);
+
+		await goToTab(page, TABS[1].label);
+		await expect(card).toBeHidden();
 	});
 });
