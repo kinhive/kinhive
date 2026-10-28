@@ -540,6 +540,11 @@ pub async fn create_app_from_endpoint(
     // any later open and a plain open cannot block a later `start_sync()`.
     crate::handlers::join_pipeline::resume_joined_doc_syncs(&state).await;
 
+    // Live sync registration is in-memory in the iroh-docs engine, so owned
+    // shares (registered by `doc.share()` at ticket issuance) need it restored
+    // here as well.
+    services::share_service::resume_local_doc_syncs(&state.docs).await;
+
     // Deny-by-default: rebuild the hash → share index from the persisted doc
     // manifests before the router accepts connections, so blob authorization
     // never serves from an empty index. Runs after the sync resume above so it

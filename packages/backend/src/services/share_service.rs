@@ -148,6 +148,43 @@ pub async fn rebuild_blob_share_index(
     Ok(total)
 }
 
+/// Re-register live doc sync for every locally known space at startup.
+///
+/// The iroh-docs live engine tracks syncing spaces in memory only: ticket
+/// issuance (`doc.share()`) and join redemption (`doc.start_sync()`) register
+/// a space in the current process. Re-registering each space from `docs.list()`
+/// keeps incoming sync requests for shares created or joined before the
+/// restart acceptable, so incremental updates and tombstones keep replicating.
+pub async fn resume_local_doc_syncs(docs: &DocsApi) {
+    let mut list = match docs.list().await {
+        Ok(list) => list,
+        Err(err) => {
+            tracing::error!(error = %err, "failed to list docs for sync resume");
+            return;
+        }
+    };
+    while let Some(item) = list.next().await {
+        let (doc_id, _capability) = match item {
+            Ok(item) => item,
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to list doc for sync resume");
+                continue;
+            }
+        };
+        let doc = match docs.open(doc_id).await {
+            Ok(Some(doc)) => doc,
+            Ok(None) => continue,
+            Err(err) => {
+                tracing::warn!(share_id = %doc_id, error = %err, "failed to open doc for sync resume");
+                continue;
+            }
+        };
+        if let Err(err) = doc.start_sync(Vec::new()).await {
+            tracing::warn!(share_id = %doc_id, error = %err, "failed to re-register doc sync");
+        }
+    }
+}
+
 // ── Sync orchestration ───────────────────────────────────────────────────────
 
 /// Record a blocked or unmirrorable shared path as an

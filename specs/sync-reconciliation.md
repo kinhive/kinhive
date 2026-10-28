@@ -124,6 +124,7 @@ On application startup:
 
 - All Write-capable Spaces with persisted root paths get their watchers restored
 - All Read-capable Spaces with persisted mirror roots get background read-sync restarted
+- Live doc sync is re-registered for every locally known Space, so incoming sync requests for shares created or joined before the restart are accepted again
 - **SYNC-001 (MUST).** Sync resumes after an application restart without manual intervention
 
 ## § Conflict Recording
