@@ -165,6 +165,9 @@ test.describe("Kinhive UI smoke", () => {
 		await expect(
 			page.getByRole("heading", { name: JOIN_DIALOG_TITLE }),
 		).toBeHidden();
+		await expect(
+			page.getByRole("button", { name: JOIN_ACTION, exact: true }),
+		).toBeFocused();
 	});
 
 	test("theme toggle flips, persists across reload, and restores", async ({
@@ -188,6 +191,45 @@ test.describe("Kinhive UI smoke", () => {
 		await toggle.click();
 		await expect(html).toHaveAttribute("data-theme", initial);
 	});
+
+	test("mobile: modal fits the viewport as a bottom sheet", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+
+		const dialog = page.getByRole("dialog", { name: SHARE_DIALOG_TITLE });
+		await expect(dialog).toBeVisible();
+		const box = (await dialog.boundingBox())!;
+		expect(box.width).toBeLessThanOrEqual(390);
+		expect(box.height).toBeLessThanOrEqual(844 * 0.92 + 1);
+
+		await expect(dialog.getByRole("heading")).toHaveCount(1);
+		const closeBtn = dialog.getByRole("button", { name: "Close" });
+		await expect(closeBtn).toHaveText("✕");
+		const closeBox = (await closeBtn.boundingBox())!;
+		expect(closeBox.width).toBeGreaterThanOrEqual(44);
+		expect(closeBox.height).toBeGreaterThanOrEqual(44);
+
+		const primary = dialog.getByRole("button", {
+			name: "Create",
+			exact: true,
+		});
+		const cancel = dialog.getByRole("button", { name: "Cancel" });
+		await expect(primary).toBeVisible();
+		const primaryBox = (await primary.boundingBox())!;
+		const cancelBox = (await cancel.boundingBox())!;
+		expect(primaryBox.y, "primary action is bottom-most").toBeGreaterThan(
+			cancelBox.y,
+		);
+
+		const overflow = await page.evaluate(
+			() =>
+				document.documentElement.scrollWidth -
+				document.documentElement.clientWidth,
+		);
+		expect(overflow, "no horizontal overflow").toBeLessThanOrEqual(0);
+	});
 });
 
 test.describe("Known UX defects (expected to fail until redesign lands)", () => {
@@ -196,7 +238,6 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 	});
 
 	test("Escape closes the form dialog", async ({ page }) => {
-		test.fail(true, "modals do not handle Escape yet");
 		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
 		await expect(
 			page.getByRole("heading", { name: SHARE_DIALOG_TITLE }),
@@ -207,23 +248,37 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		).toBeHidden({
 			timeout: 2_000,
 		});
+		await expect(
+			page.getByRole("button", { name: SHARE_ACTION, exact: true }),
+		).toBeFocused();
 	});
 
 	test("form dialogs expose role=dialog with an accessible name", async ({
 		page,
 	}) => {
-		test.fail(true, "modals are plain divs without role=dialog");
 		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
 		await expect(
 			page.getByRole("dialog", { name: JOIN_DIALOG_TITLE }),
 		).toBeVisible({
 			timeout: 2_000,
 		});
+
+		for (let i = 0; i < 12; i += 1) {
+			await page.keyboard.press("Tab");
+			const insideDialog = await page.evaluate(() => {
+				const open = document.querySelector("dialog[open]");
+				return (
+					!!open &&
+					!!document.activeElement &&
+					open.contains(document.activeElement)
+				);
+			});
+			expect(insideDialog, "focus stays inside the open dialog").toBe(true);
+		}
 	});
 
 	test("mobile: no horizontal overflow on any tab", async ({ page }, info) => {
 		test.skip(info.project.name !== "mobile", "mobile-only layout check");
-		test.fail(true, "header actions and share IDs overflow the 390px viewport");
 		const overflowByTab: Record<string, number> = {};
 		for (const tab of TABS) {
 			await goToTab(page, tab.label);
@@ -253,7 +308,6 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		page,
 	}, info) => {
 		test.skip(info.project.name !== "mobile", "mobile-only layout check");
-		test.fail(true, "theme toggle is 32px and nav items 42px tall");
 		const undersized = await page.evaluate((min) => {
 			return [
 				...document.querySelectorAll<HTMLElement>(

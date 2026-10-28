@@ -4,6 +4,7 @@ import {
   onGlobalKeydown,
 } from "../utils/platform.mts";
 import type { WorkspaceTab } from "../types.mts";
+import { Modal } from "./Modal.tsrx";
 
 type CommandAction = {
   label: string;
@@ -90,40 +91,32 @@ export component CommandPalette(&{
     });
   });
 
-  if (isOpen) {
-    <div
-      class="fixed inset-0 bg-(--color-overlay) backdrop-blur-sm z-50 flex items-start justify-center pt-24 px-4"
-      onClick={() => {
-        isOpen = false;
-        filter = "";
-      }}
-    >
-      <div
-        class="w-full max-w-xl panel p-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <input
-          class="field-input"
-          type="text"
-          value={filter}
-          onInput={(e) => {
-            filter = (e.target as HTMLInputElement).value;
-          }}
-          placeholder="Type a command..."
-        />
-        <div class="mt-3 space-y-2 max-h-72 overflow-y-auto">
-          for (const action of actions.filter(
-            (a) => a.label.toLowerCase().includes(filter.toLowerCase()),
-          ); key action.label) {
-            <button
-              class="action-row w-full text-left"
-              onClick={() => runCommand(action)}
-            >
-              {action.label}
-            </button>
-          }
-        </div>
-      </div>
-    </div>
+  function closePalette() {
+    isOpen = false;
+    filter = "";
   }
+
+  <Modal title="Command Palette" {isOpen} onClose={closePalette}>
+    <input
+      class="field-input"
+      type="text"
+      value={filter}
+      onInput={(e) => {
+        filter = (e.target as HTMLInputElement).value;
+      }}
+      placeholder="Type a command..."
+    />
+    <div class="mt-3 space-y-2 max-h-72 overflow-y-auto">
+      for (const action of actions.filter(
+        (a) => a.label.toLowerCase().includes(filter.toLowerCase()),
+      ); key action.label) {
+        <button
+          class="action-row w-full text-left"
+          onClick={() => runCommand(action)}
+        >
+          {action.label}
+        </button>
+      }
+    </div>
+  </Modal>
 }

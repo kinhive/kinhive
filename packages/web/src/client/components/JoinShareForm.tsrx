@@ -1,6 +1,7 @@
 import { track } from "ripple";
 import type { MountInfo } from "../api-contracts.mts";
 import { getReadOnlyMountError } from "../utils/mountUtils.mts";
+import { Modal } from "./Modal.tsrx";
 import { MountQuickSelect } from "./MountQuickSelect.tsrx";
 
 type Props = {
@@ -60,119 +61,89 @@ export component JoinShareForm(&{
     }
   }
 
-  if (isOpen) {
-    <div
-      class="fixed inset-0 bg-(--color-overlay) backdrop-blur-sm z-50 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        class="w-full max-w-2xl panel p-5 md:p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div class="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <p
-              class="text-xs uppercase tracking-[0.2em] text-(--color-text-label)"
-            >
-              "Add Folder"
-            </p>
-            <h2 class="text-xl font-semibold text-(--color-text-heading)">
-              "Add Shared Folder"
-            </h2>
-          </div>
-          <button class="action-secondary" onClick={onClose} disabled={isBusy}>
-            "Close"
-          </button>
-        </div>
+  <Modal title="Add Shared Folder" {isOpen} {onClose} busy={isBusy}>
+    <div class="space-y-4">
+      <label class="space-y-1 block">
+        <span class="field-label">"Invite Link"</span>
+        <textarea
+          class="field-input min-h-28"
+          value={ticket}
+          onInput={(e) => {
+            ticket = (e.target as HTMLTextAreaElement).value;
+          }}
+          placeholder="Paste invite link"
+          disabled={isBusy}
+        />
+      </label>
 
-        <div class="space-y-4">
-          <label class="space-y-1 block">
-            <span class="field-label">"Invite Link"</span>
-            <textarea
-              class="field-input min-h-28"
-              value={ticket}
-              onInput={(e) => {
-                ticket = (e.target as HTMLTextAreaElement).value;
-              }}
-              placeholder="Paste invite link"
-              disabled={isBusy}
-            />
-          </label>
-
-          <label class="space-y-1 block">
-            <span class="field-label">"Destination directory"</span>
-            <div class="flex items-center gap-2">
-              <input
-                class="field-input"
-                type="text"
-                value={rootPath}
-                onInput={(e) => {
-                  rootPath = (e.target as HTMLInputElement).value;
-                  validationError = null;
-                }}
-                placeholder="/data/sync/peer-content"
-                disabled={isBusy}
-              />
-              <button
-                class="action-secondary"
-                onClick={pickPath}
-                disabled={isBusy || !onPickPath}
-              >
-                "Browse"
-              </button>
-            </div>
-          </label>
-
-          <MountQuickSelect
-            {mounts}
-            onSelectPath={(path) => {
-              rootPath = path;
+      <label class="space-y-1 block">
+        <span class="field-label">"Destination directory"</span>
+        <div class="flex items-center gap-2">
+          <input
+            class="field-input"
+            type="text"
+            value={rootPath}
+            onInput={(e) => {
+              rootPath = (e.target as HTMLInputElement).value;
               validationError = null;
             }}
+            placeholder="/data/sync/peer-content"
+            disabled={isBusy}
           />
-
-          if (validationError) {
-            <div
-              class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
-            >
-              {validationError}
-            </div>
-          }
-
-          <div
-            class="rounded-xl border border-(--color-border-input) bg-(--color-surface-muted) p-3 text-sm text-(--color-text-nav)"
+          <button
+            class="action-secondary"
+            onClick={pickPath}
+            disabled={isBusy || !onPickPath}
           >
-            <p class="font-semibold text-(--color-text-heading)">
-              "Link Details (preview stage)"
-            </p>
-            <p>
-              "Backend link-introspection endpoint is planned; this modal is now
-              the dedicated place for access and expiration preview."
-            </p>
-          </div>
-
-          <div class="flex justify-end gap-2">
-            <button
-              class="action-secondary"
-              onClick={onClose}
-              disabled={isBusy}
-            >
-              "Cancel"
-            </button>
-            <button
-              class="action-primary"
-              onClick={handleJoin}
-              disabled={isBusy || !ticket.trim()}
-            >
-              if (isBusy) {
-                "Adding..."
-              } else {
-                "Add Folder"
-              }
-            </button>
-          </div>
+            "Browse"
+          </button>
         </div>
+      </label>
+
+      <MountQuickSelect
+        {mounts}
+        onSelectPath={(path) => {
+          rootPath = path;
+          validationError = null;
+        }}
+      />
+
+      if (validationError) {
+        <div
+          class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
+        >
+          {validationError}
+        </div>
+      }
+
+      <div
+        class="rounded-xl border border-(--color-border-input) bg-(--color-surface-muted) p-3 text-sm text-(--color-text-nav)"
+      >
+        <p class="font-semibold text-(--color-text-heading)">
+          "Link Details (preview stage)"
+        </p>
+        <p>
+          "Backend link-introspection endpoint is planned; this modal is now the
+          dedicated place for access and expiration preview."
+        </p>
+      </div>
+
+      <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+        <button
+          class="action-primary"
+          onClick={handleJoin}
+          disabled={isBusy || !ticket.trim()}
+        >
+          if (isBusy) {
+            "Adding..."
+          } else {
+            "Add Folder"
+          }
+        </button>
+        <button class="action-secondary" onClick={onClose} disabled={isBusy}>
+          "Cancel"
+        </button>
       </div>
     </div>
-  }
+  </Modal>
 }

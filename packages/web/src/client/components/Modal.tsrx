@@ -1,0 +1,112 @@
+import { effect, track } from "ripple";
+import type { Children } from "ripple";
+
+type Props = {
+  title: string;
+  isOpen: boolean;
+  onClose: () => void;
+  busy?: boolean;
+  wide?: boolean;
+  children?: Children;
+};
+
+let modalCount = 0;
+
+export component Modal(&{
+  title,
+  isOpen,
+  onClose,
+  busy,
+  wide,
+  children,
+}: Props) {
+  const titleId = `modal-title-${modalCount += 1}`;
+  let &[dialogEl] = track<HTMLDialogElement | null>(null);
+  let trigger: HTMLElement | null = null;
+
+  function restoreFocus() {
+    if (dialogEl?.open && dialogEl?.isConnected) return;
+    const previous = trigger;
+    trigger = null;
+    if (previous && previous.isConnected) previous.focus();
+  }
+
+  function requestClose() {
+    if (busy) return;
+    onClose();
+    queueMicrotask(() => {
+      restoreFocus();
+    });
+  }
+
+  function handleKeyDown(e: KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    requestClose();
+  }
+
+  function handleCancel(e: Event) {
+    if (busy) e.preventDefault();
+  }
+
+  function handleBackdropClick(e: MouseEvent) {
+    if (e.target === e.currentTarget) requestClose();
+  }
+
+  function handleDialogClose() {
+    if (isOpen) onClose();
+  }
+
+  effect(() => {
+    const el = dialogEl;
+    const open = isOpen;
+    if (!el) return;
+    if (open && !el.open) {
+      trigger = document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+      el.showModal();
+      const firstField = el.querySelector<HTMLElement>(
+        "input, textarea, select",
+      );
+      (firstField ?? el).focus();
+    } else if (!open && el.open) {
+      el.close();
+      restoreFocus();
+    }
+  });
+
+  <dialog
+    class={`modal ${wide ? "modal-wide" : ""}`}
+    tabindex={-1}
+    ref={(el: HTMLDialogElement | null) => {
+      dialogEl = el;
+    }}
+    aria-labelledby={titleId}
+    onKeyDown={handleKeyDown}
+    onCancel={handleCancel}
+    onClick={handleBackdropClick}
+    onClose={handleDialogClose}
+  >
+    <div class="modal-header">
+      <h2 class="modal-title" id={titleId}>
+        {title}
+      </h2>
+      <button
+        class="btn btn-ghost btn-icon modal-close"
+        type="button"
+        aria-label="Close"
+        onClick={requestClose}
+        disabled={busy}
+      >
+        "✕"
+      </button>
+    </div>
+    if (isOpen) {
+      <div class="modal-body">
+        {children}
+      </div>
+    }
+  </dialog>
+}

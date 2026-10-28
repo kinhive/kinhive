@@ -5,6 +5,15 @@
 State: Defined
 Readiness: Ready after Story 80 lands (uses its `--tap`, `--radius-*` and `.btn` tokens); traced to finding 5 of `spdd/analysis/ui-redesign/redesign-proposal.md`.
 
+Progress: Implemented in `components/Modal.tsx` (native `<dialog>` opened with
+`showModal()`); the Share, Join, folder-details, remove-confirmation and command-palette
+overlays render through it and no bespoke overlay markup remains. Verified by the
+`Modal.tsx` unit tests (showModal on open, `aria-labelledby`, Escape/close-button close,
+busy guard, focus into the dialog and back to the trigger) and by the `ui-smoke` e2e suite
+running green with the finding 5 `test.fail` markers removed: dialog role and name, Escape
+close with focus return, Tab containment, a 390px bottom sheet no taller than 92dvh with the
+primary action bottom-most and no horizontal overflow, and an icon-only 44x44 close control.
+
 ## Story
 
 As a Kinhive user, including one using a keyboard or a screen reader, I want the Share and Join
@@ -80,38 +89,38 @@ From the UI/UX review (`spdd/analysis/ui-redesign/redesign-proposal.md`, publish
 
 ## Acceptance Criteria
 
-1. [ ] **Given** the Share or Join modal is open
+1. [x] **Given** the Share or Join modal is open
        **When** the accessibility tree is inspected
        **Then** it is a native `<dialog>` opened modally (implicit `role="dialog"`, `aria-modal` true)
        labelled by its visible title via `aria-labelledby`.
 
-2. [ ] **Given** a modal is open and not busy
+2. [x] **Given** a modal is open and not busy
        **When** the user presses Escape or activates the close icon button
        **Then** the modal closes and focus returns to the button that opened it.
 
-3. [ ] **Given** a modal is open
+3. [x] **Given** a modal is open
        **When** the user presses Tab repeatedly
        **Then** focus never reaches elements behind the dialog.
 
-4. [ ] **Given** a modal is busy submitting
+4. [x] **Given** a modal is busy submitting
        **When** the user presses Escape
        **Then** the modal stays open until the request settles.
 
-5. [ ] **Given** a 390px viewport
+5. [x] **Given** a 390px viewport
        **When** a modal opens
        **Then** it renders as a full-width bottom sheet no taller than 92dvh with the primary action
        as the bottom-most footer button, and causes no horizontal overflow.
 
-6. [ ] **Given** the modal header
+6. [x] **Given** the modal header
        **When** it renders
        **Then** there is no eyebrow label and no text "Close" button; the close control is an icon
        button at least 44x44 with an accessible name.
 
-7. [ ] **Given** the web client source
+7. [x] **Given** the web client source
        **When** this story is done
        **Then** every modal in `App.tsrx` and its components uses `Modal.tsrx` and no bespoke overlay
        remains.
 
-8. [ ] **Given** `packages/web/e2e/ui-smoke.spec.mts`
+8. [x] **Given** `packages/web/e2e/ui-smoke.spec.mts`
        **When** it runs after this story
        **Then** the finding 5 defect tests pass without `test.fail`.
