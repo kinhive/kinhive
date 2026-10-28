@@ -25,8 +25,11 @@ the spec it inspects.
    `MUST NOT`, and declarative rules like "is denied only when", "fail closed")
    carries a stable ID (`PREFIX-NNN`). Report statements with no ID, IDs defined
    twice, IDs no test cites and test citations of IDs no spec defines. Tooling:
-   `scripts/check-spec-ids.sh` (audit-only; per Story 68 step 6, `--strict`
-   becomes the hard gate once the audited set is clean).
+   `scripts/check-spec-ids.sh`, invoked at the end of
+   `scripts/check-spec-links.sh` (`pnpm check:spec-links`): duplicate, uncited
+   and dangling IDs already fail the check; unnumbered statements and shared
+   prefixes stay report-only until Story 68 step 6 flips them to the hard gate
+   (`--strict`).
 2. **Lifecycle-matrix cell sampling.** For every state-machine matrix
    (`specs/ticket-lifecycle.md`, the Entitlement Lifecycle Matrix, the
    share-sync matrix), exercise **every `restart` column cell at least once** and
@@ -85,3 +88,22 @@ the spec it inspects.
 - **Proposed resolution:** owner decision — confirm independent (non-cascading)
   revocation is intended and state it in the lifecycle matrix with a bound test,
   or implement cascade. Recorded from Story 70 AC 3 (PR #45), not decided here.
+
+### CONFORM-003 — `specs/authorization.md` replay-resistance row is stale on the rejoin cap
+
+- **Section:** `§ Entitlement Security Properties` ("Replay resistance" row) —
+  the Entitlement Lifecycle Matrix (`exhausted` × `claim`) points here.
+- **What the code does:** a re-claim by the already bound node reports
+  `use_count: 0` to the Cedar policy and does not consume use-count
+  (`packages/backend/src/handlers/join_pipeline.rs` `validate_entitlement`,
+  `packages/backend/src/protocol/entitlement_claim.rs` — both state that a
+  re-claim by the bound node is idempotent), so the bound grantee rejoins at any
+  `use_count`, including past `max_uses`. The cap only binds claims that would
+  bind a new grantee.
+- **Status:** STALE. The row says "Same nodeId can rejoin (within `max_uses`)",
+  which the code does not enforce for the bound node.
+- **Proposed resolution:** owner decision — either codify the idempotent rejoin
+  ("the bound grantee's re-claim is idempotent and never consumes use-count;
+  `max_uses` caps only claims binding a new grantee") and bind a test, or make
+  the rejoin consume/cap `use_count` in code. Found by the first conformance
+  audit (Story 68).

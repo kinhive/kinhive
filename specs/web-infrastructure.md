@@ -38,11 +38,21 @@ The web server serves static assets and proxies API requests to the backend.
   an unauthenticated `GET /api/nodeInfo` on the web port MUST answer `401` (proxy reaches the
   backend and the admin-token gate is on). `5xx`/connection errors mean the proxy is dead;
   `200` means the gate is off. Bound test: `infra/roles/kinhive/tasks/main.yml`
-  "Verify the web /api proxy reaches the backend" + `docker-compose.prod.yml` web healthcheck.
+  "Verify the web /api proxy reaches the backend" + `docker-compose.prod.yml` web healthcheck;
+  the probe's mechanics (upstream status passes through) are covered by
+  `packages/web/src/server.test.mts` § `passes through upstream status and body`.
 
 ### Unknown Routes
 
 - Returns HTTP 404 for any route not matching static assets or the API proxy.
+
+### Trust Boundary TB-WEB-PATH (web request paths → static files)
+
+**WEBPATH-001 (MUST).** A decoded request path is served only when it resolves
+inside the `public/` directory after canonicalization (realpath containment);
+every other path — undecodable, NUL-bearing, escaping via `..` or via a symlink
+out of `public/` — answers 404 per "Unknown Routes" above. Enforcing test
+module: `packages/web/src/server.test.mts`.
 
 ---
 

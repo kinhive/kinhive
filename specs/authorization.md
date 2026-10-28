@@ -27,11 +27,13 @@ The whitelist check happens after the TLS handshake is complete. An unknown peer
 
 Every incoming iroh-blobs `get`, `get_many` and `observe` request is intercepted and authorized per blob hash. Authorization is deny-by-default:
 
-- A hash is **tracked** when a share's document manifest references it. All entry kinds count (`file:`, `meta:file:`, `meta:name`, …) — share metadata blobs are share-scoped and require the same grant as file content; nothing is implicitly internal.
-- A request is allowed only when the requesting peer holds a projected peer grant for at least one share referencing the hash.
-- A hash no share references is denied unless it sits on the explicit `InternalBlobAllowList` (empty in production).
-- Store errors during grant lookup deny the request (fail closed); sync retries.
-- The hash → share index is rebuilt from the persisted doc manifests at startup, before the router accepts connections, and kept current on every doc entry publication and sync cycle.
+**Trust boundary TB-BLOB** — peer blob requests (`get`, `get_many`, `observe`) reach the blob store only through this authorization. Validation contract: the (hash, requester) pair resolves to a tracked hash plus a projected peer grant for a share referencing that hash (or a hash on the `InternalBlobAllowList`), and every other combination — including a failing store — is denied. Enforcing test module: `packages/backend/tests/blob_auth_security.rs`.
+
+- **AUTH-006 (MUST).** A hash is **tracked** when a share's document manifest references it. All entry kinds count (`file:`, `meta:file:`, `meta:name`, …) — share metadata blobs are share-scoped and require the same grant as file content; nothing is implicitly internal.
+- **AUTH-007 (MUST).** A request is allowed only when the requesting peer holds a projected peer grant for at least one share referencing the hash.
+- **AUTH-008 (MUST).** A hash no share references is denied unless it sits on the explicit `InternalBlobAllowList` (empty in production).
+- **AUTH-009 (MUST).** Store errors during grant lookup deny the request (fail closed); sync retries.
+- **AUTH-010 (MUST).** The hash → share index is rebuilt from the persisted doc manifests at startup, before the router accepts connections, and kept current on every doc entry publication and sync cycle.
 
 ## § Whitelist and Trust Persistence
 
@@ -78,12 +80,28 @@ Entitlement state is materialized from the event log into ticket projections.
 
 When a joiner calls `shareJoin` with an `entitlementId`:
 
-1. **AUTH-001.** The entitlement MUST exist in the projection, be pending, and not expired/revoked
+1. **AUTH-001.** The entitlement MUST exist in the projection and not be expired or revoked (claimability per state is settled by the Entitlement Lifecycle matrix below)
 2. If `grantee_node_id` is NULL, an `EntitlementClaimed` event binds it to the joiner's nodeId
 3. **AUTH-002.** If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
-4. The entitlement's Cedar policy is evaluated
-5. On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — this does not invalidate the grant of an already-claimed join
-6. Claims sharing an issued ticket are serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner
+4. **AUTH-003.** The entitlement's Cedar policy MUST be evaluated on every claim, identically on the local join path and on the remote entitlement-claim ALPN
+5. **AUTH-004.** On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — use-count exhaustion gates new claims only and MUST NOT cascade into grant revocation, so the grant of an already-claimed join stays valid (expiry is different: it additionally cascades into grant revocation at the enforcement sweep — § Periodic Authorization Enforcement)
+6. **AUTH-005.** Claims sharing an issued ticket MUST be serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner
+
+### Entitlement Lifecycle Matrix
+
+`exhausted` is a derived predicate (`use_count >= max_uses`), not a `TicketStatus`
+variant. The exhaustion-vs-expiry rule (AUTH-004): exhaustion gates new claims
+only; expiry additionally cascades into grant revocation. The `restart` column
+restores state by event replay (§ "Whitelist and Trust Persistence";
+`rebuild_blob_share_index` in `packages/backend/src/services/share_service.rs`).
+
+| State       | `claim`                                                                                                                                 | `sweep-tick`                                                                       | `restart`                                                                   | `grant-lookup`                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `pending`   | First claim binds the grantee and emits a grant for the binding winner — `claim_security.rs`, `entitlement_tests.rs`                    | Nothing until a lapsed `ExpiresAfter` moves it to `expired` — `api_grants.rs`      | Rebuilt verbatim by replay — `api_authorization.rs`, `entitlement_tests.rs` | No grant exists, so the blob is denied — `blob_auth_security.rs`     |
+| `claimed`   | A claim by another node is rejected (AUTH-002); the bound grantee rejoins — `claim_security.rs`, `api_authorization.rs`                 | Nothing until the deadline; then the expiry cascade — `api_grants.rs`              | Grant and whitelist rebuilt from events — `api_authorization.rs`            | Allowed while the projected grant survives — `blob_auth_security.rs` |
+| `exhausted` | An unbound node is denied at the policy gate (AUTH-004); the bound grantee's rejoin passes uncapped (CONFORM-003) — `claim_security.rs` | Nothing: exhaustion is not expiry (AUTH-004) — `domain::ticket_policy::tests`      | `use_count` survives replay, still exhausted — `entitlement_tests.rs`       | Existing grants stay valid — `blob_auth_security.rs`                 |
+| `expired`   | Denied (AUTH-001) — `claim_security.rs`, `join_pipeline_tests.rs`                                                                       | The deadline-aware sweep flips the status and revokes the grants — `api_grants.rs` | Replayed as `expired`, grants stay revoked — `api_authorization.rs`         | Denied once the sweep revoked the grant — `api_grants.rs`            |
+| `revoked`   | Denied (AUTH-001) — `api_authorization.rs`, `e2e_sync.rs`                                                                               | Owner-driven; the sweep enforces the pending grant revocations — `api_grants.rs`   | `Revoked` and `GrantRevoked` survive replay — `api_authorization.rs`        | Denied — the grant was revoked with it — `api_grants.rs`             |
 
 ## § Entitlement Security Properties
 
@@ -153,7 +171,7 @@ A background task enforces continuous authorization using a **deadline-aware** a
 
 On each enforcement cycle:
 
-1. **Entitlement expiry**: Entitlements whose temporal constraints have expired (e.g. `ExpiresAfter`) are represented as expired/revoked by ticket events. Use-count exhaustion is not expiry: it gates new claims only and never cascades into grant revocation, so an active sync keeps running until the grant's own deadline or an explicit revocation.
+1. **Entitlement expiry**: Entitlements whose temporal constraints have expired (e.g. `ExpiresAfter`) are represented as expired/revoked by ticket events. Use-count exhaustion is not expiry (AUTH-004): it gates new claims only and never cascades into grant revocation, so an active sync keeps running until the grant's own deadline or an explicit revocation.
 2. **Grant cascade**: Peer grants linked to newly expired entitlements are identified from projections and removed through peer events.
 3. **Sync task cleanup**: Read-sync tasks for affected shares are stopped (node-local; does not affect remote peers).
 4. **Whitelist cleanup**: Peers with no remaining projected grants are removed from the AuthHook whitelist in strict mode.

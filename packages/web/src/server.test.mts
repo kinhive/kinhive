@@ -144,6 +144,7 @@ describe("web server", () => {
 		expect(payload.body).toBe(JSON.stringify({ a: 1 }));
 	});
 
+	// Spec: specs/web-infrastructure.md § "API Proxy" (WEBPROXY-002)
 	it("passes through upstream status and body", async () => {
 		const res = await fetch(`${webBaseUrl}/api/upstream-error`);
 		const text = await res.text();
@@ -152,6 +153,7 @@ describe("web server", () => {
 		expect(text).toContain("upstream failed");
 	});
 
+	// Spec: specs/web-infrastructure.md § "Trust Boundary TB-WEB-PATH" (WEBPATH-001)
 	it("returns 404 for unknown routes", async () => {
 		const res = await fetch(`${webBaseUrl}/missing.txt`);
 		const text = await res.text();
@@ -189,6 +191,7 @@ describe("web server", () => {
 		},
 	);
 
+	// Spec: specs/web-infrastructure.md § "Trust Boundary TB-WEB-PATH" (WEBPATH-001)
 	it("rejects malformed and NUL percent encodings", async () => {
 		for (const rawPath of ["/%zz", "/%00secret", "/app%00.js"]) {
 			const res = await rawRequest(rawPath);
@@ -198,6 +201,7 @@ describe("web server", () => {
 		}
 	});
 
+	// Spec: specs/web-infrastructure.md § "Trust Boundary TB-WEB-PATH" (WEBPATH-001)
 	it("does not follow symlinks out of the public dir", async () => {
 		await fs.symlink(
 			path.join(tempRoot, "secret.txt"),
@@ -210,6 +214,7 @@ describe("web server", () => {
 		expect(res.body).not.toContain("SECRET");
 	});
 
+	// Spec: specs/web-infrastructure.md § "Trust Boundary TB-WEB-PATH" (WEBPATH-001)
 	it("resolves dot segments that stay inside the public dir", async () => {
 		const res = await rawRequest("/sub/../app.js");
 

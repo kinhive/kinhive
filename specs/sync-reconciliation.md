@@ -17,6 +17,20 @@ Read-sync progresses through phases:
 
 Per-file errors are recorded as conflicts (fault-tolerant — sync continues for other files).
 
+### Share Sync Lifecycle Matrix
+
+A `live-sync` cycle runs the phases above; `completed` and `error` are per-cycle
+outcomes inside `live-sync`, and `resumed` is the state after a process restart
+re-enters `live-sync` from persisted state. The `restart` column states the
+resume behavior proven by `packages/backend/tests/joiner_restart.rs` and the
+startup restoration in § "Watcher Restoration on Startup" (SYNC-001).
+
+| State       | `join`                                                                                                                                               | `restart`                                                                                                                      | `watcher-event`                                                                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `joined`    | The join starts the pipelines: watcher first on Write-capable spaces, `start_read_sync_background` on Read — `join_pipeline_tests.rs`, `api_sync.rs` | Persisted roots restore at startup: read-sync restarted (Read), watcher restored (Write) (SYNC-001) — `joiner_restart.rs`      | A local change becomes a doc entry plus a `mirror_state` record before the write completes (Write-capable only) — `packages/backend/src/fs/watcher.rs` tests |
+| `live-sync` | A repeat join short-circuits at ticket consumption (already bound) and leaves the running cycle alone — `join_pipeline_tests.rs`                     | The in-flight cycle dies with the process; startup restarts sync and the next cycle converges (SYNC-001) — `joiner_restart.rs` | Recorded in `mirror_state` first; the next cycle's plan skips its own write — `packages/backend/src/fs/watcher.rs` tests                                     |
+| `resumed`   | Already joined: ticket consumption short-circuits and no second pipeline starts — `join_pipeline_tests.rs`                                           | Same restoration as `joined` × `restart`, idempotent across repeated restarts (SYNC-001) — `joiner_restart.rs`                 | Same as `live-sync` × `watcher-event`: watchers keep running and events keep applying — `packages/backend/src/fs/watcher.rs` tests                           |
+
 ## § Bidirectional Sync
 
 <!-- Informed by: [User-story-5], [User-story-11] -->
@@ -60,6 +74,8 @@ iroh-docs uses CRDT semantics with Last-Write-Wins (LWW) for same key:
 ## § Peer Path Safety
 
 <!-- Informed by: packages/backend/src/sync/safe_path.rs, packages/backend/src/sync/wire_path.rs, requirements/[User-story-71]cross-os-path-policy.md -->
+
+**Trust boundary TB-DOC-KEY** (peer-supplied doc keys → filesystem paths). Validation contract: a key payload parses as a canonical relative path (no `..`, no absolute or rooted components, no NUL, no trailing separator), the materialized location stays under the share root even through symlinks, and a violation is recorded as a sync conflict and never written. Enforcing test modules: `sync::safe_path::tests`, `sync::safe_root::tests`, `sync::apply::tests` (unit) and `packages/backend/tests/api_compat.rs`.
 
 Doc keys received from remote peers (`file:<path>`) are attacker-controlled and are never used as filesystem paths verbatim. The `file:` payload is a **TB-DOC-KEY v2 wire path**: a byte string in canonical form (Story 71). Two layers enforce it — the grammar (`SafeRelativePath::parse`, byte-based and canonical-only, plus the lossless producer encoder `wire_path_from_local` in `packages/backend/src/sync/`) and containment (`SafeRoot`, which keeps the joined location under the mirror root even through symlinks).
 
@@ -108,7 +124,7 @@ On application startup:
 
 - All Write-capable Spaces with persisted root paths get their watchers restored
 - All Read-capable Spaces with persisted mirror roots get background read-sync restarted
-- This ensures sync resumes after application restart without manual intervention
+- **SYNC-001 (MUST).** Sync resumes after an application restart without manual intervention
 
 ## § Conflict Recording
 

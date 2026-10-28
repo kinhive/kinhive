@@ -46,7 +46,7 @@ describe("api response validation", () => {
 		vi.restoreAllMocks();
 	});
 
-	// Spec: specs/web-infrastructure.md § "Response Validation"
+	// Spec: specs/web-infrastructure.md § "Response Validation" (WEBCLIENT-001)
 	describe("well-shaped responses", () => {
 		it("passes a valid list payload through unchanged", async () => {
 			mockJsonResponse([validShare]);
@@ -93,7 +93,7 @@ describe("api response validation", () => {
 		});
 	});
 
-	// Spec: specs/web-infrastructure.md § "Response Validation"
+	// Spec: specs/web-infrastructure.md § "Response Validation" (WEBCLIENT-001)
 	describe("ill-shaped responses", () => {
 		it("rejects a missing required field with a clean validation error", async () => {
 			mockJsonResponse([{ name: "orphan" }]);
@@ -263,7 +263,7 @@ describe("api response validation", () => {
 		});
 	});
 
-	// Spec: specs/web-infrastructure.md § "Response Validation"
+	// Spec: specs/web-infrastructure.md § "Response Validation" (WEBCLIENT-002)
 	describe("validation error details", () => {
 		it("caps the issue list", async () => {
 			mockJsonResponse(Array.from({ length: 20 }, () => ({})));
