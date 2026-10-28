@@ -1,11 +1,11 @@
 # Analysis — Compose E2E Repair After FE Redesign
 
-| Field  | Value                                                                                     |
-| ------ | ----------------------------------------------------------------------------------------- |
-| ID     | GGQPA-XXX-202605082315-[Analysis]-compose-e2e-repair-after-fe-redesign                    |
-| Story  | Follow-up to `requirements/[User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md` |
-| Status | Local E2E selector repair implemented                                                     |
-| Author | Sisyphus                                                                                  |
+| Field  | Value                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------- |
+| ID     | GGQPA-XXX-202605082315-[Analysis]-compose-e2e-repair-after-fe-redesign                                              |
+| Story  | Follow-up to `spdd/archive/User-story-3/requirements/[User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md` |
+| Status | Local E2E selector repair implemented                                                                               |
+| Author | Sisyphus                                                                                                            |
 
 ---
 

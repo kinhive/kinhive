@@ -1,13 +1,13 @@
 # REASONS Canvas — ES Phase B: Projection Cache Layer
 
-| Field       | Value                                                                  |
-| ----------- | ---------------------------------------------------------------------- |
-| Canvas ID   | GGQPA-XXX-202605062330-[Canvas]-es-phase-b-projection-caches           |
-| Story       | `requirements/[User-story-12]full-event-sourcing-migration.md` Phase B |
-| Status      | Implemented                                                            |
-| Norms       | `spdd/template/backend-norms.md`                                       |
-| Safeguards  | `spdd/template/global-safeguards.md`                                   |
-| Predecessor | `spdd/prompt/GGQPA-XXX-202605060910-[Canvas]-es-phase-a-completion.md` |
+| Field       | Value                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| Canvas ID   | GGQPA-XXX-202605062330-[Canvas]-es-phase-b-projection-caches                                      |
+| Story       | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase B |
+| Status      | Implemented                                                                                       |
+| Norms       | `spdd/template/backend-norms.md`                                                                  |
+| Safeguards  | `spdd/template/global-safeguards.md`                                                              |
+| Predecessor | `spdd/prompt/GGQPA-XXX-202605060910-[Canvas]-es-phase-a-completion.md`                            |
 
 ---
 

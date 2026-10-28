@@ -208,11 +208,15 @@ rewrite_file() {
     out="$(git rev-parse --git-dir)/spdd-archive.$$"
     awk -v BINMODE=3 -v pairs="$pairs_file" -v final_nl="$final_nl" '
         function reesc(s,   out,i,c){ out=""; for(i=1;i<=length(s);i++){ c=substr(s,i,1); if(c~/[.*+?^${}()|[\]\\]/) out=out "\\" c; else out=out c } return out }
-        BEGIN { while ((getline line < pairs) > 0) { if(line=="") continue; idx=index(line,"\t"); if(idx>0){ o=substr(line,1,idx-1); n=substr(line,idx+1); oldre[o]=reesc(o); newv[o]=n; keys[k++]=o } }
+        BEGIN { S=sprintf("%c",1); E=sprintf("%c",2)
+                while ((getline line < pairs) > 0) { if(line=="") continue; idx=index(line,"\t"); if(idx>0){ o=substr(line,1,idx-1); n=substr(line,idx+1); oldre[o]=reesc(o); newv[o]=n; keys[k++]=o } }
                 # sort longest-first so a longer relative spelling wins over a
                 # shorter repo-relative substring (../spdd/x.md before spdd/x.md)
                 for(i=0;i<k;i++) for(j=i+1;j<k;j++) if(length(keys[j])>length(keys[i])){ t=keys[i]; keys[i]=keys[j]; keys[j]=t } }
-        { out=$0; for(i=0;i<k;i++) gsub(oldre[keys[i]], newv[keys[i]], out); if(NR>1) printf "\n"; printf "%s", out }
+        { out=$0
+          for(i=0;i<k;i++) gsub(oldre[keys[i]], S i E, out)
+          for(i=0;i<k;i++) gsub(S i E, newv[keys[i]], out)
+          if(NR>1) printf "\n"; printf "%s", out }
         END { if(final_nl) printf "\n" }
     ' "$f" > "$out"
     if cmp -s "$out" "$f"; then
@@ -248,7 +252,6 @@ build_pairs_for_file() {
     done < <(grep -oE '\]\([^)]*\)' "$f" 2>/dev/null | sed -E 's/^\]\(//; s/\)$//' || true)
 
     # 2. bare repo-path mentions of moved files (repo-relative and f-relative spellings)
-    local old_len old_suffix
     for old in "${!OLD_NEW_MAP[@]}"; do
         new="${OLD_NEW_MAP[$old]}"
         old_rel="$(spdd_relpath "$orig_dir" "$old" 2>/dev/null || true)"
@@ -256,12 +259,11 @@ build_pairs_for_file() {
         if [ -n "$old_rel" ] && [ -n "$new_rel" ] && [ "$old_rel" != "$new_rel" ]; then
             printf '%s\t%s\n' "$old_rel" "$new_rel" >> "$pairs_file"
         fi
-        # Repo-relative spelling for bare prose — only when it cannot collide as a
-        # suffix of the f-relative spelling (e.g. ../requirements/x.md vs requirements/x.md).
+        # Repo-relative spelling for bare prose. rewrite_file protects matches with
+        # sentinels before expanding them, so a rewritten path is never re-hit by a
+        # shorter pair that is a suffix of it.
         if [ "$old" != "$new" ]; then
-            old_len="${#old}"
-            old_suffix="${old_rel: -${old_len}}"
-            [ "$old_suffix" = "$old" ] || printf '%s\t%s\n' "$old" "$new" >> "$pairs_file"
+            printf '%s\t%s\n' "$old" "$new" >> "$pairs_file"
         fi
     done
 }
@@ -358,11 +360,11 @@ cmd_check() {
     [ -z "$stop" ] || story_state "$stop" >/dev/null
 
     if [ -f "$WAIVER_FILE" ]; then
-        local header_end
-        header_end="$(grep -n '^---$' "$WAIVER_FILE" | head -1 | cut -d: -f1)"
-        if [ -n "$header_end" ]; then
+        local first_entry
+        first_entry="$(grep -nE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' "$WAIVER_FILE" | head -1 | cut -d: -f1)"
+        if [ -n "$first_entry" ]; then
             local body total_rows
-            body="$(tail -n +"$((header_end + 1))" "$WAIVER_FILE")"
+            body="$(tail -n +"$first_entry" "$WAIVER_FILE")"
             total_rows="$(printf '%s\n' "$body" | grep -cE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' || true)"
             waiver_old="$(printf '%s\n' "$body" | grep -E '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' | awk -v c="$cutoff" '{ if ($2 < c) n++ } END { print n+0 }')"
             [ "$quiet" -eq 0 ] && [ "$waiver_old" -gt 0 ] && info "$waiver_old waiver entries older than $cutoff"
@@ -490,14 +492,14 @@ cmd_waivers() {
 
     [ -f "$WAIVER_FILE" ] || { info "no waiver file at $WAIVER_FILE"; return 0; }
 
-    local cutoff header_end
+    local cutoff first_entry
     cutoff="$(cutoff_date "$days")"
-    header_end="$(grep -n '^---$' "$WAIVER_FILE" | head -1 | cut -d: -f1)"
-    [ -n "$header_end" ] || { err "no header separator (---) in $WAIVER_FILE"; return 1; }
+    first_entry="$(grep -nE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' "$WAIVER_FILE" | head -1 | cut -d: -f1)"
+    [ -n "$first_entry" ] || { info "no waiver entries in $WAIVER_FILE"; return 0; }
 
     local header body
-    header="$(head -n "$header_end" "$WAIVER_FILE")"
-    body="$(tail -n +"$((header_end + 1))" "$WAIVER_FILE")"
+    header="$(head -n "$((first_entry - 1))" "$WAIVER_FILE")"
+    body="$(tail -n +"$first_entry" "$WAIVER_FILE")"
 
     local keep_entries="" current_entry="" current_date="" archived_count=0
     local month archive_file entry_header line
@@ -537,8 +539,7 @@ ${line}"
     flush_entry
 
     printf '%s\n\n%s' "$header" "$keep_entries" > "$WAIVER_FILE"
-    # strip trailing blank lines
-    awk 'NF{print} ' "$WAIVER_FILE" > "$WAIVER_FILE.tmp" 2>/dev/null || true
+    awk 'NF{last=NR} {buf[NR]=$0} END{for(i=1;i<=last;i++) print buf[i]}' "$WAIVER_FILE" > "$WAIVER_FILE.tmp" && mv "$WAIVER_FILE.tmp" "$WAIVER_FILE"
 
     git add -- "$WAIVER_FILE" "$ARCHIVE_DIR"/lightweight-waiver-*.md 2>/dev/null || true
     info "waivers: archived $archived_count entries older than $cutoff"

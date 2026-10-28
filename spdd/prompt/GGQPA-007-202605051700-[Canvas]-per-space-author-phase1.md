@@ -2,7 +2,7 @@
 
 ## Requirement
 
-Implements [User Story 7](../../requirements/[User-story-7]per-space-author-identity.md) Phase 1: prevent cross-space AuthorId correlation by generating a fresh AuthorId for each new space.
+Implements [User Story 7](../archive/User-story-7/requirements/[User-story-7]per-space-author-identity.md) Phase 1: prevent cross-space AuthorId correlation by generating a fresh AuthorId for each new space.
 
 ## Environment
 
@@ -12,7 +12,7 @@ Implements [User Story 7](../../requirements/[User-story-7]per-space-author-iden
 
 ## Analysis
 
-The privacy impact is documented in the [Evergreen Test Traceability analysis](../../spdd/analysis/GGQPA-XXX-202605031700-[Analysis]-evergreen-test-traceability.md) AuthorId Cross-Space Correlation Addendum.
+The privacy impact is documented in the [Evergreen Test Traceability analysis](../analysis/GGQPA-XXX-202605031700-[Analysis]-evergreen-test-traceability.md) AuthorId Cross-Space Correlation Addendum.
 
 ### Key Decision: Per-Space vs Shared Authors
 

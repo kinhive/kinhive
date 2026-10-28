@@ -1,12 +1,12 @@
 # REASONS Canvas — ES Phase A: Close Emission Gaps
 
-| Field      | Value                                                                  |
-| ---------- | ---------------------------------------------------------------------- |
-| Canvas ID  | GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps               |
-| Story      | `requirements/[User-story-12]full-event-sourcing-migration.md` Phase A |
-| Status     | Implemented                                                            |
-| Norms      | `spdd/template/backend-norms.md`                                       |
-| Safeguards | `spdd/template/global-safeguards.md`                                   |
+| Field      | Value                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| Canvas ID  | GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps                                          |
+| Story      | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A |
+| Status     | Implemented                                                                                       |
+| Norms      | `spdd/template/backend-norms.md`                                                                  |
+| Safeguards | `spdd/template/global-safeguards.md`                                                              |
 
 ---
 

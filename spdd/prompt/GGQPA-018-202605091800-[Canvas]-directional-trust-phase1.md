@@ -1,13 +1,13 @@
 # REASONS Canvas — Story 18 Phase 1: Directional Trust Domain Model
 
-| Field      | Value                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------- |
-| Canvas ID  | GGQPA-018-202605091800-[Canvas]-directional-trust-phase1                                    |
-| Story      | `requirements/[User-story-18]per-space-directional-trust-model.md` Phase 1                  |
-| Status     | Implemented                                                                                 |
-| Norms      | `spdd/template/backend-norms.md`                                                            |
-| Safeguards | `spdd/template/global-safeguards.md`                                                        |
-| Analysis   | `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md` |
+| Field      | Value                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------- |
+| Canvas ID  | GGQPA-018-202605091800-[Canvas]-directional-trust-phase1                                              |
+| Story      | `spdd/archive/User-story-18/requirements/[User-story-18]per-space-directional-trust-model.md` Phase 1 |
+| Status     | Implemented                                                                                           |
+| Norms      | `spdd/template/backend-norms.md`                                                                      |
+| Safeguards | `spdd/template/global-safeguards.md`                                                                  |
+| Analysis   | `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`           |
 
 ---
 

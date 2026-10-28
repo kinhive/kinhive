@@ -1,11 +1,11 @@
 # Analysis — Event-Sourcing Migration Squash
 
-| Field  | Value                                                             |
-| ------ | ----------------------------------------------------------------- |
-| ID     | GGQPA-XXX-202605082320-[Analysis]-event-sourcing-migration-squash |
-| Story  | `requirements/[User-story-12]full-event-sourcing-migration.md`    |
-| Status | Implemented                                                       |
-| Author | Sisyphus                                                          |
+| Field  | Value                                                                                     |
+| ------ | ----------------------------------------------------------------------------------------- |
+| ID     | GGQPA-XXX-202605082320-[Analysis]-event-sourcing-migration-squash                         |
+| Story  | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` |
+| Status | Implemented                                                                               |
+| Author | Sisyphus                                                                                  |
 
 ---
 

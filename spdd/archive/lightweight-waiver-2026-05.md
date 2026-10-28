@@ -1,0 +1,395 @@
+# Lightweight Waiver Archive: 2026-05
+
+Archived: 2026-10-28
+
+---
+
+## 2026-05-17 — Story 58 implementation (LEANN local semantic code search via MCP)
+
+- Scope: .devcontainer/{Dockerfile,devcontainer.json,fix-volume-ownership.sh,post-create.sh}, opencode.jsonc, package.json, scripts/leann-rebuild.sh (NEW), .gitignore, spdd/archive/User-story-58/requirements/[User-story-58]leann-local-semantic-code-search.md, requirements/README.md.
+- Why lightweight: Tooling-only change. No runtime behaviour of kinhive changes; the LEANN index lives at `.leann/` (gitignored, per-developer). The devcontainer changes (uv baked into Dockerfile, persistent `kinhive-uv-tools` volume, `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` / PATH wiring, post-create idempotent install) make the install survive rebuilds without redownloading PyTorch+CUDA on every container creation. No new domain concepts, no spec rewrites needed.
+- Risk check: `opencode.jsonc` and `devcontainer.json` validated as JSONC (parse OK, expected mcp/lsp/mounts/remoteEnv keys present). LEANN install verified end-to-end: `leann --version` resolves, `leann list` reports the `kinhive` index, `leann search kinhive "directional trust announcement scoping"` returns 5 high-quality hits all rooted in the directional-trust SPDD analyses (top score 0.584). Index build: 1782 chunks across 189 docs, ~16 MB on disk, scoped to tracked source + SPDD prose only (generated OpenAPI files filtered out via `grep -v packages/web/src/client/generated/`).
+- Follow-up: None for the install path. Optional next step is automating index refresh in a pre-commit hook — explicitly out of scope per the story's Scope Out section.
+
+## 2026-05-17 — Story 18 close-out (per-space trust UI + announce wire), Story 28 refinement, Story 55 implementation, Story 58 draft, TSRX MCP
+
+- Scope: packages/backend/src/{handlers/trust,services/trust_service,domain/trust_reducer,protocol/content_announce,lib}.rs, packages/backend/tests/{multi_source_download.rs,multi_peer_download.rs (NEW),common/{mod.rs,test_download_cluster.rs (NEW)}}, packages/web/src/client/{api-contracts.mts,api-rest.mts,api-data.mts,cache/{mutationPolicies.mts,queryKeys.mts},components/{SharePeerList.tsrx,ShareDetails.tsrx,SpaceTrustControls.tsrx (NEW),**tests**/SharePeerList.test.mts}}, packages/web/src/client/generated/openapi.{json,d.ts}, opencode.jsonc, requirements/[User-story-{18,28,55,58}].md, requirements/README.md.
+- Why lightweight: Story 18 closes the existing canvas with backend regression tests + UI plumbing only — no new domain concepts. Story 28 is a doc-only refinement that re-frames Phase 5 as deterministic AST/regex (matches what shipped) and defers LLM/SLM work to a new Phase 5b. Story 55 is purely a test harness (`TestDownloadCluster`) plus 4 integration tests covering already-shipped behaviour from Story 14 — no production code path changed beyond a small async-stream FIN fix in `content_announce.rs` to make the announce flow synchronously observable for tests (caught a real race). Story 58 is requirements-only. TSRX MCP is a tooling config edit. No new behaviour, no spec rewrites required.
+- Risk check: `cargo fmt --check` clean, `cargo clippy --tests -- -D warnings` clean, `cargo nextest` 96/96 across multi_peer_download + multi_source_download + reducer_tests + projection_cache_tests + api_trust. `pnpm exec tsrx-tsc --noEmit` exits 0, `pnpm test:frontend:unit` 123/123, `pnpm lint` clean (after `onChange` → `onUpdate` rename to satisfy ripple/control-flow-jsx). The `content_announce` change adds a server-side `send.finish()` and a client-side `recv.read_to_end(0)` checkpoint — strictly tightens the protocol's happy path; existing single-node multi_source_download tests continue to pass.
+- Follow-up: Phase 6 of Story 28 (`docs/spdd-guideline-audit-checklist.md`) lands in a separate cycle. Story 58 implementation (LEANN install + MCP wiring + index build) is a separate cycle whenever the developer chooses to opt in.
+
+## 2026-05-17 — Download stats, announcement batching, backward-compat removal, CI timeout fix, stories 54-55/57
+
+- Scope: packages/backend/src/{config,lib,services/share_service,store/content_provider_registry,sync/multi_source_download}.rs, packages/backend/tests/{join_pipeline_tests,memory_budget,multi_source_download}.rs, .github/workflows/ci.yml, opencode.jsonc, requirements/[User-story-{14,45,54,55,57}].md, requirements/README.md, spdd/analysis/GGQPA-{008,009}-\*, spdd/prompt/GGQPA-014-S5-\*
+- Why lightweight: Incremental improvements to Story 14 infrastructure — DownloadStatsTracker (content_provider_registry), content announcement batching (per-blob→per-cycle), backward-compat trust filtering removal, memory budget tests for BlobShareIndex (Story 45), CI timeout increase (30→45 min), opencode kiro plugin config. New stories 54/55/57 are requirements-only. No new domain concepts.
+- Risk check: All backend tests pass (95 unit + full integration suite), cargo fmt/clippy clean. Announcement batching reduces N×M → 1×M QUIC connections. Backward-compat removal is safe (app in development, no deployed consumers). CI timeout increase is infrastructure-only.
+- Follow-up: None.
+
+## 2026-05-16 — Story 36 completion, blob auth cleanup, dashboard fixes, story status updates
+
+- Scope: packages/backend/src/{blob_auth,handlers/peer_api,services/share_service,store/projection_cache}.rs, packages/backend/tests/{api_share_removal,projection_cache_tests}.rs, .github/{workflows/ci.yml,copilot-instructions.md}, scripts/generate-requirements-dashboard.sh, specs/authorization.md, requirements/[User-story-{28,36,37,38,39,41,45}].md, spdd/analysis/GGQPA-006-\*
+- Why lightweight: Multi-story housekeeping — Story 36 completion (rename list_projected_trusted_peers→list_projected_peers_with_grants, fix stale TrustAdded/TrustRemoved spec references), blob auth deregister_share + integration test (Story 6 refactor follow-up), dashboard script fix for deferred+partial detection, story status updates (28→Partial, 37/38/39/41→Done), new draft Story 45 + scalability analysis. No new domain concepts.
+- Risk check: All backend tests pass (89 unit + full integration suite), cargo fmt/clippy clean. Rename is a safe refactor (3 call sites). Spec updates align docs with actual PeerEvent variants. Dashboard fix is output-only.
+- Follow-up: None.
+
+## 2026-05-16 — Blob auth, bulk conflict resolve, CI consolidation, readiness enforcement
+
+- Scope: packages/backend/src/{blob_auth.rs (NEW),lib.rs,api_types.rs,handlers/shares.rs,services/share_service.rs}, packages/backend/tests/join_pipeline_tests.rs, packages/web/src/client/{api-contracts.mts,api-data.mts,api-rest.mts,cache/mutationPolicies.mts,components/ShareDetails.tsrx}, .github/{workflows/ci.yml,copilot-instructions.md}, Cargo.toml, docs/spdd-workflow-reference.md, scripts/generate-requirements-dashboard.sh, requirements/[User-story-{6,16,40,43}].md
+- Why lightweight: Multiple targeted implementations across existing stories — blob-level auth (Story 6 Phase 3) uses iroh-blobs EventSender interception pattern (no new domain concepts), bulk conflict resolve endpoint/UI (Story 16 Phase 3), CI consolidation from 6→3+publish jobs (Story 43), Readiness enforcement in dashboard generator. No new domain concepts or external protocol changes.
+- Risk check: All 304+ backend tests pass (88 unit + 216 integration), cargo fmt/clippy clean. Blob auth is fail-open for unknown hashes (safe default). CI changes are infrastructure-only. Bulk resolve reuses existing single-resolve logic.
+- Follow-up: Story 6 Phase 3 integration test (multi-peer blob fetch) deferred — requires multi-peer test harness.
+
+## 2026-05-16 — Conflict resolution activity logging, cache invalidation, auth spec, test strategy
+
+- Scope: packages/backend/src/{store/activity,services/share_service}.rs, packages/backend/tests/api_conflicts.rs, packages/web/src/client/{api-data.mts,cache/mutationPolicies.mts}, specs/authorization.md, .github/instructions/backend.instructions.md, .vscode/settings.json, requirements/[User-story-{6,16,44}].md
+- Why lightweight: Complete remaining acceptance criteria for Story 16 (activity logging, cache invalidation), update auth spec for Story 6 Phase 2 TTL cache, add test strategy instructions. No new domain concepts.
+- Risk check: All backend tests pass (including new `resolve_conflict_clears_it_and_logs_activity` integration test), clippy clean, web build succeeds.
+- Follow-up: None.
+
+## 2026-05-16 — Enum-ification, conflict resolution, auth TTL cache, .tsrx formatting
+
+- Scope: packages/backend/src/{api*types,handlers/*,services/share*service,sync/progress,domain/space,store/mirror_state,lib}.rs, packages/backend/tests/{api_grants,api_invites,join_pipeline_tests}.rs, packages/web/src/client/{api-contracts.mts,generated/openapi.d.ts,components/*.tsrx,hooks/\*.tsrx,App.tsrx}, .prettierrc.json, .gitmessage.spdd.txt, requirements/[User-story-{6,16,43}].md
+- Why lightweight: Multiple targeted improvements — enum-ification of string-typed API fields (mode→ShareCapability, status→TicketStatus, phase→SyncPhase, etc.), conflict resolution endpoint + UI buttons, auth TTL cache for sync loop, .tsrx 2-space formatting config, flaky test fix (wait_until polling), story status updates, CI minutes story creation, git template update. No new domain concepts.
+- Risk check: All 249 backend tests pass, cargo fmt/clippy clean, web build succeeds. Wire format changes (InviteListItem.status lowercase, enum-typed fields) are intentional and tests updated. OpenAPI types regenerated.
+- Follow-up: Update specs/authorization.md for auth cache behavior. Story 43 (CI minutes) is planning only.
+
+## 2026-05-16 — User Story 9: Smart entitlement expiry enforcement
+
+- Scope: packages/backend/src/lib.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/services/peer_service.rs, packages/backend/src/services/share_service.rs, packages/backend/tests/api_grants.rs, packages/backend/tests/join_pipeline_tests.rs, specs/authorization.md, requirements/[User-story-9]
+- Why lightweight: Behavioral improvement to existing enforcement mechanism (Approach A from user story). No new domain concepts, no API surface change, no new modules. The only visible change is timing (enforcement fires at the deadline instead of next polling tick).
+- Risk check: All backend tests pass (200+ including new `enforcement_loop_fires_at_deadline` integration test). Existing cascade behavior (grant removal, sync stop, whitelist cleanup) is fully preserved. Fallback sweep guarantees correctness under clock drift.
+- Follow-up: None required.
+
+## 2026-05-16 — CI fix (ConsumerBound in ALPN handler) + support.rs refactor + dashboard sort
+
+- Scope: packages/backend/src/protocol/entitlement_claim.rs, packages/backend/src/domain/ticket_reducer.rs, packages/backend/src/services/share_service.rs, packages/backend/src/services/invite_service.rs, packages/backend/tests/\*\*, package.json, scripts/generate-requirements-dashboard.sh, requirements/README.md
+- Why lightweight: Bug fix (ALPN handler missing ConsumerBound event + Claimed→Revoked reducer transition + share removal filter), test infrastructure refactor (support.rs → common/support.rs), and tooling improvement (dashboard sort order). No new domain concepts or external API surface changes.
+- Risk check: All backend tests pass (86 unit + full integration suite). ConsumerBound addition aligns local and remote claim paths. Reducer transition is a missing valid state transition. Share removal filter is a correctness fix. support.rs refactor is pure code organization. Dashboard sort is output-only change.
+- Follow-up: None required.
+
+## 2026-05-17 — CI fix (nextest), Stories 47-53, Story 23 revision, GGQPA-008 analysis
+
+- Scope: .github/workflows/ci.yml, requirements/[User-story-{23,47,48,49,50,51,52,53}].md, spdd/analysis/GGQPA-008-\*
+- Why lightweight: CI bugfix (missing cargo-nextest install step), new draft user stories (requirements-only), Story 23 requirement revision (idle/on-demand triggers), trust ACK strategy analysis. No code changes in this scope — code changes are covered by SPDD full (Story 14 Stages 4-6 with Canvases).
+- Risk check: CI fix is a one-line step addition. Stories are requirements documents only. Analysis is documentation.
+- Follow-up: None.
+
+## 2026-05-17 — Story 45 Tier 1+2 (BlobShareIndex), Story 23 readiness, Story 46 creation, peer_service extraction, architecture analysis
+
+- Scope: packages/backend/src/{blob_auth,services/share_service,services/peer_service,handlers/peer_api,services/mod}.rs, packages/backend/Cargo.toml, .github/patterns-inventory.md, requirements/[User-story-{23,45,46}].md, spdd/analysis/GGQPA-007-\*
+- Why lightweight: Story 45 Tier 1+2 is a performance optimization (sharded index, compact ShareId, SmallVec) with no API surface change. Story 46 is a new draft story (deferred). Story 23 readiness is requirements-only. Peer_service extraction is a refactor. Architecture analysis is documentation. No new domain concepts.
+- Risk check: All 255+ backend tests pass (93 unit + full integration suite), cargo fmt/clippy clean. BlobShareIndex rewrite maintains identical observable behavior — 8 new unit tests cover all paths.
+- Follow-up: None.
+
+## 2026-05-15 — Stories 37-42 + self-join guard + CI improvements
+
+- Scope: packages/backend/tests/**, packages/backend/src/services/invite_service.rs, scripts/hooks/**, scripts/archive-waiver-entries.sh, .cargo/config.toml, .config/nextest.toml, .devcontainer/\*\*, lefthook.yml, package.json, requirements/[User-story-41], requirements/[User-story-42]
+- Why lightweight: CI/DX tooling (mold linker, nextest, api.rs split, tree-sitter advisory lint, waiver archiving) + one-line guard bugfix (self-join rejection). No new domain concepts or external API surface changes.
+- Risk check: All 365 backend tests pass. Self-join is a simple guard with dedicated integration test. AST lint is advisory-only (always exits 0). Archiving is manual-run utility.
+- Follow-up: None required.
+
+## 2026-05-02 — Multi-session refactoring + SPDD tooling bootstrap
+
+- Scope: packages/backend, packages/web, scripts/hooks, .husky, .github/copilot-instructions.md
+- Why lightweight: five targeted bug fixes and two UI improvements with clear root cause; no new domain concepts. SPDD enforcement tooling itself bootstraps the process. Mount filter, ticket reuse, TicketsTab map, theme prefs, button labels, and hook scaffolding.
+- Risk check: all changes are self-contained improvements with full test coverage (backend tests pass). No new external API contracts.
+- Follow-up: once the first feature-level story is built post-bootstrap, use full SPDD flow.
+
+## 2026-05-02 — Bidirectional sync refactoring and conflict resolution docs
+
+- Scope: packages/backend/src/handlers/shares.rs, join_pipeline.rs, lib.rs, reconciler.rs; tests/e2e/test_backend_e2e.test.mts; todos/
+- Why lightweight: three targeted refactors to existing bidirectional sync feature (already tested, no new user-facing behavior): (1) Extract `start_bidirectional_sync` helper to reduce duplication, (2) Document LWW conflict semantics and known limitations in reconciler module docs (preparation for future concurrent-write detection), (3) Test hardening with `pollUntil` for resilience against race conditions. No new capabilities or APIs.
+- Risk check: Refactors are local (single module or file-level) with no cross-component behavior changes. E2E test passes (31/31 backend tests). Cargo fmt + clippy + cargo test all pass. Documentation addition has zero runtime impact.
+- Follow-up: Watcher-origin tracking (Option A for reducing redundant downloads) deferred to separate refactor; documented in `spdd/archive/User-story-5/requirements/[User-story-5]watcher-origin-tracking-for-bidirectional-sync.md`.
+
+## 2026-05-03 — Migrate todos/ to SPDD artifacts, commit template, stale-reference cleanup
+
+- Scope: todos/, requirements/, spdd/analysis/, spdd/review/, docs/, README.md, .github/, packages/backend/README.md, packages/backend/src/fs/README.md, .gitmessage.spdd.txt, scripts/hooks/prepare-commit-msg-spdd-template.sh, .husky/prepare-commit-msg, package.json
+- Why lightweight: Process/governance migration of legacy todo files to SPDD-compliant artifacts (requirements/ stories, spdd/analysis/ docs). No runtime code changes. New prepare-commit-msg hook is developer tooling only. All markdown-only edits plus a shell script.
+- Risk check: No runtime behavior changes. All edits are documentation, metadata, and developer tooling. No APIs affected.
+- Follow-up: None — migration is complete. Future work tracked via requirements/ and spdd/analysis/.
+
+## 2026-05-03 — Project assessment and trusted peer multi-source sync analysis
+
+- Scope: spdd/analysis/GGQPA-XXX-202605031500-[Analysis]-project-assessment-and-trusted-peer-design.md
+- Why lightweight: Strategic analysis document only — no runtime code changes, no new APIs. Research-based artifact comparing BitTorrent/Syncthing/Iroh approaches for multi-source sync and trusted peer concepts.
+- Risk check: Pure documentation; zero runtime impact. Proposals are design-only, not implemented.
+- Follow-up: Implementation of Proposal A (hash-based dedup) and B (multi-provider registry) will use full SPDD flow when started.
+
+## 2026-05-03 — Package identity, continuous auth requirement, and repo structure analysis
+
+- Scope: spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-package-identity-auth-stack-repo-structure.md, requirements/[User-story-6]continuous-authorization-enforcement.md, spdd/review/lightweight-waiver.md
+- Why lightweight: Analysis and requirements documents only — no runtime code changes. Defines the "Space" package concept (mutable identifiable content unit), documents 7 authorization gaps as a phased user story, and proposes incremental repo restructuring. All design artifacts.
+- Risk check: Pure documentation; zero runtime impact. No code, APIs, or behavior changed.
+- Follow-up: Auth hardening (Phase 1: revocation takes effect) and repo restructure (Phase A: auth_service extraction) will use full SPDD flow.
+
+## 2026-05-03 — Evergreen test traceability analysis + AuthorId privacy finding
+
+- Scope: spdd/analysis/GGQPA-XXX-202605031700-[Analysis]-evergreen-test-traceability.md, spdd/review/lightweight-waiver.md
+- Why lightweight: Analysis document only — evaluates 4 approaches for test→requirement traceability, recommends living specs with SPDD integration. Includes AuthorId cross-space correlation privacy finding. No runtime code changes.
+- Risk check: Pure documentation; zero runtime impact.
+- Follow-up: Create `specs/` directory and initial spec files when implementing the recommended approach.
+
+## 2026-05-04 — Stories, analyses, and spec clarifications (no code changes)
+
+- Scope: requirements/ (3 new stories), spdd/analysis/ (3 new analyses), specs/ (space-identity, authorization, sync-reconciliation updates)
+- Why lightweight: All documentation — new requirement stories, strategic analyses, and spec clarifications. No runtime code changes.
+- Risk check: Zero runtime impact. Spec updates are clarifications of existing behavior (sync-stop is node-local), not behavior changes. Space identity expansion note is forward-looking design intent.
+- Follow-up: Stories 9–11 will use full SPDD when implemented. Event-sourcing analysis will generate a REASONS Canvas when promoted to active story.
+
+## 2026-05-05 — Bidirectional sync e2e tests (Story 5 Phase 3)
+
+- Scope: packages/backend/tests/e2e_sync.rs
+- Why lightweight: Test-only addition — two new bidirectional sync e2e tests completing Story 5 Phase 3 acceptance criteria. No production code changes.
+- Risk check: Tests exercise existing behavior (write-joiner sync, concurrent writes). No API or behavior changes.
+- Follow-up: None.
+
+## 2026-05-05 — Vitest v4 upgrade
+
+- Scope: package.json, packages/web/package.json, pnpm-lock.yaml
+- Why lightweight: Dependency version bump (v3→v4) with no code changes needed. All 111 frontend tests pass without modification.
+- Risk check: Breaking changes reviewed (migration guide). None apply: no coverage config, no workspace config, no pool options, no deprecated APIs used.
+- Follow-up: None.
+
+## 2026-05-05 — Spec-link enforcement and audit script
+
+- Scope: scripts/check-spec-links.sh, package.json, 4 frontend test files (spec comments only)
+- Why lightweight: Adding infrastructure script + annotations; no behavior change.
+- Risk check: Frontend test comments are non-functional; audit script is read-only.
+- Follow-up: Consider promoting frontend spec links to enforced in --strict mode once coverage improves.
+
+## 2026-05-05 — Drop per-space author backwards compat + CI format fix
+
+- Scope: watcher.rs, share_service.rs, join_pipeline.rs, space-identity.md, SPDD canvas (format only)
+- Why lightweight: Simplification — removes fallback to author_default(), requires all spaces to have a per-space author. No new features.
+- Risk check: No users affected (dev-only project). Join pipeline now creates per-space author for write joiners. All 243+ tests pass.
+- Follow-up: None.
+
+## 2026-05-05 — Requirements dashboard auto-generation hook
+
+- Scope: scripts/generate-requirements-dashboard.sh, .husky/pre-commit, package.json, .github/patterns-inventory.md
+- Why lightweight: Tooling/infrastructure — pre-commit hook auto-regenerates requirements/README.md from story file status sections. No runtime code changes.
+- Risk check: Script is read-only against story files; generates only README.md. Zero runtime impact.
+- Follow-up: None.
+
+## 2026-05-06 — Phase A completion SPDD artifacts (no code changes)
+
+- Scope: requirements/[User-story-12] (A.4–A.7 sub-items), spdd/analysis/sync-progress-event-throttle, spdd/prompt/es-phase-a-completion canvas, spdd/prompt/es-phase-a-emission-gaps (updated out-of-scope), requirements/README.md (regenerated)
+- Why lightweight: Documentation and SPDD artifacts only — no runtime code changes. Prepares canvas and analysis for next implementer.
+- Risk check: Zero runtime impact. Canvas describes additive emit calls only.
+- Follow-up: Implement Phase A.4–A.6 using the completion canvas; resolve throttle design gate before Phase A.7.
+
+## 2026-05-09 — New stories (13–17) + docs directory restructuring
+
+- Scope: requirements/ (5 new stories), docs/ (6 files moved/deleted), spdd/analysis/ (5 design docs relocated), specs/ (4 provenance comments updated), .github/ (2 reference updates), README.md, docs/README.md
+- Why lightweight: Requirements documentation + file migration. No runtime code changes. Stories are proposals/drafts. Docs restructuring is file moves + reference updates only.
+- Risk check: Zero runtime impact. No production code changed. All file moves preserve git history. Reference updates are provenance comments and index links.
+- Follow-up: Stories 13–17 will use full SPDD when implementation begins.
+
+## 2026-05-09 — Fix compose E2E: always use container paths for backend API
+
+- Scope: tests/e2e/test_search_ui.compose.spec.ts
+- Why lightweight: Bugfix — `localPeerPaths` logic sent host filesystem paths to Docker-container backends via API, causing 100% test failure in CI. Root cause is clear, fix is self-contained.
+- Risk check: Only test infrastructure changed; no production code. Container paths (`/shared/`, `/sync/`) are always correct for compose E2E since backends always run inside Docker.
+- Follow-up: None.
+
+## 2026-05-05 — UI behavior specs + frontend spec annotations
+
+- Scope: specs/ui-components.md, specs/web-infrastructure.md, 13 frontend test files (spec comments only)
+- Why lightweight: Documentation-only — reverse-engineered UI behavior specs from existing frontend tests, added Spec: annotations to all 16 test files. No functional code changes.
+- Risk check: All 111 frontend tests pass unchanged. Spec comments are non-functional.
+- Follow-up: None.
+
+## 2026-05-09 — Bilateral trust analysis, ES instructions, protocol layer vision
+
+- Scope: spdd/analysis/GGQPA-XXX-202605091500-\*, requirements/Stories 13-15-17, .github/copilot-instructions.md, .github/instructions/backend.instructions.md, docs/README.md
+- Why lightweight: Strategic analysis + requirements refinement + agent instruction updates. No source code changes, only documentation/analysis/requirements artifacts.
+- Risk check: Zero runtime impact. Analysis documents future direction; Story 14 stages renumbered with bilateral trust stage inserted; backend instructions codify existing event-sourcing pattern already in use.
+- Follow-up: Each Story 14 stage requires full SPDD cycle when implementation begins.
+
+## 2026-05-09 — Trust model revision, Story 14 split, vulnerability triage
+
+- Scope: spdd/analysis/GGQPA-XXX-202605091500-\*, requirements/Stories 13-14-18-19, .github/copilot-instructions.md
+- Why lightweight: Revised analysis (bilateral→directional trust), split Story 14 Stage 2 into Story 18, created Story 19 for Dependabot triage. No source code changes.
+- Risk check: Zero runtime impact. All changes are requirements/analysis/documentation artifacts.
+- Follow-up: Story 18 requires full SPDD when implementation begins. Story 19 Phase 1 (minimatch override) is a quick fix.
+
+## 2026-05-09 — Fix CI prettier: add .md to lint-staged, fix dashboard badges
+
+- Scope: package.json, scripts/format-changes.sh, scripts/generate-requirements-dashboard.sh, .github/instructions/agent-formatting.md, requirements/Story 20, 4 unformatted .md files
+- Why lightweight: Bugfix — CI failing on unformatted markdown. Root cause: lint-staged and format-changes.sh excluded `.md` files. Dashboard script wrongly badged "Proposed" stories as ✅ when readiness contained "complete".
+- Risk check: lint-staged glob change adds `.md` to pre-commit prettier; no runtime impact. Dashboard fix is cosmetic.
+- Follow-up: None.
+
+## 2026-05-09 — Story 19 Phase 1: minimatch pnpm override
+
+- Scope: package.json (pnpm.overrides), pnpm-lock.yaml, requirements/Story 19
+- Why lightweight: Security remediation — add pnpm.overrides to force minimatch>=10.2.3 for transitive dependency via bash-language-server. No production code changes.
+- Risk check: Override only affects devDependency resolution. bash-language-server tested and working. All minimatch instances now at 10.2.5.
+- Follow-up: Phase 2 (hickory) blocked on Iroh upstream — monitor releases.
+
+## 2026-05-09 — Story 10: Raise polling fallback intervals
+
+- Scope: packages/backend/src/fs/watcher_config.rs, packages/backend/src/fs/watcher.rs, specs/watcher-behavior.md, requirements/Story 10
+- Why lightweight: Config default change — raise polling min from 2s→10s, max from 30s→120s. No new behavior, no API changes. Polling loop non-overlap and fallback warning already existed.
+- Risk check: All 255 backend tests pass. E2e tests set their own poll intervals (1s) so unaffected. Spec updated.
+- Follow-up: None.
+
+- Scope: .vscode/mcp.json (new), .devcontainer/devcontainer.json, .devcontainer/README.md, opencode.jsonc, .github/copilot-instructions.md
+- Why lightweight: Tooling — replace bash wrapper script with direct `npx @playwright/mcp` invocation in MCP configs. Move MCP server definitions from devcontainer.json to `.vscode/mcp.json`. Add context7 usage section to copilot-instructions. No runtime code changes.
+- Risk check: Zero runtime impact. MCP configs are developer tooling only. Bash script kept for headed-mode fallback.
+- Follow-up: None.
+
+## 2026-05-10 — Story 6: Status audit and gap documentation
+
+- Scope: requirements/[User-story-6]continuous-authorization-enforcement.md
+- Why lightweight: Requirements status update only — audited Phase 1-2 acceptance criteria against existing implementation. Phase 1 revocation cascade already implemented via Story 12 event sourcing. No source code changes.
+- Risk check: Zero runtime impact. Requirements-only update.
+- Follow-up: Phase 2 per-cycle Cedar re-evaluation and Phases 3–5 pending future work.
+
+## 2026-05-10 — Story 1 Phase 3: CI memory budget job
+
+- Scope: .github/workflows/ci.yml, requirements/[User-story-1]
+- Why lightweight: CI config addition — add memory-budget job running `--ignored memory_budget` tests. No runtime code changes.
+- Risk check: New CI job is additive. Runs `#[ignore]` tests already in the repo. Budget constants defined in existing test file.
+- Follow-up: None — Story 1 fully complete.
+
+## 2026-05-10 — Story 16 Phase 1 backend: conflicts API endpoint
+
+- Scope: packages/backend/src/api_types.rs, packages/backend/src/handlers/shares.rs, packages/backend/src/lib.rs, packages/backend/src/store/mirror_state.rs, packages/backend/tests/api.rs, specs/sync-reconciliation.md, requirements/Story 16
+- Why lightweight: Single read-only API endpoint exposing existing `sync_conflicts` table data. No new domain events, no state mutation, no business logic. Pure query handler.
+- Risk check: All 269 backend tests pass including new conflict endpoint test. `ConflictKind::as_str` visibility widened from private to public (no behavioral change). OpenAPI schema auto-updated.
+- Follow-up: Story 16 Phase 1 frontend (conflict badge + modal) and Phases 2–3 (resolution actions).
+
+## 2026-05-10 — Story 16 Phase 1 frontend: conflict badge + list
+
+- Scope: packages/web/src/client/api-contracts.mts, api-rest.mts, api-data.mts, cache/queryKeys.mts, components/ShareCard.tsrx, ShareList.tsrx, ShareDetails.tsrx, **tests**/ShareCard.test.mts
+- Why lightweight: Frontend wiring of existing backend API (GET /api/shareConflicts). No new backend code, no domain event changes. Adds conflict count badge on ShareCard and conflict list section in ShareDetails modal.
+- Risk check: All 122 frontend unit tests pass including 2 new conflict badge tests. Full build (frontend + backend) succeeds. API contract matches existing OpenAPI schema.
+- Follow-up: Story 16 Phase 2 (conflict resolution actions with POST endpoint and resolution strategies).
+
+## 2026-05-10 — Story 13 Phase 4: test hardening — revoked rejects ReIssued
+
+- Scope: packages/backend/tests/reducer_tests.rs
+- Why lightweight: Test-only change — add ReIssued variant to the revoked_state_rejects_all_events test to close the "revoked ticket cannot be re-issued" acceptance criterion.
+- Risk check: All 69 backend tests pass. No code changes, only test additions.
+- Follow-up: Story 13 Phase 2 (ALPN claim verification) and Phase 3 (frontend re-share UX).
+
+## 2026-05-10 — Refactor: separate conflict polling from fast sync polling
+
+- Scope: packages/web/src/client/components/ShareDetails.tsrx
+- Why lightweight: Move `loadConflicts()` from the 2s fast polling loop to a separate 10s polling loop. Conflicts change rarely compared to sync progress. Pure performance optimization.
+- Risk check: All 122 frontend unit tests pass. Build succeeds.
+- Follow-up: None.
+
+## 2026-05-10 — Stories 21-24: new requirement drafts
+
+- Scope: requirements/[User-story-21], [User-story-22], [User-story-23], [User-story-24]
+- Why lightweight: Backlog stories — requirements-only, no code changes.
+- Risk check: No code changes.
+- Follow-up: Each story enters SPDD full cycle when implementation starts.
+
+## 2026-05-10 — Iroh v1.0.0-rc.0 upgrade + Story 24 Phase 1 + Stories 25-27
+
+- Scope: packages/backend/Cargo.toml, packages/backend/src/auth.rs, packages/backend/src/services/peer_service.rs, .husky/pre-commit, requirements/
+- Why lightweight: Iroh upgrade is a dependency bump with one trivial API change (ConnectionInfo→Connection). Story 24 adds connection registry (3 methods, 2 unit tests) in existing auth module. Stories 25-27 are requirements-only. Prettier fix is a shell script change.
+- Risk check: cargo fmt ✓, cargo clippy -D warnings ✓, 127+ tests pass (63 unit + 64 integration). No behavioral change for existing features.
+- Follow-up: Story 24 Phases 2-3 (integration test with 2-node setup, deny-list enforcement).
+
+## 2026-05-10 — CI action upgrades + Stories 28-29 + enum analysis
+
+- Scope: .github/workflows/ci.yml, requirements/, spdd/analysis/
+- Why lightweight: CI config change (action version bumps), requirements-only stories, and analysis document. No application code changes.
+- Risk check: No code changes. CI actions upgraded to Node 24 compatible versions.
+- Follow-up: Story 29 (pre-commit tooling evaluation), enum compatibility implementation story.
+
+## 2026-05-11 — Lefthook migration (Story 29): replace husky + lint-staged
+
+- Scope: package.json, pnpm-lock.yaml, lefthook.yml (new), .husky/ (deleted), .dockerignore, .github/copilot-instructions.md, .github/instructions/agent-formatting.md, .github/instructions/web.instructions.md, requirements/[User-story-29]
+- Why lightweight: Tooling migration — replace husky + lint-staged with lefthook for pre-commit hooks. No runtime code changes. Git hook behavior is identical.
+- Risk check: Zero runtime impact. Hooks call the same scripts/hooks/\*.sh files. Prettier/ESLint no longer have extension globs (rely on tools' own configs). All backend tests pass (135+), frontend unit tests pass (122).
+- Follow-up: None.
+
+## 2026-05-11 — Story 27 (configurable tuning) + Story 24 (peer disconnection gap) + Prettier fix
+
+- Scope: packages/backend/src/config.rs (new), packages/backend/src/lib.rs, packages/backend/src/sync/progress.rs, packages/backend/src/services/share_service.rs, packages/backend/src/store/activity.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/store/ticket_store.rs, packages/backend/src/handlers/join_pipeline.rs, packages/backend/src/handlers/tickets.rs, packages/backend/tests/join_pipeline_tests.rs, requirements/, spdd/review/, spdd/analysis/
+- Why lightweight: Straightforward configurable parameter extraction (env_or pattern already established in WatcherConfig). Story 24 fix is a single missing `disconnect_peer()` call. Prettier fix is formatting only.
+- Risk check: All 9 parameters have defaults matching previous hardcoded values — zero behavioral change on upgrade. 4 unit tests validate env override, fallback, and clamping. All backend tests pass. Story 24 disconnect gap closed in ticket_revoke handler.
+- Follow-up: None.
+
+## 2026-05-11 — Story 6 Phase 2 (Cedar re-eval) + Story 13/30 status + Story 31 + Docker CI fix + refactors
+
+- Scope: packages/backend/src/services/peer_service.rs, packages/backend/src/store/activity.rs, packages/web/Dockerfile, requirements/[User-story-6], requirements/[User-story-13], requirements/[User-story-30], requirements/[User-story-31] (new)
+- Why lightweight: Story 6 Phase 2 is a targeted enhancement to existing enforcement loop (adds Cedar policy re-evaluation for Claimed entitlements — 15 lines). Story 31 is a new requirement file only. ActivityStore Default removal is dead code cleanup. Docker CI fix is a one-line `--ignore-scripts` addition matching the runtime stage pattern. All requirement status updates are metadata-only.
+- Risk check: Cedar re-eval uses the same `evaluate_entitlement_join()` path already tested in claim flow. No new APIs or domain concepts. All 277 backend tests pass. Cargo fmt + clippy clean.
+- Follow-up: Story 31 implementation (tracing migration) requires full SPDD when started.
+
+## 2026-05-10 — Remove legacy TrustAdded/TrustRemoved + cache our_node_id
+
+- Scope: packages/backend/src/domain/{peer_reducer.rs, events.rs}, packages/backend/src/handlers/{join_pipeline.rs, meta.rs, peer_api.rs}, packages/backend/src/services/peer_service.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/lib.rs, packages/backend/tests/{api.rs, join_pipeline_tests.rs, projection_cache_tests.rs, reducer_tests.rs}
+- Why lightweight: Removing backward-compat shim explicitly marked "Dual-track" in Phase 2 commit. No new domain concepts — per-space trust (SpaceTrustGranted/Revoked) already covers the use case. `our_node_id` caching is a trivial performance improvement (single field, 5 call sites).
+- Risk check: All 276 backend tests pass (3 removed trust-specific tests account for reduction from 279). No new APIs or external behavior change. Old events in log still deserializable via `serde(other)` fallback.
+- Follow-up: Update specs/authorization.md to remove "Dual-track" reference.
+
+## 2026-05-10 — Codify wildcard trust concept (space_id="\*")
+
+- Scope: packages/backend/src/domain/trust_reducer.rs, specs/authorization.md, packages/backend/tests/reducer_tests.rs
+- Why lightweight: Codifying a design concept into an existing spec + adding a constant and 4 helper methods. No new domain events, API endpoints, or behavioral changes to existing flows. The wildcard resolution is purely additive — existing per-space queries delegate to `effective_caps()` which returns the same results when no wildcard grant exists.
+- Risk check: All 282 backend tests pass (6 new wildcard tests). Zero change to existing event emission or projection logic. Spec update replaces stale "Dual-track" reference.
+- Follow-up: Full SPDD when implementing wildcard trust API endpoint or UI for manual trust granting.
+
+## 2026-05-10 — Requirements dashboard UX + state normalization + Story 33 draft
+
+- Scope: scripts/generate-requirements-dashboard.sh, requirements/ (state normalization across 8 stories, new Story 33 draft, README.md regen)
+- Why lightweight: Dashboard script rewrite (icon UX, removed Notes column) + story state normalization (Completed→Done, Proposed→Defined/Draft split). No runtime code changes.
+- Risk check: Zero runtime impact. Documentation and tooling only.
+- Follow-up: None.
+
+## 2026-05-10 — Story 32 Phase 1 (SpaceInvite type) + Story 31 (println→tracing migration)
+
+- Scope: packages/backend/Cargo.toml, Cargo.lock, packages/backend/src/ (domain/space_invite.rs new, domain/mod.rs, lib.rs, auth.rs, config.rs, protocol/entitlement_claim.rs, services/share_service.rs, services/peer_service.rs, store/ticket_store.rs, handlers/join_pipeline.rs, fs/watcher.rs, fs/notify_adapter.rs), requirements/ (Story 31 Done, Story 32 Partial)
+- Why lightweight: Story 32 Phase 1 is a pure domain type with no API endpoints (serialization + unit tests). Story 31 is a mechanical 1:1 replacement of println/eprintln→tracing macros with no behavior change.
+- Risk check: All 72 backend tests pass. Clippy + fmt clean. No new API endpoints. No behavior changes — same messages, structured format. Lint attr prevents regression.
+- Follow-up: Story 32 Phases 2-4 (endpoint, handler, legacy removal) will use full SPDD.
+
+## 2026-05-11 - Structured logging refinement + Story 33 Cedar design decision
+
+- Scope: packages/backend/src/fs/watcher.rs, packages/backend/src/lib.rs, requirements/[User-story-33]
+- Why lightweight: Watcher macro fix is a logging-only change (structured fields instead of format_args). Em-dash replacement is cosmetic. Story 33 update is requirements-only (design decision documentation).
+- Risk check: All tests pass. No behavior changes - only log output format affected. Clippy clean.
+- Follow-up: None.
+
+## 2026-05-11 - Story 32 Phase 2 (invite creation endpoint) + Stories 34-35 drafts
+
+- Scope: packages/backend/src/{api_types.rs, handlers/invites.rs, services/invite_service.rs, handlers/mod.rs, services/mod.rs, lib.rs}, packages/backend/tests/api.rs, requirements/ (Stories 34, 35 new drafts)
+- Why lightweight: Phase 2 is a thin endpoint + service wrapping existing issue_ticket infrastructure. No new domain events - reuses existing entitlement creation flow. Stories 34/35 are documentation only.
+- Risk check: All 295 backend tests pass (2 new invite tests). Clippy + fmt clean. No behavior changes to existing endpoints.
+- Follow-up: Story 32 Phase 3 (redemption endpoint) and Phase 4 (legacy removal) will use full SPDD.
+
+## 2026-05-11 - Story 32 Phases 3-4 + refactors (complete)
+
+- Scope: packages/backend/src/{services/share_service.rs, services/invite_service.rs, handlers/invites.rs, api_types.rs, lib.rs}, packages/backend/tests/{api.rs, support.rs}, packages/web/src/client/{api-rest.mts, api-data.mts, api-contracts.mts, cache/mutationPolicies.mts, hooks/useShares.tsrx, components/ShareDetails.tsrx} + tests, tests/e2e/test_search_ui.spec.ts, requirements/
+- Why lightweight: Story 32 Phases 3-4 complete an existing story with requirements already tracked in requirements/. The work follows the story's implementation phases: (1) Extract entitlement batch helper (refactor, no behavior change), (2) Add invite_list endpoint (thin query), (3) Implement invite redemption via existing join pipeline steps, (4) Remove legacy shareTicket/shareJoin routes from production router (test compat layer preserves backend tests). Frontend updated to use new invite endpoints exclusively.
+- Risk check: All 290 backend tests pass (legacy routes available in test via with_legacy_share_routes). All 122 frontend unit tests pass. Clippy + fmt clean. E2E tests that call legacy endpoints directly are updated to use new invite API.
+- Follow-up: Migrate remaining E2E backend tests (test_backend_e2e.test.mts) from shareTicket/shareJoin to invite endpoints. Remove with_legacy_share_routes once all tests migrated.
+
+## 2026-05-11 — Story 14 Stage 3 (Content Provider Registry) + refactors + docs
+
+- Scope: packages/backend/src/store/content_provider_registry.rs (new), packages/backend/src/store/mod.rs, packages/backend/src/lib.rs, packages/backend/src/services/share_service.rs, packages/backend/src/handlers/{meta.rs, invites.rs}, packages/backend/tests/{api.rs, join_pipeline_tests.rs}, packages/web/src/client/components/ShareDetails.tsrx, requirements/ (Stories 6, 13, 14), docs/e2e-sync-flow-diagram.md (rewrite), docs/09-ci-performance-analysis.md (new), specs/sync-reconciliation.md
+- Why lightweight: Story 14 Stage 3 is bounded, observability-only infrastructure. The ContentProviderRegistry tracks which peers have which hashes but does NOT change any download behavior (Stage 4). It's populated during existing sync loops and exposed via a stats-only endpoint. Additional changes are: refactors from prior session (invite_list N+1→projection query, dead mode selector removal), documentation rewrites (e2e diagram fully outdated), Story 6 Phase 5 removal (read-only invites supersede), Story 13 assessment (substantially complete), CI analysis document.
+- Risk check: All 297 backend tests pass. Clippy + fmt clean. No download behavior changes — registry is purely observability. The endpoint returns only aggregate stats (hash counts, provider counts), not per-hash data.
+- Follow-up: Story 14 Stage 4 (multi-source blob retrieval) requires full SPDD. CI recommendations require separate implementation PRs.
+
+## 2026-05-11 — Story 36: Remove legacy backward-compatibility shims
+
+- Scope: packages/backend/src/{lib.rs, api_types.rs, handlers/shares.rs, handlers/join_pipeline.rs, services/invite_service.rs, domain/space_invite.rs}, packages/backend/tests/{api.rs, support.rs, e2e_backend_multi_app.rs, e2e_sync.rs, common/issue_ticket_helper.rs, common/share_ticket_flow.rs, common/ticket_string_helper.rs}, requirements/[User-story-36]
+- Why lightweight: Pure legacy removal + test migration — no new business logic. Removes `with_legacy_share_routes()`, `share_ticket()`, `share_join()`, and associated types (`ShareTicketInput`, `ShareJoinInput`, `TicketResponse`). Migrates all test files from removed `/api/shareTicket` and `/api/shareJoin` endpoints to `/api/invites/create` and `/api/invites/redeem`. Adds `direct_addresses` to SpaceInvite for relay-free test connectivity. Fixes entitlement rejoin Cedar policy for bound consumers. Updates Write-mode tests to Read-mode (invites are always Read).
+- Risk check: All 297 backend tests pass. Clippy + fmt clean. No new features — strictly subtractive (legacy removal) + additive (direct_addresses field, rejoin policy fix).
+- Follow-up: Phase 4 (replace `list_projected_trusted_peers()` with per-space trust queries) and Phase 5 (stale spec fixes) remain for a future commit.
+
+## 2026-05-11 — Stories 37-40: Storify api.rs splitting and CI performance improvements
+
+- Scope: requirements/[User-story-37], requirements/[User-story-38], requirements/[User-story-39], requirements/[User-story-40]
+- Why lightweight: Requirements-only — four new user stories created from existing analysis docs. No runtime code changes.
+- Risk check: Zero runtime impact. Pure documentation.
+- Follow-up: Each story will use full or lightweight SPDD when implemented.

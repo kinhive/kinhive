@@ -1,13 +1,13 @@
 # REASONS Canvas — ES Phase A Completion: Remaining Emission Gaps
 
-| Field       | Value                                                                        |
-| ----------- | ---------------------------------------------------------------------------- |
-| Canvas ID   | GGQPA-XXX-202605060910-[Canvas]-es-phase-a-completion                        |
-| Story       | `requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.4–A.6 |
-| Status      | Implemented                                                                  |
-| Norms       | `spdd/template/backend-norms.md`                                             |
-| Safeguards  | `spdd/template/global-safeguards.md`                                         |
-| Predecessor | `spdd/prompt/GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps.md`    |
+| Field       | Value                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| Canvas ID   | GGQPA-XXX-202605060910-[Canvas]-es-phase-a-completion                                                   |
+| Story       | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.4–A.6 |
+| Status      | Implemented                                                                                             |
+| Norms       | `spdd/template/backend-norms.md`                                                                        |
+| Safeguards  | `spdd/template/global-safeguards.md`                                                                    |
+| Predecessor | `spdd/prompt/GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps.md`                               |
 
 ---
 

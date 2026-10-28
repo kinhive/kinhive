@@ -6,7 +6,7 @@ The backend needs predictable memory behavior as dataset sizes grow. Early regre
 
 ### Source
 
-- Story: `requirements/[User-story-1]backend-memory-budgets-and-regression-guards.md`
+- Story: `spdd/archive/User-story-1/requirements/[User-story-1]backend-memory-budgets-and-regression-guards.md`
 - 3 phases: define scenarios → add component guards → CI regression detection
 
 ## Project Fingerprint
