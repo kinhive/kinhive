@@ -136,6 +136,56 @@ test.describe("Kinhive UI smoke", () => {
 		}
 	});
 
+	test("desktop: nav is visible without a menu button", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "desktop", "desktop-only layout check");
+		await expect(
+			page.getByRole("navigation", { name: "Main navigation" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: /^(open )?menu$/i }),
+		).toBeHidden();
+	});
+
+	test("mobile: menu button opens the drawer with focus on the current item", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
+		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+		await expect(menu).toHaveAttribute("aria-expanded", "false");
+		await menu.click();
+		await expect(menu).toHaveAttribute("aria-expanded", "true");
+		await expect(page.locator("main")).toHaveAttribute("inert", "");
+		await expect(navItem(page, "Status")).toBeFocused();
+	});
+
+	test("mobile: Escape, scrim and item selection close the drawer and return focus", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
+		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+
+		await menu.click();
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveAttribute("aria-expanded", "false");
+		await expect(menu).toBeFocused();
+		await expect(page.locator("main")).not.toHaveAttribute("inert", "");
+
+		await menu.click();
+		await page
+			.getByRole("button", { name: "Close menu", exact: true })
+			.click({ position: { x: 360, y: 400 } });
+		await expect(menu).toHaveAttribute("aria-expanded", "false");
+		await expect(menu).toBeFocused();
+
+		await menu.click();
+		await navItem(page, "Folders").click();
+		await expect(menu).toHaveAttribute("aria-expanded", "false");
+		await expect(menu).toBeFocused();
+		await expect(TABS[1].landmark(page)).toBeVisible();
+	});
+
 	test("opens and closes the Share a Folder form", async ({ page }) => {
 		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
 		const dialog = dialogPanel(page, SHARE_DIALOG_TITLE);
@@ -299,9 +349,18 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		page,
 	}, info) => {
 		test.skip(info.project.name !== "mobile", "mobile-only layout check");
-		test.fail(true, "nav renders as a stacked card list instead of a drawer");
 		const box = await TABS[0].landmark(page).boundingBox();
 		expect(box?.y ?? Infinity).toBeLessThan(page.viewportSize()!.height / 2);
+	});
+
+	test("navigation is a labelled landmark with one current item", async ({
+		page,
+	}) => {
+		await openNavIfCollapsed(page);
+		const nav = page.getByRole("navigation", { name: "Main navigation" });
+		await expect(nav).toBeVisible();
+		await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+		await expect(nav.locator("button[aria-current='page']")).toHaveCount(1);
 	});
 
 	test("mobile: interactive targets are at least 44px", async ({

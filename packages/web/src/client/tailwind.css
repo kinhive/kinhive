@@ -220,6 +220,7 @@
 	.nav-item {
 		display: block;
 		width: 100%;
+		min-height: var(--tap);
 		padding: 0.6rem 0.75rem;
 		text-align: left;
 		font-size: 0.95rem;
@@ -235,10 +236,105 @@
 		color: var(--color-text-nav-hover);
 	}
 
-	.nav-item-active {
+	.nav-item:focus-visible {
+		outline: 3px solid var(--color-accent-focus);
+		outline-offset: 2px;
+	}
+
+	.nav-item[aria-current="page"] {
 		background: var(--color-surface-active);
 		color: var(--color-text-nav-active);
 		font-weight: 600;
+	}
+
+	.app-nav {
+		position: fixed;
+		inset: 0 auto 0 0;
+		z-index: 50;
+		display: flex;
+		flex-direction: column;
+		width: min(84vw, 300px);
+		padding: var(--space-3);
+		overflow-y: auto;
+		background: var(--color-surface-elevated);
+		box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+		transform: translateX(-100%);
+		visibility: hidden;
+		transition:
+			transform 200ms ease,
+			visibility 0s linear 200ms;
+	}
+
+	.app-nav[data-open="true"] {
+		transform: none;
+		visibility: visible;
+		transition:
+			transform 200ms ease,
+			visibility 0s;
+	}
+
+	.nav-scrim {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
+		border: 0;
+		padding: 0;
+		background: var(--color-overlay);
+		cursor: pointer;
+	}
+
+	.nav-section {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+
+	.nav-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.nav-group {
+		padding: var(--space-3) var(--space-3) var(--space-1);
+		font-size: 12px;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--color-text-secondary);
+	}
+
+	.nav-footer {
+		margin-top: auto;
+		padding-top: var(--space-3);
+		border-top: 1px solid var(--color-border);
+	}
+
+	@media (min-width: 1024px) {
+		.app-nav {
+			position: sticky;
+			top: calc(var(--header-h) + var(--space-5));
+			z-index: 1;
+			width: 220px;
+			height: calc(100vh - var(--header-h) - 2 * var(--space-5));
+			transform: none;
+			visibility: visible;
+			background: transparent;
+			box-shadow: none;
+			padding: var(--space-5) 0;
+		}
+
+		.nav-scrim {
+			display: none;
+		}
+	}
+
+	@media (min-width: 1024px) and (pointer: fine) {
+		.app-nav .nav-item {
+			min-height: 40px;
+		}
 	}
 
 	.metric-card {
@@ -413,10 +509,6 @@
 	.theme-toggle:hover {
 		background: var(--color-surface-hover);
 		color: var(--color-text-primary);
-	}
-
-	.nav-item {
-		min-height: var(--tap);
 	}
 
 	@media (max-width: 768px) {

@@ -36,7 +36,7 @@ export component ShareList(&{
     }
   });
 
-  <div class="grid gap-4">
+  <div class="grid grid-cols-1 gap-4">
     if (shares.length === 0 && (!lastError || lastError === "null")) {
       <div
         class="empty-state py-20 flex flex-col items-center justify-center gap-4 text-center"

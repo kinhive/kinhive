@@ -5,6 +5,27 @@
 State: Defined
 Readiness: Ready after Story 80 lands (needs `--tap`, `--header-h` and `.btn`); traced to findings 2 and 12 of `spdd/analysis/ui-redesign/redesign-proposal.md`.
 
+Progress: Implemented in `navigation.mts` (the single ordered tab list with group labels) and
+`components/AppNav.tsrx` (the `<nav aria-label="Main navigation">` shared by both layouts). Below
+1024px the nav is an off-canvas left drawer (84vw, max 300px) behind a 44x44 menu button with a
+scrim: opening focuses the current item, `<main>` goes `inert`, and Escape, a scrim click or
+selecting an item closes the drawer and returns focus to the menu button. At 1024px and above the
+same nav renders as a sticky left column without card chrome, grouped Folders / Access with the
+Settings slot pinned to the bottom and 40px items on fine pointers; crossing the breakpoint resets
+the drawer state. `App.tsrx` and `CommandPalette.tsrx` both consume `navigation.mts` and no tab list
+remains in either. Verified by the `AppNav`/`navigation` unit tests and the `ui-smoke` e2e suite
+running green (24 passed, 6 project-skips at 1280px and 390px) with the finding 2 `test.fail` marker
+removed and the finding 12 defect test added: drawer open/close with focus management and `inert`,
+no nav card above the first content at 390px (finding 2), the labelled nav landmark with exactly one
+`aria-current="page"` item (finding 12), 44px touch targets and the desktop nav unchanged. The
+Status metric row now renders as three columns at every width (the redesign mock's `.stats`
+layout) so the finding 2 defect test's landmark clears the fold at 390px once the nav card is gone;
+the header keeps its wrapped action rows at 390px (the Share/Join buttons must stay visible there
+for the mobile e2e flows) and content starts directly beneath it. A latent share-card overflow (the
+card grid item sized to its min-content and spilling its action buttons under the Activity rail) is
+fixed at the source with `min-w-0` and a `minmax(0,1fr)` list track, which the functional e2e's
+Details clicks require.
+
 ## Story
 
 As a Kinhive user on a phone, I want navigation tucked behind a menu button, so that the content
@@ -82,40 +103,40 @@ From the UI/UX review (`spdd/analysis/ui-redesign/redesign-proposal.md`, publish
 
 ## Acceptance Criteria
 
-1. [ ] **Given** a viewport narrower than 1024px
+1. [x] **Given** a viewport narrower than 1024px
        **When** the user activates the menu button
        **Then** the nav drawer opens with focus on the current item, the menu button reports
        `aria-expanded="true"` and `<main>` is inert.
 
-2. [ ] **Given** the drawer is open on a viewport narrower than 1024px
+2. [x] **Given** the drawer is open on a viewport narrower than 1024px
        **When** the user presses Escape, clicks the scrim, or selects a nav item
        **Then** the drawer closes and focus returns to the menu button (nav reachable via burger with
        Escape and scrim close and focus return).
 
-3. [ ] **Given** a 390px viewport with the drawer closed
+3. [x] **Given** a 390px viewport with the drawer closed
        **When** any tab renders
        **Then** its first content starts directly below the header (no nav card above it) and there is
        no horizontal overflow.
 
-4. [ ] **Given** a viewport of 1024px or wider
+4. [x] **Given** a viewport of 1024px or wider
        **When** the app renders
        **Then** the nav is visible without a menu button, every tab is reachable in one click and tab
        switching behaves as before (no nav regression at >=1024px).
 
-5. [ ] **Given** any viewport
+5. [x] **Given** any viewport
        **When** the accessibility tree is inspected
        **Then** navigation is a `<nav>` landmark with an accessible name and exactly one item carries
        `aria-current="page"`.
 
-6. [ ] **Given** the web client source
+6. [x] **Given** the web client source
        **When** this story is done
        **Then** the tab list is defined only in `navigation.mts` and both `App.tsrx` and
        `CommandPalette.tsrx` consume it.
 
-7. [ ] **Given** the menu button and drawer items on a touch device
+7. [x] **Given** the menu button and drawer items on a touch device
        **When** they are measured
        **Then** each is at least 44px tall.
 
-8. [ ] **Given** `packages/web/e2e/ui-smoke.spec.mts`
+8. [x] **Given** `packages/web/e2e/ui-smoke.spec.mts`
        **When** it runs after this story
        **Then** the finding 2 and 12 defect tests pass without `test.fail` and desktop nav tests stay green.
