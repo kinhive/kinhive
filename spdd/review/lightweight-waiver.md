@@ -371,3 +371,10 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: test-only addition answering a PR #50 review request — RSS budget tests quantifying what the Story 71 name map keeps in memory with many tiny files. No runtime code changes.
 - Risk check: full `memory_budget` suite passes (9 tests). New measurements at 100k tiny aliased files (worst case: every name needs an alias): `NameMapIndex` ~25 MB (~256 bytes/file), `MirrorStateStore` reverse cache priming ~27 MB (~275 bytes/file). Budgets set at 30/32 MB. Clippy (`-D warnings`) + fmt clean.
 - Follow-up: revisit the per-file budget if the name-map representation changes (e.g. path interning to cut the duplicated wire/local byte copies).
+
+## 2026-10-28 — Story 86: share purge gap card
+
+- Scope: requirements/[User-story-86]purge-share-end-to-end.md
+- Why lightweight: Requirements-only — one new user story card capturing the `shareRemove` purge gap reported from the two-host deployment (2026-10-28). No runtime code changes.
+- Risk check: Zero runtime impact. Pure documentation; the card only records observed behaviour and a proposed outcome.
+- Follow-up: The purge/unjoin implementation will use full SPDD (new API semantics + destructive data handling).

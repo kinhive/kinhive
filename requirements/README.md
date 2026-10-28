@@ -37,6 +37,7 @@
 | 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                    | 📐     |
 | 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                     | 📐     |
 | 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                         | 📐     |
+| 86  | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md)                                                                          | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                    | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                          | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                              | 📝     |
