@@ -8,6 +8,7 @@ const httpCredentials =
 
 export default defineConfig({
 	testDir: "e2e",
+	timeout: 60_000,
 	testMatch: ["**/*.spec.mts"],
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,

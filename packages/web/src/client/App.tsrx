@@ -5,6 +5,7 @@ import { useMounts } from "./hooks/useMounts.tsrx";
 import { useTickets } from "./hooks/useTickets.tsrx";
 import { usePeers } from "./hooks/usePeers.tsrx";
 import { useActivity } from "./hooks/useActivity.tsrx";
+import { AppHeader } from "./components/AppHeader.tsrx";
 import { ErrorDisplay } from "./components/ErrorDisplay.tsrx";
 import { ShareList } from "./components/ShareList.tsrx";
 import { ShareDetails } from "./components/ShareDetails.tsrx";
@@ -98,49 +99,19 @@ export component App() {
   }
 
   <div class="min-h-screen">
-    <header class="app-header px-5 py-4 md:px-8 md:py-5">
-      <div class="max-w-350 mx-auto flex items-center justify-between gap-4">
-        <div class="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            class="btn btn-ghost btn-icon lg:hidden"
-            aria-label={t("app.menu")}
-            aria-expanded={isNavOpen ? "true" : "false"}
-            aria-controls="app-nav"
-            ref={(el: HTMLButtonElement | null) => {
-              menuButtonEl = el;
-            }}
-            onClick={toggleNav}
-          >
-            "☰"
-          </button>
-          <div class="min-w-0">
-            <h1 class="text-2xl font-semibold text-(--color-text-heading)">
-              {t("app.title")}
-            </h1>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <ThemeToggle />
-          <button
-            class="action-secondary"
-            onClick={() => {
-              createModalOpen = true;
-            }}
-          >
-            {t("action.shareFolder")}
-          </button>
-          <button
-            class="action-primary"
-            onClick={() => {
-              joinModalOpen = true;
-            }}
-          >
-            {t("action.addFromLink")}
-          </button>
-        </div>
-      </div>
-    </header>
+    <AppHeader
+      {isNavOpen}
+      onToggleNav={toggleNav}
+      onShare={() => {
+        createModalOpen = true;
+      }}
+      onJoin={() => {
+        joinModalOpen = true;
+      }}
+      menuButtonRef={(el: HTMLButtonElement | null) => {
+        menuButtonEl = el;
+      }}
+    />
 
     <div
       class="max-w-350 mx-auto p-4 md:p-8 flex flex-col lg:flex-row lg:items-start gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)]"

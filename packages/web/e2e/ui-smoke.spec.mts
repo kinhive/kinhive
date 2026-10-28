@@ -122,7 +122,15 @@ function navItem(page: Page, label: string): Locator {
 
 async function openNavIfCollapsed(page: Page) {
 	const menu = page.getByRole("button", { name: /^(open )?menu$/i });
-	if (await menu.isVisible().catch(() => false)) await menu.click();
+	await expect(menu.or(navItem(page, TABS[0].label)).first()).toBeVisible({
+		timeout: 15_000,
+	});
+	if (!(await menu.isVisible())) return;
+	for (let attempt = 0; attempt < 3; attempt += 1) {
+		await menu.click({ timeout: 5_000 }).catch(() => {});
+		if ((await menu.getAttribute("aria-expanded")) === "true") return;
+	}
+	await expect(menu).toHaveAttribute("aria-expanded", "true");
 }
 
 async function goToTab(page: Page, label: string) {
@@ -333,6 +341,149 @@ test.describe("Kinhive UI smoke", () => {
 		);
 		expect(overflow, "no horizontal overflow").toBeLessThanOrEqual(0);
 	});
+
+	test("mobile: the drawer opens and navigates while the app is still checking", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
+		let nodeInfoRequests = 0;
+		await page.route("**/api/nodeInfo", async (route) => {
+			nodeInfoRequests += 1;
+			if (nodeInfoRequests === 1) {
+				await route.fulfill({ json: { ok: true } });
+				return;
+			}
+			await new Promise((resolve) => {
+				setTimeout(resolve, 30_000);
+			});
+			await route.fulfill({ json: { ok: true } }).catch(() => {});
+		});
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await expect(TABS[0].landmark(page)).toBeVisible();
+		await expect(page.locator("main p").first()).toContainText("Sprawdzanie…");
+		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+		await menu.click();
+		await expect(menu).toHaveAttribute("aria-expanded", "true");
+		for (const tab of TABS) {
+			const item = navItem(page, tab.label);
+			await expect(item, `${tab.label} visible in the drawer`).toBeVisible();
+			await expect(item, `${tab.label} clickable`).toBeEnabled();
+		}
+		await navItem(page, LOCATIONS_TAB_LABEL).click();
+		await expect(TABS[5].landmark(page)).toBeVisible();
+	});
+
+	test("invite meta shows honest single-use state and status (finding 11)", async ({
+		page,
+	}) => {
+		await page.route("**/api/sharesList", (route) =>
+			route.fulfill({
+				json: [
+					{
+						id: "share1",
+						name: "My Folder",
+						capability: "Write",
+						createdAt: null,
+						rootPath: null,
+					},
+				],
+			}),
+		);
+		await page.route("**/api/tickets/issued", (route) =>
+			route.fulfill({
+				json: [
+					{
+						id: "t-single",
+						shareId: "share1",
+						mode: "Read",
+						ticket: "docsingle00000000",
+						status: "claimed",
+						createdAt: "2024-01-15T10:30:00Z",
+						expiresAt: null,
+						useCount: 5,
+						constraints: [{ type: "max_uses", max: 1 }],
+						constraintsLabel: "single-use",
+					},
+					{
+						id: "t-limited",
+						shareId: "share1",
+						mode: "Write",
+						ticket: "doclimited0000000",
+						status: "pending",
+						createdAt: "2024-01-15T10:30:00Z",
+						expiresAt: null,
+						useCount: 2,
+						constraints: [{ type: "max_uses", max: 5 }],
+						constraintsLabel: "max 5 uses",
+					},
+				],
+			}),
+		);
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await goToTab(page, TABS[2].label);
+
+		const rows = page.locator(".ticket-row");
+		await expect(rows).toHaveCount(2);
+
+		const singleUse = rows.first();
+		await expect(singleUse).toContainText("Single-use");
+		await expect(singleUse).not.toContainText(/Uses:\s*[2-9]/);
+		await expect(singleUse).toContainText(LINKS_STATUS_WORDS[1]);
+
+		const limited = rows.nth(1);
+		await expect(limited).toContainText("max 5 uses");
+		await expect(limited).toContainText(LINKS_STATUS_WORDS[0]);
+
+		const meta = (await rows.first().textContent()) ?? "";
+		expect(
+			LINKS_STATUS_WORDS.some((word) => meta.includes(word)),
+			`status word from the fixed vocabulary in ${meta}`,
+		).toBe(true);
+	});
+
+	test("locations list only directories and hide device paths behind details (finding 8)", async ({
+		page,
+	}) => {
+		await page.route("**/api/mounts", (route) =>
+			route.fulfill({ json: MOUNTS_WITH_FILE_BINDS }),
+		);
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await goToTab(page, LOCATIONS_TAB_LABEL);
+
+		const workspace = page.getByRole("main");
+		await expect(workspace.getByText("/srv/data")).toBeVisible();
+		await expect(workspace.getByText("/etc/hostname")).toHaveCount(0);
+		await expect(workspace.getByText("/etc/hosts")).toHaveCount(0);
+		await expect(workspace.getByText("/etc/resolv.conf")).toHaveCount(0);
+
+		const tech = workspace.locator("details", {
+			hasText: "/dev/mapper/vg-data · ext4",
+		});
+		await expect(tech).toHaveCount(1);
+		await expect(tech.locator("p")).toBeHidden();
+		await tech.locator("summary").click();
+		await expect(tech.locator("p")).toBeVisible();
+	});
+});
+
+test.describe("Boot shell (deploy-gated: fails on hosts running a bundle older than this fix)", () => {
+	test("mobile: the drawer nav renders before the startup probe resolves", async ({
+		page,
+	}, info) => {
+		test.info().annotations.push({ type: "deploy-gated" });
+		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
+		await page.route("**/api/nodeInfo", () => new Promise(() => {}));
+		await page.goto("/", { waitUntil: "domcontentloaded" });
+		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+		await expect(menu).toBeVisible({ timeout: 10_000 });
+		await menu.click();
+		await expect(menu).toHaveAttribute("aria-expanded", "true");
+		for (const tab of TABS) {
+			const item = navItem(page, tab.label);
+			await expect(item, `${tab.label} visible in the drawer`).toBeVisible();
+			await expect(item, `${tab.label} deferred but present`).toBeDisabled();
+		}
+	});
 });
 
 test.describe("Known UX defects (expected to fail until redesign lands)", () => {
@@ -486,74 +637,6 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		await page.keyboard.press("Escape");
 	});
 
-	test("invite meta shows honest single-use state and status (finding 11)", async ({
-		page,
-	}) => {
-		await page.route("**/api/sharesList", (route) =>
-			route.fulfill({
-				json: [
-					{
-						id: "share1",
-						name: "My Folder",
-						capability: "Write",
-						createdAt: null,
-						rootPath: null,
-					},
-				],
-			}),
-		);
-		await page.route("**/api/tickets/issued", (route) =>
-			route.fulfill({
-				json: [
-					{
-						id: "t-single",
-						shareId: "share1",
-						mode: "Read",
-						ticket: "docsingle00000000",
-						status: "claimed",
-						createdAt: "2024-01-15T10:30:00Z",
-						expiresAt: null,
-						useCount: 5,
-						constraints: [{ type: "max_uses", max: 1 }],
-						constraintsLabel: "single-use",
-					},
-					{
-						id: "t-limited",
-						shareId: "share1",
-						mode: "Write",
-						ticket: "doclimited0000000",
-						status: "pending",
-						createdAt: "2024-01-15T10:30:00Z",
-						expiresAt: null,
-						useCount: 2,
-						constraints: [{ type: "max_uses", max: 5 }],
-						constraintsLabel: "max 5 uses",
-					},
-				],
-			}),
-		);
-		await page.reload({ waitUntil: "domcontentloaded" });
-		await goToTab(page, TABS[2].label);
-
-		const rows = page.locator(".ticket-row");
-		await expect(rows).toHaveCount(2);
-
-		const singleUse = rows.first();
-		await expect(singleUse).toContainText("Single-use");
-		await expect(singleUse).not.toContainText(/Uses:\s*[2-9]/);
-		await expect(singleUse).toContainText(LINKS_STATUS_WORDS[1]);
-
-		const limited = rows.nth(1);
-		await expect(limited).toContainText("max 5 uses");
-		await expect(limited).toContainText(LINKS_STATUS_WORDS[0]);
-
-		const meta = (await rows.first().textContent()) ?? "";
-		expect(
-			LINKS_STATUS_WORDS.some((word) => meta.includes(word)),
-			`status word from the fixed vocabulary in ${meta}`,
-		).toBe(true);
-	});
-
 	test("folder suggestions list only directories (finding 8)", async ({
 		page,
 	}) => {
@@ -595,30 +678,6 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 			joinDialog.getByRole("button", { name: "resolv.conf", exact: true }),
 		).toHaveCount(0);
 		await page.keyboard.press("Escape");
-	});
-
-	test("locations list only directories and hide device paths behind details (finding 8)", async ({
-		page,
-	}) => {
-		await page.route("**/api/mounts", (route) =>
-			route.fulfill({ json: MOUNTS_WITH_FILE_BINDS }),
-		);
-		await page.reload({ waitUntil: "domcontentloaded" });
-		await goToTab(page, LOCATIONS_TAB_LABEL);
-
-		const workspace = page.getByRole("main");
-		await expect(workspace.getByText("/srv/data")).toBeVisible();
-		await expect(workspace.getByText("/etc/hostname")).toHaveCount(0);
-		await expect(workspace.getByText("/etc/hosts")).toHaveCount(0);
-		await expect(workspace.getByText("/etc/resolv.conf")).toHaveCount(0);
-
-		const tech = workspace.locator("details", {
-			hasText: "/dev/mapper/vg-data · ext4",
-		});
-		await expect(tech).toHaveCount(1);
-		await expect(tech.locator("p")).toBeHidden();
-		await tech.locator("summary").click();
-		await expect(tech.locator("p")).toBeVisible();
 	});
 
 	test("desktop: activity is a right rail beside capped-width content (finding 10)", async ({

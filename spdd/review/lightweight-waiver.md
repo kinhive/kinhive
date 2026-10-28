@@ -7,6 +7,13 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-28 — fix(web): render the nav shell while the startup probe is pending
+
+- Scope: packages/web/src/client/main.mts (mount BootShell before the startup auth probe settles and swap in the app or the gate on settle), packages/web/src/client/components/AppHeader.tsrx + BootShell.tsrx (new shared banner and boot shell), components/AppNav.tsrx (`disabled` renders deferred sections disabled), App.tsx (uses AppHeader), tailwind.css (disabled nav item), packages/web/e2e/ui-smoke.spec.mts (shell-aware `openNavIfCollapsed`, findings 8/11 moved out of the known-defects group, two regression tests), packages/web/playwright.config.mts (60 s test timeout for live runs), requirements/[User-story-94]mobile-drawer-nav-unreachable-live.md (State, reconciled root cause), requirements/README.md (regenerated).
+- Why lightweight: root-cause bugfix for Story 94 (drawer nav unreachable while the app is still checking) plus its regression tests; no domain, API, sync or permission logic.
+- Risk check: local `e2e:ui-smoke` green against a stack running this bundle (39 passed, 10 project-skips); live `e2e:ui-smoke` green on both hosts in both projects; web unit 220 + integration 28 green; `build:web` (tsrx-tsc type-check + vite) green; no backend code touched, so backend gates are unaffected.
+- Follow-up: Done after merge; the remaining tree-wide live-hostname mentions (Story 72, Story 75, spdd/analysis/ui-redesign/redesign-proposal.md) are tracked on the board.
+
 ## 2026-10-28 — docs(spdd): renumber the duplicate Story 68 card (living docs) to Story 92
 
 - Scope: `requirements/[User-story-68]living-docs-conformance.md` renamed to `requirements/[User-story-92]living-docs-conformance.md` (H1 follows), cross-references updated in `requirements/[User-story-70]three-peer-scenario-tests.md`, `requirements/[User-story-71]cross-os-path-policy.md`, `requirements/[User-story-78]fe-api-response-validation.md`, `spdd/analysis/GGQPA-XXX-202610241200-[Analysis]-living-docs-conformance.md`, `spdd/analysis/GGQPA-XXX-202610250035-[Analysis]-cross-os-path-policy.md`, `spdd/prompt/GGQPA-XXX-202610241200-[Feat]-living-docs-conformance.md`, `spdd/review/conformance-audit-2026-10-28.md`, older waiver entries, `requirements/README.md` (regenerated).
@@ -34,6 +41,7 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: documentation of existing semantics plus dashboard/CLI visibility; no source, test, or behavior change.
 - Risk check: `bash -n` clean on all touched scripts; the dashboard regenerates (53 active, 17 awaiting verification, 30 archived); `spdd-archive.sh check` reports 0 archivable and 4 implemented awaiting close-out, matching the cards past the cutoff.
 - Follow-up: close out the Implemented cards that predate this rule (13, 16, 28, 43) with measured evidence or an explicit Deferred/Blocked reason.
+
 ## 2026-10-28 — fix(web): wire per-conflict resolution buttons and surface conflict timestamps
 
 - Scope: packages/web/src/client/components/ShareDetails.tsrx (per-conflict keep_local/keep_remote/keep_both buttons bound with `onClick` instead of the inert `click` attribute; conflict rows render created/updated timestamps), packages/web/src/client/i18n/{en,pl}.mts (details.conflictTimes label), packages/backend (SyncConflictRecord + GET /api/shareConflicts expose createdAt/updatedAt; regenerated OpenAPI/zod/type artifacts), specs/sync-reconciliation.md (API field list), regression tests in packages/web/src/client/components/**tests**/ShareDetails.test.mts and packages/backend/tests/api_conflicts.rs.
