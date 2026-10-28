@@ -166,7 +166,7 @@ Every user story MUST have a `## Status` section with at minimum:
 Both fields are enforced on pre-commit:
 
 - `scripts/hooks/story-status-check.sh` blocks commits with a missing `## Status`, missing `State:`, or an unrecognized State value (the canonical set above).
-- `scripts/generate-requirements-dashboard.sh` blocks commits with a missing `Readiness:` line and rebuilds [`requirements/README.md`](../requirements/README.md). The state set and State → badge mapping live once in [`scripts/spdd-common.sh`](../scripts/spdd-common.sh), sourced by both the hook and the generator, so they cannot drift apart.
+- `scripts/generate-requirements-dashboard.sh` blocks commits with a missing `Readiness:` line and rebuilds [`requirements/README.md`](../requirements/README.md). The state set, the State → badge mapping and the story parser (`spdd_status_dump`, which reads every story with one awk call) live once in [`scripts/spdd-common.sh`](../scripts/spdd-common.sh), sourced by the hook, the generator and `spdd-archive.sh`, so they cannot drift apart.
 
 ### Conventions
 
