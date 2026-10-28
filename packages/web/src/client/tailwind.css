@@ -241,6 +241,12 @@
 		outline-offset: 2px;
 	}
 
+	.nav-item:disabled {
+		color: var(--color-text-label);
+		cursor: default;
+		opacity: 0.6;
+	}
+
 	.nav-item[aria-current="page"] {
 		background: var(--color-surface-active);
 		color: var(--color-text-nav-active);

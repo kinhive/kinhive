@@ -7,6 +7,7 @@ type Props = {
   items: readonly NavItem[];
   active: WorkspaceTab;
   isOpen: boolean;
+  disabled?: boolean;
   onSelect: (tab: WorkspaceTab) => void;
   onClose: () => void;
 };
@@ -35,7 +36,14 @@ function buildSections(items: readonly NavItem[]): NavSection[] {
   return sections;
 }
 
-export component AppNav(&{ items, active, isOpen, onSelect, onClose }: Props) {
+export component AppNav(&{
+  items,
+  active,
+  isOpen,
+  disabled,
+  onSelect,
+  onClose,
+}: Props) {
   let &[navEl] = track<HTMLElement | null>(null);
 
   effect(() => {
@@ -78,6 +86,7 @@ export component AppNav(&{ items, active, isOpen, onSelect, onClose }: Props) {
                 type="button"
                 class="nav-item"
                 aria-current={item.id === active ? "page" : undefined}
+                {disabled}
                 onClick={() => handleSelect(item)}
               >
                 {item.label}

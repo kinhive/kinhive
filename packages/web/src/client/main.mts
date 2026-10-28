@@ -1,6 +1,7 @@
 import { mount } from "ripple";
 import { App } from "./App.tsrx";
 import { AdminTokenGate } from "./components/AdminTokenGate.tsrx";
+import { BootShell } from "./components/BootShell.tsrx";
 import { apiQueryClient } from "./cache/queryClient.mts";
 import { resolveStartupAuth } from "./utils/authProbe.mts";
 
@@ -23,7 +24,9 @@ window.__KINHIVE_TEST_TOOLS__ = {
 
 const target = document.getElementById("app");
 if (target) {
+	const unmountShell = mount(BootShell, { target });
 	resolveStartupAuth().then((screen) => {
+		unmountShell();
 		mount(screen === "app" ? App : AdminTokenGate, { target });
 	});
 } else {
