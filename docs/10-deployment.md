@@ -21,8 +21,11 @@ IPv6 address to accept direct peer connections; Docker NAT would break both.
 ## Images
 
 CI builds both images in the `docker-build-and-compose-e2e` job and the `Docker Image
-Publish` job (`.github/workflows/ci.yml`) pushes them to GHCR on every push (after the full
-test suite passes):
+Publish` job (`.github/workflows/ci.yml`) pushes them to GHCR once the full test suite
+passes. Master runs are batched: an external dispatcher triggers the workflow once master
+has been quiet for 3h, so images for the newest master land up to 3h after the last merge
+(check `gh run list --workflow CI --branch master` for the run covering the SHA you
+deploy):
 
 - `ghcr.io/baterja/kinhive-backend` (distroless, contains `backend-rs` + `health-probe`)
 - `ghcr.io/baterja/kinhive-web` (node-slim)
