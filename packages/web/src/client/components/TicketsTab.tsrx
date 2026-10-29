@@ -141,7 +141,7 @@ export component TicketsTab(&{
                     )}`}
                   </p>
                   <p
-                    class="text-xs font-mono text-(--color-text-muted) truncate"
+                    class="text-xs font-mono text-(--color-text-muted) mono-truncate"
                   >
                     {ticket.ticket.slice(0, 16) + "…"}
                   </p>

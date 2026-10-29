@@ -37,7 +37,6 @@
 | 88 | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md) | 📐 |
 | 89 | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md) | 📐 |
 | 90 | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md) | 📐 |
-| 100 | [Story 80 close-out gaps (mobile header height, desktop nav tap height, share-card path and ID)]([User-story-100]story-80-closeout-header-nav-card-presentation.md) | 📐 |
 | 17 | [Backup Space Model]([User-story-17]backup-space-model.md) | 📝 |
 | 21 | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md) | 📝 |
 | 33 | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md) | 📝 |
@@ -81,6 +80,7 @@
 | 78 | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md) | 🟡 |
 | 93 | [Expiry sweep re-cascades terminal entitlements forever]([User-story-93]expiry-sweep-recascades-terminal-entitlements.md) | 🟡 |
 | 94 | [Mobile drawer nav unreachable while the app is still checking (live ui-smoke failures)]([User-story-94]mobile-drawer-nav-unreachable-live.md) | 🟡 |
+| 100 | [Story 80 close-out gaps (mobile header height, desktop nav tap height, share-card path and ID)]([User-story-100]story-80-closeout-header-nav-card-presentation.md) | 🟡 |
 | 28 | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md) | ✅ |
 | 43 | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md) | ✅ |
 | 67 | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md) | ✅ |
@@ -128,4 +128,4 @@
 
 ---
 
-_69 active stories · 14 awaiting verification · 30 archived stories · last updated 2026-10-29 23:29 UTC_
+_69 active stories · 15 awaiting verification · 30 archived stories · last updated 2026-10-29 23:30 UTC_

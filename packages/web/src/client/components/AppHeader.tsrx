@@ -18,7 +18,7 @@ export component AppHeader(&{
   actionsDisabled,
   menuButtonRef,
 }: Props) {
-  <header class="app-header px-5 py-4 md:px-8 md:py-5">
+  <header class="app-header px-5 md:px-8">
     <div class="max-w-350 mx-auto flex items-center justify-between gap-4">
       <div class="flex items-center gap-3 min-w-0">
         <button
@@ -40,20 +40,22 @@ export component AppHeader(&{
       </div>
       <div class="flex items-center gap-2">
         <ThemeToggle />
-        <button
-          class="action-secondary"
-          onClick={onShare}
-          disabled={actionsDisabled}
-        >
-          {t("action.shareFolder")}
-        </button>
-        <button
-          class="action-primary"
-          onClick={onJoin}
-          disabled={actionsDisabled}
-        >
-          {t("action.addFromLink")}
-        </button>
+        <div class="hidden lg:flex items-center gap-2">
+          <button
+            class="action-secondary"
+            onClick={onShare}
+            disabled={actionsDisabled}
+          >
+            {t("action.shareFolder")}
+          </button>
+          <button
+            class="action-primary"
+            onClick={onJoin}
+            disabled={actionsDisabled}
+          >
+            {t("action.addFromLink")}
+          </button>
+        </div>
       </div>
     </div>
   </header>

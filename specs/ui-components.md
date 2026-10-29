@@ -35,8 +35,9 @@ Auth Gate"`) settles: the header banner with the `☰ Menu` trigger, the shared 
   `packages/web/e2e/ui-smoke.spec.mts` § "logs in and lands on Status" (the Status landmark
   exists only in `App`, so the assertion observes the replacement).
 
-While the boot shell is up, its header actions ("Share a folder", "Add from link") render
-disabled.
+While the boot shell is up, its primary actions ("Share a folder", "Add from link") render
+disabled — inline in the header at desktop widths and in the `Dodaj` sheet below `lg`
+(PRIMACT-003).
 
 ### Header and Navigation Source
 
@@ -85,6 +86,41 @@ disabled.
 
 Resizing from the drawer breakpoint to desktop closes the drawer. A disabled nav item is styled
 muted with the default cursor (`packages/web/src/client/tailwind.css`, `.nav-item:disabled`).
+
+### Header Compactness
+
+- **HEADER-001 (MUST).** The header renders as one `--header-h` (56px) row at every viewport: the
+  brand stays on one line and no button label wraps, so at 390px the header measures at most 57px
+  including its border. Bound test: `packages/web/e2e/ui-smoke.spec.mts` § "the header stays
+  within one 57px row".
+
+### Primary Action Entry Point
+
+Below the `lg` (1024px) breakpoint the two primary actions leave the header: a fixed `Dodaj` button
+opens a two-item sheet, exactly the layout model's entry point. At desktop widths the header
+carries the same two actions inline.
+
+- **PRIMACT-001 (MUST).** Below `lg` the primary actions ("Udostępnij folder", "Dodaj z linku") are
+  reachable only through the `Dodaj` sheet, and the sheet's items carry exactly the labels of the
+  desktop header actions. Bound tests:
+  `packages/web/src/client/components/__tests__/PrimaryActionFab.test.mts` § "starts closed with
+  both primary actions hidden" and § "opens the sheet with the two primary actions".
+- **PRIMACT-002 (MUST).** Choosing a sheet action opens its dialog and returns focus to the `Dodaj`
+  entry point; `Escape` and a press outside the sheet close it with the same focus return. Bound
+  tests: `packages/web/src/client/components/__tests__/PrimaryActionFab.test.mts` § "launches the
+  chosen action and returns focus to the add entry point" and § "closes the sheet on Escape and
+  keeps focus on the add entry point".
+- **PRIMACT-003 (MUST).** While the boot shell is up, the sheet's actions render disabled (present
+  but not activatable) while the entry point itself still opens the sheet. Bound test:
+  `packages/web/src/client/components/__tests__/PrimaryActionFab.test.mts` § "renders the sheet
+  actions disabled while the shell is still checking".
+
+### Tap Targets
+
+- **TAP-001 (MUST).** Every nav item is at least 44px tall on every pointer (the owner's 2026-10-29
+  decision, strictest direction of the Story 80/Story 82 criteria); every other interactive control
+  is at least 44x44 in touch layouts and at least 40x40 on fine pointers. Bound test:
+  `packages/web/e2e/ui-smoke.spec.mts` § "interactive targets meet the tap contract".
 
 ### Spec Links
 
@@ -152,8 +188,25 @@ Displays a single shared folder with access badge and actions.
 
 ### Layout
 
-- Order on the card: name with access badge, then path, then actions. The full share ID is not
-  shown on the card (it lives in the folder details view).
+- Order on the card: name with access badge, then root path, then the share ID row, then actions.
+  The full share ID is not shown on the card (it lives in the folder details view).
+
+### Share Card Presentation
+
+- **CARD-001 (MUST).** The root path wraps inside the card (`.wrap-anywhere`): the full tail stays
+  visible and the card causes no horizontal overflow at 390px. Bound test:
+  `packages/web/e2e/ui-smoke.spec.mts` § "mobile: a long-path share card wraps the path and
+  truncates the share ID".
+- **CARD-002 (MUST).** The share ID renders truncated with an ellipsis (`shortId()` in a
+  `.mono-truncate` element) and the full ID is never rendered on the card; a "Copy ID" control
+  beside it puts the full ID on the clipboard. Bound test: `packages/web/e2e/ui-smoke.spec.mts` §
+  "mobile: a long-path share card wraps the path and truncates the share ID".
+- **CARD-003 (MUST).** The folder-details view renders the full folder ID and carries a "Copy ID"
+  control that puts the full ID on the clipboard. Bound test:
+  `packages/web/e2e/ui-smoke.spec.mts` § "the folder details view copies the full folder ID".
+- **CARD-004 (MUST).** Compact list rows that show identifiers render them truncated with an
+  ellipsis (`.mono-truncate`) and cause no horizontal overflow at 390px. Bound test:
+  `packages/web/e2e/ui-smoke.spec.mts` § "mobile: compact rows truncate IDs with an ellipsis".
 
 ### Capability Badge
 

@@ -20,6 +20,7 @@ export const pl: Dictionary = {
 
 	"action.shareFolder": "Udostępnij folder",
 	"action.addFromLink": "Dodaj z linku",
+	"action.add": "Dodaj",
 	"action.choose": "Wybierz…",
 	"action.cancel": "Cancel",
 
@@ -131,6 +132,7 @@ export const pl: Dictionary = {
 	"details.createLinkButton": "Create link",
 	"details.linkPlaceholder": "Your generated link will appear here.",
 	"details.copyLink": "Copy link",
+	"details.copyId": "Copy ID",
 	"details.copied": "Copied",
 	"details.removeFolder": "Remove folder",
 	"details.removeConfirmTitle": "Remove folder?",

@@ -20,6 +20,7 @@ export const en = {
 
 	"action.shareFolder": "Share folder",
 	"action.addFromLink": "Add from link",
+	"action.add": "Add",
 	"action.choose": "Choose…",
 	"action.cancel": "Cancel",
 
@@ -131,6 +132,7 @@ export const en = {
 	"details.createLinkButton": "Create link",
 	"details.linkPlaceholder": "Your generated link will appear here.",
 	"details.copyLink": "Copy link",
+	"details.copyId": "Copy ID",
 	"details.copied": "Copied",
 	"details.removeFolder": "Remove folder",
 	"details.removeConfirmTitle": "Remove folder?",

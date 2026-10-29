@@ -5,3 +5,9 @@ export function formatBytes(bytes: number): string {
 	const i = Math.floor(Math.log(bytes) / Math.log(k));
 	return `${(bytes / k ** i).toFixed(2)} ${sizes[i]}`;
 }
+
+export function shortId(value: string): string {
+	return value.length > 16
+		? `${value.slice(0, 8)}...${value.slice(-4)}`
+		: value;
+}

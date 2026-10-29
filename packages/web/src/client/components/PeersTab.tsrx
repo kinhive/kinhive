@@ -29,7 +29,7 @@ export component PeersTab(&{
           <div class="action-row">
             <div class="min-w-0">
               <p
-                class="text-sm font-semibold text-(--color-text-heading) font-mono truncate"
+                class="text-sm font-semibold text-(--color-text-heading) font-mono mono-truncate"
               >
                 {peer.peerId}
               </p>

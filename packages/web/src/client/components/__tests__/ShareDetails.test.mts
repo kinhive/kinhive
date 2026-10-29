@@ -144,6 +144,17 @@ describe("ShareDetails", () => {
 		);
 	});
 
+	it("copies the full folder ID", async () => {
+		const target = mountShareDetails();
+		await flushAsync();
+		const idCopyButton = Array.from(target.querySelectorAll("button")).find(
+			(button) => button.textContent?.trim() === t("details.copyId"),
+		) as HTMLButtonElement;
+		idCopyButton.click();
+		await flushAsync();
+		expect(navigator.clipboard.writeText).toHaveBeenCalledWith("share-1");
+	});
+
 	it("renders conflicts with type and timestamps and fires per-conflict buttons", async () => {
 		const recorded = "2026-10-28T09:30:00Z";
 		mockApiDataClient.listShareConflicts.mockResolvedValue([

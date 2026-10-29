@@ -90,6 +90,14 @@ const MOUNTS_WITH_FILE_BINDS = [
 const THEME_TO_DARK = "Przełącz na tryb ciemny";
 const THEME_TO_LIGHT = "Switch to light mode";
 const MIN_TOUCH_TARGET_PX = 44;
+const MIN_FINE_POINTER_TARGET_PX = 40;
+const PRIMARY_ADD_ACTION = "Dodaj";
+const LONG_SHARE_ID =
+	"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+const LONG_ROOT_PATH =
+	"/mnt/nas-volumes/team-shared/projects/2026/very-long-folder-name-that-overflows";
+const LONG_LINK_TOKEN =
+	"shinv10123456789abcdef0123456789abcdef0123456789abcdef0123456789";
 
 const test = base.extend<{ consoleErrors: string[] }>({
 	consoleErrors: [
@@ -159,6 +167,87 @@ function dialogPanel(page: Page, title: string): Locator {
 				.filter({ has: page.getByRole("heading", { name: title }) }),
 		)
 		.first();
+}
+
+// Below `lg` the primary actions live behind the add sheet; at desktop widths
+// the header carries them inline (specs/ui-components.md § "Primary Action
+// Entry Point" [PRIMACT-001]).
+async function clickPrimaryAction(page: Page, name: string) {
+	const headerTrigger = page.getByRole("button", { name, exact: true });
+	if (await headerTrigger.isVisible().catch(() => false)) {
+		await headerTrigger.click();
+		return;
+	}
+	await page
+		.getByRole("button", { name: PRIMARY_ADD_ACTION, exact: true })
+		.click();
+	await page.getByRole("button", { name, exact: true }).click();
+}
+
+async function expectPrimaryActionFocused(page: Page, name: string) {
+	const headerTrigger = page.getByRole("button", { name, exact: true });
+	if (await headerTrigger.isVisible().catch(() => false)) {
+		await expect(headerTrigger).toBeFocused();
+		return;
+	}
+	await expect(
+		page.getByRole("button", { name: PRIMARY_ADD_ACTION, exact: true }),
+	).toBeFocused();
+}
+
+async function stubClipboard(page: Page) {
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "clipboard", {
+			value: {
+				writeText: async (text: string) => {
+					(window as unknown as { __copied?: string }).__copied = text;
+				},
+			},
+			configurable: true,
+		});
+	});
+	await page.reload({ waitUntil: "domcontentloaded" });
+}
+
+async function copiedText(page: Page): Promise<string | undefined> {
+	return page.evaluate(
+		() => (window as unknown as { __copied?: string }).__copied,
+	);
+}
+
+async function routeLongShare(page: Page) {
+	await page.route("**/api/sharesList", (route) =>
+		route.fulfill({
+			json: [
+				{
+					id: LONG_SHARE_ID,
+					name: "NAS Archive",
+					capability: "Write",
+					createdAt: null,
+					rootPath: LONG_ROOT_PATH,
+				},
+			],
+		}),
+	);
+	await page.route("**/api/sharePeers**", (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await page.route("**/api/shareConflicts**", (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await page.route("**/api/shareSyncProgress**", (route) =>
+		route.fulfill({
+			json: {
+				isError: false,
+				message: "",
+				phase: "completed",
+				processedItems: 0,
+				shareId: LONG_SHARE_ID,
+				totalItems: 0,
+				updatedAt: "2024-01-15T10:30:00Z",
+			},
+		}),
+	);
 }
 
 async function openApp(page: Page) {
@@ -245,7 +334,7 @@ test.describe("Kinhive UI smoke", () => {
 	});
 
 	test("opens and closes the Share folder form", async ({ page }) => {
-		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, SHARE_ACTION);
 		const dialog = dialogPanel(page, SHARE_DIALOG_TITLE);
 		await expect(dialog).toBeVisible();
 		await expect(
@@ -265,7 +354,7 @@ test.describe("Kinhive UI smoke", () => {
 	});
 
 	test("opens and closes the Add from link form", async ({ page }) => {
-		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, JOIN_ACTION);
 		const dialog = dialogPanel(page, JOIN_DIALOG_TITLE);
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByLabel(JOIN_LINK_LABEL)).toBeEditable();
@@ -276,9 +365,7 @@ test.describe("Kinhive UI smoke", () => {
 		await expect(
 			page.getByRole("heading", { name: JOIN_DIALOG_TITLE }),
 		).toBeHidden();
-		await expect(
-			page.getByRole("button", { name: JOIN_ACTION, exact: true }),
-		).toBeFocused();
+		await expectPrimaryActionFocused(page, JOIN_ACTION);
 	});
 
 	test("theme toggle flips, persists across reload, and restores", async ({
@@ -311,7 +398,7 @@ test.describe("Kinhive UI smoke", () => {
 		page,
 	}) => {
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, SHARE_ACTION);
 
 		const dialog = page.getByRole("dialog", { name: SHARE_DIALOG_TITLE });
 		await expect(dialog).toBeVisible();
@@ -499,7 +586,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 	});
 
 	test("Escape closes the form dialog", async ({ page }) => {
-		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, SHARE_ACTION);
 		await expect(
 			page.getByRole("heading", { name: SHARE_DIALOG_TITLE }),
 		).toBeVisible();
@@ -509,15 +596,13 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		).toBeHidden({
 			timeout: 2_000,
 		});
-		await expect(
-			page.getByRole("button", { name: SHARE_ACTION, exact: true }),
-		).toBeFocused();
+		await expectPrimaryActionFocused(page, SHARE_ACTION);
 	});
 
 	test("form dialogs expose role=dialog with an accessible name", async ({
 		page,
 	}) => {
-		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, JOIN_ACTION);
 		await expect(
 			page.getByRole("dialog", { name: JOIN_DIALOG_TITLE }),
 		).toBeVisible({
@@ -574,34 +659,49 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		await expect(nav.locator("button[aria-current='page']")).toHaveCount(1);
 	});
 
-	test("mobile: interactive targets are at least 44px", async ({
-		page,
-	}, info) => {
-		test.skip(info.project.name !== "mobile", "mobile-only layout check");
+	// Spec: specs/ui-components.md § "Tap Targets" [TAP-001]
+	test("interactive targets meet the tap contract", async ({ page }, info) => {
+		const isMobile = info.project.name === "mobile";
+		const minControl = isMobile
+			? MIN_TOUCH_TARGET_PX
+			: MIN_FINE_POINTER_TARGET_PX;
 		const measure = async (state: string) => {
-			const undersized = await page.evaluate((min) => {
-				return [
-					...document.querySelectorAll<HTMLElement>(
-						"button, a[href], input, textarea, select, summary",
-					),
-				]
-					.filter((el) => el.offsetParent !== null)
-					.map((el) => {
-						const r = el.getBoundingClientRect();
-						const name =
-							el.getAttribute("aria-label") ??
-							el.textContent?.trim() ??
-							el.tagName;
-						return { name, w: Math.round(r.width), h: Math.round(r.height) };
-					})
-					.filter((t) => t.w < min || t.h < min);
-			}, MIN_TOUCH_TARGET_PX);
-			return undersized.map((t) => `${state}: ${t.name} ${t.w}x${t.h}`);
+			const undersized = await page.evaluate(
+				(mins) => {
+					return [
+						...document.querySelectorAll<HTMLElement>(
+							"button, a[href], input, textarea, select, summary",
+						),
+					]
+						.filter((el) => el.offsetParent !== null)
+						.map((el) => {
+							const r = el.getBoundingClientRect();
+							const name =
+								el.getAttribute("aria-label") ??
+								el.textContent?.trim() ??
+								el.tagName;
+							const min = el.classList.contains("nav-item")
+								? mins.nav
+								: mins.control;
+							return {
+								name,
+								w: Math.round(r.width),
+								h: Math.round(r.height),
+								min,
+							};
+						})
+						.filter((t) => t.w < t.min || t.h < t.min);
+				},
+				{ nav: MIN_TOUCH_TARGET_PX, control: minControl },
+			);
+			return undersized.map(
+				(t) => `${state}: ${t.name} ${t.w}x${t.h} (min ${t.min})`,
+			);
 		};
 		const problems = [...(await measure("overview"))];
 		await goToTab(page, LOCATIONS_TAB_LABEL);
 		problems.push(...(await measure("locations")));
-		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, SHARE_ACTION);
 		await expect(
 			page.getByRole("dialog", { name: SHARE_DIALOG_TITLE }),
 		).toBeVisible();
@@ -613,7 +713,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 	test("no developer preview copy in the Join form (finding 7)", async ({
 		page,
 	}) => {
-		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, JOIN_ACTION);
 		const dialog = page.getByRole("dialog", { name: JOIN_DIALOG_TITLE });
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByText(/preview/i)).toHaveCount(0);
@@ -625,21 +725,19 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 	test("Share and Join flows use one label family (finding 9)", async ({
 		page,
 	}) => {
-		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		const shareDialog = dialogPanel(page, SHARE_DIALOG_TITLE);
+		await clickPrimaryAction(page, SHARE_ACTION);
+		await expect(shareDialog).toBeVisible();
 		await expect(
-			page.getByRole("heading", { name: SHARE_DIALOG_TITLE }),
-		).toBeVisible();
-		await expect(
-			page.getByRole("button", { name: SHARE_SUBMIT, exact: true }),
+			shareDialog.getByRole("button", { name: SHARE_SUBMIT, exact: true }),
 		).toBeVisible();
 		await page.keyboard.press("Escape");
 
-		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
+		const joinDialog = dialogPanel(page, JOIN_DIALOG_TITLE);
+		await clickPrimaryAction(page, JOIN_ACTION);
+		await expect(joinDialog).toBeVisible();
 		await expect(
-			page.getByRole("heading", { name: JOIN_DIALOG_TITLE }),
-		).toBeVisible();
-		await expect(
-			page.getByRole("button", { name: JOIN_SUBMIT, exact: true }),
+			joinDialog.getByRole("button", { name: JOIN_SUBMIT, exact: true }),
 		).toBeVisible();
 		await page.keyboard.press("Escape");
 	});
@@ -652,7 +750,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		);
 		await page.reload({ waitUntil: "domcontentloaded" });
 
-		await page.getByRole("button", { name: SHARE_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, SHARE_ACTION);
 		const dialog = page.getByRole("dialog", { name: SHARE_DIALOG_TITLE });
 		await expect(dialog).toBeVisible();
 		await expect(
@@ -669,7 +767,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		).toHaveCount(0);
 		await page.keyboard.press("Escape");
 
-		await page.getByRole("button", { name: JOIN_ACTION, exact: true }).click();
+		await clickPrimaryAction(page, JOIN_ACTION);
 		const joinDialog = page.getByRole("dialog", { name: JOIN_DIALOG_TITLE });
 		await expect(joinDialog).toBeVisible();
 		await expect(
@@ -685,6 +783,128 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 			joinDialog.getByRole("button", { name: "resolv.conf", exact: true }),
 		).toHaveCount(0);
 		await page.keyboard.press("Escape");
+	});
+
+	// Spec: specs/ui-components.md § "Header Compactness" [HEADER-001]
+	test("the header stays within one 57px row", async ({ page }) => {
+		const header = page.locator("header");
+		const box = (await header.boundingBox())!;
+		expect(
+			box.height,
+			"header height within the 57px bound",
+		).toBeLessThanOrEqual(57);
+		const brand = page.getByRole("heading", { level: 1 });
+		await expect(brand).toBeVisible();
+		const brandBox = (await brand.boundingBox())!;
+		expect(brandBox.height, "brand on one line").toBeLessThanOrEqual(40);
+		for (const button of await header.locator("button").all()) {
+			if (!(await button.isVisible())) continue;
+			const buttonBox = (await button.boundingBox())!;
+			expect(
+				buttonBox.height,
+				`no wrapped button label: ${await button.textContent()}`,
+			).toBeLessThanOrEqual(44);
+		}
+	});
+
+	// Spec: specs/ui-components.md § "Share Card Presentation" [CARD-001, CARD-002]
+	test("mobile: a long-path share card wraps the path and truncates the share ID", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "mobile", "mobile-only layout check");
+		await routeLongShare(page);
+		await stubClipboard(page);
+		await goToTab(page, TABS[1].label);
+
+		const card = page
+			.locator(".group")
+			.filter({ hasText: "NAS Archive" })
+			.first();
+		await expect(card).toBeVisible();
+
+		const pathEl = card.locator("p").filter({ hasText: "Root:" }).first();
+		await expect(pathEl).toContainText(LONG_ROOT_PATH.slice(-24));
+		const wrap = await pathEl.evaluate((el) => ({
+			scroll: el.scrollWidth,
+			client: el.clientWidth,
+		}));
+		expect(wrap.scroll, "root path wraps inside the card").toBeLessThanOrEqual(
+			wrap.client + 1,
+		);
+
+		const idEl = card.locator("code").first();
+		await expect(idEl).toBeVisible();
+		await expect(idEl).toContainText("...");
+		await expect(card).not.toContainText(LONG_SHARE_ID);
+
+		await card.getByRole("button", { name: "Copy ID", exact: true }).click();
+		expect(await copiedText(page), "copy sends the full share ID").toBe(
+			LONG_SHARE_ID,
+		);
+
+		const overflow = await page.evaluate(
+			() =>
+				document.documentElement.scrollWidth -
+				document.documentElement.clientWidth,
+		);
+		expect(overflow, "no horizontal overflow").toBeLessThanOrEqual(0);
+	});
+
+	// Spec: specs/ui-components.md § "Share Card Presentation" [CARD-003]
+	test("the folder details view copies the full folder ID", async ({
+		page,
+	}) => {
+		await routeLongShare(page);
+		await stubClipboard(page);
+		await goToTab(page, TABS[1].label);
+		await page.getByRole("button", { name: "Szczegóły", exact: true }).click();
+
+		const dialog = page.getByRole("dialog");
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByText(LONG_SHARE_ID)).toBeVisible();
+		await dialog.getByRole("button", { name: "Copy ID", exact: true }).click();
+		expect(await copiedText(page), "copy sends the full folder ID").toBe(
+			LONG_SHARE_ID,
+		);
+	});
+
+	// Spec: specs/ui-components.md § "Share Card Presentation" [CARD-004]
+	test("mobile: compact rows truncate IDs with an ellipsis", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "mobile", "mobile-only layout check");
+		await page.route("**/api/tickets/issued", (route) =>
+			route.fulfill({
+				json: [
+					{
+						id: "t-1",
+						shareId: "share1",
+						mode: "Read",
+						ticket: LONG_LINK_TOKEN,
+						status: "pending",
+						createdAt: "2024-01-15T10:30:00Z",
+						expiresAt: null,
+						useCount: 0,
+						constraints: [],
+						constraintsLabel: "",
+					},
+				],
+			}),
+		);
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await goToTab(page, TABS[2].label);
+
+		const row = page.locator(".ticket-row").first();
+		await expect(row).toBeVisible();
+		await expect(row).toContainText("…");
+		await expect(row).not.toContainText(LONG_LINK_TOKEN);
+		const rowBox = await row.evaluate((el) => ({
+			scroll: el.scrollWidth,
+			client: el.clientWidth,
+		}));
+		expect(rowBox.scroll, "row ID truncated, no overflow").toBeLessThanOrEqual(
+			rowBox.client + 1,
+		);
 	});
 
 	test("desktop: activity is a right rail beside capped-width content (finding 10)", async ({
