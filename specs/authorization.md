@@ -118,6 +118,16 @@ restores state by event replay (§ "Whitelist and Trust Persistence";
 | Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join                       |
 | Ticket binding         | Entitlement is verified to belong to the ticket being joined                            |
 
+- **AUTH-014.** Redeeming a local invite MUST reject, with `403 entitlement does not belong to
+this ticket`, any ticket record whose space differs from the invite's `spaceId` — whether the
+  record was resolved by the rebuilt ticket string or through the invite's entitlement — before
+  any ticket-status, Cedar or self-join check. Bound tests:
+  `share_join_rejects_entitlement_from_different_ticket`,
+  `share_join_rejects_entitlement_from_different_space_when_ticket_string_differs`
+  (packages/backend/tests/api_authorization.rs),
+  `step1_rejects_entitlement_fallback_for_another_space`
+  (packages/backend/tests/join_pipeline_tests.rs).
+
 ## § Peer Revocation
 
 <!-- Informed by: [User-story-12], [User-story-6] -->
