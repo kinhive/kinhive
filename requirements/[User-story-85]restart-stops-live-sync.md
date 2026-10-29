@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to take — defect measured and reproduced live on the two-host deployment (2026-10-28), log signatures captured, reproduction steps written. No design decisions pending; fix is in the backend sync resume path.
+State: Done
+Readiness: Fix shipped in PR #72 (`f48a62c`, 2026-10-28): startup re-registers live doc sync for every locally known Space (`share_service::resume_local_doc_syncs`, called from `create_app_from_endpoint`). Measured: `packages/backend/tests/joiner_restart.rs` (owner restart, joiner restart, both-restart — add and tombstone rows) green on master `7067770` on 2026-10-29 in a clean worktree (`cargo nextest`); negative check on 2026-10-28 (PR #72): the owner-restart and both-restart tests fail with the src fix reverted and pass with it; full backend suite 447 passed on 2026-10-28. The two-host live repro is optional extra evidence (work order 2026-10-29) and rides the next deploy.
 
 ## Story
 
@@ -54,7 +54,8 @@ Measured live on the two-host deployment (2026-10-28, after the Story 67 deploy 
 
 - The new regression test reproduces the defect before the fix (red) and passes after (green).
 - Two-host live check: restart one backend, add a file on the owner, it arrives on the joiner
-  within the sync loop cadence; delete a file, the tombstone applies on the joiner.
+  within the sync loop cadence; delete a file, the tombstone applies on the joiner. (optional
+  extra evidence — rides the next deploy)
 - Owner restart, joiner restart, and both-restart cases each verified.
 - `specs/sync-reconciliation.md` updated if the intended restart semantics need spelling out.
 
@@ -76,10 +77,10 @@ Measured live on the two-host deployment (2026-10-28, after the Story 67 deploy 
 
 ## Acceptance Criteria
 
-- [ ] Given a share that existed before an owner backend restart, When the owner restarts and a file is added, Then live sync resumes and the file reaches the joiner within the sync loop cadence.
-- [ ] Given a share that existed before a joiner backend restart, When the joiner restarts and the owner adds a file, Then live sync resumes and the file reaches the joiner within the sync loop cadence.
-- [ ] Given both peers restart, When either side adds a file afterwards, Then live sync resumes and the file propagates.
-- [ ] Given a running share with a deleted file, When either peer restarts, Then the deletion (tombstone) still applies on the joiner.
-- [ ] Given the defect, When a regression test is added, Then it fails before the fix and passes after.
-- [ ] Given no spaces were removed, When a peer restarts, Then no `NotFound` aborts appear for spaces that still exist.
-- [ ] Given `specs/sync-reconciliation.md`, When restart semantics are reviewed, Then any intended restart behaviour is spelled out (or an explicit "unchanged" note is recorded).
+- [x] Given a share that existed before an owner backend restart, When the owner restarts and a file is added, Then live sync resumes and the file reaches the joiner within the sync loop cadence. (`owner_restart_resumes_live_sync_for_existing_share` in `packages/backend/tests/joiner_restart.rs`)
+- [x] Given a share that existed before a joiner backend restart, When the joiner restarts and the owner adds a file, Then live sync resumes and the file reaches the joiner within the sync loop cadence. (`joiner_restart_resumes_doc_sync`)
+- [x] Given both peers restart, When either side adds a file afterwards, Then live sync resumes and the file propagates. (`both_peers_restart_resumes_live_sync_for_existing_share`)
+- [x] Given a running share with a deleted file, When either peer restarts, Then the deletion (tombstone) still applies on the joiner. (delete rows in `owner_restart_resumes_live_sync_for_existing_share`, `both_peers_restart_resumes_live_sync_for_existing_share`, and `joiner_restart_resumes_doc_sync`)
+- [x] Given the defect, When a regression test is added, Then it fails before the fix and passes after. (PR #72 negative check: owner-restart and both-restart tests fail with the src fix reverted, pass with it)
+- [x] Given no spaces were removed, When a peer restarts, Then no `NotFound` aborts appear for spaces that still exist. (verified by outcome: the restart tests converge live sync instead of aborting; integration tests emit no tracing, so the log line itself is not assertable in-suite)
+- [x] Given `specs/sync-reconciliation.md`, When restart semantics are reviewed, Then any intended restart behaviour is spelled out (or an explicit "unchanged" note is recorded). (§ "Watcher Restoration on Startup" startup contract + the lifecycle matrix `restart` column, PR #72)
