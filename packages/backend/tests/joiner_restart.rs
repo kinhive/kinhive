@@ -150,6 +150,20 @@ async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
         "post-restart blob fetch of the already-shared file must return its content"
     );
 
+    // A deletion after the joiner restart must replicate as a tombstone and
+    // drop the file from the joiner's mirror root.
+    tokio::fs::remove_file(root_a.path().join("before.txt")).await?;
+    wait_for_mirror(
+        &node_a,
+        &node_b,
+        &share_id,
+        root_b.path(),
+        "before.txt",
+        false,
+        "joiner restart delete",
+    )
+    .await?;
+
     Ok(())
 }
 

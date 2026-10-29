@@ -32,7 +32,6 @@
 | 82  | [Drawer navigation with a shared navigation source]([User-story-82]web-ui-drawer-navigation.md)                                                 | 📐     |
 | 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                       | 📐     |
 | 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                      | 📐     |
-| 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                        | 📐     |
 | 86  | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md)                                                                            | 📐     |
 | 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)            | 📐     |
 | 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                      | 📐     |
@@ -87,6 +86,7 @@
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                    | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                        | ✅     |
 | 72  | [Owner-only web access to both mikr.us hosts]([User-story-72]owner-only-web-access-mikrus.md)                                                   | ✅     |
+| 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                        | ✅     |
 | 95  | [Advisory Fire Recording and FP Rate]([User-story-95]advisory-fire-recording-and-fp-rate.md)                                                    | ✅     |
 
 ## Archived
@@ -126,4 +126,4 @@
 
 ---
 
-_67 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-29 09:51 UTC_
+_67 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-29 20:15 UTC_
