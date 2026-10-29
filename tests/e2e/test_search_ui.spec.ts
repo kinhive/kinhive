@@ -151,16 +151,11 @@ test.beforeAll(async () => {
 				}),
 			);
 			peerChildren.push(
-				spawnDetached(
-					"node",
-					["--experimental-transform-types", "src/server.mts"],
-					"packages/web",
-					{
-						NODE_ENV: "test",
-						WEB_PORT: String(p.webPort),
-						BACKEND_STATS_PORT: String(p.backendPort),
-					},
-				),
+				spawnDetached("node", ["src/server.mts"], "packages/web", {
+					NODE_ENV: "test",
+					WEB_PORT: String(p.webPort),
+					BACKEND_STATS_PORT: String(p.backendPort),
+				}),
 			);
 		}
 

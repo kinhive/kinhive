@@ -90,7 +90,7 @@ See: `.github/copilot-prompts/` for command templates and `spdd/` for artifacts.
 For faster container startup times, you can prebake the heavy dependencies into a custom Dockerfile:
 
 ```dockerfile
-FROM mcr.microsoft.com/devcontainers/typescript-node:24-bookworm
+FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 
 # Install build dependencies once
 RUN sudo apt-get update && \

@@ -178,7 +178,7 @@ CTR=$(docker ps -q --filter "name=$WEB_CONTAINER_FILTER" | head -1)
 docker restart "$CTR" >/dev/null
 ok=""
 code=""
-# node --experimental-transform-types transpiles the whole src/ tree on boot,
+# node type-strips the whole src/ tree on boot,
 # which is slow on a small VPS — poll well past the first bind.
 for _ in $(seq 1 45); do
     sleep 2

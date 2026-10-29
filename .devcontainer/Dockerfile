@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/typescript-node:24-bookworm
+FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 USER root
 
 # install Rust dependencies at image build time.
@@ -13,7 +13,7 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/b
 # Install Playwright Chromium system dependencies at image build time.
 # Baking these in avoids needing --with-deps on each container create, which is slow and requires root.
 # keep playwright version in sync with package.json
-RUN npx -y playwright@1.60.0 install-deps chromium
+RUN npx -y playwright@1.64.1 install-deps chromium
 
 # The Copilot CLI feature runs its own postStartCommand before this repo's
 # post-start.sh, so its cache must be writable in the baked image.
