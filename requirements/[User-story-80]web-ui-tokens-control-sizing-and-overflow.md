@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Implemented
-Readiness: Implemented and verified against its acceptance criteria on the live UI at 390px (headless Chromium, injected stylesheet A/B): horizontal overflow gone (scrollWidth 404 -> 390 = viewport), zero interactive controls below the 44px tap target (was 7). Awaiting merge.
+State: Partial
+Readiness: PR #64 merged 2026-10-27. Verified 2026-10-29 against the merged web bundle (master 7067770) in headless Chromium on a local stack at 390x844 (touch) and 1280x900, with a seeded 64-hex share ID and a long root path, plus the `ui-smoke` e2e suite green per project (23 passed desktop / 22 passed mobile; one cross-project parallel flake on "navigates all six tabs" that passes in isolation). Shipped and verified: no horizontal overflow on any tab at either width (was scrollWidth 404 at 390px); action buttons uniformly 44px tall; theme toggle never below 44x44 (208x44 in the wrapped header row below 768px, 44x44 at 1280px); sizing tokens and the `.btn` family with `.action-*` aliases in `tailwind.css`. Open, carried by Story 100: AC2 — zero controls below 44px at 390px (was 7), but the six desktop nav items measure 220x42 at 1280px, which conflicts with Story 82's fine-pointer sizing; AC3 — the brand stays on one line and no button label wraps, but the header measures 181px at 390px against the 57px bound because the two primary actions wrap full-width below 768px (the bound needs the FAB/action-sheet entry point); AC6 — the share card truncates the root path to one ellipsized line instead of wrapping it and renders no share ID at all (Story 84 dropped the row), and `.mono-truncate`/`.wrap-anywhere` ship unused.
 
 ## Story
 
@@ -94,35 +94,49 @@ published on branch `docs/ui-redesign-proposal`):
 
 ## Acceptance Criteria
 
-1. [ ] **Given** the app at a 390px viewport on every tab
+1. [x] **Given** the app at a 390px viewport on every tab
        **When** the page has rendered
        **Then** there is no horizontal overflow (`document.documentElement.scrollWidth <= 390`).
+       (verified 2026-10-29: 0px overflow on all six tabs at 390px, also clean at 1280px)
 
 2. [ ] **Given** the app at 390px and at 1280px
        **When** all visible buttons, toggles, chips under `pointer: coarse` and nav items are measured
        **Then** all interactive controls have a tap target of at least 44px in both dimensions.
+       (verified 2026-10-29 at 390px: zero controls below 44px; unmet at 1280px — the six desktop
+       nav items measure 220x42 per Story 82's fine-pointer sizing; carried by Story 100)
 
 3. [ ] **Given** the header at 390px
        **When** it renders
        **Then** its height is at most 57px, the brand is on one line and no button label wraps.
+       (verified 2026-10-29: brand one line and no wrapped labels pass, but the header measures
+       181px at 390px — the primary actions wrap full-width below 768px; carried by Story 100)
 
-4. [ ] **Given** the theme toggle at any viewport width
+4. [x] **Given** the theme toggle at any viewport width
        **When** it renders
        **Then** it is at least 44x44 and does not shrink under flex pressure.
+       (verified 2026-10-29: 208x44 in the wrapped header row at 390px, 44x44 at 1280px — never
+       below 44x44)
 
-5. [ ] **Given** primary, secondary and danger buttons in the same row
+5. [x] **Given** primary, secondary and danger buttons in the same row
        **When** they render
        **Then** they have equal height and differ only in colour treatment.
+       (verified 2026-10-29: uniform 44px heights across the visible `.action-*` controls)
 
 6. [ ] **Given** a share card with a 64-character share ID or a long path
        **When** it renders at 390px
        **Then** the ID is truncated with an ellipsis (copy still works) and the path wraps inside the card.
+       (unmet 2026-10-29: the card truncates the path to one ellipsized line and renders no share ID;
+       carried by Story 100)
 
-7. [ ] **Given** `tailwind.css`
+7. [x] **Given** `tailwind.css`
        **When** this story is done
        **Then** `--gutter`, `--tap`, `--header-h`, `--radius-control`, `--radius-card` and the spacing
        scale are defined in `:root`, and `.btn` plus its variants exist with `.action-*` aliases.
+       (verified 2026-10-29 in `tailwind.css`)
 
-8. [ ] **Given** `packages/web/e2e/ui-smoke.spec.mts`
+8. [x] **Given** `packages/web/e2e/ui-smoke.spec.mts`
        **When** it runs after this story
        **Then** the defect tests for findings 1, 3, 4 and 6 pass without `test.fail`.
+       (verified 2026-10-29: no `test.fail` markers remain and the finding 1/4/6 defect tests pass at
+       390px and 1280px; the suite never carried a dedicated finding 3 test — that clause lives in
+       AC3 and stays open there)
