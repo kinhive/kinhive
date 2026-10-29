@@ -496,4 +496,9 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Scope: requirements/README.md
 - Why lightweight: Generated-file fix flagged in PR #96 review — the Story 101 row was added with a second, appended footer line instead of replacing the stale one (67-active then 68-active). Resolved by rerunning `scripts/generate-requirements-dashboard.sh`; no manual edits. No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation; diff is exactly the stale footer line removed.
+## 2026-10-30 — fix: write the requirements dashboard atomically
+
+- Scope: scripts/generate-requirements-dashboard.sh
+- Why lightweight: Bugfix for a reproducible corruption: two concurrent generator runs (pre-commit hook + a manual run) interleave the truncate-then-append writes and duplicate whole sections of requirements/README.md (a second Story Index table and footer line — seen on PR #93, PR #95 and previously on PR #73). The script now builds the dashboard in a per-process temp file and renames it into place.
+- Risk check: Single-run output is byte-identical to the previous script (verified modulo the timestamp line); only the write path changes. A concurrency stress test (8 pairs of parallel runs) produces a clean file every time, where the previous script corrupted it on the first pair. No runtime code changes.
 - Follow-up: none.
