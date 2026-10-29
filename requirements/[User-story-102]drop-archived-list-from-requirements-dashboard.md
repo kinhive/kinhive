@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Specified; the presentation variant (A/B/C below) is the owner's pick — Open Question 1. Implementation rebases on PR #99.
+State: Implemented
+Readiness: Implemented per the owner's pick (2026-10-30): no table, one pointer line, no counters. Verified 2026-10-30 in the story worktree: generator exits 0, two consecutive runs are byte-identical (no timestamp), regenerated README is prettier-stable and carries no archived rows or counters, `spdd-archive.sh check` unaffected. Rebase on PR #99 (atomic write, same script) at merge time; close-out to Done after it lands on master.
 
 ## Story
 
@@ -25,15 +25,15 @@ The regenerated `requirements/README.md` contains no archived-story rows. `spdd/
 | B       | removed                       | kept                        | one line                   | Count stays as a diagnostic for the archiving cron; pointer keeps archives discoverable. |
 | C       | kept inside `<details>` block | kept                        | implicit                   | Rows still in the file (diff noise, file size); collapsed only when rendered on GitHub.  |
 
-Recommendation: **B** — satisfies "no list on the board" while keeping the cheap count that shows whether archiving runs. The decision is the owner's.
+**Owner's pick (2026-10-30):** B without counters — no `## Archived` table, one pointer line to `spdd/archive/`, and no footer counters or `last updated` stamp. Counters and the timestamp only churn the generated file and cause merge conflicts between concurrent regenerations; the metrics (active, awaiting verification) stay in the generator's log line.
 
 ### Open Questions
 
-1. Which variant — A, B or C? (Recommendation: B.)
+1. ~~Which variant — A, B or C?~~ **RESOLVED (2026-10-30):** owner picked B without counters — no table, one pointer line to `spdd/archive/`, no footer counters and no `last updated` stamp.
 
 ## Migration Plan
 
-1. Change the generator's output section per the chosen variant (the archived scan may remain to compute the count for B/C, or be removed for A).
+1. Change the generator's output section per the chosen variant — the archived scan is removed along with the table and the counters.
 2. Regenerate `requirements/README.md`; pre-commit regeneration picks up the new shape automatically.
 3. Update the generator's header comment and any docs that describe the `## Archived` section (`docs/spdd-workflow-reference.md`, if it mentions it).
 
@@ -44,16 +44,16 @@ Recommendation: **B** — satisfies "no list on the board" while keeping the che
 
 ## Acceptance Criteria
 
-- [ ] Regenerated `requirements/README.md` contains no archived-story rows (A/B: no `## Archived` heading or table; C: rows only inside a `<details>` block).
-- [ ] Footer per chosen variant: A — no archived count; B/C — `N archived stories` still accurate.
-- [ ] B only: a single pointer line to `spdd/archive/` is present.
-- [ ] The generator still exits 0, still counts active and awaiting-verification stories correctly, and the output is prettier-stable.
-- [ ] `spdd-archive.sh check` / `story` / `waivers` behave exactly as before; `spdd/archive/` contents are untouched.
+- [x] Regenerated `requirements/README.md` contains no `## Archived` heading, table, or archived-story rows.
+- [x] The board carries no counters and no `last updated` stamp; its only trailing content is a single pointer line to `spdd/archive/` (link target `../spdd/archive/` resolves).
+- [x] The generator still exits 0 and sorts the Story Index as before; active/awaiting counts survive only in its log line.
+- [x] Generator output is deterministic and prettier-stable: two consecutive runs are byte-identical.
+- [x] `spdd-archive.sh check` / `story` / `waivers` behave exactly as before; `spdd/archive/` contents are untouched.
 
 ## Risks
 
-- Open PR #99 ("fix(scripts): write the requirements dashboard atomicly") edits the same generator script; the implementation must restack/rebase onto it.
-- Variant A removes the only visible signal that archiving runs; a stalled archival cron becomes less noticeable.
+- Open PR #99 ("fix(scripts): write the requirements dashboard atomically") edits the same generator script; the implementation must restack/rebase onto it.
+- The counters are gone from the board entirely, so a stalled archival cron is no longer visible there; the diagnostics are `spdd-archive.sh check` and the `spdd-archival-upkeep` cron's own report.
 - Docs describing the Archived section can drift if not updated in the same change.
 
 ## Out of Scope

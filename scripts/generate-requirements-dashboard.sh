@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # scripts/generate-requirements-dashboard.sh
 #
-# Regenerate requirements/README.md from the Status sections in each story file,
-# plus an Archived section from stories moved to spdd/archive/.
+# Regenerate requirements/README.md from the Status sections in each story file.
+# Archived stories are not listed on the board; see spdd/archive/.
 # Called from the pre-commit hook when requirements/ files are staged.
 #
 # State names, badges, link cells and the story parser (spdd_status_dump) come
@@ -183,73 +183,6 @@ done <<< "$dump"
 IFS=$'\n' SORTED=($(printf '%s\n' "${ROWS[@]}" | sort -t'|' -k1,1n -k2,2n | sed 's/^[0-9]*|[0-9]*//'))
 unset IFS
 
-# ── Archived stories ─────────────────────────────────────────────────────────
-
-declare -a ARCH_ROWS=()
-archived_count=0
-
-declare -a ARCH_FILES=()
-for f in spdd/archive/*/requirements/*.md; do
-    if [ -f "$f" ]; then
-        ARCH_FILES+=("$f")
-    fi
-done
-
-dump=""
-if [ "${#ARCH_FILES[@]}" -gt 0 ]; then
-    dump="$(spdd_status_dump "${ARCH_FILES[@]}")"
-fi
-
-# Rows in file order; link targets for the stories and their existing specs
-# are filled in afterwards with one realpath call.
-declare -a ARCH_KEY=() ARCH_TITLE=() ARCH_TAIL=() ARCH_SPEC=() ARCH_DATE=() LINK_PATHS=()
-while IFS="$SPDD_US" read -r f has_h1 title _has_status _has_state state _has_readiness _readiness archive_date spec_path _rest; do
-    [ -n "$f" ] || continue
-    basename_reply "$f"
-    story_num_reply "$REPLY"
-    num="$REPLY"
-    [ -z "$num" ] && continue
-
-    [ "$has_h1" = 1 ] || exit 1
-
-    ARCH_KEY+=("${archive_date:-0000-00-00}|${num}| $num | ")
-    ARCH_TITLE+=("$title")
-    ARCH_TAIL+=(" | $state | ")
-    ARCH_SPEC+=("$spec_path")
-    LINK_PATHS+=("$f")
-    if [ -n "$spec_path" ] && [ -e "$spec_path" ]; then
-        LINK_PATHS+=("$spec_path")
-    fi
-    ARCH_DATE+=("$archive_date")
-done <<< "$dump"
-
-if [ "${#ARCH_KEY[@]}" -gt 0 ]; then
-    rel_to_readme_all "${LINK_PATHS[@]}"
-    j=0
-    for i in "${!ARCH_KEY[@]}"; do
-        cell_link_reply "${REL_PATHS[$j]}" "${ARCH_TITLE[$i]}"
-        story_cell="$REPLY"
-        j=$((j + 1))
-        spec_path="${ARCH_SPEC[$i]}"
-        spec_cell="-"
-        if [ -n "$spec_path" ] && [ -e "$spec_path" ]; then
-            case "$spec_path" in
-                -*) # basename and realpath read it as an option; keep what they make of it.
-                    spec_cell=$(spdd_cell_link "$(rel_to_readme "$spec_path")" "$(basename "$spec_path")") ;;
-                *)  basename_reply "$spec_path"
-                    cell_link_reply "${REL_PATHS[$j]}" "$REPLY"
-                    spec_cell="$REPLY" ;;
-            esac
-            j=$((j + 1))
-        fi
-        ARCH_ROWS+=("${ARCH_KEY[$i]}${story_cell}${ARCH_TAIL[$i]}${spec_cell} | ${ARCH_DATE[$i]} |")
-        archived_count=$((archived_count + 1))
-    done
-fi
-
-IFS=$'\n' ARCH_SORTED=($(printf '%s\n' "${ARCH_ROWS[@]}" | sort -t'|' -k1,1r -k2,2nr | sed 's/^[^|]*|[0-9]*//'))
-unset IFS
-
 # ── Generate README ─────────────────────────────────────────────────────────
 
 cat > "$TMP_OUTPUT" << 'HEADER'
@@ -282,22 +215,12 @@ for row in "${SORTED[@]}"; do
     echo "$row" >> "$TMP_OUTPUT"
 done
 
-cat >> "$TMP_OUTPUT" << 'ARCHHEADER'
+cat >> "$TMP_OUTPUT" << 'FOOTER'
 
-## Archived
+---
 
-| #   | Story | Status | Spec | Archived |
-| --- | ----- | ------ | ---- | -------- |
-ARCHHEADER
-
-for row in "${ARCH_SORTED[@]}"; do
-    echo "$row" >> "$TMP_OUTPUT"
-done
-
-echo "" >> "$TMP_OUTPUT"
-echo "---" >> "$TMP_OUTPUT"
-echo "" >> "$TMP_OUTPUT"
-echo "_$active_count active stories · $awaiting_count awaiting verification · $archived_count archived stories · last updated $(date -u '+%Y-%m-%d %H:%M UTC')_" >> "$TMP_OUTPUT"
+Archived stories live in [`spdd/archive/`](../spdd/archive/).
+FOOTER
 
 # The workspace's prettier directly when it is installed: `pnpm exec` adds
 # about 0.35 s of pnpm start-up to every dashboard run.
@@ -309,4 +232,4 @@ fi
 
 mv -f "$TMP_OUTPUT" "$OUTPUT"
 
-echo "[dashboard] Regenerated $OUTPUT ($active_count active, $awaiting_count awaiting verification, $archived_count archived)"
+echo "[dashboard] Regenerated $OUTPUT ($active_count active, $awaiting_count awaiting verification)"

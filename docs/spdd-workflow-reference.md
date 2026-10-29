@@ -111,7 +111,7 @@ Thresholds (environment-overridable): `SPDD_ARCHIVE_AFTER_DAYS` (default 30) and
 1. `spdd-archive.sh story <n>` (or `file <path>`) `git mv`s the file to `spdd/archive/`.
 2. It appends a `## Archive` section with `archived:` (and `story:`/`superseded-by:` where they apply).
 3. It rewrites relative markdown links and bare repo-path mentions in the moved files and every tracked `.md` that pointed at them.
-4. It regenerates `requirements/README.md` (Archived section) and stages the result for review with `git diff --cached`.
+4. It regenerates `requirements/README.md` — the story's row leaves the Story Index; archived stories are not listed on the board (Story 102) — and stages the result for review with `git diff --cached`.
 
 ## Guideline Audit
 
