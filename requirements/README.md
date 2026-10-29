@@ -53,6 +53,7 @@
 | 54  | [Chunk-Level Parallel Downloads from Multiple Providers]([User-story-54]chunk-level-parallel-downloads.md)                                     | 📝     |
 | 59  | [Node Runtime Upgrade to Node 26]([User-story-59]node-runtime-upgrade-to-26.md)                                                                | 📝     |
 | 79  | [Transitive Re-Share Write Forward (Candidate A)]([User-story-79]transitive-reshare-write-forward.md)                                          | 📝     |
+| 96  | [Configurable iroh relay (self-hosted relay support)]([User-story-96]iroh-relay-configuration.md)                                              | 📝     |
 | 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                 | 🚫     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                            | ⏸️🔶   |
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                             | ⏸️🟡   |
@@ -122,4 +123,4 @@
 
 ---
 
-_63 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-28 21:59 UTC_
+_64 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-29 09:50 UTC_
