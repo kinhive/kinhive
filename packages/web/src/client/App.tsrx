@@ -6,6 +6,7 @@ import { useTickets } from "./hooks/useTickets.tsrx";
 import { usePeers } from "./hooks/usePeers.tsrx";
 import { useActivity } from "./hooks/useActivity.tsrx";
 import { AppHeader } from "./components/AppHeader.tsrx";
+import { PrimaryActionFab } from "./components/PrimaryActionFab.tsrx";
 import { ErrorDisplay } from "./components/ErrorDisplay.tsrx";
 import { ShareList } from "./components/ShareList.tsrx";
 import { ShareDetails } from "./components/ShareDetails.tsrx";
@@ -110,6 +111,15 @@ export component App() {
       }}
       menuButtonRef={(el: HTMLButtonElement | null) => {
         menuButtonEl = el;
+      }}
+    />
+
+    <PrimaryActionFab
+      onShare={() => {
+        createModalOpen = true;
+      }}
+      onJoin={() => {
+        joinModalOpen = true;
       }}
     />
 

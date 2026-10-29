@@ -3,6 +3,7 @@ import { NAV_ITEMS } from "../navigation.mts";
 import { t } from "../i18n/index.mts";
 import { AppHeader } from "./AppHeader.tsrx";
 import { AppNav } from "./AppNav.tsrx";
+import { PrimaryActionFab } from "./PrimaryActionFab.tsrx";
 
 export component BootShell() {
   let &[isNavOpen] = track(false);
@@ -43,6 +44,12 @@ export component BootShell() {
       menuButtonRef={(el: HTMLButtonElement | null) => {
         menuButtonEl = el;
       }}
+    />
+
+    <PrimaryActionFab
+      onShare={() => {}}
+      onJoin={() => {}}
+      actionsDisabled={true}
     />
 
     <div

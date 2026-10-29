@@ -48,6 +48,7 @@ export component ShareDetails(&{
   let &[error] = track<string | null>(null);
   let &[ticket] = track<string>("");
   let &[copiedTicket] = track(false);
+  let &[copiedFolderId] = track(false);
   let &[syncProgress] = track<SyncProgress | null>(null);
   let &[peers] = track<SharePeer[]>([]);
   let &[conflicts] = track<SyncConflictRecord[]>([]);
@@ -299,6 +300,18 @@ export component ShareDetails(&{
     }
   }
 
+  async function copyFolderId() {
+    try {
+      await navigator.clipboard.writeText(share?.id || shareId);
+      copiedFolderId = true;
+      setTimeout(() => {
+        copiedFolderId = false;
+      }, 2000);
+    } catch (e) {
+      console.error("Failed to copy", e);
+    }
+  }
+
   async function handleRemoveConfirm() {
     removing = true;
     error = null;
@@ -378,6 +391,9 @@ export component ShareDetails(&{
               >
                 {share?.id || shareId}
               </p>
+              <button class="btn btn-ghost text-xs mt-2" onClick={copyFolderId}>
+                {copiedFolderId ? t("details.copied") : t("details.copyId")}
+              </button>
             </div>
             <div
               class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"

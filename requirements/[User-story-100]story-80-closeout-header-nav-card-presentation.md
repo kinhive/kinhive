@@ -2,12 +2,18 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to implement — small web-only presentation work found while closing out Story 80's
-acceptance evidence (measured 2026-10-29 on master 7067770 in headless Chromium at 390px and
-1280px). Three of Story 80's acceptance criteria do not match the shipped UI; this card carries
-them to a verified end state. The share-ID presentation must respect Story 84's hierarchy cleanup
-(the card deliberately dropped the ID row) — see the open presentation note under Design.
+State: Implemented
+Readiness: Implemented and verified locally 2026-10-29 (branch stacked on the story-state
+refresh, PR `STACKS ON #93`): `ui-smoke` green (45 passed, 11 project-scoped skips) including the
+new measurement/regression tests bound to HEADER-001, TAP-001 and CARD-001..004 in
+`specs/ui-components.md`. Re-measured in headless Chromium at 390x844 and 1280x900 against a
+seeded 64-hex share ID and a long root path: header 57px at both widths (AC1 bound ≤57px), nav
+items 220x44 at 1280px and 276x44 in the 390px drawer (AC2: 44px contract on all pointers), the
+root path wraps inside the share card with the full tail visible (`scrollWidth == clientWidth`)
+and no horizontal overflow (AC3), the share ID renders truncated (`a1b2c3d4...8f90`, full ID
+absent from the card) with a Copy ID control that puts the full ID on the clipboard (AC4/AC5),
+and compact rows truncate IDs with an ellipsis (AC5). The owner's nav decision (44px on all
+pointers) is recorded under Design.
 
 ## Story
 
@@ -40,33 +46,45 @@ three of its acceptance criteria were never met as written:
 
 ## Design
 
-- **Mobile header**: the two primary actions leave the header at narrow widths (the layout model's
-  FAB/action-sheet entry point), bringing the header to the `--header-h` bound. The desktop header
-  keeps its inline actions.
-- **Nav tap height**: either raise fine-pointer nav items to 44px, or reconcile Story 80's AC2 to
-  the pointer-aware contract Story 82 shipped (44px under `pointer: coarse`, 40px on fine
-  pointers). The owner picks which contract is canonical before implementation.
+- **Mobile header**: the two primary actions leave the header below `lg` (the layout model's
+  `Dodaj` FAB with a two-item action sheet), bringing the header to the `--header-h` bound (a
+  single 56px row: menu, brand, theme). At `lg` and wider the header keeps its inline actions.
+- **Nav tap height (RESOLVED 2026-10-29 — owner decision, delegated):** nav items are 44px tall
+  on ALL pointers. This settles the Story 80 AC2 vs Story 82 fine-pointer (40px) contradiction in
+  the strict direction for the nav; other controls keep Story 82's 40px fine-pointer floor. The
+  fine-pointer 40px override is removed, and `ui-smoke`'s tap-target test enforces 44px for
+  `.nav-item` on every project while other controls keep the 40px fine-pointer contract.
 - **Share card**: the root path wraps inside the card (`.wrap-anywhere`) so the full tail stays
-  visible; where an ID is rendered in compact rows it truncates with `.mono-truncate` plus a copy
-  control (`.mono-truncate` was built for exactly this). The folder-details view gains a copy
-  control for the full ID; the card itself keeps Story 84's hierarchy (no ID row).
+  visible. The share ID is presented as a compact truncated row (`.mono-truncate`, `shortId`)
+  with a Copy ID control that copies the full ID (Story 80 AC6); this restores the ID row Story 84
+  dropped, in truncated form so the hierarchy gain is kept. The folder-details view keeps the full
+  ID and gains a Copy ID control for it. `.mono-truncate` and `.wrap-anywhere` are both used now.
 
 ## Acceptance Criteria
 
-1. [ ] **Given** the app at 390px **When** the header renders **Then** its height is at most 57px
-       (plus border) and the brand stays on one line with no wrapped button labels.
-2. [ ] **Given** the app at 1280px **When** the nav items are measured **Then** they match the
+1. [x] **Given** the app at 390px **When** the header renders **Then** its height is at most 57px
+       (plus border) and the brand stays on one line with no wrapped button labels. — measured
+       57px at 390px; bound by `ui-smoke` "the header stays within one 57px row" [HEADER-001].
+2. [x] **Given** the app at 1280px **When** the nav items are measured **Then** they match the
        agreed tap-height contract (44px minimum, or the pointer-aware contract the owner picks
-       under Design) and `ui-smoke`'s tap-target test covers the desktop project.
-3. [ ] **Given** a share card whose root path is longer than the card at 390px **When** it renders
+       under Design) and `ui-smoke`'s tap-target test covers the desktop project. — owner picked
+       44px on all pointers; measured 220x44 at 1280px and 276x44 in the 390px drawer;
+       "interactive targets meet the tap contract" enforces 44px for `.nav-item` on both projects
+       [TAP-001].
+3. [x] **Given** a share card whose root path is longer than the card at 390px **When** it renders
        **Then** the path wraps inside the card with the full tail visible and no horizontal
-       overflow occurs.
-4. [ ] **Given** the folder-details view **When** it renders **Then** the folder ID has a copy
-       control that puts the full ID on the clipboard.
-5. [ ] **Given** compact list rows that show IDs **When** they render at 390px **Then** each ID is
-       truncated with an ellipsis and causes no overflow.
-6. [ ] **Given** `packages/web/e2e/ui-smoke.spec.mts` **When** it runs **Then** a regression test
-       covers the long-path share card at 390px and the suite stays green at 390px and 1280px.
+       overflow occurs. — `scrollWidth == clientWidth` with the tail visible and 0px page
+       overflow at 390px and 1280px [CARD-001, CARD-002].
+4. [x] **Given** the folder-details view **When** it renders **Then** the folder ID has a copy
+       control that puts the full ID on the clipboard. — Copy ID control added and verified by
+       clipboard stub in `ui-smoke` [CARD-003].
+5. [x] **Given** compact list rows that show IDs **When** they render at 390px **Then** each ID is
+       truncated with an ellipsis and causes no overflow. — share-card ID row shows
+       `a1b2c3d4...8f90` (full ID absent) and compact ticket rows truncate via `.mono-truncate`
+       [CARD-002, CARD-004].
+6. [x] **Given** `packages/web/e2e/ui-smoke.spec.mts` **When** it runs **Then** a regression test
+       covers the long-path share card at 390px and the suite stays green at 390px and 1280px. —
+       45 passed / 11 project-scoped skips locally 2026-10-29 (desktop 1280x900 + mobile 390x844).
 
 ## Risks
 

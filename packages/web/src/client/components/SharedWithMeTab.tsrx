@@ -1,11 +1,6 @@
 import type { JoinedTicket } from "../api-contracts.mts";
 import { t, tf } from "../i18n/index.mts";
-
-function shortId(value: string): string {
-  return value.length > 16
-    ? `${value.slice(0, 8)}...${value.slice(-4)}`
-    : value;
-}
+import { shortId } from "../utils/formatters.mts";
 
 export component SharedWithMeTab(&{
   joinedTickets,
@@ -48,7 +43,9 @@ export component SharedWithMeTab(&{
                   ticket.rootPath || t("shared.noDest")
                 }`}
               </p>
-              <p class="text-xs font-mono text-(--color-text-muted) truncate">
+              <p
+                class="text-xs font-mono text-(--color-text-muted) mono-truncate"
+              >
                 {`${t("shared.linkToken")} ${shortId(ticket.ticket)}`}
               </p>
             </div>
