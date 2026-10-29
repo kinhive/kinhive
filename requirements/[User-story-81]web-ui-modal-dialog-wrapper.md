@@ -2,13 +2,13 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready after Story 80 lands (uses its `--tap`, `--radius-*` and `.btn` tokens); traced to finding 5 of `spdd/analysis/ui-redesign/redesign-proposal.md`.
+State: Done
+Readiness: PR #66 merged 2026-10-28. Evidence (2026-10-28, re-run 2026-10-29 against the merged bundle at master 7067770): `Modal.tsrx` unit tests (showModal on open, `aria-labelledby`, Escape/close-button close, busy guard, focus into the dialog and back to the trigger) and the `ui-smoke` e2e suite with the finding 5 `test.fail` markers removed — dialog role and name, Escape close with focus return, Tab containment, 390px bottom sheet no taller than 92dvh with the primary action bottom-most and no horizontal overflow, and an icon-only 44x44 close control (23 passed desktop / 22 passed mobile per project run, project skips only).
 
-Progress: Implemented in `components/Modal.tsx` (native `<dialog>` opened with
+Progress: Implemented in `components/Modal.tsrx` (native `<dialog>` opened with
 `showModal()`); the Share, Join, folder-details, remove-confirmation and command-palette
 overlays render through it and no bespoke overlay markup remains. Verified by the
-`Modal.tsx` unit tests (showModal on open, `aria-labelledby`, Escape/close-button close,
+`Modal.tsrx` unit tests (showModal on open, `aria-labelledby`, Escape/close-button close,
 busy guard, focus into the dialog and back to the trigger) and by the `ui-smoke` e2e suite
 running green with the finding 5 `test.fail` markers removed: dialog role and name, Escape
 close with focus return, Tab containment, a 390px bottom sheet no taller than 92dvh with the

@@ -3,7 +3,7 @@
 ## Status
 
 - State: Partial
-- Readiness: minimatch resolved via bash-language-server 5.8.1 (Story 22 dropped the override); hickory blocked on Iroh upstream; braces (GHSA-vfj7-8cjw-p6xm) has no patched version yet — risk-accepted (dev-only transitive dep)
+- Readiness: minimatch resolved via bash-language-server 5.8.1 (Story 22 dropped the override). All five hickory-family alerts are state `fixed` on GitHub — the dependency left the tree with the Story 67 iroh 1.4.x upgrade (`Cargo.lock` carries no hickory entries; #33/#34 marked fixed 2026-05-10, #79–#81 on 2026-10-21). Two alerts remain open and upstream-blocked with risk acceptance (dev-only transitive deps of `bash-language-server`): braces (GHSA-vfj7-8cjw-p6xm, no patched version as of 2026-10-22) and zod (GHSA-mrhx-c7xc-m3w5, `zod@3.25.76`, vulnerable `< 4.6.6`, first patched version 4.6.6 with no 3.x patch). Close-out left: dismissing the resolved alerts on GitHub (manual UI action).
 - Priority: Low (no production-exploitable vulnerabilities; all are transitive dependencies)
 
 ## Story
@@ -12,9 +12,9 @@ As a maintainer,
 I want to track and remediate open Dependabot security alerts,
 so that known vulnerabilities in transitive dependencies are addressed or explicitly accepted.
 
-## Current Alerts (as of 2026-05-09)
+## Current Alerts (as of 2026-10-29)
 
-### npm: minimatch ReDoS (3 alerts, all High severity)
+### npm: minimatch ReDoS (3 alerts, all High severity — resolved)
 
 | Alert | CVE            | Summary                                                  |
 | ----- | -------------- | -------------------------------------------------------- |
@@ -30,25 +30,29 @@ so that known vulnerabilities in transitive dependencies are addressed or explic
 - ReDoS requires processing untrusted glob patterns; a language server processes local project files
 - The workspace already has `minimatch@10.2.5` for other dependents; only `bash-language-server` pulls the old version
 - **Remediation**: Update `bash-language-server` to a version that depends on `minimatch>=10.2.3`, or add `pnpm.overrides` for `minimatch`
+- **Resolved**: `bash-language-server` 5.8.1 ships a patched minimatch (Story 22 dropped the temporary override)
 
-### Rust: hickory-proto / hickory-net DoS (2 alerts, Medium + High)
+### Rust: hickory DoS (5 alerts — resolved)
 
-| Alert | CVE | Package       | Summary                                                          |
-| ----- | --- | ------------- | ---------------------------------------------------------------- |
-| #33   | —   | hickory-net   | NSEC3 unbounded loop on cross-zone responses (patched in 0.26.1) |
-| #34   | —   | hickory-proto | O(n²) name compression CPU exhaustion (patched in 0.26.1)        |
+| Alert | GHSA                | Package          | Summary                                                                         | Status                     |
+| ----- | ------------------- | ---------------- | ------------------------------------------------------------------------------- | -------------------------- |
+| #33   | GHSA-3v94-mw7p-v465 | hickory-net      | NSEC3 unbounded loop on cross-zone responses                                    | fixed (GitHub, 2026-05-10) |
+| #34   | GHSA-q2qq-hmj6-3wpp | hickory-proto    | O(n²) name compression CPU exhaustion                                           | fixed (GitHub, 2026-05-10) |
+| #79   | GHSA-5j98-2g5x-46v6 | hickory-resolver | `lookup()`/`lookup_ip()` obscure DNSSEC validation failures                     | fixed (GitHub, 2026-10-21) |
+| #80   | GHSA-6w6g-hm98-mhgm | hickory-resolver | Unbounded TC-retry loop in `NameServerPool::try_send` (resource-exhaustion DoS) | fixed (GitHub, 2026-10-21) |
+| #81   | GHSA-6f2x-v7q7-m7m5 | hickory-resolver | Follows irrelevant CNAME records                                                | fixed (GitHub, 2026-10-21) |
 
-**Dependency chain**: `iroh@0.98.2` → `hickory-resolver@0.26.0-beta.4` → `hickory-proto@0.26.0-beta.4` / `hickory-net@0.26.0-beta.4`
+**Dependency chain (historical)**: `iroh@0.98.2` → `hickory-resolver@0.26.0-beta.4` → `hickory-proto@0.26.0-beta.4` / `hickory-net@0.26.0-beta.4`
 
-**Relevance: Medium (blocked on upstream)**
+**Relevance: none (resolved)**
 
-- Iroh uses hickory for DNS resolution during peer discovery
-- Exploitation requires malicious DNS responses — unlikely in normal P2P operation but possible if an attacker controls DNS infrastructure
-- The vulnerable version is `0.26.0-beta.4` (pre-release pinned by Iroh); patch is `0.26.1` (stable)
-- **Cannot fix directly** — Iroh pins this version. Fix requires Iroh to upgrade hickory
-- **Remediation**: Monitor Iroh releases for hickory upgrade. When Iroh updates, bump via Story 2's safe-update process
+- The dependency is gone: the Story 67 iroh 1.4.x upgrade removed hickory from the tree entirely —
+  `Cargo.lock` carries no hickory entries.
+- GitHub reports all five alerts as `fixed` (#33/#34 on 2026-05-10, the hickory-resolver trio on
+  2026-10-21).
+- No further monitoring needed; nothing to bump.
 
-### npm: braces stack-exhaustion DoS (1 alert, High)
+### npm: braces stack-exhaustion DoS (1 alert, High — open, upstream-blocked)
 
 | Alert | GHSA                | Summary                                                              |
 | ----- | ------------------- | -------------------------------------------------------------------- |
@@ -62,12 +66,26 @@ so that known vulnerabilities in transitive dependencies are addressed or explic
 - `first_patched_version` is null (no fix published as of 2026-10-22).
 - **Remediation**: none available; wait for an upstream `braces` release, then bump via Story 2's safe-update process.
 
+### npm: zod memory exhaustion (1 alert, High — open, upstream-blocked)
+
+| Alert | GHSA                | CVE            | Summary                                                                   |
+| ----- | ------------------- | -------------- | ------------------------------------------------------------------------- |
+| #103  | GHSA-mrhx-c7xc-m3w5 | CVE-2023-54404 | Zod can exhaust memory while validating oversized constrained collections |
+
+**Dependency chain**: `bash-language-server` (devDependency) → `zod@3.25.76`
+
+**Relevance: Low**
+
+- `zod` is a transitive development dependency of `bash-language-server` — not shipped in production Docker images.
+- Vulnerable range is `< 4.6.6`; the first patched version is `4.6.6` and no 3.x patch exists, while `bash-language-server` pins the 3.x line — upstream-blocked like `braces`.
+- **Remediation**: wait for an upstream `bash-language-server` release carrying a patched zod, then bump via Story 2's safe-update process.
+
 ## Acceptance Criteria
 
-- [x] minimatch alerts resolved (pnpm.overrides in root package.json: `minimatch@<10.2.3` → `>=10.2.3`)
-- [ ] hickory alerts tracked; Iroh upstream monitored for fix
+- [x] minimatch alerts resolved (originally via `pnpm.overrides`; the override was dropped in Story 22 when `bash-language-server` 5.8.1 brought a patched minimatch)
+- [x] hickory alerts resolved — the Story 67 iroh 1.4.x upgrade removed hickory from the tree (`Cargo.lock` has no hickory entries) and GitHub reports all five alerts `fixed`
 - [ ] All resolved alerts dismissed on GitHub with rationale (requires manual GitHub UI action)
-- [x] Remaining unresolvable alerts documented with risk acceptance (hickory — blocked on Iroh)
+- [x] Remaining unresolvable alerts documented with risk acceptance (braces and zod — blocked on upstream)
 
 ## Phases
 
@@ -77,11 +95,10 @@ so that known vulnerabilities in transitive dependencies are addressed or explic
 - Verify `pnpm install` resolves cleanly and dev tooling still works
 - Dismiss GitHub alerts #35, #36, #37
 
-### Phase 2: hickory monitoring (deferred)
+### Phase 2: hickory monitoring (resolved)
 
-- No direct action possible — blocked on Iroh upstream
-- Monitor: [iroh releases](https://github.com/n0-computer/iroh/releases) for hickory dependency bump
-- When available, apply via Story 2's Phase 1 safe-update process
+- Resolved by the Story 67 iroh 1.4.x upgrade: hickory left the dependency tree and all five
+  hickory-family alerts are `fixed` on GitHub.
 - Consider adding `cargo audit` to CI as an early warning
 
 ## Scope Out

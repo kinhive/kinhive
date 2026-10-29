@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready after Story 80 lands (needs `--tap`, `--header-h` and `.btn`); traced to findings 2 and 12 of `spdd/analysis/ui-redesign/redesign-proposal.md`.
+State: Done
+Readiness: PR #67 merged 2026-10-28, followed by PR #82 (the boot shell renders the drawer while the startup probe is pending) and PR #83 (the `specs/ui-components.md` app-shell and drawer-navigation chapter). Evidence (2026-10-28, re-run 2026-10-29 against the merged bundle at master 7067770): `AppNav`/`navigation.mts` unit tests (shared items, `aria-current` on exactly one item, focus on open, Escape/scrim/item close) and the `ui-smoke` e2e suite — drawer open with focus on the current item and `<main>` inert, Escape/scrim/item close with focus return, first content below the header at 390px, the labelled `<nav>` landmark with one `aria-current` item, the desktop nav without a menu button, 44px drawer targets on touch, and the boot-shell regression test (23 passed desktop / 22 passed mobile per project run, project skips only).
 
 Progress: Implemented in `navigation.mts` (the single ordered tab list with group labels) and
 `components/AppNav.tsrx` (the `<nav aria-label="Main navigation">` shared by both layouts). Below
