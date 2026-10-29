@@ -33,7 +33,6 @@
 | 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                                           | 📐     |
 | 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                                          | 📐     |
 | 86  | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md)                                                                                                | 📐     |
-| 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)                                | 📐     |
 | 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                                          | 📐     |
 | 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                                           | 📐     |
 | 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                                               | 📐     |
@@ -56,6 +55,7 @@
 | 98  | [Per-peer accessible content catalog (what can I fetch from you)]([User-story-98]accessible-content-catalog.md)                                                     | 📝     |
 | 99  | [Content availability when the origin peer departs (provider persistence and retention)]([User-story-99]availability-after-origin-departure.md)                     | 📝     |
 | 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                                      | 🚫     |
+| 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)                                | 🚫     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                                                 | ⏸️🔶   |
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                                                  | ⏸️🟡   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                                         | ⏸️🔶   |
@@ -95,3 +95,4 @@
 ---
 
 Archived stories live in [`spdd/archive/`](../spdd/archive/).
+_69 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-29 23:37 UTC_

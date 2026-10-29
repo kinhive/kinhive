@@ -33,6 +33,12 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Requirements-only — State/Readiness refresh against the merged PRs (#64, #66, #67, #70, #82, #83) and live GitHub state (dependabot alerts), with first-hand verification evidence recorded in the cards, plus one new card for the Story 80 acceptance gaps the verification surfaced. No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation; every state change is backed by a dated measurement or a GitHub state read, and no card is closed without its evidence.
 - Follow-up: Story 100 carries the Story 80 acceptance gaps (mobile header height, desktop nav tap height, share-card path/ID presentation) to implementation; Story 19 keeps its GitHub alert-dismissal close-out (manual UI action).
+## 2026-10-29 — Story 87: design comparison for re-issued entitlement expiry
+
+- Scope: requirements/[User-story-87]reissued-entitlement-expiry-projection.md
+- Why lightweight: Requirements-only — the design comparison and recommendation for the two fix variants, recorded on the story card at the owner's request. No runtime code changes and no variant chosen.
+- Risk check: Zero runtime impact. Pure documentation; the failing repro tests pin the defect behavior and are held back with the fix so no red tests land on master.
+- Follow-up: The owner picks the variant (A per-entitlement window vs B ticket window reset on re-issue); implementation follows as a full-SPDD change and unblocks Story 13 AC2.
 
 ## 2026-10-29 — Story 99: availability after origin departure card
 

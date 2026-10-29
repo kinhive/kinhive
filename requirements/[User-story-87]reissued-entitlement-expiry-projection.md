@@ -2,8 +2,11 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to take — measured live 2026-10-28 during the Story 13 close-out gates; fix directions in Design (per-entitlement expiry in events, or reset the ticket deadline on re-issue).
+State: Blocked
+Readiness: Defect reproduced with failing tests 2026-10-29 (`reissued_invite_after_deadline_passes_is_claimable`,
+`reissue_window_survives_projection_rebuild`); both design directions compared in Design Comparison
+below with a recommendation. The owner picks the variant before any implementation — no code has
+landed for either variant.
 
 ## Story
 
@@ -33,6 +36,55 @@ invitations that cannot be redeemed.
 Either persist per-entitlement expiry/constraints in the events, or reset the ticket deadline on
 `TicketReIssued`. Rebuild-safety matters: the projection is reconstructed from the event log, so the
 new expiry must survive a projection rebuild.
+
+## Design Comparison (2026-10-29 — awaiting the owner's pick)
+
+Neither variant is implemented; the failing repro tests assert only behavior (invite API + projection
+after rebuild), so they hold under either design.
+
+### Variant A — per-entitlement window in `EntitlementCreated`
+
+`EntitlementCreated { entitlement_id, max_uses, expires_at?, created_at?, constraints? }`: each
+entitlement's expiry, creation anchor and constraints ride on its own event; missing fields fall
+back to the ticket's `Issued` values.
+
+### Variant B — reset the ticket window on `TicketReIssued`
+
+`ReIssued { additional_entitlements, window? }` with `window { created_at, expires_at, constraints }`:
+the projection resets the ticket's window from the payload, and entitlements created after the
+re-share derive their window from the reset ticket, exactly as on first issuance.
+
+| Dimension                                                              | A — per-entitlement fields on `EntitlementCreated`                                                                                                                                                 | B — window payload on `ReIssued`                                                                                                                                                           |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Event-schema impact                                                    | 3 optional fields on every `EntitlementCreated` (first issuance and re-issue)                                                                                                                      | 1 optional nested payload on `ReIssued` only                                                                                                                                               |
+| Rebuild-safety                                                         | values live in the event, rebuild reproduces them                                                                                                                                                  | window lives in the event, rebuild reproduces it                                                                                                                                           |
+| Migration of existing logs                                             | missing fields fall back to the ticket's `Issued` values, replay unchanged                                                                                                                         | absent `window` keeps the original window, replay unchanged                                                                                                                                |
+| Blast radius on Story 93 (`EntitlementExpired`, `expiry_cascade_done`) | sweep reads `ent.expires_at`, unchanged; but the ticket-level expiry cascade (`ticket.status == Expired` → pending entitlements) still kills fresh entitlements unless ticket semantics change too | sweep and terminal-marker paths untouched; the fresh window keeps the ticket `Pending`, so no premature cascade; `all_expired` ticket expiry still fires once every entitlement has passed |
+| What the variant does not fix alone                                    | the ticket-level deadline gates claims (`ticket unavailable`) and drives the cascade — A needs a companion change (ticket window reset, or entitlement-scoped ticket availability)                 | the ticket `created_at` anchor becomes the re-share time (Cedar `ExpiresAfter` re-anchors; creation-time list ordering moves to the re-share)                                              |
+| Entitlement heterogeneity                                              | windows may differ per entitlement within one batch                                                                                                                                                | all entitlements of one re-share share the window (matches today's batch semantics)                                                                                                        |
+
+```mermaid
+flowchart TB
+    subgraph A[Variant A]
+        A1["Issued: ticket window W0"] --> A2["EntitlementCreated e1: own window W0"]
+        A3["ReIssued: no window data"] --> A4["EntitlementCreated e2: own window W1"]
+        A2 --> A5["Projection: e1=W0, e2=W1, ticket deadline stale"]
+    end
+    subgraph B[Variant B]
+        B1["Issued: ticket window W0"] --> B2["EntitlementCreated e1: derives W0"]
+        B3["ReIssued: window W1"] --> B4["EntitlementCreated e2: derives W1"]
+        B2 --> B5["Projection: ticket=W1, e1=W0 preserved, e2=W1"]
+    end
+```
+
+### Recommendation
+
+Variant B. The ticket-level deadline gates claims on its own, so the ticket window must be reset no
+matter what the entitlement events carry — Variant A alone leaves the measured 403 in place. Deriving
+per-entitlement values from the window in force at each creation event keeps one source of truth,
+gives rebuild parity for free, and needs no companion semantic change. Pick A only if windows must
+ever differ per entitlement within one batch — then layer A's optional fields on top of B (B fixes
+the ticket gate, A adds per-entitlement overrides).
 
 ## Acceptance Criteria
 
