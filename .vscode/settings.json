@@ -46,7 +46,7 @@
 			"approve": true,
 			"matchCommandLine": true
 		},
-		"/^cd .*/packages/web && node --experimental-transform-types src/server\\.mts$/": {
+		"/^cd .*/packages/web && node src/server\\.mts$/": {
 			"approve": true,
 			"matchCommandLine": true
 		},

@@ -5,7 +5,7 @@
 	"packageManager": "pnpm@10.33.0",
 	"scripts": {
 		"build": "tsrx-tsc -p tsconfig.build.json --noEmit && vite build",
-		"dev": "node --experimental-transform-types src/server.mts",
+		"dev": "node src/server.mts",
 		"generate:openapi": "openapi-typescript ${OPENAPI_URL:-http://localhost:46815/api/openapi.json} -o src/client/generated/openapi.d.ts",
 		"lint": "eslint src/ && prettier --check src/ --ignore-path ../../.prettierignore",
 		"storybook": "storybook dev -p 6006",

@@ -2,8 +2,8 @@
 
 ## Status
 
-- State: Draft
-- Readiness: Defined; blocked on upstream `@tsconfig/node26` + `@types/node@26` becoming available, and on Node 26 reaching LTS (scheduled for October 2026 per Node's release schedule).
+- State: Implemented
+- Readiness: Toolchain upgraded to Node 26 in one PR (branch `chore/node26-toolchain`); upstream blockers cleared 2026-10-29 (`@tsconfig/node26` 26.0.1, `@types/node` 26.6.6, Node 26 Active LTS v26.13.0, `typescript-node:26-bookworm` tag published). Verified locally on Node v26.12.1: `pnpm install --frozen-lockfile`, `pnpm build`, web unit + integration, full backend suite (458 tests), `pnpm test:e2e:quick` (14 tests), `pnpm lint`, `pnpm format:check`, `pnpm dev:backend` smoke (API boots, admin-token gate 401/200), pre-commit hooks on the real commit. Open at merge time: CI run on the PR (Actions minutes exhausted — the local gate was run instead) and a devcontainer rebuild smoke (no Docker daemon in the verification container; the `26-bookworm` tag is confirmed published via the MCR registry API).
 - Priority: Low (current Node 24 is LTS through April 2027 — no security urgency).
 - Related stories:
   - User Story 2 — Dependency Upgrade Program and Verification (the meta-process for runtime upgrades).
@@ -67,18 +67,20 @@ Execute as a single PR. Order matters because TypeScript needs the new tsconfig 
 3. `.nvmrc` — change `24` → `26`.
 4. `.devcontainer/Dockerfile` — change `FROM mcr.microsoft.com/devcontainers/typescript-node:24-bookworm` → `:26-bookworm`. Rebuild the devcontainer.
 5. `pnpm install` to refresh `pnpm-lock.yaml`.
+6. Node invocations — `--experimental-transform-types` does not exist in Node 26 (`node: bad option`); type-stripping for `.ts`/`.mts` is enabled by default since Node 23.6, and `erasableSyntaxOnly` in `tsconfig.base.json` makes the transform unnecessary. Drop the flag from the `packages/web` dev script, the e2e server spawn (`tests/e2e/test_search_ui.spec.ts`), and the `.vscode/settings.json` task regex. The production `CMD` (`packages/web/Dockerfile`) and `docker-compose.prod.yml` already run `node src/server.mts` without the flag.
+7. Sweep of remaining Node 24 pin sites: `docker-compose.yml` `NODE_VERSION` build arg (both peers), `packages/web/Dockerfile` `ARG NODE_VERSION` default (builder + runtime stages), the `README.md`/`README.pl.md` prerequisites line, and the `.devcontainer/README.md` prebake example. Sync the Playwright pin in `.devcontainer/Dockerfile` to `1.64.1` to match `@playwright/test@^1.64.1` (risk item 4).
 
 ## Verification
 
-- [ ] `pnpm install --frozen-lockfile` succeeds on a fresh checkout.
-- [ ] `node --version` inside the rebuilt devcontainer prints `v26.x.x`.
-- [ ] `pnpm build` (web + backend) passes.
-- [ ] `pnpm lint` and `pnpm format:check` pass with no new errors.
-- [ ] `pnpm test:frontend:unit` and `pnpm test:frontend:integration` pass.
-- [ ] `pnpm test:backend` passes (Node version doesn't affect Rust build, but the test orchestration is npm-driven).
-- [ ] `pnpm test:e2e:quick` passes — Playwright must work against the new Node.
-- [ ] Pre-commit hooks (`scripts/hooks/advisory-spdd-lint-ast.mjs` in particular, which uses `web-tree-sitter` via dynamic `import()`) still execute on a real commit.
-- [ ] CI green on the PR branch.
+- [x] `pnpm install --frozen-lockfile` succeeds on a fresh checkout.
+- [ ] `node --version` inside the rebuilt devcontainer prints `v26.x.x`. — pending: no Docker daemon in the verification container; the `26-bookworm` tag is confirmed published (MCR registry tag list) and the rebuild smoke must run at the next devcontainer create.
+- [x] `pnpm build` (web + backend) passes.
+- [x] `pnpm lint` and `pnpm format:check` pass with no new errors.
+- [x] `pnpm test:frontend:unit` and `pnpm test:frontend:integration` pass.
+- [x] `pnpm test:backend` passes (Node version doesn't affect Rust build, but the test orchestration is npm-driven).
+- [x] `pnpm test:e2e:quick` passes — Playwright must work against the new Node. (14/14 on Node v26.12.1.)
+- [x] Pre-commit hooks (`scripts/hooks/advisory-spdd-lint-ast.mjs` in particular, which uses `web-tree-sitter` via dynamic `import()`) still execute on a real commit.
+- [ ] CI green on the PR branch. — pending: GitHub Actions minutes are exhausted; the local CI-equivalent gate stands in (results above).
 
 ## Risks
 
@@ -95,9 +97,13 @@ Execute as a single PR. Order matters because TypeScript needs the new tsconfig 
 
 ## Acceptance Criteria
 
-- [ ] All five Node 24 pin sites listed in **Problem** now reference Node 26.
-- [ ] `@tsconfig/node24` is removed from `package.json`; `@tsconfig/node26` is the only `@tsconfig/node*` entry.
-- [ ] `@types/node` is on `^26.x`.
-- [ ] CI passes on the PR.
-- [ ] Devcontainer rebuilds and produces a working environment with `node --version` printing `v26.x.x`.
-- [ ] No new SPDD waivers are introduced by this PR (the changes are mechanical and don't alter behavior).
+- [x] All five Node 24 pin sites listed in **Problem** now reference Node 26.
+- [x] `@tsconfig/node24` is removed from `package.json`; `@tsconfig/node26` is the only `@tsconfig/node*` entry.
+- [x] `@types/node` is on `^26.x`.
+- [ ] CI passes on the PR. — pending: Actions minutes exhausted; local gate green (see **Verification**).
+- [ ] Devcontainer rebuilds and produces a working environment with `node --version` printing `v26.x.x`. — pending: needs a Docker daemon; not verifiable from the build container.
+- [x] No new SPDD waivers are introduced by this PR (the changes are mechanical and don't alter behavior).
+
+## Reconciliation (2026-10-29)
+
+Two items outside the original five pin sites surfaced during implementation and were folded into the Migration Plan as steps 6–7: the `--experimental-transform-types` invocations (a hard blocker — the flag does not exist in Node 26, so `pnpm dev:web` and the e2e spawn would fail on the new pin), and the additional Node 24 pins found by the sweep (`docker-compose.yml` build arg, `packages/web/Dockerfile` `ARG` defaults, the README prerequisites lines, the `.devcontainer/README.md` example). Risk item 4 was executed: the `.devcontainer/Dockerfile` Playwright pin was synced from the drifted `1.60.0` to `1.64.1` to match `@playwright/test@^1.64.1`. Shipped versions: `@tsconfig/node26` `^26.0.1`, `@types/node` `^26.6.6`.
