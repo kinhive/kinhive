@@ -1,20 +1,15 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - master
-    paths-ignore:
-      - "docs/**"
-      - "specs/**"
-      - "spdd/**"
-      - "requirements/**"
-      - "infra/**"
-      - "**/*.md"
-      - ".gitignore"
+  # Master CI runs on a quiet window: an external dispatcher (scheduled automation)
+  # fires workflow_dispatch once master has been quiet for 3h, so merges
+  # accumulate into one run instead of one pipeline per push. The wait lives
+  # outside GitHub and therefore costs no Actions minutes.
+  workflow_dispatch:
   pull_request:
     branches:
       - master
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
       - "docs/**"
       - "specs/**"
@@ -29,10 +24,60 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  lint-and-format:
+    name: Lint And Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Read pnpm Version From packageManager
+        id: pnpm-version
+        run: |
+          version=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' package.json)
+          if [ -z "$version" ]; then
+            echo "Could not parse pnpm version from package.json packageManager field"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ steps.pnpm-version.outputs.version }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: JS Lint + Format + Rust Fmt
+        run: |
+          pnpm lint &
+          PID_LINT=$!
+          pnpm format:check &
+          PID_FMT=$!
+          cargo fmt --manifest-path packages/backend/Cargo.toml --all --check &
+          PID_RFMT=$!
+          wait $PID_LINT $PID_FMT $PID_RFMT
+
   quality-and-unit:
     name: Quality And Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    if: github.event_name != 'pull_request'
     env:
       CARGO_INCREMENTAL: 0
 
@@ -318,7 +363,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [integration-and-e2e, docker-build-and-compose-e2e]
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
 
     permissions:
       contents: read
