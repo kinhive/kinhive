@@ -81,6 +81,7 @@
 | 93  | [Expiry sweep re-cascades terminal entitlements forever]([User-story-93]expiry-sweep-recascades-terminal-entitlements.md)                                           | 🟡     |
 | 94  | [Mobile drawer nav unreachable while the app is still checking (live ui-smoke failures)]([User-story-94]mobile-drawer-nav-unreachable-live.md)                      | 🟡     |
 | 100 | [Story 80 close-out gaps (mobile header height, desktop nav tap height, share-card path and ID)]([User-story-100]story-80-closeout-header-nav-card-presentation.md) | 🟡     |
+| 102 | [Drop the Archived-Stories List from the Requirements Dashboard]([User-story-102]drop-archived-list-from-requirements-dashboard.md)                                 | 🟡     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                                            | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                                        | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                                            | ✅     |
@@ -91,41 +92,6 @@
 | 92  | [Living Docs Conformance]([User-story-92]living-docs-conformance.md)                                                                                                | ✅     |
 | 95  | [Advisory Fire Recording and FP Rate]([User-story-95]advisory-fire-recording-and-fp-rate.md)                                                                        | ✅     |
 
-## Archived
-
-| #   | Story                                                                                                                                                          | Status | Spec                                                | Archived   |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------- | ---------- |
-| 58  | [LEANN Local Semantic Code Search via MCP](../spdd/archive/User-story-58/requirements/[User-story-58]leann-local-semantic-code-search.md)                      | Done   | -                                                   | 2026-10-28 |
-| 55  | [Multi-Peer Integration Test Harness for Download Tests](../spdd/archive/User-story-55/requirements/[User-story-55]multi-peer-integration-test-harness.md)     | Done   | -                                                   | 2026-10-28 |
-| 45  | [BlobShareIndex Scalability Optimizations](../spdd/archive/User-story-45/requirements/[User-story-45]blob-share-index-scalability-optimizations.md)            | Done   | -                                                   | 2026-10-28 |
-| 41  | [Tree-Sitter Based Advisory SPDD Lint](../spdd/archive/User-story-41/requirements/[User-story-41]tree-sitter-advisory-spdd-lint.md)                            | Done   | -                                                   | 2026-10-28 |
-| 39  | [Adopt `cargo-nextest` for Test Execution](../spdd/archive/User-story-39/requirements/[User-story-39]adopt-cargo-nextest.md)                                   | Done   | -                                                   | 2026-10-28 |
-| 38  | [Adopt `mold` Linker for Faster Rust Link Times](../spdd/archive/User-story-38/requirements/[User-story-38]adopt-mold-linker.md)                               | Done   | -                                                   | 2026-10-28 |
-| 37  | [Split `api.rs` Integration Tests into Logical Modules](../spdd/archive/User-story-37/requirements/[User-story-37]split-api-integration-tests-into-modules.md) | Done   | -                                                   | 2026-10-28 |
-| 36  | [Remove Legacy Backward Compatibility Shims](../spdd/archive/User-story-36/requirements/[User-story-36]remove-legacy-backward-compatibility-shims.md)          | Done   | [authorization.md](../specs/authorization.md)       | 2026-10-28 |
-| 32  | [Space Invite as User-Facing Primitive](../spdd/archive/User-story-32/requirements/[User-story-32]space-invite-as-user-facing-primitive.md)                    | Done   | -                                                   | 2026-10-28 |
-| 31  | [Structured Logging Migration (println → tracing)](../spdd/archive/User-story-31/requirements/[User-story-31]structured-logging-migration.md)                  | Done   | -                                                   | 2026-10-28 |
-| 30  | [Cross-Version Enum Compatibility](../spdd/archive/User-story-30/requirements/[User-story-30]cross-version-enum-compatibility.md)                              | Done   | -                                                   | 2026-10-28 |
-| 29  | [Pre-Commit Tooling Evaluation](../spdd/archive/User-story-29/requirements/[User-story-29]pre-commit-tooling-evaluation.md)                                    | Done   | -                                                   | 2026-10-28 |
-| 27  | [Configurable Backend Tuning Parameters](../spdd/archive/User-story-27/requirements/[User-story-27]configurable-backend-tuning-parameters.md)                  | Done   | -                                                   | 2026-10-28 |
-| 25  | [Upgrade Iroh to v1.0.0-rc.0](../spdd/archive/User-story-25/requirements/[User-story-25]iroh-v1-rc-upgrade.md)                                                 | Done   | -                                                   | 2026-10-28 |
-| 24  | [Active Peer Disconnection on Access Revocation](../spdd/archive/User-story-24/requirements/[User-story-24]active-peer-disconnection-on-revocation.md)         | Done   | -                                                   | 2026-10-28 |
-| 20  | [Comprehensive Prettier Enforcement Across All Tools](../spdd/archive/User-story-20/requirements/[User-story-20]comprehensive-prettier-enforcement.md)         | Done   | -                                                   | 2026-10-28 |
-| 18  | [Per-Space Directional Trust Model](../spdd/archive/User-story-18/requirements/[User-story-18]per-space-directional-trust-model.md)                            | Done   | -                                                   | 2026-10-28 |
-| 15  | [Documentation Directory Restructuring](../spdd/archive/User-story-15/requirements/[User-story-15]documentation-directory-restructuring.md)                    | Done   | -                                                   | 2026-10-28 |
-| 14  | [Multi-Source Sync and Space Identity Model](../spdd/archive/User-story-14/requirements/[User-story-14]multi-source-sync-and-space-identity.md)                | Done   | [space-identity.md](../specs/space-identity.md)     | 2026-10-28 |
-| 12  | [Full Event-Sourcing Migration — Dual-Write Removal](../spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md)               | Done   | -                                                   | 2026-10-28 |
-| 11  | [Gate Sync Behind Watcher Initial Scan Completion](../spdd/archive/User-story-11/requirements/[User-story-11]gate-sync-behind-watcher-initial-scan.md)         | Done   | [watcher-behavior.md](../specs/watcher-behavior.md) | 2026-10-28 |
-| 10  | [Improve Polling Fallback for File Watchers](../spdd/archive/User-story-10/requirements/[User-story-10]remove-polling-fallback-from-file-watchers.md)          | Done   | [watcher-behavior.md](../specs/watcher-behavior.md) | 2026-10-28 |
-| 9   | [Smart Entitlement Expiry Enforcement](../spdd/archive/User-story-9/requirements/[User-story-9]smart-entitlement-expiry-enforcement.md)                        | Done   | [authorization.md](../specs/authorization.md)       | 2026-10-28 |
-| 8   | [Living Specification Documents for Evergreen Test Traceability](../spdd/archive/User-story-8/requirements/[User-story-8]living-specification-documents.md)    | Done   | -                                                   | 2026-10-28 |
-| 7   | [Per-Space Author Identity to Prevent Cross-Space Correlation](../spdd/archive/User-story-7/requirements/[User-story-7]per-space-author-identity.md)           | Done   | [space-identity.md](../specs/space-identity.md)     | 2026-10-28 |
-| 5   | [Watcher-Origin Tracking for Bidirectional Sync](../spdd/archive/User-story-5/requirements/[User-story-5]watcher-origin-tracking-for-bidirectional-sync.md)    | Done   | -                                                   | 2026-10-28 |
-| 4   | [Component Preview Environment for TSRX](../spdd/archive/User-story-4/requirements/[User-story-4]component-preview-environment-for-tsrx.md)                    | Done   | -                                                   | 2026-10-28 |
-| 3   | [Shared Folder UI Flow Redesign (Phase 2 and 3)](../spdd/archive/User-story-3/requirements/[User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md)      | Done   | -                                                   | 2026-10-28 |
-| 2   | [Dependency Upgrade Program and Verification](../spdd/archive/User-story-2/requirements/[User-story-2]dependency-upgrade-program-and-verification.md)          | Done   | -                                                   | 2026-10-28 |
-| 1   | [Backend Memory Budgets and Regression Guards](../spdd/archive/User-story-1/requirements/[User-story-1]backend-memory-budgets-and-regression-guards.md)        | Done   | -                                                   | 2026-10-28 |
-
 ---
 
-_69 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-29 23:36 UTC_
+Archived stories live in [`spdd/archive/`](../spdd/archive/).

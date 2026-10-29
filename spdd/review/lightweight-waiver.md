@@ -7,6 +7,20 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-30 — feat(scripts): no archived list or counters on the requirements dashboard
+
+- Scope: scripts/generate-requirements-dashboard.sh, requirements/README.md (regenerated), requirements/[User-story-102]drop-archived-list-from-requirements-dashboard.md (owner's pick recorded, State -> Implemented, acceptance criteria ticked), docs/spdd-workflow-reference.md, spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Tooling tweak implementing Story 102 — generator output shape only; no runtime code changes.
+- Risk check: `bash -n` clean; generator exits 0 and two consecutive runs are byte-identical (no timestamp), the regenerated README carries no archived rows or counters and is prettier-canonical, `spdd-archive.sh check` reports as before.
+- Follow-up: rebase on PR #99 (atomic write, same script) at merge time; Story 102 close-out to Done after master verification.
+
+## 2026-10-30 — Story 102: drop archived list from requirements dashboard card
+
+- Scope: requirements/[User-story-102]drop-archived-list-from-requirements-dashboard.md, requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Requirements-only — one new Defined story card; no script or code changes.
+- Risk check: Zero runtime impact; the presentation variant is left as an Open Question for the owner.
+- Follow-up: Owner picks variant A/B/C; implementation rebases on PR #99.
+
 ## 2026-10-29 — test(backend): cover the joiner-restart tombstone row and close out Story 85
 
 - Scope: packages/backend/tests/joiner_restart.rs (tombstone assertion after a joiner restart), requirements/[User-story-85]restart-stops-live-sync.md (State -> Done with the measured evidence in Readiness, acceptance criteria ticked), spdd/review/lightweight-waiver.md (this entry).
