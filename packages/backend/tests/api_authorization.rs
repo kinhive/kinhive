@@ -386,10 +386,72 @@ async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Resul
                 serde_json::json!({ "invite": modified_invite }).to_string(),
             )?)
             .await?;
+        let status = join_resp.status();
+        let body = json_body(join_resp).await?;
         assert_eq!(
-            join_resp.status(),
+            status,
             StatusCode::FORBIDDEN,
-            "should reject entitlement from a different ticket"
+            "should reject entitlement from a different ticket: {body}"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Entitlement Security Properties"
+#[tokio::test]
+async fn share_join_rejects_entitlement_from_different_space_when_ticket_string_differs()
+-> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let mut space_ids = Vec::new();
+        let mut invites = Vec::new();
+        for name in ["Share A", "Share B"] {
+            let share = json_body(
+                app.clone()
+                    .oneshot(post_json(
+                        "/api/shareCreate",
+                        format!(r#"{{"name":"{name}","rootPath":null}}"#),
+                    )?)
+                    .await?,
+            )
+            .await?;
+            let space_id = share["id"].as_str().unwrap().to_owned();
+            let invite = json_body(
+                app.clone()
+                    .oneshot(post_json(
+                        "/api/invites/create",
+                        format!(r#"{{"spaceId":"{space_id}"}}"#),
+                    )?)
+                    .await?,
+            )
+            .await?;
+            space_ids.push(space_id);
+            invites.push(invite);
+        }
+
+        let mut parsed_b = backend_rs::space_invite::SpaceInvite::from_string_repr(
+            invites[1]["invite"].as_str().unwrap(),
+        )?;
+        assert_eq!(parsed_b.space_id, space_ids[1]);
+        parsed_b.entitlement_id = invites[0]["entitlementId"].as_str().unwrap().to_owned();
+        parsed_b.source_nodes[0]
+            .direct_addresses
+            .push("192.0.2.1:9".to_owned());
+
+        let join_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/redeem",
+                serde_json::json!({ "invite": parsed_b.to_string_repr() }).to_string(),
+            )?)
+            .await?;
+        let status = join_resp.status();
+        let body = json_body(join_resp).await?;
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "entitlement of another space must be rejected even when the rebuilt ticket string misses the by-string lookup: {body}"
         );
 
         Ok(())

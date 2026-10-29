@@ -57,6 +57,7 @@ async fn ticket_has_consumer_binding(
 
 pub async fn validate_local_ticket(
     state: &AppState,
+    space_id: &str,
     ticket_str: &str,
     entitlement_id: &str,
 ) -> Result<Option<ValidatedLocalTicket>, AppError> {
@@ -91,6 +92,12 @@ pub async fn validate_local_ticket(
     let Some(record) = local_record else {
         return Ok(None);
     };
+
+    if record.share_id != space_id {
+        return Err(AppError::forbidden(
+            "entitlement does not belong to this ticket",
+        ));
+    }
 
     let consumer_peer_id = state.our_node_id.clone();
     let already_bound = ticket_has_consumer_binding(state, &record.id, &consumer_peer_id).await;

@@ -189,7 +189,7 @@ fn sample_issued_with_constraints(
 #[tokio::test]
 async fn step1_returns_none_for_unknown_ticket() {
     let ctx = TestPipelineState::new().await;
-    let result = validate_local_ticket(&ctx.state, "nonexistent-ticket", "").await;
+    let result = validate_local_ticket(&ctx.state, "share-1", "nonexistent-ticket", "").await;
     assert!(result.is_ok());
     assert!(result.unwrap().is_none());
 }
@@ -201,7 +201,7 @@ async fn step1_validates_pending_ticket() {
     let ticket = sample_issued("t-1", "ticket-string-abc");
     ctx.insert_issued(&ticket).await;
 
-    let result = validate_local_ticket(&ctx.state, "ticket-string-abc", "")
+    let result = validate_local_ticket(&ctx.state, "share-1", "ticket-string-abc", "")
         .await
         .unwrap();
     assert!(result.is_some());
@@ -232,11 +232,39 @@ async fn step1_falls_back_to_entitlement_when_ticket_string_rebuilt() {
     // The joiner rebuilds the DocTicket string from the invite, so it may
     // differ byte-for-byte from the stored serialization — the lookup must
     // still resolve the ticket via the entitlement.
-    let result = validate_local_ticket(&ctx.state, "rebuilt-different-string", "ent-1")
+    let result = validate_local_ticket(&ctx.state, "share-1", "rebuilt-different-string", "ent-1")
         .await
         .unwrap();
     let validated = result.expect("ticket resolved via entitlement");
     assert_eq!(validated.record.id, "t-1");
+}
+
+/// Spec: specs/authorization.md § "Entitlement Security Properties"
+#[tokio::test]
+async fn step1_rejects_entitlement_fallback_for_another_space() {
+    let ctx = TestPipelineState::new().await;
+    let mut ticket = sample_issued("t-1", "stored-doc-share-string");
+    ticket.status = TicketStatus::Revoked;
+    ctx.insert_issued(&ticket).await;
+
+    emit(
+        &ctx.state.ticket_store,
+        &[ticket_event(
+            "t-1",
+            TicketEvent::EntitlementCreated {
+                entitlement_id: "ent-1".to_string(),
+                max_uses: 1,
+            },
+        )],
+    )
+    .await;
+
+    let result =
+        validate_local_ticket(&ctx.state, "share-2", "rebuilt-different-string", "ent-1").await;
+    assert!(
+        matches!(result, Err(backend_rs::error::AppError::Forbidden(_))),
+        "entitlement of another space must be rejected with 403"
+    );
 }
 
 /// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
@@ -247,7 +275,7 @@ async fn step1_rejects_revoked_ticket() {
     ticket.status = TicketStatus::Revoked;
     ctx.insert_issued(&ticket).await;
 
-    let result = validate_local_ticket(&ctx.state, "revoked-ticket-str", "").await;
+    let result = validate_local_ticket(&ctx.state, "share-1", "revoked-ticket-str", "").await;
     assert!(result.is_err());
 }
 
@@ -259,7 +287,7 @@ async fn step1_rejects_expired_ticket() {
     ticket.status = TicketStatus::Expired;
     ctx.insert_issued(&ticket).await;
 
-    let result = validate_local_ticket(&ctx.state, "expired-ticket-str", "").await;
+    let result = validate_local_ticket(&ctx.state, "share-1", "expired-ticket-str", "").await;
     assert!(result.is_err());
 }
 

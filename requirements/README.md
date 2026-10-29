@@ -23,6 +23,7 @@
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                           | 🔶     |
 | 71  | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md)                                | 🔶     |
+| 101 | [Cross-ticket entitlement rejection is deterministic]([User-story-101]cross-ticket-entitlement-rejection-deterministic.md)                      | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                            | 📐     |
 | 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                       | 📐     |
 | 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                  | 📐     |
@@ -127,3 +128,4 @@
 ---
 
 _67 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-29 20:15 UTC_
+_68 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-29 20:53 UTC_
