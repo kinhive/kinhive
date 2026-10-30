@@ -68,7 +68,7 @@ pass because both endpoints share discovery/addressing state that the live hosts
       applies on the joiner. (`before.txt` delete in the same test, within 30 s.)
 - [x] A regression test reproduces the stall before the fix and passes after it.
       (`packages/backend/tests/joiner_restart.rs`; before the fix: owner doc `[after, before,
-  during]`, joiner doc `[before]` after 30 s.)
+during]`, joiner doc `[before]` after 30 s.)
 
 ## Dependencies
 

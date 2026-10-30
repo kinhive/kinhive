@@ -2,8 +2,16 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to take. Measured on the live two-host edge (2026-10-30, master `2ba746f`): the full `ui-smoke` run on host-b failed 1 of 45 (mobile, `locations list only directories and hide device paths behind details (finding 8)`) while the same test passed 3 of 3 immediately afterwards (2.6 s each); host-a passed 45 of 45 in the same run. The parent session saw the same class of failure on `mobile: a long-path share card wraps the path and truncates the share ID` (1 of 6 failed on host-b). Test-only change, no product code.
+State: Implemented
+Readiness: Test-only fix handed off as a PR (the PR is the handoff). TDD evidence: the race was
+reproduced deterministically before the fix — under the slow-edge knobs (3 s bundle route delay +
+2 s startup-probe delay) the pre-fix helpers failed 3 of 3 navigating tests on the mobile project
+with the live signature (nav item click timing out at the 60 s test timeout against the boot
+shell's disabled nav item); after the fix the whole suite passes on mobile and desktop in three
+modes (3 s bundle delay: 45 passed, bundle + probe throttle: 45 passed, no throttle: 45 passed).
+Gate green locally: prettier/eslint, web unit 229/229, web integration 28/28, `pnpm
+test:e2e:quick`. Pending live verification: `ui-smoke` 3 times per host against the deployed edge
+(AC 2) — run after the next deploy, then close out to Done.
 
 ## Story
 
@@ -18,24 +26,40 @@ then a nav item while the compact boot header ("Sprawdzanie…") can still be up
 serves the bundle slower than the test's first clicks, the drawer toggle fires before the nav is
 rendered, the nav item never appears and the click times out at 60 s; the assertions never run.
 Locally the bundle is instant and the race never bites. Failure snapshots show the boot shell
-still present with the drawer closed.
+still present with the drawer closed. Measured mechanism: the boot shell's drawer-open state does
+not survive its replacement by the app shell (`UISHELL-004` mounts exactly one screen at a time),
+so a Menu toggle issued too early is lost and the nav item the test then clicks never appears.
 
 ## Design
 
-- `openApp` awaits the boot shell's replacement by the app shell (a stable readiness marker,
-  e.g. the nav landmark attached or the boot status element gone) before returning.
-- `openNavIfCollapsed` retries the Menu toggle until the requested nav item is visible (bounded,
-  e.g. 3 attempts) instead of a single click.
+- `expectAppReady` is the readiness gate: the Status landmark renders only in the app shell
+  (`UISHELL-004`), so `openApp` and the new `reloadApp` helper wait for it (plus the title and the
+  shared header) before any navigation runs. Every `page.reload(...)` in the suite goes through
+  `reloadApp`, so tests that stub routes and reload cannot click while the boot shell is up.
+- `openNavIfCollapsed(page, label)` retries the Menu toggle (bounded, 3 attempts) until the
+  drawer is open AND the requested nav item is visible; the success signal is the item, not
+  `aria-expanded` alone (the nav stays `visibility: visible` during its 200 ms slide-out, so an
+  item-visibility-only signal fires against a closing drawer).
+- Two env-gated slow-edge knobs reproduce the race on demand: `UI_BUNDLE_DELAY_MS` (Playwright
+  route delay on `/dist/main.js`) and `UI_STARTUP_PROBE_DELAY_MS` (route delay on the
+  `/api/nodeInfo` startup probe). A bundle delay alone is absorbed by `waitUntil:
+"domcontentloaded"` (module scripts block it — measured: DCL lands ~3.1 s after a 3 s delay), so
+  the observable race window is bundle execution -> app shell ready, which the probe throttle
+  widens deterministically.
 - No change to product code or to the mocked API routes.
 
 ## Acceptance Criteria
 
-- [ ] Given a throttled bundle fetch (Playwright route delay of 3 s on the bundle), When the
-      mobile and desktop projects run, Then every test that navigates passes.
+- [x] Given a throttled bundle fetch (Playwright route delay of 3 s on the bundle), When the
+      mobile and desktop projects run, Then every test that navigates passes. (Measured
+      2026-10-31: 45 passed / 11 project-skips with `UI_BUNDLE_DELAY_MS=3000`, and again with the
+      stronger `UI_BUNDLE_DELAY_MS=3000 UI_STARTUP_PROBE_DELAY_MS=2000`.)
 - [ ] Given the live edge, When `ui-smoke` runs 3 times per host, Then no test fails on a nav
-      click timeout.
-- [ ] The tests that assert the boot shell itself (`mobile: the drawer opens and navigates while
-the app is still checking`, the deploy-gated boot tests) keep exercising the boot state.
+      click timeout. (Pending live verification — deploy-gated.)
+- [x] The tests that assert the boot shell itself (`mobile: the drawer opens and navigates while
+the app is still checking`, the deploy-gated boot tests) keep exercising the boot state. (Both
+      keep their own boot-state assertions and clicks untouched; green in all three verification
+      modes.)
 
 ## Out of Scope
 

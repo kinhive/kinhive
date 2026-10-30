@@ -99,7 +99,30 @@ const LONG_ROOT_PATH =
 const LONG_LINK_TOKEN =
 	"shinv10123456789abcdef0123456789abcdef0123456789abcdef0123456789";
 
-const test = base.extend<{ consoleErrors: string[] }>({
+const test = base.extend<{ slowEdge: void; consoleErrors: string[] }>({
+	// UI_BUNDLE_DELAY_MS throttles the app bundle fetch and
+	// UI_STARTUP_PROBE_DELAY_MS the startup auth probe, reproducing a slow
+	// edge's boot ordering (boot shell up while the first clicks run).
+	slowEdge: [
+		async ({ page }, use) => {
+			const bundleMs = Number(process.env.UI_BUNDLE_DELAY_MS ?? "0");
+			const probeMs = Number(process.env.UI_STARTUP_PROBE_DELAY_MS ?? "0");
+			if (bundleMs > 0) {
+				await page.route("**/dist/main.js", async (route) => {
+					await new Promise((resolve) => setTimeout(resolve, bundleMs));
+					await route.continue();
+				});
+			}
+			if (probeMs > 0) {
+				await page.route("**/api/nodeInfo", async (route) => {
+					await new Promise((resolve) => setTimeout(resolve, probeMs));
+					await route.continue();
+				});
+			}
+			await use();
+		},
+		{ auto: true },
+	],
 	consoleErrors: [
 		async ({ page }, use) => {
 			const errors: string[] = [];
@@ -128,21 +151,35 @@ function navItem(page: Page, label: string): Locator {
 		.first();
 }
 
-async function openNavIfCollapsed(page: Page) {
+async function openNavIfCollapsed(page: Page, label: string = TABS[0].label) {
 	const menu = page.getByRole("button", { name: /^(open )?menu$/i });
-	await expect(menu.or(navItem(page, TABS[0].label)).first()).toBeVisible({
+	const item = navItem(page, label);
+	await expect(menu.or(item).first()).toBeVisible({
 		timeout: 15_000,
 	});
-	if (!(await menu.isVisible())) return;
+	const hasDrawer = await menu.isVisible();
 	for (let attempt = 0; attempt < 3; attempt += 1) {
-		await menu.click({ timeout: 5_000 }).catch(() => {});
-		if ((await menu.getAttribute("aria-expanded")) === "true") return;
+		const drawerOpen =
+			!hasDrawer || (await menu.getAttribute("aria-expanded")) === "true";
+		if (drawerOpen && (await item.isVisible().catch(() => false))) break;
+		if (hasDrawer) {
+			await menu.click({ timeout: 5_000 }).catch(() => {});
+		}
+		await expect(item, `${label} nav item visible`)
+			.toBeVisible({ timeout: 2_000 })
+			.catch(() => {});
 	}
-	await expect(menu).toHaveAttribute("aria-expanded", "true");
+	await expect(item, `${label} nav item visible`).toBeVisible({
+		timeout: 15_000,
+	});
+	await expect(item, `${label} nav item enabled`).toBeEnabled();
+	if (hasDrawer) {
+		await expect(menu).toHaveAttribute("aria-expanded", "true");
+	}
 }
 
 async function goToTab(page: Page, label: string) {
-	await openNavIfCollapsed(page);
+	await openNavIfCollapsed(page, label);
 	const item = navItem(page, label);
 	await item.click();
 	return item;
@@ -206,7 +243,7 @@ async function stubClipboard(page: Page) {
 			configurable: true,
 		});
 	});
-	await page.reload({ waitUntil: "domcontentloaded" });
+	await reloadApp(page);
 }
 
 async function copiedText(page: Page): Promise<string | undefined> {
@@ -250,15 +287,30 @@ async function routeLongShare(page: Page) {
 	);
 }
 
+// The boot shell and the app share one header and one navigation source
+// (UISHELL-005), so readiness is the app shell's replacement of the boot
+// shell: the Status landmark renders only in `App` (UISHELL-004), while the
+// boot shell's `main` carries just the checking status.
+async function expectAppReady(page: Page) {
+	await expect(page).toHaveTitle(/Kinhive/);
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
+		timeout: 15_000,
+	});
+	await expect(TABS[0].landmark(page)).toBeVisible({ timeout: 15_000 });
+}
+
 async function openApp(page: Page) {
 	const response = await page.goto("/", { waitUntil: "domcontentloaded" });
 	expect(
 		response?.status(),
 		"app shell served (basic auth accepted)",
 	).toBeLessThan(400);
-	await expect(page).toHaveTitle(/Kinhive/);
-	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-	await expect(TABS[0].landmark(page)).toBeVisible();
+	await expectAppReady(page);
+}
+
+async function reloadApp(page: Page) {
+	await page.reload({ waitUntil: "domcontentloaded" });
+	await expectAppReady(page);
 }
 
 test.describe("Kinhive UI smoke", () => {
@@ -387,7 +439,7 @@ test.describe("Kinhive UI smoke", () => {
 			initial === "dark" ? THEME_TO_DARK : THEME_TO_LIGHT,
 		);
 
-		await page.reload({ waitUntil: "domcontentloaded" });
+		await reloadApp(page);
 		await expect(html).toHaveAttribute("data-theme", next);
 
 		await toggle.click();
@@ -450,7 +502,7 @@ test.describe("Kinhive UI smoke", () => {
 			});
 			await route.fulfill({ json: { ok: true } }).catch(() => {});
 		});
-		await page.reload({ waitUntil: "domcontentloaded" });
+		await reloadApp(page);
 		await expect(TABS[0].landmark(page)).toBeVisible();
 		await expect(page.locator("main p").first()).toContainText("Sprawdzanie…");
 		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
@@ -511,7 +563,7 @@ test.describe("Kinhive UI smoke", () => {
 				],
 			}),
 		);
-		await page.reload({ waitUntil: "domcontentloaded" });
+		await reloadApp(page);
 		await goToTab(page, TABS[2].label);
 
 		const rows = page.locator(".ticket-row");
@@ -539,7 +591,7 @@ test.describe("Kinhive UI smoke", () => {
 		await page.route("**/api/mounts", (route) =>
 			route.fulfill({ json: MOUNTS_WITH_FILE_BINDS }),
 		);
-		await page.reload({ waitUntil: "domcontentloaded" });
+		await reloadApp(page);
 		await goToTab(page, LOCATIONS_TAB_LABEL);
 
 		const workspace = page.getByRole("main");
@@ -748,7 +800,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		await page.route("**/api/mounts", (route) =>
 			route.fulfill({ json: MOUNTS_WITH_FILE_BINDS }),
 		);
-		await page.reload({ waitUntil: "domcontentloaded" });
+		await reloadApp(page);
 
 		await clickPrimaryAction(page, SHARE_ACTION);
 		const dialog = page.getByRole("dialog", { name: SHARE_DIALOG_TITLE });
@@ -891,7 +943,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 				],
 			}),
 		);
-		await page.reload({ waitUntil: "domcontentloaded" });
+		await reloadApp(page);
 		await goToTab(page, TABS[2].label);
 
 		const row = page.locator(".ticket-row").first();
