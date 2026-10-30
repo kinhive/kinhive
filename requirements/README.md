@@ -55,7 +55,6 @@
 | 98  | [Per-peer accessible content catalog (what can I fetch from you)]([User-story-98]accessible-content-catalog.md)                                                     | 📝     |
 | 99  | [Content availability when the origin peer departs (provider persistence and retention)]([User-story-99]availability-after-origin-departure.md)                     | 📝     |
 | 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                                      | 🚫     |
-| 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)                                | 🚫     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                                                 | ⏸️🔶   |
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                                                  | ⏸️🟡   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                                         | ⏸️🔶   |
@@ -78,6 +77,7 @@
 | 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                                           | 🟡     |
 | 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                                      | 🟡     |
 | 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                                              | 🟡     |
+| 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)                                | 🟡     |
 | 93  | [Expiry sweep re-cascades terminal entitlements forever]([User-story-93]expiry-sweep-recascades-terminal-entitlements.md)                                           | 🟡     |
 | 94  | [Mobile drawer nav unreachable while the app is still checking (live ui-smoke failures)]([User-story-94]mobile-drawer-nav-unreachable-live.md)                      | 🟡     |
 | 100 | [Story 80 close-out gaps (mobile header height, desktop nav tap height, share-card path and ID)]([User-story-100]story-80-closeout-header-nav-card-presentation.md) | 🟡     |
@@ -95,4 +95,3 @@
 ---
 
 Archived stories live in [`spdd/archive/`](../spdd/archive/).
-_69 active stories · 16 awaiting verification · 30 archived stories · last updated 2026-10-29 23:37 UTC_

@@ -12,11 +12,12 @@ use std::time::Duration;
 
 use backend_rs::auth::AuthHook;
 use backend_rs::entitlement_claim::{EntitlementClaimHandler, EntitlementClaimRequest};
-use backend_rs::ticket_policy::TicketPolicyEngine;
+use backend_rs::ticket_policy::{TicketPolicyEngine, TicketStatus};
 use common::issue_ticket_helper::issue_ticket_with_constraints;
 use common::share_ticket_flow::{create_share, join_share_raw};
-use common::support::TestNode;
+use common::support::{TestNode, json_body, post_json};
 use http::StatusCode;
+use tower::ServiceExt;
 
 /// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001, AUTH-003]
 #[tokio::test(flavor = "multi_thread")]
@@ -200,5 +201,133 @@ async fn racing_claims_on_one_handler_bind_exactly_one_node() -> anyhow::Result<
             "round {round}: only the binding winner may hold a share grant"
         );
     }
+    Ok(())
+}
+
+// ── Story 87: re-share after a passed redemption deadline ─────────────────────
+
+async fn create_invite_with_expiry(
+    node: &TestNode,
+    space_id: &str,
+    expires_at: &str,
+) -> anyhow::Result<serde_json::Value> {
+    let body = serde_json::json!({ "spaceId": space_id, "expiresAt": expires_at }).to_string();
+    let resp = node
+        .app
+        .clone()
+        .oneshot(post_json("/api/invites/create", body)?)
+        .await?;
+    json_body(resp).await
+}
+
+async fn list_invites(node: &TestNode, space_id: &str) -> anyhow::Result<serde_json::Value> {
+    let resp = node
+        .app
+        .clone()
+        .oneshot(
+            http::Request::builder()
+                .method("GET")
+                .uri(format!("/api/invites/list?spaceId={space_id}"))
+                .body(axum::body::Body::empty())?,
+        )
+        .await?;
+    json_body(resp).await
+}
+
+fn listed_entitlement<'a>(
+    items: &'a serde_json::Value,
+    entitlement_id: &str,
+) -> &'a serde_json::Value {
+    items
+        .as_array()
+        .expect("invite list should be an array")
+        .iter()
+        .find(|item| item["entitlementId"] == entitlement_id)
+        .expect("entitlement should be listed")
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Re-Issue State Transitions"
+#[tokio::test(flavor = "multi_thread")]
+async fn reissued_invite_after_deadline_passes_is_claimable() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let share = create_share(&node_a, "reissue-window", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    // First share with a redemption deadline already in the past: the ticket
+    // and its entitlement are dead on arrival.
+    let lapsed = create_invite_with_expiry(&node_a, &share_id, "2001-01-01T00:00:00Z").await?;
+    let lapsed_ent = lapsed["entitlementId"].as_str().unwrap().to_owned();
+
+    // Re-share with a fresh deadline.
+    let fresh_expiry = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+    let reissued = create_invite_with_expiry(&node_a, &share_id, &fresh_expiry).await?;
+    let reissued_ent = reissued["entitlementId"].as_str().unwrap().to_owned();
+    assert_ne!(
+        reissued_ent, lapsed_ent,
+        "re-share must create a fresh entitlement"
+    );
+
+    let items = list_invites(&node_a, &share_id).await?;
+    let fresh_item = listed_entitlement(&items, &reissued_ent);
+    assert_eq!(fresh_item["status"], "pending");
+    assert_eq!(
+        fresh_item["expiresAt"].as_str(),
+        Some(fresh_expiry.as_str()),
+        "the re-share window must apply to the fresh entitlement"
+    );
+    let lapsed_item = listed_entitlement(&items, &lapsed_ent);
+    assert_eq!(
+        lapsed_item["status"], "expired",
+        "entitlements of the original expiry stay expired"
+    );
+
+    let (status, body) =
+        join_share_raw(&node_b, reissued["invite"].as_str().unwrap(), "", None).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the re-issued invite must be claimable: {body}"
+    );
+    Ok(())
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Re-Issue State Transitions"
+#[tokio::test(flavor = "multi_thread")]
+async fn reissue_window_survives_projection_rebuild() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let share = create_share(&node_a, "reissue-rebuild", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let _lapsed = create_invite_with_expiry(&node_a, &share_id, "2001-01-01T00:00:00Z").await?;
+
+    let fresh_expiry = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+    let reissued = create_invite_with_expiry(&node_a, &share_id, &fresh_expiry).await?;
+    let reissued_ent = reissued["entitlementId"].as_str().unwrap().to_owned();
+
+    node_a
+        .state
+        .ticket_store
+        .rebuild_projection_caches()
+        .await?;
+
+    let ent = node_a
+        .state
+        .ticket_store
+        .projected_entitlement_by_id(&reissued_ent)
+        .await?
+        .expect("re-issued entitlement should project");
+    assert_eq!(ent.status, TicketStatus::Pending);
+    assert_eq!(ent.expires_at.as_deref(), Some(fresh_expiry.as_str()));
+    assert_eq!(ent.created_at, reissued["createdAt"].as_str().unwrap());
+
+    let ticket = node_a
+        .state
+        .ticket_store
+        .get_projected_issued_ticket(&ent.issued_ticket_id)
+        .await?
+        .expect("ticket should project");
+    assert_eq!(ticket.status, TicketStatus::Pending);
+    assert_eq!(ticket.expires_at.as_deref(), Some(fresh_expiry.as_str()));
     Ok(())
 }

@@ -28,6 +28,18 @@ pub enum TicketState {
     Unknown,
 }
 
+// ── Ticket Window ────────────────────────────────────────────────────────────
+
+/// The usage window in force for a ticket: when the window opens, when it
+/// closes and which constraints apply. Carried on `ReIssued` so a projection
+/// rebuild can reset the ticket window from the event log alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketWindow {
+    pub created_at: String,
+    pub expires_at: Option<String>,
+    pub constraints: TicketConstraints,
+}
+
 // ── Ticket Events ────────────────────────────────────────────────────────────
 
 /// Domain events that can occur in the ticket lifecycle.
@@ -68,8 +80,14 @@ pub enum TicketEvent {
     Revoked,
     /// Ticket expired due to time.
     Expired,
-    /// Ticket re-activated with additional entitlements (future: ticket re-sharing).
-    ReIssued { additional_entitlements: u64 },
+    /// Ticket re-activated with additional entitlements and a fresh usage
+    /// window. `window` is absent in events written before Story 87, which
+    /// keep the original ticket window on replay.
+    ReIssued {
+        additional_entitlements: u64,
+        #[serde(default)]
+        window: Option<TicketWindow>,
+    },
     /// Unknown event from a newer protocol version.
     #[serde(other)]
     Unknown,
@@ -282,6 +300,7 @@ impl DomainReducer for TicketReducer {
                 },
                 TicketEvent::ReIssued {
                     additional_entitlements,
+                    ..
                 },
             ) => Ok((
                 TicketState::Pending {
@@ -303,6 +322,7 @@ impl DomainReducer for TicketReducer {
                 },
                 TicketEvent::ReIssued {
                     additional_entitlements,
+                    ..
                 },
             ) => Ok((
                 TicketState::Pending {
@@ -321,6 +341,7 @@ impl DomainReducer for TicketReducer {
                 TicketState::Expired,
                 TicketEvent::ReIssued {
                     additional_entitlements,
+                    ..
                 },
             ) => Ok((
                 TicketState::Pending {
@@ -422,6 +443,20 @@ mod tests {
         let json = r#""SomeNewState""#;
         let state: TicketState = serde_json::from_str(json).unwrap();
         assert_eq!(state, TicketState::Unknown);
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Re-Issue State Transitions"
+    #[test]
+    fn reissued_event_without_window_deserializes_from_old_payload() {
+        let json = r#"{"ReIssued":{"additional_entitlements":5}}"#;
+        let event: TicketEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            event,
+            TicketEvent::ReIssued {
+                additional_entitlements: 5,
+                window: None,
+            }
+        );
     }
 
     /// Spec: specs/ticket-lifecycle.md § "Cross-Version Enum Compatibility"

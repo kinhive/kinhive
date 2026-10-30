@@ -2,11 +2,13 @@
 
 ## Status
 
-State: Blocked
-Readiness: Defect reproduced with failing tests 2026-10-29 (`reissued_invite_after_deadline_passes_is_claimable`,
-`reissue_window_survives_projection_rebuild`); both design directions compared in Design Comparison
-below with a recommendation. The owner picks the variant before any implementation — no code has
-landed for either variant.
+State: Implemented
+Readiness: The owner picked Variant B on PR #94 (2026-10-30) and it is implemented in PR #107
+(stacked on PR #94) — `ReIssued` carries the re-share window and the projection resets the ticket
+window from it. Tests
+`claim_security::reissued_invite_after_deadline_passes_is_claimable` and
+`claim_security::reissue_window_survives_projection_rebuild` cover the acceptance criteria below.
+Live verification on the two-host deployment pending before Done.
 
 ## Story
 
@@ -37,7 +39,7 @@ Either persist per-entitlement expiry/constraints in the events, or reset the ti
 `TicketReIssued`. Rebuild-safety matters: the projection is reconstructed from the event log, so the
 new expiry must survive a projection rebuild.
 
-## Design Comparison (2026-10-29 — awaiting the owner's pick)
+## Design Comparison (2026-10-29 — Variant B picked by the owner 2026-10-30)
 
 Neither variant is implemented; the failing repro tests assert only behavior (invite API + projection
 after rebuild), so they hold under either design.
@@ -79,6 +81,8 @@ flowchart TB
 
 ### Recommendation
 
+Owner's pick (2026-10-30, [PR #94](https://github.com/baterja/kinhive/pull/94) comment): **Variant B**, as recommended.
+
 Variant B. The ticket-level deadline gates claims on its own, so the ticket window must be reset no
 matter what the entitlement events carry — Variant A alone leaves the measured 403 in place. Deriving
 per-entitlement values from the window in force at each creation event keeps one source of truth,
@@ -88,7 +92,7 @@ the ticket gate, A adds per-entitlement overrides).
 
 ## Acceptance Criteria
 
-- [ ] Given an expired ticket, When the owner re-shares it, Then the new entitlement carries a fresh redemption deadline and its invite is claimable.
-- [ ] Given a re-issued entitlement, When redeemed within its window, Then the claim succeeds and the peer syncs.
-- [ ] Given the event log of a re-share, When the projection is rebuilt, Then the new entitlement's expiry survives the rebuild.
-- [ ] Existing behavior preserved: entitlements of the original expiry stay expired and unclaimable.
+- [x] Given an expired ticket, When the owner re-shares it, Then the new entitlement carries a fresh redemption deadline and its invite is claimable.
+- [x] Given a re-issued entitlement, When redeemed within its window, Then the claim succeeds and the peer syncs.
+- [x] Given the event log of a re-share, When the projection is rebuilt, Then the new entitlement's expiry survives the rebuild.
+- [x] Existing behavior preserved: entitlements of the original expiry stay expired and unclaimable.
