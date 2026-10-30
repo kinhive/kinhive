@@ -123,6 +123,7 @@ mod ticket_reducer_tests {
         let state = pending(1, 3, 2);
         let event = TicketEvent::ConstraintsUpdated {
             new_max_uses: Some(10),
+            constraints: None,
         };
         let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
         assert_eq!(new_state, pending(1, 10, 2));
@@ -137,7 +138,10 @@ mod ticket_reducer_tests {
     #[test]
     fn constraints_updated_preserves_max_uses_when_none() {
         let state = pending(1, 5, 2);
-        let event = TicketEvent::ConstraintsUpdated { new_max_uses: None };
+        let event = TicketEvent::ConstraintsUpdated {
+            new_max_uses: None,
+            constraints: None,
+        };
         let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
         assert_eq!(new_state, pending(1, 5, 2));
     }
@@ -1379,5 +1383,79 @@ mod trust_state_tests {
             grants: HashMap::from([("space_x".into(), caps(false, false, false))]),
         };
         assert!(!with_none.has_any_trust());
+    }
+}
+
+// ── Constraint update event shapes ───────────────────────────────────────────
+
+mod ticket_constraint_update_tests {
+    use super::*;
+    use backend_rs::ticket_policy::TicketConstraint;
+    use backend_rs::ticket_reducer::{TicketEffect, TicketEvent, TicketReducer, TicketState};
+
+    fn pending(use_count: u64, max_uses: u64, entitlement_count: u64) -> TicketState {
+        TicketState::Pending {
+            use_count,
+            max_uses,
+            entitlement_count,
+        }
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-001]
+    #[test]
+    fn constraints_updated_full_set_replaces_max_uses() {
+        let state = pending(1, 3, 2);
+        let event = TicketEvent::ConstraintsUpdated {
+            new_max_uses: Some(1),
+            constraints: Some(vec![TicketConstraint::MaxUses { max: 1 }]),
+        };
+        let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(1, 1, 2));
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, TicketEffect::UpdateCedarPolicy { .. }))
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-001]
+    #[test]
+    fn constraints_updated_full_set_without_max_uses_defaults_to_one() {
+        let state = pending(1, 3, 2);
+        let event = TicketEvent::ConstraintsUpdated {
+            new_max_uses: None,
+            constraints: Some(vec![TicketConstraint::ExpiresAfter { duration_secs: 60 }]),
+        };
+        let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(1, 1, 2));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-002]
+    #[test]
+    fn constraints_updated_legacy_payload_decodes_as_max_uses_only() {
+        let json = r#"{"ConstraintsUpdated":{"new_max_uses":10}}"#;
+        let event: TicketEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            event,
+            TicketEvent::ConstraintsUpdated {
+                new_max_uses: Some(10),
+                constraints: None,
+            }
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-002]
+    #[test]
+    fn constraints_updated_full_set_payload_round_trips() {
+        let event = TicketEvent::ConstraintsUpdated {
+            new_max_uses: Some(1),
+            constraints: Some(vec![
+                TicketConstraint::MaxUses { max: 1 },
+                TicketConstraint::ExpiresAfter { duration_secs: 600 },
+            ]),
+        };
+        let json = serde_json::to_string(&event).unwrap();
+        let decoded: TicketEvent = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, event);
     }
 }

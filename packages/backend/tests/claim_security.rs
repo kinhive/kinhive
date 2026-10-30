@@ -15,7 +15,7 @@ use backend_rs::entitlement_claim::{EntitlementClaimHandler, EntitlementClaimReq
 use backend_rs::ticket_policy::{TicketPolicyEngine, TicketStatus};
 use common::issue_ticket_helper::issue_ticket_with_constraints;
 use common::share_ticket_flow::{create_share, join_share_raw};
-use common::support::{TestNode, json_body, post_json};
+use common::support::{TestNode, get_request, json_body, post_json};
 use http::StatusCode;
 use tower::ServiceExt;
 
@@ -329,5 +329,91 @@ async fn reissue_window_survives_projection_rebuild() -> anyhow::Result<()> {
         .expect("ticket should project");
     assert_eq!(ticket.status, TicketStatus::Pending);
     assert_eq!(ticket.expires_at.as_deref(), Some(fresh_expiry.as_str()));
+    Ok(())
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-001]
+#[tokio::test(flavor = "multi_thread")]
+async fn foreign_claim_after_updated_time_limit_is_denied() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let share = create_share(&node_a, "update-expiry", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let json =
+        issue_ticket_with_constraints(&node_a, &share_id, r#"[{"type":"max_uses","max":3}]"#)
+            .await?;
+    let invite = json["invite"].as_str().unwrap().to_owned();
+
+    let issued_resp = node_a
+        .app
+        .clone()
+        .oneshot(get_request("/api/tickets/issued")?)
+        .await?;
+    let issued = json_body(issued_resp).await?;
+    let ticket_id = issued[0]["id"].as_str().unwrap().to_owned();
+
+    let update_resp = node_a
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/tickets/constraints",
+            format!(
+                r#"{{"id":"{ticket_id}","constraints":[{{"type":"expires_after","durationSecs":2}}]}}"#
+            ),
+        )?)
+        .await?;
+    assert_eq!(update_resp.status(), StatusCode::OK);
+
+    tokio::time::sleep(Duration::from_secs(4)).await;
+
+    let (status, body) = join_share_raw(&node_b, &invite, "", None).await?;
+    assert_ne!(
+        status,
+        StatusCode::OK,
+        "claim after the updated time limit must be denied: {body}"
+    );
+    Ok(())
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-001]
+#[tokio::test(flavor = "multi_thread")]
+async fn claim_within_updated_time_limit_still_works() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let share = create_share(&node_a, "update-expiry-window", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let json =
+        issue_ticket_with_constraints(&node_a, &share_id, r#"[{"type":"max_uses","max":3}]"#)
+            .await?;
+    let invite = json["invite"].as_str().unwrap().to_owned();
+
+    let issued_resp = node_a
+        .app
+        .clone()
+        .oneshot(get_request("/api/tickets/issued")?)
+        .await?;
+    let issued = json_body(issued_resp).await?;
+    let ticket_id = issued[0]["id"].as_str().unwrap().to_owned();
+
+    let update_resp = node_a
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/tickets/constraints",
+            format!(
+                r#"{{"id":"{ticket_id}","constraints":[{{"type":"expires_after","durationSecs":300}}]}}"#
+            ),
+        )?)
+        .await?;
+    assert_eq!(update_resp.status(), StatusCode::OK);
+
+    let (status, body) = join_share_raw(&node_b, &invite, "", None).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a claim within the updated time limit must pass: {body}"
+    );
     Ok(())
 }
