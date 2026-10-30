@@ -39,17 +39,34 @@ On detected changes, the watcher:
 
 ## § Ignore Patterns
 
-<!-- Informed by: [User-story-10] -->
+<!-- Informed by: [User-story-10], [User-story-109] -->
 
-> **Not implemented.** No ignore filter exists today: every file under the root syncs, except
-> the reserved local-only names of DOC-KEY-012 (`specs/sync-reconciliation.md`). Whether to
-> delete this section or implement it is open (Story 109).
+Per-Space policy: a share root may carry a `.kinhiveignore` file in gitignore syntax, and
+everything a node publishes from that root is checked against its rules first. Nothing is excluded
+by default — system files (`.DS_Store`, `Thumbs.db`) and hidden files sync unless a pattern
+excludes them. Ignore rules govern publication only; a read-mirror root does not publish and does
+not consult them.
 
-The watcher respects ignore patterns:
-
-- System files and directories are excluded (e.g., `.DS_Store`, `Thumbs.db`)
-- Hidden files (starting with `.`) may be included or excluded per configuration
-- The watcher configuration is per-Space
+- **WATCH-001 (MUST).** `.kinhiveignore` follows gitignore syntax: blank lines and `#` comment
+  lines are skipped, trailing spaces are stripped (a `\` escapes one), `!` negates and the last
+  matching pattern wins, a trailing `/` restricts a pattern to directories, a leading or interior
+  slash anchors the pattern to the share root, `**` spans directories, `?` matches within one
+  segment, and `[...]` is a character class. Exclusion of a directory excludes its whole subtree —
+  a negation cannot re-include a file below an excluded directory. Enforcing tests:
+  `fs::ignore_patterns::tests` (`gitignore_syntax_is_honored`,
+  `negation_re_includes_until_the_last_match`, `excluded_directories_prune_their_subtree`).
+- **WATCH-002 (MUST).** Every published path derives its share-relative key through the shared path
+  normalization (`fs::watcher::normalize_relative_path_with_names`), which consults the ignore
+  rules first: an excluded path yields no key and never reaches the document or `mirror_state`
+  (event ingest, full scans and polling scans alike). A change to `.kinhiveignore`
+  re-baselines the document — newly excluded files are tombstoned, newly included files are
+  ingested. Enforcing tests: `fs::watcher::tests` (`excluded_paths_yield_no_publish_key`),
+  `fs::ignore_patterns::tests` (`refresh_picks_up_rule_changes`).
+- **WATCH-003 (MUST).** The root `.kinhiveignore` is local policy and never published; nested
+  files with the same name are ordinary files. Enforcing tests: `fs::ignore_patterns::tests`
+  (`ignore_file_itself_is_never_published`).
+- The reserved local-only names of DOC-KEY-012 (`specs/sync-reconciliation.md`) are skipped
+  independently of the ignore rules.
 
 ## § Watcher Lifecycle
 

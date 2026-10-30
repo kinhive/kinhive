@@ -11,6 +11,7 @@
 //! If the OS watcher cannot be initialised (e.g. inotify limit reached),
 //! it falls back to polling every 2 seconds.
 
+pub mod ignore_patterns;
 pub mod notify_adapter;
 pub mod validation;
 pub mod watcher;
