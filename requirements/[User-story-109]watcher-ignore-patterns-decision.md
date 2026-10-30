@@ -15,11 +15,11 @@ As the owner, I want the watcher's ignore behavior to match its spec, so that no
 
 ## Design
 
-| Variant | Behavior | Fits "share anything the OS allows" | Cost |
-| --- | --- | --- | --- |
-| 1 (recommended) | Delete the section; everything syncs (today's truth) | yes | docs only |
-| 2 | Built-in junk list (`.DS_Store`, `Thumbs.db`, `desktop.ini`), not configurable | mostly | small code + tests |
-| 3 | Per-share `.kinhiveignore` (gitignore syntax) | yes (opt-in) | medium: parser, watcher + scan + mirror paths, tests |
+| Variant         | Behavior                                                                       | Fits "share anything the OS allows" | Cost                                                 |
+| --------------- | ------------------------------------------------------------------------------ | ----------------------------------- | ---------------------------------------------------- |
+| 1 (recommended) | Delete the section; everything syncs (today's truth)                           | yes                                 | docs only                                            |
+| 2               | Built-in junk list (`.DS_Store`, `Thumbs.db`, `desktop.ini`), not configurable | mostly                              | small code + tests                                   |
+| 3               | Per-share `.kinhiveignore` (gitignore syntax)                               | yes (opt-in)                        | medium: parser, watcher + scan + mirror paths, tests |
 
 ```mermaid
 flowchart LR
