@@ -24,7 +24,6 @@
 | 19  | [Triage and Remediate Dependabot Security Alerts]([User-story-19]dependabot-security-alert-triage.md)                                                               | 🔶     |
 | 71  | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md)                                                    | 🔶     |
 | 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                                      | 🔶     |
-| 101 | [Cross-ticket entitlement rejection is deterministic]([User-story-101]cross-ticket-entitlement-rejection-deterministic.md)                                          | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                                                | 📐     |
 | 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                                           | 📐     |
 | 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                                      | 📐     |
@@ -81,6 +80,7 @@
 | 93  | [Expiry sweep re-cascades terminal entitlements forever]([User-story-93]expiry-sweep-recascades-terminal-entitlements.md)                                           | 🟡     |
 | 94  | [Mobile drawer nav unreachable while the app is still checking (live ui-smoke failures)]([User-story-94]mobile-drawer-nav-unreachable-live.md)                      | 🟡     |
 | 100 | [Story 80 close-out gaps (mobile header height, desktop nav tap height, share-card path and ID)]([User-story-100]story-80-closeout-header-nav-card-presentation.md) | 🟡     |
+| 101 | [Cross-ticket entitlement rejection is deterministic]([User-story-101]cross-ticket-entitlement-rejection-deterministic.md)                                          | 🟡     |
 | 102 | [Drop the Archived-Stories List from the Requirements Dashboard]([User-story-102]drop-archived-list-from-requirements-dashboard.md)                                 | 🟡     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                                            | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                                        | ✅     |

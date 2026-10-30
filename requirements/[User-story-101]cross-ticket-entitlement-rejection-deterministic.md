@@ -2,8 +2,8 @@
 
 ## Status
 
-State: In Progress
-Readiness: Fix implemented on branch `fix/cross-ticket-entitlement-403` (AUTH-014); awaiting PR review.
+State: Implemented
+Readiness: Fix merged in PR #96 (2026-10-29, AUTH-014). Verified live on the two-host deployment at master 2ba746f during the 2026-10-30 night gate (AUTH-014 scenario green). Close-out to Done pending a living-spec link.
 
 ## Story
 
