@@ -203,6 +203,7 @@ pub async fn ticket_update_constraints(
                         #[allow(unreachable_patterns)]
                         _ => None,
                     }),
+                    constraints: Some(input.constraints.clone()),
                 },
             ),
         )

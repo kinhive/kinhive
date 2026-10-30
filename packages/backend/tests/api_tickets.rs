@@ -2,7 +2,7 @@ mod common;
 
 use axum::body::Body;
 use backend_rs::event_emitter::{emit, ticket_event};
-use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
+use backend_rs::ticket_policy::{JoinContext, TicketConstraint, TicketPolicyEngine, TicketStatus};
 use backend_rs::ticket_reducer::TicketEvent;
 use backend_rs::ticket_store::StoredIssuedTicket;
 use http::{Request, StatusCode};
@@ -861,6 +861,212 @@ async fn share_ticket_reissues_expired_ticket() -> anyhow::Result<()> {
         assert!(
             reissued["entitlementId"].as_str().is_some(),
             "re-issue should create a new entitlement"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+// ── POST /api/tickets/constraints ────────────────────────────────────────────
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-001]
+#[tokio::test]
+async fn constraint_update_replaces_whole_constraint_set() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Constraint Replace","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(600)).to_rfc3339();
+        let invite_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(
+                    r#"{{"spaceId":"{share_id}","expiresAt":"{expires_at}","constraints":[{{"type":"max_uses","max":3}},{{"type":"expires_after","durationSecs":600}}]}}"#
+                ),
+            )?)
+            .await?;
+        assert_eq!(invite_resp.status(), StatusCode::OK);
+
+        let issued_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let issued = json_body(issued_resp).await?;
+        let ticket_id = issued[0]["id"].as_str().unwrap().to_owned();
+
+        let update_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/constraints",
+                format!(
+                    r#"{{"id":"{ticket_id}","constraints":[{{"type":"max_uses","max":1}}]}}"#
+                ),
+            )?)
+            .await?;
+        assert_eq!(update_resp.status(), StatusCode::OK);
+        let updated = json_body(update_resp).await?;
+
+        assert_eq!(
+            updated["constraints"],
+            serde_json::json!([{ "type": "max_uses", "max": 1 }]),
+            "constraints omitted from the request must be dropped from the response"
+        );
+        assert!(
+            updated["expiresAt"].is_null(),
+            "a dropped time limit must not survive as expiresAt"
+        );
+        assert_eq!(updated["constraintsLabel"], "single-use");
+
+        let projected = state
+            .ticket_store
+            .get_projected_issued_ticket(&ticket_id)
+            .await?
+            .expect("projected ticket");
+        assert_eq!(
+            projected.constraints,
+            vec![TicketConstraint::MaxUses { max: 1 }],
+            "the projected set must be exactly the requested set"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-001]
+#[tokio::test]
+async fn constraint_update_adding_time_limit_regenerates_claim_policy() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Constraint Add Expiry","rootPath":null}"#,
+            )?)
+            .await?;
+        let created = json_body(create_resp).await?;
+        let share_id = created["id"].as_str().unwrap().to_owned();
+
+        let invite_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                format!(
+                    r#"{{"spaceId":"{share_id}","constraints":[{{"type":"max_uses","max":3}}]}}"#
+                ),
+            )?)
+            .await?;
+        assert_eq!(invite_resp.status(), StatusCode::OK);
+
+        let issued_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tickets/issued")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let issued = json_body(issued_resp).await?;
+        let ticket_id = issued[0]["id"].as_str().unwrap().to_owned();
+
+        let update_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/constraints",
+                format!(
+                    r#"{{"id":"{ticket_id}","constraints":[{{"type":"expires_after","durationSecs":60}}]}}"#
+                ),
+            )?)
+            .await?;
+        assert_eq!(update_resp.status(), StatusCode::OK);
+        let updated = json_body(update_resp).await?;
+        assert_eq!(
+            updated["constraints"],
+            serde_json::json!([{ "type": "expires_after", "durationSecs": 60 }]),
+            "the request's constraint set must replace the previous set"
+        );
+
+        let projected = state
+            .ticket_store
+            .get_projected_issued_ticket(&ticket_id)
+            .await?
+            .expect("projected ticket");
+        let created_ts = chrono::DateTime::parse_from_rfc3339(&projected.created_at)
+            .map(|dt| dt.timestamp())
+            .unwrap_or(0);
+        let expected_deadline = chrono::DateTime::from_timestamp(created_ts + 60, 0)
+            .expect("valid deadline")
+            .to_rfc3339();
+        assert_eq!(
+            projected.expires_at.as_deref(),
+            Some(expected_deadline.as_str()),
+            "the projected expiry must follow the updated time limit"
+        );
+
+        let engine = TicketPolicyEngine::new().unwrap();
+        let early = JoinContext {
+            current_timestamp: created_ts + 59,
+            use_count: 0,
+        };
+        let late = JoinContext {
+            current_timestamp: created_ts + 61,
+            use_count: 0,
+        };
+
+        let ticket_policy = projected
+            .cedar_policy
+            .clone()
+            .expect("regenerated ticket policy");
+        assert!(engine
+            .evaluate_join(&ticket_id, &share_id, &ticket_policy, &early)
+            .allowed);
+        assert!(
+            !engine
+                .evaluate_join(&ticket_id, &share_id, &ticket_policy, &late)
+                .allowed,
+            "the regenerated ticket policy must deny a claim after the deadline"
+        );
+
+        let entitlements = state
+            .ticket_store
+            .projected_entitlements_for_ticket(&ticket_id)
+            .await?;
+        let entitlement = &entitlements[0];
+        let entitlement_policy = entitlement
+            .cedar_policy
+            .clone()
+            .expect("regenerated entitlement policy");
+        assert!(engine
+            .evaluate_entitlement_join(
+                &entitlement.entitlement_id,
+                &share_id,
+                &entitlement_policy,
+                &early
+            )
+            .allowed);
+        assert!(
+            !engine
+                .evaluate_entitlement_join(
+                    &entitlement.entitlement_id,
+                    &share_id,
+                    &entitlement_policy,
+                    &late
+                )
+                .allowed,
+            "the regenerated claim-gate policy must deny a claim after the deadline"
         );
 
         Ok(())

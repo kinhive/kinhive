@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::ticket_policy::TicketConstraints;
+use crate::domain::ticket_policy::{TicketConstraint, TicketConstraints};
 
 use super::reducer::{DomainReducer, ReducerResult};
 
@@ -74,8 +74,14 @@ pub enum TicketEvent {
     EntitlementExpired { entitlement_id: String },
     /// A consumer peer bound to the ticket.
     ConsumerBound { consumer_peer_id: String },
-    /// Ticket constraints were updated.
-    ConstraintsUpdated { new_max_uses: Option<u64> },
+    /// Ticket constraints were updated. `constraints` is the full replacement
+    /// set; events written before full-set updates carry only `new_max_uses`
+    /// and apply as a max-uses-only change.
+    ConstraintsUpdated {
+        new_max_uses: Option<u64>,
+        #[serde(default)]
+        constraints: Option<TicketConstraints>,
+    },
     /// Ticket was manually revoked.
     Revoked,
     /// Ticket expired due to time.
@@ -233,9 +239,22 @@ impl DomainReducer for TicketReducer {
                     max_uses,
                     entitlement_count,
                 },
-                TicketEvent::ConstraintsUpdated { new_max_uses },
+                TicketEvent::ConstraintsUpdated {
+                    new_max_uses,
+                    constraints,
+                },
             ) => {
-                let updated_max = new_max_uses.unwrap_or(*max_uses);
+                let updated_max = match constraints {
+                    Some(set) => set
+                        .iter()
+                        .find_map(|c| match c {
+                            TicketConstraint::MaxUses { max } => Some(*max),
+                            #[allow(unreachable_patterns)]
+                            _ => None,
+                        })
+                        .unwrap_or(1),
+                    None => new_max_uses.unwrap_or(*max_uses),
+                };
                 Ok((
                     TicketState::Pending {
                         use_count: *use_count,

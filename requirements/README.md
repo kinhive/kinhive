@@ -38,7 +38,6 @@
 | 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                                           | 📐     |
 | 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                                               | 📐     |
 | 104 | [ui-smoke waits for app readiness before clicking navigation]([User-story-104]ui-smoke-waits-for-boot-before-nav.md)                                                | 📐     |
-| 105 | [Ticket constraint update replaces the whole constraint set]([User-story-105]ticket-constraint-update-replaces-whole-set.md)                                        | 📐     |
 | 106 | [Space Removal Contract and Restart Semantics]([User-story-106]space-removal-restart-contract.md)                                                                   | 📐     |
 | 107 | [Ticket Lifecycle Matrix and Spec-Link Integrity]([User-story-107]ticket-lifecycle-matrix-and-spec-link-integrity.md)                                               | 📐     |
 | 108 | [Contracts for Unspecced API Surface and Unbound Specs]([User-story-108]contracts-for-unspecced-api-and-unbound-specs.md)                                           | 📐     |
@@ -90,6 +89,7 @@
 | 101 | [Cross-ticket entitlement rejection is deterministic]([User-story-101]cross-ticket-entitlement-rejection-deterministic.md)                                          | 🟡     |
 | 102 | [Drop the Archived-Stories List from the Requirements Dashboard]([User-story-102]drop-archived-list-from-requirements-dashboard.md)                                 | 🟡     |
 | 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |
+| 105 | [Ticket constraint update replaces the whole constraint set]([User-story-105]ticket-constraint-update-replaces-whole-set.md)                                        | 🟡     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                                            | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                                        | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                                            | ✅     |

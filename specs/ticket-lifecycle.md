@@ -142,13 +142,20 @@ Expired tickets are represented by events and projections:
 
 ## § Ticket Constraint Updates
 
-<!-- Informed by: [User-story-12] -->
+<!-- Informed by: [User-story-12], [User-story-105] -->
 
 `POST /api/tickets/constraints` updates constraints on an existing ticket:
 
 - Appends a ticket constraint update event
-- Replaces the projected ticket constraint set
-- Regenerates the Cedar policy in the projected ticket state
+- **TLC-001.** The request's constraint list replaces the projected ticket constraint set exactly:
+  constraints omitted from the request are dropped from the projection and from the response. The
+  projected expiry follows the set's `expires_after` (`created_at + durationSecs`; absent → no
+  deadline), and the Cedar policies in the projected ticket state — the ticket's own and every
+  entitlement's, the latter being the claim gate — are regenerated from the new set.
+  ([User-story-105])
+- **TLC-002.** A `ConstraintsUpdated` event written as a lone `new_max_uses` (the shape used before
+  the full-set payload) decodes and replays as a max-uses-only update: only the `max_uses`
+  constraint is replaced and the rest of the set is left untouched. ([User-story-105])
 - Only works on `Pending` tickets; any other status answers `400`
 
 ## § Space Removal Cascades to Tickets

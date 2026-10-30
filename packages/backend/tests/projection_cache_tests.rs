@@ -880,3 +880,63 @@ async fn next_entitlement_expiry_tracks_pending_deadline() -> Result<()> {
     assert_eq!(next, expected);
     Ok(())
 }
+
+/// Spec: specs/ticket-lifecycle.md § "Ticket Constraint Updates" [TLC-002]
+#[tokio::test]
+async fn legacy_constraints_updated_event_replays_as_max_uses_only() -> Result<()> {
+    let (store, _dir) = fresh_store().await?;
+    let ticket_id = "ticket-legacy-constraint-update";
+
+    let events = vec![
+        ticket_event(
+            ticket_id,
+            TicketEvent::Issued {
+                ticket_id: ticket_id.to_string(),
+                share_id: "share-1".to_string(),
+                mode: "Read".to_string(),
+                ticket: format!("ticket-string-{ticket_id}"),
+                created_at: "2026-01-01T00:00:00Z".to_string(),
+                expires_at: None,
+                constraints: vec![
+                    TicketConstraint::MaxUses { max: 3 },
+                    TicketConstraint::ExpiresAfter { duration_secs: 600 },
+                ],
+                cedar_policy: None,
+                entitlement_count: 1,
+                max_uses_per_entitlement: 3,
+            },
+        ),
+        ticket_event(
+            ticket_id,
+            TicketEvent::EntitlementCreated {
+                entitlement_id: "ent-legacy-1".to_string(),
+                max_uses: 3,
+            },
+        ),
+    ];
+    append_domain_events(&store, &events).await?;
+
+    // Payload exactly as a pre-Story-105 event log wrote it.
+    store
+        .append_events(&[EventRecord {
+            stream_id: format!("ticket:{ticket_id}"),
+            event_type: "ConstraintsUpdated".to_string(),
+            payload: r#"{"ConstraintsUpdated":{"new_max_uses":1}}"#.to_string(),
+            metadata: None,
+        }])
+        .await?;
+
+    let issued = store
+        .get_projected_issued_ticket(ticket_id)
+        .await?
+        .expect("projected issued ticket");
+    assert_eq!(
+        issued.constraints,
+        vec![
+            TicketConstraint::MaxUses { max: 1 },
+            TicketConstraint::ExpiresAfter { duration_secs: 600 },
+        ],
+        "a legacy max-uses-only update must project exactly as before"
+    );
+    Ok(())
+}

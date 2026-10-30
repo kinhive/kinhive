@@ -633,18 +633,57 @@ impl SqliteTicketStore {
                 TicketEvent::ConsumerBound { consumer_peer_id } => {
                     consumer_bindings.insert(consumer_peer_id);
                 }
-                TicketEvent::ConstraintsUpdated { new_max_uses } => {
-                    if let (Some(ticket), Some(max_uses)) = (ticket.as_mut(), new_max_uses) {
-                        upsert_max_uses_constraint(&mut ticket.constraints, max_uses);
+                TicketEvent::ConstraintsUpdated {
+                    new_max_uses,
+                    constraints,
+                } => {
+                    if let Some(ticket) = ticket.as_mut() {
                         let created_ts = chrono::DateTime::parse_from_rfc3339(&ticket.created_at)
                             .map(|dt| dt.timestamp())
                             .unwrap_or(0);
-                        ticket.cedar_policy = Some(TicketPolicyEngine::generate_permit_policy(
-                            &ticket.id,
-                            &ticket.share_id,
-                            &ticket.constraints,
-                            created_ts,
-                        ));
+                        match constraints {
+                            Some(new_set) => {
+                                ticket.expires_at = expiry_from_constraints(&new_set, created_ts);
+                                ticket.constraints = new_set.clone();
+                                issued_constraints = new_set.clone();
+                                ticket.cedar_policy =
+                                    Some(TicketPolicyEngine::generate_permit_policy(
+                                        &ticket.id,
+                                        &ticket.share_id,
+                                        &ticket.constraints,
+                                        created_ts,
+                                    ));
+                                for entitlement in entitlements.values_mut() {
+                                    if matches!(
+                                        entitlement.status,
+                                        TicketStatus::Revoked | TicketStatus::Expired
+                                    ) {
+                                        continue;
+                                    }
+                                    entitlement.expires_at = ticket.expires_at.clone();
+                                    entitlement.cedar_policy = Some(
+                                        TicketPolicyEngine::generate_entitlement_permit_policy(
+                                            &entitlement.entitlement_id,
+                                            &ticket.share_id,
+                                            &ticket.constraints,
+                                            created_ts,
+                                        ),
+                                    );
+                                }
+                            }
+                            None => {
+                                if let Some(max_uses) = new_max_uses {
+                                    upsert_max_uses_constraint(&mut ticket.constraints, max_uses);
+                                    ticket.cedar_policy =
+                                        Some(TicketPolicyEngine::generate_permit_policy(
+                                            &ticket.id,
+                                            &ticket.share_id,
+                                            &ticket.constraints,
+                                            created_ts,
+                                        ));
+                                }
+                            }
+                        }
                     }
                 }
                 TicketEvent::ReIssued { window, .. } => {
@@ -1106,6 +1145,16 @@ fn bootstrap_ticket_state(event: &TicketEvent) -> Option<TicketState> {
         }),
         _ => None,
     }
+}
+
+fn expiry_from_constraints(constraints: &[TicketConstraint], created_ts: i64) -> Option<String> {
+    constraints.iter().find_map(|constraint| match constraint {
+        TicketConstraint::ExpiresAfter { duration_secs } => {
+            chrono::DateTime::from_timestamp(created_ts + *duration_secs as i64, 0)
+                .map(|dt| dt.to_rfc3339())
+        }
+        _ => None,
+    })
 }
 
 fn upsert_max_uses_constraint(constraints: &mut Vec<TicketConstraint>, max_uses: u64) {
