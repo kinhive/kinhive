@@ -25,6 +25,7 @@
 | 71  | [Share any file name across operating systems; forbid only cage escapes]([User-story-71]cross-os-path-policy.md)                                                    | 🔶     |
 | 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                                      | 🔶     |
 | 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                                            | 🔶     |
+| 103 | [Owner restart stalls live sync for existing shares on the live hosts]([User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md)                             | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                                                | 📐     |
 | 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                                           | 📐     |
 | 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                                      | 📐     |
@@ -36,7 +37,6 @@
 | 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                                          | 📐     |
 | 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                                           | 📐     |
 | 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                                               | 📐     |
-| 103 | [Owner restart stalls live sync for existing shares on the live hosts]([User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md)                             | 📐     |
 | 104 | [ui-smoke waits for app readiness before clicking navigation]([User-story-104]ui-smoke-waits-for-boot-before-nav.md)                                                | 📐     |
 | 105 | [Ticket constraint update replaces the whole constraint set]([User-story-105]ticket-constraint-update-replaces-whole-set.md)                                        | 📐     |
 | 106 | [Space Removal Contract and Restart Semantics]([User-story-106]space-removal-restart-contract.md)                                                                   | 📐     |

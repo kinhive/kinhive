@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to take. Reproduced live on the two-host deployment (master `2ba746f`, 2026-10-30, restart soak of the Night 1 live gate): after every one of 4 owner backend container restarts, files added on the owner to a pre-restart share did not reach the joiner within 240 s, while a share created after the restart synced its first file in 1.5 s in the same processes. The in-process regression tests from Story 85 (`packages/backend/tests/joiner_restart.rs`) stay green, so they do not model the live topology.
+State: Partial
+Readiness: Fix implemented in-process — every joined space now runs a neighbor watchdog that re-dials the ticket's peers while it has no live neighbor; the regression test `owner_restart_heals_live_sync_without_joiner_action` (owner restart on a fresh address, joiner untouched) failed before the fix with the live signature (owner doc holds the new entries, joiner doc frozen) and passes after it. The live two-host row (3 of 3 cycles) is pending the next deploy. Original finding: Reproduced live on the two-host deployment (master `2ba746f`, 2026-10-30, restart soak of the Night 1 live gate): after every one of 4 owner backend container restarts, files added on the owner to a pre-restart share did not reach the joiner within 240 s, while a share created after the restart synced its first file in 1.5 s in the same processes. The in-process regression tests from Story 85 (`packages/backend/tests/joiner_restart.rs`) stay green, so they do not model the live topology.
 
 ## Story
 
@@ -43,11 +43,13 @@ pass because both endpoints share discovery/addressing state that the live hosts
 
 ## Design
 
-- On owner startup, resume each owned namespace with the node ids of its current grantees (the
-  peers holding active grants/entitlements for that space) as `start_sync` peers, so the owner
-  re-dials its joiners.
+- On owner startup, resume each owned namespace with the node ids of its current grantees as
+  `start_sync` peers. (Already covered: iroh-docs `start_sync` merges the namespace's stored
+  sync peers — the joiners it synced with — into every call, by node id; no extra code.)
 - Joiner side: when a joined namespace has had no live neighbor for a bounded period, re-run
   `start_sync` with the stored ticket's addresses (bounded backoff), so either side heals.
+  (Implemented: `join_pipeline::spawn_neighbor_watchdog`, 5 s doubling to 60 s, started at
+  redeem and at startup resume.)
 - Entries written during a stall must replicate once sync resumes (set reconciliation covers the
   gap; verify it live).
 - Add an integration test that drops the joiner's live connection without restarting the joiner
@@ -58,12 +60,15 @@ pass because both endpoints share discovery/addressing state that the live hosts
 
 - [ ] Given a share with a redeemed joiner, When the owner backend restarts and a file is added,
       Then it reaches the joiner within 30 s without any joiner restart or re-join — on the live
-      two-host deployment, 3 of 3 cycles.
-- [ ] Given a file added on the owner while sync was stalled, When sync resumes, Then that file
-      also reaches the joiner.
-- [ ] Given the same scenario, When a tombstone (delete) is made after the owner restart, Then it
-      applies on the joiner.
-- [ ] A regression test reproduces the stall before the fix and passes after it.
+      two-host deployment, 3 of 3 cycles. (In-process: met within 30 s by
+      `owner_restart_heals_live_sync_without_joiner_action`; live gate pending deploy.)
+- [x] Given a file added on the owner while sync was stalled, When sync resumes, Then that file
+      also reaches the joiner. (`during.txt`, written while the owner was down, in the same test.)
+- [x] Given the same scenario, When a tombstone (delete) is made after the owner restart, Then it
+      applies on the joiner. (`before.txt` delete in the same test, within 30 s.)
+- [x] A regression test reproduces the stall before the fix and passes after it.
+      (`packages/backend/tests/joiner_restart.rs`; before the fix: owner doc `[after, before,
+  during]`, joiner doc `[before]` after 30 s.)
 
 ## Dependencies
 

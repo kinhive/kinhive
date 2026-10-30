@@ -125,6 +125,7 @@ On application startup:
 - All Write-capable Spaces with persisted root paths get their watchers restored
 - All Read-capable Spaces with persisted mirror roots get background read-sync restarted
 - Live doc sync is re-registered for every locally known Space, so incoming sync requests for shares created or joined before the restart are accepted again
+- Every joined Space runs a neighbor watchdog: while it has no live gossip neighbor (the owner restarted and its address changed), it re-runs `start_sync` with the stored ticket's peers on a bounded backoff (5 s doubling to 60 s), resolving their node ids through address lookup. Each re-dial is a set-reconciliation sync, so entries written on the owner while the Space was disconnected replicate as well — `joiner_restart.rs` `owner_restart_heals_live_sync_without_joiner_action`
 - **SYNC-001 (MUST).** Sync resumes after an application restart without manual intervention
 
 ## § Conflict Recording
