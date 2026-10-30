@@ -1,0 +1,71 @@
+# User Story 103: Owner restart stalls live sync for existing shares on the live hosts
+
+## Status
+
+State: Defined
+Readiness: Ready to take. Reproduced live on the two-host deployment (master `2ba746f`, 2026-10-30, restart soak of the Night 1 live gate): after every one of 4 owner backend container restarts, files added on the owner to a pre-restart share did not reach the joiner within 240 s, while a share created after the restart synced its first file in 1.5 s in the same processes. The in-process regression tests from Story 85 (`packages/backend/tests/joiner_restart.rs`) stay green, so they do not model the live topology.
+
+## Story
+
+As an owner running Kinhive on real hosts,
+I want live sync of my existing shares to resume on its own after my backend restarts,
+so that a deploy or a host reboot never leaves joiners silently stale.
+
+## Problem
+
+Measured on the live hosts (owner = host-a, joiner = host-b), 3 restart cycles per role plus one
+extra owner restart:
+
+| Restart of | Cycles | Pre-restart share: add on owner reaches joiner                       | Notes                                                                                                                 |
+| ---------- | ------ | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| owner      | 4      | 0 of 4 within 240 s (a second, older share also 0 of 3 within 120 s) | `shareSyncProgress` on both peers reads `completed`, 0 of 0 items, `updatedAt` frozen at the last pre-restart sync    |
+| joiner     | 3      | catch-up of the file written before the restart: 3 of 3 (11-31 s)    | the older stalled share received an add 3 of 3 (about 11 s); a joiner restart is the only automatic recovery observed |
+
+- Not the Story 85 signature: zero `Aborted sync of NamespaceId(..): NotFound` lines in either
+  peer's logs across all cycles. After the owner restart the owner logs `sync failed
+origin=Connect(DirectJoin) err=Failed to close connection1` for a few namespaces and nothing
+  for the stalled share; no further sync attempt for that namespace appears.
+- A fresh share (create, invite, redeem) in the same restarted processes syncs in under 2 s, so
+  transport and authorization are healthy; the stall is per-namespace live-sync state.
+- Manual remedy, partial: a fresh invite redeemed into the same `rootPath` on the joiner makes
+  later adds flow again (11 s), but the file added DURING the stall was still missing on the
+  joiner afterwards.
+- The joiner never mirrors its own writes back to the owner (read-only mirror, by design).
+
+## Root-cause hypothesis
+
+`share_service::resume_local_doc_syncs` re-registers every local namespace with
+`doc.start_sync(Vec::new())` — no peers. The restarted owner joins each namespace's gossip topic
+with nobody to dial, and the joiner, whose live connection to the old owner process died, does
+not re-dial the namespace on its own. `resume_joined_doc_syncs` (the joiner side) passes the
+ticket's node addresses, which is why a joiner restart heals the share. In-process tests likely
+pass because both endpoints share discovery/addressing state that the live hosts do not.
+
+## Design
+
+- On owner startup, resume each owned namespace with the node ids of its current grantees (the
+  peers holding active grants/entitlements for that space) as `start_sync` peers, so the owner
+  re-dials its joiners.
+- Joiner side: when a joined namespace has had no live neighbor for a bounded period, re-run
+  `start_sync` with the stored ticket's addresses (bounded backoff), so either side heals.
+- Entries written during a stall must replicate once sync resumes (set reconciliation covers the
+  gap; verify it live).
+- Add an integration test that drops the joiner's live connection without restarting the joiner
+  (owner restart with a fresh endpoint address), which the current `joiner_restart.rs` rows do
+  not cover.
+
+## Acceptance Criteria
+
+- [ ] Given a share with a redeemed joiner, When the owner backend restarts and a file is added,
+      Then it reaches the joiner within 30 s without any joiner restart or re-join — on the live
+      two-host deployment, 3 of 3 cycles.
+- [ ] Given a file added on the owner while sync was stalled, When sync resumes, Then that file
+      also reaches the joiner.
+- [ ] Given the same scenario, When a tombstone (delete) is made after the owner restart, Then it
+      applies on the joiner.
+- [ ] A regression test reproduces the stall before the fix and passes after it.
+
+## Dependencies
+
+- Story 85 (restart stops live sync) — its in-process acceptance rows pass; this story covers the
+  live owner-restart row that Story 85's tests do not model.
