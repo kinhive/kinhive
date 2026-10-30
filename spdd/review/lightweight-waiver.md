@@ -19,6 +19,12 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Requirements-only — story cards recording measured live-gate findings; no code, spec or script changes.
 - Risk check: Zero runtime impact; no infrastructure identifiers in the cards (host-a/host-b only).
 - Follow-up: Story 103 (owner-restart live-sync stall) is the priority fix; Story 85 closes again once Story 103's live gate passes.
+## 2026-10-30 — docs(specs): Night 3 conformance audit truth fixes + Stories 106-109
+
+- Scope: specs/space-identity.md, specs/ticket-lifecycle.md, specs/sync-reconciliation.md, specs/authorization.md, specs/ui-components.md, specs/watcher-behavior.md, packages/backend/src/fs/README.md, requirements/[User-story-106..109]*.md, requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Docs-only — spec text corrected to the current code (removal cascade, constraint wire shape, polling interval, progress field names, UI hook join format, dead heading refs, stale notes) and four Defined/Blocked story cards; no code change.
+- Risk check: Every corrected statement was checked against the code path cited in the audit report (tracker task); `check-spec-ids.sh` unchanged (AUTH-014 still uncited, Story 107).
+- Follow-up: Stories 106-108 ready; Story 109 awaits the owner's variant pick.
 
 ## 2026-10-30 — feat(scripts): no archived list or counters on the requirements dashboard
 

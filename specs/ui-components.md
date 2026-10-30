@@ -258,7 +258,7 @@ Displays the issued invites with management actions.
 
 ### Spec Links
 
-- Ticket display and revocation: see `specs/ticket-lifecycle.md § "Ticket Issue / Revoke"`.
+- Ticket display and revocation: see `specs/ticket-lifecycle.md § "Ticket Revocation"`.
 
 ---
 
@@ -314,8 +314,8 @@ Custom hooks encapsulate data-fetching and mutation logic for each domain entity
 - `refreshShares` sets `lastError` on failure.
 - `createShare` calls the API then refreshes the shares list.
 - `createShare` sets `lastError` and rethrows on API failure.
-- `joinShare` correctly splits `ticket#entitlementId` format.
-- `joinShare` works when no entitlement ID is present.
+- `joinShare` passes the invite string to the backend unchanged.
+- `joinShare` works without a root path.
 - `removeShare` calls the API then refreshes the list.
 - `removeShare` sets `lastError` and rethrows on failure.
 
@@ -351,7 +351,7 @@ Custom hooks encapsulate data-fetching and mutation logic for each domain entity
 
 ### Spec Links
 
-- Ticket hooks: see `specs/ticket-lifecycle.md § "Ticket Issue / Revoke"`.
+- Ticket hooks: see `specs/ticket-lifecycle.md § "Ticket Revocation"`.
 - Peer hooks: see `specs/authorization.md § "Peer Revocation"`.
 
 ---
@@ -379,4 +379,4 @@ Frontend applies optimistic updates to the cache before server confirmation, wit
 
 ### Spec Links
 
-- Ticket mutation: see `specs/ticket-lifecycle.md § "Ticket Issue / Revoke"`.
+- Ticket mutation: see `specs/ticket-lifecycle.md § "Ticket Revocation"`.

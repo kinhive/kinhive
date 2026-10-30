@@ -40,6 +40,9 @@
 | 103 | [Owner restart stalls live sync for existing shares on the live hosts]([User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md)                             | 📐     |
 | 104 | [ui-smoke waits for app readiness before clicking navigation]([User-story-104]ui-smoke-waits-for-boot-before-nav.md)                                                | 📐     |
 | 105 | [Ticket constraint update replaces the whole constraint set]([User-story-105]ticket-constraint-update-replaces-whole-set.md)                                        | 📐     |
+| 106 | [Space Removal Contract and Restart Semantics]([User-story-106]space-removal-restart-contract.md)                                                                   | 📐     |
+| 107 | [Ticket Lifecycle Matrix and Spec-Link Integrity]([User-story-107]ticket-lifecycle-matrix-and-spec-link-integrity.md)                                               | 📐     |
+| 108 | [Contracts for Unspecced API Surface and Unbound Specs]([User-story-108]contracts-for-unspecced-api-and-unbound-specs.md)                                           | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                                          | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                                                | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                                                    | 📝     |
@@ -59,6 +62,7 @@
 | 98  | [Per-peer accessible content catalog (what can I fetch from you)]([User-story-98]accessible-content-catalog.md)                                                     | 📝     |
 | 99  | [Content availability when the origin peer departs (provider persistence and retention)]([User-story-99]availability-after-origin-departure.md)                     | 📝     |
 | 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                                      | 🚫     |
+| 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🚫     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                                                 | ⏸️🔶   |
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                                                  | ⏸️🟡   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                                         | ⏸️🔶   |

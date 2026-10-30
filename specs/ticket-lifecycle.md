@@ -19,8 +19,6 @@
 
 Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
-> **Legacy note**: `POST /api/shareTicket` was the previous endpoint (removed in Story 32 Phase 4). Tests may still use it via `with_legacy_share_routes`.
-
 ## § Invite String Format
 
 <!-- Informed by: [User-story-32] -->
@@ -34,8 +32,6 @@ The API uses Space Invite strings as the user-facing sharing primitive: `shinv1_
 **Redemption**: `POST /api/invites/redeem` accepts the invite string in the `invite` field. The backend parses the invite, constructs a `DocTicket` internally from the `space_id` + `source_nodes`, claims the entitlement remotely, and runs the join pipeline.
 
 **Wire protocol**: Only the raw DocTicket string is sent over the ALPN entitlement claim protocol. The invite format never leaves the HTTP API boundary. On successful claim, the owner's ALPN handler emits both `EntitlementClaimed` (marks entitlement grantee) and `ConsumerBound` (increments ticket use count) events.
-
-> **Legacy note**: The previous combined format `<DocTicket>#<entitlementId>` used by `shareJoin` is no longer part of the public API.
 
 ## § Ticket Determinism and Conflict Handling
 
@@ -97,9 +93,9 @@ specs/authorization.md § "Entitlement Claim Flow").
 
 Tickets support composable constraints:
 
-- `MaxUses { max }` — limits total join attempts per entitlement
-- `ExpiresAfter { seconds }` — time-limited access from creation
-- Unknown constraint variants are silently ignored (forward compatibility)
+- `{"type": "max_uses", "max": N}` — caps the claims that bind a new grantee; the already-bound node's re-claim is idempotent and never consumes use-count (CONFORM-003)
+- `{"type": "expires_after", "durationSecs": N}` — time-limited access from creation
+- An unknown constraint `type` is rejected at deserialization (the request fails); there is no ignore-unknown fallback
 
 Constraints generate Cedar `when` clauses via `TicketPolicyEngine`.
 
@@ -151,7 +147,7 @@ Expired tickets are represented by events and projections:
 - Appends a ticket constraint update event
 - Replaces the projected ticket constraint set
 - Regenerates the Cedar policy in the projected ticket state
-- Only works on `Pending` tickets
+- Only works on `Pending` tickets; any other status answers `400`
 
 ## § Space Removal Cascades to Tickets
 

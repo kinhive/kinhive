@@ -161,7 +161,7 @@ When a ticket is revoked via `POST /api/tickets/revoke`:
 - For each affected grant's share, the read-sync task on this node is stopped (node-local operation; does not affect remote peers' sync tasks)
 - If a peer has no remaining projected grants after cascade removal, whitelist and trust events remove that peer from projected access state
 
-> **Note**: Remote peers are not immediately disconnected. Existing connections continue until the peer attempts to reconnect, at which point the whitelist check rejects them in strict mode. This is an Iroh 0.98.x limitation (no per-peer connection close API).
+> **Note**: Remote peers are not immediately disconnected. Existing connections continue until the peer attempts to reconnect, at which point the whitelist check rejects them in strict mode.
 
 ## § Peer Grant Updates
 
