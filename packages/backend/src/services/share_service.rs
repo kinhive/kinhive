@@ -1324,6 +1324,11 @@ pub async fn issue_ticket(
             &existing.id,
             crate::domain::ticket_reducer::TicketEvent::ReIssued {
                 additional_entitlements: count as u64,
+                window: Some(crate::domain::ticket_reducer::TicketWindow {
+                    created_at: created_at.clone(),
+                    expires_at: expires_at.clone(),
+                    constraints: constraints.clone(),
+                }),
             },
         )];
         for ent in &new_entitlements {
@@ -1357,7 +1362,7 @@ pub async fn issue_ticket(
         return Ok(IssuedTicket {
             ticket_id: existing.id,
             ticket_string: existing.ticket,
-            created_at: existing.created_at,
+            created_at,
             expires_at,
             constraints,
             constraints_label,

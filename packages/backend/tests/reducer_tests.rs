@@ -150,6 +150,7 @@ mod ticket_reducer_tests {
             max_uses: 3,
         };
         let event = TicketEvent::ReIssued {
+            window: None,
             additional_entitlements: 5,
         };
         let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
@@ -164,6 +165,7 @@ mod ticket_reducer_tests {
     fn re_issued_from_pending_adds_entitlements() {
         let state = pending(1, 3, 2);
         let event = TicketEvent::ReIssued {
+            window: None,
             additional_entitlements: 3,
         };
         let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
@@ -175,6 +177,7 @@ mod ticket_reducer_tests {
     fn re_issued_from_expired_reactivates() {
         let state = TicketState::Expired;
         let event = TicketEvent::ReIssued {
+            window: None,
             additional_entitlements: 2,
         };
         let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
@@ -196,6 +199,7 @@ mod ticket_reducer_tests {
                 max_uses: 1,
             },
             TicketEvent::ReIssued {
+                window: None,
                 additional_entitlements: 1,
             },
         ];

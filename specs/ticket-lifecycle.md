@@ -45,7 +45,7 @@ Iroh tickets are deterministic per doc+mode+node under stable network conditions
 
 - If the existing ticket is `Pending`: the existing ticket is returned (no duplicate created)
 - If the existing ticket is `Claimed`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` — existing claimed entitlements are unaffected
-- If the existing ticket is `Expired`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` — previously expired entitlements remain expired
+- If the existing ticket is `Expired`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` with the re-share window — previously expired entitlements remain expired
 - If the existing ticket is `Revoked`: return 409 Conflict ("revoked") — revocation is terminal and cannot be undone
 
 ## § Re-Issue State Transitions
@@ -54,12 +54,14 @@ Iroh tickets are deterministic per doc+mode+node under stable network conditions
 
 When a ticket is re-issued (from `Claimed` or `Expired` state):
 
-1. New entitlements are created with fresh UUIDs and independent Cedar policies
-2. A `TicketEvent::ReIssued { additional_entitlements }` event is emitted
+1. New entitlements are created with fresh UUIDs and independent Cedar policies, deriving their window (creation anchor, expiry, constraints) from the re-share window exactly as on first issuance
+2. A `TicketEvent::ReIssued { additional_entitlements, window }` event is emitted, where `window { created_at, expires_at, constraints }` is the re-share window. When `window` is absent (events written before it existed), the original ticket window is kept and replay is unchanged
 3. Corresponding `TicketEvent::EntitlementCreated` events are emitted for each new entitlement
-4. The ticket transitions to `Pending` with the new entitlement count
-5. Existing claimed/expired entitlements are preserved — their bindings and status are unchanged
+4. The ticket transitions to `Pending` with the new entitlement count and its window resets to the re-share window: the `created_at` anchor moves to the re-share time (Cedar `ExpiresAfter` re-anchors) and `expires_at` becomes the new deadline
+5. Existing claimed/expired entitlements are preserved — their bindings, status and windows are unchanged
 6. A `TicketIssued` activity event is recorded (with "Re-issued" prefix)
+
+The window reset is what makes a re-share after a passed redemption deadline produce claimable invitations: without it the projection rebuilds every new entitlement from the original `Issued` window and both the ticket and its fresh entitlements project as expired. Bound tests: `claim_security::reissued_invite_after_deadline_passes_is_claimable`, `claim_security::reissue_window_survives_projection_rebuild`.
 
 This enables the owner to invite new peers without revoking existing peers' access.
 

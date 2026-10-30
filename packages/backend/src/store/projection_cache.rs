@@ -647,10 +647,24 @@ impl SqliteTicketStore {
                         ));
                     }
                 }
-                TicketEvent::Revoked
-                | TicketEvent::Expired
-                | TicketEvent::ReIssued { .. }
-                | TicketEvent::Unknown => {}
+                TicketEvent::ReIssued { window, .. } => {
+                    if let (Some(window), Some(ticket)) = (window, ticket.as_mut()) {
+                        issued_constraints = window.constraints.clone();
+                        ticket.created_at = window.created_at.clone();
+                        ticket.expires_at = window.expires_at.clone();
+                        ticket.constraints = window.constraints.clone();
+                        let created_ts = chrono::DateTime::parse_from_rfc3339(&window.created_at)
+                            .map(|dt| dt.timestamp())
+                            .unwrap_or(0);
+                        ticket.cedar_policy = Some(TicketPolicyEngine::generate_permit_policy(
+                            &ticket.id,
+                            &ticket.share_id,
+                            &ticket.constraints,
+                            created_ts,
+                        ));
+                    }
+                }
+                TicketEvent::Revoked | TicketEvent::Expired | TicketEvent::Unknown => {}
             }
         }
 
