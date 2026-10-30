@@ -56,7 +56,7 @@ Read-only Spaces are not gated because they do not run a local→doc watcher.
 The `WatcherManager` spawns one background task per document:
 
 - First attempts OS-native file watching (via `notify` crate) with 500ms debounce
-- Falls back to polling every 2 seconds if OS-native watching fails
+- Falls back to adaptive polling if OS-native watching fails (intervals in `specs/watcher-behavior.md` § OS-Native Watching)
 - Watches the Space's root path recursively
 - On detected changes: scans directory, computes file hashes, writes new/changed entries to the iroh document
 
@@ -109,10 +109,10 @@ iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel 
 `GET /api/shareSyncProgress?shareId=X` reports:
 
 - `phase`: current sync phase
-- `processed_items` / `total_items`: progress counters
-- `updated_at`: timestamp of last progress update
+- `processedItems` / `totalItems`: progress counters
+- `updatedAt`: timestamp of last progress update
 - `message`: human-readable status
-- `is_error`: whether the sync is in an error state
+- `isError`: whether the sync is in an error state
 
 Returns 404 if no sync progress exists for the given share.
 
@@ -192,10 +192,3 @@ identify granted peers.
 - If omitted: stats for all spaces
 
 This endpoint is observability-only — it does not trigger any download behavior.
-
-### Trust Filtering (Future — Stage 4)
-
-When multi-source download is implemented (Stage 4), the registry will expose a
-trust-filtered query that intersects provider sets with `can_sync_from` grants
-from the directional trust model. Only peers who have explicitly granted
-`can_sync_from` for the relevant space will be considered as download sources.

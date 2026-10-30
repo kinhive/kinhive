@@ -87,12 +87,15 @@ Without per-space authors, a peer with read access to Spaces X and Y sees the sa
 
 <!-- Informed by: [User-story-3] -->
 
-When a Space is removed:
+Removal disables a Space; it does not purge it. When a Space is removed:
 
-1. The iroh document is dropped locally
-2. All pending tickets for the Space are revoked (cascade to entitlements)
-3. The file watcher for the Space is stopped
-4. A `ShareRemoved` activity event is recorded
+1. The iroh document is kept in the local store (not dropped) — the mirror files, blobs and event history stay in place
+2. Every `Pending` and `Claimed` ticket for the Space is revoked (cascade to entitlements)
+3. Every peer grant on the Space is revoked; peers left with no grant on any other Space lose their whitelist entry
+4. The file watcher and read-sync for the Space are stopped, and its blob-share index and content-provider entries are dropped
+5. A `ShareRemoved` activity event is recorded
+
+What a removed Space does across a restart is not yet specified (Story 106).
 
 ## § Capability Levels
 

@@ -41,6 +41,10 @@ On detected changes, the watcher:
 
 <!-- Informed by: [User-story-10] -->
 
+> **Not implemented.** No ignore filter exists today: every file under the root syncs, except
+> the reserved local-only names of DOC-KEY-012 (`specs/sync-reconciliation.md`). Whether to
+> delete this section or implement it is open (Story 109).
+
 The watcher respects ignore patterns:
 
 - System files and directories are excluded (e.g., `.DS_Store`, `Thumbs.db`)
