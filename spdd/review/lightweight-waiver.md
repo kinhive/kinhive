@@ -7,12 +7,20 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-30 — fix(backend): joined spaces re-dial the owner after an owner restart (Story 103)
+
+- Scope: packages/backend/src/handlers/join_pipeline.rs (neighbor watchdog started at redeem and at startup resume), packages/backend/tests/joiner_restart.rs (owner-restart regression test without joiner action), specs/sync-reconciliation.md (§ Watcher Restoration on Startup), requirements/[User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md (State -> Partial, AC evidence), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Bugfix with a reproduced root cause — the joiner never re-dials a space whose live connection died; the fix is one bounded re-dial loop with no API, schema or policy change.
+- Risk check: Regression test failed before the fix with the live signature and passes after; Story 85 restart tests stay green; full backend gate run locally. Node identity untouched.
+- Follow-up: live two-host gate (3 of 3 owner-restart cycles) after the next deploy, then Story 103 and Story 85 close out to Done.
+
 ## 2026-10-30 — Story 101: state sweep after PR #96 merged
 
 - Scope: requirements/[User-story-101]cross-ticket-entitlement-rejection-deterministic.md (State In Progress -> Implemented), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
 - Why lightweight: Backlog hygiene — the card still read "awaiting PR review" for a fix merged in PR #96; docs-only state correction.
 - Risk check: no code touched; state and readiness checked against the merged PR and the night live gate.
 - Follow-up: link a living spec and close out to Done.
+
 ## 2026-10-30 — Night 1 live gate: findings filed as Stories 103-105, Story 85 reopened as Partial
 
 - Scope: requirements/[User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md, requirements/[User-story-104]ui-smoke-waits-for-boot-before-nav.md, requirements/[User-story-105]ticket-constraint-update-replaces-whole-set.md (new Defined cards), requirements/[User-story-85]restart-stops-live-sync.md (State Done -> Partial with live evidence), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).

@@ -290,9 +290,10 @@ pub async fn import_and_start_sync(
             AppError::bad_request("failed to import ticket")
         })?;
 
-    if let Err(err) = doc.start_sync(ticket_nodes).await {
+    if let Err(err) = doc.start_sync(ticket_nodes.clone()).await {
         tracing::error!(error = %err, "failed to start doc sync");
     }
+    spawn_neighbor_watchdog(doc.clone(), ticket_nodes);
 
     Ok(ImportedDoc {
         doc,
@@ -327,9 +328,10 @@ pub async fn resume_joined_doc_syncs(state: &AppState) {
             .await
         {
             Ok(Ok(doc)) => {
-                if let Err(err) = doc.start_sync(nodes).await {
+                if let Err(err) = doc.start_sync(nodes.clone()).await {
                     tracing::error!(share_id = %row.share_id, error = %err, "failed to resume doc sync");
                 }
+                spawn_neighbor_watchdog(doc, nodes);
             }
             Ok(Err(err)) => {
                 tracing::error!(share_id = %row.share_id, error = %err, "failed to re-import doc for sync resume");
@@ -339,6 +341,71 @@ pub async fn resume_joined_doc_syncs(state: &AppState) {
             }
         }
     }
+}
+
+/// Delay before the first re-dial of a joined space that has no live neighbor.
+const NEIGHBOR_REDIAL_INITIAL: std::time::Duration = std::time::Duration::from_secs(5);
+/// Upper bound of the re-dial backoff while a joined space stays without neighbors.
+const NEIGHBOR_REDIAL_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Keep a joined space connected to the peers its ticket names.
+///
+/// The joiner's live connection drops whenever the owner process restarts, and
+/// the restarted owner has no address to dial the joiner back. While the space
+/// has no live neighbor, this re-runs `start_sync` with the ticket's peers on a
+/// bounded backoff; each run is a set-reconciliation sync, so entries written
+/// while the space was disconnected replicate as well. The task ends with the
+/// doc's event stream (docs engine shutdown).
+fn spawn_neighbor_watchdog(doc: iroh_docs::api::Doc, peers: Vec<iroh::EndpointAddr>) {
+    if peers.is_empty() {
+        return;
+    }
+    tokio::spawn(async move {
+        use futures_util::StreamExt;
+        use iroh_docs::engine::LiveEvent;
+
+        let mut events = match doc.subscribe().await {
+            Ok(events) => events,
+            Err(err) => {
+                tracing::warn!(share_id = %doc.id(), error = %err, "failed to watch doc neighbors");
+                return;
+            }
+        };
+        let mut neighbors = std::collections::HashSet::new();
+        let mut backoff = NEIGHBOR_REDIAL_INITIAL;
+        loop {
+            if neighbors.is_empty() {
+                tokio::select! {
+                    event = events.next() => match event {
+                        Some(Ok(LiveEvent::NeighborUp(peer))) => {
+                            neighbors.insert(peer);
+                            backoff = NEIGHBOR_REDIAL_INITIAL;
+                        }
+                        Some(_) => {}
+                        None => return,
+                    },
+                    () = tokio::time::sleep(backoff) => {
+                        tracing::info!(share_id = %doc.id(), "re-dialing ticket peers of a joined space without live neighbors");
+                        if let Err(err) = doc.start_sync(peers.clone()).await {
+                            tracing::warn!(share_id = %doc.id(), error = %err, "failed to re-dial doc sync");
+                        }
+                        backoff = (backoff * 2).min(NEIGHBOR_REDIAL_MAX);
+                    }
+                }
+            } else {
+                match events.next().await {
+                    Some(Ok(LiveEvent::NeighborUp(peer))) => {
+                        neighbors.insert(peer);
+                    }
+                    Some(Ok(LiveEvent::NeighborDown(peer))) => {
+                        neighbors.remove(&peer);
+                    }
+                    Some(_) => {}
+                    None => return,
+                }
+            }
+        }
+    });
 }
 
 fn parse_stored_doc_ticket(raw: &str) -> Option<iroh_docs::DocTicket> {

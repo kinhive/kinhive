@@ -224,6 +224,74 @@ async fn owner_restart_resumes_live_sync_for_existing_share() -> anyhow::Result<
 
 /// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup"
 #[tokio::test(flavor = "multi_thread")]
+async fn owner_restart_heals_live_sync_without_joiner_action() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let root_a = tempfile::tempdir()?;
+    let node_b = TestNode::start().await?;
+    cross_whitelist(&node_a, &node_b);
+    let root_b = tempfile::tempdir()?;
+    let share_id = share_and_join(
+        &node_a,
+        &node_b,
+        "e2e-owner-restart-heal",
+        root_a.path(),
+        root_b.path(),
+    )
+    .await?;
+
+    // Restart the owner on a fresh address. The joiner keeps running, is never
+    // told about the restart and only learns the new address through address
+    // lookup, as n0 discovery resolves a node id on the live hosts.
+    let dir_a = node_a.close_returning_dir().await;
+    tokio::fs::write(root_a.path().join("during.txt"), b"during").await?;
+    let node_a = TestNode::start_in(dir_a).await?;
+    cross_whitelist(&node_a, &node_b);
+    publish_addr(&node_b, &node_a)?;
+
+    tokio::fs::write(root_a.path().join("after.txt"), b"after").await?;
+    wait_for_mirror_within(
+        &node_a,
+        &node_b,
+        &share_id,
+        root_b.path(),
+        "after.txt",
+        true,
+        "owner restart add",
+        Duration::from_secs(30),
+    )
+    .await?;
+    wait_for_mirror_within(
+        &node_a,
+        &node_b,
+        &share_id,
+        root_b.path(),
+        "during.txt",
+        true,
+        "owner restart stalled add",
+        Duration::from_secs(30),
+    )
+    .await?;
+
+    tokio::fs::remove_file(root_a.path().join("before.txt")).await?;
+    wait_for_mirror_within(
+        &node_a,
+        &node_b,
+        &share_id,
+        root_b.path(),
+        "before.txt",
+        false,
+        "owner restart delete",
+        Duration::from_secs(30),
+    )
+    .await?;
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup"
+#[tokio::test(flavor = "multi_thread")]
 async fn both_peers_restart_resumes_live_sync_for_existing_share() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
     let root_a = tempfile::tempdir()?;
@@ -323,8 +391,32 @@ async fn wait_for_mirror(
     expect_present: bool,
     what: &str,
 ) -> anyhow::Result<()> {
+    wait_for_mirror_within(
+        node_a,
+        node_b,
+        share_id,
+        root_b,
+        file,
+        expect_present,
+        what,
+        Duration::from_secs(90),
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn wait_for_mirror_within(
+    node_a: &TestNode,
+    node_b: &TestNode,
+    share_id: &str,
+    root_b: &std::path::Path,
+    file: &str,
+    expect_present: bool,
+    what: &str,
+    timeout: Duration,
+) -> anyhow::Result<()> {
     let path = root_b.join(file);
-    let converged = wait_until(Duration::from_secs(90), Duration::from_secs(2), || {
+    let converged = wait_until(timeout, Duration::from_secs(1), || {
         let path = path.clone();
         async move { Ok(path.exists() == expect_present) }
     })
@@ -379,8 +471,29 @@ async fn refresh_owner_addr(
         .open(doc_id)
         .await?
         .ok_or_else(|| anyhow::anyhow!("joiner doc not found"))?;
-    let mut addr = iroh::EndpointAddr::new(owner.state.endpoint.id());
-    for socket in owner.state.endpoint.bound_sockets() {
+    let addr = loopback_addr(owner);
+    let conn = joiner
+        .state
+        .endpoint
+        .connect(addr.clone(), iroh_docs::ALPN)
+        .await?;
+    doc.start_sync(vec![addr]).await?;
+    Ok(conn)
+}
+
+/// Make `target`'s current address resolvable by node id on `resolver`'s
+/// endpoint without dialing it or touching any doc.
+fn publish_addr(resolver: &TestNode, target: &TestNode) -> anyhow::Result<()> {
+    let lookup = iroh::address_lookup::MemoryLookup::new();
+    lookup.add_endpoint_info(loopback_addr(target));
+    resolver.state.endpoint.address_lookup()?.add(lookup);
+    Ok(())
+}
+
+/// `node`'s bound sockets as a dialable loopback address.
+fn loopback_addr(node: &TestNode) -> iroh::EndpointAddr {
+    let mut addr = iroh::EndpointAddr::new(node.state.endpoint.id());
+    for socket in node.state.endpoint.bound_sockets() {
         // The bound sockets are wildcard binds; dial them via loopback.
         let ip = match socket.ip() {
             std::net::IpAddr::V4(ip) if ip.is_unspecified() => {
@@ -393,11 +506,5 @@ async fn refresh_owner_addr(
         };
         addr = addr.with_ip_addr(std::net::SocketAddr::new(ip, socket.port()));
     }
-    let conn = joiner
-        .state
-        .endpoint
-        .connect(addr.clone(), iroh_docs::ALPN)
-        .await?;
-    doc.start_sync(vec![addr]).await?;
-    Ok(conn)
+    addr
 }
