@@ -27,12 +27,14 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: test-coverage extension for behavior already shipped in PR #72 plus docs-only story reconciliation; no production code change.
 - Risk check: no source or spec files touched; the restart regression tests run green and the run is recorded in the Readiness line; prettier clean.
 - Follow-up: the optional two-host live repro rides the next deploy.
+
 ## 2026-10-29 — story-state refresh: Story 80/81/82/92/19 synced with merged PRs
 
 - Scope: requirements/[User-story-80]web-ui-tokens-control-sizing-and-overflow.md, requirements/[User-story-81]web-ui-modal-dialog-wrapper.md, requirements/[User-story-82]web-ui-drawer-navigation.md, requirements/[User-story-92]living-docs-conformance.md, requirements/[User-story-19]dependabot-security-alert-triage.md, requirements/[User-story-100]story-80-closeout-header-nav-card-presentation.md (new follow-up card), spdd/review/lightweight-waiver.md (this entry).
 - Why lightweight: Requirements-only — State/Readiness refresh against the merged PRs (#64, #66, #67, #70, #82, #83) and live GitHub state (dependabot alerts), with first-hand verification evidence recorded in the cards, plus one new card for the Story 80 acceptance gaps the verification surfaced. No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation; every state change is backed by a dated measurement or a GitHub state read, and no card is closed without its evidence.
 - Follow-up: Story 100 carries the Story 80 acceptance gaps (mobile header height, desktop nav tap height, share-card path/ID presentation) to implementation; Story 19 keeps its GitHub alert-dismissal close-out (manual UI action).
+
 ## 2026-10-29 — Story 87: design comparison for re-issued entitlement expiry
 
 - Scope: requirements/[User-story-87]reissued-entitlement-expiry-projection.md
@@ -516,12 +518,14 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Scope: requirements/README.md
 - Why lightweight: Generated-file fix flagged in PR #96 review — the Story 101 row was added with a second, appended footer line instead of replacing the stale one (67-active then 68-active). Resolved by rerunning `scripts/generate-requirements-dashboard.sh`; no manual edits. No runtime code changes.
 - Risk check: Zero runtime impact. Pure documentation; diff is exactly the stale footer line removed.
+
 ## 2026-10-30 — fix: write the requirements dashboard atomically
 
 - Scope: scripts/generate-requirements-dashboard.sh
 - Why lightweight: Bugfix for a reproducible corruption: two concurrent generator runs (pre-commit hook + a manual run) interleave the truncate-then-append writes and duplicate whole sections of requirements/README.md (a second Story Index table and footer line — seen on PR #93, PR #95 and previously on PR #73). The script now builds the dashboard in a per-process temp file and renames it into place.
 - Risk check: Single-run output is byte-identical to the previous script (verified modulo the timestamp line); only the write path changes. A concurrency stress test (8 pairs of parallel runs) produces a clean file every time, where the previous script corrupted it on the first pair. No runtime code changes.
 - Follow-up: none.
+
 ## 2026-10-30 — fix: drop the duplicated dashboard footer in requirements/README.md (PR #95)
 
 - Scope: requirements/README.md
