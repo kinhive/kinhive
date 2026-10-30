@@ -35,7 +35,7 @@ still present with the drawer closed.
 - [ ] Given the live edge, When `ui-smoke` runs 3 times per host, Then no test fails on a nav
       click timeout.
 - [ ] The tests that assert the boot shell itself (`mobile: the drawer opens and navigates while
-  the app is still checking`, the deploy-gated boot tests) keep exercising the boot state.
+the app is still checking`, the deploy-gated boot tests) keep exercising the boot state.
 
 ## Out of Scope
 
