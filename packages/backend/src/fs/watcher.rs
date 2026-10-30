@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::{Duration, Instant, timeout};
 
+use super::ignore_patterns::{IGNORE_FILE_NAME, IgnoreMatcher};
 use super::notify_adapter;
 use super::watcher_config::WatcherRuntimeConfig;
 use crate::mirror_state::{MirrorStateStore, PathKind};
@@ -168,7 +169,7 @@ fn apply_direct_file_cache_limits(
 
 #[cfg(test)]
 fn normalize_relative_path(full_path: &Path, root_path: &Path) -> Option<String> {
-    normalize_relative_path_with_names(full_path, root_path, None, "")
+    normalize_relative_path_with_names(full_path, root_path, None, "", &IgnoreMatcher::empty())
 }
 
 /// Wire form of a local path: lossless (TB-DOC-KEY v2) and reverse-mapped
@@ -181,6 +182,7 @@ fn normalize_relative_path_with_names(
     root_path: &Path,
     mirror_state: Option<&MirrorStateStore>,
     share_id: &str,
+    ignore: &IgnoreMatcher,
 ) -> Option<String> {
     let wire = crate::sync::wire_path::wire_path_under_root(full_path, root_path)?;
     let name = wire
@@ -189,6 +191,9 @@ fn normalize_relative_path_with_names(
         .next()
         .unwrap_or(wire.as_bytes());
     if crate::sync::name_policy::is_local_only_name(name) {
+        return None;
+    }
+    if ignore.excludes_wire(wire.as_bytes(), false) {
         return None;
     }
     let wire_bytes = mirror_state
@@ -378,12 +383,14 @@ async fn ingest_single_path(
     root_path: &Path,
     full_path: &Path,
     file_states: &mut HashMap<String, FileState>,
+    ignore: &IgnoreMatcher,
 ) -> Result<()> {
     let Some(rel_path) = normalize_relative_path_with_names(
         full_path,
         root_path,
         Some(ctx.mirror_state),
         ctx.share_id,
+        ignore,
     ) else {
         return Ok(());
     };
@@ -513,6 +520,7 @@ impl WatcherManager {
                 let readiness = initial_scan_tx;
 
                 let ingest_handle = tokio::spawn(async move {
+                    let mut ignore = IgnoreMatcher::load(&root).await;
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
 
                     // Initial full scan so the doc is current before event-driven mode.
@@ -523,6 +531,7 @@ impl WatcherManager {
                         &mut file_states,
                         &ms_for_task,
                         &index_for_task,
+                        &mut ignore,
                     )
                     .await;
                     if let Err(e) = &initial_scan_result {
@@ -546,6 +555,26 @@ impl WatcherManager {
                         blob_share_index: &index_for_task,
                     };
                     while let Some(change) = event_rx.recv().await {
+                        if change.path == root.join(IGNORE_FILE_NAME) {
+                            // Rule changes re-baseline the document: newly
+                            // excluded files are tombstoned, newly included
+                            // files are ingested.
+                            if ignore.refresh(&root).await
+                                && let Err(e) = full_scan(
+                                    &docs_for_task,
+                                    doc_id,
+                                    &root,
+                                    &mut file_states,
+                                    &ms_for_task,
+                                    &index_for_task,
+                                    &mut ignore,
+                                )
+                                .await
+                            {
+                                watcher_warn!(doc_id, error = %e, "re-scan after ignore change failed");
+                            }
+                            continue;
+                        }
                         if matches!(change.kind, notify_adapter::FileChangeKind::Moved)
                             && let Some(from_path) = change.moved_from.as_deref()
                             && let Some(rel_from) = normalize_relative_path_with_names(
@@ -553,6 +582,7 @@ impl WatcherManager {
                                 &root,
                                 Some(ctx.mirror_state),
                                 ctx.share_id,
+                                &ignore,
                             )
                         {
                             // Best-effort early cleanup for move/rename operations.
@@ -560,7 +590,8 @@ impl WatcherManager {
                         }
 
                         if let Err(e) =
-                            ingest_single_path(&ctx, &root, &change.path, &mut file_states).await
+                            ingest_single_path(&ctx, &root, &change.path, &mut file_states, &ignore)
+                                .await
                         {
                             watcher_warn!(doc_id, path = ?change.path, error = %e, "ingest error");
                         }
@@ -586,6 +617,7 @@ impl WatcherManager {
                     if let Err(err) = ms_for_poll.prime_name_map_cache(&doc_id.to_string()).await {
                         watcher_warn!(doc_id, error = %err, "failed to prime the name map");
                     }
+                    let mut ignore = IgnoreMatcher::load(&root_path).await;
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
                     let mut dir_cache: HashMap<PathBuf, CachedDir> = HashMap::new();
                     let mut next_delay = poll_cfg.poll_min_interval;
@@ -602,6 +634,7 @@ impl WatcherManager {
                             &poll_cfg,
                             &ms_for_poll,
                             &index_for_poll,
+                            &mut ignore,
                         )
                         .await;
                         let elapsed = scan_started.elapsed();
@@ -693,7 +726,10 @@ async fn full_scan(
     file_states: &mut HashMap<String, FileState>,
     mirror_state: &MirrorStateStore,
     blob_share_index: &crate::blob_auth::BlobShareIndex,
+    ignore: &mut IgnoreMatcher,
 ) -> Result<()> {
+    ignore.refresh(root_path).await;
+    let ignore = &*ignore;
     let doc = open_doc(docs, doc_id).await?;
     let author = resolve_author(mirror_state, &doc_id.to_string()).await?;
     let share_id = doc_id.to_string();
@@ -712,6 +748,9 @@ async fn full_scan(
     for entry in walkdir::WalkDir::new(root_path)
         .follow_links(false)
         .into_iter()
+        .filter_entry(|e| {
+            !e.file_type().is_dir() || !ignore.excludes_path(e.path(), root_path, true)
+        })
         .filter_map(|e| e.ok())
     {
         if !entry.file_type().is_file() {
@@ -719,9 +758,13 @@ async fn full_scan(
         }
 
         let full_path = entry.path();
-        let Some(rel_path) =
-            normalize_relative_path_with_names(full_path, root_path, Some(mirror_state), &share_id)
-        else {
+        let Some(rel_path) = normalize_relative_path_with_names(
+            full_path,
+            root_path,
+            Some(mirror_state),
+            &share_id,
+            ignore,
+        ) else {
             continue;
         };
 
@@ -805,7 +848,13 @@ async fn incremental_scan(
     cfg: &WatcherRuntimeConfig,
     mirror_state: &MirrorStateStore,
     blob_share_index: &crate::blob_auth::BlobShareIndex,
+    ignore: &mut IgnoreMatcher,
 ) -> Result<ScanOutcome> {
+    if ignore.refresh(root_path).await {
+        // Cached directory listings were filtered by the previous rules.
+        dir_cache.clear();
+    }
+    let ignore = &*ignore;
     let doc = open_doc(docs, doc_id).await?;
     let author = resolve_author(mirror_state, &doc_id.to_string()).await?;
     let share_id = doc_id.to_string();
@@ -874,6 +923,9 @@ async fn incremental_scan(
             };
 
             if meta.is_dir() {
+                if ignore.excludes_path(&child_path, root_path, true) {
+                    continue;
+                }
                 child_dirs.push(child_path.clone());
                 dir_stack.push(child_path);
             } else if meta.is_file() {
@@ -882,6 +934,7 @@ async fn incremental_scan(
                     root_path,
                     Some(mirror_state),
                     &share_id,
+                    ignore,
                 ) else {
                     continue;
                 };
@@ -977,6 +1030,7 @@ async fn incremental_scan(
 
 #[cfg(test)]
 mod tests {
+    use super::IgnoreMatcher;
     use super::WatcherRuntimeConfig;
     use super::apply_direct_file_cache_limits;
     use super::normalize_relative_path;
@@ -1048,6 +1102,7 @@ mod tests {
                 root,
                 Some(&store),
                 "share-1",
+                &IgnoreMatcher::empty(),
             ),
             Some("a.txt".to_string()),
             "the alias echoes under its original key"
@@ -1058,6 +1113,7 @@ mod tests {
                 root,
                 Some(&store),
                 "share-1",
+                &IgnoreMatcher::empty(),
             ),
             Some("plain.txt".to_string())
         );
@@ -1067,6 +1123,7 @@ mod tests {
                 root,
                 Some(&store),
                 "share-1",
+                &IgnoreMatcher::empty(),
             ),
             None,
             "write temporaries are never published"
@@ -1077,10 +1134,47 @@ mod tests {
                 root,
                 Some(&store),
                 "share-1",
+                &IgnoreMatcher::empty(),
             ),
             None,
             "policy probes are never published"
         );
+    }
+
+    /// Every publish path derives its share-relative key through the shared
+    /// path normalization, which consults the `.kinhiveignore` rules; an
+    /// excluded path produces no key and never reaches the document or
+    /// `mirror_state`.
+    ///
+    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" [WATCH-002]
+    #[tokio::test]
+    async fn excluded_paths_yield_no_publish_key() {
+        use crate::fs::ignore_patterns::IgnoreRules;
+        use crate::mirror_state::MirrorStateStore;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = MirrorStateStore::load(dir.path().join("mirror_state.sqlite3"))
+            .await
+            .expect("store");
+        let matcher = IgnoreMatcher::from_rules(IgnoreRules::parse("*.log\nlogs/\n"));
+        let root = std::path::Path::new("/share");
+        let key = |path: &str| {
+            super::normalize_relative_path_with_names(
+                std::path::Path::new(path),
+                root,
+                Some(&store),
+                "share-1",
+                &matcher,
+            )
+        };
+        assert_eq!(key("/share/x.log"), None, "excluded file");
+        assert_eq!(key("/share/deep/y.log"), None, "excluded nested file");
+        assert_eq!(
+            key("/share/logs/f.txt"),
+            None,
+            "file under an excluded directory"
+        );
+        assert_eq!(key("/share/x.txt"), Some("x.txt".to_string()));
     }
 
     fn test_cfg(max_files: usize, max_bytes: usize) -> WatcherRuntimeConfig {

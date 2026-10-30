@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Blocked
-Readiness: Blocked on the owner's pick (variant 1/2/3). Found by the Night 3 conformance audit (F-14); the spec section is marked Not implemented meanwhile.
+State: Implemented
+Readiness: Owner picked variant 3 (per-share `.kinhiveignore`) in a review comment on [PR #105](https://github.com/baterja/kinhive/pull/105); implemented as WATCH-001..WATCH-003 in `specs/watcher-behavior.md` § Ignore Patterns. Found by the Night 3 conformance audit (F-14).
 
 ## Story
 
@@ -21,6 +21,8 @@ As the owner, I want the watcher's ignore behavior to match its spec, so that no
 | 2               | Built-in junk list (`.DS_Store`, `Thumbs.db`, `desktop.ini`), not configurable | mostly                              | small code + tests                                   |
 | 3               | Per-share `.kinhiveignore` (gitignore syntax)                               | yes (opt-in)                        | medium: parser, watcher + scan + mirror paths, tests |
 
+**Chosen: variant 3** (owner's pick, 2026-10-30).
+
 ```mermaid
 flowchart LR
   FS[filesystem event] --> V1{variant}
@@ -33,8 +35,8 @@ flowchart LR
 
 ### Open Questions
 
-1. Which variant: 1, 2 or 3?
+1. Which variant: 1, 2 or 3? — answered 2026-10-30: variant 3.
 
 ## Acceptance Criteria
 
-- [ ] The spec matches the code for the chosen variant, with an ID bound to a test (variants 2/3) or the section deleted (variant 1).
+- [x] The spec matches the code for the chosen variant, with an ID bound to a test (variants 2/3) or the section deleted (variant 1).

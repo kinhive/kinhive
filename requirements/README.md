@@ -61,7 +61,6 @@
 | 98  | [Per-peer accessible content catalog (what can I fetch from you)]([User-story-98]accessible-content-catalog.md)                                                     | 📝     |
 | 99  | [Content availability when the origin peer departs (provider persistence and retention)]([User-story-99]availability-after-origin-departure.md)                     | 📝     |
 | 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                                      | 🚫     |
-| 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🚫     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                                                 | ⏸️🔶   |
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                                                  | ⏸️🟡   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                                         | ⏸️🔶   |
@@ -90,6 +89,7 @@
 | 100 | [Story 80 close-out gaps (mobile header height, desktop nav tap height, share-card path and ID)]([User-story-100]story-80-closeout-header-nav-card-presentation.md) | 🟡     |
 | 101 | [Cross-ticket entitlement rejection is deterministic]([User-story-101]cross-ticket-entitlement-rejection-deterministic.md)                                          | 🟡     |
 | 102 | [Drop the Archived-Stories List from the Requirements Dashboard]([User-story-102]drop-archived-list-from-requirements-dashboard.md)                                 | 🟡     |
+| 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                                            | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                                        | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                                            | ✅     |
