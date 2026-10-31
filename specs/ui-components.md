@@ -267,7 +267,9 @@ Displays the issued invites with management actions.
 - Each invite row shows its mode (view-only or edit), a status pill (Active / Used / Turned off),
   its reuse policy, and a truncated ticket reference.
 - A single-use invite never shows a use count.
-- Each invite has a "Turn off link" button, disabled unless the invite is active.
+- Each invite has a "Turn off link" button, enabled while the invite is `pending` or `claimed` (the
+  states revocation is valid from — `specs/ticket-lifecycle.md § "Ticket Revocation"`), and disabled
+  once the invite is `expired` or `revoked`.
 - Clicking "Turn off link" invokes the `onRevokeTicket` callback with the ticket ID.
 
 ### Spec Links
