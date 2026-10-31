@@ -61,6 +61,19 @@ An iroh `DocTicket` is not addressed to a specific peer. It contains:
 
 Any holder of the ticket can join the document. The ticket provides transport-level access.
 
+## § Re-Share Transitivity
+
+<!-- Informed by: [User-story-70] -->
+
+Access obtained through a ticket can be passed on. The rules below are pinned
+by three-peer scenarios (`packages/backend/tests/three_peer_transitivity.rs`),
+not assumed.
+
+- **AUTH-015 (MUST).** A joiner may issue a ticket for a Space it joined, and every ticket it mints is Read-mode: re-shared access never exceeds the re-sharer's own capability, so no chain through non-owners reaches Write. Bound tests: `read_joiner_re_share_outcome_is_pinned`, `access_through_read_joiner_never_exceeds_read`.
+- **AUTH-016.** Current behavior: revocation is local to the revoking node. Revoking the peer a third peer obtained access through removes that peer's grants and whitelist entry on the revoker, while the second-generation grant keeps working across the enforcement sweep and restarts of every peer. Bound test: `revoking_the_middle_peer_does_not_cascade_to_third_peer`. **Not met:** revocation is not transitive; cascading it to downstream grants needs a per-edge revocation design.
+- **AUTH-017 (MUST).** A read-only joiner serves blobs it holds under the same blob-level authorization as the owner: any peer holding a projected grant for a share that references the hash may fetch it from any provider, owner or joiner. Bound test: `read_joiner_serves_held_content_after_owner_departs`.
+- **AUTH-018 (MUST).** A peer without a projected grant is refused by every provider, owner and joiner alike, both at the authorization gate and on the blob wire, and the bytes never reach its store. Bound test: `unauthorized_peer_is_refused_by_owner_and_read_joiner`.
+
 ## § Entitlement Model
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md, spdd/analysis/08-ticket-architecture-design.md -->

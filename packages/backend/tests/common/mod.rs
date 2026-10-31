@@ -9,4 +9,5 @@ pub mod sqlite_seed;
 pub mod support;
 pub mod sync_progress_query;
 pub mod test_download_cluster;
+pub mod three_peer;
 pub mod ticket_string_helper;

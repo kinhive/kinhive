@@ -82,6 +82,12 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Backlog hygiene — the card read `Defined` although PR #68 shipped the story on 2026-10-28; docs-only state correction with no code, spec or dependency change.
 - Risk check: No product code touched. Every Progress claim was re-verified against `origin/master`: the i18n dictionary files and accessor are present, 229 unit tests pass across 30 files, `pnpm lint` and `pnpm format:check` are clean, the banned-wording grep over `packages/web/src/client` is empty, and the ui-smoke finding 7/9/11 tests carry no `test.fail`.
 - Follow-up: the functional e2e suite was not re-run here (it needs a compiled backend); the next full gate run covers it.
+## 2026-10-31 — test(backend): three-peer scenarios — transitivity, swarm download, churn (Story 70)
+
+- Scope: packages/backend/tests/three_peer_transitivity.rs (AC 1–4), packages/backend/tests/three_peer_swarm.rs (AC 5–6), packages/backend/tests/three_peer_churn.rs (AC 9), packages/backend/tests/common/three_peer.rs (shared helpers), packages/backend/tests/common/mod.rs, packages/backend/tests/multi_peer_download.rs (Spec citations), specs/authorization.md (§ Re-Share Transitivity, AUTH-015–018), specs/sync-reconciliation.md (§ Multi-Source Download, SYNC-002–005), requirements/[User-story-70]three-peer-scenario-tests.md (State Defined -> Partial, criteria ticked, findings), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Test-only, plus living-spec statements for behavior the specs left open — no production code and no API, schema or policy change.
+- Risk check: The new scenarios pass locally (5 transitivity, 2 swarm, 1 churn; the 32 MiB case is `#[ignore]`d per the card's budget); fmt, clippy `--tests -D warnings` and the full backend suite stay green; `check-spec-ids` adds no findings (AUTH-014 uncited is pre-existing on master).
+- Follow-up: share-path content delivery goes through the iroh-docs downloader, not the provider race — a product decision (Finding 1 on the card) is needed before AC 5's chunked half or AC 7 can bind.
 
 ## 2026-10-30 — fix(backend): joined spaces re-dial the owner after an owner restart (Story 103)
 

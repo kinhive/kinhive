@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to implement. It builds on the Story 55 multi-peer harness and needs no production code change for the first part.
+State: Partial
+Readiness: In-process three-peer scenarios ship for re-share transitivity (AC 1–4), swarm download (AC 5–6) and offline-third-peer convergence (AC 9) in `packages/backend/tests/three_peer_{transitivity,swarm,churn}.rs`. Deferred: corrupt-provider injection (AC 7), revoked/untrusted provider reachability (AC 8), conflicting writes (AC 10 — no write-capable join path exists) and the process-layer script (AC 11). Findings recorded below.
 Related: Story 55 (multi-peer integration test harness), Story 92 (living docs conformance), SEC-004/005/006 (claim and blob authorization)
 
 ## Story
@@ -80,53 +80,64 @@ As the operator of a Kinhive deployment, I want automated scenarios that run thr
 
 ### Transitivity of permissions
 
-1. **Re-share by a joiner.**
+1. [x] **Re-share by a joiner.**
    - Given A owns share S and B joined S via a read ticket,
    - when B tries to issue a ticket or invite for S to C,
    - then the outcome (refused, or allowed with capabilities ≤ B's) is asserted, and `specs/authorization.md` states it with an ID.
-2. **Capability ceiling.**
+2. [x] **Capability ceiling.**
    - Given B holds a read-only grant,
    - when C obtains access through B by any available path,
    - then C never gains write or admin capability on S.
-3. **Revocation cascade.**
+3. [x] **Revocation cascade.**
    - Given C obtained access through B,
    - when A revokes B,
    - then C's access state after the next sweep and after a restart of each peer is asserted and documented (cascades or is independent).
-4. **Read-only joiner as a provider.**
+4. [x] **Read-only joiner as a provider.**
    - Given B (read-only) holds blob X and C is authorized for S,
    - when C fetches X,
    - then whether B may serve X to C follows the blob-level authorization rules (SEC-005), and an unauthorized C is refused by both A and B.
 
+Both halves of AC 5 are pinned: the content hash matches and both holders are registered as providers. The "both providers served data" half cannot hold yet — see Finding 1.
+
 ### Swarm download (same content from two peers)
 
-5. **Parallel providers.**
+5. [x] **Parallel providers.**
    - Given A and B both hold blob X of at least 32 MiB,
    - when C downloads X,
    - then the content hash matches, and the download records that both providers were queried. With chunked fetch, both providers served data.
-6. **Provider loss mid-transfer.**
+6. [x] **Provider loss mid-transfer.**
    - Given C is downloading X from A and B,
    - when B is shut down mid-transfer,
    - then C completes from A without restarting from zero, and no partial file is left in the mirror.
-7. **Corrupt provider.**
+7. [ ] (deferred — needs a test-only corrupt-serving provider wrapper, which is product-adjacent code this test-only card excludes) **Corrupt provider.**
    - Given B serves corrupted chunks for X (test-only wrapper),
    - when C downloads X,
    - then the corrupt data is rejected by verified streaming, C completes from A, and B is deprioritized for the rest of the transfer.
-8. **Untrusted or revoked provider.**
+8. [ ] (deferred — the trust filter and the ungranted-peer refusal are pinned (AC 4 and `untrusted_provider_skipped_trusted_provider_succeeds`); proving B is never contacted needs a connection log) **Untrusted or revoked provider.**
    - Given B is revoked or untrusted for S,
    - when C downloads X,
    - then B is never contacted for X (asserted through the provider registry or connection log).
 
 ### Churn and convergence
 
-9. **Offline third peer.**
+9. [x] **Offline third peer.**
    - Given A and B edit, rename and delete files in S while C is stopped,
    - when C restarts,
    - then all three peers converge to an identical file tree and identical doc entries within a bounded time.
-10. **Concurrent conflicting writes.**
+10. [ ] (deferred — no write-capable join path exists — see Findings) **Concurrent conflicting writes.**
     - Given A and B write the same path concurrently while C is online,
     - when sync settles,
     - then all three peers report the same conflict record and the same winning version.
 
 ### Harness
 
-11. Given the process layer, when `scripts/e2e-peers.sh run transitivity` runs on a machine without Docker, then it starts three release binaries on free ports, executes the scenario through the authenticated HTTP API, and tears everything down, leaving no stray processes or directories.
+11. [ ] (deferred — the process layer is a separate card) Given the process layer, when `scripts/e2e-peers.sh run transitivity` runs on a machine without Docker, then it starts three release binaries on free ports, executes the scenario through the authenticated HTTP API, and tears everything down, leaving no stray processes or directories.
+
+## Findings
+
+Recorded while pinning the three-peer behavior; each needs its own change, and the scenario card does not fix them silently.
+
+1. **The provider race is not the delivery path.** Blob content for a synced document entry is fetched by the iroh-docs downloader while the replica syncs, before read-sync plans any filesystem operation, so `get_bytes_multi_source` finds the blob in the local store and neither its provider race nor `DownloadStatsTracker` attribution runs on a normal share transfer. The race, trust filter and statistics stay reachable only for blobs the downloader did not stage. Decision needed: either scope the downloader's policy to let the registry-driven race be authoritative, or drop the multi-source machinery as dead weight on the share path. Spec: `specs/sync-reconciliation.md` § "Multi-Source Download" (SYNC-002, SYNC-003).
+2. **No chunked fetch.** A fetch is whole-blob and a single provider wins (SYNC-005), so AC 5's "with chunked fetch, both providers served data" and AC 7's deprioritize-the-corrupt-source half have no mechanism to bind to.
+3. **No write-capable join path.** `/api/invites/create` always mints a Read ticket and the redeem path builds a `Capability::Read` document ticket, while write access is possession of the namespace secret held only by the owner. Two writers on one Space (AC 10) cannot be staged without product work, and a third peer can never create a conflict record.
+4. **Entitlements are single-claim.** `max_uses` defaults to one, so every additional peer needs its own ticket; re-redeeming the same invite answers 403 `ticket already claimed`. A third peer that should know two providers must join twice — once per provider — which is how the swarm scenarios obtain two grants.

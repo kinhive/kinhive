@@ -26,7 +26,6 @@
 | 80  | [Web UI sizing tokens, unified buttons and mobile overflow fixes]([User-story-80]web-ui-tokens-control-sizing-and-overflow.md)                                      | 🔶     |
 | 57  | [Endgame Mode for Chunk-Level Parallel Downloads]([User-story-57]endgame-mode-parallel-downloads.md)                                                                | 📐     |
 | 69  | [Compose Bridge Network with Delegated Auth]([User-story-69]compose-bridge-network-and-delegated-auth.md)                                                           | 📐     |
-| 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                                      | 📐     |
 | 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                                                    | 📐     |
 | 76  | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md)                                                        | 📐     |
 | 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                                          | 📐     |
@@ -61,6 +60,7 @@
 | 60  | [Playwright Agent CLI Migration (MCP → CLI)]([User-story-60]playwright-agent-cli-migration.md)                                                                      | ⏸️🟡   |
 | 61  | [Clean Up pnpm Overrides When Upstream Ships Patched Versions]([User-story-61]clean-up-pnpm-overrides-when-upstream-ship-patched-versions.md)                       | ⏸️📐   |
 | 63  | [Pin Iroh QUIC/UDP Bind Port (IROH_BIND_PORT)]([User-story-63]iroh-udp-bind-port-pinning.md)                                                                        | ⏸️🟡   |
+| 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                                      | ⏸️🔶   |
 | 73  | [Windows and macOS materializers and CI coverage]([User-story-73]windows-macos-materializer-ci.md)                                                                  | ⏸️📐   |
 | 74  | [Link-preserving share view and per-peer path mapping]([User-story-74]link-preserving-share-view.md)                                                                | ⏸️📐   |
 | 91  | [Peer-side policy for propagated destructive operations (opt-out)]([User-story-91]peer-opt-out-of-destructive-operations.md)                                        | ⏸️📐   |

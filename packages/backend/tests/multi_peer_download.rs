@@ -42,6 +42,7 @@ fn discover_only_caps() -> TrustCaps {
     }
 }
 
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-003]
 /// Spec: requirements/[User-story-55] AC "2 providers, 1 consumer — consumer
 /// downloads blob from provider via `get_bytes_multi_source`".
 ///
@@ -81,6 +82,7 @@ async fn two_providers_one_consumer_downloads_real_bytes() -> Result<()> {
     Ok(())
 }
 
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-003]
 /// Spec: requirements/[User-story-55] AC "3 providers registered, 1 fails
 /// (shut down) — consumer still downloads from remaining 2".
 ///
@@ -202,6 +204,7 @@ async fn announce_after_download_registers_consumer_as_provider() -> Result<()> 
     Ok(())
 }
 
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-003]
 /// Spec: requirements/[User-story-55] AC "provider without `can_sync_from`
 /// trust is skipped, trusted provider serves the blob".
 ///
