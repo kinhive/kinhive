@@ -39,6 +39,7 @@
 | 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                                               | 📐     |
 | 106 | [Space Removal Contract and Restart Semantics]([User-story-106]space-removal-restart-contract.md)                                                                   | 📐     |
 | 107 | [Ticket Lifecycle Matrix and Spec-Link Integrity]([User-story-107]ticket-lifecycle-matrix-and-spec-link-integrity.md)                                               | 📐     |
+| 108 | [Contracts for Unspecced API Surface and Unbound Specs]([User-story-108]contracts-for-unspecced-api-and-unbound-specs.md)                                           | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                                          | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                                                | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                                                    | 📝     |
@@ -92,6 +93,8 @@
 | 110 | [Deterministic Activity-Card Layout Assertion in ui-smoke (Finding 10)]([User-story-110]ui-smoke-finding-10-layout-settle-race.md)                                  | 🟡     |
 | 105 | [Ticket constraint update replaces the whole constraint set]([User-story-105]ticket-constraint-update-replaces-whole-set.md)                                        | 🟡     |
 | 108 | [Contracts for Unspecced API Surface and Unbound Specs]([User-story-108]contracts-for-unspecced-api-and-unbound-specs.md)                                           | 🟡     |
+| 105 | [Ticket constraint update replaces the whole constraint set]([User-story-105]ticket-constraint-update-replaces-whole-set.md)                                        | 🟡     |
+| 107 | [Ticket Lifecycle Matrix and Spec-Link Integrity]([User-story-107]ticket-lifecycle-matrix-and-spec-link-integrity.md)                                               | 🟡     |
 | 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                                            | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                                        | ✅     |

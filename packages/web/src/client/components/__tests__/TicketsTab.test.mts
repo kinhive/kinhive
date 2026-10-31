@@ -1,4 +1,4 @@
-// Spec: specs/ticket-lifecycle.md § "Ticket Issue / Revoke"
+// Spec: specs/ui-components.md § "Tickets Tab"
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 

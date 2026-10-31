@@ -1036,7 +1036,7 @@ mod event_emission_coverage_tests {
         assert_eq!(ev.event_type(), "TicketExpired");
     }
 
-    /// Spec: specs/authorization.md § "Peer Grants"
+    /// Spec: specs/authorization.md § "Peer Grant Updates"
     #[test]
     fn grant_created_for_foreign_claim_has_correct_stream_and_type() {
         let ev = peer_event(

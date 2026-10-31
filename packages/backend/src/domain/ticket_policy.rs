@@ -680,6 +680,16 @@ mod tests {
         assert!(!decision.allowed, "forbid should override permit");
     }
 
+    /// Spec: specs/ticket-lifecycle.md § "Ticket Constraint System" [TLC-003]
+    #[test]
+    fn unknown_constraint_type_is_rejected_at_deserialization() {
+        let parsed = serde_json::from_str::<TicketConstraint>(r#"{"type":"bogus"}"#);
+        assert!(
+            parsed.is_err(),
+            "an unknown constraint type must fail to deserialize: {parsed:?}"
+        );
+    }
+
     #[test]
     fn test_constraint_serialization_roundtrip() {
         let constraints = vec![

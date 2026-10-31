@@ -1,4 +1,4 @@
-// Spec: specs/ticket-lifecycle.md § "Ticket Issue / Revoke"
+// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
 // Spec: specs/ui-components.md § "Optimistic Mutations (Cache Policies)"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IssuedTicket, PeerSession, Share } from "../api-contracts.mts";

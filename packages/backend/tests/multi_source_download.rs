@@ -7,7 +7,7 @@
 //! Note: Tests cannot exercise actual network downloads (would need multi-peer
 //! harness). They verify the registry query + trust filtering + error paths.
 //!
-//! Spec: specs/sync-reconciliation.md § "Multi-Source Download"
+//! Spec: specs/sync-reconciliation.md § "Content Provider Registry"
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;

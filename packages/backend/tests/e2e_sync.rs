@@ -229,7 +229,7 @@ async fn file_syncs_from_owner_to_reader() -> anyhow::Result<()> {
 /// size stays constant and update detection must rely on mtime.  This is a
 /// practical cross-platform check for NTFS/ext4/APFS-style filesystems.
 ///
-/// Spec: specs/sync-reconciliation.md § "Change Detection"
+/// Spec: specs/watcher-behavior.md § "Change Detection"
 #[tokio::test(flavor = "multi_thread")]
 async fn same_size_update_syncs_via_mtime_detection() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -927,7 +927,7 @@ async fn invite_prevents_reuse_by_other_node() -> anyhow::Result<()> {
 /// When node B joins with a Read invite and a rootPath, files created by B
 /// must NOT sync back to A — the invite system only grants Read capability.
 ///
-/// Spec: specs/sync-reconciliation.md § "Read-Only Sync"
+/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
 #[tokio::test(flavor = "multi_thread")]
 async fn read_invite_joiner_file_does_not_sync_to_owner() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
@@ -993,7 +993,7 @@ async fn read_invite_joiner_file_does_not_sync_to_owner() -> anyhow::Result<()> 
 /// Owner writes a file after joiner has connected via Read invite.
 /// The file should appear on B's side (owner→joiner direction works).
 ///
-/// Spec: specs/sync-reconciliation.md § "Read-Only Sync"
+/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
 #[tokio::test(flavor = "multi_thread")]
 async fn read_invite_owner_write_syncs_to_joiner() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;

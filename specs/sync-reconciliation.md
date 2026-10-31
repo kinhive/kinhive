@@ -49,6 +49,27 @@ in `mirror_state` by the watcher baseline.
 
 Read-only Spaces are not gated because they do not run a local→doc watcher.
 
+## § Sync Lifecycle
+
+<!-- Informed by: [User-story-5], [User-story-11], [User-story-107] -->
+
+`SyncState`/`SyncEvent` (`packages/backend/src/domain/sync_reducer.rs`) track each share's sync
+activity: `Idle`, `Watching`, `ReadSyncing { processed_items, total_items }`, `Bidirectional`,
+`Stopped` (terminal), `Unknown` (forward-compat: an unknown event is skipped and an unknown
+state no-ops — UNBOUND on the sync side). Cells cite `reducer_tests::<test>`
+(`packages/backend/tests/reducer_tests.rs`) or read `UNBOUND`; the `restart` column is startup
+restoration (SYNC-001, § "Watcher Restoration on Startup") at pipeline level. Batch coverage:
+`full_lifecycle_batch`, `bidirectional_sync_emits_both_sync_events`, and the
+`*_event_has_correct_stream_and_type` shape tests.
+
+| State           | `watcher-start`                                    | `read-sync-start`                                  | `progress-update`                                   | `watcher-stop`                                                       | `read-sync-stop`                                                | `all-stop`                                            | `restart`                                                                                            |
+| --------------- | -------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `Idle`          | `Watching` — `idle_to_watching`                    | `ReadSyncing` — `idle_to_read_syncing`             | `InvalidTransition` — UNBOUND                       | ignored — `idle_ignores_partial_stop_events`                         | ignored — `idle_ignores_partial_stop_events`                    | `Stopped` — `idle_all_stopped_transitions_to_stopped` | nothing to restore — UNBOUND                                                                         |
+| `Watching`      | `InvalidTransition` — UNBOUND                      | `Bidirectional` — `watching_to_bidirectional`      | `InvalidTransition` — UNBOUND                       | `Idle` — `watching_stopped_to_idle`                                  | `InvalidTransition` — UNBOUND                                   | `Stopped` — `all_stopped_from_watching`               | watcher restored (SYNC-001) — `joiner_restart::owner_restart_resumes_live_sync_for_existing_share`   |
+| `ReadSyncing`   | `Bidirectional` — `read_syncing_to_bidirectional`  | `InvalidTransition` — UNBOUND                      | counters update — `progress_update_in_read_syncing` | `InvalidTransition` — UNBOUND                                        | `Idle` — `read_sync_stopped_to_idle`                            | `Stopped` — `all_stopped_from_read_syncing`           | read-sync restarted (SYNC-001) — `joiner_restart::joiner_restart_resumes_doc_sync`                   |
+| `Bidirectional` | `InvalidTransition` — UNBOUND                      | `InvalidTransition` — UNBOUND                      | no-op — `progress_update_in_bidirectional_is_noop`  | `ReadSyncing` — `bidirectional_watcher_stopped_becomes_read_syncing` | `Watching` — `bidirectional_read_sync_stopped_becomes_watching` | `Stopped` — `all_stopped_from_bidirectional`          | both restored (SYNC-001) — `joiner_restart::both_peers_restart_resumes_live_sync_for_existing_share` |
+| `Stopped`       | rejected (terminal) — `stopped_rejects_all_events` | rejected (terminal) — `stopped_rejects_all_events` | rejected (terminal) — `stopped_rejects_all_events`  | rejected (terminal) — `stopped_rejects_all_events`                   | rejected (terminal) — `stopped_rejects_all_events`              | rejected (terminal) — `stopped_rejects_all_events`    | the removal stop sequence replays to `Stopped` — `remove_share_stop_sequence_replays_to_stopped`     |
+
 ## § Watcher Behavior
 
 <!-- Informed by: [User-story-5], [User-story-10] -->
