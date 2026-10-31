@@ -1,0 +1,322 @@
+//! Swarm download across three peers.
+//!
+//! A owns share S and B mirrors it read-only; C redeems both A's invite and
+//! B's re-share, so it holds a grant and a trust grant for each of them and
+//! the provider registry resolves two providers for every blob in S.
+//!
+//! Current behavior pinned here (recorded in `specs/sync-reconciliation.md`
+//! § "Multi-Source Download"): the blob content of a synced document entry is
+//! fetched by the iroh-docs downloader while the replica syncs, before
+//! read-sync plans any filesystem operation. `get_bytes_multi_source` — the
+//! provider race with its trust filter and download statistics — remains the
+//! fallback for blobs the downloader did not fetch, so on the normal share
+//! path neither the race nor its per-provider attribution is observable.
+//! There is no chunked fetch, so a transfer is never split across providers.
+//! Both points are recorded as SYNC-002 and SYNC-005.
+
+mod common;
+
+use std::path::Path;
+use std::time::Duration;
+
+use common::peer_auth::cross_whitelist;
+use common::share_ticket_flow::{create_share, join_share_raw};
+use common::support::{TestNode, json_body, post_json};
+use common::three_peer::{file_hash, mirror_tree, wait_for_doc_entry, wait_for_file};
+use common::ticket_string_helper::generate_ticket;
+use http::StatusCode;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+/// Three peers on one shared space: the owner (A), a read-only joiner (B) that
+/// mirrors it, and a third peer (C) with grants from both.
+struct Peers {
+    owner: TestNode,
+    root_owner: TempDir,
+    middle: TestNode,
+    root_middle: TempDir,
+    last: TestNode,
+    root_last: TempDir,
+    share_id: String,
+}
+
+/// POST /api/invites/create on `node`, returning the invite body.
+async fn issue_invite(
+    node: &TestNode,
+    space_id: &str,
+) -> anyhow::Result<(StatusCode, serde_json::Value)> {
+    let body = serde_json::json!({ "spaceId": space_id }).to_string();
+    let resp = node
+        .app
+        .clone()
+        .oneshot(post_json("/api/invites/create", body)?)
+        .await?;
+    let status = resp.status();
+    Ok((status, json_body(resp).await?))
+}
+
+/// Redeem `invite` on `node` into `root`, asserting success.
+async fn redeem(
+    node: &TestNode,
+    invite: &str,
+    entitlement_id: &str,
+    root: &Path,
+    stage: &str,
+) -> anyhow::Result<()> {
+    let (status, body) = join_share_raw(
+        node,
+        invite,
+        entitlement_id,
+        Some(root.to_str().expect("utf-8 mirror root")),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{stage}: {body}");
+    Ok(())
+}
+
+/// Stand up A (owner), B (read-only joiner mirroring `seed.bin`) and C (which
+/// redeems A's invite and then B's re-share).
+async fn three_way(seed: &[u8]) -> anyhow::Result<Peers> {
+    let owner = TestNode::start().await?;
+    let root_owner = tempfile::tempdir()?;
+    tokio::fs::write(root_owner.path().join("seed.bin"), seed).await?;
+    let share = create_share(
+        &owner,
+        "three-peer-swarm",
+        Some(root_owner.path().to_str().expect("utf-8 owner root")),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+    wait_for_doc_entry(&owner, &share_id, "seed.bin").await?;
+
+    let middle = TestNode::start().await?;
+    cross_whitelist(&owner, &middle);
+    let invite_owner = generate_ticket(&owner, &share_id, "Read").await?;
+    let root_middle = tempfile::tempdir()?;
+    redeem(
+        &middle,
+        &invite_owner.ticket,
+        &invite_owner.entitlement_id,
+        root_middle.path(),
+        "B must join S",
+    )
+    .await?;
+    wait_for_file(&root_middle.path().join("seed.bin"), seed).await?;
+
+    let last = TestNode::start().await?;
+    cross_whitelist(&owner, &last);
+    cross_whitelist(&middle, &last);
+    let root_last = tempfile::tempdir()?;
+    let invite_c = generate_ticket(&owner, &share_id, "Read").await?;
+    redeem(
+        &last,
+        &invite_c.ticket,
+        &invite_c.entitlement_id,
+        root_last.path(),
+        "C must join S through the owner",
+    )
+    .await?;
+    let (status, reshare) = issue_invite(&middle, &share_id).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "current behavior: a Read joiner may re-share S: {reshare}"
+    );
+    redeem(
+        &last,
+        reshare["invite"].as_str().unwrap_or_default(),
+        reshare["entitlementId"].as_str().unwrap_or_default(),
+        root_last.path(),
+        "C must add B as a provider through B's re-share",
+    )
+    .await?;
+    wait_for_file(&root_last.path().join("seed.bin"), seed).await?;
+
+    Ok(Peers {
+        owner,
+        root_owner,
+        middle,
+        root_middle,
+        last,
+        root_last,
+        share_id,
+    })
+}
+
+/// Sorted provider IDs `node` resolves for `hash` in `share_id`.
+async fn providers_of(node: &TestNode, share_id: &str, hash: &iroh_blobs::Hash) -> Vec<String> {
+    node.state
+        .content_providers
+        .providers_for(share_id, &hash.to_string())
+        .await
+}
+
+/// Run one read-sync cycle on `node` for `share_id`.
+async fn sync_once(node: &TestNode, share_id: &str, root: &Path) -> anyhow::Result<()> {
+    backend_rs::services::share_service::sync_read_mirror_once(
+        &node.state,
+        share_id.parse()?,
+        root.to_path_buf(),
+    )
+    .await
+}
+
+/// Drive one swarm download of `payload` published after C joined.
+async fn swarm_download(payload: Vec<u8>) -> anyhow::Result<()> {
+    let seed = b"seed".to_vec();
+    let Peers {
+        owner,
+        root_owner,
+        middle,
+        root_middle,
+        last,
+        root_last,
+        share_id,
+    } = three_way(&seed).await?;
+
+    tokio::fs::write(root_owner.path().join("swarm.bin"), &payload).await?;
+    wait_for_doc_entry(&owner, &share_id, "swarm.bin").await?;
+    wait_for_file(&root_middle.path().join("swarm.bin"), &payload).await?;
+
+    // X was published after C joined, so C cannot have held it locally: the
+    // delivery necessarily crossed the network.
+    let hash = file_hash(&owner, &share_id, "swarm.bin").await?;
+
+    sync_once(&last, &share_id, root_last.path()).await?;
+
+    let tree = mirror_tree(root_last.path())?;
+    assert_eq!(
+        tree.keys().cloned().collect::<Vec<_>>(),
+        vec!["seed.bin".to_string(), "swarm.bin".to_string()],
+        "the mirror must hold exactly the two shared files"
+    );
+    assert_eq!(
+        tree.get("swarm.bin"),
+        Some(&payload),
+        "the downloaded bytes must match the published content"
+    );
+    assert!(
+        last.state.blobs.get_bytes(hash).await.is_ok(),
+        "C must end up holding the blob it mirrored"
+    );
+
+    let mut expected = vec![
+        owner.state.our_node_id.clone(),
+        middle.state.our_node_id.clone(),
+    ];
+    expected.sort();
+    assert_eq!(
+        providers_of(&last, &share_id, &hash).await,
+        expected,
+        "both holders of X must be registered as providers on C"
+    );
+
+    owner.close().await;
+    middle.close().await;
+    last.close().await;
+    Ok(())
+}
+
+/// Spec: specs/sync-reconciliation.md § "Content Provider Registry"
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-002]
+///
+/// Parallel providers. A and B both hold blob X; C knows both and
+/// downloads X through the share stack. The content hash matches and both
+/// providers are registered for X.
+#[tokio::test(flavor = "multi_thread")]
+async fn third_peer_downloads_from_two_registered_providers() -> anyhow::Result<()> {
+    swarm_download(vec![7u8; 1024 * 1024]).await
+}
+
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download"
+///
+/// The ≥32 MiB payload a chunked transfer would need. Heavy case: large
+/// blobs run only in the local pre-release run.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "32 MiB payload; large blobs run only in the local pre-release run"]
+async fn third_peer_downloads_a_32_mib_blob_from_two_providers() -> anyhow::Result<()> {
+    swarm_download(vec![11u8; 32 * 1024 * 1024]).await
+}
+
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-004]
+///
+/// Provider loss. The third peer is offline while A publishes X; B
+/// mirrors it. A (the publisher and original holder) then departs, and the
+/// third peer restarts. The transfer must complete from the surviving
+/// provider and leave no partial file in the mirror.
+#[tokio::test(flavor = "multi_thread")]
+async fn download_completes_from_surviving_provider_after_the_publisher_departs()
+-> anyhow::Result<()> {
+    let seed = b"seed".to_vec();
+    let Peers {
+        owner,
+        root_owner,
+        middle,
+        root_middle,
+        last,
+        root_last,
+        share_id,
+    } = three_way(&seed).await?;
+
+    let owner_id = owner.state.our_node_id.clone();
+    let middle_id = middle.state.our_node_id.clone();
+    let seed_hash = file_hash(&owner, &share_id, "seed.bin").await?;
+    let mut expected = vec![owner_id, middle_id.clone()];
+    expected.sort();
+    sync_once(&last, &share_id, root_last.path()).await?;
+    let last_ref = &last;
+    let share_id_ref: &str = &share_id;
+    let registered =
+        common::support::wait_until(Duration::from_secs(30), Duration::from_millis(250), || {
+            let expected = expected.clone();
+            async move { Ok(providers_of(last_ref, share_id_ref, &seed_hash).await == expected) }
+        })
+        .await;
+    assert!(
+        registered.is_ok(),
+        "the churn step needs both providers registered before either departs, got {:?}",
+        providers_of(&last, &share_id, &seed_hash).await
+    );
+
+    // The third peer goes offline; its data directory survives the restart.
+    let dir_last = last.close_returning_dir().await;
+
+    // A publishes a new blob while the third peer is away; B mirrors it.
+    let payload = vec![9u8; 512 * 1024];
+    tokio::fs::write(root_owner.path().join("late.bin"), &payload).await?;
+    wait_for_doc_entry(&owner, &share_id, "late.bin").await?;
+    wait_for_file(&root_middle.path().join("late.bin"), &payload).await?;
+
+    // Only the joiner remains reachable for the transfer.
+    owner.close().await;
+
+    let last = TestNode::start_in(dir_last).await?;
+    wait_for_file(&root_last.path().join("late.bin"), &payload).await?;
+
+    let tree = mirror_tree(root_last.path())?;
+    assert_eq!(
+        tree.keys().cloned().collect::<Vec<_>>(),
+        vec!["late.bin".to_string(), "seed.bin".to_string()],
+        "the transfer must leave no partial file next to the completed one"
+    );
+    assert_eq!(
+        tree.get("late.bin"),
+        Some(&payload),
+        "the surviving provider must serve the whole blob"
+    );
+
+    let late_hash = file_hash(&middle, &share_id, "late.bin").await?;
+    let providers = providers_of(&last, &share_id, &late_hash).await;
+    assert!(
+        providers.contains(&middle_id),
+        "the surviving provider must still be registered on the restarted peer: {providers:?}"
+    );
+    assert!(
+        middle.state.blobs.get_bytes(late_hash).await.is_ok(),
+        "control: the surviving provider holds the blob it served"
+    );
+
+    middle.close().await;
+    last.close().await;
+    Ok(())
+}

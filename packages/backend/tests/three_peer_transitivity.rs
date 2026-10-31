@@ -1,23 +1,29 @@
-//! Story 70 — transitivity of permissions across three peers (AC 1–3).
+//! Transitivity of permissions across three peers.
 //!
 //! A owns share S; B joins S through a Read invite. These scenarios pin the
 //! CURRENT semantics of passing access on to a third peer C:
-//! - AC 1 — re-share by a joiner: what happens when B issues an invite for S;
-//! - AC 2 — capability ceiling: access obtained through B never exceeds Read;
-//! - AC 3 — revocation cascade: what A revoking B does to C's access state.
+//! - AUTH-015 — re-share by a joiner and the capability ceiling: what happens
+//!   when B issues an invite for S, and that access obtained through B never
+//!   exceeds Read;
+//! - AUTH-016 — revocation cascade: what A revoking B does to C's access state;
+//! - AUTH-017/AUTH-018 — B as a content provider: whether a read-only joiner
+//!   serves a blob it holds, and whether an ungranted peer is refused by every
+//!   provider.
 //!
-//! The specs are silent on re-share transitivity, so the assertions document
-//! observed behavior instead of an intended policy.
+//! AUTH-015, AUTH-017 and AUTH-018 state the contract; AUTH-016 records the
+//! current, non-transitive revocation behaviour.
 
 mod common;
 
 use std::time::Duration;
 
+use backend_rs::blob_auth::{BlobAccessDecision, InternalBlobAllowList, authorize_blob_access};
 use common::peer_auth::cross_whitelist;
 use common::share_list_query::list_shares;
 use common::share_peers_query::list_share_peers;
 use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::{TestNode, get_request, json_body, post_json, wait_until};
+use common::three_peer::{fetch_blob_from, file_hash, wait_for_doc_entry, wait_for_file};
 use common::ticket_string_helper::generate_ticket;
 use http::StatusCode;
 use tower::ServiceExt;
@@ -63,9 +69,10 @@ async fn listed_capability(node: &TestNode, share_id: &str) -> anyhow::Result<Op
         .map(str::to_owned))
 }
 
+/// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-015]
 /// Spec: specs/authorization.md § "Ticket-Based Access"
 ///
-/// AC 1 — re-share by a joiner. B holds Read on S and tries to issue an
+/// Re-share by a joiner. B holds Read on S and tries to issue an
 /// invite for S to C. Current behavior: invite issuance is not owner-gated —
 /// a Read joiner CAN re-share S, but the minted ticket is always Read-mode,
 /// so the re-share never exceeds B's own capability.
@@ -75,7 +82,7 @@ async fn read_joiner_re_share_outcome_is_pinned() -> anyhow::Result<()> {
     let root_a = tempfile::tempdir()?;
     let share = create_share(
         &node_a,
-        "story70-reshare",
+        "three-peer-reshare",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
@@ -107,7 +114,7 @@ async fn read_joiner_re_share_outcome_is_pinned() -> anyhow::Result<()> {
         "control: B joined read-only: {joined}"
     );
 
-    // AC 1: B (Read joiner) tries to issue an invite for S to C.
+    // B (Read joiner) tries to issue an invite for S to C.
     let (status, body) = issue_invite(&node_b, &share_id).await?;
     assert_eq!(
         status,
@@ -133,9 +140,10 @@ async fn read_joiner_re_share_outcome_is_pinned() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-015]
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"
 ///
-/// AC 2 — capability ceiling. C obtains access to S through B (a Read
+/// Capability ceiling. C obtains access to S through B (a Read
 /// joiner) via B's re-share invite. C's capability must be exactly Read on
 /// every observable surface, and no path through B may mint Write.
 #[tokio::test(flavor = "multi_thread")]
@@ -144,7 +152,7 @@ async fn access_through_read_joiner_never_exceeds_read() -> anyhow::Result<()> {
     let root_a = tempfile::tempdir()?;
     let share = create_share(
         &node_a,
-        "story70-ceiling",
+        "three-peer-ceiling",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
@@ -290,9 +298,10 @@ async fn assert_c_access(
     Ok(())
 }
 
+/// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-016]
 /// Spec: specs/authorization.md § "Peer Revocation"
 ///
-/// AC 3 — revocation cascade. C obtained access through B; A then revokes B
+/// Revocation cascade. C obtained access through B; A then revokes B
 /// outright. Current behavior: revocation is local to the revoking node — it
 /// removes B's grants and whitelist entry on A, but C's second-generation
 /// access is independent and survives the next authorization sweep and
@@ -303,7 +312,7 @@ async fn revoking_the_middle_peer_does_not_cascade_to_third_peer() -> anyhow::Re
     let root_a = tempfile::tempdir()?;
     let share = create_share(
         &node_a,
-        "story70-cascade",
+        "three-peer-cascade",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
@@ -403,5 +412,166 @@ async fn revoking_the_middle_peer_does_not_cascade_to_third_peer() -> anyhow::Re
     node_a.close().await;
     node_b.close().await;
     node_c.close().await;
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-017]
+/// Spec: specs/authorization.md § "Blob-Level Authorization"
+///
+/// A read-only joiner as a content provider. B joins S read-only and
+/// mirrors blob X, re-shares S, and then the owner goes offline. C joins
+/// through B's re-share and must still receive X: the bytes come from B, a
+/// peer that itself holds only a Read grant.
+#[tokio::test(flavor = "multi_thread")]
+async fn read_joiner_serves_held_content_after_owner_departs() -> anyhow::Result<()> {
+    let content = b"blob served by a read-only joiner".to_vec();
+
+    let node_a = TestNode::start().await?;
+    let root_a = tempfile::tempdir()?;
+    tokio::fs::write(root_a.path().join("shared.bin"), &content).await?;
+    let share = create_share(
+        &node_a,
+        "three-peer-provider",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+    wait_for_doc_entry(&node_a, &share_id, "shared.bin").await?;
+
+    let generated = generate_ticket(&node_a, &share_id, "Read").await?;
+    let node_b = TestNode::start().await?;
+    cross_whitelist(&node_a, &node_b);
+    let root_b = tempfile::tempdir()?;
+    let (status, joined_b) = join_share_raw(
+        &node_b,
+        &generated.ticket,
+        &generated.entitlement_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "B must join S: {joined_b}");
+    wait_for_file(&root_b.path().join("shared.bin"), &content).await?;
+
+    // B re-shares S while the owner is still reachable, then A leaves.
+    let (status, reshare) = issue_invite(&node_b, &share_id).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "current behavior: a Read joiner may re-share S: {reshare}"
+    );
+    node_a.close().await;
+
+    let node_c = TestNode::start().await?;
+    cross_whitelist(&node_b, &node_c);
+    let root_c = tempfile::tempdir()?;
+    let (status, joined_c) = join_share_raw(
+        &node_c,
+        reshare["invite"].as_str().unwrap_or_default(),
+        reshare["entitlementId"].as_str().unwrap_or_default(),
+        Some(root_c.path().to_str().unwrap()),
+    )
+    .await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "C must join S through B after the owner left: {joined_c}"
+    );
+    wait_for_file(&root_c.path().join("shared.bin"), &content).await?;
+
+    // The bytes can only have come from B: C is a fresh node and the owner is
+    // offline. Content for a synced entry arrives through the iroh-docs
+    // downloader before read-sync runs, so the transfer is not attributed on
+    // the download-stats tracker.
+    let hash = file_hash(&node_b, &share_id, "shared.bin").await?;
+    assert!(
+        node_c.state.blobs.get_bytes(hash).await.is_ok(),
+        "C must hold the blob it mirrored"
+    );
+    let providers = node_c
+        .state
+        .content_providers
+        .providers_for(&share_id, &hash.to_string())
+        .await;
+    assert_eq!(
+        providers,
+        vec![node_b.state.our_node_id.clone()],
+        "C must know B as the only provider of X"
+    );
+
+    node_b.close().await;
+    node_c.close().await;
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-018]
+/// Spec: specs/authorization.md § "Blob-Level Authorization"
+///
+/// The negative half: a peer that completed the QUIC handshake but holds
+/// no grant is refused both at the authorization gate and on the wire, by the
+/// owner and by a read-only joiner that stores the same blob.
+#[tokio::test(flavor = "multi_thread")]
+async fn unauthorized_peer_is_refused_by_owner_and_read_joiner() -> anyhow::Result<()> {
+    let content = b"blob the outsider must never receive".to_vec();
+
+    let node_a = TestNode::start().await?;
+    let root_a = tempfile::tempdir()?;
+    tokio::fs::write(root_a.path().join("guarded.bin"), &content).await?;
+    let share = create_share(
+        &node_a,
+        "three-peer-outsider",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+    wait_for_doc_entry(&node_a, &share_id, "guarded.bin").await?;
+
+    let generated = generate_ticket(&node_a, &share_id, "Read").await?;
+    let node_b = TestNode::start().await?;
+    cross_whitelist(&node_a, &node_b);
+    let root_b = tempfile::tempdir()?;
+    let (status, joined_b) = join_share_raw(
+        &node_b,
+        &generated.ticket,
+        &generated.entitlement_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "B must join S: {joined_b}");
+    wait_for_file(&root_b.path().join("guarded.bin"), &content).await?;
+
+    // The outsider passes the transport whitelist but holds no grant.
+    let outsider = TestNode::start().await?;
+    cross_whitelist(&node_a, &outsider);
+    cross_whitelist(&node_b, &outsider);
+    let hash = file_hash(&node_b, &share_id, "guarded.bin").await?;
+
+    for provider in [&node_a, &node_b] {
+        let decision = authorize_blob_access(
+            &provider.state.ticket_store,
+            &outsider.state.our_node_id,
+            &hash,
+            &provider.state.blob_share_index,
+            &InternalBlobAllowList::new(),
+        )
+        .await;
+        assert!(
+            !matches!(decision, BlobAccessDecision::Allow),
+            "{} must refuse the ungranted peer, got {decision:?}",
+            provider.state.our_node_id
+        );
+        assert!(
+            fetch_blob_from(&outsider, provider, hash).await.is_err(),
+            "{} must refuse the blob fetch over QUIC",
+            provider.state.our_node_id
+        );
+        assert!(
+            outsider.state.blobs.get_bytes(hash).await.is_err(),
+            "the refused blob must not land in the outsider's store"
+        );
+    }
+
+    node_a.close().await;
+    node_b.close().await;
+    outsider.close().await;
     Ok(())
 }

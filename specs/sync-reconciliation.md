@@ -233,7 +233,7 @@ This endpoint is observability-only — it does not trigger any download behavio
 
 ## § Multi-Source Download
 
-<!-- Informed by: [User-story-18], [User-story-108] -->
+<!-- Informed by: [User-story-18], [User-story-108], [User-story-70], [User-story-55] -->
 
 Content fetch (`sync::multi_source_download::get_bytes_multi_source`) takes a blob from any
 provider registered in § "Content Provider Registry", trust-filtered per the directional
@@ -259,3 +259,11 @@ Concurrency: downloads run with a bounded parallelism whose default is 3
 (`config_max_concurrent_downloads_defaults_to_3`) and per-attempt outcomes are recorded in
 the download stats (`download_stats_recording`) — both UNBOUND to a rule ID (config and
 telemetry, no contract claim).
+
+Read-sync reaches blob content by two paths: the replica sync normally stages
+it first, and the provider race is the fallback.
+
+- **SYNC-002.** Content for a document entry is fetched by the iroh-docs downloader while the replica syncs, before read-sync plans any filesystem operation; read-sync then reads the blob from the local store, so a share-path transfer is not attributed to any provider in `DownloadStatsTracker`. Bound test: `third_peer_downloads_from_two_registered_providers`.
+- **SYNC-003.** When the local store lacks the blob, read-sync resolves it through `get_bytes_multi_source`: the content-provider registry is repopulated from the share's projected grants on every cycle, only providers that granted `can_sync_from` are used, attempts run concurrently (bounded by `MAX_CONCURRENT_DOWNLOADS`, default 3) and the first success wins while the remaining attempts are aborted. Bound tests: `two_providers_one_consumer_downloads_real_bytes`, `failover_when_one_provider_is_down`, `untrusted_provider_skipped_trusted_provider_succeeds`.
+- **SYNC-004.** A provider that departs before or during the transfer fails its attempt; a surviving provider serves the whole blob and the mirror file is only materialized complete, never as a partial file. Bound test: `download_completes_from_surviving_provider_after_the_publisher_departs`.
+- **SYNC-005.** A fetch is whole-blob: one provider serves a given request and retrieval is never split across providers or chunks. **Not met:** chunked multi-source serving — both the downloader and the fallback complete whole blobs.

@@ -13,6 +13,19 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Root-cause bugfix closing the UI half of Story 89 — the backend `/api/tickets/revoke` gate and its cascade already accept `Pending | Claimed`; the change is one status predicate plus its test, with no new API surface, schema, policy or i18n string.
 - Risk check: TDD — the per-status test failed before the change (`claimed` rendered `disabled: true`) and passes after; the pre-existing pending-enabled and revoked-disabled expectations stay green; eslint, prettier, web unit and integration suites run locally.
 - Follow-up: none — the web UI now matches the documented revocation contract in both states.
+## 2026-10-31 — docs(requirements): file Stories 112-114 from the Story 70 findings
+
+- Scope: requirements/[User-story-112]provider-attribution-on-the-share-path.md, requirements/[User-story-113]one-invite-admits-many-peers.md, requirements/[User-story-114]revocation-cascades-to-reshared-access.md, requirements/[User-story-70]three-peer-scenario-tests.md (Findings now name the card that tracks each item), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Requirements-only cards answering the owner's PR #122 review question about follow-up stories. Each records a measured finding from the three-peer scenarios and the decision it needs; no code, API, schema or policy change, and `specs/` is untouched.
+- Risk check: Zero runtime impact. The two new statement-level decisions are marked as needing an owner pick (provider attribution direction, invite claim bound), so no implementation can start off an unapproved card; Stories 54, 57, 79 and 13 are cross-referenced so the overlapping scope stays visible.
+- Follow-up: none.
+
+## 2026-10-31 — test(backend): three-peer scenarios cite spec lines, not stories (PR #122 review)
+
+- Scope: packages/backend/tests/common/three_peer.rs, packages/backend/tests/three_peer_{churn,swarm,transitivity}.rs, spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Doc-comment and literal cleanup answering the owner's PR #122 review note "Don't refer to stories in the code". Drops the Story 70 / AC markers from the four test files and anchors each scenario to the statement it pins (AUTH-015–018 in `specs/authorization.md`, SYNC-002/004/005 in `specs/sync-reconciliation.md`), already added by this PR. Workspace-name literals `story70-*` become `three-peer-*`. No assertion, product code, API, schema or policy change.
+- Risk check: `cargo fmt --all --check` clean; the only non-comment edits are the four workspace name literals passed to `create_share`, which no test asserts on.
+- Follow-up: none.
 
 ## 2026-10-31 — docs(specs): ticket state machine diagram (PR #118 review)
 
@@ -82,6 +95,12 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Backlog hygiene — the card read `Defined` although PR #68 shipped the story on 2026-10-28; docs-only state correction with no code, spec or dependency change.
 - Risk check: No product code touched. Every Progress claim was re-verified against `origin/master`: the i18n dictionary files and accessor are present, 229 unit tests pass across 30 files, `pnpm lint` and `pnpm format:check` are clean, the banned-wording grep over `packages/web/src/client` is empty, and the ui-smoke finding 7/9/11 tests carry no `test.fail`.
 - Follow-up: the functional e2e suite was not re-run here (it needs a compiled backend); the next full gate run covers it.
+## 2026-10-31 — test(backend): three-peer scenarios — transitivity, swarm download, churn (Story 70)
+
+- Scope: packages/backend/tests/three_peer_transitivity.rs (AC 1–4), packages/backend/tests/three_peer_swarm.rs (AC 5–6), packages/backend/tests/three_peer_churn.rs (AC 9), packages/backend/tests/common/three_peer.rs (shared helpers), packages/backend/tests/common/mod.rs, packages/backend/tests/multi_peer_download.rs (Spec citations), specs/authorization.md (§ Re-Share Transitivity, AUTH-015–018), specs/sync-reconciliation.md (§ Multi-Source Download, SYNC-002–005), requirements/[User-story-70]three-peer-scenario-tests.md (State Defined -> Partial, criteria ticked, findings), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Test-only, plus living-spec statements for behavior the specs left open — no production code and no API, schema or policy change.
+- Risk check: The new scenarios pass locally (5 transitivity, 2 swarm, 1 churn; the 32 MiB case is `#[ignore]`d per the card's budget); fmt, clippy `--tests -D warnings` and the full backend suite stay green; `check-spec-ids` adds no findings (AUTH-014 uncited is pre-existing on master).
+- Follow-up: share-path content delivery goes through the iroh-docs downloader, not the provider race — a product decision (Finding 1 on the card) is needed before AC 5's chunked half or AC 7 can bind.
 
 ## 2026-10-30 — fix(backend): joined spaces re-dial the owner after an owner restart (Story 103)
 

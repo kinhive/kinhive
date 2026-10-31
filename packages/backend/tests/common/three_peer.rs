@@ -1,0 +1,132 @@
+//! Helpers shared by the three-peer scenario tests.
+//!
+//! The scenarios assert observable outcomes only: mirror contents, document
+//! entries, the content-provider registry and the per-provider download
+//! statistics. Raw counters such as `contentProviders.total_hashes` are not
+//! used — they count registry entries, not blobs a peer holds.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::str::FromStr;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use futures_util::StreamExt;
+use iroh_docs::store::Query;
+
+use super::support::{TestNode, wait_until};
+
+/// Wait until `path` holds exactly `expected`.
+pub async fn wait_for_file(path: &Path, expected: &[u8]) -> Result<()> {
+    let path = path.to_path_buf();
+    let expected = expected.to_vec();
+    wait_until(Duration::from_secs(60), Duration::from_millis(250), || {
+        let path = path.clone();
+        let expected = expected.clone();
+        async move { Ok(tokio::fs::read(&path).await.unwrap_or_default() == expected) }
+    })
+    .await
+    .with_context(|| format!("{} never held the expected bytes", path.display()))
+}
+
+/// `file:` entries of the space's replica on `node`, as relative path -> content hash.
+pub async fn doc_file_hashes(node: &TestNode, share_id: &str) -> Result<BTreeMap<String, String>> {
+    let doc_id = share_id.parse::<iroh_docs::NamespaceId>()?;
+    let doc = node
+        .state
+        .docs
+        .open(doc_id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("doc {share_id} is not open on this node"))?;
+    let stream = doc
+        .get_many(Query::single_latest_per_key().key_prefix("file:"))
+        .await?;
+    tokio::pin!(stream);
+    let mut entries = BTreeMap::new();
+    while let Some(entry) = stream.next().await {
+        let entry = entry?;
+        let relative_path = String::from_utf8_lossy(&entry.key()[5..]).into_owned();
+        entries.insert(relative_path, entry.content_hash().to_string());
+    }
+    Ok(entries)
+}
+
+/// Wait until the space's replica carries a `file:` entry for `relative_path`.
+pub async fn wait_for_doc_entry(
+    node: &TestNode,
+    share_id: &str,
+    relative_path: &str,
+) -> Result<()> {
+    let share_id = share_id.to_owned();
+    let relative_path = relative_path.to_owned();
+    wait_until(Duration::from_secs(60), Duration::from_millis(250), || {
+        let share_id = share_id.clone();
+        let relative_path = relative_path.clone();
+        async move {
+            Ok(doc_file_hashes(node, &share_id)
+                .await?
+                .contains_key(&relative_path))
+        }
+    })
+    .await
+    .with_context(|| format!("doc never carried a file entry for {relative_path}"))
+}
+
+/// Content hash of `relative_path` in the space's replica on `node`.
+pub async fn file_hash(
+    node: &TestNode,
+    share_id: &str,
+    relative_path: &str,
+) -> Result<iroh_blobs::Hash> {
+    let entries = doc_file_hashes(node, share_id).await?;
+    let raw = entries
+        .get(relative_path)
+        .with_context(|| format!("no file entry for {relative_path}"))?;
+    Ok(iroh_blobs::Hash::from_str(raw)?)
+}
+
+/// Recursive snapshot of a mirror root: relative path -> bytes.
+///
+/// A partial or stray file shows up here as an unexpected key, so tree
+/// equality covers both "the content arrived" and "nothing half-written was
+/// left behind".
+pub fn mirror_tree(root: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
+    let mut tree = BTreeMap::new();
+    for entry in walkdir::WalkDir::new(root).follow_links(false) {
+        let entry = entry?;
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let relative = entry
+            .path()
+            .strip_prefix(root)?
+            .to_string_lossy()
+            .replace('\\', "/");
+        tree.insert(relative, std::fs::read(entry.path())?);
+    }
+    Ok(tree)
+}
+
+/// Fetch `hash` from `provider` over the blobs ALPN; the bytes land in
+/// `requester`'s local store.
+pub async fn fetch_blob_from(
+    requester: &TestNode,
+    provider: &TestNode,
+    hash: iroh_blobs::Hash,
+) -> Result<Vec<u8>> {
+    let addr = iroh::EndpointAddr::from(provider.state.endpoint.id());
+    let conn = requester
+        .state
+        .endpoint
+        .connect(addr, iroh_blobs::ALPN)
+        .await?;
+    let remote = requester.state.blobs.remote();
+    let request = iroh_blobs::protocol::GetRequest::blob(hash);
+    tokio::time::timeout(
+        Duration::from_secs(20),
+        remote.execute_get(conn, request).complete(),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("blob fetch from {} timed out", provider.state.our_node_id))??;
+    Ok(requester.state.blobs.get_bytes(hash).await?.to_vec())
+}
