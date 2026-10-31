@@ -33,7 +33,6 @@
 | 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                                          | 📐     |
 | 86  | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md)                                                                                                | 📐     |
 | 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                                          | 📐     |
-| 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                                           | 📐     |
 | 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                                               | 📐     |
 | 106 | [Space Removal Contract and Restart Semantics]([User-story-106]space-removal-restart-contract.md)                                                                   | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                                          | 📝     |
@@ -78,6 +77,7 @@
 | 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                                      | 🟡     |
 | 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                                              | 🟡     |
 | 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)                                | 🟡     |
+| 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                                           | 🟡     |
 | 93  | [Expiry sweep re-cascades terminal entitlements forever]([User-story-93]expiry-sweep-recascades-terminal-entitlements.md)                                           | 🟡     |
 | 94  | [Mobile drawer nav unreachable while the app is still checking (live ui-smoke failures)]([User-story-94]mobile-drawer-nav-unreachable-live.md)                      | 🟡     |
 | 100 | [Story 80 close-out gaps (mobile header height, desktop nav tap height, share-card path and ID)]([User-story-100]story-80-closeout-header-nav-card-presentation.md) | 🟡     |

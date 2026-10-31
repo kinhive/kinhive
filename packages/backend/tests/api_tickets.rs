@@ -244,6 +244,143 @@ async fn revoke_ticket_marks_ticket_revoked() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Ticket Revocation"
+///
+/// A fully-claimed ticket must reach `Revoked` through the API with the same
+/// cascade a pending ticket gets: the claimer's grant is revoked, an unclaimed
+/// entitlement stops being usable, and a later re-share is terminal.
+#[tokio::test]
+async fn revoke_claimed_ticket_transitions_to_revoked() -> anyhow::Result<()> {
+    with_app_state(|owner_app, owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, joiner_state, _joiner_dir| async move {
+            let create_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/shareCreate",
+                    r#"{"name":"Claimed Revoke","rootPath":null}"#,
+                )?)
+                .await?;
+            let created = json_body(create_resp).await?;
+            let share_id = created["id"].as_str().unwrap().to_owned();
+
+            let invite_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(invite_resp.status(), StatusCode::OK);
+            let invite = json_body(invite_resp).await?;
+            let invite_str = invite["invite"].as_str().unwrap().to_owned();
+
+            let ticket_id = owner_state
+                .ticket_store
+                .list_projected_issued_tickets()
+                .await?
+                .into_iter()
+                .find(|ticket| ticket.share_id == share_id)
+                .expect("invite issuance creates a ticket")
+                .id;
+
+            emit(
+                &owner_state.ticket_store,
+                &[ticket_event(
+                    &ticket_id,
+                    TicketEvent::EntitlementCreated {
+                        entitlement_id: "ent-unclaimed".to_string(),
+                        max_uses: 1,
+                    },
+                )],
+            )
+            .await;
+
+            let join_resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/redeem",
+                    serde_json::json!({ "invite": invite_str }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(join_resp.status(), StatusCode::OK);
+
+            let claimed = owner_state
+                .ticket_store
+                .list_projected_issued_tickets()
+                .await?
+                .into_iter()
+                .find(|ticket| ticket.id == ticket_id)
+                .expect("ticket projection present");
+            assert_eq!(
+                claimed.status,
+                TicketStatus::Claimed,
+                "a single-use ticket is fully claimed by the joiner"
+            );
+
+            let revoke_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/tickets/revoke",
+                    serde_json::json!({ "id": &ticket_id }).to_string(),
+                )?)
+                .await?;
+            assert_eq!(revoke_resp.status(), StatusCode::OK);
+            let revoked = json_body(revoke_resp).await?;
+            assert_eq!(
+                revoked["status"], "revoked",
+                "revoking a fully-claimed ticket must transition it to revoked"
+            );
+
+            let entitlements_resp = owner_app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/entitlements?ticketId={}", ticket_id))
+                        .body(Body::empty())?,
+                )
+                .await?;
+            let entitlements = json_body(entitlements_resp).await?;
+            let unclaimed = entitlements
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["entitlementId"] == "ent-unclaimed")
+                .expect("unclaimed entitlement is listed");
+            assert_eq!(
+                unclaimed["status"], "revoked",
+                "remaining entitlements stop syncing with the ticket"
+            );
+
+            let joiner_node_id = joiner_state.endpoint.id().to_string();
+            let grants = owner_state
+                .ticket_store
+                .projected_peer_grants_for_node(&joiner_node_id)
+                .await?;
+            assert!(
+                grants.is_empty(),
+                "the claimer's grant is revoked with the ticket: {grants:?}"
+            );
+
+            let reshare_resp = owner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                )?)
+                .await?;
+            assert_eq!(
+                reshare_resp.status(),
+                StatusCode::CONFLICT,
+                "re-share of a revoked ticket is terminal"
+            );
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
 #[tokio::test]
 async fn joined_tickets_list_records_successful_join() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {
@@ -772,11 +909,15 @@ async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()
             .id
             .clone();
 
-        emit(
-            &state.ticket_store,
-            &[ticket_event(&ticket_id, TicketEvent::Revoked)],
-        )
-        .await;
+        let revoke_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/revoke",
+                serde_json::json!({ "id": &ticket_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(revoke_resp.status(), StatusCode::OK);
+        assert_eq!(json_body(revoke_resp).await?["status"], "revoked");
 
         let second_resp = app
             .clone()

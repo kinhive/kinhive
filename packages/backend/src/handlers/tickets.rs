@@ -61,7 +61,7 @@ pub async fn ticket_revoke(
         .await?
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
-    if ticket.status == TicketStatus::Pending {
+    if matches!(ticket.status, TicketStatus::Pending | TicketStatus::Claimed) {
         use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
         use crate::domain::peer_reducer::PeerEvent;
         use crate::domain::sync_reducer::SyncEvent;

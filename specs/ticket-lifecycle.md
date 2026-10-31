@@ -148,9 +148,11 @@ replay a newer event log. Bound tests (`packages/backend/src/domain/ticket_reduc
 `POST /api/tickets/revoke` revokes a ticket:
 
 - A `TicketEvent::Revoked` event sets the projected ticket status to `Revoked`
-- Revocation is valid from both `Pending` and `Claimed` states (e.g., share removal revokes all active tickets regardless of claim status)
-- Pending projected entitlements for the ticket receive `TicketEvent::EntitlementRevoked`
+- Revocation is valid from both `Pending` and `Claimed` states (e.g., share removal revokes all active tickets regardless of claim status), and both drive the same cascade — revoking a fully-claimed ticket is not a no-op. Bound tests: `api_tickets::revoke_ticket_marks_ticket_revoked` (pending), `api_tickets::revoke_claimed_ticket_transitions_to_revoked` (claimed, the claim driven through `/api/invites/redeem`). `Expired` and `Revoked` tickets answer with their current state
+- Pending entitlements of the revoked ticket project as `Revoked` with it; an entitlement that was already claimed keeps its `Claimed` status and loses access through its grant. `EntitlementRevoked` stays the single-entitlement owner event (§ "Entitlement Revocation")
 - Peer grants created through those entitlements are revoked through `PeerEvent::GrantRevoked`
+- The affected shares' read-sync tasks are stopped on this node only, and whitelists drop peers left without grants (specs/authorization.md § "Ticket Revocation Cascade")
+- Revocation is terminal: `/api/invites/create` for the space answers `409` from any prior state (§ "Ticket Determinism and Conflict Handling"). Bound test: `api_tickets::share_ticket_returns_conflict_for_revoked_ticket`
 - Peers who joined via this ticket's entitlements retain access until separately revoked if no grant-revocation event applies to them
 
 ## § Ticket Constraint System
