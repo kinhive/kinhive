@@ -153,6 +153,7 @@ impl TestDownloadState {
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 /// When no providers are registered, multi-source download fails with a clear error.
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-002]
 #[tokio::test]
 async fn no_providers_returns_error() {
     let t = TestDownloadState::new().await;
@@ -173,6 +174,7 @@ async fn no_providers_returns_error() {
 }
 
 /// When providers are registered but none have can_sync_from trust, download fails.
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-001]
 #[tokio::test]
 async fn untrusted_providers_are_filtered_out() {
     let t = TestDownloadState::new().await;
@@ -202,6 +204,7 @@ async fn untrusted_providers_are_filtered_out() {
 }
 
 /// Providers with no trust state are excluded (trust is required).
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-001]
 #[tokio::test]
 async fn providers_without_trust_state_are_excluded() {
     let t = TestDownloadState::new().await;
@@ -228,6 +231,7 @@ async fn providers_without_trust_state_are_excluded() {
 }
 
 /// Trusted providers pass the filter and proceed to download attempt.
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-001]
 #[tokio::test]
 async fn trusted_provider_passes_filter() {
     let t = TestDownloadState::new().await;
@@ -289,6 +293,7 @@ async fn download_stats_recording() {
 }
 
 /// Local blob store hit returns immediately without querying providers.
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-002]
 #[tokio::test]
 async fn local_store_hit_skips_providers() {
     let t = TestDownloadState::new().await;
@@ -363,6 +368,7 @@ impl TestDownloadState {
 /// A peer that holds *some* outgoing trust caps from us, but NOT
 /// `can_announce_to` for the queried space, MUST NOT appear in the
 /// announcement target list.
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
 #[tokio::test]
 async fn announce_excludes_peers_without_can_announce_to() {
     let t = TestDownloadState::new().await;
@@ -406,6 +412,7 @@ async fn announce_excludes_peers_without_can_announce_to() {
 /// Only peers with an outgoing grant that includes `can_announce_to` for the
 /// queried space appear in the target list. Other peers — even those with full
 /// other capabilities — are filtered out.
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
 #[tokio::test]
 async fn announce_includes_only_peers_with_can_announce_to() {
     let t = TestDownloadState::new().await;
@@ -455,7 +462,7 @@ async fn announce_includes_only_peers_with_can_announce_to() {
     );
 }
 
-/// Spec: requirements/[User-story-18] "directional trust".
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
 ///
 /// Inbound trust grants (where someone else granted *us* `can_announce_to`)
 /// MUST NOT cause us to announce TO them. Only outgoing grants — grants whose

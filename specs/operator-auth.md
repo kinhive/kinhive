@@ -9,11 +9,12 @@ configured. The P2P plane is out of scope — peer authorization is governed by
 
 ## Trust Boundary
 
-- Every `/api/*` route is owner authority: creating shares over any mounted path, minting
-  and revoking tickets, granting trust, revoking peers, enumerating mounts, and triggering
-  compaction. All of it is gated by one rule: the caller must present the node's admin
-  token. There are no anonymous HTTP routes — health probing is TCP-level
-  (`health-probe` opens a socket and never issues an HTTP request).
+- **OPAUTH-001 (MUST).** Every `/api/*` route is owner authority — creating shares over any
+  mounted path, minting and revoking tickets, granting trust, revoking peers, enumerating
+  mounts, and triggering compaction — and every route requires the node's admin token; there
+  are no anonymous HTTP routes. Enforcing tests: `packages/backend/tests/api_admin_auth.rs`
+  (`mutating_routes_require_the_token`, `every_route_is_gated_not_only_mutating_ones`). Health
+  probing is TCP-level (`health-probe` opens a socket and never issues an HTTP request).
 - The web server is a transparent proxy: it forwards the client's `Authorization` header
   to the backend and does not hold any credential of its own. Static UI assets are public;
   data behind them is not.
@@ -22,13 +23,19 @@ configured. The P2P plane is out of scope — peer authorization is governed by
 
 ## Admin Token
 
-- The token is an opaque 256-bit value (32 random bytes, lowercase hex) stored at
-  `<IROH_DATA_DIR>/admin.token` with mode `0600`, next to the node identity key. It is
-  generated on first boot and stable across restarts; deleting the file mints a new token
-  and invalidates every stored client credential.
-- `BACKEND_ADMIN_TOKEN` overrides the file when set to a non-empty value. The override is
-  never written to disk — it exists for automation (e.g. an Ansible-managed deployment)
-  that must know the credential without reading the volume.
+- **OPAUTH-002 (MUST).** The token is an opaque 256-bit value (32 random bytes, lowercase
+  hex) stored at `<IROH_DATA_DIR>/admin.token` with mode `0600`, next to the node identity
+  key: generated on first boot, stable across restarts, scoped to its data dir, and a blank
+  token file is regenerated instead of becoming a blank credential. Enforcing tests:
+  `admin_token::tests` (`generated_tokens_are_unique_hex`, `load_or_create_admin_token_persists_token`,
+  `load_or_create_admin_token_file_is_0600`, `empty_token_file_is_regenerated`,
+  `token_is_scoped_to_its_data_dir`). Deleting the file mints a new token and invalidates
+  every stored client credential (UNBOUND — no test covers the rotation path).
+- **OPAUTH-003 (MUST).** `BACKEND_ADMIN_TOKEN` overrides the file when set to a non-empty
+  value, and the override is never written to disk. Enforcing test:
+  `admin_token::tests::env_override_wins_over_file`. The
+  override exists for automation (e.g. an Ansible-managed deployment) that must know the
+  credential without reading the volume.
 - The web UI keeps the token in `localStorage` under `kinhive.adminToken` and sends it
   as `Authorization: Bearer <token>` on every API call. When no token is stored, the UI
   shows a token gate instead of the console; when the backend answers `401`, the UI drops
@@ -36,23 +43,32 @@ configured. The P2P plane is out of scope — peer authorization is governed by
 
 ## Token Verification
 
-- Credentials travel as `Authorization: Bearer <token>`; the scheme is matched
-  case-insensitively and the credential must be non-empty. Any other scheme, a missing
-  header, or an empty credential is rejected.
-- Token comparison is constant-time: verification never exits early on the first
-  mismatching byte.
-- Rejected requests receive `401 Unauthorized` with `WWW-Authenticate: Bearer
-realm="kinhive"` and the shared error body `{"error": "unauthorized"}`
-  (`ErrorResponse` in the OpenAPI contract).
+- **OPAUTH-004 (MUST).** Credentials travel as `Authorization: Bearer *** the scheme is
+matched case-insensitively and the credential must be non-empty — any other scheme, a
+missing header, or an empty credential is rejected. Enforcing tests:
+`admin_token::tests::bearer_credential_requires_bearer_scheme`,
+`packages/backend/tests/api_admin_auth.rs` (`request_without_token_is_rejected`,
+`non_bearer_authorization_schemes_are_rejected`, `valid_token_is_accepted`).
+- **OPAUTH-005 (MUST).** Token comparison accepts exact matches only and is constant-time:
+  verification never exits early on the first mismatching byte. Enforcing tests:
+  `admin_token::tests::token_matches_exact_values_only` (exact-match semantics; the
+  no-early-exit property is structural in `token_matches`),
+  `packages/backend/tests/api_admin_auth.rs::wrong_token_is_rejected`.
+- **OPAUTH-006 (MUST).** Rejected requests receive `401 Unauthorized` with
+  `WWW-Authenticate: Bearer realm="kinhive"` and the shared error body
+  `{"error": "unauthorized"}` (`ErrorResponse` in the OpenAPI contract). Enforcing test:
+  `packages/backend/tests/api_admin_auth.rs::unauthorized_body_matches_error_contract`.
 - The OpenAPI document declares the `adminToken` security scheme (HTTP bearer) as required
   for all operations.
 
 ## Network Binding
 
-- `BACKEND_STATS_HOST` is a comma-separated list of bind addresses and defaults to
-  `127.0.0.1,::1` (dual-stack loopback): the web proxy reaches the backend over loopback,
-  and no other host can open a socket to the control plane. A blank or missing value
-  means the default.
+- **OPAUTH-007 (MUST).** `BACKEND_STATS_HOST` is a comma-separated list of bind addresses
+  that defaults to `127.0.0.1,::1` (dual-stack loopback); a blank or missing value means the
+  default, and explicit values are honoured as given. Enforcing tests:
+  `packages/backend/src/lib.rs::tests` (`stats_bind_hosts_default_to_dual_loopback`,
+  `stats_bind_hosts_honour_explicit_values`). The web proxy reaches the backend over
+  loopback, and no other host can open a socket to the control plane.
 - Anything wider must be set explicitly and knowingly. Dual stack is the encouraged
   shape: `::` inside a container network serves both families from one socket (Linux
   dual-stack), or `0.0.0.0,::` where the platform separates the stacks

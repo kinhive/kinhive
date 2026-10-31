@@ -12,7 +12,7 @@ use backend_rs::{auth::AuthHook, create_app_with_state};
 ///
 /// Safe env manipulation: cargo-nextest runs one process per test, and this is
 /// the only test in this binary that touches `IROH_BIND_PORT`.
-/// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning"
+/// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning" [IROH-001]
 #[tokio::test]
 async fn pinned_bind_port_is_used_for_quic_sockets() -> anyhow::Result<()> {
     // Reserve a free UDP port, then release it for the endpoint to bind.

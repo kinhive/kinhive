@@ -158,6 +158,22 @@ When the reconciler encounters a conflict during sync (e.g., a local file blocks
 - `createdAt`: when the conflict was first recorded (RFC 3339)
 - `updatedAt`: when the conflict row last changed (RFC 3339)
 
+## § Bulk Conflict Resolution
+
+<!-- Informed by: [User-story-108] -->
+
+- **CONF-001 (MUST).** `POST /api/conflicts/resolve-all` with `{shareId, strategy}` applies
+  the single-conflict resolution to every active conflict of the share in one run: each
+  conflict either resolves or is counted as failed without aborting the run, the response
+  reports `resolvedCount` and `failedCount`, and a conflict that failed stays active.
+  Enforcing test:
+  `packages/backend/tests/api_conflicts.rs::resolve_all_conflicts_reports_failed_count`.
+
+The `strategy` values are the single-conflict `ConflictResolveStrategy` spellings
+(`keep_local`, `keep_remote`, `keep_both`). A run over a share with no active conflicts
+answers `200` with `0`/`0` and the message `no active conflicts` (UNBOUND — no test covers
+the empty case).
+
 ## § Content Provider Registry
 
 <!-- Informed by: [User-story-14] Stage 3 -->
@@ -193,3 +209,32 @@ identify granted peers.
 - If omitted: stats for all spaces
 
 This endpoint is observability-only — it does not trigger any download behavior.
+
+## § Multi-Source Download
+
+<!-- Informed by: [User-story-18], [User-story-108] -->
+
+Content fetch (`sync::multi_source_download::get_bytes_multi_source`) takes a blob from any
+provider registered in § "Content Provider Registry", trust-filtered per the directional
+trust model (`specs/authorization.md` § "Directional Trust Model"):
+
+- **FETCH-001 (MUST).** A remote provider is eligible for a blob fetch only when that
+  provider has granted this node `can_sync_from` for the space; providers with no trust
+  state or without `can_sync_from` are excluded, and an all-excluded provider set fails the
+  fetch with `no trusted providers` instead of contacting anyone. Enforcing tests:
+  `packages/backend/tests/multi_source_download.rs` (`untrusted_providers_are_filtered_out`,
+  `providers_without_trust_state_are_excluded`, `trusted_provider_passes_filter`).
+- **FETCH-002 (MUST).** The local blob store is consulted first and a local hit returns the
+  content with no network access; with no provider registered for the blob the fetch fails
+  with `no providers known`. Enforcing tests: `packages/backend/tests/multi_source_download.rs`
+  (`local_store_hit_skips_providers`, `no_providers_returns_error`).
+- **FETCH-003 (MUST).** Content-availability announcements target only peers this node has
+  granted `can_announce_to`; inbound grants never widen the announce set. Enforcing tests:
+  `packages/backend/tests/multi_source_download.rs`
+  (`announce_excludes_peers_without_can_announce_to`,
+  `announce_includes_only_peers_with_can_announce_to`, `announce_ignores_inbound_grants`).
+
+Concurrency: downloads run with a bounded parallelism whose default is 3
+(`config_max_concurrent_downloads_defaults_to_3`) and per-attempt outcomes are recorded in
+the download stats (`download_stats_recording`) — both UNBOUND to a rule ID (config and
+telemetry, no contract claim).

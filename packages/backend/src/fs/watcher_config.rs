@@ -128,6 +128,7 @@ mod tests {
         }
     }
 
+    /// Spec: specs/watcher-behavior.md § "OS-Native Watching with Polling Fallback" [WATCH-005]
     #[test]
     fn from_env_uses_documented_defaults() {
         // Keep this test stable by setting all inputs explicitly.
@@ -162,6 +163,7 @@ mod tests {
         );
     }
 
+    /// Spec: specs/watcher-behavior.md § "OS-Native Watching with Polling Fallback" [WATCH-005]
     #[test]
     fn from_env_clamps_invalid_values() {
         with_env_overrides(

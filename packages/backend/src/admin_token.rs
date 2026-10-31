@@ -143,7 +143,7 @@ mod tests {
     use axum::http::{HeaderMap, header};
 
     /// A fresh data dir gets a persisted token that survives a reload.
-    /// Spec: specs/operator-auth.md § "Admin Token"
+    /// Spec: specs/operator-auth.md § "Admin Token" [OPAUTH-002]
     #[test]
     fn load_or_create_admin_token_persists_token() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
@@ -155,7 +155,7 @@ mod tests {
     }
 
     /// The token file is only readable by its owner.
-    /// Spec: specs/operator-auth.md § "Admin Token"
+    /// Spec: specs/operator-auth.md § "Admin Token" [OPAUTH-002]
     #[test]
     #[cfg(unix)]
     fn load_or_create_admin_token_file_is_0600() -> anyhow::Result<()> {
@@ -171,7 +171,7 @@ mod tests {
     }
 
     /// An explicit env override wins over the persisted file.
-    /// Spec: specs/operator-auth.md § "Admin Token"
+    /// Spec: specs/operator-auth.md § "Admin Token" [OPAUTH-003]
     #[test]
     fn env_override_wins_over_file() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
@@ -183,7 +183,7 @@ mod tests {
     }
 
     /// A blank token file is replaced instead of becoming a blank credential.
-    /// Spec: specs/operator-auth.md § "Admin Token"
+    /// Spec: specs/operator-auth.md § "Admin Token" [OPAUTH-002]
     #[test]
     fn empty_token_file_is_regenerated() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
@@ -194,7 +194,7 @@ mod tests {
     }
 
     /// Generated tokens carry 256 bits of entropy as lowercase hex.
-    /// Spec: specs/operator-auth.md § "Admin Token"
+    /// Spec: specs/operator-auth.md § "Admin Token" [OPAUTH-002]
     #[test]
     fn generated_tokens_are_unique_hex() {
         let first = generate_token();
@@ -205,7 +205,7 @@ mod tests {
     }
 
     /// Token comparison accepts exact matches only, in constant time.
-    /// Spec: specs/operator-auth.md § "Token Verification"
+    /// Spec: specs/operator-auth.md § "Token Verification" [OPAUTH-005]
     #[test]
     fn token_matches_exact_values_only() {
         assert!(token_matches("abc", "abc"));
@@ -216,7 +216,7 @@ mod tests {
     }
 
     /// Only `Authorization: Bearer <token>` parses as a credential.
-    /// Spec: specs/operator-auth.md § "Token Verification"
+    /// Spec: specs/operator-auth.md § "Token Verification" [OPAUTH-004]
     #[test]
     fn bearer_credential_requires_bearer_scheme() {
         let mut headers = HeaderMap::new();
@@ -240,7 +240,7 @@ mod tests {
     }
 
     /// The data dir argument is honoured for the persisted file location.
-    /// Spec: specs/operator-auth.md § "Admin Token"
+    /// Spec: specs/operator-auth.md § "Admin Token" [OPAUTH-002]
     #[test]
     fn token_is_scoped_to_its_data_dir() -> anyhow::Result<()> {
         let dir_a = tempfile::tempdir()?;

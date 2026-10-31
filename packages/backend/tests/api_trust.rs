@@ -14,7 +14,7 @@ fn delete_json(uri: &str, body: impl Into<String>) -> anyhow::Result<Request<Bod
         .body(Body::from(body.into()))?)
 }
 
-/// Spec: specs/authorization.md § "Trust Grant Lifecycle"
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-001] [TRUST-003]
 #[tokio::test]
 async fn trust_grant_creates_and_lists() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -61,7 +61,7 @@ async fn trust_grant_creates_and_lists() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust Grant Lifecycle"
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-001]
 #[tokio::test]
 async fn trust_grant_update_changes_caps() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -119,7 +119,7 @@ async fn trust_grant_update_changes_caps() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust Grant Lifecycle"
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-002]
 #[tokio::test]
 async fn trust_revoke_removes_grant() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -172,7 +172,7 @@ async fn trust_revoke_removes_grant() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust Grant Lifecycle"
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-002]
 #[tokio::test]
 async fn trust_revoke_nonexistent_returns_false() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -196,7 +196,7 @@ async fn trust_revoke_nonexistent_returns_false() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust Grant Lifecycle"
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-001]
 #[tokio::test]
 async fn trust_grant_validation_rejects_empty_fields() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -235,7 +235,7 @@ async fn trust_grant_validation_rejects_empty_fields() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust Grant Lifecycle"
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-001] [TRUST-003]
 #[tokio::test]
 async fn trust_multiple_spaces_per_peer() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -301,6 +301,53 @@ async fn trust_multiple_spaces_per_peer() -> anyhow::Result<()> {
         let grants_arr = grants.as_array().unwrap();
         assert_eq!(grants_arr.len(), 1);
         assert_eq!(grants_arr[0]["spaceId"], "space-2");
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-004]
+#[tokio::test]
+async fn discoverable_lists_inbound_can_discover_grants() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let granter = "peer-granter";
+        let grantee = state.our_node_id.clone();
+        for (space, can_discover) in [("space-in", true), ("space-out", false)] {
+            let event = backend_rs::domain::event_emitter::trust_event(
+                format!("{granter}:{grantee}"),
+                backend_rs::domain::trust_reducer::TrustEvent::SpaceTrustGranted {
+                    granter_node_id: granter.to_string(),
+                    grantee_node_id: grantee.clone(),
+                    space_id: space.to_string(),
+                    capabilities: backend_rs::domain::trust_reducer::TrustCaps {
+                        can_discover,
+                        can_sync_from: true,
+                        can_announce_to: false,
+                    },
+                },
+            );
+            backend_rs::domain::event_emitter::emit_strict(&state.ticket_store, &[event])
+                .await
+                .expect("emit trust event");
+        }
+
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/trust/discoverable")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let entries = json_body(resp).await?;
+        let arr = entries.as_array().unwrap();
+        assert_eq!(arr.len(), 1);
+        assert_eq!(arr[0]["granterNodeId"], granter);
+        assert_eq!(arr[0]["spaceId"], "space-in");
+        assert_eq!(arr[0]["canSyncFrom"], true);
+        assert_eq!(arr[0]["canAnnounceTo"], false);
 
         Ok(())
     })
