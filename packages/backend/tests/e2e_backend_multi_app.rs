@@ -221,7 +221,7 @@ async fn read_ticket_syncs_file_content_and_subsequent_owner_updates() -> anyhow
     Ok(())
 }
 
-/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync"
+/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
 ///
 /// Invites always grant Read capability — verify that a joined peer with a
 /// root_path can still create local files on disk (the filesystem is

@@ -7,6 +7,13 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-31 — docs(specs): ticket state machine diagram (PR #118 review)
+
+- Scope: specs/ticket-lifecycle.md (§ Ticket State Machine: Mermaid `stateDiagram-v2` of the reducer's transitions), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Docs-only addition answering the owner's PR #118 review note that Story 13's card asks for the re-issue state diagram in this file. The graph restates `ticket_reducer.rs`'s `reduce` match arms already tabulated in the matrix below it — no code, API, schema or policy change.
+- Risk check: Zero runtime impact. No new `specs/... § "..."` references, so `check-spec-links` / `check-spec-ids` coverage is unchanged; the block is documentation-only.
+- Follow-up: none.
+
 ## 2026-10-31 — test(e2e): ui-smoke finding-10 layout assertion measures the settled layout (Story 110)
 
 - Scope: packages/web/e2e/ui-smoke.spec.mts (finding-10 mobile test: atomic two-rect sample, settle poll, DOM-order checks), requirements/[User-story-110]ui-smoke-finding-10-layout-settle-race.md, requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
@@ -26,6 +33,12 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Living-spec documentation of current behavior and test-to-spec bindings; one new test and one extended assertion bind existing contracts; no behavior change.
 - Risk check: `pnpm check:spec-ids` green (91/91 IDs cited, 0 findings) and `pnpm check:spec-links` green on the change; the touched test targets run locally (see the PR for the recorded results).
 - Follow-up: the UNBOUND markers this story leaves in place (token rotation path, re-join exemption, remote self-join path, bind-port startup failure, poll-fallback readiness, resolve-all empty case) are the next conformance-audit findings.
+## 2026-10-31 — docs(specs): Story 107 ticket lifecycle matrix + spec-link integrity
+
+- Scope: specs/ticket-lifecycle.md (§ Ticket State Machine matrix with restart column, § Cross-Version Enum Compatibility, TLC-003 in § Ticket Constraint System), specs/sync-reconciliation.md (§ Sync Lifecycle matrix), specs/authorization.md (§ Self-Join Rejection), specs/ui-components.md (§ Share and Join Forms / Mount Quick Select; unwrapped the § "Probe-First Auth Gate" reference), specs/web-infrastructure.md (TB-WEB-PATH heading matched to its references), scripts/check-spec-links.sh (§ reference resolution + --self-test fixture), packages/backend/src/domain/ticket_policy.rs (unknown-constraint rejection test), Spec: line retargets in packages/backend/tests/{reducer_tests,e2e_sync,e2e_backend_multi_app,multi_source_download,api_authorization,join_pipeline_tests}.rs and the web test files + packages/web/e2e/ui-smoke.spec.mts, requirements/[User-story-107]ticket-lifecycle-matrix-and-spec-link-integrity.md (State Defined -> Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Living-spec documentation of current behavior, spec-traceability tooling and one unit test binding an existing contract; no behavior change.
+- Risk check: `pnpm check:spec-links` green (living surface fully resolved; 68/68 spec IDs cited) and its new self-test proves unresolvable § headings fail the gate; the unit test passes; fmt/clippy/nextest run locally (see the PR for the recorded results).
+- Follow-up: file the matrix cells marked `UNBOUND` as conformance-audit findings; Story 108 builds its contract sections on the new checker.
 
 ## 2026-10-30 — fix(backend): joined spaces re-dial the owner after an owner restart (Story 103)
 

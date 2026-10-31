@@ -207,8 +207,8 @@ function dialogPanel(page: Page, title: string): Locator {
 }
 
 // Below `lg` the primary actions live behind the add sheet; at desktop widths
-// the header carries them inline (specs/ui-components.md § "Primary Action
-// Entry Point" [PRIMACT-001]).
+// the header carries them inline
+// (specs/ui-components.md § "Primary Action Entry Point" [PRIMACT-001]).
 async function clickPrimaryAction(page: Page, name: string) {
 	const headerTrigger = page.getByRole("button", { name, exact: true });
 	if (await headerTrigger.isVisible().catch(() => false)) {

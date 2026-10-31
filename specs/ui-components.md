@@ -14,9 +14,10 @@ identical in both.
 ### Boot Sequence
 
 - **UISHELL-001 (MUST).** `#app` renders the boot shell synchronously on mount, before the
-  startup auth probe (`resolveStartupAuth()`, see `specs/web-infrastructure.md § "Probe-First
-Auth Gate"`) settles: the header banner with the `☰ Menu` trigger, the shared navigation with
-  every section, and a `main` region whose first line is the checking status ("Sprawdzanie…").
+  startup auth probe (`resolveStartupAuth()`, see
+  `specs/web-infrastructure.md § "Probe-First Auth Gate"`) settles: the header banner with the
+  `☰ Menu` trigger, the shared navigation with every section, and a `main` region whose first
+  line is the checking status ("Sprawdzanie…").
   `#app` MUST NOT be empty while the probe is pending. Bound test:
   `packages/web/e2e/ui-smoke.spec.mts` § "mobile: the drawer nav renders before the startup
   probe resolves" (annotated `deploy-gated`: it asserts boot-shell behaviour and fails on hosts
@@ -235,6 +236,19 @@ Modal for managing a specific shared folder.
 - Each conflict item shows `relativePath`, `details`, and a `kind` badge.
 - Conflict list refreshes on the same 2-second polling interval as peer/sync data.
 - When no conflicts exist, the conflict section is hidden.
+
+---
+
+## Share and Join Forms
+
+### Mount Quick Select
+
+The create-share and join-share forms render path suggestions above their path field: one
+button per writable directory mount (`isDirectoryMount`); file mounts, read-only mounts and an
+empty mount list render no suggestions, and clicking a suggestion selects its path
+(`onSelectPath`). Bound tests: `packages/web/src/client/components/__tests__/MountQuickSelect.test.mts`
+(`offers only directories as suggestions`, `excludes read-only mounts`,
+`selects the clicked suggestion path`).
 
 ---
 

@@ -46,7 +46,9 @@ The web server serves static assets and proxies API requests to the backend.
 
 - Returns HTTP 404 for any route not matching static assets or the API proxy.
 
-### Trust Boundary TB-WEB-PATH (web request paths → static files)
+### Trust Boundary TB-WEB-PATH
+
+This trust boundary maps web request paths → static files.
 
 **WEBPATH-001 (MUST).** A decoded request path is served only when it resolves
 inside the `public/` directory after canonicalization (realpath containment);

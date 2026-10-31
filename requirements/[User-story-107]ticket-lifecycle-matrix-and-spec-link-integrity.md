@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready. Found by the Night 3 conformance audit (F-02, F-06, F-07, F-11). Comment/spec-only plus one test and one checker extension; the `.rs` edits fire the lefthook build, so use the light-release env.
+State: Implemented
+Readiness: All four criteria implemented and measured (evidence per criterion below); closes to Done when the story's PR merges. The `[AUTH-014]` citations ship here byte-identically to Story 106's PR (the two changes merge cleanly in either order). UNBOUND matrix cells are the audit findings for the next conformance pass.
 
 ## Story
 
@@ -26,7 +26,7 @@ As the owner, I want the ticket state machine written as a state × event matrix
 
 ## Acceptance Criteria
 
-- [ ] `pnpm check:spec-links` passes on master.
-- [ ] The checker fails on an unresolvable § heading (proven by a fixture or a temporary edit).
-- [ ] The ticket lifecycle matrix with a restart column exists; every cell is bound or marked `UNBOUND`.
-- [ ] The unknown-constraint rejection is tested.
+- [x] `pnpm check:spec-links` passes (measured on this change: section references on the living surface all resolve, 68/68 spec IDs cited).
+- [x] The checker fails on an unresolvable § heading — proven by `scripts/check-spec-links.sh --self-test`, which feeds a fixture with a resolvable ref, `§ "Ghost Heading"` and a wrapped reference and reports exactly the two bad ones.
+- [x] The ticket lifecycle matrix with a restart column exists (`specs/ticket-lifecycle.md` § "Ticket State Machine": rows Pending/Claimed/ReIssued/Revoked/Expired × claim, re-issue, revoke, constraint update, expiry sweep, Space removal, restart); every cell names its test or reads `UNBOUND`.
+- [x] The unknown-constraint rejection is tested — `domain::ticket_policy::tests::unknown_constraint_type_is_rejected_at_deserialization` (bound to **TLC-003** in § "Ticket Constraint System").
