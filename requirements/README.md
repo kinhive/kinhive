@@ -53,7 +53,6 @@
 | 97  | [Peer groups as grant and invite targets (ring-style)]([User-story-97]peer-groups-as-grant-targets.md)                                                              | 📝     |
 | 98  | [Per-peer accessible content catalog (what can I fetch from you)]([User-story-98]accessible-content-catalog.md)                                                     | 📝     |
 | 99  | [Content availability when the origin peer departs (provider persistence and retention)]([User-story-99]availability-after-origin-departure.md)                     | 📝     |
-| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                                      | 🚫     |
 | 6   | [Continuous Authorization Enforcement Across the Full Stack]([User-story-6]continuous-authorization-enforcement.md)                                                 | ⏸️🔶   |
 | 16  | [Conflict Resolution UI]([User-story-16]conflict-resolution-ui.md)                                                                                                  | ⏸️🟡   |
 | 23  | [Event Stream Compaction and Snapshot-Based Cleanup]([User-story-23]event-stream-compaction-and-cleanup.md)                                                         | ⏸️🔶   |
@@ -76,7 +75,6 @@
 | 66  | [Ansible-Managed Deployment for Self-Hosted VPSes]([User-story-66]ansible-deployment-for-mikrus-hosts.md)                                                           | 🟡     |
 | 68  | [Control-Plane Authentication and Safer Network Defaults]([User-story-68]control-plane-authentication-and-network-defaults.md)                                      | 🟡     |
 | 78  | [Runtime validation of FE API responses]([User-story-78]fe-api-response-validation.md)                                                                              | 🟡     |
-| 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)                                | 🟡     |
 | 89  | [Ticket revoke is a silent no-op on a fully-claimed ticket]([User-story-89]ticket-revoke-claimed-noop.md)                                                           | 🟡     |
 | 93  | [Expiry sweep re-cascades terminal entitlements forever]([User-story-93]expiry-sweep-recascades-terminal-entitlements.md)                                           | 🟡     |
 | 94  | [Mobile drawer nav unreachable while the app is still checking (live ui-smoke failures)]([User-story-94]mobile-drawer-nav-unreachable-live.md)                      | 🟡     |
@@ -88,6 +86,7 @@
 | 108 | [Contracts for Unspecced API Surface and Unbound Specs]([User-story-108]contracts-for-unspecced-api-and-unbound-specs.md)                                           | 🟡     |
 | 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |
 | 110 | [Deterministic Activity-Card Layout Assertion in ui-smoke (Finding 10)]([User-story-110]ui-smoke-finding-10-layout-settle-race.md)                                  | 🟡     |
+| 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                                      | ✅     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                                            | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                                        | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                                            | ✅     |
@@ -95,6 +94,7 @@
 | 81  | [Accessible shared modal wrapper on native dialog]([User-story-81]web-ui-modal-dialog-wrapper.md)                                                                   | ✅     |
 | 82  | [Drawer navigation with a shared navigation source]([User-story-82]web-ui-drawer-navigation.md)                                                                     | ✅     |
 | 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                                            | ✅     |
+| 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)                                | ✅     |
 | 92  | [Living Docs Conformance]([User-story-92]living-docs-conformance.md)                                                                                                | ✅     |
 | 95  | [Advisory Fire Recording and FP Rate]([User-story-95]advisory-fire-recording-and-fp-rate.md)                                                                        | ✅     |
 | 103 | [Owner restart stalls live sync for existing shares on the live hosts]([User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md)                             | ✅     |
