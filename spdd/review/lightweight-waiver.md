@@ -7,12 +7,20 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-31 — test(e2e): ui-smoke waits for app readiness before clicking navigation (Story 104)
+
+- Scope: packages/web/e2e/ui-smoke.spec.mts (app-ready waits before navigation, bounded drawer retries, slow-edge repro knobs), requirements/[User-story-104]ui-smoke-waits-for-boot-before-nav.md (State -> Implemented, AC evidence), requirements/[User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md (prettier drift only), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Test-only bugfix with a measured root cause closing the acceptance criteria of user story 104 — no product code, API, schema or policy change.
+- Risk check: RED measured before the fix (3 of 3 navigating mobile tests timing out on the nav click under the slow-edge knobs, matching the live signature); the whole suite green after in three modes (3 s bundle delay, bundle + probe throttle, unthrottled — 45 passed each); boot-state tests untouched and green; prettier/eslint, web unit 229/229, web integration 28/28 and `pnpm test:e2e:quick` (14 passed) green.
+- Follow-up: live-edge verification — `ui-smoke` 3 times per host after the next deploy — then Story 104 closes to Done.
+
 ## 2026-10-30 — fix(backend): joined spaces re-dial the owner after an owner restart (Story 103)
 
 - Scope: packages/backend/src/handlers/join_pipeline.rs (neighbor watchdog started at redeem and at startup resume), packages/backend/tests/joiner_restart.rs (owner-restart regression test without joiner action), specs/sync-reconciliation.md (§ Watcher Restoration on Startup), requirements/[User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md (State -> Partial, AC evidence), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
 - Why lightweight: Bugfix with a reproduced root cause — the joiner never re-dials a space whose live connection died; the fix is one bounded re-dial loop with no API, schema or policy change.
 - Risk check: Regression test failed before the fix with the live signature and passes after; Story 85 restart tests stay green; full backend gate run locally. Node identity untouched.
 - Follow-up: live two-host gate (3 of 3 owner-restart cycles) after the next deploy, then Story 103 and Story 85 close out to Done.
+
 ## 2026-10-30 — fix(tickets): Story 105 constraint update replaces the whole set
 
 - Scope: packages/backend/src/domain/ticket_reducer.rs, packages/backend/src/domain/ticket_policy.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/handlers/tickets.rs, packages/backend/tests/{api_tickets,claim_security,reducer_tests,projection_cache_tests}.rs, specs/ticket-lifecycle.md (TLC-001/TLC-002), requirements/[User-story-105]ticket-constraint-update-replaces-whole-set.md (State Defined -> Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
