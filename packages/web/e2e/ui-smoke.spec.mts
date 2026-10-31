@@ -995,11 +995,49 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		await expect(rail).toBeHidden();
 		await expect(card).toBeVisible();
 
-		const cardBox = (await card.boundingBox())!;
-		const deviceBox = (await page.locator("main details").boundingBox())!;
-		expect(cardBox.y).toBeGreaterThanOrEqual(
-			deviceBox.y + deviceBox.height - 2,
-		);
+		// Both rects come from one evaluate: the Overview's data-backed
+		// sections grow while the queries settle, so separate boundingBox()
+		// reads can straddle a render and compare two different layouts.
+		const sample = () =>
+			page.evaluate(() => {
+				const cardEl = document.querySelector('[data-testid="ActivityCard"]')!;
+				const detailsEl = document.querySelector("main details")!;
+				const cardRect = cardEl.getBoundingClientRect();
+				const detailsRect = detailsEl.getBoundingClientRect();
+				return {
+					cardY: cardRect.y,
+					detailsBottom: detailsRect.y + detailsRect.height,
+					detailsPrecedesCard: Boolean(
+						detailsEl.compareDocumentPosition(cardEl) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+					),
+					cardClosesColumn: cardEl.parentElement?.lastElementChild === cardEl,
+				};
+			});
+
+		// Measure the settled layout, not a mid-render frame: two identical
+		// samples in a row mean the data-backed sections stopped growing.
+		await expect
+			.poll(
+				async () => {
+					const first = await sample();
+					await page.waitForTimeout(300);
+					return JSON.stringify(first) === JSON.stringify(await sample());
+				},
+				{ message: "Overview layout settled", timeout: 15_000 },
+			)
+			.toBe(true);
+
+		const geometry = await sample();
+		expect(
+			geometry.detailsPrecedesCard,
+			"device section precedes the activity card in the DOM",
+		).toBe(true);
+		expect(
+			geometry.cardClosesColumn,
+			"activity card closes the Overview column",
+		).toBe(true);
+		expect(geometry.cardY).toBeGreaterThanOrEqual(geometry.detailsBottom - 2);
 
 		await goToTab(page, TABS[1].label);
 		await expect(card).toBeHidden();
