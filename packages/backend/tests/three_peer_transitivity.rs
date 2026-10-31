@@ -1,15 +1,17 @@
-//! Story 70 — transitivity of permissions across three peers (AC 1–4).
+//! Transitivity of permissions across three peers.
 //!
 //! A owns share S; B joins S through a Read invite. These scenarios pin the
 //! CURRENT semantics of passing access on to a third peer C:
-//! - AC 1 — re-share by a joiner: what happens when B issues an invite for S;
-//! - AC 2 — capability ceiling: access obtained through B never exceeds Read;
-//! - AC 3 — revocation cascade: what A revoking B does to C's access state;
-//! - AC 4 — B as a content provider: whether a read-only joiner serves a blob
-//!   it holds, and whether an ungranted peer is refused by every provider.
+//! - AUTH-015 — re-share by a joiner and the capability ceiling: what happens
+//!   when B issues an invite for S, and that access obtained through B never
+//!   exceeds Read;
+//! - AUTH-016 — revocation cascade: what A revoking B does to C's access state;
+//! - AUTH-017/AUTH-018 — B as a content provider: whether a read-only joiner
+//!   serves a blob it holds, and whether an ungranted peer is refused by every
+//!   provider.
 //!
-//! The specs are silent on re-share transitivity, so the assertions document
-//! observed behavior instead of an intended policy.
+//! AUTH-015, AUTH-017 and AUTH-018 state the contract; AUTH-016 records the
+//! current, non-transitive revocation behaviour.
 
 mod common;
 
@@ -70,7 +72,7 @@ async fn listed_capability(node: &TestNode, share_id: &str) -> anyhow::Result<Op
 /// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-015]
 /// Spec: specs/authorization.md § "Ticket-Based Access"
 ///
-/// AC 1 — re-share by a joiner. B holds Read on S and tries to issue an
+/// Re-share by a joiner. B holds Read on S and tries to issue an
 /// invite for S to C. Current behavior: invite issuance is not owner-gated —
 /// a Read joiner CAN re-share S, but the minted ticket is always Read-mode,
 /// so the re-share never exceeds B's own capability.
@@ -80,7 +82,7 @@ async fn read_joiner_re_share_outcome_is_pinned() -> anyhow::Result<()> {
     let root_a = tempfile::tempdir()?;
     let share = create_share(
         &node_a,
-        "story70-reshare",
+        "three-peer-reshare",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
@@ -112,7 +114,7 @@ async fn read_joiner_re_share_outcome_is_pinned() -> anyhow::Result<()> {
         "control: B joined read-only: {joined}"
     );
 
-    // AC 1: B (Read joiner) tries to issue an invite for S to C.
+    // B (Read joiner) tries to issue an invite for S to C.
     let (status, body) = issue_invite(&node_b, &share_id).await?;
     assert_eq!(
         status,
@@ -141,7 +143,7 @@ async fn read_joiner_re_share_outcome_is_pinned() -> anyhow::Result<()> {
 /// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-015]
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"
 ///
-/// AC 2 — capability ceiling. C obtains access to S through B (a Read
+/// Capability ceiling. C obtains access to S through B (a Read
 /// joiner) via B's re-share invite. C's capability must be exactly Read on
 /// every observable surface, and no path through B may mint Write.
 #[tokio::test(flavor = "multi_thread")]
@@ -150,7 +152,7 @@ async fn access_through_read_joiner_never_exceeds_read() -> anyhow::Result<()> {
     let root_a = tempfile::tempdir()?;
     let share = create_share(
         &node_a,
-        "story70-ceiling",
+        "three-peer-ceiling",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
@@ -299,7 +301,7 @@ async fn assert_c_access(
 /// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-016]
 /// Spec: specs/authorization.md § "Peer Revocation"
 ///
-/// AC 3 — revocation cascade. C obtained access through B; A then revokes B
+/// Revocation cascade. C obtained access through B; A then revokes B
 /// outright. Current behavior: revocation is local to the revoking node — it
 /// removes B's grants and whitelist entry on A, but C's second-generation
 /// access is independent and survives the next authorization sweep and
@@ -310,7 +312,7 @@ async fn revoking_the_middle_peer_does_not_cascade_to_third_peer() -> anyhow::Re
     let root_a = tempfile::tempdir()?;
     let share = create_share(
         &node_a,
-        "story70-cascade",
+        "three-peer-cascade",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
@@ -416,7 +418,7 @@ async fn revoking_the_middle_peer_does_not_cascade_to_third_peer() -> anyhow::Re
 /// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-017]
 /// Spec: specs/authorization.md § "Blob-Level Authorization"
 ///
-/// AC 4 — a read-only joiner as a content provider. B joins S read-only and
+/// A read-only joiner as a content provider. B joins S read-only and
 /// mirrors blob X, re-shares S, and then the owner goes offline. C joins
 /// through B's re-share and must still receive X: the bytes come from B, a
 /// peer that itself holds only a Read grant.
@@ -429,7 +431,7 @@ async fn read_joiner_serves_held_content_after_owner_departs() -> anyhow::Result
     tokio::fs::write(root_a.path().join("shared.bin"), &content).await?;
     let share = create_share(
         &node_a,
-        "story70-provider",
+        "three-peer-provider",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;
@@ -504,7 +506,7 @@ async fn read_joiner_serves_held_content_after_owner_departs() -> anyhow::Result
 /// Spec: specs/authorization.md § "Re-Share Transitivity" [AUTH-018]
 /// Spec: specs/authorization.md § "Blob-Level Authorization"
 ///
-/// AC 4 (negative half) — a peer that completed the QUIC handshake but holds
+/// The negative half: a peer that completed the QUIC handshake but holds
 /// no grant is refused both at the authorization gate and on the wire, by the
 /// owner and by a read-only joiner that stores the same blob.
 #[tokio::test(flavor = "multi_thread")]
@@ -516,7 +518,7 @@ async fn unauthorized_peer_is_refused_by_owner_and_read_joiner() -> anyhow::Resu
     tokio::fs::write(root_a.path().join("guarded.bin"), &content).await?;
     let share = create_share(
         &node_a,
-        "story70-outsider",
+        "three-peer-outsider",
         Some(root_a.path().to_str().unwrap()),
     )
     .await?;

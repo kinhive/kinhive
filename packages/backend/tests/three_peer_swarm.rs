@@ -1,4 +1,4 @@
-//! Story 70 — swarm download across three peers (AC 5–6).
+//! Swarm download across three peers.
 //!
 //! A owns share S and B mirrors it read-only; C redeems both A's invite and
 //! B's re-share, so it holds a grant and a trust grant for each of them and
@@ -12,7 +12,7 @@
 //! fallback for blobs the downloader did not fetch, so on the normal share
 //! path neither the race nor its per-provider attribution is observable.
 //! There is no chunked fetch, so a transfer is never split across providers.
-//! Both points are tracked as findings on Story 70.
+//! Both points are recorded as SYNC-002 and SYNC-005.
 
 mod common;
 
@@ -82,7 +82,7 @@ async fn three_way(seed: &[u8]) -> anyhow::Result<Peers> {
     tokio::fs::write(root_owner.path().join("seed.bin"), seed).await?;
     let share = create_share(
         &owner,
-        "story70-swarm",
+        "three-peer-swarm",
         Some(root_owner.path().to_str().expect("utf-8 owner root")),
     )
     .await?;
@@ -220,7 +220,7 @@ async fn swarm_download(payload: Vec<u8>) -> anyhow::Result<()> {
 /// Spec: specs/sync-reconciliation.md § "Content Provider Registry"
 /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-002]
 ///
-/// AC 5 — parallel providers. A and B both hold blob X; C knows both and
+/// Parallel providers. A and B both hold blob X; C knows both and
 /// downloads X through the share stack. The content hash matches and both
 /// providers are registered for X.
 #[tokio::test(flavor = "multi_thread")]
@@ -230,17 +230,17 @@ async fn third_peer_downloads_from_two_registered_providers() -> anyhow::Result<
 
 /// Spec: specs/sync-reconciliation.md § "Multi-Source Download"
 ///
-/// AC 5 — the ≥32 MiB payload the story names for a chunked transfer. Heavy
-/// case: the story budgets large blobs for the local pre-release run.
+/// The ≥32 MiB payload a chunked transfer would need. Heavy case: large
+/// blobs run only in the local pre-release run.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "32 MiB payload; the story defers heavy blobs to the local pre-release run"]
+#[ignore = "32 MiB payload; large blobs run only in the local pre-release run"]
 async fn third_peer_downloads_a_32_mib_blob_from_two_providers() -> anyhow::Result<()> {
     swarm_download(vec![11u8; 32 * 1024 * 1024]).await
 }
 
 /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-004]
 ///
-/// AC 6 — provider loss. The third peer is offline while A publishes X; B
+/// Provider loss. The third peer is offline while A publishes X; B
 /// mirrors it. A (the publisher and original holder) then departs, and the
 /// third peer restarts. The transfer must complete from the surviving
 /// provider and leave no partial file in the mirror.

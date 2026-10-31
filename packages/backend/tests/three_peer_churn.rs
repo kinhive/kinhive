@@ -1,10 +1,10 @@
-//! Story 70 — churn and convergence across three peers (AC 9).
+//! Churn and convergence across three peers.
 //!
 //! A owns share S; B and C join read-only and mirror it. C goes offline while
 //! A edits, renames and deletes files, then restarts. All three peers must
 //! converge to the same file tree and the same document entries.
 //!
-//! AC 10 (concurrent conflicting writes) is not covered: no second writer
+//! Concurrent conflicting writes are not covered: no second writer
 //! exists. `/api/invites/create` always mints a Read ticket and the redeem
 //! path builds a `Capability::Read` document ticket, so a peer other than the
 //! namespace owner cannot write to the shared document.
@@ -58,7 +58,7 @@ async fn wait_for_convergence(
 /// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
 /// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup" [SYNC-001]
 ///
-/// AC 9 — offline third peer. C is stopped while A adds, renames and deletes
+/// Offline third peer. C is stopped while A adds, renames and deletes
 /// files and B mirrors the result; after C restarts, all three peers converge
 /// to an identical file tree and identical document entries.
 #[tokio::test(flavor = "multi_thread")]
@@ -69,7 +69,7 @@ async fn offline_third_peer_converges_after_restart() -> anyhow::Result<()> {
     tokio::fs::write(root_a.path().join("beta.txt"), b"beta v1").await?;
     let share = create_share(
         &node_a,
-        "story70-churn",
+        "three-peer-churn",
         Some(root_a.path().to_str().expect("utf-8 owner root")),
     )
     .await?;

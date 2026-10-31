@@ -1,4 +1,4 @@
-//! Helpers shared by the Story 70 three-peer scenario tests.
+//! Helpers shared by the three-peer scenario tests.
 //!
 //! The scenarios assert observable outcomes only: mirror contents, document
 //! entries, the content-provider registry and the per-provider download

@@ -3,7 +3,7 @@
 ## Status
 
 State: Partial
-Readiness: In-process three-peer scenarios ship for re-share transitivity (AC 1–4), swarm download (AC 5–6) and offline-third-peer convergence (AC 9) in `packages/backend/tests/three_peer_{transitivity,swarm,churn}.rs`. Deferred: corrupt-provider injection (AC 7), revoked/untrusted provider reachability (AC 8), conflicting writes (AC 10 — no write-capable join path exists) and the process-layer script (AC 11). Findings recorded below.
+Readiness: In-process three-peer scenarios ship for re-share transitivity (AC 1–4), swarm download (AC 5–6) and offline-third-peer convergence (AC 9) in `packages/backend/tests/three_peer_{transitivity,swarm,churn}.rs`. Not yet covered: corrupt-provider injection (AC 7), revoked/untrusted provider reachability (AC 8), conflicting writes (AC 10 — no write-capable join path exists) and the process-layer script (AC 11). Findings recorded below.
 Related: Story 55 (multi-peer integration test harness), Story 92 (living docs conformance), SEC-004/005/006 (claim and blob authorization)
 
 ## Story
