@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Partial
-Readiness: Fix implemented in-process — every joined space now runs a neighbor watchdog that re-dials the ticket's peers while it has no live neighbor; the regression test `owner_restart_heals_live_sync_without_joiner_action` (owner restart on a fresh address, joiner untouched) failed before the fix with the live signature (owner doc holds the new entries, joiner doc frozen) and passes after it. The live two-host row (3 of 3 cycles) is pending the next deploy. Original finding: Reproduced live on the two-host deployment (master `2ba746f`, 2026-10-30, restart soak of the Night 1 live gate): after every one of 4 owner backend container restarts, files added on the owner to a pre-restart share did not reach the joiner within 240 s, while a share created after the restart synced its first file in 1.5 s in the same processes. The in-process regression tests from Story 85 (`packages/backend/tests/joiner_restart.rs`) stay green, so they do not model the live topology.
+State: Done
+Readiness: Live gate passed on the two-host deployment (2026-10-31, master `9303380`, deployed with `scripts/hot-patch.sh`): for a pre-restart share with a redeemed joiner, 3 of 3 owner backend restart cycles — a plain file add after each restart reached the joiner within 30 s (measured <1 s / 3.5 s / 1.8 s) with no joiner restart (container start time unchanged) and no re-join; the file added while the owner was down (`during.txt`, cycle 2) applied after the restart, and the post-restart delete tombstoned on the joiner 1.6 s after the delete. Positive log evidence: 25 `re-dialing ticket peers of a joined space without live neighbors` lines on the joiner across the restarts; negative: zero `Aborted sync of NamespaceId(..): NotFound` during the gate (the only such lines in the owner's container log are 8 historical entries from 2026-10-27/28 on long-gone namespaces, none for a gate share). In-process: fix implemented — every joined space now runs a neighbor watchdog that re-dials the ticket's peers while it has no live neighbor; the regression test `owner_restart_heals_live_sync_without_joiner_action` (owner restart on a fresh address, joiner untouched) failed before the fix with the live signature (owner doc holds the new entries, joiner doc frozen) and passes after it. Original finding: Reproduced live on the two-host deployment (master `2ba746f`, 2026-10-30, restart soak of the Night 1 live gate): after every one of 4 owner backend container restarts, files added on the owner to a pre-restart share did not reach the joiner within 240 s, while a share created after the restart synced its first file in 1.5 s in the same processes. The in-process regression tests from Story 85 (`packages/backend/tests/joiner_restart.rs`) stay green, so they do not model the live topology.
 
 ## Story
 
@@ -58,14 +58,18 @@ pass because both endpoints share discovery/addressing state that the live hosts
 
 ## Acceptance Criteria
 
-- [ ] Given a share with a redeemed joiner, When the owner backend restarts and a file is added,
+- [x] Given a share with a redeemed joiner, When the owner backend restarts and a file is added,
       Then it reaches the joiner within 30 s without any joiner restart or re-join — on the live
       two-host deployment, 3 of 3 cycles. (In-process: met within 30 s by
-      `owner_restart_heals_live_sync_without_joiner_action`; live gate pending deploy.)
+      `owner_restart_heals_live_sync_without_joiner_action`. Live gate 2026-10-31, master
+      `9303380`: 3 of 3 cycles within 30 s — measured <1 s / 3.5 s / 1.8 s — joiner never
+      restarted or re-joined.)
 - [x] Given a file added on the owner while sync was stalled, When sync resumes, Then that file
-      also reaches the joiner. (`during.txt`, written while the owner was down, in the same test.)
+      also reaches the joiner. (`during.txt`, written while the owner was down, in the same test;
+      live gate 2026-10-31: applied after the restart, cycle 2.)
 - [x] Given the same scenario, When a tombstone (delete) is made after the owner restart, Then it
-      applies on the joiner. (`before.txt` delete in the same test, within 30 s.)
+      applies on the joiner. (`before.txt` delete in the same test, within 30 s.; live gate
+      2026-10-31: applied 1.6 s after the delete, after cycle 3.)
 - [x] A regression test reproduces the stall before the fix and passes after it.
       (`packages/backend/tests/joiner_restart.rs`; before the fix: owner doc `[after, before,
 during]`, joiner doc `[before]` after 30 s.)
