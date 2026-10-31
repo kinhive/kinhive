@@ -2,15 +2,22 @@
 
 ## Status
 
-State: Implemented
+State: Done
 Readiness: Fix shipped in this change set (one commit + PR). TDD: the acceptance tests were red
 before the fix — the update kept `[max_uses 1, expires_after 600]` from a `[max_uses 1]` request
 and an added time limit gated no claim — and green after. Gate green locally: fmt, clippy
 `--tests -- -D warnings`, full backend test suite, `check-spec-ids`/`check-spec-links` clean. The
 60 s figure of the second criterion is proven without a 60 s wall-clock wait: the regenerated
 policies are evaluated at `created_at + 61 s` (denied) and `created_at + 59 s` (allowed) on the
-exact `[expires_after 60]` set, and the end-to-end claim test uses a 2 s limit. Re-running the
-original live repro against a deployed host is deploy-gated and happens with the next release.
+exact `[expires_after 60]` set, and the end-to-end claim test uses a 2 s limit. Live repro passed
+on the two-host deployment (2026-10-31, master `9303380`, deployed with `scripts/hot-patch.sh`):
+`[max_uses 3, expires_after 600]` updated with `[max_uses 1]` answered exactly `[max_uses 1]`
+with `expiresAt` null (projected set identical); a no-time-limit ticket updated with
+`[expires_after 60]` projected `expiresAt = created_at + 60 s`, and a claim at +62 s was denied
+(HTTP 403). The live denial is the claim gate's expiry check backed by the re-derived expiry
+("ticket unavailable"); the Cedar deny at `created_at + 61 s` for both the ticket and the
+claim-gate policy is proven in-process by
+`constraint_update_adding_time_limit_regenerates_claim_policy`.
 
 ## Story
 
@@ -48,9 +55,12 @@ projected ticket constraint set" and regenerates the Cedar policy. The handler o
 ## Acceptance Criteria
 
 - [x] Given a pending ticket with `[max_uses 3, expires_after 600]`, When it is updated with
-      `[max_uses 1]`, Then the projected set and the response are exactly `[max_uses 1]`.
+      `[max_uses 1]`, Then the projected set and the response are exactly `[max_uses 1]`. (Live
+      repro 2026-10-31: response and projected set exactly `[max_uses 1]`, `expiresAt` null.)
 - [x] Given a pending ticket without a time limit, When it is updated with
-      `[expires_after 60]`, Then a claim after 60 s is denied by the regenerated policy.
+      `[expires_after 60]`, Then a claim after 60 s is denied by the regenerated policy. (Live
+      repro 2026-10-31: `expiresAt` re-derived as `created_at + 60 s`; claim at +62 s denied,
+      HTTP 403.)
 - [x] Given an event log written before the change, When it replays, Then max-uses-only updates
       project as before.
 - [x] The spec statement is bound to a test (`check:spec-links`).
