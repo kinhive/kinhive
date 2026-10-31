@@ -29,7 +29,6 @@
 | 70  | [Three-peer scenario tests (transitivity, swarm download, churn)]([User-story-70]three-peer-scenario-tests.md)                                                      | 📐     |
 | 75  | [Scrub sensitive history before public release]([User-story-75]scrub-sensitive-history-before-public-release.md)                                                    | 📐     |
 | 76  | [Synology NAS deployment validation (first self-host)]([User-story-76]synology-nas-deployment-validation.md)                                                        | 📐     |
-| 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                                           | 📐     |
 | 84  | [Web UI information hierarchy — Overview, Settings and folder suggestions]([User-story-84]web-ui-information-hierarchy.md)                                          | 📐     |
 | 86  | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md)                                                                                                | 📐     |
 | 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                                          | 📐     |
@@ -87,6 +86,8 @@
 | 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |
 | 110 | [Deterministic Activity-Card Layout Assertion in ui-smoke (Finding 10)]([User-story-110]ui-smoke-finding-10-layout-settle-race.md)                                  | 🟡     |
 | 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                                      | ✅     |
+| 105 | [Ticket constraint update replaces the whole constraint set]([User-story-105]ticket-constraint-update-replaces-whole-set.md)                                        | 🟡     |
+| 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |
 | 28  | [SPDD AI-First Workflow Guardrails]([User-story-28]spdd-ai-first-workflow-guardrails.md)                                                                            | ✅     |
 | 43  | [CI Minutes Budget Reduction]([User-story-43]ci-minutes-budget-reduction.md)                                                                                        | ✅     |
 | 67  | [Upgrade the Iroh Crate Family to 1.4.x]([User-story-67]upgrade-iroh-family-to-1-4-x.md)                                                                            | ✅     |
@@ -95,6 +96,7 @@
 | 82  | [Drawer navigation with a shared navigation source]([User-story-82]web-ui-drawer-navigation.md)                                                                     | ✅     |
 | 85  | [Restart stops live sync for existing shares]([User-story-85]restart-stops-live-sync.md)                                                                            | ✅     |
 | 87  | [Re-issued entitlements inherit the original expiry and cannot be claimed]([User-story-87]reissued-entitlement-expiry-projection.md)                                | ✅     |
+| 83  | [UI terminology dictionary and user-facing copy cleanup]([User-story-83]web-ui-terminology-dictionary.md)                                                           | ✅     |
 | 92  | [Living Docs Conformance]([User-story-92]living-docs-conformance.md)                                                                                                | ✅     |
 | 95  | [Advisory Fire Recording and FP Rate]([User-story-95]advisory-fire-recording-and-fp-rate.md)                                                                        | ✅     |
 | 103 | [Owner restart stalls live sync for existing shares on the live hosts]([User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md)                             | ✅     |
