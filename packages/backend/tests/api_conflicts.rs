@@ -363,7 +363,7 @@ async fn resolve_conflict_without_remote_entry_returns_bad_request() -> anyhow::
     .await
 }
 
-/// Spec: specs/sync-reconciliation.md § "Conflict Recording"
+/// Spec: specs/sync-reconciliation.md § "Bulk Conflict Resolution" [CONF-001]
 #[tokio::test]
 async fn resolve_all_conflicts_reports_failed_count() -> anyhow::Result<()> {
     with_app_state(|app, state, dir| async move {

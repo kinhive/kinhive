@@ -189,7 +189,7 @@ async fn share_create_persists_distinct_per_space_authors() -> anyhow::Result<()
     .await
 }
 
-/// Spec: specs/watcher-behavior.md § "Watcher Origin Tracking"
+/// Spec: specs/watcher-behavior.md § "Watcher Origin Tracking" [WATCH-007]
 #[tokio::test]
 async fn share_create_waits_for_watcher_initial_scan_before_returning() -> anyhow::Result<()> {
     with_app_state(|app, state, _dir| async move {

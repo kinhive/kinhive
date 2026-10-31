@@ -191,7 +191,7 @@ async fn invite_list_returns_empty_for_unknown_space() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Self-Join Rejection"
+/// Spec: specs/authorization.md § "Self-Join Rejection" [JOIN-001]
 #[tokio::test]
 async fn redeem_own_invite_returns_bad_request() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {

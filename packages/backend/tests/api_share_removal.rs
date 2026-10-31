@@ -129,7 +129,7 @@ async fn remove_share_with_invalid_id_returns_400() -> anyhow::Result<()> {
 }
 
 /// Spec: specs/space-identity.md § "Space Removal"
-/// Spec: specs/watcher-behavior.md § "Watcher Lifecycle"
+/// Spec: specs/watcher-behavior.md § "Watcher Lifecycle" [WATCH-006]
 #[tokio::test]
 async fn remove_share_with_active_watcher_handles_gracefully() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {

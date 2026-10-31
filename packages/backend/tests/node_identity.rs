@@ -6,7 +6,7 @@ use backend_rs::{auth::AuthHook, create_app_with_state};
 
 /// Two starts over the same data dir must present the same node identity —
 /// tickets, entitlements and trust grants are keyed to it.
-/// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+/// Spec: specs/endpoint-runtime.md § "Node Identity Persistence" [IROH-003]
 #[tokio::test]
 async fn node_identity_survives_restart() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
@@ -32,7 +32,7 @@ async fn node_identity_survives_restart() -> anyhow::Result<()> {
 }
 
 /// Fresh data dirs get fresh identities.
-/// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+/// Spec: specs/endpoint-runtime.md § "Node Identity Persistence" [IROH-003]
 #[tokio::test]
 async fn distinct_data_dirs_get_distinct_identities() -> anyhow::Result<()> {
     let a = tempfile::tempdir()?;

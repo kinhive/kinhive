@@ -325,7 +325,7 @@ async fn invite_joined_share_is_read_only() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Entitlement Security Properties"
+/// Spec: specs/authorization.md § "Entitlement Security Properties" [AUTH-014]
 #[tokio::test]
 async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Result<()> {
     with_app(|app, _dir| async move {
@@ -399,7 +399,7 @@ async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Resul
     .await
 }
 
-/// Spec: specs/authorization.md § "Entitlement Security Properties"
+/// Spec: specs/authorization.md § "Entitlement Security Properties" [AUTH-014]
 #[tokio::test]
 async fn share_join_rejects_entitlement_from_different_space_when_ticket_string_differs()
 -> anyhow::Result<()> {

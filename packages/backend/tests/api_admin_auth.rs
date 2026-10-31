@@ -22,7 +22,7 @@ fn get_request(uri: &str) -> anyhow::Result<Request<axum::body::Body>> {
         .body(axum::body::Body::empty())?)
 }
 
-/// Spec: specs/operator-auth.md § "Token Verification"
+/// Spec: specs/operator-auth.md § "Token Verification" [OPAUTH-004]
 #[tokio::test(flavor = "multi_thread")]
 async fn request_without_token_is_rejected() -> anyhow::Result<()> {
     let node = TestNode::start().await?;
@@ -48,7 +48,7 @@ async fn request_without_token_is_rejected() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spec: specs/operator-auth.md § "Token Verification"
+/// Spec: specs/operator-auth.md § "Token Verification" [OPAUTH-005]
 #[tokio::test(flavor = "multi_thread")]
 async fn wrong_token_is_rejected() -> anyhow::Result<()> {
     let node = TestNode::start().await?;
@@ -70,7 +70,7 @@ async fn wrong_token_is_rejected() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spec: specs/operator-auth.md § "Token Verification"
+/// Spec: specs/operator-auth.md § "Token Verification" [OPAUTH-004]
 #[tokio::test(flavor = "multi_thread")]
 async fn non_bearer_authorization_schemes_are_rejected() -> anyhow::Result<()> {
     let node = TestNode::start().await?;
@@ -98,7 +98,7 @@ async fn non_bearer_authorization_schemes_are_rejected() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spec: specs/operator-auth.md § "Token Verification"
+/// Spec: specs/operator-auth.md § "Token Verification" [OPAUTH-004]
 #[tokio::test(flavor = "multi_thread")]
 async fn valid_token_is_accepted() -> anyhow::Result<()> {
     let node = TestNode::start().await?;
@@ -121,7 +121,7 @@ async fn valid_token_is_accepted() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spec: specs/operator-auth.md § "Trust Boundary"
+/// Spec: specs/operator-auth.md § "Trust Boundary" [OPAUTH-001]
 #[tokio::test(flavor = "multi_thread")]
 async fn mutating_routes_require_the_token() -> anyhow::Result<()> {
     let node = TestNode::start().await?;
@@ -150,7 +150,7 @@ async fn mutating_routes_require_the_token() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spec: specs/operator-auth.md § "Trust Boundary"
+/// Spec: specs/operator-auth.md § "Trust Boundary" [OPAUTH-001]
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_is_gated_not_only_mutating_ones() -> anyhow::Result<()> {
     let node = TestNode::start().await?;
@@ -204,7 +204,7 @@ async fn explicit_credentials_stay_authoritative() -> anyhow::Result<()> {
 }
 
 /// The 401 body is the shared `ErrorResponse` wire shape.
-/// Spec: specs/operator-auth.md § "Token Verification"
+/// Spec: specs/operator-auth.md § "Token Verification" [OPAUTH-006]
 #[tokio::test(flavor = "multi_thread")]
 async fn unauthorized_body_matches_error_contract() -> anyhow::Result<()> {
     let node = TestNode::start().await?;
@@ -214,6 +214,14 @@ async fn unauthorized_body_matches_error_contract() -> anyhow::Result<()> {
         .clone()
         .oneshot(get_request("/api/nodeInfo")?)
         .await?;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response
+            .headers()
+            .get("www-authenticate")
+            .and_then(|v| v.to_str().ok()),
+        Some("Bearer realm=\"kinhive\"")
+    );
     let bytes = response.into_body().collect().await?.to_bytes();
     let body: serde_json::Value = serde_json::from_slice(&bytes)?;
     assert_eq!(body["error"], "unauthorized");

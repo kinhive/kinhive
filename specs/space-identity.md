@@ -31,7 +31,7 @@ Implementation and API changes to support multi-path Spaces are out of scope unt
 
 <!-- Informed by: [User-story-3] -->
 
-When a Space is created:
+When a Space is created (`POST /api/shareCreate`):
 
 1. A new iroh-docs document is created
 2. A fresh per-space `AuthorId` is generated via `docs.author_create()` and persisted in the `space_authors` table
@@ -87,7 +87,7 @@ Without per-space authors, a peer with read access to Spaces X and Y sees the sa
 
 <!-- Informed by: [User-story-3] -->
 
-Removal disables a Space; it does not purge it. When a Space is removed:
+Space removal (`POST /api/shareRemove`) disables a Space; it does not purge it. When a Space is removed:
 
 1. The iroh document is kept in the local store (not dropped) — the mirror files, blobs and event history stay in place
 2. Every `Pending` and `Claimed` ticket for the Space is revoked (cascade to entitlements)
@@ -110,7 +110,8 @@ Two capability levels exist:
 
 <!-- Informed by: [User-story-3] -->
 
-Root paths are validated before use:
+Root paths are validated before use (`POST /api/validatePath` reports the verdict for a
+candidate path):
 
 - System mount points (e.g., `/`, `/boot`, `/proc`) are rejected for share source
 - System mount points are rejected for download targets

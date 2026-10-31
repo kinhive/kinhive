@@ -802,7 +802,7 @@ mod tests {
     use super::{load_or_create_secret_key, parse_bind_port, stats_bind_hosts};
 
     /// The control-plane listeners default to dual-stack loopback.
-    /// Spec: specs/operator-auth.md § "Network Binding"
+    /// Spec: specs/operator-auth.md § "Network Binding" [OPAUTH-007]
     #[test]
     fn stats_bind_hosts_default_to_dual_loopback() {
         assert_eq!(stats_bind_hosts(None), ["127.0.0.1", "::1"]);
@@ -819,7 +819,7 @@ mod tests {
 
     /// Explicit bind hosts win — a single address or a comma-separated list
     /// (e.g. `::` for a dual-stack container network).
-    /// Spec: specs/operator-auth.md § "Network Binding"
+    /// Spec: specs/operator-auth.md § "Network Binding" [OPAUTH-007]
     #[test]
     fn stats_bind_hosts_honour_explicit_values() {
         assert_eq!(stats_bind_hosts(Some("0.0.0.0".to_string())), ["0.0.0.0"]);
@@ -835,7 +835,7 @@ mod tests {
     }
 
     /// A configured port parses through.
-    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning"
+    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning" [IROH-001]
     #[test]
     fn parse_bind_port_accepts_valid_port() {
         assert_eq!(parse_bind_port(Some("20123".to_string())), Some(20123));
@@ -844,7 +844,7 @@ mod tests {
     }
 
     /// Missing, invalid, or `0` values keep the ephemeral-port default.
-    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning"
+    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning" [IROH-002]
     #[test]
     fn parse_bind_port_falls_back_to_ephemeral_default() {
         assert_eq!(parse_bind_port(None), None);
@@ -856,7 +856,7 @@ mod tests {
     }
 
     /// First run generates and persists the key; later runs load the same one.
-    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence" [IROH-003]
     #[test]
     fn load_or_create_secret_key_persists_identity() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
@@ -868,7 +868,7 @@ mod tests {
     }
 
     /// The key file is readable only by the owner.
-    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence" [IROH-003]
     #[test]
     #[cfg(unix)]
     fn load_or_create_secret_key_file_is_0600() -> anyhow::Result<()> {
@@ -886,7 +886,7 @@ mod tests {
 
     /// A corrupt (wrong-length) key file is a hard error, never a silent
     /// regenerate that would change identity.
-    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence" [IROH-004]
     #[test]
     fn load_or_create_secret_key_rejects_corrupt_file() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
@@ -900,7 +900,7 @@ mod tests {
     }
 
     /// Fresh data dirs get fresh identities.
-    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
+    /// Spec: specs/endpoint-runtime.md § "Node Identity Persistence" [IROH-003]
     #[test]
     fn load_or_create_secret_key_distinct_dirs_distinct_ids() -> anyhow::Result<()> {
         let a = tempfile::tempdir()?;

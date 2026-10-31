@@ -43,7 +43,7 @@ async fn recv_matching_within(
     }
 }
 
-/// Spec: specs/watcher-behavior.md § "OS-Native Watching with Polling Fallback"
+/// Spec: specs/watcher-behavior.md § "OS-Native Watching with Polling Fallback" [WATCH-004]
 #[tokio::test(flavor = "multi_thread")]
 async fn notify_create_modify_delete_detected_within_500ms() -> Result<()> {
     let root = tempdir()?;

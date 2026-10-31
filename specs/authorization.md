@@ -103,6 +103,20 @@ restores state by event replay (§ "Whitelist and Trust Persistence";
 | `expired`   | Denied (AUTH-001) — `claim_security.rs`, `join_pipeline_tests.rs`                                                                       | The deadline-aware sweep flips the status and revokes the grants — `api_grants.rs` | Replayed as `expired`, grants stay revoked — `api_authorization.rs`         | Denied once the sweep revoked the grant — `api_grants.rs`            |
 | `revoked`   | Denied (AUTH-001) — `api_authorization.rs`, `e2e_sync.rs`                                                                               | Owner-driven; the sweep enforces the pending grant revocations — `api_grants.rs`   | `Revoked` and `GrantRevoked` survive replay — `api_authorization.rs`        | Denied — the grant was revoked with it — `api_grants.rs`             |
 
+## § Self-Join Rejection
+
+<!-- Informed by: [User-story-108] -->
+
+- **JOIN-001 (MUST).** `POST /api/invites/redeem` with an invite string whose source nodes
+  include this node answers `400 Bad Request` with an error naming the self-join — a node
+  never joins a Space it already owns through its own invite. Enforcing test:
+  `packages/backend/tests/api_invites.rs::redeem_own_invite_returns_bad_request`.
+
+Self-join rejection is the check named by the AUTH-014 order of checks below. A consumer
+re-joining through an already-bound ticket is a re-join, not a self-join, and the remote
+path (an invite with no local ticket) rejects the same way — both are UNBOUND (no test
+covers either).
+
 ## § Entitlement Security Properties
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md -->
@@ -309,6 +323,35 @@ A wildcard trust grant with `space_id: "*"` effectively represents "I trust this
 - Adding "trusted users" who have no active spaces yet
 - Pre-authorizing peers for future content
 - Expressing a relationship that exists independently of content
+
+## § Trust API Contract
+
+<!-- Informed by: [User-story-108] -->
+
+The trust surface is four owner-authority routes (OPAUTH-001): `POST /api/trust/grant`,
+`DELETE /api/trust/grant`, `GET /api/trust/grants` and `GET /api/trust/discoverable`. All
+four manage or report the grants of § "Directional Trust Model".
+
+- **TRUST-001 (MUST).** `POST /api/trust/grant` with `{granteeNodeId, spaceId, canDiscover,
+canSyncFrom, canAnnounceTo}` creates the grant for (grantee, space) or updates its
+  capabilities in place, answering `200` with `{"ok":true}`; a repeat POST for the same pair
+  changes the existing grant, and grants for different spaces of one peer stay independent.
+  An empty `granteeNodeId` or `spaceId` answers `400`. Enforcing tests:
+  `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
+  `trust_grant_update_changes_caps`, `trust_grant_validation_rejects_empty_fields`,
+  `trust_multiple_spaces_per_peer`).
+- **TRUST-002 (MUST).** `DELETE /api/trust/grant` with `{granteeNodeId, spaceId}` revokes
+  that grant and answers `200` with `{"ok":true,"revoked":<bool>}`; a pair with no grant
+  answers `200` with `revoked:false`. Enforcing tests: `packages/backend/tests/api_trust.rs`
+  (`trust_revoke_removes_grant`, `trust_revoke_nonexistent_returns_false`).
+- **TRUST-003 (MUST).** `GET /api/trust/grants` answers `200` with exactly this node's
+  outgoing grants — one row per (grantee, space) carrying the three capability flags.
+  Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
+  `trust_multiple_spaces_per_peer`).
+- **TRUST-004 (MUST).** `GET /api/trust/discoverable` answers `200` with the grants other
+  peers have issued to this node where `canDiscover` is set — one row per (granter, space)
+  carrying `canSyncFrom` and `canAnnounceTo`. Enforcing test:
+  `packages/backend/tests/api_trust.rs::discoverable_lists_inbound_can_discover_grants`.
 
 ## § Event Compaction
 

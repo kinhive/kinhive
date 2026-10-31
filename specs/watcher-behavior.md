@@ -25,6 +25,16 @@ Each watcher attempts OS-native file watching first:
 4. Polling uses adaptive backoff: starts at 10 seconds (`WATCHER_POLL_MIN_SECS`), backs off to 120 seconds (`WATCHER_POLL_MAX_SECS`) when idle, resets to minimum on detected changes
 5. Polling scans are serialized — the next poll waits for the previous scan to complete
 
+- **WATCH-004 (MUST).** A create, modify or delete on the watched root surfaces to the sync
+  pipeline within the debounce window (`WATCHER_DEBOUNCE_TIME_MS`, default 500 ms).
+  Enforcing test:
+  `packages/backend/tests/notify_latency.rs::notify_create_modify_delete_detected_within_500ms`.
+- **WATCH-005 (MUST).** The watcher timing configuration is `WATCHER_DEBOUNCE_TIME_MS`
+  (default 500), `WATCHER_POLL_MIN_SECS` (default 10), `WATCHER_POLL_MAX_SECS` (default 120)
+  and `WATCHER_POLL_BACKOFF_FACTOR` (default 2), and out-of-range values clamp to the
+  nearest documented bound. Enforcing tests: `fs::watcher_config::tests`
+  (`from_env_uses_documented_defaults`, `from_env_clamps_invalid_values`).
+
 ## § Change Detection
 
 <!-- Informed by: [User-story-5] -->
@@ -76,6 +86,12 @@ not consult them.
 - **Stop**: when a Space is removed
 - **Restore**: on application startup, all Write-capable Spaces with persisted root paths get watchers restored
 
+- **WATCH-006 (MUST).** Removing a Space stops its watcher and the removal completes cleanly
+  while the watcher is active. Enforcing test:
+  `packages/backend/tests/api_share_removal.rs::remove_share_with_active_watcher_handles_gracefully`.
+  The Start and Restore bullets are UNBOUND (no test asserts the creation-time start or the
+  startup restore).
+
 ## § Mount Validation
 
 <!-- Informed by: docs/05-project-structure-and-guidelines.md, specs/ui-components.md -->
@@ -110,3 +126,9 @@ Write-capable Spaces with local roots await this readiness before read-sync is
 started. That guarantees `mirror_state` is populated with files that already
 exist locally before the first read-sync reconciliation pass considers remote
 document entries.
+
+**WATCH-007 (MUST).** Creating a Space with a root path waits for the watcher's initial
+baseline scan before the create request returns, so `mirror_state` holds the pre-existing
+local files before the first read-sync pass. Enforcing test:
+`packages/backend/tests/api_shares.rs::share_create_waits_for_watcher_initial_scan_before_returning`.
+The polling-fallback readiness half (first `incremental_scan()`) is UNBOUND.

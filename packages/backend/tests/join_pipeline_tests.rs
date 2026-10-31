@@ -239,7 +239,7 @@ async fn step1_falls_back_to_entitlement_when_ticket_string_rebuilt() {
     assert_eq!(validated.record.id, "t-1");
 }
 
-/// Spec: specs/authorization.md § "Entitlement Security Properties"
+/// Spec: specs/authorization.md § "Entitlement Security Properties" [AUTH-014]
 #[tokio::test]
 async fn step1_rejects_entitlement_fallback_for_another_space() {
     let ctx = TestPipelineState::new().await;
