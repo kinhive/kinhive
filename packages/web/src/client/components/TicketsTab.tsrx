@@ -51,6 +51,11 @@ function statusPillClass(status: TicketStatus): string {
   }
 }
 
+// Revocation is valid from pending and claimed; expired and revoked answer with their current state.
+function isRevocable(status: TicketStatus): boolean {
+  return status === "pending" || status === "claimed";
+}
+
 // Invites group under their folder in first-appearance order.
 function groupTicketsByShare(tickets: IssuedTicket[]): {
   shareId: string;
@@ -151,7 +156,7 @@ export component TicketsTab(&{
                   onClick={() => {
                     onRevokeTicket(ticket.id);
                   }}
-                  disabled={ticket.status !== "pending"}
+                  disabled={!isRevocable(ticket.status)}
                 >
                   {t("links.disable")}
                 </button>

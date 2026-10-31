@@ -85,6 +85,7 @@
 | 108 | [Contracts for Unspecced API Surface and Unbound Specs]([User-story-108]contracts-for-unspecced-api-and-unbound-specs.md)                                           | 🟡     |
 | 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |
 | 110 | [Deterministic Activity-Card Layout Assertion in ui-smoke (Finding 10)]([User-story-110]ui-smoke-finding-10-layout-settle-race.md)                                  | 🟡     |
+| 111 | [The web UI cannot turn off a claimed link]([User-story-111]ticket-revoke-ui-claimed.md)                                                                            | 🟡     |
 | 13  | [Ticket Re-Sharing with Entitlement Isolation]([User-story-13]ticket-re-sharing-with-entitlement-isolation.md)                                                      | ✅     |
 | 105 | [Ticket constraint update replaces the whole constraint set]([User-story-105]ticket-constraint-update-replaces-whole-set.md)                                        | 🟡     |
 | 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |

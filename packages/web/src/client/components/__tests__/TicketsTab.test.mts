@@ -192,6 +192,28 @@ describe("TicketsTab", () => {
 		expect((revokeButtons[1] as HTMLButtonElement).disabled).toBe(true);
 	});
 
+	it("enables revoke for a claimed invite and keeps it disabled for expired or revoked invites", () => {
+		const baseTicket = mockIssued[0] as IssuedTicket;
+		const el = mountTicketsTab({
+			issuedTickets: [
+				{ ...baseTicket, id: "t-claimed", status: "claimed" },
+				{ ...baseTicket, id: "t-expired", status: "expired" },
+				{ ...baseTicket, id: "t-revoked", status: "revoked" },
+			],
+			ticketsError: null,
+			onRevokeTicket: vi.fn(),
+			shares: mockShares,
+		});
+		const revokeButtons = [
+			...el.querySelectorAll("button"),
+		] as HTMLButtonElement[];
+		expect(revokeButtons.map((button) => button.disabled)).toEqual([
+			false,
+			true,
+			true,
+		]);
+	});
+
 	it("calls onRevokeTicket when revoke is clicked", () => {
 		const onRevoke = vi.fn();
 		const el = mountTicketsTab({

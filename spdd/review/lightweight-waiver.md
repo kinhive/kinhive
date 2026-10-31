@@ -7,6 +7,13 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 
 ---
 
+## 2026-10-31 — fix(web): turn off a claimed link from the tickets tab (Story 111)
+
+- Scope: packages/web/src/client/components/TicketsTab.tsrx (revoke gate: enabled for `pending` and `claimed`, disabled for `expired` and `revoked`), packages/web/src/client/components/**tests**/TicketsTab.test.mts (per-status revoke-button regression test), specs/ui-components.md (§ Tickets Tab — button availability restated with the states revocation is valid from), requirements/[User-story-111]ticket-revoke-ui-claimed.md (new card, State Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Root-cause bugfix closing the UI half of Story 89 — the backend `/api/tickets/revoke` gate and its cascade already accept `Pending | Claimed`; the change is one status predicate plus its test, with no new API surface, schema, policy or i18n string.
+- Risk check: TDD — the per-status test failed before the change (`claimed` rendered `disabled: true`) and passes after; the pre-existing pending-enabled and revoked-disabled expectations stay green; eslint, prettier, web unit and integration suites run locally.
+- Follow-up: none — the web UI now matches the documented revocation contract in both states.
+
 ## 2026-10-31 — docs(specs): ticket state machine diagram (PR #118 review)
 
 - Scope: specs/ticket-lifecycle.md (§ Ticket State Machine: Mermaid `stateDiagram-v2` of the reducer's transitions), spdd/review/lightweight-waiver.md (this entry).
@@ -27,18 +34,21 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Test-only bugfix with a measured root cause closing the acceptance criteria of user story 104 — no product code, API, schema or policy change.
 - Risk check: RED measured before the fix (3 of 3 navigating mobile tests timing out on the nav click under the slow-edge knobs, matching the live signature); the whole suite green after in three modes (3 s bundle delay, bundle + probe throttle, unthrottled — 45 passed each); boot-state tests untouched and green; prettier/eslint, web unit 229/229, web integration 28/28 and `pnpm test:e2e:quick` (14 passed) green.
 - Follow-up: live-edge verification — `ui-smoke` 3 times per host after the next deploy — then Story 104 closes to Done.
+
 ## 2026-10-31 — docs(specs): API route contracts and statement IDs for unbound rules (Story 108)
 
 - Scope: specs/api-surface.md (§ Route Coverage — every OpenAPI route named in a spec contract or listed as OpenAPI-only), specs/authorization.md (§ Trust API Contract TRUST-001..004, § Self-Join Rejection JOIN-001), specs/sync-reconciliation.md (§ Bulk Conflict Resolution CONF-001, § Multi-Source Download FETCH-001..003), specs/operator-auth.md (OPAUTH-001..007), specs/watcher-behavior.md (WATCH-004..007), specs/endpoint-runtime.md (IROH-001..004), specs/space-identity.md (shareCreate/shareRemove/validatePath named in their governing sections), Spec: bindings in packages/backend/tests/{api_trust,api_conflicts,api_invites,multi_source_download,api_admin_auth,iroh_bind_port,node_identity,api_shares,api_share_removal,notify_latency,api_authorization,join_pipeline_tests}.rs and comment-only Spec: lines in packages/backend/src/{admin_token,lib,fs/watcher_config}.rs, one new endpoint test plus one extended assertion in api_admin_auth.rs, requirements/[User-story-108]contracts-for-unspecced-api-and-unbound-specs.md (State Defined -> Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
 - Why lightweight: Living-spec documentation of current behavior and test-to-spec bindings; one new test and one extended assertion bind existing contracts; no behavior change.
 - Risk check: `pnpm check:spec-ids` green (91/91 IDs cited, 0 findings) and `pnpm check:spec-links` green on the change; the touched test targets run locally (see the PR for the recorded results).
 - Follow-up: the UNBOUND markers this story leaves in place (token rotation path, re-join exemption, remote self-join path, bind-port startup failure, poll-fallback readiness, resolve-all empty case) are the next conformance-audit findings.
+
 ## 2026-10-31 — docs(specs): Story 107 ticket lifecycle matrix + spec-link integrity
 
 - Scope: specs/ticket-lifecycle.md (§ Ticket State Machine matrix with restart column, § Cross-Version Enum Compatibility, TLC-003 in § Ticket Constraint System), specs/sync-reconciliation.md (§ Sync Lifecycle matrix), specs/authorization.md (§ Self-Join Rejection), specs/ui-components.md (§ Share and Join Forms / Mount Quick Select; unwrapped the § "Probe-First Auth Gate" reference), specs/web-infrastructure.md (TB-WEB-PATH heading matched to its references), scripts/check-spec-links.sh (§ reference resolution + --self-test fixture), packages/backend/src/domain/ticket_policy.rs (unknown-constraint rejection test), Spec: line retargets in packages/backend/tests/{reducer_tests,e2e_sync,e2e_backend_multi_app,multi_source_download,api_authorization,join_pipeline_tests}.rs and the web test files + packages/web/e2e/ui-smoke.spec.mts, requirements/[User-story-107]ticket-lifecycle-matrix-and-spec-link-integrity.md (State Defined -> Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
 - Why lightweight: Living-spec documentation of current behavior, spec-traceability tooling and one unit test binding an existing contract; no behavior change.
 - Risk check: `pnpm check:spec-links` green (living surface fully resolved; 68/68 spec IDs cited) and its new self-test proves unresolvable § headings fail the gate; the unit test passes; fmt/clippy/nextest run locally (see the PR for the recorded results).
 - Follow-up: file the matrix cells marked `UNBOUND` as conformance-audit findings; Story 108 builds its contract sections on the new checker.
+
 ## 2026-10-31 — docs(stories): Story 13/87 live gate — expired-ticket re-share is claimable
 
 - Scope: requirements/[User-story-13]ticket-re-sharing-with-entitlement-isolation.md (AC2 ticked, State Blocked -> Done), requirements/[User-story-87]reissued-entitlement-expiry-projection.md (State Implemented -> Done with the live evidence), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
@@ -52,12 +62,14 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Docs-only reconciliation of measured live evidence on the two-host deployment; no code, spec or script change.
 - Risk check: Zero runtime impact. Evidence measured on the deployed build (master `9303380`, hot-patched): Story 103 gate 3/3 owner-restart cycles with adds within 30 s, down-window file and post-restart tombstone applied, joiner never restarted; Story 105 repro passed (constraint set replaced exactly, claim after the added 60 s limit denied, HTTP 403). No infrastructure identifiers in the cards (host-a/host-b only).
 - Follow-up: none — Story 85, Story 103 and Story 105 are the closing cards for the Night 1 live-gate findings.
+
 ## 2026-10-31 — fix(tickets): revoke a fully-claimed ticket (Story 89)
 
 - Scope: packages/backend/src/handlers/tickets.rs (revocation gate covers `Pending | Claimed`), packages/backend/tests/api_tickets.rs (claimed-revoke regression test; the 409 test now revokes through the API), specs/ticket-lifecycle.md (§ Ticket Revocation), requirements/[User-story-89]ticket-revoke-claimed-noop.md (State Defined -> Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
 - Why lightweight: Root-cause bugfix closing user story 89 acceptance criteria — the handler gate excluded the claimed state and the cascade itself is unchanged; no new API surface, schema or policy.
 - Risk check: TDD — the claimed-revoke test failed before the fix with the live signature (`claimed` returned instead of `revoked`) and passes after; the pending revoke path, the 409 re-share path, Story 87's re-issue window, Story 101's rejection and Story 105's constraint semantics stay green; full backend gate run locally.
 - Follow-up: re-run the live repro on a deployed host with the next release, then close the card to Done.
+
 ## 2026-10-31 — fix(backend): removed Spaces stay removed across a restart (Story 106)
 
 - Scope: packages/backend/src/store/projection_cache.rs (removed_share_ids removal projection), packages/backend/src/services/share_service.rs (resume_local_doc_syncs, rebuild_blob_share_index and list_spaces skip removed Spaces), packages/backend/src/handlers/join_pipeline.rs (resume_joined_doc_syncs skips removed Spaces), packages/backend/src/lib.rs (startup resume wiring), packages/backend/src/sync/progress.rs (ReadSyncManager::is_running), packages/backend/tests/space_removal_restart.rs (new removal × restart integration tests), packages/backend/tests/{api_authorization,join_pipeline_tests}.rs ([AUTH-014] Spec citations), packages/backend/tests/blob_auth_security.rs (rebuild_blob_share_index call), specs/space-identity.md (SPACE-004 removal × restart contract; § Space Listing without the dead `meta:rootPath` premise), requirements/[User-story-106]space-removal-restart-contract.md (State Defined -> Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
