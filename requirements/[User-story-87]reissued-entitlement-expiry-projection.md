@@ -2,13 +2,22 @@
 
 ## Status
 
-State: Implemented
+State: Done
 Readiness: The owner picked Variant B on PR #94 (2026-10-30) and it is implemented in PR #107
 (stacked on PR #94) — `ReIssued` carries the re-share window and the projection resets the ticket
 window from it. Tests
 `claim_security::reissued_invite_after_deadline_passes_is_claimable` and
 `claim_security::reissue_window_survives_projection_rebuild` cover the acceptance criteria below.
-Live verification on the two-host deployment pending before Done.
+Live 2026-10-31 on the two-host deployment, both hosts running the same post-#107 backend binary and
+no deploy during the gate: a ticket issued with a 15 s redemption deadline read `expired` (ticket
+and entitlement) once the deadline passed; redeeming its original invite answered 403 `ticket
+unavailable`; re-sharing the same space answered 200 with a NEW entitlement id, the ticket
+projection returned to `pending` with a fresh `expiresAt`, and the owner's event log carried
+`TicketReIssued` with the window `{created_at: <re-share time>, expires_at: <fresh deadline>,
+constraints: [expires_after 3600 s]}` plus `EntitlementCreated` for the new entitlement; the
+re-share invite claimed on the joiner (200), the joiner recorded the joined space, the owner listed
+one granted peer, and a file added on the owner synced to the joiner in 2.1 s; the pre-re-share
+entitlement stayed `expired` after the new claim.
 
 ## Story
 

@@ -39,6 +39,13 @@ Entry template: `spdd/template/lightweight-waiver-entry.md`.
 - Why lightweight: Living-spec documentation of current behavior, spec-traceability tooling and one unit test binding an existing contract; no behavior change.
 - Risk check: `pnpm check:spec-links` green (living surface fully resolved; 68/68 spec IDs cited) and its new self-test proves unresolvable § headings fail the gate; the unit test passes; fmt/clippy/nextest run locally (see the PR for the recorded results).
 - Follow-up: file the matrix cells marked `UNBOUND` as conformance-audit findings; Story 108 builds its contract sections on the new checker.
+## 2026-10-31 — docs(stories): Story 13/87 live gate — expired-ticket re-share is claimable
+
+- Scope: requirements/[User-story-13]ticket-re-sharing-with-entitlement-isolation.md (AC2 ticked, State Blocked -> Done), requirements/[User-story-87]reissued-entitlement-expiry-projection.md (State Implemented -> Done with the live evidence), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Docs-only reconciliation of measured live evidence on the two-host deployment; no code, spec or script change.
+- Risk check: Zero runtime impact. Measured on the deployed build (master `9303380`, hot-patched 2026-10-31 01:07 on both hosts — one identical backend binary, sha256 `45603ea8…`, whose symbol table carries the `TicketWindow` type introduced by PR #107): 20/20 live probe checks passed, including the 403 `ticket unavailable` negative control on the original expired invite. No infrastructure identifiers in the cards (host-a/host-b only).
+- Follow-up: none — Story 87 and Story 13 close out the expired-ticket re-share defect.
+
 ## 2026-10-31 — docs(stories): Story 103/105 live-gate evidence, Stories 85/103/105 -> Done
 
 - Scope: requirements/[User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md (live-gate evidence, AC 1 ticked, State -> Done), requirements/[User-story-85]restart-stops-live-sync.md (live owner-restart row verified, State -> Done), requirements/[User-story-105]ticket-constraint-update-replaces-whole-set.md (live repro evidence, State -> Done), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
