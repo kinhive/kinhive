@@ -112,6 +112,11 @@ impl ReadSyncManager {
         self.progress.lock().await.get(share_id).cloned()
     }
 
+    /// Whether a read-sync task is currently running for this document.
+    pub async fn is_running(&self, doc_id: &NamespaceId) -> bool {
+        self.tasks.lock().await.contains_key(doc_id)
+    }
+
     /// Check whether a read-sync progress domain event should be emitted.
     pub async fn should_emit_progress_event(
         &self,

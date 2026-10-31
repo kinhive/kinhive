@@ -5,7 +5,7 @@
 //! and returns domain `Result<T>`.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
     str::FromStr,
     sync::Arc,
@@ -111,15 +111,20 @@ pub async fn fetch_meta_sizes(
 ///
 /// Runs at startup before the router accepts connections so blob
 /// authorization never sees an empty index. Any read failure aborts startup:
-/// an incomplete index would deny legitimate fetches.
+/// an incomplete index would deny legitimate fetches. Removed Spaces are
+/// skipped: removal drops their index entries and they must not be rebuilt.
 pub async fn rebuild_blob_share_index(
     docs: &DocsApi,
     index: &crate::blob_auth::BlobShareIndex,
+    removed_share_ids: &BTreeSet<String>,
 ) -> anyhow::Result<usize> {
     let mut total = 0usize;
     let mut list = docs.list().await?;
     while let Some(item) = list.next().await {
         let (doc_id, _capability) = item?;
+        if removed_share_ids.contains(&doc_id.to_string()) {
+            continue;
+        }
         let Some(doc) = docs.open(doc_id).await? else {
             continue;
         };
@@ -148,14 +153,16 @@ pub async fn rebuild_blob_share_index(
     Ok(total)
 }
 
-/// Re-register live doc sync for every locally known space at startup.
+/// Re-register live doc sync for every locally known space that is not
+/// removed.
 ///
 /// The iroh-docs live engine tracks syncing spaces in memory only: ticket
 /// issuance (`doc.share()`) and join redemption (`doc.start_sync()`) register
 /// a space in the current process. Re-registering each space from `docs.list()`
 /// keeps incoming sync requests for shares created or joined before the
 /// restart acceptable, so incremental updates and tombstones keep replicating.
-pub async fn resume_local_doc_syncs(docs: &DocsApi) {
+/// Removed Spaces are skipped (SPACE-004): a removed Space must not resume.
+pub async fn resume_local_doc_syncs(docs: &DocsApi, removed_share_ids: &BTreeSet<String>) {
     let mut list = match docs.list().await {
         Ok(list) => list,
         Err(err) => {
@@ -171,6 +178,9 @@ pub async fn resume_local_doc_syncs(docs: &DocsApi) {
                 continue;
             }
         };
+        if removed_share_ids.contains(&doc_id.to_string()) {
+            continue;
+        }
         let doc = match docs.open(doc_id).await {
             Ok(Some(doc)) => doc,
             Ok(None) => continue,
@@ -1035,12 +1045,23 @@ pub async fn list_spaces(state: &AppState) -> Vec<crate::domain::space::Space> {
 
     let mut spaces = Vec::new();
 
+    let removed_share_ids = match state.ticket_store.removed_share_ids().await {
+        Ok(ids) => ids,
+        Err(err) => {
+            tracing::error!(error = %err, "failed to load the removal projection for space listing");
+            BTreeSet::new()
+        }
+    };
+
     if let Ok(mut stream) = state.docs.list().await {
         while let Some(Ok((doc_id, capability))) = stream.next().await {
+            let share_id_str = doc_id.to_string();
+            if removed_share_ids.contains(&share_id_str) {
+                continue;
+            }
             let name = read_doc_string_key(state, &doc_id, crate::doc_keys::META_NAME).await;
             let created_at =
                 read_doc_string_key(state, &doc_id, crate::doc_keys::META_CREATED_AT).await;
-            let share_id_str = doc_id.to_string();
 
             let root_path = match state.mirror_state.get_read_mirror_root(&share_id_str).await {
                 Ok(Some(local_root)) => Some(local_root),

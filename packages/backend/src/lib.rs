@@ -533,25 +533,41 @@ pub async fn create_app_from_endpoint(
         compaction_tracker: Arc::new(IdleTracker::new()),
     });
 
+    // Removal projection for startup resume: a share whose sync event stream
+    // recorded `AllSyncStopped` is removed and must not resume as a live space
+    // (SPACE-004). Read failures fall back to an empty set so live shares keep
+    // resuming (Stories 85/103).
+    let removed_share_ids = state
+        .ticket_store
+        .removed_share_ids()
+        .await
+        .unwrap_or_else(|err| {
+            tracing::error!(error = %err, "failed to load the removal projection");
+            std::collections::BTreeSet::new()
+        });
+
     // Re-establish live doc sync for previously joined shares: re-import each
     // stored doc ticket and `start_sync` it. Startup keeps this first so the
     // doc readers below index resumed doc state; open ordering alone never
     // gates sync, since the docs actor upgrades `state.sync |= opts.sync` on
     // any later open and a plain open cannot block a later `start_sync()`.
-    crate::handlers::join_pipeline::resume_joined_doc_syncs(&state).await;
+    crate::handlers::join_pipeline::resume_joined_doc_syncs(&state, &removed_share_ids).await;
 
     // Live sync registration is in-memory in the iroh-docs engine, so owned
     // shares (registered by `doc.share()` at ticket issuance) need it restored
     // here as well.
-    services::share_service::resume_local_doc_syncs(&state.docs).await;
+    services::share_service::resume_local_doc_syncs(&state.docs, &removed_share_ids).await;
 
     // Deny-by-default: rebuild the hash → share index from the persisted doc
     // manifests before the router accepts connections, so blob authorization
     // never serves from an empty index. Runs after the sync resume above so it
     // indexes the resumed doc state.
-    let indexed_hashes =
-        services::share_service::rebuild_blob_share_index(&state.docs, &state.blob_share_index)
-            .await?;
+    let indexed_hashes = services::share_service::rebuild_blob_share_index(
+        &state.docs,
+        &state.blob_share_index,
+        &removed_share_ids,
+    )
+    .await?;
     tracing::info!(
         indexed_hashes,
         "blob share index rebuilt from doc manifests"
@@ -569,6 +585,9 @@ pub async fn create_app_from_endpoint(
     }
     if let Ok(configs) = state.mirror_state.list_read_mirror_configs().await {
         for cfg in configs {
+            if removed_share_ids.contains(&cfg.share_id) {
+                continue;
+            }
             match iroh_docs::NamespaceId::from_str(&cfg.share_id) {
                 Ok(doc_id) => {
                     if write_doc_ids.contains(&doc_id) {

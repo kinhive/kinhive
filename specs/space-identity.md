@@ -78,9 +78,9 @@ Without per-space authors, a peer with read access to Spaces X and Y sees the sa
 
 <!-- Informed by: [User-story-3] -->
 
-`GET /api/sharesList` returns all locally-known Spaces. For each Space:
+`GET /api/sharesList` returns every locally-known Space that is not removed (SPACE-004). For each Space:
 
-- The `root_path` prefers the locally-persisted mirror root (correct for both owner and joiner) over the doc's `meta:rootPath` (which is the owner's local path and meaningless on other peers)
+- The `root_path` is the locally-persisted mirror root (private to this node, correct for both owner and joiner); the iroh document never carries a root path
 - Capability is reported as "Read" or "Write"
 
 ## § Space Removal
@@ -95,7 +95,9 @@ Space removal (`POST /api/shareRemove`) disables a Space; it does not purge it. 
 4. The file watcher and read-sync for the Space are stopped, and its blob-share index and content-provider entries are dropped
 5. A `ShareRemoved` activity event is recorded
 
-What a removed Space does across a restart is not yet specified (Story 106).
+### Removal Across Restart
+
+**SPACE-004.** Removal persists across a backend restart: a removed Space MUST NOT appear in `GET /api/sharesList`, MUST NOT re-register live doc sync, MUST NOT restart its watcher or read-sync, and its blob-share index entries MUST NOT be rebuilt at startup. The iroh document stays in the local store (removal disables, it does not purge). The persistent removal marker is the share's `sync:` event stream reaching `AllSyncStopped`, dual-written at removal; startup resume paths MUST skip every Space carrying that marker.
 
 ## § Capability Levels
 

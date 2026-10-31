@@ -3,7 +3,7 @@
 //! Each step is independently testable and covers one phase of the join
 //! lifecycle. The handler (`share_join`) calls them sequentially.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 use iroh_docs::DocTicket;
 
@@ -304,12 +304,14 @@ pub async fn import_and_start_sync(
 
 // ── Startup: resume live doc sync for joined shares ─────────────────────────
 
-/// Re-establish live doc sync for every previously joined share.
+/// Re-establish live doc sync for every previously joined share that is not
+/// removed.
 ///
 /// [`import_and_start_sync`] starts live sync only at redeem time; without
 /// this resume a process restart leaves the local doc replica frozen and the
-/// mirror loop keeps reading stale entries.
-pub async fn resume_joined_doc_syncs(state: &AppState) {
+/// mirror loop keeps reading stale entries. Removed Spaces are skipped
+/// (SPACE-004): a removed Space must not resume.
+pub async fn resume_joined_doc_syncs(state: &AppState, removed_share_ids: &BTreeSet<String>) {
     let joined = match state.ticket_store.list_joined().await {
         Ok(rows) => rows,
         Err(err) => {
@@ -318,6 +320,9 @@ pub async fn resume_joined_doc_syncs(state: &AppState) {
         }
     };
     for row in joined {
+        if removed_share_ids.contains(&row.share_id) {
+            continue;
+        }
         let ticket = parse_stored_doc_ticket(&row.ticket);
         let Some(ticket) = ticket else {
             tracing::warn!(share_id = %row.share_id, "skipping unparseable stored ticket");
