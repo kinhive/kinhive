@@ -10,8 +10,12 @@ with the live signature (nav item click timing out at the 60 s test timeout agai
 shell's disabled nav item); after the fix the whole suite passes on mobile and desktop in three
 modes (3 s bundle delay: 45 passed, bundle + probe throttle: 45 passed, no throttle: 45 passed).
 Gate green locally: prettier/eslint, web unit 229/229, web integration 28/28, `pnpm
-test:e2e:quick`. Pending live verification: `ui-smoke` 3 times per host against the deployed edge
-(AC 2) — run after the next deploy, then close out to Done.
+test:e2e:quick` (14 passed). Live verification DONE (2026-10-31, deployed edge): `ui-smoke` 3
+runs per host — 6 runs, zero nav-click-timeout failures (host-a: 45/45 twice plus one run with a
+single non-nav failure; host-b: 45/45 three times). The one non-nav failure is the finding-10
+layout assertion racing the render of a real 24-share list (measured 349 vs 369 px; reproduced 1
+of 3 targeted re-runs on host-a, never in the local empty state) — a separate defect class, filed
+as a follow-up card. All three acceptance criteria are met; close out to Done when PR #114 merges.
 
 ## Story
 
@@ -54,8 +58,10 @@ so a Menu toggle issued too early is lost and the nav item the test then clicks 
       mobile and desktop projects run, Then every test that navigates passes. (Measured
       2026-10-31: 45 passed / 11 project-skips with `UI_BUNDLE_DELAY_MS=3000`, and again with the
       stronger `UI_BUNDLE_DELAY_MS=3000 UI_STARTUP_PROBE_DELAY_MS=2000`.)
-- [ ] Given the live edge, When `ui-smoke` runs 3 times per host, Then no test fails on a nav
-      click timeout. (Pending live verification — deploy-gated.)
+- [x] Given the live edge, When `ui-smoke` runs 3 times per host, Then no test fails on a nav
+      click timeout. (Measured 2026-10-31 on the deployed edge: 3 runs per host — 6 runs, zero
+      nav-click-timeout failures. host-a: 45/45 twice and one run with a single non-nav failure
+      (the finding-10 layout assertion, filed as a follow-up); host-b: 45/45 three times.)
 - [x] The tests that assert the boot shell itself (`mobile: the drawer opens and navigates while
 the app is still checking`, the deploy-gated boot tests) keep exercising the boot state. (Both
       keep their own boot-state assertions and clicks untouched; green in all three verification
