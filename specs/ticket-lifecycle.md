@@ -90,6 +90,38 @@ Cells cite `file::test` (tests live in `packages/backend/tests/` unless the cell
 `domain::ticket_reducer`) or read `UNBOUND`. The `restart` column is the projection rebuild
 from the ticket event log.
 
+The transition graph below is the reducer's `reduce` match arms: every edge is an event that
+changes state, and an event that appears in neither the graph nor the matrix is a no-op (or a
+rejection, where the matrix says so).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending : Issued (N entitlements)
+
+    Pending --> Claimed : ConsumerBound, use_count reaches max_uses
+    Pending --> Pending : ConsumerBound, use_count below max_uses
+    Pending --> Pending : EntitlementCreated / EntitlementClaimed / ConstraintsUpdated / ReIssued
+    Pending --> Revoked : Revoked (cascade to entitlements)
+    Pending --> Expired : Expired (expiry sweep)
+
+    Claimed --> Revoked : Revoked (cascade to entitlements)
+    Claimed --> Pending : ReIssued (fresh entitlements, use_count kept)
+    Claimed --> Claimed : EntitlementClaimed / EntitlementRevoked / EntitlementExpired / ConsumerBound
+
+    Expired --> Pending : ReIssued (fresh entitlements, re-share window)
+
+    Revoked --> [*]
+
+    note right of Expired
+        EntitlementRevoked and EntitlementExpired are no-ops;
+        any other event is InvalidTransition.
+    end note
+    note right of Revoked
+        Terminal: every other event is a TerminalState error,
+        except EntitlementRevoked/EntitlementExpired (no-op).
+    end note
+```
+
 | State      | `claim`                                                                                                                                                                                                    | `re-issue`                                                                                                                                                                                                                                     | `revoke`                                                                                                                                                                                                | `constraint update`                                                                                                                                                                 | `expiry sweep`                                                                                                                                                                         | `Space removal`                                                                                                | `restart`                                                                                                        |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `Pending`  | `ConsumerBound` increments `use_count`; at `max_uses` the ticket becomes `Claimed` — `reducer_tests::consumer_bound_transitions_to_claimed_at_max`, `join_pipeline_tests::step7_claims_ticket_at_max_uses` | adds entitlements, stays `Pending` — `reducer_tests::re_issued_from_pending_adds_entitlements`                                                                                                                                                 | becomes `Revoked` with the entitlement cascade — `reducer_tests::revoke_from_pending_produces_cascade_effect`, `api_tickets::revoke_ticket_marks_ticket_revoked`                                        | full set replaces and Cedar regenerates (TLC-001) — `api_tickets::constraint_update_replaces_whole_constraint_set`, `reducer_tests::constraints_updated_full_set_replaces_max_uses` | becomes `Expired` — `reducer_tests::expired_from_pending`, `api_tickets::issued_ticket_with_past_expiry_is_cleaned_up`                                                                 | pending tickets and their entitlements are revoked — `api_share_removal::remove_share_revokes_pending_tickets` | rebuilt verbatim by replay — `projection_cache_tests::ticket_state_cache_matches_projected_ticket_after_rebuild` |
