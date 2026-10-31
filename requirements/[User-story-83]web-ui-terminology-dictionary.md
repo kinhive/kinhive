@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready to implement independently of Stories 80-82 (touches labels only; if Story 82 has landed, nav labels change in `navigation.mts` only); traced to findings 7, 9 and 11 of `spdd/analysis/ui-redesign/redesign-proposal.md`.
+State: Done
+Readiness: Shipped in PR #68 (`feat(web): UI terminology dictionary and copy cleanup`, merged 2026-10-28, merge commit `699638e`); re-verified against `origin/master` on 2026-10-31: `packages/web/src/client/i18n/` holds `en.mts`, `pl.mts`, `index.mts` and `i18n.test.mts` with `pl.mts` active, `pnpm --filter @kinhive/web test:unit` passes 229 tests across 30 files (including the i18n key-parity, label-family, banned-wording and status-vocabulary tests plus the single-use invite meta test), `pnpm lint` and `pnpm format:check` are clean, no "Control Plane", "preview stage", "lifecycle events" or "Join Shared Folder" literal remains in `packages/web/src/client`, `packages/web/e2e/ui-smoke.spec.mts` carries the finding 7, 9 and 11 tests with no `test.fail` marker, and `.github/instructions/web.instructions.md` § UI Terminology carries the mapping table. The functional e2e suite was not re-run in this correction (it needs a compiled backend); its ship-time result was 14 passed with `ui-smoke` at 30 passed.
 
 Progress: Implemented as the terminology dictionary `packages/web/src/client/i18n/` (`en.mts` as
 `as const`, `pl.mts` typed against `keyof typeof en`, one accessor `t()`/`tf()` in `i18n/index.mts`);
@@ -15,17 +15,11 @@ flag so `AppNav` no longer pins by group label). Share and Join flows are one la
 `aria-required` plus a visual asterisk (no "(required)" text), the Join modal preview note is gone,
 the "Filesharing Control Plane" tagline is dropped, and the invite meta derives from the API
 constraints (a single-use link shows no use count; status is one of Active / Used / Turned off,
-`links.status.*`). Verified: `pnpm test:frontend` (unit 205 incl. new i18n tests for identical key
-sets, label families, banned wording and the status vocabulary, plus the single-use meta test;
-integration 28; functional e2e 14), `pnpm lint`, `pnpm format:check`, `pnpm build` all green;
-removing a key from `pl.mts` fails the build (TS2741); the grep check finds no "Control Plane",
-"preview stage", "lifecycle events" or "Join Shared Folder" in `packages/web/src/client`. The
-`ui-smoke` e2e suite runs green (30 passed, 6 project-skips at 1280px and 390px) with the label
-constants updated and the finding 7, 9 and 11 defect tests added as passing tests without
-`test.fail` (the spec carried no pre-existing defect tests for these findings, so there were no
-markers to remove). A pre-existing 83px horizontal overflow of the peer row at 390px (the nowrap
-revoke button spilling out of its shrunken block) is fixed with `shrink-0` on the row's action
-block; it surfaces only when the People tab renders live peer rows.
+`links.status.*`). `pl.mts` is typed against `keyof typeof en`, so a missing key fails the build
+(TS2741). The label constants at the top of `packages/web/e2e/ui-smoke.spec.mts` follow the
+dictionary, and the spec's finding 7, 9 and 11 tests pass without `test.fail`. The peer row's action
+block carries `shrink-0`, which keeps the nowrap revoke button inside its block at a 390px viewport
+when the People tab renders live peer rows.
 
 ## Story
 
