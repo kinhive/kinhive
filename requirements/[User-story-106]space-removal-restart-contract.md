@@ -2,8 +2,8 @@
 
 ## Status
 
-State: Defined
-Readiness: Ready. Found by the Night 3 conformance audit (F-01, F-13); the spec text for the disable-not-purge cascade is already corrected. Restart behavior needs a decision and a test.
+State: Implemented
+Readiness: Contract implemented and verified locally. `SPACE-004` (specs/space-identity.md § "Space Removal", removal × restart) is bound to `removed_space_does_not_resume_after_restart` and `removed_joined_space_does_not_resume_after_restart` (packages/backend/tests/space_removal_restart.rs). TDD red was measured on pre-fix code (both tests fail on "a removed Space must stay absent from sharesList after a restart"); green after the fix, where startup resume skips Spaces marked removed in the removal projection (`sync:` event stream → `AllSyncStopped`). Closes to Done when the PR merges.
 
 ## Story
 
@@ -22,9 +22,9 @@ As the owner, I want a removed Space to stay removed across a backend restart, a
 
 ## Acceptance Criteria
 
-- [ ] The spec states the removal and restart contract with an ID bound to a test.
-- [ ] An integration test proves that a removed Space does not resume after a restart.
-- [ ] § Space Listing is free of the dead `meta:rootPath` premise.
+- [x] The spec states the removal and restart contract with an ID bound to a test. (`SPACE-004`, cited by both tests in `space_removal_restart.rs`)
+- [x] An integration test proves that a removed Space does not resume after a restart. (`removed_space_does_not_resume_after_restart`, with the joined-space variant `removed_joined_space_does_not_resume_after_restart`)
+- [x] § Space Listing is free of the dead `meta:rootPath` premise.
 
 ## Out of Scope
 

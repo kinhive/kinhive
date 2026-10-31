@@ -110,6 +110,27 @@ impl SqliteTicketStore {
         Ok(())
     }
 
+    /// Share ids marked removed: their `sync:` event stream recorded
+    /// `AllSyncStopped`, which removal dual-writes and nothing else emits.
+    /// Removal is terminal for a namespace id and sync streams are never
+    /// compacted, so one recorded stop is a persistent removal marker.
+    pub async fn removed_share_ids(&self) -> Result<BTreeSet<String>> {
+        let conn = self.connection().await;
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT stream_id FROM events \
+             WHERE stream_id LIKE 'sync:%' AND event_type = 'AllSyncStopped'",
+        )?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        let mut removed = BTreeSet::new();
+        for row in rows {
+            let stream_id = row?;
+            if let Some(share_id) = stream_id.strip_prefix("sync:") {
+                removed.insert(share_id.to_owned());
+            }
+        }
+        Ok(removed)
+    }
+
     pub async fn get_ticket_status(&self, ticket_id: &str) -> Result<Option<TicketStatus>> {
         let stream_id = format!("ticket:{ticket_id}");
         let row = self.load_ticket_state_cache(&stream_id).await?;

@@ -34,7 +34,6 @@
 | 86  | [Purge a share end-to-end]([User-story-86]purge-share-end-to-end.md)                                                                                                | 📐     |
 | 88  | [Per-entitlement revocation does not tear down an established grant]([User-story-88]per-entitlement-revocation-cascade.md)                                          | 📐     |
 | 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                                               | 📐     |
-| 106 | [Space Removal Contract and Restart Semantics]([User-story-106]space-removal-restart-contract.md)                                                                   | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                                          | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                                                | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                                                    | 📝     |
@@ -82,6 +81,7 @@
 | 101 | [Cross-ticket entitlement rejection is deterministic]([User-story-101]cross-ticket-entitlement-rejection-deterministic.md)                                          | 🟡     |
 | 102 | [Drop the Archived-Stories List from the Requirements Dashboard]([User-story-102]drop-archived-list-from-requirements-dashboard.md)                                 | 🟡     |
 | 104 | [ui-smoke waits for app readiness before clicking navigation]([User-story-104]ui-smoke-waits-for-boot-before-nav.md)                                                | 🟡     |
+| 106 | [Space Removal Contract and Restart Semantics]([User-story-106]space-removal-restart-contract.md)                                                                   | 🟡     |
 | 107 | [Ticket Lifecycle Matrix and Spec-Link Integrity]([User-story-107]ticket-lifecycle-matrix-and-spec-link-integrity.md)                                               | 🟡     |
 | 108 | [Contracts for Unspecced API Surface and Unbound Specs]([User-story-108]contracts-for-unspecced-api-and-unbound-specs.md)                                           | 🟡     |
 | 109 | [Watcher Ignore Patterns: Delete the Spec or Implement]([User-story-109]watcher-ignore-patterns-decision.md)                                                        | 🟡     |

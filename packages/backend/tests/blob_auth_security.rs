@@ -300,9 +300,13 @@ async fn rebuild_blob_share_index_registers_all_entry_kinds() -> Result<()> {
     let (node, share_id, hashes) = publish_probe_file().await?;
 
     let fresh = BlobShareIndex::new();
-    let rebuilt =
-        backend_rs::services::share_service::rebuild_blob_share_index(&node.state.docs, &fresh)
-            .await?;
+    let removed_share_ids = node.state.ticket_store.removed_share_ids().await?;
+    let rebuilt = backend_rs::services::share_service::rebuild_blob_share_index(
+        &node.state.docs,
+        &fresh,
+        &removed_share_ids,
+    )
+    .await?;
     assert!(
         rebuilt >= 3,
         "expected at least 3 indexed entries, got {rebuilt}"
