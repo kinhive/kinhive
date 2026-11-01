@@ -16,6 +16,12 @@ updates:
       - "javascript"
     open-pull-requests-limit: 4
     groups:
+      # Ripple and its tsrx tooling are 0.x and move in lockstep; one PR per bump set.
+      ripple-tsrx:
+        patterns:
+          - "ripple"
+          - "@ripple-ts/*"
+          - "@tsrx/*"
       npm-patch-minor:
         update-types:
           - "minor"
@@ -30,6 +36,11 @@ updates:
       - "dependencies"
       - "rust"
     open-pull-requests-limit: 10
+    ignore:
+      # iroh-* 0.x minors break under Cargo semver; upgrade the set by hand.
+      - dependency-name: "iroh*"
+        update-types:
+          - "version-update:semver-minor"
     groups:
       cargo-patch-minor:
         update-types:
