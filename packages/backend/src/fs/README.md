@@ -184,4 +184,3 @@ In-depth unit tests are limited due to Iroh async complexity. Consider trait-bas
 
 - **`lib.rs`** — HTTP endpoints for creating/joining shares
 - **`sync/`** — Read-only mirror sync (subscriber-side receiving of changes)
-- **`requirements/`** — Backlog user stories for planned improvements

@@ -73,7 +73,7 @@ fi
 # specs, docs, scripts, infra, root README) must match a `## § <h>`, `## <h>`,
 # `### <h>` or `#### <h>` heading of that spec file, and a reference must close
 # on its own line — a wrapped reference resolves to nothing and is a finding.
-# Planning artifacts (requirements/, spdd/) may name sections that do not exist
+# Planning artifacts (spdd/) may name sections that do not exist
 # yet, so they are reported as advisory and never fail the gate.
 
 collect_headings() {
@@ -171,10 +171,10 @@ fi
 
 echo ""
 echo "Section references (planning artifacts, advisory):"
-advisory_files="$(git ls-files 'requirements/*' 'spdd/*' | tr '\n' ' ')"
+advisory_files="$(git ls-files 'spdd/*' | tr '\n' ' ')"
 resolve_section_refs advisory "." $advisory_files
 if [ "$SECTION_REF_FINDINGS" -gt 0 ]; then
-    echo "  ⚠ $SECTION_REF_FINDINGS advisory reference(s) in requirements/ and spdd/ (planning artifacts naming sections not yet written; not gated)"
+    echo "  ⚠ $SECTION_REF_FINDINGS advisory reference(s) in spdd/ (planning artifacts naming sections not yet written; not gated)"
 fi
 
 # ── Spec statement-ID check (Story 68) ────────────────────────────────────────

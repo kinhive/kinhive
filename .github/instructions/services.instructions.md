@@ -70,6 +70,6 @@ src/
 
 ## References
 
-- Service extraction follows SPDD workflow; track stories in `requirements/`.
+- Service extraction follows SPDD workflow; track stories as `type:story` issues.
 - Backend architecture: `packages/backend/README.md`
 - Root guidelines: `.github/copilot-instructions.md`

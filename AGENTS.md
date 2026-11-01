@@ -13,13 +13,19 @@
 
 ## SPDD workflow (enforced by lefthook — never `--no-verify`)
 
+Story cards are GitHub issues: label `type:story` plus exactly one `state:*` label.
+The issue number IS the story number, and the Projects v2 board is the backlog view.
+A new card starts as an issue, not as a file.
+
 Every non-merge commit needs whole-line trailers:
 `SPDD: full|lightweight` and `Instructions-Read: <files you read>`.
 
-- Full: new features / cross-module logic — stage `requirements/` + `spdd/analysis` + `spdd/prompt` in the same commit.
+- Full: new features / cross-module logic — stage `spdd/analysis` + `spdd/prompt` and
+  reference the card with `Story: #<issue>` in the commit message.
 - Lightweight: bugfix/docs/deps — dated entry file in `spdd/review/waivers/`.
-  Story numbers are allocated with `bash scripts/spdd-next-story.sh` (atomic ref
-  reservation), never hand-picked as "max + 1".
+- A commit touching `packages/*/src/`, `packages/backend/tests/` or `tests/e2e/` is
+  rejected unless it carries a `Story: #<issue>` line, stages analysis/Canvas
+  artifacts, or stages a lightweight waiver entry.
   Canonical spec: `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md`.
 - Diagrams are encouraged where they beat prose (flows, state machines, comparisons,
   measurements); the author decides. See `docs/spdd-workflow-reference.md` § Visuals.

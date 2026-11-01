@@ -20,14 +20,11 @@ Input can be provided in two ways:
 **Examples**:
 
 ```
-# File reference
-/spdd-story @requirements/team-management-feature.md
-
 # Text description
 /spdd-story Implement team management API with CRUD operations, member management, and role-based access control
 
 # Combined
-/spdd-story @requirements/team-management.md additionally needs invitation flow and audit logging
+/spdd-story @docs/team-management.md additionally needs invitation flow and audit logging
 ```
 
 **Steps**
@@ -59,8 +56,8 @@ Input can be provided in two ways:
    Do NOT explore the codebase — that is `/spdd-analysis`'s responsibility. Only gather enough context to avoid duplication and determine numbering.
 
    a. **List existing stories**:
-   - List files in `requirements/` directory (if exists)
-   - Read existing stories to understand numbering conventions and scope boundaries
+   - `gh issue list --label type:story --state all --limit 500 --json number,title`
+   - Read the open ones to understand scope boundaries and avoid duplicates
 
    b. **Identify coverage gaps**:
    - Note which features and operations are already covered by existing stories
@@ -115,11 +112,11 @@ Input can be provided in two ways:
    - Single story workload: 1-5 days
    - Each story must deliver independent business value
 
-4. **Determine story module numbering**
+4. **Number the story from its issue**
 
-   a. **Scan existing stories** in `requirements/` to determine the next available module number
-   b. **Assign module number**: `{MODULE_NUMBER}` (e.g., `003` for the third module)
-   c. **Assign sequential story numbers** within the module: `001`, `002`, `003`, etc.
+   a. A story card is a GitHub issue: create it with labels `type:story` and `state:draft`
+   b. The issue number IS the story number — title it `User Story <issue>: <title>`
+   c. Never pick a number by hand; GitHub allocates it
 
 5. **Generate stories following the standard structure**
 
@@ -298,25 +295,27 @@ Input can be provided in two ways:
    [All generated stories in sequence]
    ```
 
-   b. **Derive file name**: `[User-story-{N}]{kebab-case-title}.md`
-   - **N**: Next available story number based on existing files in `requirements/`
-   - **title**: Descriptive kebab-case title derived from the feature
+   b. **Write the issue body**: the story body is everything below the title — Background,
+   Business Value, Dependencies and Assumptions, Scope In/Out, Acceptance Criteria, and a
+   `## Status` section with `State:` and `Readiness:` lines.
 
-   If the feature splits into multiple stories, generate ONE file per story:
-   - `[User-story-{N}]{story-1-title}.md`
-   - `[User-story-{N+1}]{story-2-title}.md`
-   - etc.
+   If the feature splits into multiple stories, create ONE issue per story; the body of each
+   refers to its siblings by issue number once they exist.
 
-   Alternatively, if the stories are closely related and part of a single feature decomposition, generate a single consolidated file.
+   c. **Create the issues**:
 
-   c. **Create directory and write file(s)**:
-   - Ensure directory `requirements/` exists under the project root (create if not)
-   - Write the complete story document(s) to `requirements/<file-name>.md`
+   ```bash
+   gh issue create --label type:story --label state:draft \
+     --title "User Story <issue>: <title>" --body-file <draft.md>
+   ```
+
+   The issue number is known only after creation: create under a working title, then
+   `gh issue edit <n> --title "User Story <n>: <title>"`.
 
    d. **Show summary to user**:
 
    ```
-   ✅ Story generation complete. Stories saved to `requirements/`
+   ✅ Story generation complete. Stories filed as issues
 
    📋 Generation summary:
    - Feature: [feature name]
@@ -330,7 +329,7 @@ Input can be provided in two ways:
    ...
 
    🔗 Next step: Process each story through the SPDD workflow:
-      /spdd-analysis @requirements/<file-name>.md
+      /spdd-analysis #<issue>
    ```
 
 9. **Offer to proceed with SPDD analysis**
@@ -341,7 +340,7 @@ Input can be provided in two ways:
 
 **Output**
 
-Structured, INVEST-compliant story document(s) saved to `requirements/`, containing:
+Structured, INVEST-compliant story card(s) filed as `type:story` issues, containing:
 
 - INVEST analysis with abstract task identification and split strategy
 - Complete stories with Background, Business Value, Dependencies and Assumptions, Scope In/Out, and business-focused Acceptance Criteria
@@ -367,8 +366,8 @@ Structured, INVEST-compliant story document(s) saved to `requirements/`, contain
 - Each story's workload MUST be between 1-5 days
 - Each story MUST contain at most 3 core functional points
 - Always read ALL `@` referenced files completely
-- Always create `requirements/` directory if it does not exist
-- File name MUST follow the naming convention: `[User-story-{N}]{kebab-case-title}.md`
+- The card MUST be an issue labelled `type:story` with exactly one `state:*` label
+- The issue number IS the story number; the title MUST read `User Story <issue>: <title>`
 
 **Context Integrity Guardrails**:
 
@@ -396,7 +395,7 @@ This command is the **story decomposition phase** of the SPDD workflow, transfor
 │  │   + Business-Focused ACs (Given-When-Then with concrete data)   │    │
 │  │   = Structured, Business-Ready Stories                           │    │
 │  │                                                                  │    │
-│  │ Output: requirements/[User-story-N]*.md                         │    │
+│  │ Output: a type:story issue (Story N = issue number)              │    │
 │  └────────────────────────────────────────────────────────────────┘    │
 │                              │                                          │
 │                    ┌─────────┴─────────┐                                │
@@ -459,5 +458,5 @@ High-level feature requirements often describe complex capabilities that cannot 
 | Scope           | Feature decomposition, story boundaries | Domain concepts, design direction, risks | Entity models, architecture, operations   |
 | ACs             | Business scenarios with concrete data   | AC coverage & gap analysis               | Safeguards with specific metrics          |
 | Technical depth | None — out of scope                     | Strategic (trade-offs, approach)         | Full (code structure, error formats, P99) |
-| Codebase access | None (only reads `requirements/`)       | Deep concept-driven exploration          | Full exploration for implementation       |
-| Output          | `requirements/[User-story-N]*.md`       | `spdd/analysis/*-[Analysis]-*.md`        | `spdd/prompt/*.md` (REASONS Canvas)       |
+| Codebase access | None (only reads the issue backlog)     | Deep concept-driven exploration          | Full exploration for implementation       |
+| Output          | `type:story` issue                      | `spdd/analysis/*-[Analysis]-*.md`        | `spdd/prompt/*.md` (REASONS Canvas)       |
