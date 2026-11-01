@@ -18,13 +18,13 @@ if printf '%s\n' "$staged_files" | grep -qE '^(requirements/|spdd/(analysis|prom
   exit 0
 fi
 
-# Lightweight path requires explicit waiver note staged in the same commit.
-if printf '%s\n' "$staged_files" | grep -qE '^spdd/review/lightweight-waiver\.md$'; then
+# Lightweight path requires explicit waiver entry staged in the same commit.
+if printf '%s\n' "$staged_files" | grep -qE '^spdd/review/waivers/[^/]+\.md$'; then
   echo "[spdd-gate] Lightweight waiver detected."
   exit 0
 fi
 
 echo "[spdd-gate] Blocked: source/test changes detected without SPDD artifacts."
 echo "[spdd-gate] Add staged updates under requirements/, spdd/analysis/, or spdd/prompt/."
-echo "[spdd-gate] For true lightweight work, stage spdd/review/lightweight-waiver.md with reason and scope."
+echo "[spdd-gate] For true lightweight work, stage spdd/review/waivers/<date>-<slug>.md with reason and scope."
 exit 1

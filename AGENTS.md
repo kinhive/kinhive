@@ -17,7 +17,9 @@ Every non-merge commit needs whole-line trailers:
 `SPDD: full|lightweight` and `Instructions-Read: <files you read>`.
 
 - Full: new features / cross-module logic — stage `requirements/` + `spdd/analysis` + `spdd/prompt` in the same commit.
-- Lightweight: bugfix/docs/deps — dated entry in `spdd/review/lightweight-waiver.md`.
+- Lightweight: bugfix/docs/deps — dated entry file in `spdd/review/waivers/`.
+  Story numbers are allocated with `bash scripts/spdd-next-story.sh` (atomic ref
+  reservation), never hand-picked as "max + 1".
   Canonical spec: `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md`.
 - Diagrams are encouraged where they beat prose (flows, state machines, comparisons,
   measurements); the author decides. See `docs/spdd-workflow-reference.md` § Visuals.

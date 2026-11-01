@@ -39,7 +39,7 @@ cd "$REPO_ROOT"
 
 SPDD_ARCHIVE_AFTER_DAYS="${SPDD_ARCHIVE_AFTER_DAYS:-30}"
 SPDD_WAIVER_MAX_ROWS="${SPDD_WAIVER_MAX_ROWS:-20}"
-WAIVER_FILE="spdd/review/lightweight-waiver.md"
+WAIVER_DIR="spdd/review/waivers"
 ARCHIVE_DIR="spdd/archive"
 
 declare -A OLD_NEW_MAP=()   # old repo-rel path -> new repo-rel path
@@ -365,25 +365,26 @@ cmd_check() {
     # A story path that is not a regular file ends the check where story_state fails on it.
     [ -z "$stop" ] || story_state "$stop" >/dev/null
 
-    if [ -f "$WAIVER_FILE" ]; then
-        local first_entry
-        first_entry="$(grep -nE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' "$WAIVER_FILE" | head -1 | cut -d: -f1)"
-        if [ -n "$first_entry" ]; then
-            local body total_rows
-            body="$(tail -n +"$first_entry" "$WAIVER_FILE")"
-            total_rows="$(printf '%s\n' "$body" | grep -cE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' || true)"
-            waiver_old="$(printf '%s\n' "$body" | grep -E '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' | awk -v c="$cutoff" '{ if ($2 < c) n++ } END { print n+0 }')"
-            [ "$quiet" -eq 0 ] && [ "$waiver_old" -gt 0 ] && info "$waiver_old waiver entries older than $cutoff"
-            if [ "$total_rows" -gt "$SPDD_WAIVER_MAX_ROWS" ]; then
-                [ "$quiet" -eq 0 ] && info "waiver log has $total_rows entries (> $SPDD_WAIVER_MAX_ROWS)"
+    if [ -d "$WAIVER_DIR" ]; then
+        local wf wd total_rows=0
+        for wf in "$WAIVER_DIR"/*.md; do
+            [ -f "$wf" ] || continue
+            [ "$(basename "$wf")" = "README.md" ] && continue
+            total_rows=$((total_rows + 1))
+            wd="$(basename "$wf" | sed -nE 's/^([0-9]{4}-[0-9]{2}-[0-9]{2})-.*/\1/p')"
+            if [ -n "$wd" ] && [[ "$wd" < "$cutoff" ]]; then
+                waiver_old=$((waiver_old + 1))
             fi
+        done
+        [ "$quiet" -eq 0 ] && [ "$waiver_old" -gt 0 ] && info "$waiver_old waiver entries older than $cutoff"
+        if [ "$total_rows" -gt "$SPDD_WAIVER_MAX_ROWS" ]; then
+            [ "$quiet" -eq 0 ] && info "waiver log has $total_rows entries (> $SPDD_WAIVER_MAX_ROWS)"
         fi
     fi
 
     local r
     for r in spdd/review/*.md; do
         [ -e "$r" ] || continue
-        [ "$r" = "$WAIVER_FILE" ] && continue
         d="$(file_last_commit_date "$r")"
         [ -n "$d" ] && [[ "$d" < "$cutoff" ]] || continue
         review_count=$((review_count + 1))
@@ -427,7 +428,7 @@ cmd_story() {
     for f in spdd/prompt/*"${slug}"* spdd/analysis/*"${slug}"* spdd/review/*"${slug}"*; do
         [ -e "$f" ] || continue
         case "$f" in
-            "$WAIVER_FILE"|spdd/review/.gitkeep|spdd/template/*) continue ;;
+            spdd/review/waivers/*|spdd/review/.gitkeep|spdd/template/*) continue ;;
         esac
         bundle+=("$f")
     done
@@ -496,58 +497,34 @@ cmd_waivers() {
         ''|*[!0-9]*) err "--days must be a non-negative integer (got '$days')"; return 2 ;;
     esac
 
-    [ -f "$WAIVER_FILE" ] || { info "no waiver file at $WAIVER_FILE"; return 0; }
+    [ -d "$WAIVER_DIR" ] || { info "no waiver entries at $WAIVER_DIR"; return 0; }
 
-    local cutoff first_entry
+    local cutoff f date month archive_file heading archived_count=0
     cutoff="$(cutoff_date "$days")"
-    first_entry="$(grep -nE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' "$WAIVER_FILE" | head -1 | cut -d: -f1)"
-    [ -n "$first_entry" ] || { info "no waiver entries in $WAIVER_FILE"; return 0; }
 
-    local header body
-    header="$(head -n "$((first_entry - 1))" "$WAIVER_FILE")"
-    body="$(tail -n +"$first_entry" "$WAIVER_FILE")"
-
-    local keep_entries="" current_entry="" current_date="" archived_count=0
-    local month archive_file entry_header line
-
-    flush_entry() {
-        if [ -z "$current_entry" ] || [ -z "$current_date" ]; then return; fi
-        if [[ "$current_date" < "$cutoff" ]]; then
-            month="${current_date:0:7}"
+    for f in "$WAIVER_DIR"/*.md; do
+        [ -f "$f" ] || continue
+        [ "$(basename "$f")" = "README.md" ] && continue
+        date="$(basename "$f" | sed -nE 's/^([0-9]{4}-[0-9]{2}-[0-9]{2})-.*/\1/p')"
+        [ -n "$date" ] || continue
+        if [[ "$date" < "$cutoff" ]]; then
+            month="${date:0:7}"
             archive_file="$ARCHIVE_DIR/lightweight-waiver-${month}.md"
             mkdir -p "$ARCHIVE_DIR"
             if [ ! -f "$archive_file" ]; then
                 printf '# Lightweight Waiver Archive: %s\n\nArchived: %s\n\n---\n\n' "$month" "$(today)" > "$archive_file"
             fi
-            entry_header="$(printf '%s' "$current_entry" | head -1)"
-            if ! grep -qF "$entry_header" "$archive_file" 2>/dev/null; then
-                printf '%s\n\n' "$current_entry" >> "$archive_file"
+            heading="$(head -1 "$f")"
+            if ! grep -qF "$heading" "$archive_file" 2>/dev/null; then
+                printf '%s\n\n' "$(cat "$f")" >> "$archive_file"
                 archived_count=$((archived_count + 1))
             fi
-        else
-            keep_entries="${keep_entries}${current_entry}
-"
+            rm -f "$f"
         fi
-        current_entry=""
-        current_date=""
-    }
+    done
 
-    while IFS= read -r line || [ -n "$line" ]; do
-        if printf '%s\n' "$line" | grep -qE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}'; then
-            flush_entry
-            current_entry="$line"
-            current_date="$(printf '%s\n' "$line" | sed -nE 's/^## ([0-9]{4}-[0-9]{2}-[0-9]{2}).*/\1/p')"
-        else
-            [ -n "$current_entry" ] && current_entry="${current_entry}
-${line}"
-        fi
-    done <<< "$body"
-    flush_entry
-
-    printf '%s\n\n%s' "$header" "$keep_entries" > "$WAIVER_FILE"
-    awk 'NF{last=NR} {buf[NR]=$0} END{for(i=1;i<=last;i++) print buf[i]}' "$WAIVER_FILE" > "$WAIVER_FILE.tmp" && mv "$WAIVER_FILE.tmp" "$WAIVER_FILE"
-
-    git add -- "$WAIVER_FILE" "$ARCHIVE_DIR"/lightweight-waiver-*.md 2>/dev/null || true
+    # -A so the deleted entry files are staged together with the monthly archive.
+    git add -A -- "$WAIVER_DIR" "$ARCHIVE_DIR"/lightweight-waiver-*.md 2>/dev/null || true
     info "waivers: archived $archived_count entries older than $cutoff"
 }
 
