@@ -169,6 +169,12 @@ concatenates entries older than the cutoff into
 requirements/[User-story-{N}]{kebab-case-title}.md
 ```
 
+Numbers are allocated, never guessed: `bash scripts/spdd-next-story.sh` claims
+the next free `N` by pushing an absent `refs/spdd/story-<N>` ref to `origin` —
+atomic, so a losing claim is rejected and the script retries with `N+1`.
+`bash scripts/check-story-numbers.sh` reports a number carried by more than one
+story file (master + open PR heads).
+
 Every user story MUST have a `## Status` section with at minimum:
 
 - `State:` — exactly one of: `Draft`, `Defined`, `In Progress`, `Partial`, `Implemented`, `Done`, `Blocked`, `Deferred`. Case-sensitive, no trailing prose. Move qualifiers (e.g. “Phase 1 done”) into the Readiness line.

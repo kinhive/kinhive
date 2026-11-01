@@ -18,6 +18,8 @@ Every non-merge commit needs whole-line trailers:
 
 - Full: new features / cross-module logic — stage `requirements/` + `spdd/analysis` + `spdd/prompt` in the same commit.
 - Lightweight: bugfix/docs/deps — dated entry file in `spdd/review/waivers/`.
+  Story numbers are allocated with `bash scripts/spdd-next-story.sh` (atomic ref
+  reservation), never hand-picked as "max + 1".
   Canonical spec: `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md`.
 
 ## Commands
