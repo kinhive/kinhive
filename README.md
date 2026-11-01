@@ -74,6 +74,7 @@ pnpm build:backend
 pnpm test:backend          # full backend suite
 pnpm test:backend:fast     # unit tests only
 pnpm test:backend:integ    # integration tests only
+pnpm test:backend:memory   # memory-budget tests (each in its own process)
 
 # Frontend unit and integration tests
 pnpm test:frontend:unit

@@ -37,6 +37,7 @@
 		"test:backend": "cargo nextest run --manifest-path packages/backend/Cargo.toml",
 		"test:backend:fast": "cargo nextest run --manifest-path packages/backend/Cargo.toml --lib",
 		"test:backend:integ": "cargo nextest run --manifest-path packages/backend/Cargo.toml --tests",
+		"test:backend:memory": "cargo nextest run --manifest-path packages/backend/Cargo.toml --run-ignored ignored-only -E 'binary(memory_budget)'",
 		"test:backend:related": "bash scripts/test-backend-related.sh",
 		"test:backend:migrations": "cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migrations_are_tracked_in_schema_migrations_table && cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migration_version_prefixes_are_unique",
 		"test:all": "pnpm test:backend && pnpm test:frontend",
