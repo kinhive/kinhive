@@ -1,0 +1,6 @@
+## 2026-10-28 — docs(spdd): renumber the duplicate Story 68 card (living docs) to Story 92
+
+- Scope: `requirements/[User-story-68]living-docs-conformance.md` renamed to `requirements/[User-story-92]living-docs-conformance.md` (H1 follows), cross-references updated in `requirements/[User-story-70]three-peer-scenario-tests.md`, `requirements/[User-story-71]cross-os-path-policy.md`, `requirements/[User-story-78]fe-api-response-validation.md`, `spdd/analysis/GGQPA-XXX-202610241200-[Analysis]-living-docs-conformance.md`, `spdd/analysis/GGQPA-XXX-202610250035-[Analysis]-cross-os-path-policy.md`, `spdd/prompt/GGQPA-XXX-202610241200-[Feat]-living-docs-conformance.md`, `spdd/review/conformance-audit-2026-10-28.md`, older waiver entries, `requirements/README.md` (regenerated).
+- Why lightweight: docs-only ID-collision fix (owner review request on PR #73); no source, test, or behavior change.
+- Risk check: Story 68 keeps its first claimant (the control-plane card, created 2026-10-24 02:35 and opened as PR #29 before the living-docs card was created at 12:19); every `Story 68`/`[User-story-68]` reference to the living-docs card now reads Story 92, control-plane references are untouched, and the dashboard shows unique story numbers.
+- Follow-up: none — the `[User-story-68]` ID collision noted in the 2026-10-28 archival entry is resolved.

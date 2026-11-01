@@ -41,7 +41,7 @@ Before making edits, classify the task:
 flowchart TD
     START["New task"] --> CLASSIFY{"SPDD full or lightweight?"}
     CLASSIFY -->|Full| IDENTIFY["Identify related artifacts:<br/>requirements/ + specs/ + spdd/prompt/"]
-    CLASSIFY -->|Lightweight| WAIVER["Add entry to lightweight-waiver.md"]
+    CLASSIFY -->|Lightweight| WAIVER["Add an entry file under<br/>spdd/review/waivers/"]
     IDENTIFY --> BEHAVIOR{"New behavior?"}
     BEHAVIOR -->|Yes| SPEC["Update specs/ + canvas before/alongside code"]
     BEHAVIOR -->|No refactor| CODE["Change code → /spdd-sync"]
@@ -81,12 +81,12 @@ flowchart TD
 directories stop growing monotonically. `spdd/archive/` is created lazily on the
 first archive and is permanent, read-only history.
 
-| Command                               | What it does                                                        |
-| ------------------------------------- | ------------------------------------------------------------------- |
-| `spdd-archive.sh check [--quiet]`     | List what is archivable; always exits 0 (pre-commit advisory nudge) |
-| `spdd-archive.sh story <n> [--force]` | Move a Done story bundle into `spdd/archive/<story-id>/`            |
-| `spdd-archive.sh file <path>`         | Archive one analysis/Canvas/review into `spdd/archive/<type>/`      |
-| `spdd-archive.sh waivers [--days N]`  | Archive old waiver entries to monthly files (idempotent)            |
+| Command                               | What it does                                                         |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| `spdd-archive.sh check [--quiet]`     | List what is archivable; always exits 0 (pre-commit advisory nudge)  |
+| `spdd-archive.sh story <n> [--force]` | Move a Done story bundle into `spdd/archive/<story-id>/`             |
+| `spdd-archive.sh file <path>`         | Archive one analysis/Canvas/review into `spdd/archive/<type>/`       |
+| `spdd-archive.sh waivers [--days N]`  | Archive entry files older than N days into monthly logs (idempotent) |
 
 Thresholds (environment-overridable): `SPDD_ARCHIVE_AFTER_DAYS` (default 30) and
 `SPDD_WAIVER_MAX_ROWS` (default 20).
@@ -97,7 +97,7 @@ Thresholds (environment-overridable): `SPDD_ARCHIVE_AFTER_DAYS` (default 30) and
 - Obsolete analysis superseded by newer analysis
 - Completed review reports with durable insights
 - Canvas for features that shipped and are unlikely to change
-- Waiver entries older than the cutoff
+- Waiver entry files older than the cutoff (concatenated into monthly logs)
 
 ### What stays active
 
@@ -151,6 +151,17 @@ spdd/prompt/{ID}-{TIMESTAMP}-[{ACTION}]-{description}.md
 ```
 spdd/review/{ID}-{TIMESTAMP}-[Review]-{description}.md
 ```
+
+### Lightweight Waiver Entries
+
+```
+spdd/review/waivers/{YYYY-MM-DD}-{kebab-case-title}.md
+```
+
+One file per lightweight commit — never a shared log, so two parallel branches
+cannot conflict on an entry. The date prefix is the entry date; the archiver
+concatenates entries older than the cutoff into
+`spdd/archive/lightweight-waiver-YYYY-MM.md`.
 
 ### User Stories
 

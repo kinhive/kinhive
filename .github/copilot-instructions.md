@@ -100,7 +100,7 @@ Before making edits, the agent must do all of the following:
 - Load and follow all instruction files whose `applyTo` matches touched paths.
 - Classify the task as `SPDD full` or `SPDD lightweight` and state the reason.
 - For `SPDD full`, stage changes in `requirements/` and/or `spdd/analysis/` and `spdd/prompt/` in the same commit as code.
-- For `SPDD lightweight`, stage an updated waiver entry in `spdd/review/lightweight-waiver.md`.
+- For `SPDD lightweight`, stage a new entry file under `spdd/review/waivers/`.
 
 Enforcement in this repository:
 

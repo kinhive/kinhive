@@ -17,7 +17,7 @@ Every non-merge commit needs whole-line trailers:
 `SPDD: full|lightweight` and `Instructions-Read: <files you read>`.
 
 - Full: new features / cross-module logic — stage `requirements/` + `spdd/analysis` + `spdd/prompt` in the same commit.
-- Lightweight: bugfix/docs/deps — dated entry in `spdd/review/lightweight-waiver.md`.
+- Lightweight: bugfix/docs/deps — dated entry file in `spdd/review/waivers/`.
   Canonical spec: `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md`.
 
 ## Commands

@@ -1,0 +1,6 @@
+## 2026-10-31 — test(e2e): ui-smoke waits for app readiness before clicking navigation (Story 104)
+
+- Scope: packages/web/e2e/ui-smoke.spec.mts (app-ready waits before navigation, bounded drawer retries, slow-edge repro knobs), requirements/[User-story-104]ui-smoke-waits-for-boot-before-nav.md (State -> Implemented, AC evidence), requirements/[User-story-103]owner-restart-stalls-live-sync-on-live-hosts.md (prettier drift only), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
+- Why lightweight: Test-only bugfix with a measured root cause closing the acceptance criteria of user story 104 — no product code, API, schema or policy change.
+- Risk check: RED measured before the fix (3 of 3 navigating mobile tests timing out on the nav click under the slow-edge knobs, matching the live signature); the whole suite green after in three modes (3 s bundle delay, bundle + probe throttle, unthrottled — 45 passed each); boot-state tests untouched and green; prettier/eslint, web unit 229/229, web integration 28/28 and `pnpm test:e2e:quick` (14 passed) green.
+- Follow-up: live-edge verification — `ui-smoke` 3 times per host after the next deploy — then Story 104 closes to Done.
