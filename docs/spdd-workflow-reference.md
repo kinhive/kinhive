@@ -222,6 +222,16 @@ Both fields are enforced on pre-commit:
 - `scripts/hooks/story-status-check.sh` blocks commits with a missing `## Status`, missing `State:`, or an unrecognized State value (the canonical set above).
 - `scripts/generate-requirements-dashboard.sh` blocks commits with a missing `Readiness:` line and rebuilds [`requirements/README.md`](../requirements/README.md). The state set, the State → badge mapping and the story parser (`spdd_status_dump`, which reads every story with one awk call) live once in [`scripts/spdd-common.sh`](../scripts/spdd-common.sh), sourced by the hook, the generator and `spdd-archive.sh`, so they cannot drift apart.
 
+### Merge conflicts on generated files
+
+`.gitattributes` merges `requirements/README.md` with the union driver, so a
+local rebase keeps both sides instead of stopping. The merged text is not the
+final word — the file is derived — so regenerate it before pushing:
+`bash scripts/generate-requirements-dashboard.sh && git add requirements/README.md`.
+GitHub's own merge does not honour the driver, so an open PR can still read
+"conflicting"; resolving it is a local rebase plus that regeneration, never a
+hand edit of the table.
+
 ### Conventions
 
 - **ID**: GitHub issue number (e.g., `GH-42`) or `GGQPA-XXX` if no issue
