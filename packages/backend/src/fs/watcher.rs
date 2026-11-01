@@ -474,7 +474,23 @@ impl WatcherManager {
 
     /// Returns `true` if a watcher is currently running for the given document.
     pub async fn has_watcher(&self, doc_id: &NamespaceId) -> bool {
-        self.watchers.lock().await.contains_key(doc_id)
+        let mut watchers = self.watchers.lock().await;
+        Self::prune_finished(&mut watchers, doc_id);
+        watchers.contains_key(doc_id)
+    }
+
+    /// Drop an entry whose tasks have all exited (an ingest task can return early),
+    /// so a dead watcher does not block a restart.
+    fn prune_finished(
+        watchers: &mut HashMap<NamespaceId, Vec<JoinHandle<()>>>,
+        doc_id: &NamespaceId,
+    ) {
+        if watchers
+            .get(doc_id)
+            .is_some_and(|handles| handles.iter().all(JoinHandle::is_finished))
+        {
+            watchers.remove(doc_id);
+        }
     }
 
     /// Start a watcher for `doc_id` rooted at `root_path`.
@@ -487,6 +503,7 @@ impl WatcherManager {
         root_path: PathBuf,
     ) -> Result<WatcherStartup> {
         let mut watchers = self.watchers.lock().await;
+        Self::prune_finished(&mut watchers, &doc_id);
         if watchers.contains_key(&doc_id) {
             return Ok(WatcherStartup::ready());
         }
@@ -699,10 +716,20 @@ impl WatcherManager {
 
     /// Abort all active watchers.
     pub async fn stop_all(&self) {
-        let mut watchers = self.watchers.lock().await;
-        for (id, handles) in watchers.drain() {
+        let drained: Vec<(NamespaceId, Vec<JoinHandle<()>>)> = {
+            let mut watchers = self.watchers.lock().await;
+            watchers.drain().collect()
+        };
+        for (_, handles) in &drained {
             for handle in handles {
                 handle.abort();
+            }
+        }
+        for (id, handles) in drained {
+            for handle in handles {
+                if timeout(Duration::from_secs(5), handle).await.is_err() {
+                    watcher_warn!(id, "watcher task did not stop within 5s of abort");
+                }
             }
             watcher_log!(id, "stopped watcher");
         }

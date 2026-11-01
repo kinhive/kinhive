@@ -15,7 +15,7 @@ use iroh_docs::NamespaceId;
 use tokio::{
     sync::Mutex,
     task::JoinHandle,
-    time::{MissedTickBehavior, interval},
+    time::{MissedTickBehavior, interval, timeout},
 };
 
 use crate::api_types::SyncPhase;
@@ -154,17 +154,36 @@ impl ReadSyncManager {
         task: impl std::future::Future<Output = ()> + Send + 'static,
     ) {
         let mut tasks = self.tasks.lock().await;
-        if let Some(handle) = tasks.remove(&doc_id) {
+        let previous = tasks.remove(&doc_id);
+        if let Some(handle) = &previous {
             handle.abort();
         }
-        tasks.insert(doc_id, tokio::spawn(task));
+        // abort() is cooperative: the replacement waits for the predecessor to
+        // finish unwinding, so two sync loops never write the same mirror.
+        tasks.insert(
+            doc_id,
+            tokio::spawn(async move {
+                if let Some(handle) = previous {
+                    let _ = handle.await;
+                }
+                task.await;
+            }),
+        );
     }
 
     /// Abort all running sync tasks (called during graceful shutdown).
     pub async fn stop_all(&self) {
-        let mut tasks = self.tasks.lock().await;
-        for (_, task) in tasks.drain() {
+        let drained: Vec<JoinHandle<()>> = {
+            let mut tasks = self.tasks.lock().await;
+            tasks.drain().map(|(_, task)| task).collect()
+        };
+        for task in &drained {
             task.abort();
+        }
+        for task in drained {
+            if timeout(Duration::from_secs(5), task).await.is_err() {
+                tracing::warn!("read sync task did not stop within 5s of abort");
+            }
         }
     }
 
