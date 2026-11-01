@@ -4,6 +4,8 @@
 //! as dataset sizes grow. All tests are `#[ignore]`-d and Linux-only.
 //!
 //! Run with: `cargo test --manifest-path packages/backend/Cargo.toml -- --ignored memory_budget`
+//! The tests serialise themselves (`MEASUREMENT_LOCK`): `RssSampler` reads process-wide RSS,
+//! so parallel test threads would count each other's allocations.
 
 #![cfg(target_os = "linux")]
 
@@ -34,6 +36,18 @@ const MIRROR_CURSOR_100K_GROWTH_KB: u64 = 20_000; // 20 MB growth
 
 /// Max RSS growth for reconciler from-cursor with 10k entries (KB).
 const RECONCILER_CURSOR_10K_GROWTH_KB: u64 = 30_000; // 30 MB growth
+
+// ── Test isolation ──────────────────────────────────────────────────────────
+
+/// `RssSampler` reads the process-wide `VmRSS`, so a sibling test running in
+/// the same binary would land in this test's numbers. Every test here holds
+/// this lock for its whole body (fixtures included, not just the measured
+/// call) so growth reflects only the operation under test.
+static MEASUREMENT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn measure_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    MEASUREMENT_LOCK.lock().await
+}
 
 // ── Fixture helpers ──────────────────────────────────────────────────────────
 
@@ -96,6 +110,7 @@ fn make_manifest_with_renames(
 #[tokio::test]
 #[ignore]
 async fn memory_budget_reconciler_rename_heavy() {
+    let _measurement = measure_lock().await;
     let (tracked, incoming) = make_manifest_with_renames(10_000, 0.20);
 
     let mut sampler = RssSampler::new();
@@ -132,6 +147,7 @@ async fn memory_budget_reconciler_rename_heavy() {
 #[tokio::test]
 #[ignore]
 async fn memory_budget_reconciler_low_memory_bounded() {
+    let _measurement = measure_lock().await;
     let (tracked, incoming) = make_manifest_with_renames(10_000, 0.20);
 
     let mut sampler = RssSampler::new();
@@ -165,6 +181,7 @@ async fn memory_budget_reconciler_low_memory_bounded() {
 #[tokio::test]
 #[ignore]
 async fn memory_budget_mirror_cursor_flat() {
+    let _measurement = measure_lock().await;
     let tmp = TempDir::new().unwrap();
     let db_path = tmp.path().join("mirror.db");
     // Initialize schema once, then use a transaction for fast seeding.
@@ -205,6 +222,7 @@ async fn memory_budget_mirror_cursor_flat() {
 #[tokio::test]
 #[ignore]
 async fn memory_budget_reconciler_cursor_growth() {
+    let _measurement = measure_lock().await;
     let tmp = TempDir::new().unwrap();
     let db_path = tmp.path().join("mirror.db");
     // Initialize schema once, then use a transaction for fast seeding.
@@ -267,6 +285,7 @@ const BLOB_SHARE_INDEX_100K_GROWTH_KB: u64 = 40_000; // 40 MB growth
 #[tokio::test]
 #[ignore]
 async fn memory_budget_blob_share_index_100k() {
+    let _measurement = measure_lock().await;
     use backend_rs::blob_auth::BlobShareIndex;
     use iroh_blobs::Hash;
 
@@ -309,6 +328,7 @@ async fn memory_budget_blob_share_index_100k() {
 #[tokio::test]
 #[ignore]
 async fn memory_budget_blob_share_index_replace_no_leak() {
+    let _measurement = measure_lock().await;
     use backend_rs::blob_auth::BlobShareIndex;
     use iroh_blobs::Hash;
 
@@ -359,6 +379,7 @@ async fn memory_budget_blob_share_index_replace_no_leak() {
 #[tokio::test]
 #[ignore]
 async fn memory_budget_blob_share_index_multi_share() {
+    let _measurement = measure_lock().await;
     use backend_rs::blob_auth::BlobShareIndex;
     use iroh_blobs::Hash;
 
@@ -409,9 +430,10 @@ const NAME_MAP_CACHE_100K_GROWTH_KB: u64 = 32_000; // 32 MB growth
 /// stays within budget.
 ///
 /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-008..010)
-#[test]
+#[tokio::test]
 #[ignore]
-fn memory_budget_name_map_index_many_tiny_files() {
+async fn memory_budget_name_map_index_many_tiny_files() {
+    let _measurement = measure_lock().await;
     let rows: Vec<CompatEntry> = (0..NAME_MAP_TINY_FILES)
         .map(|i| CompatEntry {
             wire_path: name_map_wire_path(i).into_bytes(),
@@ -450,6 +472,7 @@ fn memory_budget_name_map_index_many_tiny_files() {
 #[tokio::test]
 #[ignore]
 async fn memory_budget_name_map_cache_prime_many_tiny_files() {
+    let _measurement = measure_lock().await;
     let tmp = TempDir::new().unwrap();
     let db_path = tmp.path().join("mirror.db");
     MirrorStateStore::load(db_path.clone()).await.unwrap();
