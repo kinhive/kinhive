@@ -118,6 +118,7 @@ pub struct AppState {
     pub ticket_seq: Arc<AtomicU64>,
     pub content_providers: ContentProviderRegistry,
     pub download_stats: DownloadStatsTracker,
+    pub content_downloader: iroh_blobs::api::downloader::Downloader,
     pub blob_share_index: blob_auth::BlobShareIndex,
     /// Notifies the enforcement task when a new entitlement with an expiry is created.
     pub expiry_notify: Arc<tokio::sync::Notify>,
@@ -510,6 +511,11 @@ pub async fn create_app_from_endpoint(
 
     let max_activity_events = config.store_max_activity_events;
 
+    let content_downloader = crate::sync::multi_source_download::build_content_downloader(
+        &blobs_store,
+        &endpoint,
+        &config,
+    );
     let state = Arc::new(AppState {
         config,
         endpoint: endpoint.clone(),
@@ -528,6 +534,7 @@ pub async fn create_app_from_endpoint(
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
         content_providers,
         download_stats: DownloadStatsTracker::new(),
+        content_downloader,
         blob_share_index,
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
         compaction_tracker: Arc::new(IdleTracker::new()),

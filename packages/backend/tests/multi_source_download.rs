@@ -80,6 +80,11 @@ impl TestDownloadState {
 
         auth_hook.set_grant_store(ticket_store.clone());
 
+        let content_downloader = backend_rs::sync::multi_source_download::build_content_downloader(
+            &blobs_store,
+            &endpoint,
+            &backend_rs::config::AppConfig::default(),
+        );
         let state = Arc::new(AppState {
             config: backend_rs::config::AppConfig::default(),
             our_node_id: endpoint.id().to_string(),
@@ -96,6 +101,7 @@ impl TestDownloadState {
             ticket_seq: Arc::new(AtomicU64::new(1)),
             content_providers: ContentProviderRegistry::new(),
             download_stats: DownloadStatsTracker::new(),
+            content_downloader,
             blob_share_index,
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
             compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),
@@ -236,20 +242,21 @@ async fn providers_without_trust_state_are_excluded() {
 async fn trusted_provider_passes_filter() {
     let t = TestDownloadState::new().await;
     let fake_hash = "c".repeat(64);
+    let unreachable = iroh::SecretKey::from_bytes(&[7u8; 32]).public().to_string();
 
     // Register provider and grant can_sync_from.
     t.state
         .content_providers
-        .register("space-1", &fake_hash, "provider-trusted")
+        .register("space-1", &fake_hash, &unreachable)
         .await;
-    t.grant_trust_from("provider-trusted", "space-1").await;
+    t.grant_trust_from(&unreachable, "space-1").await;
 
     let result = backend_rs::sync::multi_source_download::get_bytes_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
 
-    // Fails at connection (not a real node) but trust filtering succeeded.
+    // Fails at connection (no such node is reachable) but trust filtering succeeded.
     assert!(result.is_err());
     let err_msg = result.unwrap_err().to_string();
     assert!(

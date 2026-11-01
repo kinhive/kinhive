@@ -83,6 +83,11 @@ impl TestPipelineState {
 
         auth_hook.set_grant_store(ticket_store.clone());
 
+        let content_downloader = backend_rs::sync::multi_source_download::build_content_downloader(
+            &blobs_store,
+            &endpoint,
+            &backend_rs::config::AppConfig::default(),
+        );
         let state = Arc::new(AppState {
             config: backend_rs::config::AppConfig::default(),
             our_node_id: endpoint.id().to_string(),
@@ -101,6 +106,7 @@ impl TestPipelineState {
                 backend_rs::store::content_provider_registry::ContentProviderRegistry::new(),
             download_stats: backend_rs::store::content_provider_registry::DownloadStatsTracker::new(
             ),
+            content_downloader,
             blob_share_index,
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
             compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),

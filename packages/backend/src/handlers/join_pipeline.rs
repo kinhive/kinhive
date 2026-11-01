@@ -6,6 +6,8 @@
 use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 use iroh_docs::DocTicket;
+use iroh_docs::api::Doc;
+use iroh_docs::store::{DownloadPolicy, FilterKind};
 
 use crate::AppState;
 use crate::activity::ActivityEventKind;
@@ -250,6 +252,27 @@ pub async fn claim_remote_entitlement(
 
 // ── Step 4: Import ticket + start sync ───────────────────────────────────────
 
+/// Download policy of a joined replica: only `meta:` entries stage while the
+/// replica syncs. File content is fetched by read-sync through the
+/// registry-backed downloader (`get_bytes_multi_source`), so it is trust
+/// filtered and attributed per provider.
+pub fn joined_space_policy() -> DownloadPolicy {
+    DownloadPolicy::NothingExcept(vec![FilterKind::Prefix(bytes::Bytes::from_static(
+        b"meta:",
+    ))])
+}
+
+/// Import `ticket`'s namespace, apply [`joined_space_policy`] and start live
+/// sync with the ticket's peers. The policy is set before sync starts so no
+/// file entry is ever staged by the docs downloader.
+async fn import_joined_replica(state: &AppState, ticket: DocTicket) -> anyhow::Result<Doc> {
+    let DocTicket { capability, nodes } = ticket;
+    let doc = state.docs.import_namespace(capability).await?;
+    doc.set_download_policy(joined_space_policy()).await?;
+    doc.start_sync(nodes).await?;
+    Ok(doc)
+}
+
 pub async fn import_and_start_sync(
     state: &AppState,
     ticket: DocTicket,
@@ -282,17 +305,17 @@ pub async fn import_and_start_sync(
         state.auth.allow(node_addr.id);
     }
 
-    let doc = tokio::time::timeout(state.config.share_import_timeout, state.docs.import(ticket))
-        .await
-        .map_err(|_| AppError::timeout("share join timed out"))?
-        .map_err(|e| {
-            tracing::error!(error = %e, "failed to import ticket");
-            AppError::bad_request("failed to import ticket")
-        })?;
+    let doc = tokio::time::timeout(
+        state.config.share_import_timeout,
+        import_joined_replica(state, ticket),
+    )
+    .await
+    .map_err(|_| AppError::timeout("share join timed out"))?
+    .map_err(|e| {
+        tracing::error!(error = %e, "failed to import ticket");
+        AppError::bad_request("failed to import ticket")
+    })?;
 
-    if let Err(err) = doc.start_sync(ticket_nodes.clone()).await {
-        tracing::error!(error = %err, "failed to start doc sync");
-    }
     spawn_neighbor_watchdog(doc.clone(), ticket_nodes);
 
     Ok(ImportedDoc {
@@ -329,13 +352,13 @@ pub async fn resume_joined_doc_syncs(state: &AppState, removed_share_ids: &BTree
             continue;
         };
         let nodes = ticket.nodes.clone();
-        match tokio::time::timeout(state.config.share_import_timeout, state.docs.import(ticket))
-            .await
+        match tokio::time::timeout(
+            state.config.share_import_timeout,
+            import_joined_replica(state, ticket),
+        )
+        .await
         {
             Ok(Ok(doc)) => {
-                if let Err(err) = doc.start_sync(nodes.clone()).await {
-                    tracing::error!(share_id = %row.share_id, error = %err, "failed to resume doc sync");
-                }
                 spawn_neighbor_watchdog(doc, nodes);
             }
             Ok(Err(err)) => {

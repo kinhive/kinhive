@@ -26,6 +26,7 @@
 //! - This module continues to serve as the public API and type definitions.
 
 pub mod apply;
+pub mod content_discovery;
 pub mod multi_source_download;
 pub mod name_map;
 pub mod name_policy;
