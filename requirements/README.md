@@ -35,6 +35,11 @@
 | 90  | [Deployment hygiene: image drift and data-volume shadowing]([User-story-90]deployment-image-drift-and-data-volume.md)                                               | 📐     |
 | 113 | [One invite admits more than one peer]([User-story-113]one-invite-admits-many-peers.md)                                                                             | 📐     |
 | 114 | [Revocation cascades to access a peer passed on]([User-story-114]revocation-cascades-to-reshared-access.md)                                                         | 📐     |
+| 115 | [A remote claim enforces the ticket-level Cedar policy]([User-story-115]remote-claim-enforces-ticket-policy.md)                                                     | 📐     |
+| 116 | [Dependabot auto-merge cannot merge past the test suite]([User-story-116]dependabot-auto-merge-test-gate.md)                                                        | 📐     |
+| 117 | [Deploy a named image tag and roll back with one command]([User-story-117]deploy-by-tag-with-rollback.md)                                                           | 📐     |
+| 118 | [Decide whether revoking a peer cuts its live transport connections in Open mode]([User-story-118]transport-enforcement-under-open-mode.md)                         | 📐     |
+| 119 | [The per-ticket claim-lock map does not grow without bound]([User-story-119]bounded-claim-lock-map.md)                                                              | 📐     |
 | 17  | [Backup Space Model]([User-story-17]backup-space-model.md)                                                                                                          | 📝     |
 | 21  | [Extend Memory Budget Testing Cases]([User-story-21]extend-memory-budget-testing.md)                                                                                | 📝     |
 | 33  | [Granular Trust Scope Patterns]([User-story-33]granular-trust-scope-patterns.md)                                                                                    | 📝     |
