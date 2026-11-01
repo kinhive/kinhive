@@ -3,41 +3,46 @@
 ## Status
 
 - State: Draft
-- Readiness: Analysis complete (GGQPA-009), needs iroh-blobs range API validation
-- Priority: Low (optimization — only benefits files > 1 MB with multiple providers available)
-- Depends on: Story 14 (multi-source download — Done), Story 18 (directional trust — Done)
+- Readiness: Analysis complete (GGQPA-009); target mechanism re-anchored on `GetRequest::blob_ranges` after Story 112 C′ removed the whole-blob race (PR #131).
+- Priority: Low (optimization — only benefits files > 1 MB with two or more trusted providers)
+- Depends on: Story 14 (multi-source download — Done), Story 18 (directional trust — Done), Story 112 (C′ content delivery — Implemented, PR #131)
+- Related: Story 57 (endgame mode — blocked on this story's range machinery), Story 70 (three-peer harness; AC 5's "both providers served data" half waits on this story)
 - SPDD Classification: Full (new download architecture with behavioral changes)
 
 ## Story
 
 As a user syncing large files across multiple trusted peers,
-I want downloads to utilize all available providers in parallel at the chunk level,
-so that large file transfers complete faster than any single provider could deliver.
+I want one transfer to draw on several providers at range granularity,
+so that a large file completes faster than any single provider could deliver it.
 
 ## Problem
 
-The current multi-source download system (Story 14 Stage 6) races **whole-blob downloads** across multiple providers. The first provider to deliver the entire blob wins; all others are cancelled. This has three significant limitations:
+The share path fetches a missing blob from one provider at a time. `get_bytes_multi_source` answers from the local store when the blob is complete; otherwise it hands the hash to the node's iroh-blobs `Downloader`, which takes its candidates from `RegistryDiscovery` — the content-provider registry for the space, filtered by `can_sync_from` — and runs with `SplitStrategy::None`. One provider serves the whole request, a failed provider hands over to the next, and the handover starts at byte zero (`specs/sync-reconciliation.md` SYNC-003, SYNC-005).
 
-1. **Throughput capped at single-provider speed**: A 500 MB file downloads at the speed of one provider, even when 5 other providers could each contribute bandwidth in parallel.
+That leaves three limitations:
 
-2. **Wasted work on cancellation**: If Provider A delivers 90% and Provider B delivers 100%, Provider A's 450 MB of transferred data is completely discarded.
+1. **Throughput capped at single-provider speed**: a 500 MB file downloads at the speed of one provider, even when five others could each contribute bandwidth in parallel.
 
-3. **No mid-transfer recovery**: If a provider fails at 80% completion, the entire download restarts from scratch with the next provider. For a 1 GB file at 5 MB/s, that's 160 seconds of work thrown away.
+2. **A failure costs the whole transfer**: a provider that dies at 90% hands over to the next provider, which restarts the blob from byte zero — every byte already received is transferred again.
+
+3. **No mid-transfer recovery**: no range progress is planned against, so a crash, a reconnection or a peer restart restarts the blob.
+
+`SplitStrategy::Split` is not the lever. Measured on two trusted providers, it fetches the whole 4 MiB blob from one provider and reports no per-provider progress; `specs/sync-reconciliation.md` SYNC-005 records that measurement as the reason chunked serving is unmet. Explicit ranges are the mechanism.
 
 ### Scale of Impact
 
-| Scenario                           | Current behavior                | With chunk parallelism        |
-| ---------------------------------- | ------------------------------- | ----------------------------- |
-| 100 MB file, 3 providers at 5 MB/s | 20s (one provider wins)         | ~7s (all contribute)          |
-| 1 GB file, 5 providers at 5 MB/s   | 200s (one provider wins)        | ~45s (all contribute)         |
-| 1 GB file, provider fails at 80%   | 360s (200s wasted + 200s retry) | 210s (reassign 20%, continue) |
+| Scenario                           | Today (one provider per fetch)        | With range parallelism          |
+| ---------------------------------- | ------------------------------------- | ------------------------------- |
+| 100 MB file, 3 providers at 5 MB/s | 20 s (one provider wins)              | ~7 s (all contribute)           |
+| 1 GB file, 5 providers at 5 MB/s   | 200 s (one provider wins)             | ~45 s (all contribute)          |
+| 1 GB file, provider fails at 80%   | 360 s (160 s lost, refetch from zero) | ~200 s (the received 80% stays) |
 
 ## Business Value
 
-1. **Faster large-file sync**: Development artifacts, media files, and archives commonly exceed 100 MB. Users sharing development directories will see dramatic speed improvements.
-2. **Bandwidth efficiency**: All available provider bandwidth is utilized, not just the fastest single pipe.
-3. **Resilience to provider failures**: Mid-transfer failures only lose the in-flight range, not the entire download. Recovery is proportional to the remaining work.
-4. **Foundation for offline-first**: With resume support, large downloads survive application restarts and network interruptions gracefully.
+1. **Faster large-file sync**: development artifacts, media files and archives commonly exceed 100 MB. Users sharing development directories see proportional speed improvements.
+2. **Bandwidth efficiency**: all available provider bandwidth is used, not just the fastest single pipe.
+3. **Resilience to provider failures**: a mid-transfer failure costs the in-flight range, not the whole download; recovery is proportional to the remaining work.
+4. **Foundation for resume**: with a range checkpoint, large downloads survive application restarts and network interruptions.
 
 ## Architecture Context
 
@@ -45,37 +50,37 @@ The current multi-source download system (Story 14 Stage 6) races **whole-blob d
 
 BitTorrent pioneered chunk-level parallelism in peer-to-peer file distribution. Key mechanisms:
 
-1. **Piece splitting**: Files are divided into pieces (256 KB - 4 MB), each with an independent integrity hash. Pieces are further split into blocks (16 KB) for wire-protocol requests.
+1. **Piece splitting**: files are divided into pieces (256 KB - 4 MB), each with an independent integrity hash. Pieces are further split into blocks (16 KB) for wire-protocol requests.
 
-2. **Rarest-first selection**: Download pieces that the fewest peers have first, maximizing swarm-wide availability. This is less critical in our trust-based system but could optimize content propagation.
+2. **Rarest-first selection**: download pieces that the fewest peers have first, maximizing swarm-wide availability. Less critical in our trust-based system, where the owner always holds the content.
 
-3. **Multi-peer piece assembly**: Different blocks of the same piece come from different peers. A piece is verified (hash checked) only when all its blocks arrive.
+3. **Multi-peer piece assembly**: different blocks of the same piece come from different peers. A piece is verified (hash checked) only when all its blocks arrive.
 
-4. **Pipelining**: Multiple outstanding requests per peer keep connections fully saturated. In BitTorrent this is 5-16 pending requests per TCP connection.
+4. **Pipelining**: multiple outstanding requests per peer keep connections saturated (5-16 pending requests per TCP connection in BitTorrent).
 
-5. **Endgame mode**: When a download is nearly complete (last few pieces), all remaining blocks are requested from ALL peers simultaneously. First response wins; cancel messages are sent to others. This prevents the "slow last piece" problem.
+5. **Endgame mode**: when a download is nearly complete, all remaining blocks are requested from ALL peers at once. First response wins; cancel messages go to the others. This prevents the "slow last piece" problem.
 
-6. **Tit-for-tat incentives**: Peers preferentially serve peers that upload the most back. Encourages contribution. (Less relevant in our trust-based system.)
+6. **Tit-for-tat incentives**: peers preferentially serve peers that upload the most back (less relevant in our trust-based system).
 
 ### How iroh-blobs Enables This
 
 iroh-blobs uses BLAKE3 verified streaming with a tree structure:
 
-- **1024-byte chunks** form the leaf level
-- **BLAKE3 tree nodes** provide integrity verification at any granularity
-- **`ChunkRanges`** type represents arbitrary sets of chunk indices
-- **`GetRequest`** accepts `ChunkRanges` to fetch only specific parts of a blob
-- **FsStore** persists received ranges to disk incrementally (no full-blob-in-memory required)
-- **`BlobStatus`** reports which ranges are locally available
+- **1024-byte chunks** form the leaf level of the BLAKE3 tree.
+- **`ChunkRanges`** (from `bao_tree`, re-exported by iroh-blobs) selects chunk indices, not byte offsets: `ChunkRanges::from(ChunkNum(a)..ChunkNum(b))`, where `ChunkNum(n)` is byte offset `n × 1024`.
+- **`GetRequest::blob_ranges(hash, ranges)`** builds a request for exactly those chunks (`iroh_blobs::protocol::GetRequest`).
+- **`Remote::execute_get(conn, request)`** (or `execute_get_with_opts`) drives the request over a connection to one provider on the blobs ALPN and yields a `GetProgress` stream of `GetProgressItem`. The store-backed `Remote` (`Store::remote()`) writes the received ranges into the local store as they arrive.
+- **`FsStore`** persists received ranges to disk incrementally — no full-blob-in-memory requirement.
+- **`BlobStatus`** reports `NotFound`, `Partial { size }` or `Complete { size }`. The partial case carries a byte count only, never a range map.
 
-This maps directly to BitTorrent's piece model: we can request any range from any provider, verify it independently against the BLAKE3 tree, and store it incrementally.
+This maps directly to BitTorrent's piece model: any range can be requested from any provider, verified independently against the BLAKE3 tree, and stored incrementally.
 
 ### Key Insight
 
 iroh-blobs already supports partial blob storage and range requests. The missing piece is a **coordinator** that:
 
 1. Divides a blob into ranges
-2. Assigns ranges to providers
+2. Assigns ranges to trusted providers
 3. Tracks progress per provider
 4. Handles failures by reassigning ranges
 5. Determines when the blob is complete
@@ -84,36 +89,41 @@ iroh-blobs already supports partial blob storage and range requests. The missing
 
 ### Strategy Selection
 
-Not all files benefit from chunk-level parallelism. The system should automatically choose the optimal strategy based on file size and available providers:
+Not all files benefit from range parallelism. The fetch picks the strategy from file size and the number of trusted providers:
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    Strategy Selection                         │
-├─────────────────────────────────────────────────────────────┤
-│ File < 1 MB OR 1 provider  →  Whole-blob racing (current)   │
-│ File 1-64 MB, 2+ providers →  Static striped download       │
-│ File > 64 MB, 2+ providers →  Adaptive bandwidth-weighted   │
-│ File > X, < 10% remaining  →  Endgame mode (all providers)  │
-└─────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│                        Strategy Selection                            │
+├──────────────────────────────────────────────────────────────────────┤
+│ File < 1 MB OR < 2 trusted providers →  Downloader path (whole blob) │
+│ File 1-64 MB, 2+ trusted providers   →  Static striped ranges        │
+│ File > 64 MB, 2+ trusted providers   →  Adaptive weighted ranges     │
+│ remaining bytes < endgame threshold  →  Endgame mode (Story 57)      │
+└──────────────────────────────────────────────────────────────────────┘
 ```
+
+The downloader path is the one that exists today: `get_bytes_multi_source` → iroh-blobs `Downloader` with `RegistryDiscovery`, `SplitStrategy::None`, per-provider connect timeout and failover. It stays the path for small blobs and for blobs with a single trusted provider, so `specs/sync-reconciliation.md` SYNC-002/SYNC-003 keep describing those transfers unchanged.
+
+### Provider Set and Trust
+
+The coordinator's provider list comes from `RegistryDiscovery::trusted_providers(hash)` — the same registry and the same `can_sync_from` check the downloader path uses (SYNC-003, FETCH-001). The coordinator never builds an independent list and never contacts a provider the discovery did not return. An empty trusted set fails the fetch with the existing `no trusted providers` error instead of falling back to any registered provider.
 
 ### Static Striped Download
 
-For medium files (1-64 MB), divide into fixed-size stripes and assign round-robin:
+For medium files (1-64 MB), divide into fixed-size stripes and assign them round-robin:
 
-- **Stripe size**: 1 MB (configurable via `CHUNK_DOWNLOAD_STRIPE_SIZE` env var)
-- **Assignment**: Provider 0 gets stripes 0, 3, 6...; Provider 1 gets 1, 4, 7...; etc.
-- **Failure handling**: If a provider fails, their pending stripes go back to the unassigned pool and are picked up by the next available provider.
-- **Completion**: When all stripes are received and verified, read the full blob from local store.
+- **Stripe size**: 1 MiB (1024 chunks) by default, via `CHUNK_DOWNLOAD_STRIPE_SIZE`.
+- **Assignment**: provider 0 gets stripes 0, 3, 6…; provider 1 gets 1, 4, 7…; and so on.
+- **Failure handling**: a failed provider's pending stripes return to the unassigned pool and are picked up by the next free provider. No stripe is re-fetched unless it never completed.
+- **Completion**: when every stripe is stored the blob is complete, and the next `get_bytes_multi_source` call answers from the local store.
 
 ### Adaptive Bandwidth-Weighted Download
 
-For large files (> configurable threshold, default 64 MB via `CHUNK_DOWNLOAD_LARGE_FILE_SIZE` env var), assign ranges proportional to measured provider bandwidth:
+For large files (> `CHUNK_DOWNLOAD_LARGE_FILE_SIZE`, default 64 MiB), assign ranges proportional to measured provider bandwidth:
 
-- **Speed measurement**: Use `DownloadStatsTracker` (Story 14) for historical speed data
-- **Initial assignment**: Equal split for new providers; proportional split for known providers
-- **Dynamic rebalancing**: Every N seconds, check progress. If a provider is significantly slower than expected, shrink their remaining assignment and give the excess to faster providers.
-- **Minimum range size**: 64 KB (prevents overhead from dominating small ranges)
+- **Measurement**: `DownloadStatsTracker`'s per-provider byte counter over time; equal split until a provider has history (average latency alone is not bandwidth).
+- **Reassignment cadence**: every `CHUNK_DOWNLOAD_REBALANCE_INTERVAL_SECS` (default 10 s); a provider running below expectation loses its unassigned remainder to faster ones.
+- **Minimum range size**: 64 KB (64 chunks), so per-request overhead stays small.
 
 ### ChunkedDownloadCoordinator
 
@@ -122,90 +132,98 @@ The core state machine:
 ```
 States per provider:
   - Idle: Not currently downloading
-  - Active(range): Downloading a specific range
+  - Active(ranges): Downloading a specific range set
   - Failed: Connection lost or error
 
 Coordinator state:
-  - received_ranges: Set of chunks we have locally
-  - pending: Map<ProviderId, assigned_range>
-  - unassigned: Set of chunks nobody is working on
-  - complete: All chunks received
+  - received_ranges: Chunk ranges already stored locally
+  - pending: Map<ProviderId, assigned ranges>
+  - unassigned: Ranges nobody is working on
+  - complete: All ranges received
 
 Transitions:
-  START → Assign initial ranges to all providers → Active
-  Active + RangeComplete → Check completion → Assign next range OR Complete
-  Active + ProviderFailed → Move range to unassigned → Reassign to another
-  Active + SlowProvider → Split range → Reassign excess to faster provider
+  START → Assign initial ranges to all trusted providers → Active
+  Active + RangeComplete → Credit bytes to the provider → Check completion →
+                           Assign next range OR Complete
+  Active + ProviderFailed → Move its ranges to unassigned → Reassign
+  SlowProvider → Shrink its unassigned remainder → Reassign excess
   remaining_bytes < endgame_threshold → Endgame mode (Story 57)
 ```
 
+Every range in `Active` is one `GetRequest::blob_ranges` call, so the unit of reassignment is a range, not a blob.
+
+### Local-Store-Hit and Caller Contract
+
+`get_bytes_multi_source(state, share_id, content_hash) -> Result<(Bytes, bool)>` stays the single entry point:
+
+- a complete blob is a local hit and returns `(bytes, false)` without network access (FETCH-002), so the coordinator is never reached for it;
+- bytes served from providers return `(bytes, true)`, and `share_service` batch-announces those hashes.
+
+The coordinator must preserve both halves: it must not report `was_remote = true` for a blob the store already held, and it must not lose the announcement for bytes any provider served.
+
 ### Endgame Mode (Deferred to Story 57)
 
-Endgame mode is extracted to a separate user story (Story 57) to keep this story focused on the core striped/adaptive download. See Story 57 for details.
+Endgame mode is a separate user story (Story 57) to keep this story focused on the core striped/adaptive download. Brief summary: when the remaining bytes drop below `CHUNK_DOWNLOAD_ENDGAME_THRESHOLD_MB` (default 10 MB), request all remaining ranges from ALL trusted providers; the first response per chunk wins.
 
-Brief summary: when remaining bytes drop below a configurable threshold (default 10 MB via `CHUNK_DOWNLOAD_ENDGAME_THRESHOLD_MB`), request all remaining ranges from ALL active providers. First response per chunk wins.
-
-### Wire Protocol Considerations
-
-iroh-blobs `GetRequest` already supports range requests:
+### Range Request Shape
 
 ```rust
-let request = GetRequest {
-    hash: HashAndFormat::raw(blob_hash),
-    ranges: ChunkRanges::from(start_chunk..end_chunk),
-};
+let request = GetRequest::blob_ranges(
+    hash,
+    ChunkRanges::from(ChunkNum(first_chunk)..ChunkNum(end_chunk)),
+);
+remote.execute_get(conn, request).await?;
 ```
 
-No new ALPN or protocol extension needed. The existing blobs ALPN handles range requests natively.
+`conn` is a connection to one trusted provider over `iroh_blobs::ALPN`; `ChunkNum` counts 1024-byte chunks. No new ALPN or protocol extension is needed — the existing blobs protocol carries range requests natively.
 
 ### Resume Support
 
-On application restart or network reconnection:
+`BlobStatus` reports `Partial { size }` with a byte count but no range map, so the coordinator keeps its own checkpoint of received ranges per blob hash and persists it. On restart:
 
-1. Check `store.status(hash)` to determine locally available ranges
-2. Compute `needed = all_ranges - local_ranges`
-3. Enter the download coordinator with `needed` as the starting unassigned set
-4. Download only what's missing
+1. A blob the store reports `Complete` never enters the coordinator.
+2. Otherwise compute `needed = all_chunks - checkpointed_chunks`.
+3. Enter the coordinator with `needed` as the starting unassigned set.
 
-This makes large downloads resilient to crashes, network changes, and application restarts.
+Partial blobs are pinned against GC (`temp_tag`) until the coordinator finishes.
 
 ## Acceptance Criteria
 
-### Phase 1: Range-Aware Download (Foundation)
+### Phase 1: Range-Aware Fetch (Foundation)
 
-- [ ] `download_range_from_provider()` accepts `ChunkRanges` and fetches only those ranges
-- [ ] `get_local_ranges(hash)` returns which ranges of a blob are locally available
-- [ ] For complete blobs, `get_bytes()` still works as before (no regression)
-- [ ] Unit test: download specific range from provider, verify it's stored
-- [ ] Unit test: check local ranges after partial download
+- [ ] `download_range_from_provider(provider, hash, ranges)` builds `GetRequest::blob_ranges(hash, ranges)` and drives it through `Remote::execute_get`; the received chunks land in the local store
+- [ ] Ranges are addressed as 1024-byte chunk indices (`ChunkRanges::from(ChunkNum(a)..ChunkNum(b))`), never as byte offsets
+- [ ] A range request goes only to a provider `RegistryDiscovery::trusted_providers` returned for the space; a provider without `can_sync_from` is never contacted by the range path (test asserts the untrusted endpoint sees no connection)
+- [ ] `DownloadStatsTracker` carries a per-provider byte counter; a completed range credits its byte length to the serving provider
+- [ ] Unit test: fetch one range from a provider and assert the local store serves exactly those bytes
+- [ ] `get_local_ranges(hash)` reports the ranges held in the coordinator checkpoint for a hash; `BlobStatus::Complete` short-circuits to the local-store-hit path and `Partial { size }` is never read as a range map
 
 ### Phase 2: Static Striped Download
 
-- [ ] `ChunkedDownloadCoordinator` implements the core state machine
-- [ ] Round-robin stripe assignment across available providers
-- [ ] Automatic strategy selection based on file size threshold
-- [ ] Provider failure triggers range reassignment (no restart from scratch)
-- [ ] Integration test: 3 providers, 10 MB file, all contribute stripes
-- [ ] Integration test: 1 of 3 providers fails mid-download, recovers gracefully
-- [ ] Configuration: `CHUNK_DOWNLOAD_STRIPE_SIZE` env var (default: 1 MB)
-- [ ] Configuration: `CHUNK_DOWNLOAD_MIN_FILE_SIZE` threshold (default: 1 MB)
-- [ ] Configuration: `CHUNK_DOWNLOAD_LARGE_FILE_SIZE` threshold (default: 64 MB)
-- [ ] Files below threshold use existing whole-blob racing (no regression)
+- [ ] `ChunkedDownloadCoordinator` implements the state machine over `blob_ranges`
+- [ ] Round-robin stripe assignment across the trusted providers
+- [ ] Automatic strategy selection: files below 1 MB or with fewer than two trusted providers use the existing `get_bytes_multi_source` downloader path, with no coordinator spawned
+- [ ] Provider failure returns its pending ranges to the unassigned pool and another trusted provider fetches them (no restart from byte zero)
+- [ ] Integration test: three providers, 10 MB blob, every provider serves at least one stripe (extends the Story 70 swarm harness)
+- [ ] Integration test: one of three providers fails mid-transfer, the remaining providers complete the blob, and the mirror file is materialized complete
+- [ ] `get_bytes_multi_source` keeps its `(Bytes, bool)` contract and `share_service` announces only blobs with remotely served ranges
+- [ ] Configuration: `CHUNK_DOWNLOAD_STRIPE_SIZE` (default 1 MiB), `CHUNK_DOWNLOAD_MIN_FILE_SIZE` (default 1 MiB), `CHUNK_DOWNLOAD_LARGE_FILE_SIZE` (default 64 MiB); range workers are bounded by the existing `MAX_CONCURRENT_DOWNLOADS` (default 3)
 
 ### Phase 3: Adaptive Bandwidth Weighting
 
-- [ ] Per-provider bandwidth estimation from `DownloadStatsTracker` history
-- [ ] Larger ranges assigned to faster providers (proportional to speed)
-- [ ] Dynamic rebalancing: slow providers get smaller assignments mid-download
-- [ ] Integration test: simulate fast/slow providers, verify fast gets more work
-- [ ] Configuration: `CHUNK_DOWNLOAD_LARGE_FILE_SIZE` threshold (default: 64 MB)
+- [ ] Per-provider bandwidth estimate from the `DownloadStatsTracker` byte counter over time
+- [ ] Larger ranges assigned to faster providers, proportional to the estimate
+- [ ] Rebalancing moves a slow provider's unassigned remainder to faster ones mid-download
+- [ ] Integration test: one fast and one slow provider, the fast one is credited more bytes
+- [ ] Configuration: `CHUNK_DOWNLOAD_REBALANCE_INTERVAL_SECS` (default 10); the size threshold is the existing `CHUNK_DOWNLOAD_LARGE_FILE_SIZE` from Phase 2
 
-### Phase 4: Resume and Partial Progress (was Phase 5)
+### Phase 4: Resume and Partial Progress
 
-- [ ] On startup, check partial blob availability via store status
-- [ ] Only download missing ranges (no re-downloading existing chunks)
-- [ ] Integration test: simulate crash at 50%, restart, verify only 50% downloaded
-- [ ] Progress reporting includes "X% already available locally"
+- [ ] The coordinator persists received ranges per blob hash
+- [ ] A restart requests only the missing ranges
+- [ ] Integration test: abort at 50%, restart, and only the missing half is requested
+- [ ] Progress reporting includes the locally available share
+- [ ] Partial blobs are pinned against GC until the coordinator completes them
 
 ## Technical Notes
 
@@ -218,14 +236,14 @@ This makes large downloads resilient to crashes, network changes, and applicatio
 | 256 KB         | ~0.1% tree nodes       | 99.9%             | 400 ranges                       |
 | 1 MB (default) | negligible             | ~100%             | 100 ranges                       |
 
-1 MB stripe size is the default: negligible overhead, sufficient parallelism granularity for typical file sizes, configurable for fine-tuning.
+1 MiB stripe size is the default: negligible overhead and enough granularity for typical files, configurable for tuning.
 
 ### Memory Model
 
-The coordinator state is lightweight (~100 bytes per active range). The actual blob data is stored directly in FsStore — never held in application memory. For a 1 GB file with 256 KB stripes:
+The coordinator state is lightweight (~100 bytes per active range). Blob data goes straight into the store — never into application memory. For a 1 GB file with 1 MiB stripes:
 
-- 1024 ranges × ~100 bytes tracking = ~100 KB coordinator memory (1 MB stripes)
-- Blob data stored to disk by iroh-blobs FsStore (zero application memory)
+- 1024 ranges × ~100 bytes tracking = ~100 KB coordinator memory.
+- Blob data stored to disk by `FsStore`, zero application memory.
 
 ### Concurrency Model
 
@@ -235,90 +253,99 @@ Coordinator task (1):
   - Assigns/reassigns ranges
   - Monitors progress
 
-Provider tasks (N, bounded by max_concurrent_downloads):
-  - Each downloads its assigned range
-  - Reports completion/failure to coordinator
-  - Uses existing iroh QUIC connections
+Range workers (N, bounded by MAX_CONCURRENT_DOWNLOADS):
+  - Each drives execute_get for its assigned range set
+  - Reports completion/failure to the coordinator
+  - Reuses iroh QUIC connections through the shared endpoint
 ```
 
-The coordinator communicates with provider tasks via mpsc channels. This is the same pattern as the current JoinSet approach but with explicit range tracking.
+The coordinator communicates with range workers over mpsc channels.
 
 ### Interaction with Existing Systems
 
-| System                    | Impact                                                                                         |
-| ------------------------- | ---------------------------------------------------------------------------------------------- |
-| `ContentProviderRegistry` | No change — still provides the list of available providers                                     |
-| `DownloadStatsTracker`    | Extended with per-provider bandwidth estimates                                                 |
-| `content_announce.rs`     | No change — announces complete blob availability after all ranges received                     |
-| `trust_announce.rs`       | No change — trust filtering still happens at the top level                                     |
-| `share_service.rs`        | Transparent — `get_bytes_multi_source()` returns `(Bytes, bool)`; caller batches announcements |
-| `BlobShareIndex`          | No change — registered after complete blob download                                            |
+| System                    | Impact                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `ContentProviderRegistry` | No change — still the provider source for a blob                                                       |
+| `RegistryDiscovery`       | Reused — the coordinator takes its provider list from `trusted_providers()`                            |
+| `DownloadStatsTracker`    | Extended with a per-provider byte counter                                                              |
+| `content_downloader`      | Unchanged — keeps serving blobs below the coordinator threshold                                        |
+| `content_announce.rs`     | No change — complete blobs are announced after the fetch returns                                       |
+| `share_service.rs`        | Unchanged — `get_bytes_multi_source()` still returns `(Bytes, bool)`; the caller batches announcements |
+| `BlobShareIndex`          | No change — registered after the complete blob download                                                |
+| `sync-reconciliation.md`  | SYNC-005 flips from "not met" to met when chunked serving lands                                        |
 
 ### Backwards Compatibility
 
-The strategy selector ensures:
-
-- Small files (< 1 MB): Use existing whole-blob racing. No behavior change.
-- Single provider available: Skip coordinator. Direct download as before.
-- Chunk parallelism is purely an optimization; the API contract is unchanged.
+- Small files (< 1 MB) and single-provider blobs: existing downloader path, no behavior change.
+- The `get_bytes_multi_source` signature and its local-hit contract are unchanged.
+- Range parallelism is purely an optimization: no API, ticket or authorization surface changes.
 
 ## Dependencies
 
 ```mermaid
 graph LR
-    S14[Story 14: Multi-Source<br>Done] --> S54P1[Phase 1: Range Downloads]
+    S14[Story 14: Multi-Source<br>Done] --> S112[Story 112 C′<br>registry-backed fetch]
+    S112 --> S54P1[Phase 1: Range Fetch]
     S54P1 --> S54P2[Phase 2: Static Striping]
     S54P2 --> S54P3[Phase 3: Adaptive BW]
     S54P3 --> S54P4[Phase 4: Resume]
     S54P2 -.-> S57[Story 57: Endgame Mode]
 ```
 
-- **Story 14 (Done)**: Provides `multi_source_download.rs`, `DownloadStatsTracker`, `ContentProviderRegistry`, trust filtering
-- **iroh-blobs `GetRequest` range support**: Must verify range requests work with current FsStore (Phase 1 validation)
-- **Story 46 (Tier 3 deferred)**: If blob store uses SQLite (future), range storage semantics may differ
+- **Story 14 (Done)**: provides `multi_source_download.rs`, `DownloadStatsTracker`, `ContentProviderRegistry`, trust filtering.
+- **Story 112 C′ (Implemented, PR #131)**: `get_bytes_multi_source` drives the iroh-blobs `Downloader` through `RegistryDiscovery`; this story adds the range path on top of that contract.
+- **iroh-blobs 0.103.1**: `GetRequest::blob_ranges` (`protocol.rs`) and `Remote::execute_get` (`api/remote.rs`) exist; Phase 1 proves them end-to-end against `FsStore`.
+- **Story 46 (Tier 3 deferred)**: if the blob store moves to SQLite (future), range storage semantics may differ.
 
 ## Risk Assessment
 
-| Risk                                              | Severity | Mitigation                                                                       |
-| ------------------------------------------------- | -------- | -------------------------------------------------------------------------------- |
-| iroh-blobs range requests don't work as expected  | High     | Phase 1 validates this before building coordinator; bail to whole-blob if broken |
-| Coordinator complexity introduces bugs            | Medium   | Extensive state-machine testing; fallback to whole-blob on coordinator error     |
-| Overhead exceeds benefit for small files          | Low      | Strategy selector bypasses coordinator for files < threshold                     |
-| QUIC connection overhead per range request        | Low      | Reuse connections across ranges (iroh handles this)                              |
-| Provider sends corrupt data for a range           | Low      | BLAKE3 tree verification catches it; blacklist provider for that range           |
-| Range reassignment thrashing                      | Medium   | Minimum assignment duration before reassignment; exponential backoff on reassign |
-| FsStore partial blob eventually garbage-collected | Medium   | Use temp_tag to prevent GC until download completes; verify with store.has()     |
+| Risk                                                    | Severity | Mitigation                                                                                                                 |
+| ------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Range requests do not persist partial blobs as expected | High     | Phase 1 proves the store round-trip for one range before the coordinator is built                                          |
+| Coordinator bypasses the trust filter                   | High     | Provider list is `RegistryDiscovery::trusted_providers()`; a Phase 1 test asserts an untrusted endpoint is never contacted |
+| Coordinator complexity introduces bugs                  | Medium   | State-machine unit tests; fall back to the downloader path on coordinator error                                            |
+| Overhead exceeds benefit for small files                | Low      | Strategy selector keeps the downloader path below the threshold                                                            |
+| QUIC connection overhead per range request              | Low      | Reuse pooled connections across ranges (iroh handles this)                                                                 |
+| Provider serves corrupt data for a range                | Low      | BLAKE3 tree verification rejects it; blacklist the provider for that range                                                 |
+| Range reassignment thrashing                            | Medium   | Minimum assignment duration before reassignment; exponential backoff                                                       |
+| Partial blob garbage-collected mid-download             | Medium   | `temp_tag` pin until the coordinator completes; verify with `store.has()`                                                  |
+| Resume trusts a stale range map                         | Medium   | Checkpoint keyed by blob hash; a `Complete` status always wins over the checkpoint                                         |
 
 ## Effort Estimate
 
-- **Phase 1**: Small (1-2 hours) — validate iroh-blobs range API, add helper functions
+- **Phase 1**: Small (1-2 hours) — range helper over `blob_ranges` + `execute_get`, byte counter, store round-trip test
 - **Phase 2**: Large (2-3 days) — coordinator state machine, integration tests, strategy selection
-- **Phase 3**: Medium (1 day) — bandwidth estimation, dynamic rebalancing
-- **Phase 4**: Medium (1 day) — resume logic, partial progress detection
+- **Phase 3**: Medium (1 day) — bandwidth estimation, rebalancing
+- **Phase 4**: Medium (1 day) — range checkpoint, resume path
 
-**Total**: ~4-6 engineering days (endgame mode deferred to Story 57)
+**Total**: ~4-6 engineering days (endgame mode deferred to Story 57).
 
 ## Scope Out
 
-- **Piece selection optimization (rarest first)**: Our system doesn't have the swarm dynamics that make this critical. Content is immutable and the owner always has everything. Could be added later if content propagation speed across many peers becomes important.
-- **Tit-for-tat incentives**: Our trust model handles access control. No need for bandwidth-based reciprocity.
-- **Upload while downloading**: BitTorrent peers serve pieces they've received to others while still downloading. We already handle this via content announcement (Stage 5) after blob completion. Announcing partial availability during download could be a future optimization.
-- **DHT-based provider discovery**: Our system is invitation-only. Provider discovery uses ContentProviderRegistry populated from trust grants.
-- **Encrypted chunk storage**: Separate concern (backup-space feature).
-- **Cross-blob deduplication**: If multiple blobs share chunks (HashSeq in iroh-blobs), could avoid re-downloading. Future optimization.
+- **Piece selection optimization (rarest first)**: our system has no swarm dynamics that make this critical; content is immutable and the owner always holds everything. Revisit if content propagation across many peers becomes important.
+- **Tit-for-tat incentives**: the trust model handles access control; no bandwidth-based reciprocity.
+- **Upload while downloading**: peers serve complete blobs via content announcement after completion. Announcing partial availability is a future optimization.
+- **DHT-based provider discovery**: the system is invitation-only; providers come from `ContentProviderRegistry`.
+- **Encrypted chunk storage**: separate concern (backup-space feature).
+- **Cross-blob deduplication**: if several blobs share chunks (HashSeq), re-download could be avoided. Future optimization.
 
 ## SPDD Gate
 
-Each phase requires full SPDD cycle:
+Each phase requires the full SPDD cycle:
 
 - `/spdd-reasons-canvas` before implementation
 - Co-commit canvas + code
 - `/spdd-code-review` after implementation
 
+## Spec
+
+Spec: specs/sync-reconciliation.md § "Multi-Source Download" (SYNC-005; SYNC-003 and FETCH-001 for the trust filter)
+
 ## References
 
 - BEP 3: [The BitTorrent Protocol Specification](https://www.bittorrent.org/beps/bep_0003.html)
-- iroh-blobs `GetRequest` and `ChunkRanges`: `iroh_blobs::protocol::GetRequest`
+- iroh-blobs `GetRequest::blob_ranges` and `ChunkRanges`: `iroh_blobs::protocol`
 - BLAKE3 verified streaming: [blake3 spec](https://github.com/BLAKE3-team/BLAKE3-specs)
 - Analysis: `spdd/analysis/GGQPA-009-202605162300-[Analysis]-chunk-level-parallel-downloads.md`
-- Story 14 implementation: `packages/backend/src/sync/multi_source_download.rs`
+- Current fetch path: `packages/backend/src/sync/multi_source_download.rs`, `packages/backend/src/sync/content_discovery.rs`
+- Content-delivery decision: PR #131 (Story 112 C′)
