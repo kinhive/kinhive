@@ -37,8 +37,17 @@ updates:
       - "rust"
     open-pull-requests-limit: 10
     ignore:
-      # iroh-* 0.x minors break under Cargo semver; upgrade the set by hand.
-      - dependency-name: "iroh*"
+      # iroh-blobs/docs/gossip are still 0.x, where the Cargo minor slot is the
+      # breaking one. dependabot-auto-approve reads update-type only and cannot
+      # tell 0.x apart, so these minors arrive pre-approved with `automerge`.
+      # `iroh` itself is 1.x and stays on the normal patch/minor flow.
+      - dependency-name: "iroh-blobs"
+        update-types:
+          - "version-update:semver-minor"
+      - dependency-name: "iroh-docs"
+        update-types:
+          - "version-update:semver-minor"
+      - dependency-name: "iroh-gossip"
         update-types:
           - "version-update:semver-minor"
     groups:
