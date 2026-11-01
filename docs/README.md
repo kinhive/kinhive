@@ -17,5 +17,5 @@ This directory contains documentation about _how to work on_ the project — not
 | ---------------------------------------- | ---------------- |
 | Feature designs (unimplemented)          | `spdd/analysis/` |
 | Living specifications (current behavior) | `specs/`         |
-| User stories and requirements            | `requirements/`  |
+| Story cards (user stories, requirements) | GitHub issues    |
 | REASONS Canvas and prompt artifacts      | `spdd/prompt/`   |

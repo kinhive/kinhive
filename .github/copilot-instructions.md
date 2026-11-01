@@ -58,7 +58,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
 
 - Prefer integration-style backend tests with real filesystem semantics (`TempDir`) over mocked-only flows when practical.
 - Formatting: `pnpm format` (Prettier). Linting: `pnpm lint` (ESLint). Both run on commit via lefthook (`stage_fixed: true`).
-- For complex tasks, track work as user stories in `requirements/` and design contracts in `spdd/prompt/`. See `docs/spdd-workflow-reference.md`.
+- For complex tasks, track work as `type:story` GitHub issues and design contracts in `spdd/prompt/`. See `docs/spdd-workflow-reference.md`.
 - Do not defer or ignore pre-existing breakages encountered during work. If a dependency/tooling issue blocks task completion, own and fix it (or implement a concrete workaround in-repo) in the same change set.
 - For backend Rust edits, run `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings` before marking the task complete.
 - Backend Rust verification checklist:
@@ -79,7 +79,7 @@ This project uses Structured Prompt-Driven Development (SPDD) for feature develo
 
 ### SPDD Commands
 
-- `/spdd-story` — Break large requirements into INVEST stories → `requirements/`
+- `/spdd-story` — Break large requirements into INVEST stories → one `type:story` issue
 - `/spdd-analysis` — Strategic analysis against codebase → `spdd/analysis/`
 - `/spdd-reasons-canvas` — Generate REASONS Canvas spec → `spdd/prompt/`
 - `/spdd-generate` — Generate code from Canvas → source files
@@ -99,13 +99,12 @@ Before making edits, the agent must do all of the following:
 
 - Load and follow all instruction files whose `applyTo` matches touched paths.
 - Classify the task as `SPDD full` or `SPDD lightweight` and state the reason.
-- For `SPDD full`, stage changes in `requirements/` and/or `spdd/analysis/` and `spdd/prompt/` in the same commit as code.
+- For `SPDD full`, stage `spdd/analysis/` and `spdd/prompt/` when planning artifacts change and put `Story: #<issue>` in the commit message.
 - For `SPDD lightweight`, stage a new entry file under `spdd/review/waivers/`.
 
 Enforcement in this repository:
 
-- `scripts/hooks/precommit-spdd-gate.sh` blocks source/test commits that have no SPDD artifacts and no lightweight waiver.
-- `scripts/hooks/commitmsg-spdd-instruction-gate.sh` requires commit message trailers:
+- `scripts/hooks/commitmsg-spdd-instruction-gate.sh` blocks source/test commits that carry no `Story: #<issue>` line, no staged analysis/Canvas and no lightweight waiver entry, and requires commit message trailers:
   - `SPDD: full|lightweight`
   - `Instructions-Read: ...`
   - `SPDD-Reason: ...` (required when lightweight)
@@ -120,8 +119,7 @@ Enforcement in this repository:
 - For SPDD-tracked features, the PR description should link to the REASONS Canvas file.
 - If a PR changes observable behavior, the corresponding `specs/` section must be updated in the same PR.
 - New tests must include a `Spec:` annotation pointing to the relevant spec section, with the IDs of the statements they prove (e.g., `/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001]`). Spec conventions: `docs/spdd-workflow-reference.md` § "Living Spec Conventions".
-- Every user story in `requirements/` MUST have a `## Status` section with both `State:` and `Readiness:` lines. The dashboard generator enforces this — commits are blocked if `Readiness:` is missing.
-- The `Readiness:` line should mention "deferred" for items that are intentionally postponed. The dashboard generator uses this to combine the ⏸️ prefix with the primary badge (e.g., ⏸️🔶 = partial + deferred items).
+- Every story card's issue body MUST keep a `## Status` section with both `State:` and `Readiness:` lines. The machine-readable state lives in the exactly-one `state:*` label (mirrored to the board's `State` field); the `Readiness:` line carries the prose, and names "deferred" items explicitly.
 
 ## Terminal Auto-Approve
 

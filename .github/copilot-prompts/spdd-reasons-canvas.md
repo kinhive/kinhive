@@ -26,13 +26,13 @@ Input can be provided in two ways:
 /spdd-reasons-canvas Implement user registration functionality, supporting email verification and mobile phone binding
 
 # File reference
-/spdd-reasons-canvas @requirements/user-registration.md
+/spdd-reasons-canvas #<story-issue>
 
 # Combined (text + file reference)
-/spdd-reasons-canvas @requirements/user-registration.md additionally requires support for third-party OAuth login
+/spdd-reasons-canvas #<story-issue> additionally requires support for third-party OAuth login
 
 # Multiple file references
-/spdd-reasons-canvas @requirements/user-registration.md @docs/api-spec.yaml
+/spdd-reasons-canvas #<story-issue> @docs/api-spec.yaml
 ```
 
 **Steps**

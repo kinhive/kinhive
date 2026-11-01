@@ -22,15 +22,15 @@ house style live in the `visual-communication` skill. Places where it usually pa
 
 ## Artifact Roles
 
-| Artifact         | Role                                                     | Mutability                                               |
-| ---------------- | -------------------------------------------------------- | -------------------------------------------------------- |
-| `requirements/`  | Business intent, backlog history                         | Append/supersede; don't rewrite historical intent        |
-| `specs/`         | Current observable behavior — test and review contract   | Update in the same change as behavior                    |
-| `spdd/analysis/` | Durable context, research, decision rationale            | Add new analysis when assumptions change                 |
-| `spdd/prompt/`   | REASONS Canvas — implementation contract for AI builders | Living; update via `/spdd-prompt-update` or `/spdd-sync` |
-| `spdd/review/`   | Temporary alignment/drift review reports                 | Ephemeral; delete after findings resolved                |
-| `spdd/archive/`  | Inactive SPDD artifacts retained for audit               | Never used for active truth                              |
-| `spdd/template/` | Reusable norms and safeguards for canvas generation      | Update as conventions evolve                             |
+| Artifact         | Role                                                               | Mutability                                               |
+| ---------------- | ------------------------------------------------------------------ | -------------------------------------------------------- |
+| GitHub issues    | Story cards (label `type:story`); business intent, backlog history | Append/supersede; don't rewrite historical intent        |
+| `specs/`         | Current observable behavior — test and review contract             | Update in the same change as behavior                    |
+| `spdd/analysis/` | Durable context, research, decision rationale                      | Add new analysis when assumptions change                 |
+| `spdd/prompt/`   | REASONS Canvas — implementation contract for AI builders           | Living; update via `/spdd-prompt-update` or `/spdd-sync` |
+| `spdd/review/`   | Temporary alignment/drift review reports                           | Ephemeral; delete after findings resolved                |
+| `spdd/archive/`  | Inactive SPDD artifacts retained for audit                         | Never used for active truth                              |
+| `spdd/template/` | Reusable norms and safeguards for canvas generation                | Update as conventions evolve                             |
 
 ### Relationship between `specs/` and `spdd/prompt/`
 
@@ -47,7 +47,7 @@ Most of a spec is plain present tense: what the code does now. A few statements 
 - **Statement IDs.** Each invariant starts with a bold, stable ID: `**AUTH-001.**` or `**WEBHOST-001 (MUST).**`, three digits. A prefix belongs to one spec file; a file may use one prefix per section (`WEBHOST-`, `WEBPROXY-`, … in `specs/web-infrastructure.md`). IDs are append-only: a reworded statement keeps its ID, and a removed statement's ID is never reused.
 - **Bound tests.** A test that proves a statement cites the ID on its `Spec:` line: `/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001]`. The spec may also name the test ("Bound test: …"), so the binding reads from both sides.
 - **Unmet invariants.** A statement the code does not meet yet stays in the spec, with `**Not met:**` in the same list item or paragraph, followed by the `CONFORM-NNN` finding or the issue or story that tracks the gap.
-- **Invariant sections.** State that outlives a request gets a lifecycle matrix: a state × event table whose cells name the effect and the proving test, with a `restart` column whenever the state outlives a process. Where peer or remote data reaches disk, a query or another user's screen, a trust-boundary section states what is validated, where, and what happens on a violation. [Story 68](../requirements/%5BUser-story-68%5Dliving-docs-conformance.md) plans both for the existing specs.
+- **Invariant sections.** State that outlives a request gets a lifecycle matrix: a state × event table whose cells name the effect and the proving test, with a `restart` column whenever the state outlives a process. Where peer or remote data reaches disk, a query or another user's screen, a trust-boundary section states what is validated, where, and what happens on a violation. [Story 68](https://github.com/baterja/kinhive/issues/183) plans both for the existing specs.
 - **Diagrams.** Mermaid in fenced ` ```mermaid ` blocks, which GitHub renders in files and pull requests. One idea per diagram, around 15 nodes at most; the prose or a table next to it keeps the exact names and values. Prefer a table or a diagram wherever prose would list states, steps or parties. Use `graph` rather than `flowchart` in artifacts that may be read in Azure DevOps, whose parser rejects `flowchart` and most HTML tags.
 - **Checking.** `bash scripts/check-spec-ids.sh` reports statements without an ID, IDs defined twice, prefixes shared between spec files, IDs no test cites (except **Not met:** ones) and test citations of IDs no spec defines. It runs at the end of `scripts/check-spec-links.sh` (`pnpm check:spec-links`), and duplicate, uncited and dangling IDs fail that check; unnumbered statements and shared prefixes stay report-only, and `--strict` exits 1 on any finding, for the Story 68 step 6 gate. The [conformance audit](../specs/conformance-audit.md) runs it as its first step.
 
@@ -58,7 +58,7 @@ Before making edits, classify the task:
 ```mermaid
 flowchart TD
     START["New task"] --> CLASSIFY{"SPDD full or lightweight?"}
-    CLASSIFY -->|Full| IDENTIFY["Identify related artifacts:<br/>requirements/ + specs/ + spdd/prompt/"]
+    CLASSIFY -->|Full| IDENTIFY["Identify related artifacts:<br/>issue + specs/ + spdd/prompt/"]
     CLASSIFY -->|Lightweight| WAIVER["Add an entry file under<br/>spdd/review/waivers/"]
     IDENTIFY --> BEHAVIOR{"New behavior?"}
     BEHAVIOR -->|Yes| SPEC["Update specs/ + canvas before/alongside code"]
@@ -99,12 +99,11 @@ flowchart TD
 directories stop growing monotonically. `spdd/archive/` is created lazily on the
 first archive and is permanent, read-only history.
 
-| Command                               | What it does                                                         |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| `spdd-archive.sh check [--quiet]`     | List what is archivable; always exits 0 (pre-commit advisory nudge)  |
-| `spdd-archive.sh story <n> [--force]` | Move a Done story bundle into `spdd/archive/<story-id>/`             |
-| `spdd-archive.sh file <path>`         | Archive one analysis/Canvas/review into `spdd/archive/<type>/`       |
-| `spdd-archive.sh waivers [--days N]`  | Archive entry files older than N days into monthly logs (idempotent) |
+| Command                              | What it does                                                         |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| `spdd-archive.sh check [--quiet]`    | List what is archivable; always exits 0 (pre-commit advisory nudge)  |
+| `spdd-archive.sh file <path>`        | Archive one analysis/Canvas/review into `spdd/archive/<type>/`       |
+| `spdd-archive.sh waivers [--days N]` | Archive entry files older than N days into monthly logs (idempotent) |
 
 Thresholds (environment-overridable): `SPDD_ARCHIVE_AFTER_DAYS` (default 30) and
 `SPDD_WAIVER_MAX_ROWS` (default 20).
@@ -122,14 +121,14 @@ Thresholds (environment-overridable): `SPDD_ARCHIVE_AFTER_DAYS` (default 30) and
 - All `specs/` files (always current behavior — **never archived**)
 - All `spdd/prompt/` files for features under active development
 - All `spdd/template/` files
-- `requirements/`, `spdd/analysis/`, `spdd/prompt/` files whose story is not yet Done
+- `spdd/analysis/` and `spdd/prompt/` files whose story is not yet Done
 
 ### Archive process
 
-1. `spdd-archive.sh story <n>` (or `file <path>`) `git mv`s the file to `spdd/archive/`.
+1. `spdd-archive.sh file <path>` `git mv`s the analysis/Canvas/review to `spdd/archive/`.
 2. It appends a `## Archive` section with `archived:` (and `story:`/`superseded-by:` where they apply).
 3. It rewrites relative markdown links and bare repo-path mentions in the moved files and every tracked `.md` that pointed at them.
-4. It regenerates `requirements/README.md` — the story's row leaves the Story Index; archived stories are not listed on the board (Story 102) — and stages the result for review with `git diff --cached`.
+4. It stages the result for review with `git diff --cached`.
 
 ## Guideline Audit
 
@@ -183,15 +182,21 @@ concatenates entries older than the cutoff into
 
 ### User Stories
 
-```
-requirements/[User-story-{N}]{kebab-case-title}.md
+A story card is a GitHub issue: label `type:story` plus exactly one
+`state:draft|defined|in-progress|partial|blocked|deferred|implemented|done`.
+Create it before any planning work; the issue number IS the story number
+(`User Story {issue}: {title}`) and it is allocated by GitHub — there is no
+allocator and no number to guess.
+
+```bash
+gh issue create --label type:story --label state:draft \
+  --title "User Story <n>: <title>" --body-file <draft.md>
 ```
 
-Numbers are allocated, never guessed: `bash scripts/spdd-next-story.sh` claims
-the next free `N` by pushing an absent `refs/spdd/story-<N>` ref to `origin` —
-atomic, so a losing claim is rejected and the script retries with `N+1`.
-`bash scripts/check-story-numbers.sh` reports a number carried by more than one
-story file (master + open PR heads).
+The [Projects v2 board](https://github.com/users/baterja/projects/1) mirrors the
+issues: the `State` single-select carries the same value as the `state:` label
+and the `Story` text field carries the story number. Labels are the source of
+truth; a label change needs the board field updated with it.
 
 Every user story MUST have a `## Status` section with at minimum:
 
@@ -235,20 +240,9 @@ The evidence comes from running the system, not from reading the diff:
 - **Tooling and process stories**: verified by running the tooling itself (hooks, lint, CI
   configuration) and recording the run output in the Readiness line.
 
-Both fields are enforced on pre-commit:
-
-- `scripts/hooks/story-status-check.sh` blocks commits with a missing `## Status`, missing `State:`, or an unrecognized State value (the canonical set above).
-- `scripts/generate-requirements-dashboard.sh` blocks commits with a missing `Readiness:` line and rebuilds [`requirements/README.md`](../requirements/README.md). The state set, the State → badge mapping and the story parser (`spdd_status_dump`, which reads every story with one awk call) live once in [`scripts/spdd-common.sh`](../scripts/spdd-common.sh), sourced by the hook, the generator and `spdd-archive.sh`, so they cannot drift apart.
-
-### Merge conflicts on generated files
-
-`.gitattributes` merges `requirements/README.md` with the union driver, so a
-local rebase keeps both sides instead of stopping. The merged text is not the
-final word — the file is derived — so regenerate it before pushing:
-`bash scripts/generate-requirements-dashboard.sh && git add requirements/README.md`.
-GitHub's own merge does not honour the driver, so an open PR can still read
-"conflicting"; resolving it is a local rebase plus that regeneration, never a
-hand edit of the table.
+The `## Status` section keeps the readiness narrative in the issue body; the
+machine-readable state lives in the `state:` label (and on the board's `State`
+field), so nothing has to parse the prose.
 
 ### Conventions
 
@@ -260,7 +254,7 @@ hand edit of the table.
 
 ```mermaid
 flowchart TD
-    REQ["requirements/*.md"] -->|/spdd-analysis| ANA["spdd/analysis/*.md"]
+    ISSUE["issue (type:story)"] -->|/spdd-analysis| ANA["spdd/analysis/*.md"]
     ANA -->|/spdd-reasons-canvas| CANVAS["spdd/prompt/*.md"]
     CANVAS -->|/spdd-generate| CODE["Source code"]
     CODE -->|/spdd-code-review| REVIEW["spdd/review/*.md"]
@@ -276,15 +270,15 @@ flowchart TD
 
 ### Retention Rules
 
-| Artifact             | Retention                         | Notes                                                      |
-| -------------------- | --------------------------------- | ---------------------------------------------------------- |
-| `spdd/prompt/*.md`   | Until its story is archived       | Evolves with code — the primary SPDD artifact              |
-| `spdd/analysis/*.md` | Until its story is archived       | Strategic context for future reference                     |
-| `spdd/review/*.md`   | **Ephemeral**                     | Delete after findings addressed and code merged            |
-| `requirements/*.md`  | Until its story is archived       | Business-level stories for traceability                    |
-| `spdd/template/*.md` | **Permanent**                     | Reusable norms/safeguards; update as conventions evolve    |
-| `spdd/archive/`      | **Permanent (read-only history)** | Where archived artifacts land; never used for active truth |
-| `specs/`             | **Never archived**                | Always current behavior                                    |
+| Artifact             | Retention                                | Notes                                                          |
+| -------------------- | ---------------------------------------- | -------------------------------------------------------------- |
+| `spdd/prompt/*.md`   | Until its story is archived              | Evolves with code — the primary SPDD artifact                  |
+| `spdd/analysis/*.md` | Until its story is archived              | Strategic context for future reference                         |
+| `spdd/review/*.md`   | **Ephemeral**                            | Delete after findings addressed and code merged                |
+| GitHub issues        | Closed when the card is Implemented/Done | Business-level stories for traceability; the board is the view |
+| `spdd/template/*.md` | **Permanent**                            | Reusable norms/safeguards; update as conventions evolve        |
+| `spdd/archive/`      | **Permanent (read-only history)**        | Where archived artifacts land; never used for active truth     |
+| `specs/`             | **Never archived**                       | Always current behavior                                        |
 
 ## Git Commit Conventions
 

@@ -112,8 +112,7 @@ pnpm check:openapi:generated
 Pomocnicze skrypty utrzymaniowe repozytorium:
 
 ```bash
-pnpm check:spec-links      # weryfikacja linków między specs, docs i requirements
-pnpm generate:dashboard    # regeneracja dashboardu backloga requirements/README.md
+pnpm check:spec-links      # weryfikacja linków między specs, docs i artefaktami planowania
 ```
 
 ## Test wielu peerów przez Docker Compose
@@ -163,7 +162,6 @@ Dla wdrożeń produkcyjnych (reverse proxy, TLS, autoryzacja) patrz `docs/10-dep
 ├── tests/e2e/                # speki i helpery E2E (Playwright, Vitest)
 ├── docs/                     # dokumentacja dla współpracowników i procesów
 ├── specs/                    # żywe specyfikacje aktualnego zachowania
-├── requirements/             # backlog user story SPDD i dashboard
 ├── spdd/                     # artefakty procesu SPDD: prompty, analizy, review
 ├── infra/                    # wdrożenie Ansible na małych, self-hosted VPS
 ├── scripts/                  # narzędzia repo: checke OpenAPI, linki speców, hooki
@@ -270,7 +268,7 @@ Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`)
 - `docs/10-deployment.md` — wdrożenie produkcyjne na małych, self-hosted VPS.
 - `docs/e2e-sync-flow-diagram.md` — prześledzony przepływ synchronizacji owner → joiner przez Space Invite.
 - `specs/` — żywe specyfikacje tożsamości Space, synchronizacji, autoryzacji, ticketów, zachowania watchera, UI i infrastruktury web, a także conformance audit.
-- `requirements/README.md` — wygenerowany dashboard backloga (`pnpm generate:dashboard`).
+- [GitHub issues](https://github.com/baterja/kinhive/issues) — karty stories (`type:story`) i board Projects, który je odzwierciedla.
 - `spdd/` — artefakty procesu SPDD: prompty, analizy i review.
 
 Pozostała dokumentacja projektu jest po angielsku; ten plik jest tłumaczeniem `README.md`.

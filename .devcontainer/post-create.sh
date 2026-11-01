@@ -64,7 +64,7 @@ echo "✓ sccache $(sccache --version 2>/dev/null | head -1) available"
 # `--torch-backend cpu` is mandatory: the default (`auto`) tries to pull a
 # multi-GB CUDA wheel that doesn't fit this devcontainer's memory budget and
 # we don't have a GPU to use it on anyway. Keep this flag in lockstep with
-# the explicit instruction in requirements/[User-story-58]*.md.
+# the explicit instruction in the archived Story 58 card.
 if command -v uv &> /dev/null; then
 	if ! command -v leann_mcp &> /dev/null; then
 		uv tool install --torch-backend cpu leann-core --with leann || \

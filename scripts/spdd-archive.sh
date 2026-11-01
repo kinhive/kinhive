@@ -1,19 +1,15 @@
 #!/usr/bin/env bash
 # scripts/spdd-archive.sh
 #
-# Archive finished SPDD artifacts so requirements/, spdd/analysis/, spdd/prompt/
-# and spdd/review/ stop growing monotonically. Replaces scripts/archive-waiver-entries.sh
-# (its behavior now lives in the `waivers` subcommand).
+# Archive finished SPDD artifacts so spdd/analysis/, spdd/prompt/ and
+# spdd/review/ stop growing monotonically. Story cards are GitHub issues and
+# need no archiving: closing an issue is the archive.
 #
 # Subcommands:
 #   spdd-archive.sh check [--quiet]
-#       List what is archivable. Always exits 0. `--quiet` prints one summary
-#       line (or nothing). Called as a pre-commit nudge by
-#       scripts/hooks/advisory-spdd-lint.sh.
-#   spdd-archive.sh story <n> [--force] [extra-path...]
-#       Move a Done story and its bundle (Canvas, analysis, review) into
-#       spdd/archive/<story-id>/{requirements,analysis,prompt,review}/.
-#       Refuses a non-Done story or one with no living spec unless --force.
+#       List what is archivable (analyses, Canvases, reviews, waiver entries).
+#       Always exits 0. `--quiet` prints one summary line (or nothing). Called
+#       as a pre-commit nudge by scripts/hooks/advisory-spdd-lint.sh.
 #   spdd-archive.sh file <path> [--superseded-by <path>]
 #       Archive a single analysis/Canvas/review into spdd/archive/<type>/.
 #   spdd-archive.sh waivers [--days N]
@@ -22,12 +18,12 @@
 #
 # Environment:
 #   SPDD_ARCHIVE_AFTER_DAYS  cutoff in days (default 30)
-#   SPDD_WAIVER_MAX_ROWS     waiver-log row threshold for `check` (default 20)
+#   SPDD_WAIVER_MAX_ROWS     waiver-entry threshold for `check` (default 20)
 #
 # Every move: git mv, add `archived:` (and `story:`/`superseded-by:` where they
 # apply), rewrite relative markdown links and bare repo-path mentions in the
-# moved files and every tracked .md that pointed at them, then regenerate the
-# dashboard and stage the result (review with `git diff --cached`).
+# moved files and every tracked .md that pointed at them, then stage the result
+# (review with `git diff --cached`).
 
 set -euo pipefail
 
@@ -51,10 +47,9 @@ info() { echo "[spdd-archive] $*"; }
 
 usage() {
     cat <<'EOF'
-Usage: spdd-archive.sh <check|story|file|waivers> [options]
+Usage: spdd-archive.sh <check|file|waivers> [options]
 
   check [--quiet]                 list archivable artifacts (always exits 0)
-  story <n> [--force] [extra...]  archive a Done story bundle
   file <path> [--superseded-by <path>]  archive one analysis/Canvas/review
   waivers [--days N]              archive old waiver entries (idempotent)
 
@@ -84,86 +79,9 @@ resolve_rel() {
     spdd_relpath '.' "$1/$2" 2>/dev/null || true
 }
 
-# --- story helpers -----------------------------------------------------------
-
-find_story_file() {
-    local n="$1"
-    local -a matches=()
-    local f
-    for f in requirements/\[User-story-"${n}"\]*.md; do
-        [ -e "$f" ] || continue
-        matches+=("$f")
-    done
-    if [ "${#matches[@]}" -eq 0 ]; then
-        err "no story file found for User-story-$n"; return 1
-    fi
-    if [ "${#matches[@]}" -gt 1 ]; then
-        err "multiple story files for User-story-$n: ${matches[*]}"; return 1
-    fi
-    printf '%s' "${matches[0]}"
-}
-
-# Print the story's State value (spdd_status_dump); fails when the story has
-# no State: line in its ## Status section. A path that is not a regular file
-# (a directory named like a story) fails with sed's read error.
-story_state() {
-    if [ ! -f "$1" ]; then
-        sed -n '/^## Status/,/^## [^S]/p' "$1" | grep -m1 'State:' | sed 's/.*State: //'
-        return
-    fi
-    local _f _h1 _title _status has_state state _rest
-    IFS="$SPDD_US" read -r _f _h1 _title _status has_state state _rest <<< "$(spdd_status_dump "$1")"
-    [ "$has_state" = 1 ] || return 1
-    printf '%s\n' "$state"
-}
-
-story_slug() {
-    local n="$1" story="$2" base
-    base="$(basename "$story")"
-    base="${base#\[User-story-"$n"\]}"
-    base="${base%.md}"
-    printf '%s' "$base"
-}
-
-story_spec_link() {
-    local f="$1" spec dir
-    dir="$(dirname "$f")"
-    # Prefer an explicit "Spec:" line — interpreted as repo-relative.
-    spec="$(grep -m1 -iE '^[-*]?[[:space:]]*Spec:[[:space:]]+[^[:space:]]' "$f" 2>/dev/null | sed -E 's/^[-*]?[[:space:]]*Spec:[[:space:]]+//' || true)"
-    if [ -n "$spec" ]; then
-        printf '%s' "$(spdd_relpath '.' "$spec" 2>/dev/null || printf '%s' "$spec")"
-        return 0
-    fi
-    # Fallback: first specs/*.md markdown link, relative to the story's dir.
-    spec="$(grep -m1 -oE '\]\([^)]*specs/[^)]+\.md[^)]*\)' "$f" 2>/dev/null | sed -E 's/^\]\(//; s/\)$//' || true)"
-    if [ -n "$spec" ]; then
-        printf '%s' "$(resolve_rel "$dir" "$spec")"
-    fi
-    return 0
-}
-
-# Return the story number whose slug appears in the file's basename (longest
-# slug wins), else empty.
-infer_story_number() {
-    local f="$1" best_num="" best_len=0
-    local s num slug len base
-    base="$(basename "$f")"
-    for s in requirements/\[User-story-*\]*.md; do
-        [ -e "$s" ] || continue
-        num="$(printf '%s' "$(basename "$s")" | sed -E 's/\[User-story-([0-9]+)\].*/\1/')"
-        slug="$(printf '%s' "$(basename "$s")" | sed -E 's/\[User-story-[0-9]+\]//; s/\.md$//')"
-        [ -n "$slug" ] || continue
-        len="${#slug}"
-        if [ "$len" -gt "$best_len" ] && printf '%s' "$base" | grep -qF "$slug"; then
-            best_len="$len"; best_num="$num"
-        fi
-    done
-    printf '%s' "$best_num"
-}
-
+# --- artifact classification -------------------------------------------------
 archive_type_for() {
     case "$1" in
-        requirements/*)     printf 'requirements' ;;
         spdd/analysis/*)    printf 'analysis' ;;
         spdd/prompt/*)      printf 'prompt' ;;
         spdd/review/*)      printf 'review' ;;
@@ -304,15 +222,10 @@ rewrite_after_moves() {
     rm -f "$pairs_file"
 }
 
-regen_dashboard() {
-    bash scripts/generate-requirements-dashboard.sh
-}
-
 stage_result() {
     local f
     for f in "${MOVED_NEW[@]}"; do git add -- "$f" 2>/dev/null || true; done
     for f in "${TOUCHED[@]}"; do git add -- "$f" 2>/dev/null || true; done
-    git add -- requirements/README.md 2>/dev/null || true
     info "staged result; review with: git diff --cached"
 }
 
@@ -325,45 +238,7 @@ cmd_check() {
     local cutoff
     cutoff="$(cutoff_date "$SPDD_ARCHIVE_AFTER_DAYS")"
 
-    local f state d story_count=0 spec_missing=0 waiver_old=0 review_count=0 close_out=0
-    local has_state has_spec _x dump="" stop=""
-    local -a stories=()
-
-    for f in requirements/\[User-story-*\]*.md; do
-        [ -e "$f" ] || continue
-        [ -f "$f" ] || { stop="$f"; break; }
-        stories+=("$f")
-    done
-    # All stories in one awk call; has_spec is 1 when story_spec_link would
-    # print a path.
-    if [ "${#stories[@]}" -gt 0 ]; then
-        dump="$(spdd_status_dump --spec "${stories[@]}")"
-    fi
-
-    while IFS="$SPDD_US" read -r f _x _x _x has_state state _x _x _x _x has_spec; do
-        [ -n "$f" ] || continue
-        # A story without a State: line ends the check with status 1, as
-        # story_state's failing grep does under set -e.
-        [ "$has_state" = 1 ] || exit 1
-        d="$(file_last_commit_date "$f")"
-        if [ "$state" = "Implemented" ]; then
-            [ -n "$d" ] && [[ "$d" < "$cutoff" ]] || continue
-            close_out=$((close_out + 1))
-            [ "$quiet" -eq 0 ] && info "story ${f##*/}: Implemented, last touched $d (< $cutoff), needs close-out (evidence -> Done, or Deferred/Blocked with reason)"
-            continue
-        fi
-        [ "$state" = "Done" ] || continue
-        [ -n "$d" ] && [[ "$d" < "$cutoff" ]] || continue
-        story_count=$((story_count + 1))
-        if [ "$has_spec" != 1 ]; then
-            spec_missing=$((spec_missing + 1))
-            [ "$quiet" -eq 0 ] && info "story ${f##*/}: Done, last touched $d (< $cutoff), NO living spec"
-        else
-            [ "$quiet" -eq 0 ] && info "story ${f##*/}: Done, last touched $d (< $cutoff), archivable"
-        fi
-    done <<< "$dump"
-    # A story path that is not a regular file ends the check where story_state fails on it.
-    [ -z "$stop" ] || story_state "$stop" >/dev/null
+    local f d waiver_old=0 review_count=0
 
     if [ -d "$WAIVER_DIR" ]; then
         local wf wd total_rows=0
@@ -393,66 +268,10 @@ cmd_check() {
 
     if [ "$quiet" -eq 1 ]; then
         local total
-        total=$((story_count + waiver_old + review_count))
-        { [ "$total" -gt 0 ] || [ "$close_out" -gt 0 ]; } && info "check: $story_count stories, $waiver_old waivers, $review_count reviews archivable, $close_out implemented awaiting close-out"
+        total=$((waiver_old + review_count))
+        [ "$total" -gt 0 ] && info "check: $waiver_old waivers, $review_count reviews archivable"
     fi
     return 0
-}
-
-cmd_story() {
-    local force=0 n="" extra=()
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --force) force=1; shift ;;
-            --*) err "unknown option $1"; usage >&2; return 2 ;;
-            *) [ -z "$n" ] && { n="$1"; shift; continue; }; extra+=("$1"); shift ;;
-        esac
-    done
-    [ -n "$n" ] || { err "story requires a story number"; usage >&2; return 2; }
-
-    local story state spec slug
-    story="$(find_story_file "$n")" || return 1
-    state="$(story_state "$story")"
-    spec="$(story_spec_link "$story")"
-    if [ "$state" != "Done" ] && [ "$force" -eq 0 ]; then
-        err "story $n is not Done (state: ${state:-<none>}); pass --force to override"; return 1
-    fi
-    if [ -z "$spec" ] && [ "$force" -eq 0 ]; then
-        err "story $n has no living spec (add a 'Spec: specs/<file>.md' line or a specs/ markdown link, or pass --force)"; return 1
-    fi
-    slug="$(story_slug "$n" "$story")"
-
-    local -a bundle=()
-    bundle+=("$story")
-    local f
-    for f in spdd/prompt/*"${slug}"* spdd/analysis/*"${slug}"* spdd/review/*"${slug}"*; do
-        [ -e "$f" ] || continue
-        case "$f" in
-            spdd/review/waivers/*|spdd/review/.gitkeep|spdd/template/*) continue ;;
-        esac
-        bundle+=("$f")
-    done
-    bundle+=("${extra[@]}")
-
-    local story_id dest new type
-    story_id="User-story-$n"
-    dest="$ARCHIVE_DIR/$story_id"
-    for f in "${bundle[@]}"; do
-        [ -e "$f" ] || { err "bundle path does not exist: $f"; return 1; }
-        type="$(archive_type_for "$f")"
-        [ -n "$type" ] || { err "cannot classify $f for archiving (expected requirements/, spdd/analysis/, spdd/prompt/, or spdd/review/)"; return 1; }
-        new="$dest/$type/$(basename "$f")"
-        move_file "$f" "$new"
-    done
-
-    local story_new
-    story_new="${OLD_NEW_MAP[$story]}"
-    append_archive_metadata "$story_new" "$(today)" "" "${spec:-}"
-
-    rewrite_after_moves
-    regen_dashboard
-    stage_result
-    info "story $n archived under $dest/"
 }
 
 cmd_file() {
@@ -469,16 +288,13 @@ cmd_file() {
 
     local type new
     type="$(archive_type_for "$path")"
-    [ -n "$type" ] || { err "cannot classify $path (expected requirements/, spdd/analysis/, spdd/prompt/, or spdd/review/)"; return 1; }
+    [ -n "$type" ] || { err "cannot classify $path (expected spdd/analysis/, spdd/prompt/, or spdd/review/)"; return 1; }
     new="$ARCHIVE_DIR/$type/$(basename "$path")"
     move_file "$path" "$new"
 
-    local story_meta
-    story_meta="$(infer_story_number "$path")"
-    append_archive_metadata "$new" "$(today)" "${story_meta:-}" "${superseded:-}"
+    append_archive_metadata "$new" "$(today)" "" "${superseded:-}"
 
     rewrite_after_moves
-    regen_dashboard
     stage_result
     info "archived $path -> $new"
 }
@@ -533,7 +349,6 @@ cmd_waivers() {
 cmd="${1:-}"
 case "$cmd" in
     check)   shift; cmd_check "$@" ;;
-    story)   shift; cmd_story "$@" ;;
     file)    shift; cmd_file "$@" ;;
     waivers) shift; cmd_waivers "$@" ;;
     ''|-h|--help|help) usage; exit 0 ;;

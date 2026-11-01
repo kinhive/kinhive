@@ -415,7 +415,6 @@ packages/backend/tests/
 ├── auth_hook.rs                 # Auth system tests (5 tests)
 └── mirror_reconciliation.rs    # Reconciliation logic tests (7 tests)
 
-requirements/                     # Backlog user stories (SPDD-compliant)
 spdd/analysis/                    # Research and postponed analysis
 ```
 

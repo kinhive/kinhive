@@ -112,8 +112,7 @@ pnpm check:openapi:generated
 Repository maintenance helpers:
 
 ```bash
-pnpm check:spec-links      # verify links between specs, docs, and requirements
-pnpm generate:dashboard    # regenerate requirements/README.md backlog dashboard
+pnpm check:spec-links      # verify links between specs, docs, and planning artifacts
 ```
 
 ## Docker Compose Multi-Peer Test
@@ -163,7 +162,6 @@ For production-style deployments (reverse proxy, TLS, auth), see `docs/10-deploy
 ├── tests/e2e/                # Playwright and Vitest E2E specs and helpers
 ├── docs/                     # contributor and process documentation
 ├── specs/                    # living specifications for current behavior
-├── requirements/             # SPDD user-story backlog and dashboard
 ├── spdd/                     # SPDD prompts, analysis, and review artifacts
 ├── infra/                    # Ansible deployment for self-hosted VPS hosts
 ├── scripts/                  # repo tooling: OpenAPI checks, spec links, hooks
@@ -270,6 +268,6 @@ Filesystem watcher tuning (`packages/backend/src/fs/watcher_config.rs`):
 - `docs/10-deployment.md` - production deployment on small self-hosted VPS hosts.
 - `docs/e2e-sync-flow-diagram.md` - traced owner-to-joiner sync flow over a Space Invite.
 - `specs/` - living specifications for Space identity, sync, authorization, tickets, watcher behavior, UI, and web infrastructure, plus the conformance audit.
-- `requirements/README.md` - generated backlog dashboard (`pnpm generate:dashboard`).
+- [GitHub issues](https://github.com/baterja/kinhive/issues) - story cards (`type:story`) and the Projects board that mirrors them.
 - `spdd/` - SPDD process artifacts, prompts, reviews, and analysis.
 - `README.pl.md` - Polish translation of this document.

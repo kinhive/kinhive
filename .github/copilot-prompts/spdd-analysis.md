@@ -24,13 +24,13 @@ Input can be provided in two ways:
 
 ```
 # File reference
-/spdd-analysis @requirements/token-usage-billing-story.md
+/spdd-analysis #<story-issue>
 
 # Text description
 /spdd-analysis Implement monthly billing summary report for customers with usage breakdown
 
 # Combined
-/spdd-analysis @requirements/billing-report.md additionally needs CSV export support
+/spdd-analysis #<story-issue> additionally needs CSV export support
 ```
 
 **Steps**

@@ -1,21 +1,9 @@
 pre-commit:
   parallel: true
   jobs:
-    # Cheap fail-fast gate. Runs in parallel with the rest, but its
-    # 0.01s runtime + early non-zero exit means it effectively gates
-    # the commit before the slower jobs land their changes.
-    - name: spdd-gate
-      run: bash scripts/hooks/precommit-spdd-gate.sh
-      fail_text: "Stage SPDD artifacts or a lightweight waiver before commit."
-
     # Read-only advisory — touches no files, safe to parallelize with anything.
     - name: advisory-spdd-lint
       run: bash scripts/hooks/advisory-spdd-lint.sh
-
-    # Writes only requirements/README.md; no overlap with other jobs.
-    - name: requirements-dashboard
-      glob: "requirements/**"
-      run: bash scripts/hooks/story-status-check.sh && bash scripts/generate-requirements-dashboard.sh && git add requirements/README.md
 
     # Writes only generated openapi files; no overlap with other jobs.
     - name: openapi-generate

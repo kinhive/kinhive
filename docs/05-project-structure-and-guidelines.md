@@ -7,7 +7,6 @@ This document describes the repository structure, working conventions, and proje
 ```
 kinhive/
 ├── docs/                          # Architecture notes, worklogs, project guidance
-├── requirements/                   # Backlog user stories (SPDD-compliant)
 ├── packages/
 │   ├── backend/                   # Rust backend (Iroh + axum)
 │   │   ├── src/
@@ -26,7 +25,7 @@ kinhive/
 
 ### 1. Backlog and planning
 
-- Track actionable work as user stories in [requirements/](../requirements/).
+- Track actionable work as story cards in GitHub issues (label `type:story`); the `Projects` board is the backlog view.
 - Track research and postponed analysis in [spdd/analysis/](../spdd/analysis/).
 - Feature-level design contracts live in [spdd/prompt/](../spdd/prompt/).
 - Use markdown checklists (`- [ ]`) and keep progress updated during implementation.
@@ -81,7 +80,7 @@ kinhive/
    - [README.md](../README.md)
    - [packages/backend/README.md](../packages/backend/README.md)
    - this docs folder, if architecture/process changed
-4. New actionable follow-ups captured as stories in [requirements/](../requirements/) or analysis in [spdd/analysis/](../spdd/analysis/) when not completed in current change.
+4. New actionable follow-ups captured as story-card issues or analysis in [spdd/analysis/](../spdd/analysis/) when not completed in current change.
 
 ## Maintenance Notes
 

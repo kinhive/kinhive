@@ -84,11 +84,7 @@
 		"tail": true,
 		"cat": true,
 		"head": true,
-		"mktemp": true,
-		"/^bash scripts/generate-requirements-dashboard\\.sh$/": {
-			"approve": true,
-			"matchCommandLine": true
-		}
+		"mktemp": true
 	},
 	"[toml]": {
 		"editor.defaultFormatter": "tamasfe.even-better-toml"

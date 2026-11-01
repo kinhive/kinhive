@@ -22,16 +22,47 @@ fi
 mode="$(printf '%s\n' "$msg" | sed -nE 's/^SPDD: (full|lightweight)$/\1/p' | head -n1)"
 staged_files="$(git diff --cached --name-only --diff-filter=ACMR)"
 
-if [ "$mode" = "full" ]; then
-  if ! printf '%s\n' "$staged_files" | grep -qE '^(requirements/|spdd/(analysis|prompt)/)'; then
-    echo "[commit-msg-gate] SPDD: full requires staged artifacts in requirements/ or spdd/analysis/ or spdd/prompt/."
+if [ "$mode" = "lightweight" ]; then
+  if ! printf '%s\n' "$msg" | grep -qE '^SPDD-Reason: .+'; then
+    echo "[commit-msg-gate] SPDD: lightweight requires line: SPDD-Reason: <why full flow skipped>."
     exit 1
   fi
 fi
 
-if [ "$mode" = "lightweight" ]; then
-  if ! printf '%s\n' "$msg" | grep -qE '^SPDD-Reason: .+'; then
-    echo "[commit-msg-gate] SPDD: lightweight requires line: SPDD-Reason: <why full flow skipped>."
+# --- Story reference ---------------------------------------------------------
+# Story cards are GitHub issues, so a source/test change is covered by the story
+# it implements rather than by a staged requirements/ file. `Story: #<n>` is the
+# issue number; a full-flow commit may also point at its staged planning
+# artifacts, and a lightweight one at its waiver entry.
+
+touches_code=0
+if printf '%s\n' "$staged_files" | grep -qE '^(packages/(backend|web)/src/|packages/backend/tests/|tests/e2e/)'; then
+  touches_code=1
+fi
+
+has_story_ref=0
+if printf '%s\n' "$msg" | grep -qE '^Story: #[0-9]+$'; then
+  has_story_ref=1
+fi
+
+has_planning=0
+if printf '%s\n' "$staged_files" | grep -qE '^spdd/(analysis|prompt)/'; then
+  has_planning=1
+fi
+
+has_waiver=0
+if printf '%s\n' "$staged_files" | grep -qE '^spdd/review/waivers/[^/]+\.md$'; then
+  has_waiver=1
+fi
+
+if [ "$touches_code" = 1 ]; then
+  if [ "$mode" = "full" ]; then
+    if [ "$has_story_ref" = 0 ] && [ "$has_planning" = 0 ]; then
+      echo "[commit-msg-gate] SPDD: full on source/test changes requires a Story: #<issue> line or staged spdd/analysis|prompt artifacts."
+      exit 1
+    fi
+  elif [ "$has_waiver" = 0 ] && [ "$has_story_ref" = 0 ]; then
+    echo "[commit-msg-gate] SPDD: lightweight on source/test changes requires a staged waiver entry (spdd/review/waivers/<date>-<slug>.md) or a Story: #<issue> line."
     exit 1
   fi
 fi

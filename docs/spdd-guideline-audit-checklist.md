@@ -4,7 +4,7 @@
 >
 > **When to run**: any time a PR adds, modifies, or removes guidance in any of the files listed under [Scope](#scope). Also run a periodic audit (target cadence: once per quarter, or whenever the touched files grow by ≥ 20% since the last audit).
 >
-> **Authority**: this checklist is the canonical Phase 6 deliverable for [User Story 28](../requirements/%5BUser-story-28%5Dspdd-ai-first-workflow-guardrails.md). Section 1 of [`docs/spdd-workflow-reference.md`](./spdd-workflow-reference.md) summarises the rules; this file is the executable form.
+> **Authority**: this checklist is the canonical Phase 6 deliverable for [User Story 28](https://github.com/baterja/kinhive/issues/157). Section 1 of [`docs/spdd-workflow-reference.md`](./spdd-workflow-reference.md) summarises the rules; this file is the executable form.
 
 ---
 
@@ -17,7 +17,6 @@ The audit applies to every file that ships always-on guidance to coding agents o
 - `docs/spdd-guideline-audit-checklist.md` — this file
 - `.github/copilot-instructions.md` — repo-wide always-on instructions
 - `.github/instructions/*.instructions.md` — path-scoped instructions
-- `scripts/hooks/precommit-spdd-gate.sh`
 - `scripts/hooks/commitmsg-spdd-instruction-gate.sh`
 - `scripts/hooks/advisory-spdd-lint.sh`
 - `scripts/hooks/advisory-spdd-lint-ast.mjs`
@@ -75,7 +74,7 @@ Run this before adding any rule that fires on every commit, every agent turn, or
 
 - [ ] **Diff is minimal.** Edit the smallest span that carries the change. Avoid drive-by rewording.
 - [ ] **Cross-file consistency preserved.** If the canonical home changes, any link or summary in path-specific files still resolves to a coherent rule. Run `grep -r "<old phrase>" .github/ docs/ scripts/hooks/` and update or delete stale references.
-- [ ] **Hook scripts and prose stay in sync.** If `precommit-spdd-gate.sh`, `commitmsg-spdd-instruction-gate.sh`, or the advisory lints change, the matching prose in `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md` is updated in the same commit.
+- [ ] **Hook scripts and prose stay in sync.** If `commitmsg-spdd-instruction-gate.sh` or the advisory lints change, the matching prose in `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md` is updated in the same commit.
 - [ ] **Detection technique still recorded.** For advisory checks, the in-source comment naming the technique (regex / AST / future LLM) and known limitations remains accurate.
 - [ ] **Backwards-compatibility considered.** If commit-message trailers, hook exit codes, or path patterns change, the PR description states whether existing in-flight branches still pass.
 
@@ -84,7 +83,7 @@ Run this before adding any rule that fires on every commit, every agent turn, or
 ## §3 — Removing an instruction
 
 - [ ] **Replacement or obsolescence stated.** PR description names either the rule that replaces this one or the reason this rule is no longer needed (feature removed, redundant with another rule, etc.).
-- [ ] **Dangling references cleaned up.** `grep -r "<removed marker>" docs/ .github/ scripts/hooks/ requirements/ spdd/` returns no live references. Historical mentions in `requirements/` are acceptable; live cross-links are not.
+- [ ] **Dangling references cleaned up.** `grep -r "<removed marker>" docs/ .github/ scripts/hooks/ spdd/` returns no live references. Historical mentions in closed issues and `spdd/archive/` are acceptable; live cross-links are not.
 - [ ] **Tests / hooks updated.** If the removed rule had hook coverage, the corresponding hook branch is deleted (not just commented out). Dead branches are not allowed.
 - [ ] **Supersession recorded.** The story or change that removes the rule records the supersession (and the [Audit Log](#audit-log) does, when an audit finds it). A `Done` story's requirements file is not edited: it is the record of its time.
 

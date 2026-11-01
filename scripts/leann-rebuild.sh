@@ -14,7 +14,7 @@
 #     interchangeable.
 #   - Survives spaces / brackets in story filenames.
 #
-# Spec: requirements/[User-story-58]leann-local-semantic-code-search.md
+# Spec: spdd/archive/User-story-58/requirements/[User-story-58]leann-local-semantic-code-search.md
 
 set -euo pipefail
 
@@ -30,7 +30,6 @@ mapfile -t files < <(
     'packages/web/src/**/*.mts' \
     'packages/web/src/**/*.ts' \
     'packages/web/src/**/*.tsrx' \
-    'requirements/**/*.md' \
     'specs/**/*.md' \
     'spdd/**/*.md' \
     'docs/**/*.md' \
