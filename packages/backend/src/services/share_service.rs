@@ -36,6 +36,10 @@ use crate::ticket_store::StoredIssuedTicket;
 // ── Doc-reading helpers ──────────────────────────────────────────────────────
 
 /// Low-level metadata helper (used at startup before AppState is built).
+///
+/// Reads the blob from the local store only: `meta:` entries stage during
+/// replica sync on every space, including joined ones
+/// (`join_pipeline::joined_space_policy`).
 pub async fn read_meta(
     docs: &DocsApi,
     blobs: &BlobsStore,
@@ -63,6 +67,8 @@ pub async fn read_doc_string_key(
 /// the `meta:file:` document entries.
 ///
 /// This is needed to correctly reconstruct 0-byte files on the reader side.
+/// The `meta:file:` blobs are read from the local store, which the
+/// joined-space download policy keeps populated (`join_pipeline::joined_space_policy`).
 /// The watcher stores a 1-byte null sentinel (`\x00`) in the `file:` doc key
 /// instead of an empty blob (iroh-docs rejects truly empty blobs).  The
 /// `"size"` field in the companion `meta:file:` entry carries the truthful
@@ -1608,11 +1614,13 @@ async fn apply_remote_content(
             ))
         })?;
 
-    let content = state
-        .blobs
-        .get_bytes(entry.content_hash())
-        .await
-        .map_err(|e| AppError::internal(format!("failed to fetch blob: {e}")))?;
+    let (content, _) = crate::sync::multi_source_download::get_bytes_multi_source(
+        state,
+        share_id,
+        &entry.content_hash().to_string(),
+    )
+    .await
+    .map_err(|e| AppError::internal(format!("failed to fetch blob: {e:#}")))?;
 
     // Ensure parent dir exists
     if let Some(parent) = local.parent() {

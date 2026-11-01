@@ -255,15 +255,15 @@ trust model (`specs/authorization.md` § "Directional Trust Model"):
   (`announce_excludes_peers_without_can_announce_to`,
   `announce_includes_only_peers_with_can_announce_to`, `announce_ignores_inbound_grants`).
 
-Concurrency: downloads run with a bounded parallelism whose default is 3
+Concurrency: the downloader's connection pool is bounded with a default of 3
 (`config_max_concurrent_downloads_defaults_to_3`) and per-attempt outcomes are recorded in
 the download stats (`download_stats_recording`) — both UNBOUND to a rule ID (config and
 telemetry, no contract claim).
 
-Read-sync reaches blob content by two paths: the replica sync normally stages
-it first, and the provider race is the fallback.
+Read-sync owns blob content on joined spaces: the replica stages only metadata and
+read-sync fetches file content through the registry-backed downloader.
 
-- **SYNC-002.** Content for a document entry is fetched by the iroh-docs downloader while the replica syncs, before read-sync plans any filesystem operation; read-sync then reads the blob from the local store, so a share-path transfer is not attributed to any provider in `DownloadStatsTracker`. Bound test: `third_peer_downloads_from_two_registered_providers`.
-- **SYNC-003.** When the local store lacks the blob, read-sync resolves it through `get_bytes_multi_source`: the content-provider registry is repopulated from the share's projected grants on every cycle, only providers that granted `can_sync_from` are used, attempts run concurrently (bounded by `MAX_CONCURRENT_DOWNLOADS`, default 3) and the first success wins while the remaining attempts are aborted. Bound tests: `two_providers_one_consumer_downloads_real_bytes`, `failover_when_one_provider_is_down`, `untrusted_provider_skipped_trusted_provider_succeeds`.
+- **SYNC-002.** A joined replica carries the download policy `NothingExcept([Prefix("meta:")])`, set on import before live sync starts (`join_pipeline::joined_space_policy`), so the iroh-docs downloader stages `meta:` entries and never file content. Read-sync fetches each file blob through `get_bytes_multi_source`, and the provider that served it is credited in `DownloadStatsTracker`. Bound tests: `redeemed_space_carries_the_joined_space_policy`, `joined_space_policy_stages_metadata_but_not_file_content`, `third_peer_downloads_from_two_registered_providers`.
+- **SYNC-003.** When the local store lacks the blob, `get_bytes_multi_source` hands it to the node's iroh-blobs `Downloader`, whose discovery (`RegistryDiscovery`) offers only providers registered for the space that granted `can_sync_from`; the content-provider registry is repopulated from the share's projected grants on every cycle. Providers are tried one at a time with a per-provider connect timeout, a failed provider hands over to the next, and the connection pool is bounded by `MAX_CONCURRENT_DOWNLOADS` (default 3). Bound tests: `discovery_yields_only_providers_that_granted_sync_from`, `discovery_yields_nothing_when_no_provider_is_trusted`, `fetch_attributes_success_to_the_serving_provider`, `two_providers_one_consumer_downloads_real_bytes`, `failover_when_one_provider_is_down`, `untrusted_provider_skipped_trusted_provider_succeeds`.
 - **SYNC-004.** A provider that departs before or during the transfer fails its attempt; a surviving provider serves the whole blob and the mirror file is only materialized complete, never as a partial file. Bound test: `download_completes_from_surviving_provider_after_the_publisher_departs`.
-- **SYNC-005.** A fetch is whole-blob: one provider serves a given request and retrieval is never split across providers or chunks. **Not met:** chunked multi-source serving — both the downloader and the fallback complete whole blobs.
+- **SYNC-005.** A fetch is whole-blob: one provider serves a given request and retrieval is never split across providers or chunks. **Not met:** chunked multi-source serving. The downloader runs with `SplitStrategy::None`; `SplitStrategy::Split` does not partition a raw blob either — it fetches the whole blob from one provider and reports no per-provider progress.

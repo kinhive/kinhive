@@ -319,6 +319,11 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
 
     let our_node_id = endpoint.id().to_string();
 
+    let content_downloader = backend_rs::sync::multi_source_download::build_content_downloader(
+        &blobs_store,
+        &endpoint,
+        &AppConfig::default(),
+    );
     let state = Arc::new(AppState {
         config: AppConfig::default(),
         our_node_id,
@@ -335,6 +340,7 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
         ticket_seq: Arc::new(AtomicU64::new(1)),
         content_providers,
         download_stats: DownloadStatsTracker::new(),
+        content_downloader,
         blob_share_index,
         expiry_notify: Arc::new(Notify::new()),
         compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),

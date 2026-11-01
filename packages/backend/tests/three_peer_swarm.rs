@@ -4,15 +4,13 @@
 //! B's re-share, so it holds a grant and a trust grant for each of them and
 //! the provider registry resolves two providers for every blob in S.
 //!
-//! Current behavior pinned here (recorded in `specs/sync-reconciliation.md`
-//! § "Multi-Source Download"): the blob content of a synced document entry is
-//! fetched by the iroh-docs downloader while the replica syncs, before
-//! read-sync plans any filesystem operation. `get_bytes_multi_source` — the
-//! provider race with its trust filter and download statistics — remains the
-//! fallback for blobs the downloader did not fetch, so on the normal share
-//! path neither the race nor its per-provider attribution is observable.
-//! There is no chunked fetch, so a transfer is never split across providers.
-//! Both points are recorded as SYNC-002 and SYNC-005.
+//! Behavior pinned here (recorded in `specs/sync-reconciliation.md`
+//! § "Multi-Source Download"): a joined replica stages only `meta:` entries;
+//! file content reaches C through `get_bytes_multi_source`, whose
+//! registry-backed discovery offers only providers that granted
+//! `can_sync_from`, and the provider that served the blob is credited in
+//! `DownloadStatsTracker` (SYNC-002). A transfer is whole-blob from one
+//! provider and never split across providers (SYNC-005).
 
 mod common;
 
@@ -209,6 +207,26 @@ async fn swarm_download(payload: Vec<u8>) -> anyhow::Result<()> {
         providers_of(&last, &share_id, &hash).await,
         expected,
         "both holders of X must be registered as providers on C"
+    );
+
+    let mut attributed = 0;
+    for provider in &expected {
+        if let Some(stats) = last.state.download_stats.stats_for(provider).await {
+            attributed += stats.successes;
+        }
+    }
+    let foreign: Vec<_> = last
+        .state
+        .download_stats
+        .all_stats()
+        .await
+        .into_iter()
+        .filter(|s| !expected.contains(&s.provider_id))
+        .collect();
+    assert!(
+        attributed >= 1 && foreign.is_empty(),
+        "the share-path transfer of X must be credited to a registered holder, \
+         got {attributed} successes and foreign stats {foreign:?}"
     );
 
     owner.close().await;
