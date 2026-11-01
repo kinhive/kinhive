@@ -1,0 +1,6 @@
+## 2026-11-01 — perf(store): seek stream-id prefixes instead of scanning with LIKE
+
+- Scope: `packages/backend/src/store/projection_cache.rs` (`list_stream_ids`, `list_trust_grants_from`, new `prefix_upper_bound`), `packages/backend/src/store/ticket_store.rs` (`next_seq`), `packages/backend/src/sql/migrations/0002_joined_tickets_joined_at.sql` (new).
+- Why lightweight: performance-only rewrite of three queries plus one index. Same rows, same order, same types; no API contract, event, projection or policy change. `LIKE 'prefix%'` is case-insensitive in SQLite by default and therefore cannot seek `idx_events_stream_seq`; a `>= prefix AND < upper_bound` range is BINARY, so it can.
+- Risk check: all call sites pass lowercase ASCII prefixes that end in `:`, so the range bound is `;` — one byte above, below any real suffix. The existing suite exercises every touched path (`/api/tickets/issued`, `/api/tickets/joined`, `/api/invites/list`, `/api/sharePeers`, `/api/entitlements/*`, `next_seq`), and the full backend suite runs on this branch. No index is dropped: `idx_events_type` stays because `projection_cache.rs:121` still filters `event_type = 'AllSyncStopped'`.
+- Follow-up: the N+1 shapes in the same report (one `list_stream_ids` call followed by a per-stream materialisation) are a separate change; this one only removes the index scan underneath them.

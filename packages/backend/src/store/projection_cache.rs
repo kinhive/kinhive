@@ -960,13 +960,14 @@ impl SqliteTicketStore {
         granter_node_id: &str,
     ) -> Result<Vec<(String, crate::domain::trust_reducer::TrustState)>> {
         let prefix = format!("trust:{granter_node_id}:");
+        let upper = prefix_upper_bound(&prefix);
         let conn = self.connection().await;
         let mut stmt = conn.prepare(
-            "SELECT stream_id, state_json FROM trust_state_cache WHERE stream_id LIKE ?1",
+            "SELECT stream_id, state_json FROM trust_state_cache \
+             WHERE stream_id >= ?1 AND stream_id < ?2",
         )?;
-        let like_pattern = format!("{prefix}%");
         let rows = stmt
-            .query_map(params![like_pattern], |row| {
+            .query_map(params![prefix, upper], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1111,12 +1112,15 @@ impl SqliteTicketStore {
     }
 
     async fn list_stream_ids(&self, pattern: &str) -> Result<Vec<String>> {
+        let prefix = pattern.strip_suffix('%').unwrap_or(pattern);
+        let upper = prefix_upper_bound(prefix);
         let conn = self.connection().await;
         let mut stmt = conn.prepare(
-            "SELECT DISTINCT stream_id FROM events WHERE stream_id LIKE ?1 ORDER BY stream_id ASC",
+            "SELECT DISTINCT stream_id FROM events \
+             WHERE stream_id >= ?1 AND stream_id < ?2 ORDER BY stream_id ASC",
         )?;
         let rows = stmt
-            .query_map(params![pattern], |row| row.get::<_, String>(0))?
+            .query_map(params![prefix, upper], |row| row.get::<_, String>(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -1151,6 +1155,23 @@ impl SqliteTicketStore {
             })
             .collect()
     }
+}
+
+/// Exclusive upper bound for a BINARY-collated prefix range scan, so the query can
+/// seek an index instead of scanning it: `LIKE` is case-insensitive by default and
+/// therefore cannot use `idx_events_stream_seq` (`"ticket:"` -> `"ticket;"`).
+///
+/// Prefixes here are ASCII and never empty; a caller passing an empty prefix gets an
+/// empty bound, which matches no row rather than every row.
+fn prefix_upper_bound(prefix: &str) -> String {
+    let mut chars: Vec<char> = prefix.chars().collect();
+    while let Some(last) = chars.pop() {
+        if let Some(next) = char::from_u32(last as u32 + 1) {
+            chars.push(next);
+            return chars.into_iter().collect();
+        }
+    }
+    String::new()
 }
 
 fn bootstrap_ticket_state(event: &TicketEvent) -> Option<TicketState> {

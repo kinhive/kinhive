@@ -205,7 +205,7 @@ impl SqliteTicketStore {
             .query_row(
                 "SELECT MAX(CAST(REPLACE(SUBSTR(stream_id, 8), 'ticket-', '') AS INTEGER))
                  FROM events
-                 WHERE stream_id LIKE 'ticket:ticket-%'",
+                 WHERE stream_id >= 'ticket:ticket-' AND stream_id < 'ticket:ticket.'",
                 [],
                 |row| row.get(0),
             )
