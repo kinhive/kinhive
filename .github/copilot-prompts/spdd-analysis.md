@@ -7,6 +7,12 @@ description: Analyze business requirements against codebase context at a strateg
 
 Analyze a business requirement document against the current codebase, producing a **strategic-level** enriched context that combines business information, domain concept identification, high-level approach decisions, and risk analysis — serving as high-quality input for `/spdd-reasons-canvas`. This phase focuses on the "What" and "Why", leaving the "How" to the REASONS Canvas phase.
 
+**Visuals** (optional): when the change has structure worth seeing, one current-state `graph`
+diagram of the components and data flow it touches (exact paths stay in the prose), and — when
+options are compared — one diagram per candidate, same layout for each. Skip it when the
+requirement is process or docs work with nothing structural to show. One idea per diagram,
+≤15 nodes. House style and platform limits: `docs/spdd-workflow-reference.md` § Visuals.
+
 **Input**: The argument after `/spdd-analysis` is a business requirement description or file reference.
 
 Input can be provided in two ways:

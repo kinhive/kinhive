@@ -7,6 +7,11 @@ description: Generate REASONS-Canvas structured prompts from business context wi
 
 Generate implementation-ready structured prompts using the built-in REASONS-Canvas framework (Requirements, Entities, Approach, Structure, Operations, Norms, Safeguards).
 
+**Visuals** (where they add information): `E` keeps its class/ER diagram; add a `graph` structure
+diagram in `S` or a `sequenceDiagram` in `O` when the boundaries or the interaction are
+non-obvious. One idea per diagram, ≤15 nodes; exact identifiers stay in the prose. Platform
+limits: `docs/spdd-workflow-reference.md` § Visuals.
+
 **Input**: Business context/requirement description after `/spdd-reasons-canvas`
 
 Input can be provided in two ways:

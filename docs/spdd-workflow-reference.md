@@ -2,6 +2,24 @@
 
 This document is the **canonical source** for the SPDD workflow. Other files (`.github/copilot-instructions.md`, path-specific instructions) should link here for process details rather than duplicating them.
 
+## Visuals
+
+Prose carries the reasoning; a visual carries structure, sequence, state, comparison or
+measurement. Whether to add one is the author's call — a visual earns its place when it makes the
+reader's job easier, and an empty heading is worse than none. The catalog, platform limits and
+house style live in the `visual-communication` skill. Places where it usually pays off:
+
+- **PR body** — a flow the prose would have to spell out, a state machine, a before/after of
+  rendered UI, or a measurement whose shape matters.
+- **analysis** — a current-state diagram when the change crosses components or moves data.
+- **Canvas** — `E` keeps its class/ER diagram; `S`/`O` diagrams when boundaries or the
+  interaction are non-obvious.
+- **story** — only when the change alters a flow or a state machine.
+- **specs/** — see Living Spec Conventions.
+- Text-native first (Mermaid, tables). A screenshot only for rendered pixels, committed under
+  `docs/assets/<slug>/` and referenced from a PR by a commit-pinned URL. Every number carries
+  the command and date that produced it.
+
 ## Artifact Roles
 
 | Artifact         | Role                                                     | Mutability                                               |
@@ -30,7 +48,7 @@ Most of a spec is plain present tense: what the code does now. A few statements 
 - **Bound tests.** A test that proves a statement cites the ID on its `Spec:` line: `/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001]`. The spec may also name the test ("Bound test: …"), so the binding reads from both sides.
 - **Unmet invariants.** A statement the code does not meet yet stays in the spec, with `**Not met:**` in the same list item or paragraph, followed by the `CONFORM-NNN` finding or the issue or story that tracks the gap.
 - **Invariant sections.** State that outlives a request gets a lifecycle matrix: a state × event table whose cells name the effect and the proving test, with a `restart` column whenever the state outlives a process. Where peer or remote data reaches disk, a query or another user's screen, a trust-boundary section states what is validated, where, and what happens on a violation. [Story 68](../requirements/%5BUser-story-68%5Dliving-docs-conformance.md) plans both for the existing specs.
-- **Diagrams.** Mermaid in fenced ` ```mermaid ` blocks, which GitHub renders in files and pull requests. One idea per diagram, around 15 nodes at most; the prose or a table next to it keeps the exact names and values. Prefer a table or a diagram wherever prose would list states, steps or parties.
+- **Diagrams.** Mermaid in fenced ` ```mermaid ` blocks, which GitHub renders in files and pull requests. One idea per diagram, around 15 nodes at most; the prose or a table next to it keeps the exact names and values. Prefer a table or a diagram wherever prose would list states, steps or parties. Use `graph` rather than `flowchart` in artifacts that may be read in Azure DevOps, whose parser rejects `flowchart` and most HTML tags.
 - **Checking.** `bash scripts/check-spec-ids.sh` reports statements without an ID, IDs defined twice, prefixes shared between spec files, IDs no test cites (except **Not met:** ones) and test citations of IDs no spec defines. It runs at the end of `scripts/check-spec-links.sh` (`pnpm check:spec-links`), and duplicate, uncited and dangling IDs fail that check; unnumbered statements and shared prefixes stay report-only, and `--strict` exits 1 on any finding, for the Story 68 step 6 gate. The [conformance audit](../specs/conformance-audit.md) runs it as its first step.
 
 ## Classify → Implement → Review
@@ -310,6 +328,7 @@ flowchart LR
 
 - [ ] Requirements capture core intent, not feature list
 - [ ] Entities reflect real domain (verify with Mermaid diagram)
+- [ ] Any structure or operation diagram agrees with the Entities diagram
 - [ ] Approach is sound and addresses core problem
 - [ ] Structure fits existing module hierarchy
 - [ ] Operations are atomic, testable, ordered by dependency

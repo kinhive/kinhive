@@ -65,7 +65,7 @@ See `.github/instructions/web.instructions.md` → "UI Terminology" for the full
   - `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check`
   - `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings`
   - `cargo test --manifest-path packages/backend/Cargo.toml` (or `pnpm test:backend`; inner-loop: `pnpm test:backend:fast` for unit only; `pnpm test:backend:related <file>` for selective integration tests)
-- When creating or substantially updating architecture/process documentation, include Mermaid diagrams whenever they improve clarity (flows, state transitions, or component interactions).
+- When creating or substantially updating architecture/process documentation, include Mermaid diagrams where they make the flow, state or interaction easier to follow (the author decides); see `docs/spdd-workflow-reference.md` § Visuals.
 - After completing any task that edits files, include a short "Refactor Suggestions" section in the final response with concrete follow-up improvements for the touched areas.
 - When edits are large (multi-file, major UI/API reshape, or behavioral changes), include prioritized refactor suggestions and testing hardening suggestions by default.
 - In final reports, include both what changed and why it was chosen.
