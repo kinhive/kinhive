@@ -74,6 +74,7 @@ pnpm build:backend
 pnpm test:backend          # pełny zestaw testów backendu
 pnpm test:backend:fast     # tylko testy jednostkowe
 pnpm test:backend:integ    # tylko testy integracyjne
+pnpm test:backend:memory   # testy budżetu pamięci (każdy w osobnym procesie)
 
 # Testy jednostkowe i integracyjne frontendu
 pnpm test:frontend:unit
