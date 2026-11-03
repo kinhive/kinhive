@@ -1,8 +1,8 @@
 // User-facing labels in English. Keys follow the terminology dictionary of
-// requirements/[User-story-83]web-ui-terminology-dictionary.md; Polish product
-// labels live in pl.mts and ship active (see i18n/index.mts). Strings without a
-// terminology-table row carry their current English text unchanged in both
-// dictionaries.
+// .github/instructions/web.instructions.md § UI Terminology; Polish
+// product labels live in pl.mts and ship active (see i18n/index.mts). Strings
+// without a terminology-table row carry their current English text unchanged in
+// both dictionaries.
 export const en = {
 	"app.title": "Kinhive",
 	"app.loading": "Loading...",
