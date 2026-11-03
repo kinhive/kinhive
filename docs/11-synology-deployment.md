@@ -171,12 +171,12 @@ Synology-specific parts are unverified until a hardware run happens.
 | Node identity persists    | restart the stack, then compare `data/secret.key` before and after               | identical file; peers keep their grants                                   |
 | Publish works             | add a file to the shared folder from your workstation, watch the peer            | the file appears on the peer                                              |
 | Nothing is written back   | `find /volume1/nas-share -newer <a file you touched> -type f` after a full sync  | only files you created yourself                                           |
-| Source metadata unchanged | `stat -c '%n %s %Y %a' <file>` before and after a sync cycle                     | unchanged                                                                 |
+| Source metadata unchanged | `stat -c '%n %s %Y %a' <file-or-folder>` before and after a sync cycle           | unchanged                                                                 |
 
 The automated proof of the "no write" guarantee is in this repository, not on the NAS:
 `packages/backend/tests/read_only_source.rs` runs the whole lifecycle (scan, watcher, create,
-join, conflict resolution, restart) under a syscall probe and fails on any mutating call under
-the source root.
+join, conflict resolution, restart, share removal) under a syscall probe and fails on any
+mutating call under the source root.
 
 ## 9. Operations
 

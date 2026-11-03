@@ -1,7 +1,7 @@
 //! A source root the process cannot write to publishes only, and nothing in
 //! the lifecycle writes into it — not during the initial scan, the watcher,
-//! share creation, the join from a second peer, conflict resolution or a
-//! restart.
+//! share creation, the join from a second peer, conflict resolution, a
+//! restart or a purge of the share itself.
 //!
 //! Syscall evidence: `tests/fixtures/write_probe.c` is preloaded into a
 //! re-executed copy of this test binary, so every open/create/mkdir/rename/
@@ -134,7 +134,8 @@ async fn read_only_source_lifecycle_under_probe() -> anyhow::Result<()> {
     let joiner = PathBuf::from(std::env::var(JOINER_ENV)?);
     let log = PathBuf::from(std::env::var(PROBE_LOG_ENV)?);
     let watched = ["notes.txt", "reports/q1.csv", "reports/q2.csv"];
-    let before = snapshot(&source, &watched)?;
+    let dirs = [".", "reports"];
+    let before = snapshot(&source, &watched, &dirs)?;
 
     // ── Share creation: the watcher starts and the initial scan publishes ────
     let node_a = TestNode::start().await?;
@@ -237,6 +238,13 @@ async fn read_only_source_lifecycle_under_probe() -> anyhow::Result<()> {
         "resolving into a read-only source must be refused: {body}"
     );
 
+    let before_dance = snapshot(&source, &watched, &dirs)?;
+    assert_eq!(
+        before, before_dance,
+        "the source entries or directories changed during share creation, the join or conflict \
+         resolution"
+    );
+
     // ── Restart: the staging write is the harness's, not the backend's ──────
     append_marker(&log, DANCE_BEGIN)?;
     set_mode(&source, 0o755)?;
@@ -246,6 +254,7 @@ async fn read_only_source_lifecycle_under_probe() -> anyhow::Result<()> {
     )?;
     set_mode(&source, 0o555)?;
     append_marker(&log, DANCE_END)?;
+    let after_dance = snapshot(&source, &watched, &dirs)?;
 
     let data_dir = node_a.close_returning_dir().await;
     let node_a = TestNode::start_in(data_dir).await?;
@@ -272,11 +281,29 @@ async fn read_only_source_lifecycle_under_probe() -> anyhow::Result<()> {
         "the restarted share must stay in publishing-only mode: {progress}"
     );
 
-    // ── The source's own entries are byte-for-byte unchanged ────────────────
-    let after = snapshot(&source, &watched)?;
+    // ── Removal: purging an owned share leaves its read-only source intact ──
+    let doc_id = share_id.parse::<iroh_docs::NamespaceId>()?;
+    let resp = node_a
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/shareRemove",
+            serde_json::json!({ "shareId": &share_id, "purge": true }).to_string(),
+        )?)
+        .await?;
+    let status = resp.status();
+    let body = json_body(resp).await?;
+    assert_eq!(status, StatusCode::OK, "purging the share failed: {body}");
+    assert!(
+        !matches!(node_a.state.docs.open(doc_id).await, Ok(Some(_))),
+        "a purged share must drop its document"
+    );
+
+    // ── The source's own entries and directories are unchanged ──────────────
+    let end = snapshot(&source, &watched, &dirs)?;
     assert_eq!(
-        before, after,
-        "the source entries changed during the sync lifecycle"
+        after_dance, end,
+        "the source entries or directories changed during the restart or the share removal"
     );
 
     node_b.close().await;
@@ -294,13 +321,17 @@ struct EntryMeta {
     nlink: u64,
 }
 
-fn snapshot(root: &Path, names: &[&str]) -> anyhow::Result<Vec<(String, EntryMeta)>> {
+fn snapshot(
+    root: &Path,
+    names: &[&str],
+    dirs: &[&str],
+) -> anyhow::Result<Vec<(String, EntryMeta)>> {
     let mut entries = Vec::new();
-    for name in names {
+    for name in names.iter().copied().chain(dirs.iter().copied()) {
         let path = root.join(name);
         let meta = std::fs::symlink_metadata(&path)?;
         entries.push((
-            (*name).to_string(),
+            name.to_string(),
             EntryMeta {
                 inode: meta.ino(),
                 len: meta.len(),
