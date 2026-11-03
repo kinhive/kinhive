@@ -148,17 +148,26 @@ pnpm --filter @kinhive/web test:unit -- handleClick  # vitest pattern matching
 
 ## CI/CD Pipeline
 
-The `.github/workflows/` (if exists) or `pnpm test:ci` command orchestrates:
+`.github/workflows/ci.yml` provisions four units of work:
 
-1. **Lint** (`pnpm lint && pnpm format:check`) — ESLint + Prettier
-2. **Backend Tier 0** (`cargo test -p kinhive-backend --lib`)
-3. **Frontend Tier 0** (`pnpm --filter @kinhive/web test:unit`)
-4. **Backend Tier 1** (`cargo test --manifest-path packages/backend/Cargo.toml --test api`)
-5. **Backend Tier 2** (`cargo test --manifest-path packages/backend/Cargo.toml --test mirror_reconciliation`)
-6. **Frontend Integration** (`pnpm --filter @kinhive/web test:integration`)
-7. **E2E** (`pnpm test:e2e`)
+1. **Lint And Format** — pull requests only: ESLint, Prettier and `cargo fmt --check`.
+2. **Quality And Unit Tests** — every default-branch run: clippy, the web bundle, Rust unit and memory-budget tests, and the repository checks (`check:image-pins`, `check:spec-links`).
+3. **Heavy Suite** — two legs in one matrix job, so a failure cancels its sibling: `integration` (Rust integration tests, then `pnpm test:ci`) and `docker` (image builds, then the compose e2e).
+4. **Docker Image Publish** — default branch only, from the images the `docker` leg built.
 
-Total CI time: ~10–20 minutes.
+Default-branch runs are batched: an external dispatcher fires one `workflow_dispatch` once the branch has been quiet for three hours, so several merges validate in one run instead of one pipeline per push.
+
+### Default-branch batch scoping
+
+A batch provisions the heavy suite only when its diff can affect it. `scripts/ci-changed-scopes.sh` classifies the batch's changed paths — everything merged since the last successful run on the branch — into up to three scopes:
+
+| Scope     | Covers                                                                                      | Provisions               |
+| --------- | ------------------------------------------------------------------------------------------- | ------------------------ |
+| `backend` | Rust workspace sources, `Cargo.toml`/`Cargo.lock`, `rust-toolchain.toml`, `.cargo/`         | integration leg + images |
+| `web`     | the web package, `tests/`, the root package and lockfiles, node/turbo/ts/Playwright configs | integration leg + images |
+| `runtime` | compose files, `compose-e2e.env`, `packages/*/Dockerfile`, `.dockerignore`                  | docker leg only          |
+
+The exact globs live in that script, exercised by `scripts/tests/ci-changed-scopes.test.sh`. A batch touching none of the scopes (`docs/`, `specs/`, `spdd/`, `infra/`, `scripts/`, `.github/`, `*.md`) runs Quality And Unit Tests only, and publishes no images because there is no `docker` leg to build them. `gh workflow run ci.yml -f full=true` forces every suite; so does a diff base the classifier cannot resolve.
 
 ## Port Isolation
 

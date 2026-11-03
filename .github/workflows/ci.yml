@@ -6,10 +6,18 @@ on:
   # accumulate into one run instead of one pipeline per push. The wait lives
   # outside GitHub and therefore costs no Actions minutes.
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Run every suite regardless of the diff"
+        type: boolean
+        default: false
   pull_request:
     branches:
       - main
     types: [opened, synchronize, reopened, ready_for_review]
+    # Kept in sync with IGNORED_PREFIXES in the master-batch dispatcher, a
+    # Dispatcher-side script outside this repo: a diff this list ignores costs no
+    # pull-request run, and the dispatcher does not batch it for the branch.
     paths-ignore:
       - "docs/**"
       - "specs/**"
@@ -121,6 +129,14 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
+      # The heavy suite runs these as part of `pnpm test:ci`, but a batch can
+      # skip the heavy suite and still move the spec citations or the documented
+      # image pins.
+      - name: Repository Checks
+        run: |
+          pnpm check:image-pins
+          pnpm check:spec-links
+
       # --- Quality checks (JS + Rust in parallel) ---
       - name: JS Lint + Format + Rust Fmt + Clippy
         run: |
@@ -147,18 +163,73 @@ jobs:
       - name: Rust Memory Budget Tests
         run: pnpm test:backend:memory
 
+  # Classifies the batch diff so a run provisions only the heavy work its change
+  # set can break. The path table lives in scripts/ci-changed-scopes.sh; an
+  # unresolved base or a `full` dispatch falls back to every suite.
+  changes:
+    name: Changed Scopes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Pull requests stop at lint, so nothing on them needs classifying.
+    if: github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      backend: ${{ steps.classify.outputs.backend }}
+      web: ${{ steps.classify.outputs.web }}
+      runtime: ${{ steps.classify.outputs.runtime }}
+      heavy: ${{ steps.classify.outputs.heavy }}
+      suites: ${{ steps.classify.outputs.suites }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # A batch reaches back to the last verified commit.
+          fetch-depth: 0
+
+      # The batch is everything merged since the last successful run on the
+      # branch, so that run's head is the diff base. A red batch leaves the base
+      # where it was, and the next batch re-verifies its changes instead of
+      # skipping them.
+      - name: Resolve Batch Base
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          base=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""' 2> /dev/null) || base=""
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Test Classifier
+        run: bash scripts/tests/ci-changed-scopes.test.sh
+
+      - name: Classify Changed Paths
+        id: classify
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          FULL: ${{ inputs.full }}
+        run: bash scripts/ci-changed-scopes.sh | tee -a "$GITHUB_OUTPUT"
+
   # Both heavy suites live in one matrix job so `fail-fast` cancels the sibling
   # the moment either leg fails: `docker-image-publish` needs both, so the
   # survivor's remaining minutes cannot change the run's outcome. Independent
   # jobs get no such cancellation from `needs:` alone.
+  #
+  # The matrix follows the classifier: a batch that can only break the images
+  # keeps the docker leg, and one that touches nothing a leg compiles runs
+  # neither.
   heavy-suite:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: [quality-and-unit]
+    needs: [quality-and-unit, changes]
+    if: needs.changes.outputs.heavy == 'true'
     strategy:
       fail-fast: true
       matrix:
-        suite: [integration, docker]
+        suite: ${{ fromJSON(needs.changes.outputs.suites) }}
 
     steps:
       - name: Free Runner Disk Space
@@ -349,6 +420,9 @@ jobs:
         if: always() && matrix.suite == 'docker'
         run: sudo rm -rf "${{ github.workspace }}/.data/compose-e2e"
 
+  # Skipped with the heavy suite: without a docker leg there is no images
+  # artifact to push, and a batch that leaves every image input untouched has
+  # nothing new to publish.
   docker-image-publish:
     name: Docker Image Publish
     runs-on: ubuntu-latest

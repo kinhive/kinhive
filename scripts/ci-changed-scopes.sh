@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Classify the paths a CI run changed into the suites that can be affected by
+# them, so a default-branch batch provisions only the heavy work its diff can
+# break.
+#
+# Writes `key=value` lines on stdout (a workflow step appends them to
+# $GITHUB_OUTPUT) and diagnostics on stderr. An input the classifier cannot
+# resolve falls back to every suite: a wrong "skip" hides a break, a wrong "run"
+# only costs runner minutes.
+#
+# Environment:
+#   BASE  commit to diff from; empty means unresolved
+#   HEAD  commit to diff to (default HEAD)
+#   FULL  "true" provisions every suite regardless of the diff
+set -euo pipefail
+
+base=${BASE:-}
+head=${HEAD:-HEAD}
+full=${FULL:-false}
+
+backend=false
+web=false
+runtime=false
+count=0
+matched=()
+
+# Inputs of the container images and of the compose stack.
+touches_runtime() {
+    case "$1" in
+        docker-compose*.yml | compose-e2e.env | packages/*/Dockerfile | .dockerignore) return 0 ;;
+    esac
+    return 1
+}
+
+# Source trees and lockfiles the Rust workspace compiles.
+touches_backend() {
+    case "$1" in
+        packages/backend/* | Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/*) return 0 ;;
+    esac
+    return 1
+}
+
+# Source trees, toolchain pins and configs the web bundle and the JS test
+# runners read.
+touches_web() {
+    case "$1" in
+        packages/web/* | tests/* | package.json | pnpm-lock.yaml | pnpm-workspace.yaml) return 0 ;;
+        .npmrc | .nvmrc | turbo.json | tsconfig*.json | playwright.config.ts | vitest.config.mts) return 0 ;;
+    esac
+    return 1
+}
+
+set_every_scope() {
+    echo "$1: every suite runs" >&2
+    backend=true
+    web=true
+    runtime=true
+}
+
+if [ "$full" = "true" ]; then
+    set_every_scope "full dispatch requested"
+elif [ -z "$base" ]; then
+    set_every_scope "no base commit to diff against"
+elif ! git rev-parse --verify --quiet "${base}^{commit}" > /dev/null; then
+    set_every_scope "base ${base} is not in this clone"
+elif ! git merge-base --is-ancestor "$base" "$head"; then
+    set_every_scope "base ${base} is not an ancestor of ${head}"
+else
+    while IFS= read -r -d '' path; do
+        count=$((count + 1))
+        # A container input cannot change what a test suite compiles, so it
+        # stops here instead of widening the code scopes.
+        if touches_runtime "$path"; then
+            runtime=true
+            matched+=("runtime  $path")
+            continue
+        fi
+        if touches_backend "$path"; then
+            backend=true
+            matched+=("backend  $path")
+        fi
+        if touches_web "$path"; then
+            web=true
+            matched+=("web      $path")
+        fi
+    done < <(git diff --name-only --no-renames -z "$base" "$head")
+
+    if [ "${#matched[@]}" -gt 0 ]; then
+        printf '%s\n' "${matched[@]}" >&2
+    fi
+fi
+
+heavy=false
+suites='[]'
+# `docker-image-publish` consumes the images artifact of the docker leg, so
+# every non-empty suite set includes it.
+if [ "$backend" = true ] || [ "$web" = true ]; then
+    heavy=true
+    suites='["docker","integration"]'
+elif [ "$runtime" = true ]; then
+    heavy=true
+    suites='["docker"]'
+fi
+
+echo "scopes: backend=${backend} web=${web} runtime=${runtime} over ${count} changed file(s)" >&2
+
+echo "backend=${backend}"
+echo "web=${web}"
+echo "runtime=${runtime}"
+echo "heavy=${heavy}"
+echo "suites=${suites}"
