@@ -154,8 +154,19 @@ jobs:
     needs: [quality-and-unit]
     env:
       CARGO_INCREMENTAL: 0
+      # Line tables only: full debug info pushes ~500 linked test binaries past
+      # the runner's free disk; backtraces keep file/line information.
+      CARGO_PROFILE_DEV_DEBUG: 1
 
     steps:
+      - name: Free Runner Disk Space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/local/share/boost
+          sudo apt-get clean
+          df -h /
+
       - name: Checkout
         uses: actions/checkout@v6
 
