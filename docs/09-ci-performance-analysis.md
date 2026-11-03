@@ -1,176 +1,130 @@
-# CI & Local Build Performance Analysis
+# CI & Local Build Performance
 
-Analysis of opportunities to reduce build/test cycle times without enabling
-incremental Rust compilation (which was found too flaky in this codebase).
+Where each build-time lever lives in this repository, and which levers are not
+shipped. Paths are relative to the repository root; line numbers refer to the
+default branch.
 
-## Current Bottlenecks
+## Pipeline shape
 
-| Phase                    | Typical Duration   | Bottleneck                     |
-| ------------------------ | ------------------ | ------------------------------ |
-| Rust compilation (clean) | ~4-6 min           | Full rebuild every CI run      |
-| Integration tests        | ~13s               | Iroh endpoint startup per test |
-| Link time                | ~20-30s per binary | Default linker (ld)            |
-| Docker image build       | ~8-10 min          | No layer caching for deps      |
+`.github/workflows/ci.yml` runs five jobs:
 
-## Recommendations
+| Job                            | Trigger                                    | Work                                                          |
+| ------------------------------ | ------------------------------------------ | ------------------------------------------------------------- |
+| `Lint And Format`              | non-draft pull requests                    | eslint, prettier, `cargo fmt --check`                         |
+| `Quality And Unit Tests`       | default-branch dispatch                    | lint, clippy, web build, `nextest --lib`, memory-budget tests |
+| `Integration And E2E Tests`    | after `Quality And Unit Tests`             | `nextest --profile ci --test '*'`, then `pnpm test:ci`        |
+| `Docker Build And Compose E2E` | after `Quality And Unit Tests`             | image builds, compose stack, `@docker` Playwright suite       |
+| `Docker Image Publish`         | after both heavy jobs, default branch only | tags and pushes `ghcr.io/<repo>-backend` and `-web`           |
 
-### HIGH Priority (Likely >30% improvement)
+A pull request pays for the lint gate only (`ci.yml:30`), and a draft pull request
+runs nothing. Default-branch runs are dispatched once the branch has been quiet for
+three hours (`ci.yml:4-8`), so the batching wait costs no Actions minutes.
 
-#### 1. Use `mold` linker
+## Levers
 
-The `mold` linker is significantly faster for large Rust binaries. Add to
-`.cargo/config.toml`:
+### 1. `mold` linker — shipped
 
-```toml
-[target.x86_64-unknown-linux-gnu]
-linker = "clang"
-rustflags = ["-C", "link-arg=-fuse-ld=mold"]
-```
+`.cargo/config.toml` sets, for `x86_64-unknown-linux-gnu`, `linker = "clang"` and
+`rustflags = ["-C", "link-arg=-fuse-ld=mold"]`. The devcontainer image installs
+`mold` (`.devcontainer/Dockerfile:5`), and both Rust CI jobs install it before the
+first cargo call (`ci.yml:113-114`, `ci.yml:197-198`).
 
-Install in devcontainer/CI: `apt-get install mold` or download from GitHub.
-Expected: 30-50% reduction in link time.
+The image build is the exception: `packages/backend/Dockerfile` copies the
+workspace manifests and `packages/backend/src`, never `.cargo/config.toml`, so the
+release link in the builder stage runs with the default linker.
 
-#### 2. Use `cargo-nextest` for test execution
+### 2. `cargo-nextest` — shipped
 
-`cargo-nextest` runs tests in parallel processes with better scheduling:
+`taiki-e/install-action@nextest` provisions the binary (`ci.yml:141`,
+`ci.yml:200`). `Quality And Unit Tests` runs
+`cargo nextest run --manifest-path packages/backend/Cargo.toml --lib`
+(`ci.yml:145`); `Integration And E2E Tests` runs
+`cargo nextest run --manifest-path packages/backend/Cargo.toml --profile ci --test '*'`
+(`ci.yml:229`). `.config/nextest.toml` defines `default` (no retries, fail fast)
+and `ci` (two retries, keep going after a failure). The backend test scripts run
+through nextest: `test:backend`, `test:backend:fast`, `test:backend:integ`,
+`test:backend:memory` and `test:backend:related`. `test:backend:migrations` keeps
+`cargo test` for its two targeted migration assertions.
 
-```yaml
-- run: cargo nextest run --manifest-path packages/backend/Cargo.toml
-```
+### 3. `Swatinem/rust-cache` — shipped
 
-Expected: 20-40% faster test suites (especially integration tests).
+Both Rust jobs restore and save the cache with `workspaces: .` (`ci.yml:116`,
+`ci.yml:203`). The repository is one Cargo workspace whose `target/` sits at the
+root (`Cargo.toml:1`), so `.` is the only workspace path that caches anything.
+Neither job passes `shared-key`, so each keeps its own entry, keyed by the action
+on the toolchain and `Cargo.lock`. Both jobs set `CARGO_INCREMENTAL: 0`
+(`ci.yml:81`, `ci.yml:156`): incremental state is not cached or restored.
 
-#### 3. Shared Rust cache between CI jobs
+The integration leg budgets its runner disk: it removes unused preinstalled
+toolchains and prints `df -h /` around the cleanup (`ci.yml:162`), builds with
+`CARGO_PROFILE_DEV_DEBUG: 1` so artifacts carry line tables only (`ci.yml:159`),
+and deletes `target/debug` before the release-based suite (`ci.yml:231`).
 
-Use `Swatinem/rust-cache@v2` with a shared key between clippy and test jobs so
-compilation artifacts are reused:
+### 4. Development profile — shipped at `opt-level = 0`
 
-```yaml
-- uses: Swatinem/rust-cache@v2
-  with:
-    shared-key: "ci-main"
-    workspaces: "packages/backend -> target"
-```
+Root `Cargo.toml` sets `[profile.dev] debug = "line-tables-only"` and
+`[profile.dev.package."*"] opt-level = 0`, `debug = "line-tables-only"`
+(`Cargo.toml:10`, `Cargo.toml:17`). Dependencies compile unoptimised because full
+codegen of `iroh` and `cedar-policy-core` at `opt-level = 1` exceeds the 2.5 GiB
+cgroup limit of the small containers the backend is built in (`Cargo.toml:13`).
+Line tables keep panic backtraces with file and line numbers.
 
-#### 4. Optimize dev profile dependencies
+### 5. `sccache` in CI — deferred
 
-Heavy deps (e.g., rusqlite, iroh-\*) benefit from optimization even in dev:
+`ci.yml` has no `sccache` step and no `RUSTC_WRAPPER`. A local cache directory does
+not survive a hosted runner, and `SCCACHE_GHA_ENABLED` would store the same
+dependency artifacts `rust-cache` already restores, so the item stays deferred
+pending an owner decision.
 
-```toml
-[profile.dev.package."*"]
-opt-level = 1
+`sccache` is wired for local work: `.devcontainer/post-create.sh:47` installs it,
+and `RUSTC_WRAPPER=sccache` with `SCCACHE_DIR` on a named volume
+(`.devcontainer/devcontainer.json:58-59`) shares compiled dependencies across
+container rebuilds.
 
-[profile.dev.package.rusqlite]
-opt-level = 2
+### 6. Fuse clippy and test compilation — deferred
 
-[profile.dev.package.iroh]
-opt-level = 2
-```
+`Quality And Unit Tests` runs `cargo clippy -- -D warnings` (`ci.yml:133`) in
+parallel with `pnpm lint`, `pnpm format:check` and `cargo fmt --check`
+(`ci.yml:125-135`), then `cargo nextest ... --lib` (`ci.yml:145`) against the same
+`target/`, so dependency compilation happens once per job. Clippy runs without
+`--tests`, so nextest builds the lib test target and the integration job builds the
+integration targets against its own cache entry.
 
-This trades slightly longer initial compile for much faster test execution.
+### 7. Playwright browser cache — shipped
 
-### MEDIUM Priority
+`actions/cache@v5` caches `~/.cache/ms-playwright` under
+`playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}` with a per-OS
+restore key, in both jobs that drive a browser (`ci.yml:211`, `ci.yml:275`). A
+cache hit runs `playwright install-deps chromium`; a miss runs
+`playwright install --with-deps chromium`.
 
-#### 5. `sccache` in CI
+### 8. `cargo-chef` — not used; the dependency layer is cached by hand
 
-Mozilla's `sccache` provides a compilation cache that works even for clean builds
-across different commits (when source hasn't changed):
+`packages/backend/Dockerfile` splits the build itself: it copies the workspace
+manifests, writes dummy `main.rs`/`lib.rs` sources, builds the dependency tree once,
+then copies the real sources and rebuilds only the workspace crates
+(`Dockerfile:7-25`). The CI docker job adds BuildKit's GHA cache for the same layers
+(`cache-from`/`cache-to: type=gha,scope=backend`, `ci.yml:303-304`; `scope=web`,
+`ci.yml:315-316`). `cargo-chef` would re-derive that split with an extra tool build in
+every image build.
 
-```yaml
-env:
-  SCCACHE_GHA_ENABLED: "true"
-  RUSTC_WRAPPER: "sccache"
-```
+### 9. Release profile — shipped
 
-#### 6. Combine clippy and test compilation
+Root `Cargo.toml` sets `[profile.release] lto = "thin"` and `strip = true`
+(`Cargo.toml:22`). `codegen-units` stays at Cargo's default of 16;
+`codegen-units = 1` is not set.
 
-Currently (if running separately), clippy and `cargo test` do independent
-compilation. Running clippy with `--tests` flag and sharing the target directory
-avoids double compilation:
+### 10. `rust-analyzer` check-only — deferred
 
-```yaml
-- run: cargo clippy --manifest-path packages/backend/Cargo.toml --tests -- -D warnings
-- run: cargo test --manifest-path packages/backend/Cargo.toml
-```
+`.vscode/settings.json` gives rust-analyzer the `[rust]` formatter
+(`.vscode/settings.json:17`) and sets nothing else for the extension, so its check
+on save uses the default command. Pointing it at `check` for the backend manifest is
+the remaining change.
 
-#### 7. Cache Playwright browsers
+## Measurements
 
-If E2E tests download browsers each run, cache the browser installation:
-
-```yaml
-- uses: actions/cache@v4
-  with:
-    path: ~/.cache/ms-playwright
-    key: playwright-${{ hashFiles('pnpm-lock.yaml') }}
-```
-
-### Docker Build Optimization
-
-#### 8. Use `cargo-chef` for layer caching
-
-`cargo-chef` creates a dependency-only build layer:
-
-```dockerfile
-FROM rust:1.85 AS chef
-RUN cargo install cargo-chef
-
-FROM chef AS planner
-COPY packages/backend/ .
-RUN cargo chef prepare --recipe-path recipe.json
-
-FROM chef AS builder
-COPY --from=planner /app/recipe.json recipe.json
-RUN cargo chef cook --release --recipe-path recipe.json
-COPY packages/backend/ .
-RUN cargo build --release
-```
-
-Expected: Rebuilds only when `Cargo.toml`/`Cargo.lock` change → deps cached.
-
-#### 9. Release profile optimization
-
-```toml
-[profile.release]
-lto = "thin"       # faster than full LTO, still good optimization
-codegen-units = 1  # better optimization, slower compile
-strip = true       # smaller binary
-```
-
-### Local Development
-
-#### 10. Workspace-level `rust-analyzer` configuration
-
-In `.vscode/settings.json`, limit rust-analyzer to check-on-save rather than
-full clippy:
-
-```json
-{
-	"rust-analyzer.check.command": "check",
-	"rust-analyzer.check.extraArgs": [
-		"--manifest-path",
-		"packages/backend/Cargo.toml"
-	]
-}
-```
-
-## Implementation Order
-
-1. **mold linker** — immediate win, no risk, add to devcontainer + CI
-2. **cargo-nextest** — immediate win for test phase
-3. **rust-cache in CI** — standard practice, minimal setup
-4. **dev profile optimization** — test execution speed for integration tests
-5. **sccache** — diminishing returns if rust-cache is already in place
-6. **cargo-chef** — Docker-specific, high value for production deployments
-
-## Estimated Impact
-
-| Change          | Time Saved               | Confidence |
-| --------------- | ------------------------ | ---------- |
-| mold linker     | 10-15s per build         | High       |
-| cargo-nextest   | 5-10s per test run       | High       |
-| rust-cache      | 2-4 min per CI run       | High       |
-| dev profile opt | 5-8s per test run        | Medium     |
-| sccache         | 1-2 min per CI run       | Medium     |
-| cargo-chef      | 4-6 min per Docker build | High       |
-
-Combined: **3-7 minute reduction** per CI pipeline (from ~10 min to ~4-6 min).
+This document records no unsourced figures. The one CI wall-clock measurement in
+the repository is 26-31 minutes across five green runs on 2026-10-24, from the Story
+43 close-out (commit `4f335f0`). That shape is one workflow per push with no
+lint-only pull-request gate, so the figure does not describe the trigger shape above
+and is not a baseline for it. Record the run id next to any new figure.
