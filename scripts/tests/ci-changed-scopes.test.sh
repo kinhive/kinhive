@@ -45,11 +45,11 @@ expected() {
 }
 
 no_suite=$(expected false false false false '[]')
-both_legs=$(expected true false false true '["docker","integration"]')
-web_only=$(expected false true false true '["docker","integration"]')
-code_and_web=$(expected true true false true '["docker","integration"]')
+code_legs=$(expected true false false true '["docker","integration","release-e2e"]')
+web_legs=$(expected false true false true '["docker","integration","release-e2e"]')
+code_and_web=$(expected true true false true '["docker","integration","release-e2e"]')
 docker_only=$(expected false false true true '["docker"]')
-everything=$(expected true true true true '["docker","integration"]')
+everything=$(expected true true true true '["docker","integration","release-e2e"]')
 
 failures=0
 check() {
@@ -68,13 +68,13 @@ check() {
 check "docs only" "$no_suite" BASE="$root" HEAD="$docs_change"
 check "workflow only" "$no_suite" BASE="$docs_change" HEAD="$workflow"
 check "scripts only" "$no_suite" BASE="$workflow" HEAD="$tooling"
-check "backend change" "$both_legs" BASE="$tooling" HEAD="$backend_change"
-check "web change" "$web_only" BASE="$backend_change" HEAD="$web_change"
+check "backend change" "$code_legs" BASE="$tooling" HEAD="$backend_change"
+check "web change" "$web_legs" BASE="$backend_change" HEAD="$web_change"
 check "backend plus web" "$code_and_web" BASE="$tooling" HEAD="$web_change"
 check "whole batch" "$everything" BASE="$root" HEAD="$rust_pin"
 check "compose only" "$docker_only" BASE="$web_change" HEAD="$compose"
 check "dockerfile only" "$docker_only" BASE="$compose" HEAD="$dockerfile"
-check "cargo lock" "$both_legs" BASE="$dockerfile" HEAD="$rust_pin"
+check "cargo lock" "$code_legs" BASE="$dockerfile" HEAD="$rust_pin"
 check "empty diff" "$no_suite" BASE="$rust_pin" HEAD="$rust_pin"
 check "no base" "$everything" BASE="" HEAD="HEAD"
 check "unknown base" "$everything" BASE="0000000000000000000000000000000000000000" HEAD="HEAD"
