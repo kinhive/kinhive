@@ -187,6 +187,7 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 `POST /api/entitlements/revoke` revokes a specific entitlement:
 
 - A `TicketEvent::EntitlementRevoked` event sets the projected entitlement status to `Revoked`
+- Grants established through that entitlement are revoked with `PeerEvent::GrantRevoked`; the peer's whitelist entry is removed (`PeerEvent::WhitelistRevoked`) and its connections closed when no other grant remains, and read sync for the share stops (`SyncEvent::ReadSyncStopped`) when no other grantee holds it. Grants of sibling entitlements are untouched. Bound tests: `api_grants::entitlement_revoke_cascades_to_grant_and_sync`, `api_grants::entitlement_revoke_leaves_sibling_grants_untouched`
 - Returns 404 if the entitlement does not exist in the projection
 
 ## § Entitlement Listing
