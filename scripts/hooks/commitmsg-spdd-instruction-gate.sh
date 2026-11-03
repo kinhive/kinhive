@@ -30,10 +30,9 @@ if [ "$mode" = "lightweight" ]; then
 fi
 
 # --- Story reference ---------------------------------------------------------
-# Story cards are GitHub issues, so a source/test change is covered by the story
-# it implements rather than by a staged requirements/ file. `Story: #<n>` is the
-# issue number; a full-flow commit may also point at its staged planning
-# artifacts, and a lightweight one at its waiver entry.
+# Story cards are GitHub issues. A source/test change is covered by a
+# `Story: #<n>` line naming the issue it implements, by staged planning
+# artifacts, or by a lightweight waiver entry.
 
 touches_code=0
 if printf '%s\n' "$staged_files" | grep -qE '^(packages/(backend|web)/src/|packages/backend/tests/|tests/e2e/)'; then

@@ -18,11 +18,12 @@ on:
     # Kept in sync with IGNORED_PREFIXES in the master-batch dispatcher, a
     # Dispatcher-side script outside this repo: a diff this list ignores costs no
     # pull-request run, and the dispatcher does not batch it for the branch.
+    # That list is a superset of this one: the extra prefix it ignores matches
+    # no path in this tree.
     paths-ignore:
       - "docs/**"
       - "specs/**"
       - "spdd/**"
-      - "requirements/**"
       - "infra/**"
       - "**/*.md"
       - ".gitignore"

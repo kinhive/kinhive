@@ -4,6 +4,10 @@
 > Source: [martinfowler.com/articles/structured-prompt-driven](https://martinfowler.com/articles/structured-prompt-driven/)
 > Tool: [openspdd](https://github.com/gszhangwei/open-spdd) (v0.4.13+)
 
+> **Historical record.** This document captures the migration plan as it was written and is kept
+> for reference; paths it names may no longer exist. The current workflow lives in
+> [spdd-workflow-reference.md](./spdd-workflow-reference.md) and `AGENTS.md`.
+
 ## Context
 
 ### What Is SPDD
