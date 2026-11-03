@@ -38,9 +38,11 @@ COPY --from=builder /app/target/release/health-probe /usr/local/bin/health-probe
 # The binary reads migrations from the compile-time CARGO_MANIFEST_DIR path.
 COPY packages/backend/src/sql /app/packages/backend/src/sql
 
-# Declare the Iroh data mount-point so Docker creates it on first run
-VOLUME ["/data/iroh"]
-
+# The deployment mounts the `backend-data` volume at /data/iroh; the backend
+# keeps its event store, blobs and node identity there. No VOLUME instruction:
+# an image-declared volume at that path becomes an anonymous volume whenever a
+# deployment mounts the parent directory instead (docs/10-deployment.md
+# § Data volume).
 ENV IROH_DATA_DIR=/data/iroh
 ENV BACKEND_STATS_PORT=46815
 

@@ -8,8 +8,9 @@ same way.
 
 Each host runs the same stack from `docker-compose.prod.yml`:
 
-- **backend** (`backend-rs`) — HTTP API plus the Iroh QUIC/UDP P2P endpoint. State lives in
-  the `backend-data` volume at `/data/iroh` (SQLite stores, Iroh blob/doc stores).
+- **backend** (`backend-rs`) — HTTP API plus the Iroh QUIC/UDP P2P endpoint. State lives on the
+  `backend-data` named volume mounted at `/data`, with the event store, blob/doc stores and the
+  node identity under `/data/iroh` (§ Data volume).
 - **web** — static UI + `/api` reverse proxy to the backend on `127.0.0.1`.
 - **proxy** (optional, Story 72) — Caddy answering the public web port with an
   HTTP basic-auth challenge and reverse-proxying to the web UI on loopback
@@ -20,18 +21,32 @@ IPv6 address to accept direct peer connections; Docker NAT would break both.
 
 ## Images
 
+The stack runs **digest-pinned** images: `docker-compose.prod.yml` resolves
+`KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` from the environment and otherwise uses the pin
+recorded in the file, so a host cannot quietly pick up a newer `:latest`. The pins are the
+deployment record; this block repeats them so the docs and the deployment agree
+(`bash scripts/check-image-pins.sh` fails while they differ):
+
+```dotenv
+KINHIVE_BACKEND_IMAGE=ghcr.io/baterja/kinhive-backend@sha256:78db9d85671051bc92d917a8f97b127b3e022285c8ba4c7d33b2f832110ecdab
+KINHIVE_WEB_IMAGE=ghcr.io/baterja/kinhive-web@sha256:3278a5f36d0e25dd097d699cacf2407a58166cff28e16102cd3ea87d366fcade
+```
+
+`KINHIVE_*_IMAGE` in the host's `.env` overrides a pin for a temporary rollback — always a
+digest, never a tag (the deploy gate rejects a reference without `@sha256:`). The next playbook
+run rewrites `.env` from the recorded pins, so a rollback override does not survive a deploy.
+
 CI builds both images in the `docker-build-and-compose-e2e` job and the `Docker Image
 Publish` job (`.github/workflows/ci.yml`) pushes them to GHCR once the full test suite
 passes. Master runs are batched: an external dispatcher triggers the workflow once master
 has been quiet for 3h, so images for the newest master land up to 3h after the last merge
-(check `gh run list --workflow CI --branch master` for the run covering the SHA you
-deploy):
+(check `gh run list --workflow CI --branch main` for the run covering the SHA you deploy).
+The publish job writes `ghcr.io/<repository>-backend` and `ghcr.io/<repository>-web`
+(`ghcr.io/kinhive/kinhive-backend` / `-web` here, distroless and node-slim respectively); the
+pins above still name the `ghcr.io/baterja/kinhive-*` packages — the images the hosts
+actually run. Move both pins to the new package once a master publish has produced it.
 
-- `ghcr.io/baterja/kinhive-backend` (distroless, contains `backend-rs` + `health-probe`)
-- `ghcr.io/baterja/kinhive-web` (node-slim)
-
-Tags: `latest` (master only), `sha-<short sha>`, and the branch name. Never build these images
-on the target VPS — the Rust release build does not fit in 1 GB of RAM.
+Never build these images on the target VPS — the Rust release build does not fit in 1 GB of RAM.
 
 GHCR packages are **private by default**. On each host either log in:
 
@@ -47,6 +62,47 @@ or make both packages public (package settings → Change visibility) and skip a
 - Disk: images ≈ 1 GB; the rest is sync data (blobs + shared files) in the `backend-data`
   volume. Size it to the data you actually sync.
 - Linux with Docker (any distro the host offers).
+
+## Data volume
+
+The backend persists everything under `/data/iroh`: the SQLite event store
+(`tickets.sqlite3`), the mirror state, the Iroh blob/doc stores, `secret.key` (the node
+identity) and `admin.token`. The compose file mounts **one** named volume at exactly that
+path — `<project>_backend-data`, whose root holds the tree directly:
+
+| Container path | Host path                                              | Content                     |
+| -------------- | ------------------------------------------------------ | --------------------------- |
+| `/data/iroh`   | `/var/lib/docker/volumes/<project>_backend-data/_data` | event store + node identity |
+| `/data`        | container layer, reset when the container is recreated | nothing persistent          |
+
+`<project>` is the compose project name, i.e. the name of the directory the compose file is
+deployed from (`/opt/kinhive` → `kinhive_backend-data`). Keep deploying a host from the
+directory it was first deployed from, or set `kinhive_dir` in the private inventory: a second
+directory means a second compose project with its own empty volume (and the same ports).
+
+Mounting the volume at the data directory itself — not at `/data` — is what keeps Docker from
+layering a second volume on top: an image that declares `VOLUME ["/data/iroh"]` gets an
+anonymous volume there unless a mount covers that exact path. A host deployed with the older
+`backend-data:/data` mapping therefore keeps its state in an anonymous volume mounted at
+`/data/iroh`; the state survives restarts but sits outside the named volume. The `kinhive`
+role moves such a host once, before the recreated container starts:
+
+1. it stops the stack,
+2. copies the anonymous volume's tree onto the root of the named data volume,
+3. verifies the copied `secret.key` checksum and fails the run on a mismatch.
+
+The anonymous volume is left in place; delete it (`docker volume rm <id>`) once the host is
+back up and its node id is unchanged. When both volumes already hold a `secret.key`, or the old
+layout has no named volume mounted at `/data` to move the tree onto, the role refuses to guess
+and fails the run. Leftovers from the old layout (an empty `iroh/` directory, test directories)
+may stay on the volume root — the backend only reads the paths it owns.
+
+The deploy gate (§ Deployment gate) enforces the shape: exactly one volume mounted at
+`/data/iroh`, no anonymous volume anywhere in the container, and `secret.key` plus
+`tickets.sqlite3` readable from the container's `/data/iroh`.
+
+Back up the whole `<project>_backend-data` volume: it holds the node identity together with the
+tickets and entitlements that reference it.
 
 ## Port mapping (mikr.us example)
 
@@ -99,6 +155,10 @@ firewall. The SSH allow covers the LOCAL sshd port
 before the first run. The
 playbooks are idempotent: re-run them anytime; a second run reports no changes.
 
+A run installs `docker-compose.prod.yml` with its digest pins and the deploy gate next to it,
+migrates a shadowed data volume once (§ Data volume), and finishes by running the gate
+(§ Deployment gate); the gate report is printed in the play output.
+
 The deploy verify step also probes `/api/nodeInfo` on the loopback web port and
 fails the play unless it answers `401` — this proves the web `/api` proxy reaches the
 backend and the admin-token gate is on (`specs/web-infrastructure.md` §
@@ -109,6 +169,40 @@ challenge and foreign-`Host` requests get their connection closed.
 
 See `infra/README.md` for the layout and prerequisites.
 
+## Deployment gate
+
+`scripts/deploy-gate.sh` measures the running stack and fails when it drifted from this
+document. The `kinhive` role installs it next to the compose file and runs it at the end of
+every deploy; the report lands in the play output and a non-zero exit fails the play. Run it by
+hand (also after a `scripts/hot-patch.sh` deploy) with:
+
+```bash
+/opt/kinhive/deploy-gate.sh            # or --dir <deployment directory>
+```
+
+```
+deploy gate — /opt/kinhive
+
+gate           result detail
+images         PASS  backend ghcr.io/baterja/kinhive-backend@sha256:78db…
+images         PASS  web ghcr.io/baterja/kinhive-web@sha256:3278…
+binary         PASS  backend-rs matches the pinned image (3f2a91c4e7bd)
+data           PASS  /data/iroh is the named volume kinhive_backend-data; identity and event store present
+relay          PASS  https://euc1-1.relay.n0.iroh.link./; no iroh-canary lines since start
+connectionpath PASS  2 peer(s): 2 direct, 0 relay
+```
+
+| Gate             | Measures                                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `images`         | the digest the container runs against the pin in the compose file (a tag pin fails)                                                            |
+| `binary`         | the container's `backend-rs` against the pinned image's — `WARN` means a hot-patched build, so the digest no longer describes the running code |
+| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                        |
+| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                              |
+| `connectionpath` | no known peer reports `connectionPath: unknown`; `SKIP` while no peer has joined                                                               |
+
+The gate only reads (`docker inspect`/`cp`/`logs` and the loopback API); it never restarts the
+stack. `--only <gate[,gate]>` measures a subset — a diagnostic aid, not a deploy path.
+
 ## First boot (manual reference)
 
 The Ansible flow above automates these steps; they are listed for understanding
@@ -118,12 +212,17 @@ and for hosts where automation is not desired.
 # on each host
 git clone <this repo> && cd kinhive   # only for the compose file + docs
 cp docker-compose.prod.yml /opt/kinhive/
+cp scripts/deploy-gate.sh /opt/kinhive/
 cd /opt/kinhive
 echo "IROH_BIND_PORT=20123" > .env           # per-host values
 echo "WEB_PORT=30123" >> .env
-docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml pull    # pulls the pinned digests
 docker compose -f docker-compose.prod.yml up -d
+./deploy-gate.sh
 ```
+
+The compose file carries the digest pins, so the manual flow needs no image variables. A pin
+override in `.env` is only for a temporary rollback (§ Images).
 
 Then create a share in the web UI on host A, generate a ticket, and redeem it from host B's
 UI. Files sync directly between the two hosts over QUIC.
@@ -263,15 +362,21 @@ in `<private-secrets>/backend_admin_token_<host>`.
 
 ## Operations
 
-- **Upgrade:** `docker compose -f docker-compose.prod.yml pull && up -d` (add
-  `--profile proxy` to also pull/refresh Caddy).
+- **Upgrade:** run the playbook (§ Automated deployment) — it pulls the pinned digests, migrates
+  a shadowed data volume, recreates the stack and runs the deploy gate. By hand:
+  `docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d`
+  (add `--profile proxy` to also pull/refresh Caddy), then `./deploy-gate.sh`.
+- **Roll back an image:** put the older digest in `KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` in
+  the host's `.env`, run `docker compose -f docker-compose.prod.yml up -d`, and record the rollback
+  by moving the pin in `docker-compose.prod.yml` and the § Images block; the next playbook run
+  rewrites `.env` back to the recorded pin.
 - **Rotate the admin token:** replace `<private-secrets>/backend_admin_token_<host>`
   and re-run the playbook (Ansible flow). On manual setups: delete
   `/data/iroh/admin.token` and restart the backend (or
   set `BACKEND_ADMIN_TOKEN` in `.env`). Every client that stored the old token returns to
   the token gate.
-- **Backups:** back up the `backend-data` volume (`/data/iroh`). It holds the SQLite stores,
-  the synced blobs, and — after Story 64 — `secret.key`, the node's persistent identity.
+- **Backups:** back up the whole `<project>_backend-data` volume (`/data/iroh` inside it). It holds
+  the SQLite stores, the synced blobs, and `secret.key`, the node's persistent identity.
   Losing `secret.key` means losing the node identity: issued tickets and entitlements that
   reference it stop matching and must be re-issued. `admin.token` lives there too — back it
   up with the volume, or be prepared to re-enter a fresh token in the UI.
@@ -289,7 +394,16 @@ in `<private-secrets>/backend_admin_token_<host>`.
 - `bind_addr`/startup failure mentioning the port: something else already holds the pinned
   UDP port — `IROH_BIND_PORT` must be unique per host.
 - Identity changed after a restart: the `backend-data` volume was recreated or `secret.key`
-  deleted. Restore the volume from backup.
+  deleted. Restore the volume from backup. If `./deploy-gate.sh` reports an anonymous volume
+  mounted at `/data/iroh`, the state is still in that volume — move it over (§ Data volume)
+  before deleting anything.
+- `docker compose up` reports `address already in use` (or the gate finds no container): the
+  compose project name comes from the directory, so a second directory starts a second stack.
+  Deploy from the directory the host was first deployed from, or set `kinhive_dir` in the
+  private inventory (§ Data volume).
+- Deploy gate reports `images FAIL`: the pin and the running digest disagree (a `:latest` pull,
+  a locally built image, or an override that is not a digest). Pull the pinned reference and
+  re-run; `binary WARN` is the hot-patch case — re-run the playbook to restore the image build.
 - No login prompt (or an empty reply) on the public port: the `proxy` service is not
   running, or its Caddyfile host matcher does not match the `Host` header the mikr.us edge
   forwards. Check `docker compose logs proxy`; if the loopback probe passes but the outside

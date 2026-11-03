@@ -18,6 +18,7 @@
 		"generate:openapi": "pnpm generate:openapi:backend && pnpm generate:openapi:types && pnpm generate:openapi:zod && pnpm prettier --write packages/web/src/client/generated/openapi.json packages/web/src/client/generated/openapi.d.ts packages/web/src/client/generated/openapi.zod.mts",
 		"setup:git-commit-template": "git config commit.template .gitmessage.spdd.txt",
 		"check:openapi:generated": "bash scripts/check-openapi-generated.sh",
+		"check:image-pins": "bash scripts/check-image-pins.sh",
 		"leann:rebuild": "bash scripts/leann-rebuild.sh",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
@@ -41,7 +42,7 @@
 		"test:backend:related": "bash scripts/test-backend-related.sh",
 		"test:backend:migrations": "cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migrations_are_tracked_in_schema_migrations_table && cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migration_version_prefixes_are_unique",
 		"test:all": "pnpm test:backend && pnpm test:frontend",
-		"test:ci": "pnpm check:openapi:generated && pnpm check:spec-links && pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
+		"test:ci": "pnpm check:image-pins && pnpm check:openapi:generated && pnpm check:spec-links && pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
 		"check:spec-links": "bash scripts/check-spec-links.sh",
 		"prepare": "lefthook install"
 	},
