@@ -150,6 +150,7 @@ export const JoinedTicketRecord = z.object({
 
 export const MountInfoResponse = z.object({
 	fsType: z.string(),
+	isDirectory: z.boolean(),
 	isReadOnly: z.boolean(),
 	source: z.string(),
 	target: z.string(),

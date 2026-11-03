@@ -48,6 +48,7 @@ function mountShareDetails(onTicketIssued = vi.fn()) {
 					target: "/home/user",
 					fsType: "ext4",
 					isReadOnly: false,
+					isDirectory: true,
 				},
 			],
 			onClose: vi.fn(),

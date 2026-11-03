@@ -184,6 +184,7 @@ pub struct MountInfoResponse {
     pub target: String,
     pub fs_type: String,
     pub is_read_only: bool,
+    pub is_directory: bool,
 }
 
 // ── Share types ──────────────────────────────────────────────────────────────

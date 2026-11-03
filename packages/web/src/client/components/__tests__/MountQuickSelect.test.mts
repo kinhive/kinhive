@@ -17,11 +17,12 @@ function mountQuickSelect(props: {
 	return target;
 }
 
-const mountEntry = (target: string): MountInfo => ({
+const mountEntry = (target: string, isDirectory = true): MountInfo => ({
 	source: "/dev/mapper/vg-root",
 	target,
 	fsType: "ext4",
 	isReadOnly: false,
+	isDirectory,
 });
 
 // Spec: specs/ui-components.md § "Mount Quick Select"
@@ -31,12 +32,14 @@ describe("MountQuickSelect", () => {
 			mounts: [
 				mountEntry("/"),
 				mountEntry("/home"),
-				mountEntry("/etc/hostname"),
-				mountEntry("/etc/hosts"),
-				mountEntry("/etc/resolv.conf"),
+				mountEntry("/srv/v1.2-archive"),
+				mountEntry("/etc/hostname", false),
+				mountEntry("/etc/hosts", false),
+				mountEntry("/etc/resolv.conf", false),
 			],
 		});
 		expect(el.textContent).toContain("home");
+		expect(el.textContent).toContain("v1.2-archive");
 		expect(el.textContent).not.toContain("hostname");
 		expect(el.textContent).not.toContain("hosts");
 		expect(el.textContent).not.toContain("resolv.conf");

@@ -63,6 +63,41 @@ async fn mounts_list_items_have_expected_fields() -> anyhow::Result<()> {
             assert!(item["target"].is_string());
             assert!(item["fsType"].is_string());
             assert!(item["isReadOnly"].is_boolean());
+            assert!(item["isDirectory"].is_boolean());
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/api-surface.md § "Mount Listing"
+#[tokio::test]
+async fn mounts_list_reports_directory_state_from_the_filesystem() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(Request::builder().uri("/api/mounts").body(Body::empty())?)
+            .await?;
+
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = json_body(resp).await?;
+        let mounts = json.as_array().expect("mounts response should be an array");
+
+        for item in mounts {
+            let target = item["target"]
+                .as_str()
+                .expect("mount target should be a string");
+            let is_directory = item["isDirectory"]
+                .as_bool()
+                .expect("isDirectory should be a boolean");
+            let expected = std::fs::metadata(target)
+                .map(|metadata| metadata.is_dir())
+                .unwrap_or(false);
+
+            assert_eq!(
+                is_directory, expected,
+                "isDirectory for {target} should match the filesystem entry"
+            );
         }
 
         Ok(())

@@ -450,12 +450,14 @@ test("renders mount inventory from mounts API", async ({ page }) => {
 					target: mockedRwTarget,
 					fsType: "ext4",
 					isReadOnly: false,
+					isDirectory: true,
 				},
 				{
 					source: "/dev/vdc1",
 					target: mockedRoTarget,
 					fsType: "ext4",
 					isReadOnly: true,
+					isDirectory: true,
 				},
 			]),
 		});
@@ -506,6 +508,7 @@ test("blocks join when destination is on read-only mount", async ({ page }) => {
 					target: mockedRoTarget,
 					fsType: "ext4",
 					isReadOnly: true,
+					isDirectory: true,
 				},
 			]),
 		});

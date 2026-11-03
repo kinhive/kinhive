@@ -16,18 +16,21 @@ describe("Mount Utils", () => {
 			target: "/mnt/rw",
 			fsType: "ext4",
 			isReadOnly: false,
+			isDirectory: true,
 		},
 		{
 			source: "/dev/sdb1",
 			target: "/mnt/ro",
 			fsType: "ext4",
 			isReadOnly: true,
+			isDirectory: true,
 		},
 		{
 			source: "tmpfs",
 			target: "/tmp",
 			fsType: "tmpfs",
 			isReadOnly: false,
+			isDirectory: true,
 		},
 	];
 
@@ -60,12 +63,14 @@ describe("Mount Utils", () => {
 					target: "/data",
 					fsType: "ext4",
 					isReadOnly: false,
+					isDirectory: true,
 				},
 				{
 					source: "/dev/b",
 					target: "/data/subdir",
 					fsType: "ext4",
 					isReadOnly: true,
+					isDirectory: true,
 				},
 			];
 			const mount = resolveMountForPath("/data/subdir/file.txt", customMounts);
@@ -128,28 +133,39 @@ describe("Mount Utils", () => {
 	});
 
 	describe("isDirectoryMount", () => {
-		const fileMount = (target: string): MountInfo => ({
+		const mountEntry = (target: string, isDirectory: boolean): MountInfo => ({
 			source: "/dev/mapper/vg-root",
 			target,
 			fsType: "ext4",
 			isReadOnly: false,
+			isDirectory,
 		});
 
 		it("keeps directory mount targets", () => {
-			expect(isDirectoryMount(fileMount("/"))).toBe(true);
-			expect(isDirectoryMount(fileMount("/home"))).toBe(true);
-			expect(isDirectoryMount(fileMount("/srv/data"))).toBe(true);
+			expect(isDirectoryMount(mountEntry("/", true))).toBe(true);
+			expect(isDirectoryMount(mountEntry("/home", true))).toBe(true);
+			expect(isDirectoryMount(mountEntry("/srv/data", true))).toBe(true);
+		});
+
+		it("keeps a directory whose name contains a dot", () => {
+			expect(isDirectoryMount(mountEntry("/srv/v1.2-archive", true))).toBe(
+				true,
+			);
 		});
 
 		it("drops container system-file bind mounts", () => {
-			expect(isDirectoryMount(fileMount("/etc/hostname"))).toBe(false);
-			expect(isDirectoryMount(fileMount("/etc/hosts"))).toBe(false);
-			expect(isDirectoryMount(fileMount("/etc/resolv.conf"))).toBe(false);
+			expect(isDirectoryMount(mountEntry("/etc/hostname", false))).toBe(false);
+			expect(isDirectoryMount(mountEntry("/etc/hosts", false))).toBe(false);
+			expect(isDirectoryMount(mountEntry("/etc/resolv.conf", false))).toBe(
+				false,
+			);
 		});
 
-		it("drops targets whose basename carries a file extension", () => {
-			expect(isDirectoryMount(fileMount("/etc/resolv.conf"))).toBe(false);
-			expect(isDirectoryMount(fileMount("/srv/backup.tar"))).toBe(false);
+		it("trusts the API flag over the target shape", () => {
+			expect(isDirectoryMount(mountEntry("/etc/resolv.conf", true))).toBe(true);
+			expect(isDirectoryMount(mountEntry("/srv/backup.tar", false))).toBe(
+				false,
+			);
 		});
 	});
 });

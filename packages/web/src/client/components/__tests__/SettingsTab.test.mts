@@ -62,12 +62,14 @@ describe("SettingsTab", () => {
 					target: "/srv/data",
 					fsType: "ext4",
 					isReadOnly: false,
+					isDirectory: true,
 				},
 				{
 					source: "/dev/sda1",
 					target: "/home",
 					fsType: "ext4",
 					isReadOnly: true,
+					isDirectory: true,
 				},
 			],
 			mountsLoading: false,
@@ -95,30 +97,42 @@ describe("SettingsTab", () => {
 					target: "/srv/data",
 					fsType: "ext4",
 					isReadOnly: false,
+					isDirectory: true,
+				},
+				{
+					source: "/dev/mapper/vg-root",
+					target: "/srv/v1.2-archive",
+					fsType: "ext4",
+					isReadOnly: false,
+					isDirectory: true,
 				},
 				{
 					source: "/dev/mapper/vg-root",
 					target: "/etc/hostname",
 					fsType: "ext4",
 					isReadOnly: false,
+					isDirectory: false,
 				},
 				{
 					source: "/dev/mapper/vg-root",
 					target: "/etc/hosts",
 					fsType: "ext4",
 					isReadOnly: false,
+					isDirectory: false,
 				},
 				{
 					source: "/dev/mapper/vg-root",
 					target: "/etc/resolv.conf",
 					fsType: "ext4",
 					isReadOnly: false,
+					isDirectory: false,
 				},
 			],
 			mountsLoading: false,
 			mountsError: null,
 		});
 		expect(el.textContent).toContain("/srv/data");
+		expect(el.textContent).toContain("/srv/v1.2-archive");
 		expect(el.textContent).not.toContain("/etc/hostname");
 		expect(el.textContent).not.toContain("/etc/hosts");
 		expect(el.textContent).not.toContain("/etc/resolv.conf");

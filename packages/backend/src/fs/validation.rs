@@ -32,6 +32,17 @@ pub struct MountDescriptor {
     pub is_read_only: bool,
 }
 
+impl MountDescriptor {
+    /// Whether the mount target is a directory in this process's filesystem view.
+    ///
+    /// `/proc/self/mounts` records a mount's source and target but not the kind
+    /// of entry it is attached to, so the answer comes from the target itself.
+    /// A target that cannot be inspected is not reported as a directory.
+    pub fn is_directory(&self) -> bool {
+        std::fs::metadata(&self.target).is_ok_and(|metadata| metadata.is_dir())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RootPathPurpose {
     ShareSource,
@@ -223,9 +234,10 @@ fn find_mount_for_path<'a>(
 #[cfg(test)]
 mod tests {
     use super::{
-        RootPathPurpose, filter_display_mounts, is_writable_root, parse_mount_descriptors,
-        validate_root_path_with_mounts,
+        MountDescriptor, RootPathPurpose, filter_display_mounts, is_writable_root,
+        parse_mount_descriptors, validate_root_path_with_mounts,
     };
+    use std::path::Path;
     use tempfile::tempdir;
 
     #[test]
@@ -309,5 +321,25 @@ mod tests {
         assert!(is_writable_root(
             &temp.path().join("mirror/not-yet-created")
         ));
+    }
+
+    #[test]
+    fn mount_descriptor_reports_directory_targets_from_the_filesystem() {
+        let temp = tempdir().expect("tempdir");
+        let folder = temp.path().join("v1.2-archive");
+        std::fs::create_dir(&folder).expect("create folder");
+        let file = temp.path().join("hosts");
+        std::fs::write(&file, "").expect("create file");
+
+        let descriptor = |target: &Path| MountDescriptor {
+            source: "/dev/root".to_string(),
+            target: target.to_string_lossy().into_owned(),
+            fs_type: "ext4".to_string(),
+            is_read_only: false,
+        };
+
+        assert!(descriptor(&folder).is_directory());
+        assert!(!descriptor(&file).is_directory());
+        assert!(!descriptor(&temp.path().join("absent")).is_directory());
     }
 }
