@@ -3,8 +3,9 @@
 # Process-layer peer harness for the three-peer scenarios (Story 70, AC 11).
 #
 # Starts N real backend binaries on free ports and drives the transitivity and
-# swarm scenarios through the public HTTP API, so the scenarios run against the
-# process layer hot-patch deploys rather than the in-process test router.
+# swarm scenarios through the public HTTP API, so a scenario can run against the
+# process layer instead of the in-process test router. E2E_PEERS_BIN points the
+# harness at the exact artifact a deploy ships.
 #
 # Usage:
 #   scripts/e2e-peers.sh up   [--peers N]
