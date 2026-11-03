@@ -18,6 +18,6 @@ pub mod watcher;
 pub mod watcher_config;
 
 pub use validation::{
-    MountDescriptor, RootPathPurpose, load_mount_descriptors, validate_root_path,
+    MountDescriptor, RootPathPurpose, is_writable_root, load_mount_descriptors, validate_root_path,
 };
 pub use watcher::WatcherManager;

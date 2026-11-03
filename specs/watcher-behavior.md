@@ -132,3 +132,33 @@ baseline scan before the create request returns, so `mirror_state` holds the pre
 local files before the first read-sync pass. Enforcing test:
 `packages/backend/tests/api_shares.rs::share_create_waits_for_watcher_initial_scan_before_returning`.
 The polling-fallback readiness half (first `incremental_scan()`) is UNBOUND.
+
+## § Read-Only Source Roots
+
+<!-- Informed by: [User-story-76] -->
+
+A Space root this process cannot write to — a read-only mount, or a directory without
+write permission — is a **source only**: the watcher publishes its content into the
+document and the Space serves as a publisher. Remote content is never materialized back
+into such a root. A writable root stays bidirectional (watcher plus read-mirror).
+
+`fs::validate_root_path` accepts a read-only mount for `RootPathPurpose::ShareSource` and
+still rejects it for `RootPathPurpose::DownloadTarget`. `fs::is_writable_root` answers the
+runtime question with one `access(2)` call, which reports `EROFS` on a read-only mount and
+`EACCES` without write permission.
+
+- **WATCH-008 (MUST).** No operation writes into a source root the process cannot write to:
+  not the initial scan, watcher start, share creation, a join, conflict resolution, share
+  removal or a restart. Every path that would materialize content into the root is skipped
+  before its first mutating call, and an existing root is never passed to `create_dir_all`.
+  Enforcing test: `packages/backend/tests/read_only_source.rs::read_only_source_root_is_never_written`
+  records every open/create/mkdir/rename/unlink/chmod/xattr call of the lifecycle process
+  through an `LD_PRELOAD` probe and asserts zero mutating calls under the source root, while
+  the same log shows read-only opens of the source files and the joining peer's writes under
+  its own mirror root (proof the probe was live).
+- **WATCH-009 (MUST).** A Space whose root is not writable reports publishing-only mode
+  instead of a sync error: `read_sync` holds phase `completed` with the message
+  `Read-only source root: publishing local changes only; remote changes are not applied`,
+  and no read-mirror loop starts for it. A conflict resolution that would write the remote
+  version into such a root is refused with `409 Conflict` before touching the filesystem.
+  Enforcing test: `packages/backend/tests/read_only_source.rs::read_only_source_lifecycle_under_probe`.
