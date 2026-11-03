@@ -102,6 +102,9 @@ services:
       BACKEND_STATS_PORT: "46815"
       # Points to the backend container within the network
       BACKEND_STATS_HOST: "peer-1-backend"
+      # Binds the UI to all interfaces so the published port is reachable;
+      # unset would default to 127.0.0.1 inside the container.
+      WEB_HOST: "0.0.0.0"
     ports:
       - "${PEER1_WEB_PORT:-13000}:3000"
     networks:
@@ -136,6 +139,9 @@ services:
       BACKEND_STATS_PORT: "46817"
       # Points to the backend container within the network
       BACKEND_STATS_HOST: "peer-2-backend"
+      # Binds the UI to all interfaces so the published port is reachable;
+      # unset would default to 127.0.0.1 inside the container.
+      WEB_HOST: "0.0.0.0"
     ports:
       - "${PEER2_WEB_PORT:-13002}:3002"
     networks:
