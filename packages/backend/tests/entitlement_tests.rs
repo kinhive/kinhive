@@ -4,10 +4,10 @@
 
 use tempfile::tempdir;
 
-use backend_rs::event_emitter::{emit, ticket_event};
-use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
-use backend_rs::ticket_reducer::TicketEvent;
-use backend_rs::ticket_store::SqliteTicketStore;
+use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::ticket_policy::{TicketConstraint, TicketStatus};
+use kinhive_backend::ticket_reducer::TicketEvent;
+use kinhive_backend::ticket_store::SqliteTicketStore;
 
 async fn fresh_store() -> (SqliteTicketStore, tempfile::TempDir) {
     let dir = tempdir().expect("temp dir");

@@ -1,10 +1,10 @@
 mod common;
 
 use axum::body::Body;
-use backend_rs::event_emitter::{emit, peer_event, ticket_event};
-use backend_rs::ticket_policy::TicketStatus;
-use backend_rs::ticket_reducer::TicketEvent;
 use http::{Request, StatusCode};
+use kinhive_backend::event_emitter::{emit, peer_event, ticket_event};
+use kinhive_backend::ticket_policy::TicketStatus;
+use kinhive_backend::ticket_reducer::TicketEvent;
 use std::str::FromStr;
 use tower::ServiceExt;
 
@@ -356,7 +356,7 @@ async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
             &state.ticket_store,
             &[peer_event(
                 fake_peer,
-                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
                     node_id: fake_peer.to_string(),
                     share_id: share_id.clone(),
                     capability: "Read".to_string(),
@@ -466,7 +466,7 @@ async fn ticket_revoke_cascades_to_projected_peer_access() -> anyhow::Result<()>
             &state.ticket_store,
             &[peer_event(
                 fake_peer,
-                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
                     node_id: fake_peer.to_string(),
                     share_id: share_id.clone(),
                     capability: "Read".to_string(),
@@ -562,7 +562,7 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
             &state.ticket_store,
             &[peer_event(
                 fake_peer,
-                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
                     node_id: fake_peer.to_string(),
                     share_id: share_id.clone(),
                     capability: "Read".to_string(),
@@ -580,7 +580,8 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
         assert_eq!(grants.len(), 1, "grant should exist before expiry");
 
         // Run enforcement — entitlement hasn't expired yet (1s window)
-        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 0, "no grants should be removed before expiry");
 
         // Poll until the enforcement loop removes the grant (deadline-aware).
@@ -647,7 +648,7 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
             &state.ticket_store,
             &[peer_event(
                 fake_peer,
-                backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
                     node_id: fake_peer.to_string(),
                     share_id: share_id.clone(),
                     capability: "Read".to_string(),
@@ -660,7 +661,7 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
         // Start the enforcement loop with a long fallback (60s) — if it fires before
         // that, it must be because the deadline-aware logic triggered it.
         let enforcement_handle =
-            backend_rs::services::peer_service::start_authorization_enforcement_loop(
+            kinhive_backend::services::peer_service::start_authorization_enforcement_loop(
                 state.clone(),
                 std::time::Duration::from_secs(60),
             )
@@ -696,7 +697,7 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
 /// Seeds a share with an already-expired entitlement and one peer grant for it.
 async fn seed_expired_entitlement_grant(
     app: &axum::Router,
-    state: &std::sync::Arc<backend_rs::AppState>,
+    state: &std::sync::Arc<kinhive_backend::AppState>,
     peer: &str,
 ) -> anyhow::Result<(String, String)> {
     let resp = app
@@ -724,7 +725,7 @@ async fn seed_expired_entitlement_grant(
         &state.ticket_store,
         &[peer_event(
             peer,
-            backend_rs::peer_reducer::PeerEvent::GrantCreated {
+            kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
                 node_id: peer.to_string(),
                 share_id: share_id.clone(),
                 capability: "Read".to_string(),
@@ -759,7 +760,8 @@ async fn expiry_cascade_runs_once_per_entitlement() -> anyhow::Result<()> {
         let (_share_id, _ent_id) =
             seed_expired_entitlement_grant(&app, &state, "expiry-once-peer").await?;
 
-        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 1, "first sweep must cascade-revoke the grant");
         assert_eq!(
             entitlement_expired_activity_count(&app).await?,
@@ -769,7 +771,7 @@ async fn expiry_cascade_runs_once_per_entitlement() -> anyhow::Result<()> {
 
         for cycle in 2..=3 {
             let removed =
-                backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+                kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
             assert_eq!(
                 removed, 0,
                 "sweep {cycle} must not re-cascade terminal entitlements"
@@ -792,7 +794,8 @@ async fn expiry_terminal_marker_survives_projection_rebuild() -> anyhow::Result<
         let (_share_id, ent_id) =
             seed_expired_entitlement_grant(&app, &state, "expiry-rebuild-peer").await?;
 
-        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 1, "first sweep must cascade-revoke the grant");
         state.ticket_store.rebuild_projection_caches().await?;
 
@@ -807,7 +810,8 @@ async fn expiry_terminal_marker_survives_projection_rebuild() -> anyhow::Result<
             "terminal marker must survive the projection rebuild"
         );
 
-        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 0, "sweep after rebuild must stay quiet");
         assert_eq!(
             entitlement_expired_activity_count(&app).await?,
@@ -866,7 +870,7 @@ async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Resul
                 ),
                 peer_event(
                     peer,
-                    backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                    kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
                         node_id: peer.to_string(),
                         share_id: share_id.clone(),
                         capability: "Read".to_string(),
@@ -879,9 +883,11 @@ async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Resul
 
         tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
 
-        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 1, "elapsed access window must cascade once");
-        let removed = backend_rs::services::peer_service::enforce_authorization_once(&state).await;
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 0, "the claimed expiry must not re-cascade");
         assert_eq!(
             entitlement_expired_activity_count(&app).await?,
@@ -893,12 +899,12 @@ async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Resul
     .await
 }
 
-async fn grant_for(state: &backend_rs::AppState, node: &str, share_id: &str, ent_id: &str) {
+async fn grant_for(state: &kinhive_backend::AppState, node: &str, share_id: &str, ent_id: &str) {
     emit(
         &state.ticket_store,
         &[peer_event(
             node,
-            backend_rs::peer_reducer::PeerEvent::GrantCreated {
+            kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
                 node_id: node.to_string(),
                 share_id: share_id.to_string(),
                 capability: "Read".to_string(),

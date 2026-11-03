@@ -4,7 +4,7 @@
 
 use std::net::UdpSocket;
 
-use backend_rs::{auth::AuthHook, create_app_with_state};
+use kinhive_backend::{auth::AuthHook, create_app_with_state};
 
 /// With `IROH_BIND_PORT` set, the Iroh QUIC/UDP sockets must bind exactly that
 /// port so the node can sit behind a static port forward and accept direct

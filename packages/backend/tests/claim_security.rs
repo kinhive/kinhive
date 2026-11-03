@@ -10,17 +10,19 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use backend_rs::auth::AuthHook;
-use backend_rs::domain::event_emitter::{emit, ticket_event};
-use backend_rs::entitlement_claim::{EntitlementClaimHandler, EntitlementClaimRequest};
-use backend_rs::handlers::join_pipeline::{consume_local_ticket, validate_local_ticket};
-use backend_rs::services::share_service;
-use backend_rs::ticket_policy::{JoinContext, TicketConstraint, TicketPolicyEngine, TicketStatus};
-use backend_rs::ticket_reducer::TicketEvent;
 use common::issue_ticket_helper::issue_ticket_with_constraints;
 use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::{TestNode, get_request, json_body, post_json};
 use http::StatusCode;
+use kinhive_backend::auth::AuthHook;
+use kinhive_backend::domain::event_emitter::{emit, ticket_event};
+use kinhive_backend::entitlement_claim::{EntitlementClaimHandler, EntitlementClaimRequest};
+use kinhive_backend::handlers::join_pipeline::{consume_local_ticket, validate_local_ticket};
+use kinhive_backend::services::share_service;
+use kinhive_backend::ticket_policy::{
+    JoinContext, TicketConstraint, TicketPolicyEngine, TicketStatus,
+};
+use kinhive_backend::ticket_reducer::TicketEvent;
 use tower::ServiceExt;
 
 /// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001, AUTH-003]

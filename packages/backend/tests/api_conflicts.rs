@@ -7,9 +7,9 @@ use axum::body::Body;
 use http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use backend_rs::AppState;
-use backend_rs::mirror_state::ConflictKind;
 use common::support::{json_body, post_json, with_app_state};
+use kinhive_backend::AppState;
+use kinhive_backend::mirror_state::ConflictKind;
 
 /// Seed a share doc with one remote file entry so conflict resolution has
 /// remote content to apply.
@@ -20,7 +20,7 @@ async fn seed_share_with_remote_file(
 ) -> anyhow::Result<String> {
     let doc = state.docs.create().await?;
     let author = state.docs.author_default().await?;
-    let key = backend_rs::doc_keys::file_key(relative_path);
+    let key = kinhive_backend::doc_keys::file_key(relative_path);
     doc.set_bytes(author, key.into_bytes(), content.to_vec())
         .await?;
     Ok(doc.id().to_string())
@@ -89,7 +89,7 @@ async fn share_conflicts_returns_active_conflicts() -> anyhow::Result<()> {
             .record_conflict(
                 &share_id,
                 "photos/img.jpg",
-                backend_rs::mirror_state::ConflictKind::IncomingSharedPathBlocked,
+                kinhive_backend::mirror_state::ConflictKind::IncomingSharedPathBlocked,
                 "local file exists",
             )
             .await?;
@@ -121,7 +121,7 @@ async fn share_conflicts_returns_active_conflicts() -> anyhow::Result<()> {
             .clear_conflict(
                 &share_id,
                 "photos/img.jpg",
-                backend_rs::mirror_state::ConflictKind::IncomingSharedPathBlocked,
+                kinhive_backend::mirror_state::ConflictKind::IncomingSharedPathBlocked,
             )
             .await?;
 
@@ -163,7 +163,7 @@ async fn resolve_conflict_clears_it_and_logs_activity() -> anyhow::Result<()> {
             .record_conflict(
                 &share_id,
                 "notes/readme.md",
-                backend_rs::mirror_state::ConflictKind::IncomingSharedPathBlocked,
+                kinhive_backend::mirror_state::ConflictKind::IncomingSharedPathBlocked,
                 "local file blocks sync",
             )
             .await?;

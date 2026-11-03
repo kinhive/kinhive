@@ -14,9 +14,9 @@ mod rss;
 #[path = "common/sqlite_seed.rs"]
 mod sqlite_seed;
 
-use backend_rs::mirror_state::{MirrorEntry, MirrorStateStore, PathKind};
-use backend_rs::reconciler::{IncomingManifestEntry, ReconcilerConfig, ReconciliationInput};
-use backend_rs::sync::{CompatEntry, NameMapIndex, NameMappingReason};
+use kinhive_backend::mirror_state::{MirrorEntry, MirrorStateStore, PathKind};
+use kinhive_backend::reconciler::{IncomingManifestEntry, ReconcilerConfig, ReconciliationInput};
+use kinhive_backend::sync::{CompatEntry, NameMapIndex, NameMappingReason};
 
 use rss::RssSampler;
 use sqlite_seed::{
@@ -122,7 +122,7 @@ async fn memory_budget_reconciler_rename_heavy() {
         known_local_extras: vec![],
     };
 
-    let plan = backend_rs::reconciler::plan_reconciliation_with_config(
+    let plan = kinhive_backend::reconciler::plan_reconciliation_with_config(
         input,
         ReconcilerConfig {
             detect_renames: true,
@@ -159,7 +159,7 @@ async fn memory_budget_reconciler_low_memory_bounded() {
         known_local_extras: vec![],
     };
 
-    let plan = backend_rs::reconciler::plan_reconciliation_with_config(
+    let plan = kinhive_backend::reconciler::plan_reconciliation_with_config(
         input,
         ReconcilerConfig::low_memory(),
     );
@@ -252,7 +252,7 @@ async fn memory_budget_reconciler_cursor_growth() {
     let mut sampler = RssSampler::new();
 
     let cursor = store.mirrored_entries_cursor(share_id, 1000).unwrap();
-    let plan = backend_rs::reconciler::plan_reconciliation_from_cursor(
+    let plan = kinhive_backend::reconciler::plan_reconciliation_from_cursor(
         share_id.to_string(),
         cursor,
         incoming.into_iter(),
@@ -286,8 +286,8 @@ const BLOB_SHARE_INDEX_100K_GROWTH_KB: u64 = 40_000; // 40 MB growth
 #[ignore]
 async fn memory_budget_blob_share_index_100k() {
     let _measurement = measure_lock().await;
-    use backend_rs::blob_auth::BlobShareIndex;
     use iroh_blobs::Hash;
+    use kinhive_backend::blob_auth::BlobShareIndex;
 
     let index = BlobShareIndex::new();
     let share_id = "a".repeat(64); // 64-char hex ID
@@ -329,8 +329,8 @@ async fn memory_budget_blob_share_index_100k() {
 #[ignore]
 async fn memory_budget_blob_share_index_replace_no_leak() {
     let _measurement = measure_lock().await;
-    use backend_rs::blob_auth::BlobShareIndex;
     use iroh_blobs::Hash;
+    use kinhive_backend::blob_auth::BlobShareIndex;
 
     let index = BlobShareIndex::new();
     let share_id = "b".repeat(64);
@@ -380,8 +380,8 @@ async fn memory_budget_blob_share_index_replace_no_leak() {
 #[ignore]
 async fn memory_budget_blob_share_index_multi_share() {
     let _measurement = measure_lock().await;
-    use backend_rs::blob_auth::BlobShareIndex;
     use iroh_blobs::Hash;
+    use kinhive_backend::blob_auth::BlobShareIndex;
 
     let index = BlobShareIndex::new();
 

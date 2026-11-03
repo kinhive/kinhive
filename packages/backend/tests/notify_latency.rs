@@ -6,7 +6,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::Result;
-use backend_rs::fs::notify_adapter::{self, FileChange, FileChangeKind};
+use kinhive_backend::fs::notify_adapter::{self, FileChange, FileChangeKind};
 use tempfile::tempdir;
 use tokio::sync::mpsc;
 use tokio::time::Instant;

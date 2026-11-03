@@ -1,9 +1,9 @@
 mod common;
 
 use axum::body::Body;
-use backend_rs::event_emitter::{emit, ticket_event};
-use backend_rs::ticket_reducer::TicketEvent;
 use http::{Request, StatusCode};
+use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::ticket_reducer::TicketEvent;
 use tower::ServiceExt;
 
 use common::support::{json_body, post_json, with_app, with_app_state};

@@ -210,7 +210,7 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 
 | Variable                         | Default           | Purpose                                                               |
 | -------------------------------- | ----------------- | --------------------------------------------------------------------- |
-| `BACKEND_STATS_PORT`             | `46815`           | HTTP API port for `backend-rs`                                        |
+| `BACKEND_STATS_PORT`             | `46815`           | HTTP API port for `kinhive-backend`                                   |
 | `BACKEND_STATS_HOST`             | `127.0.0.1`       | Interface the HTTP API binds to (set `0.0.0.0` in container networks) |
 | `BACKEND_ADMIN_TOKEN`            | generated         | Admin bearer token override (default: `<IROH_DATA_DIR>/admin.token`)  |
 | `IROH_DATA_DIR`                  | `.data/iroh`      | Backend state directory for Iroh and SQLite data                      |

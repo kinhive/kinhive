@@ -4,9 +4,9 @@
 
 use tempfile::tempdir;
 
-use backend_rs::event_store::{EventRecord, Snapshot};
-use backend_rs::reducer::{DomainReducer, ReducerResult, reduce_batch};
-use backend_rs::ticket_store::SqliteTicketStore;
+use kinhive_backend::event_store::{EventRecord, Snapshot};
+use kinhive_backend::reducer::{DomainReducer, ReducerResult, reduce_batch};
+use kinhive_backend::ticket_store::SqliteTicketStore;
 
 // ── Helper ────────────────────────────────────────────────────────────────────
 

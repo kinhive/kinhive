@@ -9,20 +9,20 @@ use std::sync::atomic::AtomicU64;
 
 use tempfile::{TempDir, tempdir};
 
-use backend_rs::auth::AuthHook;
-use backend_rs::domain::event_emitter::{emit, ticket_event};
-use backend_rs::handlers::join_pipeline::{
+use kinhive_backend::auth::AuthHook;
+use kinhive_backend::domain::event_emitter::{emit, ticket_event};
+use kinhive_backend::handlers::join_pipeline::{
     ValidatedLocalTicket, consume_local_ticket, finalize_join, validate_entitlement,
     validate_local_ticket,
 };
-use backend_rs::handlers::peer_api::ShareCapability;
-use backend_rs::mirror_state::MirrorStateStore;
-use backend_rs::ticket_policy::{
+use kinhive_backend::handlers::peer_api::ShareCapability;
+use kinhive_backend::mirror_state::MirrorStateStore;
+use kinhive_backend::ticket_policy::{
     TicketConstraint, TicketPolicyEngine, TicketStatus, default_constraints,
 };
-use backend_rs::ticket_reducer::TicketEvent;
-use backend_rs::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
-use backend_rs::{AppState, activity::ActivityStore};
+use kinhive_backend::ticket_reducer::TicketEvent;
+use kinhive_backend::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
+use kinhive_backend::{AppState, activity::ActivityStore};
 
 // ── Test Infrastructure ──────────────────────────────────────────────────────
 
@@ -73,23 +73,24 @@ impl TestPipelineState {
         );
         let policy_engine = Arc::new(TicketPolicyEngine::new().unwrap());
 
-        let blob_share_index = backend_rs::blob_auth::BlobShareIndex::new();
-        let watcher_manager = backend_rs::fs::WatcherManager::new(
+        let blob_share_index = kinhive_backend::blob_auth::BlobShareIndex::new();
+        let watcher_manager = kinhive_backend::fs::WatcherManager::new(
             docs_api.clone(),
             mirror_state.clone(),
             blob_share_index.clone(),
         );
-        let read_sync = Arc::new(backend_rs::sync::ReadSyncManager::new());
+        let read_sync = Arc::new(kinhive_backend::sync::ReadSyncManager::new());
 
         auth_hook.set_grant_store(ticket_store.clone());
 
-        let content_downloader = backend_rs::sync::multi_source_download::build_content_downloader(
-            &blobs_store,
-            &endpoint,
-            &backend_rs::config::AppConfig::default(),
-        );
+        let content_downloader =
+            kinhive_backend::sync::multi_source_download::build_content_downloader(
+                &blobs_store,
+                &endpoint,
+                &kinhive_backend::config::AppConfig::default(),
+            );
         let state = Arc::new(AppState {
-            config: backend_rs::config::AppConfig::default(),
+            config: kinhive_backend::config::AppConfig::default(),
             our_node_id: endpoint.id().to_string(),
             endpoint,
             docs: docs_api,
@@ -103,13 +104,13 @@ impl TestPipelineState {
             activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::new(200))),
             ticket_seq: Arc::new(AtomicU64::new(1)),
             content_providers:
-                backend_rs::store::content_provider_registry::ContentProviderRegistry::new(),
-            download_stats: backend_rs::store::content_provider_registry::DownloadStatsTracker::new(
-            ),
+                kinhive_backend::store::content_provider_registry::ContentProviderRegistry::new(),
+            download_stats:
+                kinhive_backend::store::content_provider_registry::DownloadStatsTracker::new(),
             content_downloader,
             blob_share_index,
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
-            compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),
+            compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
         });
 
         Self {
@@ -271,7 +272,7 @@ async fn step1_rejects_entitlement_fallback_for_another_space() {
     let result =
         validate_local_ticket(&ctx.state, "share-2", "rebuilt-different-string", "ent-1").await;
     assert!(
-        matches!(result, Err(backend_rs::error::AppError::Forbidden(_))),
+        matches!(result, Err(kinhive_backend::error::AppError::Forbidden(_))),
         "entitlement of another space must be rejected with 403"
     );
 }
@@ -310,7 +311,7 @@ async fn step1_rejects_ticket_without_policy() {
 
     let result = validate_local_ticket(&ctx.state, "share-1", "no-policy-ticket-str", "").await;
     assert!(
-        matches!(result, Err(backend_rs::error::AppError::Forbidden(_))),
+        matches!(result, Err(kinhive_backend::error::AppError::Forbidden(_))),
         "a ticket with no stored policy must be denied, not treated as unconstrained"
     );
 }

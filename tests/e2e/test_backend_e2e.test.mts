@@ -27,7 +27,7 @@ function adminAuthHeaders(): Record<string, string> {
 	return { Authorization: `Bearer ${ADMIN_TOKEN}` };
 }
 
-const BACKEND_RELEASE_BIN = path.resolve("target/release/backend-rs");
+const BACKEND_RELEASE_BIN = path.resolve("target/release/kinhive-backend");
 const testDataRoot = path.resolve(".data/vitest-backend-e2e");
 
 function uniqueTestDir(name: string) {

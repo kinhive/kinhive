@@ -14,14 +14,16 @@ use std::sync::atomic::AtomicU64;
 
 use tempfile::{TempDir, tempdir};
 
-use backend_rs::auth::AuthHook;
-use backend_rs::domain::event_emitter::emit_strict;
-use backend_rs::domain::trust_reducer::TrustEvent;
-use backend_rs::mirror_state::MirrorStateStore;
-use backend_rs::store::content_provider_registry::{ContentProviderRegistry, DownloadStatsTracker};
-use backend_rs::ticket_policy::TicketPolicyEngine;
-use backend_rs::ticket_store::SqliteTicketStore;
-use backend_rs::{AppState, activity::ActivityStore};
+use kinhive_backend::auth::AuthHook;
+use kinhive_backend::domain::event_emitter::emit_strict;
+use kinhive_backend::domain::trust_reducer::TrustEvent;
+use kinhive_backend::mirror_state::MirrorStateStore;
+use kinhive_backend::store::content_provider_registry::{
+    ContentProviderRegistry, DownloadStatsTracker,
+};
+use kinhive_backend::ticket_policy::TicketPolicyEngine;
+use kinhive_backend::ticket_store::SqliteTicketStore;
+use kinhive_backend::{AppState, activity::ActivityStore};
 
 // ── Test Infrastructure ──────────────────────────────────────────────────────
 
@@ -70,23 +72,24 @@ impl TestDownloadState {
         );
         let policy_engine = Arc::new(TicketPolicyEngine::new().unwrap());
 
-        let blob_share_index = backend_rs::blob_auth::BlobShareIndex::new();
-        let watcher_manager = backend_rs::fs::WatcherManager::new(
+        let blob_share_index = kinhive_backend::blob_auth::BlobShareIndex::new();
+        let watcher_manager = kinhive_backend::fs::WatcherManager::new(
             docs_api.clone(),
             mirror_state.clone(),
             blob_share_index.clone(),
         );
-        let read_sync = Arc::new(backend_rs::sync::ReadSyncManager::new());
+        let read_sync = Arc::new(kinhive_backend::sync::ReadSyncManager::new());
 
         auth_hook.set_grant_store(ticket_store.clone());
 
-        let content_downloader = backend_rs::sync::multi_source_download::build_content_downloader(
-            &blobs_store,
-            &endpoint,
-            &backend_rs::config::AppConfig::default(),
-        );
+        let content_downloader =
+            kinhive_backend::sync::multi_source_download::build_content_downloader(
+                &blobs_store,
+                &endpoint,
+                &kinhive_backend::config::AppConfig::default(),
+            );
         let state = Arc::new(AppState {
-            config: backend_rs::config::AppConfig::default(),
+            config: kinhive_backend::config::AppConfig::default(),
             our_node_id: endpoint.id().to_string(),
             endpoint,
             docs: docs_api,
@@ -104,7 +107,7 @@ impl TestDownloadState {
             content_downloader,
             blob_share_index,
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
-            compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),
+            compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
         });
 
         Self {
@@ -116,13 +119,13 @@ impl TestDownloadState {
     /// Grant trust from a remote provider to us: can_sync_from for a space.
     async fn grant_trust_from(&self, provider_id: &str, space_id: &str) {
         let grantee = &self.state.our_node_id;
-        let event = backend_rs::domain::event_emitter::trust_event(
+        let event = kinhive_backend::domain::event_emitter::trust_event(
             format!("{provider_id}:{grantee}"),
             TrustEvent::SpaceTrustGranted {
                 granter_node_id: provider_id.to_string(),
                 grantee_node_id: grantee.to_string(),
                 space_id: space_id.to_string(),
-                capabilities: backend_rs::domain::trust_reducer::TrustCaps {
+                capabilities: kinhive_backend::domain::trust_reducer::TrustCaps {
                     can_sync_from: true,
                     can_announce_to: false,
                     can_discover: false,
@@ -137,13 +140,13 @@ impl TestDownloadState {
     /// Grant trust from a provider WITHOUT can_sync_from (has other caps only).
     async fn grant_trust_no_sync_from(&self, provider_id: &str, space_id: &str) {
         let grantee = &self.state.our_node_id;
-        let event = backend_rs::domain::event_emitter::trust_event(
+        let event = kinhive_backend::domain::event_emitter::trust_event(
             format!("{provider_id}:{grantee}"),
             TrustEvent::SpaceTrustGranted {
                 granter_node_id: provider_id.to_string(),
                 grantee_node_id: grantee.to_string(),
                 space_id: space_id.to_string(),
-                capabilities: backend_rs::domain::trust_reducer::TrustCaps {
+                capabilities: kinhive_backend::domain::trust_reducer::TrustCaps {
                     can_sync_from: false,
                     can_announce_to: true,
                     can_discover: false,
@@ -166,7 +169,7 @@ async fn no_providers_returns_error() {
 
     // Use a fake hash (valid hex for blake3)
     let fake_hash = "0".repeat(64);
-    let result = backend_rs::sync::multi_source_download::get_bytes_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::get_bytes_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
@@ -196,7 +199,7 @@ async fn untrusted_providers_are_filtered_out() {
     t.grant_trust_no_sync_from("provider-untrusted", "space-1")
         .await;
 
-    let result = backend_rs::sync::multi_source_download::get_bytes_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::get_bytes_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
@@ -222,7 +225,7 @@ async fn providers_without_trust_state_are_excluded() {
         .register("space-1", &fake_hash, "provider-no-trust")
         .await;
 
-    let result = backend_rs::sync::multi_source_download::get_bytes_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::get_bytes_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
@@ -251,7 +254,7 @@ async fn trusted_provider_passes_filter() {
         .await;
     t.grant_trust_from(&unreachable, "space-1").await;
 
-    let result = backend_rs::sync::multi_source_download::get_bytes_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::get_bytes_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
@@ -318,7 +321,7 @@ async fn local_store_hit_skips_providers() {
     let hash_str = tag.hash().to_string();
 
     // Don't register any providers — local store should suffice.
-    let result = backend_rs::sync::multi_source_download::get_bytes_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::get_bytes_multi_source(
         &t.state, "space-1", &hash_str,
     )
     .await;
@@ -332,7 +335,7 @@ async fn local_store_hit_skips_providers() {
 /// Configurable max concurrent downloads is respected (verifies AppConfig wiring).
 #[tokio::test]
 async fn config_max_concurrent_downloads_defaults_to_3() {
-    let config = backend_rs::config::AppConfig::default();
+    let config = kinhive_backend::config::AppConfig::default();
     assert_eq!(config.max_concurrent_downloads, 3);
 }
 
@@ -351,10 +354,10 @@ impl TestDownloadState {
         &self,
         peer_id: &str,
         space_id: &str,
-        caps: backend_rs::domain::trust_reducer::TrustCaps,
+        caps: kinhive_backend::domain::trust_reducer::TrustCaps,
     ) {
         let granter = &self.state.our_node_id;
-        let event = backend_rs::domain::event_emitter::trust_event(
+        let event = kinhive_backend::domain::event_emitter::trust_event(
             format!("{granter}:{peer_id}"),
             TrustEvent::SpaceTrustGranted {
                 granter_node_id: granter.clone(),
@@ -382,7 +385,7 @@ async fn announce_excludes_peers_without_can_announce_to() {
     t.grant_outgoing_trust(
         "peer-a",
         "space-1",
-        backend_rs::domain::trust_reducer::TrustCaps {
+        kinhive_backend::domain::trust_reducer::TrustCaps {
             can_discover: true,
             can_sync_from: true,
             can_announce_to: false,
@@ -393,7 +396,7 @@ async fn announce_excludes_peers_without_can_announce_to() {
     t.grant_outgoing_trust(
         "peer-b",
         "space-other",
-        backend_rs::domain::trust_reducer::TrustCaps {
+        kinhive_backend::domain::trust_reducer::TrustCaps {
             can_discover: false,
             can_sync_from: false,
             can_announce_to: true,
@@ -402,7 +405,7 @@ async fn announce_excludes_peers_without_can_announce_to() {
     .await;
 
     let targets =
-        backend_rs::protocol::content_announce::eligible_announce_targets(&t.state, "space-1")
+        kinhive_backend::protocol::content_announce::eligible_announce_targets(&t.state, "space-1")
             .await
             .expect("query eligible targets");
     assert!(
@@ -424,7 +427,7 @@ async fn announce_includes_only_peers_with_can_announce_to() {
     t.grant_outgoing_trust(
         "peer-x",
         "space-1",
-        backend_rs::domain::trust_reducer::TrustCaps {
+        kinhive_backend::domain::trust_reducer::TrustCaps {
             can_discover: true,
             can_sync_from: true,
             can_announce_to: true,
@@ -435,7 +438,7 @@ async fn announce_includes_only_peers_with_can_announce_to() {
     t.grant_outgoing_trust(
         "peer-y",
         "space-2",
-        backend_rs::domain::trust_reducer::TrustCaps {
+        kinhive_backend::domain::trust_reducer::TrustCaps {
             can_discover: true,
             can_sync_from: true,
             can_announce_to: true,
@@ -446,7 +449,7 @@ async fn announce_includes_only_peers_with_can_announce_to() {
     t.grant_outgoing_trust(
         "peer-z",
         "space-1",
-        backend_rs::domain::trust_reducer::TrustCaps {
+        kinhive_backend::domain::trust_reducer::TrustCaps {
             can_discover: true,
             can_sync_from: true,
             can_announce_to: false,
@@ -455,7 +458,7 @@ async fn announce_includes_only_peers_with_can_announce_to() {
     .await;
 
     let targets =
-        backend_rs::protocol::content_announce::eligible_announce_targets(&t.state, "space-1")
+        kinhive_backend::protocol::content_announce::eligible_announce_targets(&t.state, "space-1")
             .await
             .expect("query eligible targets");
     assert_eq!(
@@ -478,13 +481,13 @@ async fn announce_ignores_inbound_grants() {
 
     // Other peer grants US can_announce_to. This is an INBOUND grant — it
     // describes their willingness to receive from us, not ours to send.
-    let inbound_event = backend_rs::domain::event_emitter::trust_event(
+    let inbound_event = kinhive_backend::domain::event_emitter::trust_event(
         format!("{other}:{us}"),
         TrustEvent::SpaceTrustGranted {
             granter_node_id: other.to_string(),
             grantee_node_id: us.clone(),
             space_id: "space-1".to_string(),
-            capabilities: backend_rs::domain::trust_reducer::TrustCaps {
+            capabilities: kinhive_backend::domain::trust_reducer::TrustCaps {
                 can_discover: true,
                 can_sync_from: true,
                 can_announce_to: true,
@@ -496,7 +499,7 @@ async fn announce_ignores_inbound_grants() {
         .expect("emit inbound trust event");
 
     let targets =
-        backend_rs::protocol::content_announce::eligible_announce_targets(&t.state, "space-1")
+        kinhive_backend::protocol::content_announce::eligible_announce_targets(&t.state, "space-1")
             .await
             .expect("query eligible targets");
     assert!(

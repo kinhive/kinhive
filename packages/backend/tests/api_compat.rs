@@ -4,8 +4,8 @@ use axum::body::Body;
 use http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use backend_rs::sync::{CompatEntry, NameMappingReason};
 use common::support::{json_body, post_json, with_app_state};
+use kinhive_backend::sync::{CompatEntry, NameMappingReason};
 
 /// The per-share compatibility list exposes every alias and every entry that
 /// could not be materialized, with the display form of the alias name (the

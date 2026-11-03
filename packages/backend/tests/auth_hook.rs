@@ -15,13 +15,13 @@
 
 use std::time::Duration;
 
-use backend_rs::auth::{AuthHook, AuthMode};
 use iroh::endpoint::Connection;
 use iroh::{
     Endpoint,
     endpoint::VarInt,
     protocol::{AcceptError, ProtocolHandler, Router},
 };
+use kinhive_backend::auth::{AuthHook, AuthMode};
 
 /// Synthetic ALPN used only for these tests.  It IS in the hook's managed
 /// list so the whitelist is actually enforced.

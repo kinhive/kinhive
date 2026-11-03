@@ -721,11 +721,11 @@ pub async fn run() -> anyhow::Result<()> {
     use tracing_subscriber::EnvFilter;
 
     // Initialize tracing subscriber with RUST_LOG env filter.
-    // Default: info for backend_rs, warn for dependencies.
+    // Default: info for kinhive_backend, warn for dependencies.
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| EnvFilter::new("backend_rs=info,warn")),
+                .unwrap_or_else(|_| EnvFilter::new("kinhive_backend=info,warn")),
         )
         .init();
 

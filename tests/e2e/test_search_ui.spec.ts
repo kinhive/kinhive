@@ -117,7 +117,7 @@ const uniqueTestDir = (name: string) => makeTestDir(testDataRoot, name);
 
 // Use the pre-built release binary when available (pnpm run test:e2e always
 // builds first).  Falls back to `cargo run` for direct `playwright test` usage.
-const BACKEND_RELEASE_BIN = path.resolve("target/release/backend-rs");
+const BACKEND_RELEASE_BIN = path.resolve("target/release/kinhive-backend");
 async function resolveBackendCommand(): Promise<[string, string[]]> {
 	try {
 		await fs.access(BACKEND_RELEASE_BIN);

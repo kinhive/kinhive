@@ -3,7 +3,7 @@
 //! All reducers are pure functions — no IO, no database, no runtime.
 //! Tests verify state transitions, effect descriptors, and error cases.
 
-use backend_rs::domain::reducer::{DomainReducer, reduce_batch};
+use kinhive_backend::domain::reducer::{DomainReducer, reduce_batch};
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Ticket Reducer Tests
@@ -11,7 +11,7 @@ use backend_rs::domain::reducer::{DomainReducer, reduce_batch};
 
 mod ticket_reducer_tests {
     use super::*;
-    use backend_rs::ticket_reducer::{
+    use kinhive_backend::ticket_reducer::{
         TicketEffect, TicketEvent, TicketReducer, TicketReducerError, TicketState,
     };
 
@@ -393,7 +393,9 @@ mod ticket_reducer_tests {
 
 mod peer_reducer_tests {
     use super::*;
-    use backend_rs::peer_reducer::{PeerAccessReducer, PeerAccessState, PeerEffect, PeerEvent};
+    use kinhive_backend::peer_reducer::{
+        PeerAccessReducer, PeerAccessState, PeerEffect, PeerEvent,
+    };
 
     fn empty() -> PeerAccessState {
         PeerAccessState::empty()
@@ -556,7 +558,7 @@ mod peer_reducer_tests {
 
 mod sync_reducer_tests {
     use super::*;
-    use backend_rs::sync_reducer::{SyncEffect, SyncEvent, SyncReducer, SyncState};
+    use kinhive_backend::sync_reducer::{SyncEffect, SyncEvent, SyncReducer, SyncState};
 
     /// Spec: specs/sync-reconciliation.md § "Sync Lifecycle"
     #[test]
@@ -893,11 +895,11 @@ mod sync_reducer_tests {
 // between the call sites and the event store.
 
 mod event_emission_coverage_tests {
-    use backend_rs::domain::event_emitter::{peer_event, sync_event, ticket_event};
-    use backend_rs::domain::events::DomainEvent;
-    use backend_rs::domain::peer_reducer::PeerEvent;
-    use backend_rs::domain::sync_reducer::SyncEvent;
-    use backend_rs::domain::ticket_reducer::TicketEvent;
+    use kinhive_backend::domain::event_emitter::{peer_event, sync_event, ticket_event};
+    use kinhive_backend::domain::events::DomainEvent;
+    use kinhive_backend::domain::peer_reducer::PeerEvent;
+    use kinhive_backend::domain::sync_reducer::SyncEvent;
+    use kinhive_backend::domain::ticket_reducer::TicketEvent;
 
     /// Spec: specs/authorization.md § "Whitelist Enforcement"
     #[test]
@@ -1284,7 +1286,7 @@ mod event_emission_coverage_tests {
 // ── Trust State wildcard resolution tests ────────────────────────────────────
 
 mod trust_state_tests {
-    use backend_rs::trust_reducer::{TrustCaps, TrustState, WILDCARD_SPACE};
+    use kinhive_backend::trust_reducer::{TrustCaps, TrustState, WILDCARD_SPACE};
     use std::collections::HashMap;
 
     fn caps(discover: bool, sync: bool, announce: bool) -> TrustCaps {
@@ -1390,8 +1392,8 @@ mod trust_state_tests {
 
 mod ticket_constraint_update_tests {
     use super::*;
-    use backend_rs::ticket_policy::TicketConstraint;
-    use backend_rs::ticket_reducer::{TicketEffect, TicketEvent, TicketReducer, TicketState};
+    use kinhive_backend::ticket_policy::TicketConstraint;
+    use kinhive_backend::ticket_reducer::{TicketEffect, TicketEvent, TicketReducer, TicketState};
 
     fn pending(use_count: u64, max_uses: u64, entitlement_count: u64) -> TicketState {
         TicketState::Pending {

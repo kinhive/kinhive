@@ -248,7 +248,7 @@ Terminal-state event streams (revoked/expired tickets, fully-revoked peers, empt
 **Usage**:
 
 ```rust
-use backend_rs::reconciler::{plan_reconciliation_from_cursor_with_config, ReconcilerConfig};
+use kinhive_backend::reconciler::{plan_reconciliation_from_cursor_with_config, ReconcilerConfig};
 
 let plan = plan_reconciliation_from_cursor_with_config(
     share_id,

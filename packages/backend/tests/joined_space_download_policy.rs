@@ -19,9 +19,9 @@ use common::ticket_string_helper::generate_ticket;
 use http::StatusCode;
 use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
 
-use backend_rs::domain::trust_reducer::TrustCaps;
-use backend_rs::handlers::join_pipeline::joined_space_policy;
-use backend_rs::sync::multi_source_download::get_bytes_multi_source;
+use kinhive_backend::domain::trust_reducer::TrustCaps;
+use kinhive_backend::handlers::join_pipeline::joined_space_policy;
+use kinhive_backend::sync::multi_source_download::get_bytes_multi_source;
 
 async fn staged(node: &common::test_download_cluster::ClusterNode, hash: iroh_blobs::Hash) -> bool {
     node.state.blobs.get_bytes(hash).await.is_ok()

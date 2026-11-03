@@ -8,7 +8,7 @@ same way.
 
 Each host runs the same stack from `docker-compose.prod.yml`:
 
-- **backend** (`backend-rs`) — HTTP API plus the Iroh QUIC/UDP P2P endpoint. State lives on the
+- **backend** (`kinhive-backend`) — HTTP API plus the Iroh QUIC/UDP P2P endpoint. State lives on the
   `backend-data` named volume mounted at `/data`, with the event store, blob/doc stores and the
   node identity under `/data/iroh` (§ Data volume).
 - **web** — static UI + `/api` reverse proxy to the backend on `127.0.0.1`.
@@ -186,19 +186,19 @@ deploy gate — /opt/kinhive
 gate           result detail
 images         PASS  backend ghcr.io/baterja/kinhive-backend@sha256:78db…
 images         PASS  web ghcr.io/baterja/kinhive-web@sha256:3278…
-binary         PASS  backend-rs matches the pinned image (3f2a91c4e7bd)
+binary         PASS  kinhive-backend matches the pinned image (3f2a91c4e7bd)
 data           PASS  /data/iroh is the named volume kinhive_backend-data; identity and event store present
 relay          PASS  https://euc1-1.relay.n0.iroh.link./; no iroh-canary lines since start
 connectionpath PASS  2 peer(s): 2 direct, 0 relay
 ```
 
-| Gate             | Measures                                                                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `images`         | the digest the container runs against the pin in the compose file (a tag pin fails)                                                            |
-| `binary`         | the container's `backend-rs` against the pinned image's — `WARN` means a hot-patched build, so the digest no longer describes the running code |
-| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                        |
-| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                              |
-| `connectionpath` | no known peer reports `connectionPath: unknown`; `SKIP` while no peer has joined                                                               |
+| Gate             | Measures                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `images`         | the digest the container runs against the pin in the compose file (a tag pin fails)                                                                 |
+| `binary`         | the container's `kinhive-backend` against the pinned image's — `WARN` means a hot-patched build, so the digest no longer describes the running code |
+| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                             |
+| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                                   |
+| `connectionpath` | no known peer reports `connectionPath: unknown`; `SKIP` while no peer has joined                                                                    |
 
 The gate only reads (`docker inspect`/`cp`/`logs` and the loopback API); it never restarts the
 stack. `--only <gate[,gate]>` measures a subset — a diagnostic aid, not a deploy path.
@@ -422,9 +422,10 @@ scripts/hot-patch.sh all               # every host in the private inventory
 scripts/hot-patch.sh root@host:2222   # explicit target, no inventory needed
 ```
 
-It builds `backend-rs` locally (seconds with a warm cargo cache), copies the
-binary into the running backend container (`docker cp`, works on distroless),
-restarts it and verifies `/api/nodeInfo` responds. The loop is ~2 minutes.
+It builds `kinhive-backend` locally (seconds with a warm cargo cache), copies the
+binary into the running backend container at the path its `CMD` names (`docker cp`,
+works on distroless), restarts it and verifies `/api/nodeInfo` responds. The loop is
+~2 minutes.
 
 The binary is built for `x86_64-unknown-linux-musl` (fully static), so it runs
 in any container regardless of the image's glibc — the loop does not break when

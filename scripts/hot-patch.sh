@@ -79,14 +79,14 @@ target_parts() {
 build_backend() {
     local target_flag="" bin
     if [ "$TARGET" = gnu ]; then
-        bin="$REPO_ROOT/target/release/backend-rs"
+        bin="$REPO_ROOT/target/release/kinhive-backend"
     else
         target_flag="--target $TARGET"
-        bin="$REPO_ROOT/target/$TARGET/release/backend-rs"
+        bin="$REPO_ROOT/target/$TARGET/release/kinhive-backend"
         export CC_x86_64_unknown_linux_musl="${CC_x86_64_unknown_linux_musl:-$MUSL_CC}"
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="${CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER:-$MUSL_CC}"
     fi
-    echo "==> building backend-rs (release, ${TARGET})"
+    echo "==> building kinhive-backend (release, ${TARGET})"
     # shellcheck disable=SC2086
     nice -n 19 ionice -c 3 cargo build --release $target_flag \
         --manifest-path "$REPO_ROOT/packages/backend/Cargo.toml" 2>&1 | tail -2
@@ -111,7 +111,7 @@ ship_backend() {
     target_parts "$target"
     echo "==> shipping backend to $target"
     scp -q -o BatchMode=yes -o ConnectTimeout=12 -P "$T_PORT" -i "$KEY" \
-        "$BIN" "$T_USER@$T_HOST:/tmp/backend-rs.hotpatch"
+        "$BIN" "$T_USER@$T_HOST:/tmp/kinhive-backend.hotpatch"
     # The binary resolves SQL migrations via its build-time CARGO_MANIFEST_DIR
     # path, so ship them under that exact path. `docker cp -` extracts a tar
     # stream and creates missing parent directories.
@@ -128,8 +128,21 @@ ship_backend() {
 set -euo pipefail
 CTR=$(docker ps -q --filter "name=$BACKEND_CONTAINER_FILTER" | head -1)
 [ -n "$CTR" ] || { echo "FAIL: no running backend container matching $BACKEND_CONTAINER_FILTER"; exit 1; }
-docker cp /tmp/backend-rs.hotpatch "$CTR":/usr/local/bin/backend-rs
-rm -f /tmp/backend-rs.hotpatch
+# The container CMD names the binary to replace: a container started from an
+# image published before the crate rename still runs the old path.
+BIN_PATH=""
+cmd=$(docker inspect -f '{{range .Config.Cmd}}{{println .}}{{end}}' "$CTR" 2>/dev/null | head -1) || true
+case "$cmd" in
+    /*) if docker cp "$CTR:$cmd" - >/dev/null 2>&1; then BIN_PATH="$cmd"; fi ;;
+esac
+if [ -z "$BIN_PATH" ]; then
+    for candidate in /usr/local/bin/kinhive-backend /usr/local/bin/backend-rs; do
+        if docker cp "$CTR:$candidate" - >/dev/null 2>&1; then BIN_PATH="$candidate"; break; fi
+    done
+fi
+[ -n "$BIN_PATH" ] || { echo "FAIL: no backend binary found in $CTR"; exit 1; }
+docker cp /tmp/kinhive-backend.hotpatch "$CTR:$BIN_PATH"
+rm -f /tmp/kinhive-backend.hotpatch
 docker restart "$CTR" >/dev/null
 ok=""
 # The musl binary boots fast, but the host is a small VPS — allow headroom.

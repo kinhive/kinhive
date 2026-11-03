@@ -24,18 +24,20 @@ use tempfile::TempDir;
 use tokio::sync::Mutex;
 use tokio::sync::Notify;
 
-use backend_rs::AppState;
-use backend_rs::activity::ActivityStore;
-use backend_rs::auth::AuthHook;
-use backend_rs::blob_auth::BlobShareIndex;
-use backend_rs::config::AppConfig;
-use backend_rs::domain::event_emitter::{emit_strict, peer_event, trust_event};
-use backend_rs::domain::peer_reducer::PeerEvent;
-use backend_rs::domain::trust_reducer::{TrustCaps, TrustEvent};
-use backend_rs::mirror_state::MirrorStateStore;
-use backend_rs::store::content_provider_registry::{ContentProviderRegistry, DownloadStatsTracker};
-use backend_rs::ticket_policy::TicketPolicyEngine;
-use backend_rs::ticket_store::SqliteTicketStore;
+use kinhive_backend::AppState;
+use kinhive_backend::activity::ActivityStore;
+use kinhive_backend::auth::AuthHook;
+use kinhive_backend::blob_auth::BlobShareIndex;
+use kinhive_backend::config::AppConfig;
+use kinhive_backend::domain::event_emitter::{emit_strict, peer_event, trust_event};
+use kinhive_backend::domain::peer_reducer::PeerEvent;
+use kinhive_backend::domain::trust_reducer::{TrustCaps, TrustEvent};
+use kinhive_backend::mirror_state::MirrorStateStore;
+use kinhive_backend::store::content_provider_registry::{
+    ContentProviderRegistry, DownloadStatsTracker,
+};
+use kinhive_backend::ticket_policy::TicketPolicyEngine;
+use kinhive_backend::ticket_store::SqliteTicketStore;
 
 /// One node in a [`TestDownloadCluster`]: real Iroh endpoint, real blob store,
 /// real ticket store, and a shared `MemoryLookup` that the cluster uses to
@@ -278,17 +280,17 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
     auth_hook.set_grant_store(ticket_store.clone());
 
     let blob_share_index = BlobShareIndex::new();
-    let watcher_manager = backend_rs::fs::WatcherManager::new(
+    let watcher_manager = kinhive_backend::fs::WatcherManager::new(
         docs_api.clone(),
         mirror_state.clone(),
         blob_share_index.clone(),
     );
-    let read_sync = Arc::new(backend_rs::sync::ReadSyncManager::new());
+    let read_sync = Arc::new(kinhive_backend::sync::ReadSyncManager::new());
 
-    let (blob_event_sender, blob_auth_handle) = backend_rs::blob_auth::create_blob_auth_sender(
+    let (blob_event_sender, blob_auth_handle) = kinhive_backend::blob_auth::create_blob_auth_sender(
         blob_share_index.clone(),
         ticket_store.clone(),
-        backend_rs::blob_auth::InternalBlobAllowList::default(),
+        kinhive_backend::blob_auth::InternalBlobAllowList::default(),
     );
 
     let content_providers = ContentProviderRegistry::new();
@@ -308,9 +310,9 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
         .accept(iroh_gossip::ALPN, Arc::new(gossip.clone()))
         .accept(iroh_docs::ALPN, Arc::new(docs.clone()))
         .accept(
-            backend_rs::protocol::content_announce::CONTENT_ANNOUNCE_ALPN,
+            kinhive_backend::protocol::content_announce::CONTENT_ANNOUNCE_ALPN,
             Arc::new(
-                backend_rs::protocol::content_announce::ContentAnnounceHandler::new(
+                kinhive_backend::protocol::content_announce::ContentAnnounceHandler::new(
                     content_providers.clone(),
                 ),
             ),
@@ -319,7 +321,7 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
 
     let our_node_id = endpoint.id().to_string();
 
-    let content_downloader = backend_rs::sync::multi_source_download::build_content_downloader(
+    let content_downloader = kinhive_backend::sync::multi_source_download::build_content_downloader(
         &blobs_store,
         &endpoint,
         &AppConfig::default(),
@@ -343,7 +345,7 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
         content_downloader,
         blob_share_index,
         expiry_notify: Arc::new(Notify::new()),
-        compaction_tracker: Arc::new(backend_rs::services::compaction::IdleTracker::new()),
+        compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
     });
 
     Ok(ClusterNode {

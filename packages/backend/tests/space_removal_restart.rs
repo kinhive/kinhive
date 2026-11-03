@@ -99,7 +99,7 @@ async fn removed_space_does_not_resume_after_restart() -> anyhow::Result<()> {
         .await?
         .ok_or_else(|| anyhow::anyhow!("probe.txt entry must stay in the kept doc"))?
         .content_hash();
-    let share_key = backend_rs::blob_auth::ShareId::from_share_id(&share_id);
+    let share_key = kinhive_backend::blob_auth::ShareId::from_share_id(&share_id);
     assert!(
         !node
             .state

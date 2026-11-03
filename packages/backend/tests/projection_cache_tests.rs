@@ -3,18 +3,18 @@
 use std::path::Path;
 
 use anyhow::Result;
-use backend_rs::auth::AuthHook;
-use backend_rs::create_app_with_state;
-use backend_rs::event_emitter::{emit, peer_event, ticket_event};
-use backend_rs::event_store::EventRecord;
-use backend_rs::event_store::Snapshot;
-use backend_rs::events::DomainEvent;
-use backend_rs::peer_grant_store::GrantCapability;
-use backend_rs::peer_reducer::{PeerAccessState, PeerEvent};
-use backend_rs::ticket_policy::{TicketConstraint, TicketStatus};
-use backend_rs::ticket_reducer::{TicketEvent, TicketState};
-use backend_rs::ticket_store::SqliteTicketStore;
 use iroh::SecretKey;
+use kinhive_backend::auth::AuthHook;
+use kinhive_backend::create_app_with_state;
+use kinhive_backend::event_emitter::{emit, peer_event, ticket_event};
+use kinhive_backend::event_store::EventRecord;
+use kinhive_backend::event_store::Snapshot;
+use kinhive_backend::events::DomainEvent;
+use kinhive_backend::peer_grant_store::GrantCapability;
+use kinhive_backend::peer_reducer::{PeerAccessState, PeerEvent};
+use kinhive_backend::ticket_policy::{TicketConstraint, TicketStatus};
+use kinhive_backend::ticket_reducer::{TicketEvent, TicketState};
+use kinhive_backend::ticket_store::SqliteTicketStore;
 use tempfile::{TempDir, tempdir};
 
 async fn fresh_store() -> Result<(SqliteTicketStore, TempDir)> {
@@ -626,8 +626,8 @@ async fn seed_peer_projection_events(data_dir: &Path, peer_id: iroh::EndpointId)
 /// Spec: specs/authorization.md § "Directional Trust Model"
 #[tokio::test]
 async fn space_trust_grant_and_revoke_lifecycle() -> Result<()> {
-    use backend_rs::event_emitter::trust_event;
-    use backend_rs::trust_reducer::{TrustCaps, TrustEvent};
+    use kinhive_backend::event_emitter::trust_event;
+    use kinhive_backend::trust_reducer::{TrustCaps, TrustEvent};
 
     let (store, _dir) = fresh_store().await?;
 
@@ -745,8 +745,8 @@ async fn space_trust_grant_and_revoke_lifecycle() -> Result<()> {
 /// Spec: specs/authorization.md § "Directional Trust Model"
 #[tokio::test]
 async fn space_trust_directionality() -> Result<()> {
-    use backend_rs::event_emitter::trust_event;
-    use backend_rs::trust_reducer::{TrustCaps, TrustEvent};
+    use kinhive_backend::event_emitter::trust_event;
+    use kinhive_backend::trust_reducer::{TrustCaps, TrustEvent};
 
     let (store, _dir) = fresh_store().await?;
 

@@ -1,7 +1,7 @@
 //! Integration tests for event-stream compaction (Story 23, Phase 1).
 
-use backend_rs::event_store::{EventRecord, Snapshot};
-use backend_rs::ticket_store::SqliteTicketStore;
+use kinhive_backend::event_store::{EventRecord, Snapshot};
+use kinhive_backend::ticket_store::SqliteTicketStore;
 
 async fn append_n(store: &SqliteTicketStore, stream_id: &str, n: usize) -> anyhow::Result<()> {
     let events: Vec<EventRecord> = (0..n)
