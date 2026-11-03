@@ -200,6 +200,65 @@ async fn racing_claims_on_one_handler_bind_exactly_one_node() -> anyhow::Result<
             round + 1,
             "round {round}: only the binding winner may hold a share grant"
         );
+        assert_eq!(
+            handler.live_claim_locks(),
+            0,
+            "round {round}: every claimant must release its lock entry"
+        );
+    }
+    Ok(())
+}
+
+/// Per-ticket lock entries are reclaimed as claims settle: a node that has
+/// served many tickets holds a lock only for the claims still in flight.
+/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-005]
+#[tokio::test(flavor = "multi_thread")]
+async fn claim_locks_are_reclaimed_after_claims_complete() -> anyhow::Result<()> {
+    const CLAIMS: usize = 12;
+
+    let node_a = TestNode::start().await?;
+    let share = create_share(&node_a, "claim-lock-reclaim", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let handler = EntitlementClaimHandler::new(
+        node_a.state.ticket_store.clone(),
+        AuthHook::new(),
+        Arc::new(TicketPolicyEngine::new().map_err(|e| anyhow::anyhow!("{e}"))?),
+    );
+    assert_eq!(
+        handler.live_claim_locks(),
+        0,
+        "a fresh handler holds no claim lock"
+    );
+
+    for claim in 0..CLAIMS {
+        let json = issue_ticket_with_constraints(
+            &node_a,
+            &share_id,
+            r#"[{"type":"max_uses","max":1},{"type":"expires_after","durationSecs":3600}]"#,
+        )
+        .await?;
+        let invite = json["invite"].as_str().unwrap();
+        let ticket = invite.rsplit_once('#').map_or(invite, |(ticket, _)| ticket);
+        let response = handler
+            .process(
+                format!("reclaim-node-{claim}"),
+                EntitlementClaimRequest {
+                    ticket: ticket.to_owned(),
+                    entitlement_id: json["entitlementId"].as_str().unwrap().to_owned(),
+                },
+            )
+            .await;
+        assert!(
+            response.ok,
+            "claim {claim} must succeed: {:?}",
+            response.error
+        );
+        assert_eq!(
+            handler.live_claim_locks(),
+            0,
+            "claim {claim} must release its lock entry"
+        );
     }
     Ok(())
 }
