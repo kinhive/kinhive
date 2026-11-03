@@ -268,6 +268,6 @@ Filesystem watcher tuning (`packages/backend/src/fs/watcher_config.rs`):
 - `docs/10-deployment.md` - production deployment on small self-hosted VPS hosts.
 - `docs/e2e-sync-flow-diagram.md` - traced owner-to-joiner sync flow over a Space Invite.
 - `specs/` - living specifications for Space identity, sync, authorization, tickets, watcher behavior, UI, and web infrastructure, plus the conformance audit.
-- [GitHub issues](https://github.com/baterja/kinhive/issues) - story cards (`type:story`) and the Projects board that mirrors them.
+- [GitHub issues](https://github.com/kinhive/kinhive/issues) - story cards (`type:story`) and the Projects board that mirrors them.
 - `spdd/` - SPDD process artifacts, prompts, reviews, and analysis.
 - `README.pl.md` - Polish translation of this document.

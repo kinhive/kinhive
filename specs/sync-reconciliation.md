@@ -94,7 +94,7 @@ iroh-docs uses CRDT semantics with Last-Write-Wins (LWW) for same key:
 
 ## § Peer Path Safety
 
-<!-- Informed by: packages/backend/src/sync/safe_path.rs, packages/backend/src/sync/wire_path.rs, https://github.com/baterja/kinhive/issues/186 -->
+<!-- Informed by: packages/backend/src/sync/safe_path.rs, packages/backend/src/sync/wire_path.rs, https://github.com/kinhive/kinhive/issues/186 -->
 
 **Trust boundary TB-DOC-KEY** (peer-supplied doc keys → filesystem paths). Validation contract: a key payload parses as a canonical relative path (no `..`, no absolute or rooted components, no NUL, no trailing separator), the materialized location stays under the share root even through symlinks, and a violation is recorded as a sync conflict and never written. Enforcing test modules: `sync::safe_path::tests`, `sync::safe_root::tests`, `sync::apply::tests` (unit) and `packages/backend/tests/api_compat.rs`.
 

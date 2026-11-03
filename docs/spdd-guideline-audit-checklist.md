@@ -4,7 +4,7 @@
 >
 > **When to run**: any time a PR adds, modifies, or removes guidance in any of the files listed under [Scope](#scope). Also run a periodic audit (target cadence: once per quarter, or whenever the touched files grow by ≥ 20% since the last audit).
 >
-> **Authority**: this checklist is the canonical Phase 6 deliverable for [User Story 28](https://github.com/baterja/kinhive/issues/157). Section 1 of [`docs/spdd-workflow-reference.md`](./spdd-workflow-reference.md) summarises the rules; this file is the executable form.
+> **Authority**: this checklist is the canonical Phase 6 deliverable for [User Story 28](https://github.com/kinhive/kinhive/issues/157). Section 1 of [`docs/spdd-workflow-reference.md`](./spdd-workflow-reference.md) summarises the rules; this file is the executable form.
 
 ---
 
