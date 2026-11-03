@@ -87,7 +87,7 @@ Without per-space authors, a peer with read access to Spaces X and Y sees the sa
 
 <!-- Informed by: [User-story-3] -->
 
-Space removal (`POST /api/shareRemove`) disables a Space; it does not purge it. When a Space is removed:
+Space removal (`POST /api/shareRemove`) disables a Space; it does not purge it (see § Space Purge). When a Space is removed:
 
 1. The iroh document is kept in the local store (not dropped) — the mirror files, blobs and event history stay in place
 2. Every `Pending` and `Claimed` ticket for the Space is revoked (cascade to entitlements)
@@ -98,6 +98,26 @@ Space removal (`POST /api/shareRemove`) disables a Space; it does not purge it. 
 ### Removal Across Restart
 
 **SPACE-004.** Removal persists across a backend restart: a removed Space MUST NOT appear in `GET /api/sharesList`, MUST NOT re-register live doc sync, MUST NOT restart its watcher or read-sync, and its blob-share index entries MUST NOT be rebuilt at startup. The iroh document stays in the local store (removal disables, it does not purge). The persistent removal marker is the share's `sync:` event stream reaching `AllSyncStopped`, dual-written at removal; startup resume paths MUST skip every Space carrying that marker.
+
+## § Space Purge
+
+<!-- Informed by: Story 86 (#200) -->
+
+`POST /api/shareRemove` with `"purge": true` removes a Space and then deletes its local state. `purge` defaults to `false`, so existing remove callers keep the disable-only behaviour above. A purge first runs the full removal cascade (tickets, grants, watcher, read-sync, blob-share index, content providers, removal marker, `ShareRemoved` activity) and then:
+
+1. Deletes every SQL row the node keeps for the Space: mirror entries, sync conflicts, the read-mirror root, the per-Space author, the name map and the joined ticket
+2. Drops the iroh document, so the Space no longer appears in `docs.list()`
+3. For a joined Space only, deletes the mirrored files from its target directory
+
+**SPACE-005.** Purging a joined Space MUST delete the files the mirror materialized, prune the directories that emptied, and remove the target directory itself when nothing else is left in it. Files the user keeps beside the mirror (see § Local Mirror File Conflict Rule) MUST survive, and the target directory then stays. Neither the directory nor any sync work for the Space may reappear after a restart.
+
+**SPACE-006.** Purging an owned Space MUST NOT touch its source directory; only the document and node-local state are deleted.
+
+**SPACE-007.** A purge is local to the peer that invoked it: it does not notify other peers and does not delete data on them. A joiner purge leaves the owner's tickets and grants untouched; an owner purge does not remove the Space from its joiners, which keep a replica that can no longer sync from the owner.
+
+**SPACE-008.** A removed or purged Space is terminal for its namespace id on that peer: redeeming an invite for it MUST be refused with `409 Conflict` instead of silently re-importing a Space that startup would never resume.
+
+Blob bytes are released, not unlinked: dropping the document leaves its content blobs unreferenced, and the blob store frees them only through garbage collection, which this backend does not run. A purge therefore guarantees that the Space's blobs are no longer indexed, authorised or served, not that disk space is reclaimed.
 
 ## § Capability Levels
 

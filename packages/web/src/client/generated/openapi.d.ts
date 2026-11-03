@@ -768,6 +768,11 @@ export interface components {
             transferDirection: components["schemas"]["TransferDirection"];
         };
         ShareRemoveInput: {
+            /**
+             * @description Irreversibly drop the share's document, local state and (for joined
+             *     shares) its mirrored files. Omitted or `false` only disables the share.
+             */
+            purge?: boolean;
             shareId: string;
         };
         ShareSyncProgressResponse: {

@@ -134,7 +134,7 @@ pub async fn share_remove(
     State(state): State<Arc<AppState>>,
     Json(input): Json<ShareRemoveInput>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    share_service::remove_share(&state, &input.share_id).await?;
+    share_service::remove_share(&state, &input.share_id, input.purge).await?;
     Ok(Json(serde_json::json!({})))
 }
 
