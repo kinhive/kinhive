@@ -6,12 +6,16 @@ FROM node:${NODE_VERSION}-slim AS builder
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 
-RUN corepack enable
-
 WORKDIR /app
 
-# Copy workspace manifests
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Node ships no corepack from v25 on, so pnpm is installed from npm at the
+# version package.json pins. Reading the pin here keeps packageManager the
+# single source of truth instead of repeating the version in this file.
+COPY package.json ./
+RUN npm install -g "pnpm@$(node -p 'require("./package.json").packageManager.replace(/^pnpm@/, "")')"
+
+# Copy the remaining workspace manifests
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/web/package.json packages/web/
 
 # Install dependencies (frozen for reproducibility)
@@ -31,12 +35,15 @@ FROM node:${NODE_VERSION}-slim AS runtime
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 
-RUN corepack enable
-
 WORKDIR /app
 
+# Same pinned install as the build stage; the runtime stage needs pnpm for the
+# production-only dependency install below.
+COPY package.json ./
+RUN npm install -g "pnpm@$(node -p 'require("./package.json").packageManager.replace(/^pnpm@/, "")')"
+
 # Copy workspace manifests for production install
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/web/package.json packages/web/
 
 # Install production dependencies only
