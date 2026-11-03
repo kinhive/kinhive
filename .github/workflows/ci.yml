@@ -116,7 +116,7 @@ jobs:
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/backend
+          workspaces: .
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
@@ -192,7 +192,7 @@ jobs:
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/backend
+          workspaces: .
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
@@ -216,6 +216,9 @@ jobs:
 
       - name: Backend Integration Tests
         run: cargo nextest run --manifest-path packages/backend/Cargo.toml --profile ci --test '*'
+
+      - name: Drop Debug Artifacts
+        run: rm -rf target/debug
 
       - name: Run CI Test Suite
         run: pnpm test:ci
