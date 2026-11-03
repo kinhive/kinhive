@@ -16,6 +16,9 @@
 Story cards are GitHub issues: label `type:story` plus exactly one `state:*` label.
 The issue number IS the story number, and the Projects v2 board is the backlog view.
 A new card starts as an issue, not as a file.
+A card that cannot proceed without baterja's pick carries `needs:decision` and a
+`## Open questions` section (options + recommendation) — never a buried `Readiness:` line.
+Filter: `gh issue list --label needs:decision --state open`.
 
 Every non-merge commit needs whole-line trailers:
 `SPDD: full|lightweight` and `Instructions-Read: <files you read>`.

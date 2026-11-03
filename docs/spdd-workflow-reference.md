@@ -203,6 +203,25 @@ Every user story MUST have a `## Status` section with at minimum:
 - `State:` — exactly one of: `Draft`, `Defined`, `In Progress`, `Partial`, `Implemented`, `Done`, `Blocked`, `Deferred`. Case-sensitive, no trailing prose. Move qualifiers (e.g. “Phase 1 done”) into the Readiness line.
 - `Readiness:` — free-text description of implementation readiness (e.g., “Ready”, “Not started”, “Phases 1-2 complete”, “Not ready (depends on Story X)”).
 
+#### Cards waiting on an owner decision
+
+A card whose next step is the owner's pick — not code, not a design pass — carries the
+`needs:decision` label **in addition to** its `state:` label, plus a `## Open questions`
+section directly after `## Status`:
+
+- one numbered question per fork, each naming what it blocks and who owns the answer;
+- the options as a list, the recommended one marked, one line of why;
+- when the recommendation is the expensive path, the cheap first step and the migration to the
+  target;
+- a closing `Answered by:` line naming where the answer is recorded and what happens next
+  (label off, `state:defined`).
+
+The `Readiness:` line repeats the question in one sentence (`Needs an owner decision — …`), so
+the label, the body and the board agree. `state:blocked` is for an upstream dependency; a card
+waiting on the owner keeps its real state and is found by label alone:
+`gh issue list --label needs:decision --state open`. Removing the label happens in the same edit
+that moves the card forward.
+
 ### Story states and transitions
 
 | State         | Meaning                                                                         | Leaves for                                                          |

@@ -299,6 +299,12 @@ Input can be provided in two ways:
    Business Value, Dependencies and Assumptions, Scope In/Out, Acceptance Criteria, and a
    `## Status` section with `State:` and `Readiness:` lines.
 
+   b1. If the story cannot proceed until the owner picks between options, add the
+   `needs:decision` label and a `## Open questions` section directly after `## Status`:
+   the question, the options with your recommendation marked, and an `Answered by:` line.
+   He finds decision cards by label (`gh issue list --label needs:decision --state open`),
+   not by reading `Readiness:` prose.
+
    If the feature splits into multiple stories, create ONE issue per story; the body of each
    refers to its siblings by issue number once they exist.
 
