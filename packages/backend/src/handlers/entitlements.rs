@@ -1,5 +1,6 @@
 //! Entitlement endpoint handlers: revoke, list.
 
+use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::{Json, extract::State};
@@ -30,17 +31,93 @@ pub async fn entitlement_revoke(
         .map_err(|e| AppError::internal(format!("projection error: {e}")))?
         .ok_or_else(|| AppError::not_found("entitlement not found"))?;
 
-    crate::domain::event_emitter::emit_one_strict(
-        &state.ticket_store,
-        crate::domain::event_emitter::ticket_event(
-            &entitlement.issued_ticket_id,
-            crate::domain::ticket_reducer::TicketEvent::EntitlementRevoked {
-                entitlement_id: entitlement.entitlement_id.clone(),
+    use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
+    use crate::domain::peer_reducer::PeerEvent;
+    use crate::domain::sync_reducer::SyncEvent;
+    use crate::domain::ticket_reducer::TicketEvent;
+
+    let affected_grants = state
+        .ticket_store
+        .projected_peer_grants_by_entitlement_ids(std::slice::from_ref(&input.entitlement_id))
+        .await
+        .map_err(|e| AppError::internal(format!("peer grant projection failed: {e}")))?;
+
+    let mut sync_stopped_shares = std::collections::BTreeSet::new();
+    let mut whitelist_revoked_peers = std::collections::BTreeSet::new();
+    for grant in &affected_grants {
+        let node_grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(&grant.node_id)
+            .await
+            .map_err(|e| AppError::internal(format!("peer grant lookup failed: {e}")))?;
+        if !node_grants
+            .iter()
+            .any(|g| g.share_id != grant.share_id || g.node_id != grant.node_id)
+        {
+            whitelist_revoked_peers.insert(grant.node_id.clone());
+        }
+
+        let share_grants = state
+            .ticket_store
+            .projected_peer_grants_for_share(&grant.share_id)
+            .await
+            .map_err(|e| AppError::internal(format!("share grant lookup failed: {e}")))?;
+        let share_has_other_grantees = share_grants.iter().any(|g| {
+            g.node_id != grant.node_id
+                && g.granted_via_entitlement_id.as_deref() != Some(&input.entitlement_id)
+        });
+        if !share_has_other_grantees {
+            sync_stopped_shares.insert(grant.share_id.clone());
+        }
+    }
+
+    let mut events = vec![ticket_event(
+        &entitlement.issued_ticket_id,
+        TicketEvent::EntitlementRevoked {
+            entitlement_id: entitlement.entitlement_id.clone(),
+        },
+    )];
+    for grant in &affected_grants {
+        events.push(peer_event(
+            &grant.node_id,
+            PeerEvent::GrantRevoked {
+                node_id: grant.node_id.clone(),
+                share_id: grant.share_id.clone(),
             },
-        ),
-    )
-    .await
-    .map_err(|e| AppError::internal(format!("failed to revoke entitlement: {e}")))?;
+        ));
+    }
+    for share_id in &sync_stopped_shares {
+        events.push(sync_event(
+            share_id,
+            SyncEvent::ReadSyncStopped {
+                share_id: share_id.clone(),
+            },
+        ));
+    }
+    for peer_id in &whitelist_revoked_peers {
+        events.push(peer_event(
+            peer_id,
+            PeerEvent::WhitelistRevoked {
+                node_id: peer_id.clone(),
+            },
+        ));
+    }
+
+    emit_strict(&state.ticket_store, &events)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to revoke entitlement: {e}")))?;
+
+    for share_id in &sync_stopped_shares {
+        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id) {
+            let _ = state.read_sync.stop_doc(&doc_id).await;
+        }
+    }
+    for peer_id in &whitelist_revoked_peers {
+        if let Ok(id) = iroh::EndpointId::from_str(peer_id) {
+            state.auth.revoke(id);
+            state.auth.disconnect_peer(&id);
+        }
+    }
 
     let updated = state
         .ticket_store

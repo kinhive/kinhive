@@ -892,3 +892,152 @@ async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Resul
     })
     .await
 }
+
+async fn grant_for(state: &backend_rs::AppState, node: &str, share_id: &str, ent_id: &str) {
+    emit(
+        &state.ticket_store,
+        &[peer_event(
+            node,
+            backend_rs::peer_reducer::PeerEvent::GrantCreated {
+                node_id: node.to_string(),
+                share_id: share_id.to_string(),
+                capability: "Read".to_string(),
+                entitlement_id: Some(ent_id.to_string()),
+            },
+        )],
+    )
+    .await;
+}
+
+async fn revoke_entitlement(app: &axum::Router, ent_id: &str) -> anyhow::Result<()> {
+    let resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/entitlements/revoke",
+            serde_json::json!({ "entitlementId": ent_id }).to_string(),
+        )?)
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK);
+    Ok(())
+}
+
+async fn share_with_invite(app: &axum::Router, name: &str) -> anyhow::Result<(String, String)> {
+    let resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/shareCreate",
+            serde_json::json!({ "name": name, "rootPath": null }).to_string(),
+        )?)
+        .await?;
+    let share_id = json_body(resp).await?["id"].as_str().unwrap().to_string();
+    let resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/invites/create",
+            serde_json::json!({ "spaceId": &share_id }).to_string(),
+        )?)
+        .await?;
+    let invite = json_body(resp).await?;
+    let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
+    Ok((share_id, ent_id))
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Revocation"
+#[tokio::test]
+async fn entitlement_revoke_cascades_to_grant_and_sync() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let (share_id, ent_id) = share_with_invite(&app, "ent-revoke-cascade").await?;
+        let peer = "ent-revoke-peer";
+        grant_for(&state, peer, &share_id, &ent_id).await;
+
+        let peer_id = iroh::SecretKey::from_bytes(&[43; 32]).public();
+        state.auth.allow(peer_id);
+        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        state
+            .read_sync
+            .start_or_replace(doc_id, async {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
+            })
+            .await;
+
+        revoke_entitlement(&app, &ent_id).await?;
+
+        assert!(
+            state
+                .ticket_store
+                .projected_peer_grants_for_node(peer)
+                .await?
+                .is_empty(),
+            "revoking the entitlement must revoke the grant it established"
+        );
+        assert!(
+            !state.read_sync.stop_doc(&doc_id).await,
+            "read sync must already be stopped"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Revocation"
+#[tokio::test]
+async fn entitlement_revoke_leaves_sibling_grants_untouched() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let (share_id, ent_a) = share_with_invite(&app, "ent-revoke-sibling").await?;
+        let ticket_id = state
+            .ticket_store
+            .list_projected_issued_tickets()
+            .await?
+            .into_iter()
+            .find(|t| t.share_id == share_id)
+            .unwrap()
+            .id;
+        let ent_b = "ent-sibling-b".to_string();
+        emit(
+            &state.ticket_store,
+            &[ticket_event(
+                &ticket_id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: ent_b.clone(),
+                    max_uses: 1,
+                },
+            )],
+        )
+        .await;
+        grant_for(&state, "peer-a", &share_id, &ent_a).await;
+        grant_for(&state, "peer-b", &share_id, &ent_b).await;
+
+        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        state
+            .read_sync
+            .start_or_replace(doc_id, async {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
+            })
+            .await;
+
+        revoke_entitlement(&app, &ent_a).await?;
+
+        assert!(
+            state
+                .ticket_store
+                .projected_peer_grants_for_node("peer-a")
+                .await?
+                .is_empty()
+        );
+        let sibling = state
+            .ticket_store
+            .projected_peer_grants_for_node("peer-b")
+            .await?;
+        assert_eq!(sibling.len(), 1, "sibling grant must survive");
+        assert!(
+            state.read_sync.stop_doc(&doc_id).await,
+            "sibling's sync must keep running"
+        );
+        Ok(())
+    })
+    .await
+}
