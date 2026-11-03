@@ -71,13 +71,14 @@ fn validate_root_path_with_mounts(
         )
     })?;
 
-    if mount.is_read_only {
-        return Err(anyhow!(match purpose {
-            RootPathPurpose::ShareSource =>
-                format!("share source is on read-only mount {}", mount.target),
-            RootPathPurpose::DownloadTarget =>
-                format!("download target is on read-only mount {}", mount.target),
-        }));
+    // A read-only source is a supported configuration: the share publishes
+    // from it and never applies remote content back (specs/watcher-behavior.md
+    // § "Read-Only Source Roots"). A mirror target must be writable.
+    if mount.is_read_only && purpose == RootPathPurpose::DownloadTarget {
+        return Err(anyhow!(
+            "download target is on read-only mount {}",
+            mount.target
+        ));
     }
 
     if is_excluded_mount_type(&mount.fs_type) {
@@ -110,6 +111,34 @@ fn validate_root_path_with_mounts(
     }
 
     Ok(())
+}
+
+/// Whether this process may create or modify entries under `path`.
+///
+/// A missing path answers for its nearest existing ancestor, so a download
+/// target the sync loop still has to create counts as writable. `access(2)`
+/// reports `EROFS` for a read-only mount and `EACCES` without write permission,
+/// so one call covers both ways a root becomes read-only without touching the
+/// filesystem to find out.
+pub fn is_writable_root(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut current = path;
+    loop {
+        let Ok(c_path) = std::ffi::CString::new(current.as_os_str().as_bytes()) else {
+            return false;
+        };
+        if unsafe { libc::access(c_path.as_ptr(), libc::W_OK) } == 0 {
+            return true;
+        }
+        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::NotFound {
+            return false;
+        }
+        match current.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => current = parent,
+            _ => return false,
+        }
+    }
 }
 
 fn parse_mount_descriptors(raw: &str) -> Vec<MountDescriptor> {
@@ -194,7 +223,7 @@ fn find_mount_for_path<'a>(
 #[cfg(test)]
 mod tests {
     use super::{
-        RootPathPurpose, filter_display_mounts, parse_mount_descriptors,
+        RootPathPurpose, filter_display_mounts, is_writable_root, parse_mount_descriptors,
         validate_root_path_with_mounts,
     };
     use tempfile::tempdir;
@@ -222,7 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn validate_root_path_rejects_read_only_mounts() {
+    fn validate_root_path_rejects_read_only_download_targets() {
         let temp = tempdir().expect("tempdir");
         let mounts = parse_mount_descriptors(&format!(
             "/dev/root {} ext4 ro 0 0\n",
@@ -231,8 +260,54 @@ mod tests {
 
         let err =
             validate_root_path_with_mounts(temp.path(), RootPathPurpose::DownloadTarget, &mounts)
-                .expect_err("read-only mount should be rejected");
+                .expect_err("a read-only mirror target must be rejected");
 
         assert!(err.to_string().contains("read-only mount"));
+    }
+
+    #[test]
+    fn validate_root_path_accepts_read_only_share_sources() {
+        let temp = tempdir().expect("tempdir");
+        let mounts = parse_mount_descriptors(&format!(
+            "/dev/root {} ext4 ro 0 0\n",
+            temp.path().display()
+        ));
+
+        validate_root_path_with_mounts(temp.path(), RootPathPurpose::ShareSource, &mounts)
+            .expect("a read-only share source is served in publish-only mode");
+    }
+
+    #[test]
+    fn is_writable_root_tracks_permission_bits() {
+        let temp = tempdir().expect("tempdir");
+        assert!(is_writable_root(temp.path()));
+
+        let mut perms = std::fs::metadata(temp.path())
+            .expect("metadata")
+            .permissions();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            perms.set_mode(0o555);
+        }
+        std::fs::set_permissions(temp.path(), perms).expect("chmod");
+
+        // Root ignores the permission bits, so only assert the non-root answer.
+        let non_root = unsafe { libc::geteuid() } != 0;
+        if non_root {
+            assert!(!is_writable_root(temp.path()));
+            assert!(
+                !is_writable_root(&temp.path().join("not-yet-created")),
+                "a missing leaf answers for its read-only parent"
+            );
+        }
+    }
+
+    #[test]
+    fn is_writable_root_answers_for_a_missing_leaf() {
+        let temp = tempdir().expect("tempdir");
+        assert!(is_writable_root(
+            &temp.path().join("mirror/not-yet-created")
+        ));
     }
 }

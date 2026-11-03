@@ -4,6 +4,10 @@ How to run Kinhive in production on small self-hosted VPS hosts. Written for the
 two-host setup used to exercise real peer-to-peer traffic, but a single host works the
 same way.
 
+For a Synology NAS (`Container Manager`) with a read-only source folder, see
+`11-synology-deployment.md`; that guide reuses the compose file and the owner-only access
+setup described here.
+
 ## Topology
 
 Each host runs the same stack from `docker-compose.prod.yml`:

@@ -240,7 +240,22 @@ pub async fn sync_read_mirror_once(
     root_path: PathBuf,
 ) -> anyhow::Result<()> {
     let share_id = doc_id.to_string();
-    tokio::fs::create_dir_all(&root_path).await?;
+    if !crate::fs::is_writable_root(&root_path) {
+        state
+            .read_sync
+            .set_progress(
+                &share_id,
+                SyncPhase::Completed,
+                0,
+                None,
+                "Root is not writable by this process; remote changes are not applied".to_string(),
+            )
+            .await;
+        return Ok(());
+    }
+    if !root_path.is_dir() {
+        tokio::fs::create_dir_all(&root_path).await?;
+    }
 
     // Discover existing untracked local files and mark them as local extras so
     // incoming shared paths can detect collisions correctly.
@@ -897,6 +912,30 @@ pub async fn start_bidirectional_sync(
         let message = format!("watcher initial scan failed: {err}");
         tracing::error!(label, "{message}");
         state.read_sync.set_error(&share_id, message).await;
+        return;
+    }
+
+    // A root this process cannot write to publishes only: the watcher keeps
+    // pushing local changes into the doc, and remote content is never applied
+    // back into it (specs/watcher-behavior.md § "Read-Only Source Roots").
+    if !crate::fs::is_writable_root(&root_path) {
+        tracing::info!(
+            label,
+            share_id,
+            root_path = %root_path.display(),
+            "share root is read-only; publishing only"
+        );
+        state
+            .read_sync
+            .set_progress(
+                &share_id,
+                SyncPhase::Completed,
+                0,
+                None,
+                "Read-only source root: publishing local changes only; remote changes are not applied"
+                    .to_string(),
+            )
+            .await;
         return;
     }
 
@@ -1677,6 +1716,12 @@ pub async fn resolve_conflict(
                 .ok_or_else(|| {
                     AppError::internal(format!("no mirror root configured for share {share_id}"))
                 })?;
+
+            if !crate::fs::is_writable_root(Path::new(&mirror_root)) {
+                return Err(AppError::conflict(format!(
+                    "share root {mirror_root} is not writable by this process; the remote version cannot be applied there"
+                )));
+            }
 
             tokio::fs::create_dir_all(&mirror_root)
                 .await

@@ -509,7 +509,11 @@ impl WatcherManager {
         }
 
         let cfg = WatcherRuntimeConfig::from_env();
-        tokio::fs::create_dir_all(&root_path).await?;
+        // An existing root is never created: a read-only source answers EEXIST
+        // to `mkdir` and the guarantee is that no create is attempted at all.
+        if !root_path.is_dir() {
+            tokio::fs::create_dir_all(&root_path).await?;
+        }
 
         let docs = self.docs.clone();
         let ms = self.mirror_state.clone();
