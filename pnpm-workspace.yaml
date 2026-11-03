@@ -1,9 +1,6 @@
 packages:
   - packages/*
 
-overrides:
-  fast-uri: ^3.1.9
-
 storeDir: .pnpm-store
 
 allowBuilds:
