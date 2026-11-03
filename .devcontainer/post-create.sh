@@ -55,47 +55,6 @@ if ! command -v sccache &> /dev/null; then
 fi
 echo "✓ sccache $(sccache --version 2>/dev/null | head -1) available"
 
-# ── LEANN (Story 58): local semantic code search via MCP ──────────────────────
-# Installs the LEANN CLI + MCP server into the persistent kinhive-uv-tools volume.
-# `uv tool install` is idempotent; on rebuild this is a no-op when the volume is warm.
-# Pinning leann-core via UV_TOOL_DIR (set in devcontainer.json remoteEnv) keeps
-# binaries in /home/node/.uv-tools/bin rather than the container-overlayed ~/.local/share/uv.
-#
-# `--torch-backend cpu` is mandatory: the default (`auto`) tries to pull a
-# multi-GB CUDA wheel that doesn't fit this devcontainer's memory budget and
-# we don't have a GPU to use it on anyway. Keep this flag in lockstep with
-# the explicit instruction in the archived Story 58 card.
-if command -v uv &> /dev/null; then
-	if ! command -v leann_mcp &> /dev/null; then
-		uv tool install --torch-backend cpu leann-core --with leann || \
-			echo "⚠ leann install failed; run 'uv tool install --torch-backend cpu leann-core --with leann' manually"
-	fi
-	command -v leann_mcp &> /dev/null && echo "✓ leann_mcp $(command -v leann_mcp) available"
-fi
-
-# Fire-and-forget LEANN index (re)build. Runs in the background so post-create
-# returns quickly; logs go to .leann/build.log. Uses `leann build` for the first
-# build and `leann watch --once` for incremental updates on subsequent rebuilds.
-# The index name matches the workspace dir so it's stable across machines.
-if command -v leann &> /dev/null && [ -d "$PWD/.git" ]; then
-	INDEX_NAME="$(basename "$PWD")"
-	mkdir -p .leann
-	if [ -d ".leann/indexes/${INDEX_NAME}" ]; then
-		# Incremental rebuild: detects added/changed files since last build.
-		nohup bash -c "PYTHONUNBUFFERED=1 leann watch '${INDEX_NAME}' --once" \
-			> .leann/build.log 2>&1 < /dev/null &
-		disown $! 2>/dev/null || true
-		echo "✓ leann incremental rebuild started (tail .leann/build.log for progress)"
-	else
-		# First build: index everything tracked by git. AST-aware chunking helps
-		# semantic search over function/class boundaries for TS/Py.
-		nohup bash -c "PYTHONUNBUFFERED=1 leann build '${INDEX_NAME}' --docs \$(git ls-files | tr '\n' ' ') --use-ast-chunking" \
-			> .leann/build.log 2>&1 < /dev/null &
-		disown $! 2>/dev/null || true
-		echo "✓ leann initial build started in background (tail .leann/build.log for progress)"
-	fi
-fi
-
 # Playwright OS deps are already baked into the Dockerfile; only install the browser binary here.
 pnpm exec playwright install chromium
 playwright-cli --version

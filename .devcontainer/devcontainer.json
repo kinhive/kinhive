@@ -26,15 +26,6 @@
 		// User configuration is installed by dotfiles into /home/node/.config/opencode.
 		"source=kinhive-opencode-state,target=/home/node/.local/state/opencode,type=volume",
 		"source=kinhive-opencode-cache,target=/home/node/.cache/opencode,type=volume",
-		// uv tool installs (Python tooling, e.g. LEANN core + MCP server). Survives
-		// container rebuilds so `uv tool install leann-core` doesn't redownload PyTorch + CUDA every time.
-		"source=kinhive-uv-tools,target=/home/node/.uv-tools,type=volume",
-		// LEANN embedding-model cache (HuggingFace Contriever, ~88 MB). Without this
-		// volume the model re-downloads on every rebuild, blocking the first index build.
-		"source=kinhive-hf-cache,target=/home/node/.cache/huggingface,type=volume",
-		// LEANN project registry (~/.leann/projects.json + servers/). Tiny but needed
-		// so `leann list` and `leann_search` know which indexes exist after a rebuild.
-		"source=kinhive-leann-registry,target=/home/node/.leann,type=volume",
 		// Optional X11 socket mount: used for headed browser debugging
 		// (`playwright-cli open --headed`) when a host X server is available.
 		"source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
@@ -49,12 +40,6 @@
 		"LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}",
 		"CODEX_LB_API_KEY": "${localEnv:CODEX_LB_API_KEY}",
 		"DEEPSEEK_API_KEY": "${localEnv:DEEPSEEK_API_KEY}",
-		// uv reads these to keep tool installs inside the persistent kinhive-uv-tools volume
-		// rather than ~/.local/share/uv (which is overlayed inside the container).
-		"UV_TOOL_DIR": "/home/node/.uv-tools/tools",
-		"UV_TOOL_BIN_DIR": "/home/node/.uv-tools/bin",
-		"UV_LINK_MODE": "copy",
-		"PATH": "/home/node/.uv-tools/bin:${containerEnv:PATH}",
 		"RUSTC_WRAPPER": "sccache",
 		"SCCACHE_DIR": "/home/node/.cache/sccache"
 	},

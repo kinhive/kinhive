@@ -4,12 +4,6 @@ USER root
 # install Rust dependencies at image build time.
 RUN sudo apt-get update && sudo apt-get install -y cmake clang libssl-dev pkg-config mold
 
-# Install uv (Astral package/tool manager). uv lives in /usr/local/bin so it survives
-# any user-home volume mount and is available to every shell from container start.
-# uv is the canonical way to install LEANN's CLI + MCP server (Story 58).
-RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin INSTALLER_NO_MODIFY_PATH=1 sh \
-    && uv --version
-
 # Install Playwright Chromium system dependencies at image build time.
 # Baking these in avoids needing --with-deps on each container create, which is slow and requires root.
 # keep playwright version in sync with package.json
