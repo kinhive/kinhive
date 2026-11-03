@@ -11,13 +11,50 @@ Each host runs the same stack from `docker-compose.prod.yml`:
 - **backend** (`backend-rs`) — HTTP API plus the Iroh QUIC/UDP P2P endpoint. State lives on the
   `backend-data` named volume mounted at `/data`, with the event store, blob/doc stores and the
   node identity under `/data/iroh` (§ Data volume).
-- **web** — static UI + `/api` reverse proxy to the backend on `127.0.0.1`.
+- **web** — static UI + `/api` reverse proxy to the backend over the compose network.
 - **proxy** (optional, Story 72) — Caddy answering the public web port with an
-  HTTP basic-auth challenge and reverse-proxying to the web UI on loopback
+  HTTP basic-auth challenge and reverse-proxying to the web UI's published loopback port
   (owner-only web access).
 
-All containers use `network_mode: host`. The Iroh endpoint must see raw UDP and the host's
-IPv6 address to accept direct peer connections; Docker NAT would break both.
+`backend` and `web` share the `kinhive-net` bridge network (`specs/deployment-security.md`
+§ "Network Perimeter"). The HTTP control plane is reachable from the web container only, while
+the Iroh UDP port stays published 1:1 for peers:
+
+```mermaid
+flowchart LR
+    peer["remote peers"] -->|"UDP IROH_BIND_PORT"| backend
+    subgraph host["host"]
+        perimeter["perimeter proxy (Caddy)"] -->|"loopback WEB_PORT"| web
+        subgraph net["kinhive-net (bridge, IPv6)"]
+            web -->|"backend:46815, not published"| backend
+        end
+    end
+```
+
+### Network perimeter
+
+- The API (`BACKEND_STATS_PORT`, default `46815`) is reachable only from the `web` container: it
+  listens on `::` inside the container network and is never published on the host, so `ss -tln`
+  shows no listener for it and a container outside `kinhive-net` has no route to it.
+- The Iroh QUIC port is published 1:1 (`IROH_BIND_PORT`, UDP). The sync plane must stay
+  directly reachable, and the pinned port means peers do not need hole punching
+  (`specs/endpoint-runtime.md` § "UDP Bind Port Pinning").
+- The web UI publishes `WEB_PORT` on `WEB_PUBLISH_HOST` (`127.0.0.1` in the Ansible flow), so
+  the perimeter proxy or an SSH tunnel reaches it and nothing else does. Set `WEB_PUBLISH_HOST=`
+  (empty) in `.env` to publish on every interface on a host without a proxy.
+
+The network enables IPv6 with fixed subnets (`KINHIVE_NET_V4_SUBNET` / `KINHIVE_NET_V4_GATEWAY`,
+`KINHIVE_NET_V6_SUBNET` / `KINHIVE_NET_V6_GATEWAY`). The direct IPv6 QUIC path — the majority of
+transfer traffic on this setup — only survives if Docker can forward the pinned UDP port over
+IPv6, which needs that explicit config; without it peers fall back to relays. Override the
+subnets in `.env` when the defaults overlap the host's own addressing.
+
+If the live measurement (§ Live direct-path gate) shows the direct path degrading, the
+documented fallback is host networking with the API left on its loopback default: remove
+`networks:`/`ports:`, set `network_mode: host` on `backend` and `web`, and unset
+`BACKEND_STATS_HOST` (the binary then binds `127.0.0.1,::1`; `specs/operator-auth.md`
+§ "Network Binding"). The delegated-auth contract and the firewall defaults are unchanged by
+that fallback.
 
 ## Images
 
@@ -120,18 +157,71 @@ For a host with ID `123` on `srvNN.mikr.us`:
 | ------------------------------------------ | ---------------- | ------- | ----------------------------------- |
 | Iroh QUIC (UDP)                            | `IROH_BIND_PORT` | `20123` | `srvNN.mikr.us:20123` (UDP)         |
 | Caddy login challenge + `/api` proxy (TCP) | `WEB_PORT`       | `30123` | `https://serwer-30123.mikrus.cloud` |
-| Web UI (loopback only)                     | —                | `3000`  | proxied by Caddy; SSH-tunnel target |
+| Web UI (published on loopback)             | `WEB_PORT`       | `3000`  | proxied by Caddy; SSH-tunnel target |
 | SSH                                        | —                | `10123` | `ssh root@srvNN.mikr.us -p10123`    |
 
 `IROH_BIND_PORT` pins the QUIC/UDP socket to the forwarded port (see
 `specs/endpoint-runtime.md` § "UDP Bind Port Pinning") so peers connect directly instead of
-hole punching or relaying. `BACKEND_STATS_PORT` stays at its default (`46815`) and the
-backend binds it to `127.0.0.1` (`specs/operator-auth.md` § "Network Binding"): only the
-web server on the same host can reach the API, and every `/api` route additionally
-requires the admin token.
+hole punching or relaying. `BACKEND_STATS_PORT` stays at its default (`46815`) and is
+reachable from inside `kinhive-net` only: the backend publishes no TCP port, so nothing on the
+host or on the network can open it, and every `/api` route additionally requires the admin
+token (`specs/operator-auth.md`). Reach the API on a host through the container
+(`docker compose exec backend …`) or through the web UI — there is no host port to curl.
 
 IPv6: both hosts have their own public IPv6, so peer connections can also go IPv6-to-IPv6
 directly (no port forwarding involved).
+
+## Delegated Auth (Reverse-Proxy Integration Contract)
+
+The app performs **no user authentication** by default: there are no accounts, sessions or
+login flow, and the backend trusts its network perimeter (§ Network perimeter). The only HTTP
+credential is the node's admin token, which every `/api/*` route requires
+(`specs/operator-auth.md`). Authentication of people is delegated to whatever sits in front of
+`WEB_PORT` — the contract below says what that component owes the deployment.
+
+### Postures
+
+| Posture             | Who authenticates                                                                 | What reaches `WEB_PORT`            |
+| ------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
+| External auth proxy | nginx `auth_request`, traefik `ForwardAuth`, or the shipped Caddy login challenge | the proxy only, on loopback        |
+| LAN-only            | the network itself                                                                | hosts on the LAN, no proxy in path |
+
+TLS termination and rate limiting are the proxy's (or the hosting provider's) job; the app
+assumes both are in place. Neither replaces the admin-token gate: behind the shipped Caddy the
+owner authenticates once and Caddy injects the pinned token upstream.
+
+### Header contract
+
+`packages/web/src/server.mts` forwards request headers to the backend verbatim, so a client that
+can reach `WEB_PORT` can supply any header. The proxy therefore owns header hygiene:
+
+| The proxy must set              | The proxy must strip from the client request first |
+| ------------------------------- | -------------------------------------------------- |
+| `X-Forwarded-Proto`             | `X-Forwarded-User`                                 |
+| `X-Forwarded-For`               | `Remote-User`                                      |
+| `X-Forwarded-Host`              | `X-Auth-*` (every header of that family)           |
+| `X-Forwarded-User` (after auth) |                                                    |
+
+The app never reads these headers for an authorization decision — they are operator signals
+for the proxy and its access log.
+
+### Firewall behavior
+
+The Ansible `base` role applies default-deny inbound with allows for SSH, the web port (TCP)
+and the Iroh QUIC port (UDP). Docker publishes container ports through its own iptables chains,
+which accept traffic ahead of ufw's INPUT chain, so **Docker-published ports bypass ufw**: the
+compose `ports:` declarations are the authoritative allow-list of the deployment, and the ufw
+rules guard host-level listeners (the perimeter proxy's public port, sshd). See
+`specs/deployment-security.md` § "Firewall Defaults".
+
+## Live direct-path gate
+
+The bridge topology must not push peers onto relays. Before it serves real traffic, run the
+two-host measurement used for the original deployment: create a share on host A, mint an
+invite, redeem it from host B, transfer a representative payload, then read the Iroh UDP
+counters and confirm direct traffic dominates relay traffic on both families. A regression to
+relay-only blocks the rollout and selects the fallback in § Network perimeter. The deploy gate's
+`connectionpath` measurement reports each peer's path on every later deploy.
 
 ## Automated deployment with Ansible (recommended)
 
@@ -148,12 +238,15 @@ ansible-playbook -i <private-inventory> playbooks/site.yml
 The real inventory (hostnames, SSH ports, key paths) and the GHCR PAT live in a
 private directory **outside git** — the repository only contains placeholder
 values. Per-host ports derive from the `mikrus_id` variable (`IROH_BIND_PORT` =
-`20000+ID`, public web port = `30000+ID`). The web UI binds loopback only; the
-`proxy` role's Caddy takes the public web port behind a login challenge
-(Story 72, below). The `base` role also installs and enables a
+`20000+ID`, public web port = `30000+ID`). The web container serves the UI
+inside `kinhive-net` and publishes it on loopback; the `proxy` role's Caddy
+takes the public web port behind a login challenge (Story 72, below). The
+`base` role also installs and enables a
 host firewall (`ufw`) that allows only SSH, `WEB_PORT` (TCP) and `IROH_BIND_PORT`
-(UDP) — set `kinhive_firewall_enabled: false` for hosts that carry an external
-firewall. The SSH allow covers the LOCAL sshd port
+(UDP); Docker-published ports bypass ufw, so the compose `ports:` list is the
+deployment's authoritative allow-list and the ufw rules guard the host-level
+listeners. Set `kinhive_firewall_enabled: false` for hosts that carry an
+external firewall. The SSH allow covers the LOCAL sshd port
 (`kinhive_sshd_listen_port`, `22` by default): on mikr.us the external
 `kinhive_ssh_port` (`10000+ID`) is NAT'd to it. Double-check both values
 before the first run. The
@@ -282,8 +375,9 @@ connectionpath PASS  2 peer(s): 2 direct, 0 relay
 | `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                              |
 | `connectionpath` | no known peer reports `connectionPath: unknown`; `SKIP` while no peer has joined                                                               |
 
-The gate only reads (`docker inspect`/`cp`/`logs` and the loopback API); it never restarts the
-stack. `--only <gate[,gate]>` measures a subset — a diagnostic aid, not a deploy path.
+The gate only reads (`docker inspect`/`cp`/`logs`/`exec` and the backend API — through the web
+container when the backend publishes no host port); it never restarts the stack.
+`--only <gate[,gate]>` measures a subset — a diagnostic aid, not a deploy path.
 
 The gate runs before the release record is written, so a host records only releases that passed
 it (§ Releasing an image tag).
@@ -312,16 +406,16 @@ override in `.env` is only for a temporary rollback (§ Images).
 Then create a share in the web UI on host A, generate a ticket, and redeem it from host B's
 UI. Files sync directly between the two hosts over QUIC.
 
-Manual setups serve the web UI directly on `WEB_PORT`; the Story 72 login
-challenge is opt-in via the `proxy` compose profile, whose Caddyfile the
-`proxy` Ansible role renders and validates.
+Manual setups reach the web UI on `WEB_PUBLISH_HOST` (`127.0.0.1` by default, i.e. an SSH
+tunnel, or the Story 72 login challenge via the `proxy` compose profile, whose Caddyfile the
+`proxy` Ansible role renders and validates). Put `WEB_PUBLISH_HOST=` (empty) in `.env` to serve
+the UI on every host interface of a setup that has no proxy in front.
 
-The web server's bind address comes from `WEB_HOST`
-(`specs/web-infrastructure.md` § "Bind Address", WEBHOST-001): unset binds
-`127.0.0.1`, a set-but-empty value binds all interfaces. Compose passes `WEB_HOST`
-through (`${WEB_HOST:-}`), so manual setups keep serving the web UI on every
-interface; the Caddy topology (and the Ansible flow) sets `WEB_HOST=127.0.0.1` so
-only the local `proxy` can reach the UI.
+The container's own bind address comes from `WEB_HOST`
+(`specs/web-infrastructure.md` § "Bind Address", WEBHOST-001): unset binds `127.0.0.1` inside
+the container, a set-but-empty value binds all interfaces. Compose passes
+`${WEB_HOST:-0.0.0.0}` so the published port has something to forward to; without a publish the
+app default keeps the UI on the container's loopback.
 
 ## Admin token
 
@@ -403,11 +497,12 @@ passwords never reach a log. Requests without credentials show up with status
 
 ### Rollout
 
-Prerequisite: the web image must honor `WEB_HOST` so the web UI binds loopback
-(Story 72 web slice, WEBHOST-001); the `kinhive` role writes
-`WEB_HOST=127.0.0.1`, and an image built before that slice ignores the knob —
-until it rolls out, the internal port is closed to the outside by the host
-firewall only.
+Prerequisite: the web image must honor `WEB_HOST` so the UI binds inside the
+container (Story 72 web slice, WEBHOST-001); the `kinhive` role writes
+`WEB_HOST=0.0.0.0` and publishes the port on `127.0.0.1`, so only the local
+`proxy` reaches the UI. An image built before that slice ignores the knob and
+keeps the UI on the container's loopback, where the published port cannot reach
+it.
 
 1. Create the three secret files per host (`chmod 600`) and keep the password in
    the password manager.
@@ -478,7 +573,13 @@ in `<private-secrets>/backend_admin_token_<host>`.
 
 - Peers connect only via relay (slow): check that `IROH_BIND_PORT` matches the forwarded UDP
   port and that the host firewall allows UDP on it (`ss -ulpn | grep <port>` shows the
-  listening socket).
+  listening socket). On a bridge deployment also confirm the published UDP mapping survived
+  (`docker compose ps`) and that the network kept its IPv6 config
+  (`docker network inspect <project>_kinhive-net`); a network recreated without it drops the
+  direct IPv6 path (§ Network perimeter).
+- `connection refused` reaching `BACKEND_STATS_PORT` from the host: expected — the API is not
+  published on the host (§ Network perimeter). Use `docker compose exec backend …`, the deploy
+  gate, or the web UI instead.
 - `bind_addr`/startup failure mentioning the port: something else already holds the pinned
   UDP port — `IROH_BIND_PORT` must be unique per host.
 - Identity changed after a restart: the `backend-data` volume was recreated or `secret.key`

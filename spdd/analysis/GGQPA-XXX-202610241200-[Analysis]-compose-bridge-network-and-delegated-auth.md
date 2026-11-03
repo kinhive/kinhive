@@ -53,15 +53,19 @@ No GitHub issue — GGQPA-XXX placeholder
 
 ### Introduce
 
-- **`specs/deployment-security.md`** — new spec file with `§ "Network Perimeter"`, `§ "Delegated Auth Contract"`, `§ "Optional Bearer Token"`; the `/// Spec:` link target for the bearer-mode tests and the machine-readable home of the contract. Justified: `check:spec-links` requires every backend test to cite a spec section, and no existing spec covers deployment perimeter.
-- **Opt-in bearer guard** — `BACKEND_API_TOKEN` (default off) enforced by a router layer in `packages/backend/src/lib.rs`. Justified: the brief allows an opt-in mode "if it exists"; a ~small layer is the minimal defense-in-depth knob for perimeter-breach scenarios and is explicitly not an auth stack. New concept, tightly bounded.
+- **`specs/deployment-security.md`** — new spec file with `§ "Network Perimeter"`, `§ "Delegated Auth Contract"`, `§ "Firewall Defaults"` and `§ "Live Direct-Path Gate"`; the `Spec:` link target for the deployment tests and the machine-readable home of the contract. Justified: `check:spec-links` requires every backend test to cite a spec section, and no existing spec covers the deployment perimeter.
+- **Opt-in bearer guard** — superseded by the shipped admin token
+  (`specs/operator-auth.md`): every `/api/*` route already requires it, mandatorily. No
+  `BACKEND_API_TOKEN` is added — a second, opt-in token would duplicate the credential and
+  reintroduce an unauthenticated mode the deployed gate does not have. See
+  § Implementation outcome.
 - **Compose network `kinhive-net`** — dedicated bridge network (with IPv6) as the perimeter that makes "only web can reach the backend API" a topology fact.
 
 ### Business Rules
 
 - The app performs NO user authentication by default; the backend trusts its network perimeter (documented, explicit).
 - The HTTP control plane (`BACKEND_STATS_PORT=46815`) must never be reachable from outside the compose network; the Iroh QUIC/UDP port (`IROH_BIND_PORT`, e.g. `20123`) MUST remain reachable from the internet — it is the sync plane.
-- Any bearer-token mode is opt-in: env-gated (`BACKEND_API_TOKEN`), default unset/empty = off, constant-time comparison, never logged, positioned as defense in depth only.
+- The HTTP credential is the shipped admin token (`BACKEND_ADMIN_TOKEN` / `<data>/admin.token`), mandatory on every `/api/*` route, compared in constant time and never logged (`specs/operator-auth.md`). There is no second token mode.
 - Reverse-proxy contract: the proxy sets `X-Forwarded-Proto`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-User` (post-auth) and strips client-supplied `X-Forwarded-User`, `Remote-User`, `X-Auth-*` — because `packages/web/src/server.mts` forwards request headers verbatim.
 - Firewall defaults (Ansible base role): inbound default-deny; allows exactly SSH `10000+mikrus_id`/tcp, web `30000+mikrus_id`/tcp, Iroh `20000+mikrus_id`/udp; idempotent; SSH rule applied before the firewall is enabled.
 - The direct-IPv6 QUIC path (~90% of transfer traffic, measured Story 66) must not degrade silently — a live direct-vs-relay gate is a rollout blocker.
@@ -106,7 +110,7 @@ Only candidate 1 satisfies the stated intent ("ONLY the web container can reach 
 ### Open Questions
 
 1. **[RESOLVED]** Which candidate is primary — bridge network (candidate 1) per the owner's intent, with host-networking + loopback API as named fallback.
-2. **[RESOLVED]** Bearer mode scope — env `BACKEND_API_TOKEN`, default off, `/api` routes only, defense-in-depth framing (per brief).
+2. **[RESOLVED — superseded]** Bearer mode scope: no `BACKEND_API_TOKEN` is introduced. The shipped admin token (`specs/operator-auth.md`) is mandatory on every `/api/*` route, so the story's "opt-in, default off" predicate cannot be met without weakening it. See § Implementation outcome.
 3. **[DEFERRED to implementation/live run]** Final IPv6 subnet values and whether a SNAT-to-pinned-port rule is needed — decided by the live direct-QUIC gate.
 
 ## Ready-for-Canvas Checklist
@@ -116,3 +120,29 @@ Only candidate 1 satisfies the stated intent ("ONLY the web container can reach 
 - [x] Concepts mapped to code
 - [x] Approach chosen
 - [x] Open questions resolved or explicitly deferred
+
+## Implementation outcome
+
+Shipped on `feat/184-compose-bridge-network` (Story: #184), reconciled against `main` where the
+premise had moved:
+
+- **Topology.** `docker-compose.prod.yml` runs `backend` and `web` on `kinhive-net`
+  (`enable_ipv6: true`; fixed `ipam` v4 and v6 ULA subnets, all env-overridable). `backend`
+  publishes `${IROH_BIND_PORT}/udp` only and listens on `::` inside the network
+  (`BACKEND_STATS_HOST`, overridable to `0.0.0.0`); `web` reaches it at the compose DNS name
+  `backend` and publishes `${WEB_PUBLISH_HOST:-127.0.0.1}:${WEB_PORT}`, so the Story 72 Caddy
+  perimeter (still on the host network, unchanged) reaches the UI on loopback.
+- **No new token mode.** The story's opt-in `BACKEND_API_TOKEN` predicate collided with the
+  shipped mandatory admin token, so the shipped contract wins and the delegated-auth contract
+  documents the proxy's obligations instead of adding a second credential.
+- **Firewall.** `infra/roles/base` already applies default-deny with SSH/web/Iroh allows ahead
+  of `ufw --force enable`; this change adds the missing statement that Docker-published ports
+  bypass ufw and that the compose `ports:` list is the authoritative allow-list.
+- **Spec and tests.** `specs/deployment-security.md` is the new contract, enforced by
+  `packages/web/src/deployment-topology.test.mts` (compose topology plus base-role firewall
+  ordering) and `packages/web/src/server.test.mts` (verbatim header forwarding).
+- **Deploy gate.** `relay`/`connectionpath` query the API through the web container when the
+  backend publishes no host port.
+- **Live gate deferred.** The two-host direct-QUIC measurement (`specs/deployment-security.md`
+  § "Live Direct-Path Gate", marked **Not met:**) stays a rollout gate outside this change; no
+  host was deployed or restarted.

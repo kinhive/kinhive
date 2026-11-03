@@ -126,10 +126,15 @@ describe("web server", () => {
 		expect(body).toContain("console.log");
 	});
 
+	// Spec: specs/deployment-security.md § "Delegated Auth Contract" [DELEGAUTH-001, DELEGAUTH-002]
 	it("proxies API requests including body and method", async () => {
 		const res = await fetch(`${webBaseUrl}/api/echo`, {
 			method: "POST",
-			headers: { "x-test-header": "hello", "content-type": "application/json" },
+			headers: {
+				"x-test-header": "hello",
+				"x-forwarded-user": "spoofed",
+				"content-type": "application/json",
+			},
 			body: JSON.stringify({ a: 1 }),
 		});
 		const payload = (await res.json()) as {
@@ -141,6 +146,9 @@ describe("web server", () => {
 		expect(res.status).toBe(200);
 		expect(payload.method).toBe("POST");
 		expect(payload.headers["x-test-header"]).toBe("hello");
+		// Identity headers reach the backend verbatim, so the perimeter proxy —
+		// not the app — owns stripping them.
+		expect(payload.headers["x-forwarded-user"]).toBe("spoofed");
 		expect(payload.body).toBe(JSON.stringify({ a: 1 }));
 	});
 
