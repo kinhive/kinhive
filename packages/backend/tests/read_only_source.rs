@@ -212,7 +212,7 @@ async fn read_only_source_lifecycle_under_probe() -> anyhow::Result<()> {
         .record_conflict(
             &share_id,
             "notes.txt",
-            backend_rs::mirror_state::ConflictKind::IncomingSharedPathBlocked,
+            kinhive_backend::mirror_state::ConflictKind::IncomingSharedPathBlocked,
             "local file blocks sync",
         )
         .await?;
