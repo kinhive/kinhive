@@ -331,6 +331,10 @@ jobs:
     timeout-minutes: 60
     needs: [quality-and-unit, changes]
     if: needs.changes.outputs.heavy == 'true'
+    # The docker leg pushes the `sha-` tag the promotion job copies.
+    permissions:
+      contents: read
+      packages: write
     # Both knobs are hashed into the artifact cache key, so changing either one
     # rebuilds instead of restoring artifacts built with the other setting.
     env:
@@ -441,15 +445,35 @@ jobs:
         if: matrix.suite == 'docker'
         uses: docker/setup-buildx-action@v4
 
+      # The `sha-` tag is what the promotion job copies; the local load feeds the
+      # compose suite, which starts from local images.
+      - name: Image Tags
+        if: matrix.suite == 'docker'
+        id: image
+        run: |
+          echo "backend=ghcr.io/${{ github.repository }}-backend" >> "$GITHUB_OUTPUT"
+          echo "web=ghcr.io/${{ github.repository }}-web" >> "$GITHUB_OUTPUT"
+          echo "sha=sha-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+
+      # A dispatch on any other branch builds for the compose suite only: the
+      # default branch is the only ref whose images reach the registry.
+      - name: Log in to GitHub Container Registry
+        if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build Backend Image
         if: matrix.suite == 'docker'
         uses: docker/build-push-action@v7
         with:
           context: .
           file: packages/backend/Dockerfile
-          push: false
+          push: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           load: true
-          tags: kinhive-backend:latest
+          tags: ${{ steps.image.outputs.backend }}:${{ steps.image.outputs.sha }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
 
@@ -459,26 +483,18 @@ jobs:
         with:
           context: .
           file: packages/web/Dockerfile
-          push: false
+          push: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           load: true
-          tags: kinhive-web:latest
+          tags: ${{ steps.image.outputs.web }}:${{ steps.image.outputs.sha }}
           build-args: NODE_VERSION=${{ steps.nvmrc.outputs.version }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
-      - name: Save Images to Archive
+      - name: Tag Images For Compose
         if: matrix.suite == 'docker'
         run: |
-          docker save kinhive-backend:latest kinhive-web:latest \
-            | gzip > /tmp/docker-images.tar.gz
-
-      - name: Upload Images Artifact
-        if: matrix.suite == 'docker'
-        uses: actions/upload-artifact@v7
-        with:
-          name: docker-images-${{ github.sha }}
-          path: /tmp/docker-images.tar.gz
-          retention-days: 1
+          docker tag "${{ steps.image.outputs.backend }}:${{ steps.image.outputs.sha }}" kinhive-backend:latest
+          docker tag "${{ steps.image.outputs.web }}:${{ steps.image.outputs.sha }}" kinhive-web:latest
 
       - name: Create Compose Test Data Directories
         if: matrix.suite == 'docker'
@@ -527,13 +543,13 @@ jobs:
         if: always() && matrix.suite == 'docker'
         run: sudo rm -rf "${{ github.workspace }}/.data/compose-e2e"
 
-  # Skipped with the heavy suite: without a docker leg there is no images
-  # artifact to push, and a batch that leaves every image input untouched has
-  # nothing new to publish.
+  # Skipped with the heavy suite: without a docker leg there is no `sha-` tag to
+  # promote, and a batch that leaves every image input untouched has nothing new
+  # to publish.
   docker-image-publish:
     name: Docker Image Publish
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     needs: [heavy-suite]
     if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     permissions:
@@ -541,17 +557,12 @@ jobs:
       packages: write
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Download Images Artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: docker-images-${{ github.sha }}
-          path: /tmp
-
-      - name: Load Docker Images
-        run: docker load < /tmp/docker-images.tar.gz
+      - name: Image Tags
+        id: image
+        run: |
+          echo "backend=ghcr.io/${{ github.repository }}-backend" >> "$GITHUB_OUTPUT"
+          echo "web=ghcr.io/${{ github.repository }}-web" >> "$GITHUB_OUTPUT"
+          echo "sha=sha-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -560,42 +571,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Docker Metadata (backend)
-        id: meta-backend
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ github.repository }}-backend
-          tags: |
-            type=ref,event=branch
-            type=sha,prefix=sha-
-            type=raw,value=latest,enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-
-      - name: Docker Metadata (web)
-        id: meta-web
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ github.repository }}-web
-          tags: |
-            type=ref,event=branch
-            type=sha,prefix=sha-
-            type=raw,value=latest,enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-
-      - name: Tag and Push Backend Image
+      # Registry-side manifest copy: no checkout, no pull, no layers in flight.
+      - name: Promote Image Tags
         env:
-          TAGS: ${{ steps.meta-backend.outputs.tags }}
+          BACKEND_IMAGE: ${{ steps.image.outputs.backend }}
+          WEB_IMAGE: ${{ steps.image.outputs.web }}
+          SOURCE_TAG: ${{ steps.image.outputs.sha }}
         run: |
-          while IFS= read -r tag; do
-            [ -n "$tag" ] || continue
-            docker tag kinhive-backend:latest "$tag"
-            docker push "$tag"
-          done <<< "$TAGS"
-
-      - name: Tag and Push Web Image
-        env:
-          TAGS: ${{ steps.meta-web.outputs.tags }}
-        run: |
-          while IFS= read -r tag; do
-            [ -n "$tag" ] || continue
-            docker tag kinhive-web:latest "$tag"
-            docker push "$tag"
-          done <<< "$TAGS"
+          for image in "$BACKEND_IMAGE" "$WEB_IMAGE"; do
+            docker buildx imagetools create \
+              -t "${image}:latest" \
+              -t "${image}:${GITHUB_REF_NAME}" \
+              "${image}:${SOURCE_TAG}"
+          done
