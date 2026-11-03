@@ -1,0 +1,328 @@
+#!/usr/bin/env bash
+# Live deploy gate for a Kinhive host: reports what the running stack is and
+# fails when it drifted from the deployment contract (docs/10-deployment.md
+# § Deployment gate).
+#
+# Gates:
+#   images          backend/web images match the digest pins in the compose file
+#   binary          the backend binary in the container equals the pinned image's
+#   data            /data/iroh is the named data volume, with no anonymous volume
+#   relay           the endpoint uses the production n0 relay, never the canary set
+#   connectionpath  every known peer reports a real transport path
+#
+# Read-only: docker inspect/cp/logs and the loopback API, never a restart or a
+# recreate. Exit 0 when every gate passed, 1 when one failed.
+#
+# Usage:
+#   deploy-gate.sh [--dir <deployment dir>] [--only <gate[,gate]>]
+#
+# `--dir` defaults to the directory holding this script (the Ansible role
+# installs it next to the compose file). `--only` is a diagnostic aid for
+# measuring one gate at a time.
+set -uo pipefail
+
+DIR=""
+ONLY=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dir)
+            DIR="${2:?--dir needs a value}"
+            shift 2
+            ;;
+        --only)
+            ONLY="${2:?--only needs a value}"
+            shift 2
+            ;;
+        -h | --help)
+            sed -n '2,21p' "$0"
+            exit 0
+            ;;
+        *)
+            echo "deploy-gate: unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+DIR="${DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+COMPOSE_FILE="$DIR/docker-compose.prod.yml"
+BIN_PATH=/usr/local/bin/backend-rs
+DEFAULT_API_PORT=46815
+
+GATES=0
+FAILURES=0
+LINES=()
+
+record() { # record <gate> <PASS|FAIL|WARN|SKIP> <detail>
+    local gate="$1" result="$2"
+    shift 2
+    GATES=$((GATES + 1))
+    [ "$result" = FAIL ] && FAILURES=$((FAILURES + 1))
+    LINES+=("$(printf '%-14s %-4s %s' "$gate" "$result" "$*")")
+}
+
+selected() {
+    [ -z "$ONLY" ] && return 0
+    case ",$ONLY," in
+        *",$1,"*) return 0 ;;
+    esac
+    return 1
+}
+
+compose() { (cd "$DIR" && docker compose -f "$COMPOSE_FILE" "$@"); }
+container_of() { compose ps -q "$1" 2>/dev/null | head -n1; }
+env_of() {
+    docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" 2>/dev/null |
+        sed -n "s/^$2=//p"
+}
+short() { printf '%s' "${1:0:12}"; }
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "deploy-gate: docker is not installed on this host" >&2
+    exit 2
+fi
+if [ ! -f "$COMPOSE_FILE" ]; then
+    echo "deploy-gate: $COMPOSE_FILE not found (wrong --dir?)" >&2
+    exit 2
+fi
+
+BACKEND_CID=$(container_of backend)
+WEB_CID=$(container_of web)
+COMPOSE_JSON=""
+
+pin_of() { # pin_of <service> — the image reference the compose file resolves to
+    if [ -z "$COMPOSE_JSON" ]; then
+        COMPOSE_JSON=$(compose config --format json 2>/dev/null)
+    fi
+    [ -n "$COMPOSE_JSON" ] || return 0
+    printf '%s' "$COMPOSE_JSON" |
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["services"].get(sys.argv[1], {}).get("image", ""))' "$1"
+}
+
+check_pinned_image() { # <service> <cid>
+    local service="$1" cid="$2" pin repo digest image_id candidate measured=""
+    pin=$(pin_of "$service")
+    if [ -z "$cid" ]; then
+        record images FAIL "$service: container is not running"
+        return
+    fi
+    if [ -z "$pin" ]; then
+        record images FAIL "$service: no image reference in $COMPOSE_FILE"
+        return
+    fi
+    case "$pin" in
+        *@sha256:*) ;;
+        *)
+            record images FAIL "$service: pin is not a digest ($pin)"
+            return
+            ;;
+    esac
+    repo="${pin%@*}"
+    digest="${pin##*@}"
+    image_id=$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)
+    while IFS= read -r candidate; do
+        case "$candidate" in
+            "$repo"@*) measured="$candidate" ;;
+        esac
+    done <<<"$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$image_id" 2>/dev/null)"
+    if [ -z "$measured" ]; then
+        record images FAIL "$service: the running image has no digest for $repo (locally built image)"
+    elif [ "${measured##*@}" = "$digest" ]; then
+        record images PASS "$service $measured"
+    else
+        record images FAIL "$service runs ${measured##*@}, pin is $digest ($repo)"
+    fi
+}
+
+gate_images() {
+    check_pinned_image backend "$BACKEND_CID"
+    check_pinned_image web "$WEB_CID"
+}
+
+container_file_hash() { # <container or image> <path> — the file's sha256, empty when absent
+    local source="$1" path="$2" listing
+    listing=$(docker cp "$source:$path" - 2>/dev/null | tar -t -f - 2>/dev/null)
+    [ -n "$listing" ] || return 0
+    docker cp "$source:$path" - 2>/dev/null | tar -xO -f - 2>/dev/null | sha256sum | cut -d' ' -f1
+}
+
+gate_binary() {
+    local pin created running image
+    if [ -z "$BACKEND_CID" ]; then
+        record binary SKIP "backend container is not running"
+        return
+    fi
+    pin=$(pin_of backend)
+    running=$(container_file_hash "$BACKEND_CID" "$BIN_PATH")
+    if [ -z "$running" ]; then
+        record binary WARN "no $BIN_PATH in the running container — it does not look like the deployment image"
+        return
+    fi
+    if [ -z "$pin" ]; then
+        record binary WARN "no backend image pin to compare against"
+        return
+    fi
+    created=$(docker create --pull=never "$pin" 2>/dev/null)
+    if [ -z "$created" ]; then
+        record binary WARN "pinned image $pin is not present on this host"
+        return
+    fi
+    image=$(container_file_hash "$created" "$BIN_PATH")
+    docker rm -f "$created" >/dev/null 2>&1
+    if [ -n "$image" ] && [ "$running" = "$image" ]; then
+        record binary PASS "backend-rs matches the pinned image ($(short "$running"))"
+    else
+        record binary WARN "backend-rs $(short "$running") differs from the pinned image $(short "$image") — hot-patched build, the image digest does not describe the running code"
+    fi
+}
+
+gate_data() {
+    local mounts verdict result detail missing="" name
+    if [ -z "$BACKEND_CID" ]; then
+        record data SKIP "backend container is not running"
+        return
+    fi
+    mounts=$(docker inspect -f '{{json .Mounts}}' "$BACKEND_CID" 2>/dev/null)
+    if [ -z "$mounts" ]; then
+        record data FAIL "cannot read the backend container's mounts"
+        return
+    fi
+    verdict=$(printf '%s' "$mounts" | python3 -c '
+import json, re, sys
+
+ANONYMOUS = re.compile(r"^[0-9a-f]{64}$")
+mounts = json.load(sys.stdin)
+iroh = [m for m in mounts if m.get("Destination") == "/data/iroh"]
+anonymous = [m for m in mounts if ANONYMOUS.match(str(m.get("Name", "")))]
+if not iroh:
+    print("FAIL\tnothing is mounted at /data/iroh")
+elif len(iroh) > 1:
+    print("FAIL\t%d mounts at /data/iroh" % len(iroh))
+elif iroh[0].get("Type") != "volume":
+    print("FAIL\t/data/iroh is a %s mount (%s), expected the named data volume" % (iroh[0].get("Type"), iroh[0].get("Source")))
+elif ANONYMOUS.match(str(iroh[0].get("Name", ""))):
+    print("FAIL\tanonymous volume %s is mounted at /data/iroh instead of the named data volume" % iroh[0].get("Name"))
+elif anonymous:
+    print("FAIL\tanonymous volume %s is mounted at %s" % (anonymous[0].get("Name"), anonymous[0].get("Destination")))
+else:
+    print("PASS\t/data/iroh is the named volume %s" % iroh[0].get("Name"))
+')
+    result="${verdict%%$'\t'*}"
+    detail="${verdict#*$'\t'}"
+    if [ "$result" = PASS ]; then
+        for name in secret.key tickets.sqlite3; do
+            if [ -z "$(docker cp "$BACKEND_CID:/data/iroh/$name" - 2>/dev/null | tar -t -f - 2>/dev/null)" ]; then
+                missing="$missing $name"
+            fi
+        done
+        if [ -n "$missing" ]; then
+            result=FAIL
+            detail="/data/iroh on the named volume is missing:$missing"
+        else
+            detail="$detail; identity and event store present"
+        fi
+    fi
+    record data "$result" "$detail"
+}
+
+api_probe() { # api_probe <path> — prints an HTTP 200 body, or nothing
+    local port="${API_PORT:-$DEFAULT_API_PORT}"
+    [ -n "${TOKEN:-}" ] || return 0
+    curl -fsS -m 10 -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$port/api/$1" 2>/dev/null
+}
+
+load_api_access() {
+    API_PORT=$(env_of "$BACKEND_CID" BACKEND_STATS_PORT)
+    API_PORT="${API_PORT:-$DEFAULT_API_PORT}"
+    TOKEN=$(env_of "$BACKEND_CID" BACKEND_ADMIN_TOKEN)
+    if [ -z "$TOKEN" ]; then
+        TOKEN=$(docker cp "$BACKEND_CID:/data/iroh/admin.token" - 2>/dev/null |
+            tar -xO -f - 2>/dev/null | tr -d '\r\n')
+    fi
+}
+
+gate_relay() {
+    local body relay canary started
+    if [ -z "$BACKEND_CID" ]; then
+        record relay SKIP "backend container is not running"
+        return
+    fi
+    if [ -z "$TOKEN" ]; then
+        record relay FAIL "no admin token (BACKEND_ADMIN_TOKEN or /data/iroh/admin.token)"
+        return
+    fi
+    body=$(api_probe nodeInfo)
+    if [ -z "$body" ]; then
+        record relay FAIL "backend API did not answer on 127.0.0.1:$API_PORT"
+        return
+    fi
+    relay=$(printf '%s' "$body" |
+        python3 -c 'import json,sys; print((json.load(sys.stdin).get("nodeAddr") or {}).get("relayUrl") or "")')
+    case "$relay" in
+        *.relay.n0.iroh.link*) ;;
+        *)
+            record relay FAIL "endpoint relay is '$relay', expected the production n0 relay set"
+            return
+            ;;
+    esac
+    started=$(docker inspect -f '{{.State.StartedAt}}' "$BACKEND_CID" 2>/dev/null)
+    canary=$(docker logs --since "$started" "$BACKEND_CID" 2>&1 | grep -c 'iroh-canary')
+    if [ "$canary" != 0 ]; then
+        record relay FAIL "$canary iroh-canary log line(s) since the container started"
+        return
+    fi
+    record relay PASS "$relay; no iroh-canary lines since start"
+}
+
+gate_connectionpath() {
+    local body verdict
+    if [ -z "$BACKEND_CID" ]; then
+        record connectionpath SKIP "backend container is not running"
+        return
+    fi
+    if [ -z "$TOKEN" ]; then
+        record connectionpath SKIP "no admin token"
+        return
+    fi
+    body=$(api_probe peers)
+    if [ -z "$body" ]; then
+        record connectionpath FAIL "GET /api/peers did not answer on 127.0.0.1:$API_PORT"
+        return
+    fi
+    verdict=$(printf '%s' "$body" | python3 -c '
+import json, sys
+
+paths = [peer.get("connectionPath", "unknown") for peer in json.load(sys.stdin)]
+if not paths:
+    print("SKIP\tno peers joined yet")
+elif "unknown" in paths:
+    print("FAIL\t%d of %d peer(s) report connectionPath=unknown" % (paths.count("unknown"), len(paths)))
+elif "direct" in paths:
+    print("PASS\t%d peer(s): %d direct, %d relay" % (len(paths), paths.count("direct"), paths.count("relay")))
+else:
+    print("WARN\t%d peer(s), all relay" % len(paths))
+')
+    record connectionpath "${verdict%%$'\t'*}" "${verdict#*$'\t'}"
+}
+
+selected images && gate_images
+selected binary && gate_binary
+selected data && gate_data
+if selected relay || selected connectionpath; then
+    load_api_access
+    selected relay && gate_relay
+    selected connectionpath && gate_connectionpath
+fi
+
+printf 'deploy gate — %s\n\n' "$DIR"
+printf '%-14s %-4s %s\n' gate result detail
+for line in "${LINES[@]}"; do
+    printf '%s\n' "$line"
+done
+
+if [ "$FAILURES" -eq 0 ]; then
+    printf '\ndeploy-gate: PASS (%d gates)\n' "$GATES"
+    exit 0
+fi
+printf '\ndeploy-gate: FAIL (%d of %d gates failed)\n' "$FAILURES" "$GATES"
+exit 1

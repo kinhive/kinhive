@@ -1,0 +1,114 @@
+---
+# A host deployed with the data volume mounted at /data carries an anonymous
+# volume at /data/iroh (the image declares that path as a VOLUME), which shadows
+# the named data volume. Move that state onto the named volume once, before the
+# recreated container starts (docs/10-deployment.md § Data volume).
+
+- name: Find the running backend container
+  ansible.builtin.command:
+    argv: [docker, compose, -f, "{{ kinhive_compose_file }}", ps, -q, backend]
+    chdir: "{{ kinhive_dir }}"
+  register: kinhive_backend_container
+  changed_when: false
+  failed_when: false
+
+- name: Read the running backend container
+  ansible.builtin.command:
+    argv: [docker, inspect, "{{ kinhive_backend_container.stdout | trim }}"]
+  register: kinhive_backend_inspect
+  changed_when: false
+  failed_when: false
+  when: kinhive_backend_container.stdout | trim | length > 0
+
+- name: Read the backend's mounts
+  ansible.builtin.set_fact:
+    kinhive_backend_mounts: "{{ (kinhive_backend_inspect.stdout | default('[]', true) | from_json | first | default({'Mounts': []}, true)).Mounts | default([]) }}"
+
+- name: Classify the backend's data mounts
+  ansible.builtin.set_fact:
+    kinhive_iroh_mount: "{{ (kinhive_backend_mounts | selectattr('Destination', 'equalto', '/data/iroh') | list | first) | default({}, true) }}"
+    kinhive_legacy_data_mount: "{{ (kinhive_backend_mounts | selectattr('Destination', 'equalto', '/data') | list | first) | default({}, true) }}"
+
+- name: Note whether the Iroh data directory is on an anonymous volume
+  ansible.builtin.set_fact:
+    kinhive_shadow_mount: "{{ kinhive_iroh_mount if (kinhive_iroh_mount.Name | default('') is match('^[0-9a-f]{64}$')) else {} }}"
+
+- name: Probe the node identity in both volumes
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    get_checksum: true
+  loop:
+    - name: target
+      path: "{{ kinhive_legacy_data_mount.Source | default('/nonexistent') }}/secret.key"
+    - name: shadow
+      path: "{{ kinhive_shadow_mount.Source | default('/nonexistent') }}/secret.key"
+  loop_control:
+    label: "{{ item.name }}"
+  register: kinhive_identity_probe
+
+- name: Classify the identity probes
+  ansible.builtin.set_fact:
+    kinhive_target_identity_present: "{{ (kinhive_identity_probe.results | selectattr('item.name', 'equalto', 'target') | first).stat.exists }}"
+    kinhive_shadow_identity_present: "{{ (kinhive_identity_probe.results | selectattr('item.name', 'equalto', 'shadow') | first).stat.exists }}"
+    kinhive_migrate_shadow: "{{ (kinhive_identity_probe.results | selectattr('item.name', 'equalto', 'shadow') | first).stat.exists and not (kinhive_identity_probe.results | selectattr('item.name', 'equalto', 'target') | first).stat.exists and kinhive_legacy_data_mount.Source is defined }}"
+
+- name: Refuse to guess when both volumes hold a node identity
+  ansible.builtin.fail:
+    msg: >-
+      Both {{ kinhive_legacy_data_mount.Name | default('/data') }} and the
+      shadowing volume {{ kinhive_shadow_mount.Name | default('unknown') }} hold
+      a secret.key. Decide which one is authoritative, remove the other, and
+      re-run (docs/10-deployment.md § Data volume).
+  when:
+    - kinhive_target_identity_present | bool
+    - kinhive_shadow_identity_present | bool
+
+- name: Stop when the shadowed state has no named volume to move to
+  ansible.builtin.fail:
+    msg: >-
+      The backend keeps its state in the anonymous volume
+      {{ kinhive_shadow_mount.Name | default('unknown') }} and no named volume is
+      mounted at /data. Move the tree onto a named volume by hand before
+      switching the compose file (docs/10-deployment.md § Data volume).
+  when:
+    - kinhive_shadow_identity_present | bool
+    - kinhive_legacy_data_mount.Source is not defined
+
+- name: Stop the stack before moving the shadowed state
+  ansible.builtin.command:
+    argv: [docker, compose, -f, "{{ kinhive_compose_file }}", stop]
+    chdir: "{{ kinhive_dir }}"
+  when: kinhive_migrate_shadow | bool
+
+- name: Copy the shadowed state onto the named volume
+  ansible.builtin.copy:
+    src: "{{ kinhive_shadow_mount.Source }}/"
+    dest: "{{ kinhive_legacy_data_mount.Source }}/"
+    remote_src: true
+    mode: preserve
+  when: kinhive_migrate_shadow | bool
+
+- name: Read the copied node identity
+  ansible.builtin.stat:
+    path: "{{ kinhive_legacy_data_mount.Source }}/secret.key"
+    get_checksum: true
+  register: kinhive_migrated_identity
+  when: kinhive_migrate_shadow | bool
+
+- name: Assert the copied identity matches the shadowed one
+  ansible.builtin.assert:
+    that:
+      - kinhive_migrated_identity.stat.checksum == (kinhive_identity_probe.results | selectattr('item.name', 'equalto', 'shadow') | first).stat.checksum
+    fail_msg: >-
+      The copied secret.key does not match the shadowing volume. The stack is
+      stopped: restore the named volume from backup and migrate by hand
+      (docs/10-deployment.md § Data volume).
+  when: kinhive_migrate_shadow | bool
+
+- name: Report the migrated state
+  ansible.builtin.debug:
+    msg: >-
+      Moved the node state from the shadowing volume
+      {{ kinhive_shadow_mount.Name }} onto {{ kinhive_legacy_data_mount.Name }};
+      the old volume is left in place — remove it after a verified restart.
+  when: kinhive_migrate_shadow | bool

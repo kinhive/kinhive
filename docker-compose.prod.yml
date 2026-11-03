@@ -22,9 +22,16 @@
 #                       default and the web server reaches it over loopback.
 #                       Every /api route requires the admin token
 #                       (specs/operator-auth.md).
+#
+# Images (docs/10-deployment.md § Images):
+#   Both services pull a digest-pinned reference. The value after `:-` is the
+#   recorded pin; `KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` in .env override
+#   it for a temporary rollback (a digest, never a tag). The deploy gate
+#   (scripts/deploy-gate.sh) compares the pin with the digest the host runs and
+#   fails the deploy on drift.
 services:
   backend:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-kinhive}/kinhive-backend:latest
+    image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/baterja/kinhive-backend@sha256:78db9d85671051bc92d917a8f97b127b3e022285c8ba4c7d33b2f832110ecdab}
     restart: unless-stopped
     network_mode: host
     environment:
@@ -36,7 +43,11 @@ services:
       BACKEND_ADMIN_TOKEN: ${BACKEND_ADMIN_TOKEN:-}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
-      - backend-data:/data
+      # The whole state tree lives on one named volume, mounted at the Iroh data
+      # directory. Compose names it <project>_backend-data after the deployment
+      # directory; the volume root holds the tree directly and nothing else may
+      # be mounted under /data (docs/10-deployment.md § Data volume).
+      - backend-data:/data/iroh
       # Host directories with shared/synced files, if used:
       # - ${SHARES_DIR:-./shares}:/shares
       # - ${SYNC_DIR:-./sync}:/sync
@@ -48,7 +59,7 @@ services:
       start_period: 10s
 
   web:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-kinhive}/kinhive-web:latest
+    image: ${KINHIVE_WEB_IMAGE:-ghcr.io/baterja/kinhive-web@sha256:3278a5f36d0e25dd097d699cacf2407a58166cff28e16102cd3ea87d366fcade}
     command: ["node", "src/server.mts"]
     restart: unless-stopped
     network_mode: host

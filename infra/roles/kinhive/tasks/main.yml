@@ -16,6 +16,12 @@
     dest: "{{ kinhive_dir }}/docker-compose.prod.yml"
     mode: "0644"
 
+- name: Install the deploy gate next to the compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../scripts/deploy-gate.sh"
+    dest: "{{ kinhive_dir }}/deploy-gate.sh"
+    mode: "0755"
+
 - name: Check the pinned admin token file exists (operator host)
   delegate_to: localhost
   become: false
@@ -46,6 +52,9 @@
     dest: "{{ kinhive_dir }}/.env"
     mode: "0600"
   no_log: true
+
+- name: Keep the node state on the named data volume
+  ansible.builtin.include_tasks: data-volume.yml
 
 - name: Check GHCR PAT file exists (operator host)
   delegate_to: localhost
@@ -126,3 +135,27 @@
   retries: 6
   delay: 5
   until: api_probe.status == 401
+
+# Measures what the host actually runs: image digests against the pins, the data
+# volume shape, the relay set and the peer connection paths. The report goes into
+# the play output; drift fails the play (docs/10-deployment.md § Deployment gate).
+- name: Run the deploy gate
+  ansible.builtin.command:
+    argv:
+      [bash, "{{ kinhive_dir }}/deploy-gate.sh", "--dir", "{{ kinhive_dir }}"]
+    chdir: "{{ kinhive_dir }}"
+  register: kinhive_deploy_gate
+  changed_when: false
+  failed_when: false
+
+- name: Report the deploy gate measurements
+  ansible.builtin.debug:
+    msg: "{{ kinhive_deploy_gate.stdout_lines }}"
+
+- name: Fail the play when the deploy gate reports drift
+  ansible.builtin.assert:
+    that:
+      - kinhive_deploy_gate.rc == 0
+    fail_msg: >-
+      The deploy gate reported drift — see the measurements above;
+      docs/10-deployment.md § Deployment gate explains each gate.
