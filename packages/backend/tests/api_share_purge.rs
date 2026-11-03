@@ -248,7 +248,10 @@ async fn purged_owned_share_is_dropped_but_source_files_survive() -> anyhow::Res
             .await?
             .iter()
             .filter(|t| t.share_id == share_id)
-            .all(|t| matches!(t.status, backend_rs::ticket_policy::TicketStatus::Revoked)),
+            .all(|t| matches!(
+                t.status,
+                kinhive_backend::ticket_policy::TicketStatus::Revoked
+            )),
         "no ticket may stay active for a purged share"
     );
     assert_eq!(

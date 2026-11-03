@@ -46,7 +46,9 @@ done
 
 DIR="${DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 COMPOSE_FILE="$DIR/docker-compose.prod.yml"
-BIN_PATH=/usr/local/bin/backend-rs
+# The backend binary moved to /usr/local/bin/kinhive-backend with the crate
+# rename; containers and pins published before it still carry the old path.
+BIN_NAMES="/usr/local/bin/kinhive-backend /usr/local/bin/backend-rs"
 DEFAULT_API_PORT=46815
 
 GATES=0
@@ -139,6 +141,10 @@ gate_images() {
     check_pinned_image web "$WEB_CID"
 }
 
+file_present() { # <container or image> <path>
+    docker cp "$1:$2" - 2>/dev/null | tar -t -f - 2>/dev/null | grep -q .
+}
+
 container_file_hash() { # <container or image> <path> — the file's sha256, empty when absent
     local source="$1" path="$2" listing
     listing=$(docker cp "$source:$path" - 2>/dev/null | tar -t -f - 2>/dev/null)
@@ -146,16 +152,31 @@ container_file_hash() { # <container or image> <path> — the file's sha256, emp
     docker cp "$source:$path" - 2>/dev/null | tar -xO -f - 2>/dev/null | sha256sum | cut -d' ' -f1
 }
 
+bin_path() { # <container or image> — the first known binary path present
+    local source="$1" candidate
+    for candidate in $BIN_NAMES; do
+        if file_present "$source" "$candidate"; then
+            printf '%s' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
 gate_binary() {
-    local pin created running image
+    local pin created running image running_path image_path
     if [ -z "$BACKEND_CID" ]; then
         record binary SKIP "backend container is not running"
         return
     fi
     pin=$(pin_of backend)
-    running=$(container_file_hash "$BACKEND_CID" "$BIN_PATH")
+    if ! running_path=$(bin_path "$BACKEND_CID"); then
+        record binary WARN "no backend binary at $BIN_NAMES in the running container — it does not look like the deployment image"
+        return
+    fi
+    running=$(container_file_hash "$BACKEND_CID" "$running_path")
     if [ -z "$running" ]; then
-        record binary WARN "no $BIN_PATH in the running container — it does not look like the deployment image"
+        record binary WARN "no $running_path in the running container — it does not look like the deployment image"
         return
     fi
     if [ -z "$pin" ]; then
@@ -167,12 +188,14 @@ gate_binary() {
         record binary WARN "pinned image $pin is not present on this host"
         return
     fi
-    image=$(container_file_hash "$created" "$BIN_PATH")
+    image_path=$(bin_path "$created") || image_path=""
+    image=""
+    [ -n "$image_path" ] && image=$(container_file_hash "$created" "$image_path")
     docker rm -f "$created" >/dev/null 2>&1
     if [ -n "$image" ] && [ "$running" = "$image" ]; then
-        record binary PASS "backend-rs matches the pinned image ($(short "$running"))"
+        record binary PASS "${running_path##*/} matches the pinned image ($(short "$running"))"
     else
-        record binary WARN "backend-rs $(short "$running") differs from the pinned image $(short "$image") — hot-patched build, the image digest does not describe the running code"
+        record binary WARN "${running_path##*/} $(short "$running") differs from the pinned image $(short "$image") — hot-patched build, the image digest does not describe the running code"
     fi
 }
 

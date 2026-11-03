@@ -5,13 +5,13 @@
 use rusqlite::{Connection, OptionalExtension};
 use tempfile::tempdir;
 
-use backend_rs::event_emitter::{emit, ticket_event};
-use backend_rs::ticket_policy::{
+use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::ticket_policy::{
     TicketConstraint, TicketPolicyEngine, TicketStatus, constraints_display_label,
     default_constraints,
 };
-use backend_rs::ticket_reducer::TicketEvent;
-use backend_rs::ticket_store::{SqliteTicketStore, StoredIssuedTicket, StoredJoinedTicket};
+use kinhive_backend::ticket_reducer::TicketEvent;
+use kinhive_backend::ticket_store::{SqliteTicketStore, StoredIssuedTicket, StoredJoinedTicket};
 
 async fn fresh_store() -> (SqliteTicketStore, tempfile::TempDir) {
     let dir = tempdir().expect("temp dir");
@@ -248,7 +248,7 @@ async fn store_and_evaluate_cedar_policy() {
         .unwrap();
     assert_eq!(constraints_display_label(&record.constraints), "max 2 uses");
 
-    let ctx = backend_rs::ticket_policy::JoinContext {
+    let ctx = kinhive_backend::ticket_policy::JoinContext {
         current_timestamp: 100,
         use_count: record.use_count,
     };

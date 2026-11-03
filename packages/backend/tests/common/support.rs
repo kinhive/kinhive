@@ -7,12 +7,12 @@ use axum::http::header;
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::{Router, body::Body};
-use backend_rs::admin_token;
-use backend_rs::ticket_policy::TicketConstraint;
-use backend_rs::{
+use http_body_util::BodyExt;
+use kinhive_backend::admin_token;
+use kinhive_backend::ticket_policy::TicketConstraint;
+use kinhive_backend::{
     AppState, ServerHandles, auth::AuthHook, create_app_from_endpoint, create_app_with_state,
 };
-use http_body_util::BodyExt;
 use rusqlite::{Connection, OptionalExtension};
 use tempfile::{TempDir, tempdir};
 
@@ -37,7 +37,7 @@ impl TestNode {
         let auth_hook = AuthHook::new();
         // Persistent identity across restarts (production stores the key in the
         // data dir): grants and entitlements are bound to the node id.
-        let secret_key = backend_rs::load_or_create_secret_key(data_dir.path())?;
+        let secret_key = kinhive_backend::load_or_create_secret_key(data_dir.path())?;
         // Relay disabled: both test nodes are on loopback so direct QUIC works,
         // and skipping relay registration avoids external-network round trips.
         let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::N0)

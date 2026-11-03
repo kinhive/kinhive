@@ -113,7 +113,7 @@ async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("before.txt entry missing from the joiner doc"))?
         .content_hash();
 
-    let share_key = backend_rs::blob_auth::ShareId::from_share_id(&share_id);
+    let share_key = kinhive_backend::blob_auth::ShareId::from_share_id(&share_id);
     assert!(
         node_b
             .state
@@ -124,8 +124,8 @@ async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
         "startup must index the already-shared before.txt before the joiner serves"
     );
 
-    let internal = backend_rs::blob_auth::InternalBlobAllowList::new();
-    let decision = backend_rs::blob_auth::authorize_blob_access(
+    let internal = kinhive_backend::blob_auth::InternalBlobAllowList::new();
+    let decision = kinhive_backend::blob_auth::authorize_blob_access(
         &node_a.state.ticket_store,
         &node_b.state.our_node_id,
         &before_hash,
@@ -138,7 +138,7 @@ async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
         "the owner must authorize the restarted joiner's fetch of an already-shared file: {decision:?}"
     );
 
-    let (bytes, _) = backend_rs::sync::multi_source_download::get_bytes_multi_source(
+    let (bytes, _) = kinhive_backend::sync::multi_source_download::get_bytes_multi_source(
         &node_b.state,
         &share_id,
         &before_hash.to_string(),

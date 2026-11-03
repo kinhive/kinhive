@@ -1,8 +1,8 @@
 mod common;
 
 use axum::body::Body;
-use backend_rs::event_emitter::{emit_strict, ticket_event};
 use http::{Request, StatusCode};
+use kinhive_backend::event_emitter::{emit_strict, ticket_event};
 use tower::ServiceExt;
 
 use common::support::{json_body, post_json, with_app, with_app_state};
@@ -41,7 +41,7 @@ async fn invite_create_returns_valid_invite_string() -> anyhow::Result<()> {
         );
 
         // Verify the invite can be deserialized back.
-        let parsed = backend_rs::space_invite::SpaceInvite::from_string_repr(invite_str)?;
+        let parsed = kinhive_backend::space_invite::SpaceInvite::from_string_repr(invite_str)?;
         assert_eq!(parsed.space_id, space_id);
         assert!(!parsed.entitlement_id.is_empty());
         assert_eq!(parsed.source_nodes.len(), 1);
@@ -110,7 +110,7 @@ async fn invite_list_returns_entitlements_for_space() -> anyhow::Result<()> {
         // transitions Pending→Claimed only on ConsumerBound (use_count check).
         let tickets = state.ticket_store.list_projected_issued_tickets().await?;
         let ticket = tickets.iter().find(|t| t.share_id == space_id).unwrap();
-        use backend_rs::ticket_reducer::TicketEvent as TE;
+        use kinhive_backend::ticket_reducer::TicketEvent as TE;
         let events = vec![
             ticket_event(
                 &ticket.id,

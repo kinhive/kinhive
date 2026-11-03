@@ -1,11 +1,13 @@
 mod common;
 
 use axum::body::Body;
-use backend_rs::event_emitter::{emit, ticket_event};
-use backend_rs::ticket_policy::{JoinContext, TicketConstraint, TicketPolicyEngine, TicketStatus};
-use backend_rs::ticket_reducer::TicketEvent;
-use backend_rs::ticket_store::StoredIssuedTicket;
 use http::{Request, StatusCode};
+use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::ticket_policy::{
+    JoinContext, TicketConstraint, TicketPolicyEngine, TicketStatus,
+};
+use kinhive_backend::ticket_reducer::TicketEvent;
+use kinhive_backend::ticket_store::StoredIssuedTicket;
 use rusqlite::Connection;
 use tower::ServiceExt;
 
@@ -698,7 +700,7 @@ async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<
         let invite_str = invite_json["invite"].as_str().unwrap();
 
         // Parse the invite, clear source_nodes, re-encode
-        let mut parsed = backend_rs::space_invite::SpaceInvite::from_string_repr(invite_str)?;
+        let mut parsed = kinhive_backend::space_invite::SpaceInvite::from_string_repr(invite_str)?;
         parsed.source_nodes.clear();
         let modified_invite = parsed.to_string_repr();
 

@@ -7,7 +7,7 @@ fn main() -> anyhow::Result<()> {
         )
     })?;
 
-    let json = backend_rs::openapi_json_pretty()?;
+    let json = kinhive_backend::openapi_json_pretty()?;
     let path = PathBuf::from(out_path);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;

@@ -13,9 +13,9 @@ use common::test_download_cluster::TestDownloadCluster;
 use futures::StreamExt;
 use iroh_blobs::api::downloader::ContentDiscovery;
 
-use backend_rs::domain::trust_reducer::TrustCaps;
-use backend_rs::sync::content_discovery::RegistryDiscovery;
-use backend_rs::sync::multi_source_download::get_bytes_multi_source;
+use kinhive_backend::domain::trust_reducer::TrustCaps;
+use kinhive_backend::sync::content_discovery::RegistryDiscovery;
+use kinhive_backend::sync::multi_source_download::get_bytes_multi_source;
 
 const SPACE: &str = "space-content-discovery";
 

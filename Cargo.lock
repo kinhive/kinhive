@@ -259,44 +259,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "backend-rs"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "axum-macros",
- "bytes",
- "cedar-policy",
- "chrono",
- "data-encoding",
- "dotenvy",
- "futures",
- "futures-util",
- "http",
- "http-body-util",
- "iroh",
- "iroh-blobs",
- "iroh-docs",
- "iroh-gossip",
- "libc",
- "notify",
- "rusqlite",
- "serde",
- "serde_json",
- "smallvec",
- "tempfile",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "unicode-normalization",
- "utoipa",
- "uuid",
- "walkdir",
-]
-
-[[package]]
 name = "backon"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2389,6 +2351,44 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653"
 dependencies = [
  "cpufeatures 0.2.17",
+]
+
+[[package]]
+name = "kinhive-backend"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "axum-macros",
+ "bytes",
+ "cedar-policy",
+ "chrono",
+ "data-encoding",
+ "dotenvy",
+ "futures",
+ "futures-util",
+ "http",
+ "http-body-util",
+ "iroh",
+ "iroh-blobs",
+ "iroh-docs",
+ "iroh-gossip",
+ "libc",
+ "notify",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "smallvec",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+ "utoipa",
+ "uuid",
+ "walkdir",
 ]
 
 [[package]]

@@ -11,7 +11,7 @@ Pure functions with no I/O or external dependencies. Run before every commit.
 **Backend:**
 
 ```bash
-cargo test -p backend-rs --lib
+cargo test -p kinhive-backend --lib
 ```
 
 Files: `packages/backend/src/**/*.rs` (functions with `#[test]`)
@@ -113,7 +113,7 @@ Budget thresholds include 15% tolerance. Budgets are defined as constants in the
 ```bash
 # Fast sanity check (2–3m)
  pnpm lint && pnpm format:check && \
-  cargo test -p backend-rs --lib && \
+  cargo test -p kinhive-backend --lib && \
   pnpm --filter @kinhive/web test:unit && \
   cargo test --manifest-path packages/backend/Cargo.toml --test api && \
   pnpm test:e2e:quick
@@ -151,7 +151,7 @@ pnpm --filter @kinhive/web test:unit -- handleClick  # vitest pattern matching
 The `.github/workflows/` (if exists) or `pnpm test:ci` command orchestrates:
 
 1. **Lint** (`pnpm lint && pnpm format:check`) — ESLint + Prettier
-2. **Backend Tier 0** (`cargo test -p backend-rs --lib`)
+2. **Backend Tier 0** (`cargo test -p kinhive-backend --lib`)
 3. **Frontend Tier 0** (`pnpm --filter @kinhive/web test:unit`)
 4. **Backend Tier 1** (`cargo test --manifest-path packages/backend/Cargo.toml --test api`)
 5. **Backend Tier 2** (`cargo test --manifest-path packages/backend/Cargo.toml --test mirror_reconciliation`)

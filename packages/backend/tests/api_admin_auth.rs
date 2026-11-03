@@ -3,10 +3,10 @@
 
 mod common;
 
-use backend_rs::admin_token;
 use common::support::{TestNode, json_body, post_json};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use kinhive_backend::admin_token;
 use tower::ServiceExt;
 
 fn bearer(token: &str) -> (http::HeaderName, http::HeaderValue) {

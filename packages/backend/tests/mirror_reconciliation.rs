@@ -5,8 +5,8 @@
 //! - Reader local extras that block incoming shared paths
 //! - Proper conflict detection and recording
 
-use backend_rs::mirror_state::{ConflictKind, MirrorEntry, PathKind};
-use backend_rs::reconciler::{
+use kinhive_backend::mirror_state::{ConflictKind, MirrorEntry, PathKind};
+use kinhive_backend::reconciler::{
     IncomingManifestEntry, ReconciliationAction, ReconciliationInput, plan_reconciliation,
 };
 

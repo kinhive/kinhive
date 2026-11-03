@@ -17,7 +17,6 @@ mod common;
 
 use std::time::Duration;
 
-use backend_rs::blob_auth::{BlobAccessDecision, InternalBlobAllowList, authorize_blob_access};
 use common::peer_auth::cross_whitelist;
 use common::share_list_query::list_shares;
 use common::share_peers_query::list_share_peers;
@@ -26,6 +25,9 @@ use common::support::{TestNode, get_request, json_body, post_json, wait_until};
 use common::three_peer::{fetch_blob_from, file_hash, wait_for_doc_entry, wait_for_file};
 use common::ticket_string_helper::generate_ticket;
 use http::StatusCode;
+use kinhive_backend::blob_auth::{
+    BlobAccessDecision, InternalBlobAllowList, authorize_blob_access,
+};
 use tower::ServiceExt;
 
 /// POST /api/invites/create on `node`, returning status + body so a refusal
@@ -223,7 +225,7 @@ async fn access_through_read_joiner_never_exceeds_read() -> anyhow::Result<()> {
     // No path through a non-owner mints Write: Write tickets need the
     // namespace secret that only the creator holds.
     assert!(
-        backend_rs::services::share_service::issue_ticket(
+        kinhive_backend::services::share_service::issue_ticket(
             &node_b.state,
             &share_id,
             "Write",
@@ -236,7 +238,7 @@ async fn access_through_read_joiner_never_exceeds_read() -> anyhow::Result<()> {
         "a Read joiner must not be able to mint a Write ticket for S"
     );
     assert!(
-        backend_rs::services::share_service::issue_ticket(
+        kinhive_backend::services::share_service::issue_ticket(
             &node_c.state,
             &share_id,
             "Write",
@@ -251,7 +253,7 @@ async fn access_through_read_joiner_never_exceeds_read() -> anyhow::Result<()> {
     // Control: the same call on the owner succeeds, so the two denials above
     // prove a capability ceiling rather than a broken mint path.
     assert!(
-        backend_rs::services::share_service::issue_ticket(
+        kinhive_backend::services::share_service::issue_ticket(
             &node_a.state,
             &share_id,
             "Write",

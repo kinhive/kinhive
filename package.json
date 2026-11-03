@@ -6,7 +6,7 @@
 	"scripts": {
 		"build:web": "turbo run build --filter=@kinhive/web",
 		"build": "pnpm build:web && pnpm build:backend",
-		"dev:backend": "cargo run --manifest-path packages/backend/Cargo.toml --bin backend-rs",
+		"dev:backend": "cargo run --manifest-path packages/backend/Cargo.toml --bin kinhive-backend",
 		"build:backend": "cargo build --release --manifest-path packages/backend/Cargo.toml",
 		"dev:web": "turbo run dev --filter=@kinhive/web",
 		"dev:all": "concurrently -n backend,web -c cyan,green \"pnpm dev:backend\" \"pnpm dev:web\"",

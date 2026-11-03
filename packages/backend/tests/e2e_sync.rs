@@ -739,7 +739,7 @@ async fn foreign_ticket_join_rejects_unknown_entitlement() -> anyhow::Result<()>
     cross_whitelist(&node_a, &node_b);
 
     // Parse the invite and replace the entitlement_id with a bogus one.
-    let mut invite = backend_rs::space_invite::SpaceInvite::from_string_repr(&ticket)?;
+    let mut invite = kinhive_backend::space_invite::SpaceInvite::from_string_repr(&ticket)?;
     invite.entitlement_id = "00000000-0000-0000-0000-000000000000".to_string();
     let modified = invite.to_string_repr();
 
@@ -785,7 +785,7 @@ async fn foreign_ticket_join_rejects_entitlement_from_other_ticket() -> anyhow::
 
     // Construct a modified invite: take invite for share_one but swap in
     // ent_two (which belongs to a different ticket/share).
-    let mut invite = backend_rs::space_invite::SpaceInvite::from_string_repr(&ticket_one)?;
+    let mut invite = kinhive_backend::space_invite::SpaceInvite::from_string_repr(&ticket_one)?;
     invite.entitlement_id = ent_two;
     let modified = invite.to_string_repr();
 

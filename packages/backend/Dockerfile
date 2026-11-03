@@ -32,7 +32,7 @@ FROM gcr.io/distroless/cc-debian13 AS runtime
 
 WORKDIR /app
 
-COPY --from=builder /app/target/release/backend-rs /usr/local/bin/backend-rs
+COPY --from=builder /app/target/release/kinhive-backend /usr/local/bin/kinhive-backend
 COPY --from=builder /app/target/release/health-probe /usr/local/bin/health-probe
 
 # The binary reads migrations from the compile-time CARGO_MANIFEST_DIR path.
@@ -48,4 +48,4 @@ ENV BACKEND_STATS_PORT=46815
 
 EXPOSE 46815
 
-CMD ["/usr/local/bin/backend-rs"]
+CMD ["/usr/local/bin/kinhive-backend"]

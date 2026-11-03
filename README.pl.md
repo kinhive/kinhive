@@ -210,7 +210,7 @@ Trasy share-ticket i share-join są utrzymane tylko dla wybranych testów przez 
 
 | Zmienna                          | Domyślna                    | Cel                                                                              |
 | -------------------------------- | --------------------------- | -------------------------------------------------------------------------------- |
-| `BACKEND_STATS_PORT`             | `46815`                     | Port HTTP API dla `backend-rs`                                                   |
+| `BACKEND_STATS_PORT`             | `46815`                     | Port HTTP API dla `kinhive-backend`                                              |
 | `BACKEND_STATS_HOST`             | `127.0.0.1`                 | Interfejs, do którego binduje się HTTP API (w sieciach kontenerowych: `0.0.0.0`) |
 | `BACKEND_ADMIN_TOKEN`            | generowany                  | Nadpisanie tokena admina (domyślnie: `<IROH_DATA_DIR>/admin.token`)              |
 | `IROH_DATA_DIR`                  | `.data/iroh`                | Katalog stanu backendu dla danych Iroh i SQLite                                  |

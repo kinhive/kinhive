@@ -18,14 +18,14 @@ use common::test_download_cluster::TestDownloadCluster;
 use iroh_blobs::Hash;
 use iroh_docs::store::Query;
 
-use backend_rs::blob_auth::{
+use kinhive_backend::blob_auth::{
     BlobAccessDecision, BlobShareIndex, InternalBlobAllowList, ShareId, authorize_blob_access,
 };
-use backend_rs::domain::event_emitter::{emit_strict, peer_event};
-use backend_rs::domain::peer_reducer::PeerEvent;
-use backend_rs::domain::trust_reducer::TrustCaps;
-use backend_rs::sync::multi_source_download::get_bytes_multi_source;
-use backend_rs::ticket_store::SqliteTicketStore;
+use kinhive_backend::domain::event_emitter::{emit_strict, peer_event};
+use kinhive_backend::domain::peer_reducer::PeerEvent;
+use kinhive_backend::domain::trust_reducer::TrustCaps;
+use kinhive_backend::sync::multi_source_download::get_bytes_multi_source;
+use kinhive_backend::ticket_store::SqliteTicketStore;
 
 const SHARE: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const OTHER_SHARE: &str = "2222222222222222222222222222222222222222222222222222222222222222";
@@ -233,7 +233,7 @@ async fn blob_fetches_are_deny_by_default_on_the_wire() -> Result<()> {
 // ── Startup index rebuild ───────────────────────────────────────────────────
 
 async fn doc_entry_hash(
-    state: &Arc<backend_rs::AppState>,
+    state: &Arc<kinhive_backend::AppState>,
     doc_id: iroh_docs::NamespaceId,
     key: &str,
 ) -> Option<Hash> {
@@ -301,7 +301,7 @@ async fn rebuild_blob_share_index_registers_all_entry_kinds() -> Result<()> {
 
     let fresh = BlobShareIndex::new();
     let removed_share_ids = node.state.ticket_store.removed_share_ids().await?;
-    let rebuilt = backend_rs::services::share_service::rebuild_blob_share_index(
+    let rebuilt = kinhive_backend::services::share_service::rebuild_blob_share_index(
         &node.state.docs,
         &fresh,
         &removed_share_ids,

@@ -13,8 +13,8 @@ use anyhow::Result;
 use bytes::Bytes;
 use common::test_download_cluster::TestDownloadCluster;
 
-use backend_rs::domain::trust_reducer::TrustCaps;
-use backend_rs::sync::multi_source_download::get_bytes_multi_source;
+use kinhive_backend::domain::trust_reducer::TrustCaps;
+use kinhive_backend::sync::multi_source_download::get_bytes_multi_source;
 
 const SPACE: &str = "space-multi-peer";
 
@@ -155,19 +155,19 @@ async fn announce_after_download_registers_consumer_as_provider() -> Result<()> 
     // QUIC stream to completion before asserting registration. The
     // production helper spawns fire-and-forget tasks, which under parallel
     // test load can still be in-flight when the assertion polls.
-    let targets = backend_rs::protocol::content_announce::eligible_announce_targets(
+    let targets = kinhive_backend::protocol::content_announce::eligible_announce_targets(
         &cluster.nodes[0].state,
         SPACE,
     )
     .await?;
-    let announcement = backend_rs::protocol::content_announce::ContentAnnouncement {
+    let announcement = kinhive_backend::protocol::content_announce::ContentAnnouncement {
         space_id: SPACE.to_string(),
         content_hashes: vec![hash.to_string()],
     };
     for target in &targets {
         let node_id: iroh::EndpointId = target.parse().expect("valid endpoint id");
         let addr = iroh::EndpointAddr::from(node_id);
-        backend_rs::protocol::content_announce::announce_content_to_peer(
+        kinhive_backend::protocol::content_announce::announce_content_to_peer(
             &cluster.nodes[0].state.endpoint,
             addr,
             &announcement,

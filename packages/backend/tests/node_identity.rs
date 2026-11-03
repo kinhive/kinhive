@@ -2,7 +2,7 @@
 //!
 //! Spec: specs/endpoint-runtime.md § "Node Identity Persistence"
 
-use backend_rs::{auth::AuthHook, create_app_with_state};
+use kinhive_backend::{auth::AuthHook, create_app_with_state};
 
 /// Two starts over the same data dir must present the same node identity —
 /// tickets, entitlements and trust grants are keyed to it.

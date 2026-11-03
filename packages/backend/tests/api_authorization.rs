@@ -1,10 +1,10 @@
 mod common;
 
 use axum::body::Body;
-use backend_rs::event_emitter::{emit, peer_event, ticket_event};
-use backend_rs::ticket_reducer::TicketEvent;
-use backend_rs::{auth::AuthHook, create_app};
 use http::{Request, StatusCode};
+use kinhive_backend::event_emitter::{emit, peer_event, ticket_event};
+use kinhive_backend::ticket_reducer::TicketEvent;
+use kinhive_backend::{auth::AuthHook, create_app};
 use std::str::FromStr;
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -171,13 +171,13 @@ async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> a
     let peer_id = iroh::SecretKey::from_bytes(&[7u8; 32]).public();
 
     let store =
-        backend_rs::ticket_store::SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+        kinhive_backend::ticket_store::SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
             .await?;
     emit(
         &store,
         &[peer_event(
             peer_id.to_string(),
-            backend_rs::peer_reducer::PeerEvent::Whitelisted {
+            kinhive_backend::peer_reducer::PeerEvent::Whitelisted {
                 node_id: peer_id.to_string(),
             },
         )],
@@ -187,7 +187,7 @@ async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> a
 
     let (app, handles) = create_app(dir.path().to_path_buf(), AuthHook::new()).await?;
     let token: std::sync::Arc<str> = std::sync::Arc::from(
-        backend_rs::admin_token::load_or_create_admin_token(dir.path())?,
+        kinhive_backend::admin_token::load_or_create_admin_token(dir.path())?,
     );
     let app = with_test_credentials(app, token);
     let node_info_resp = app
@@ -375,7 +375,8 @@ async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Resul
         let invite_b_str = invite2["invite"].as_str().unwrap();
 
         // Parse invite B and swap in entitlement A
-        let mut parsed_b = backend_rs::space_invite::SpaceInvite::from_string_repr(invite_b_str)?;
+        let mut parsed_b =
+            kinhive_backend::space_invite::SpaceInvite::from_string_repr(invite_b_str)?;
         parsed_b.entitlement_id = ent_a_id.to_string();
         let modified_invite = parsed_b.to_string_repr();
 
@@ -430,7 +431,7 @@ async fn share_join_rejects_entitlement_from_different_space_when_ticket_string_
             invites.push(invite);
         }
 
-        let mut parsed_b = backend_rs::space_invite::SpaceInvite::from_string_repr(
+        let mut parsed_b = kinhive_backend::space_invite::SpaceInvite::from_string_repr(
             invites[1]["invite"].as_str().unwrap(),
         )?;
         assert_eq!(parsed_b.space_id, space_ids[1]);

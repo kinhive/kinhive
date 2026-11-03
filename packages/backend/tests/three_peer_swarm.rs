@@ -163,7 +163,7 @@ async fn providers_of(node: &TestNode, share_id: &str, hash: &iroh_blobs::Hash) 
 
 /// Run one read-sync cycle on `node` for `share_id`.
 async fn sync_once(node: &TestNode, share_id: &str, root: &Path) -> anyhow::Result<()> {
-    backend_rs::services::share_service::sync_read_mirror_once(
+    kinhive_backend::services::share_service::sync_read_mirror_once(
         &node.state,
         share_id.parse()?,
         root.to_path_buf(),
