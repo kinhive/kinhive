@@ -28,7 +28,7 @@ Kinhive to monorepo do udostępniania lokalnych folderów jako kontrolowanych do
 ### Wymagania
 
 - Node.js 26 (`.nvmrc`)
-- pnpm 10.33.0 (`packageManager` w `package.json`)
+- pnpm 12.16.1 (`packageManager` w `package.json`)
 - Rust stable (`rust-toolchain.toml`)
 - Docker — wyłącznie do testów wielu peerów przez compose
 

@@ -8,7 +8,7 @@
 
 ## Toolchain
 
-- rust stable (see `rust-toolchain.toml`), pnpm 10.33 (see `package.json` `packageManager`).
+- rust stable (see `rust-toolchain.toml`), pnpm 12.16.1 (see `package.json` `packageManager`).
 - Node/pnpm/rust/uv are provisioned via mise in the dev environment.
 
 ## SPDD workflow (enforced by lefthook — never `--no-verify`)

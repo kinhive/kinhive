@@ -2,6 +2,7 @@
 # Keeps the recorded image pins in sync: the digest-pinned references in
 # docker-compose.prod.yml and the ```dotenv block of docs/10-deployment.md
 # § Images must carry the same two values, and both must be digests.
+# The devcontainer image's pnpm pin must equal `packageManager` in package.json.
 #
 # Usage: check-image-pins.sh
 set -uo pipefail
@@ -9,6 +10,8 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE="$REPO_ROOT/docker-compose.prod.yml"
 DOC="$REPO_ROOT/docs/10-deployment.md"
+DEVCONTAINER_DOCKERFILE="$REPO_ROOT/.devcontainer/Dockerfile"
+ROOT_PACKAGE_JSON="$REPO_ROOT/package.json"
 
 fail() {
     printf 'check-image-pins: %s\n' "$*" >&2
@@ -36,3 +39,15 @@ if [ "$compose_pins" != "$doc_pins" ]; then
 fi
 
 printf 'check-image-pins: OK\n%s\n' "$compose_pins"
+
+image_pnpm=$(sed -n 's/^ARG PNPM_VERSION=\(.*\)$/\1/p' "$DEVCONTAINER_DOCKERFILE")
+pinned_pnpm=$(sed -n 's/.*"packageManager": *"pnpm@\([^"]*\)".*/\1/p' "$ROOT_PACKAGE_JSON")
+
+[ -n "$image_pnpm" ] || fail "no PNPM_VERSION default in .devcontainer/Dockerfile"
+[ -n "$pinned_pnpm" ] || fail 'no "packageManager": "pnpm@<version>" in package.json'
+
+if [ "$image_pnpm" != "$pinned_pnpm" ]; then
+    fail "devcontainer pnpm pin ($image_pnpm) disagrees with package.json packageManager ($pinned_pnpm)"
+fi
+
+printf 'check-image-pins: pnpm pin OK (%s)\n' "$pinned_pnpm"
