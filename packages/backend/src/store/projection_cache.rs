@@ -255,13 +255,18 @@ impl SqliteTicketStore {
         Ok(None)
     }
 
-    pub async fn projected_consumer_count(&self, ticket_id: &str) -> Result<u64> {
+    /// Consumer peer ids bound to an issued ticket (`ConsumerBound` events).
+    pub async fn projected_consumer_bindings(&self, ticket_id: &str) -> Result<BTreeSet<String>> {
         let stream_id = format!("ticket:{ticket_id}");
         Ok(self
             .materialize_ticket_projection(&stream_id)
             .await?
-            .map(|projection| projection.consumer_bindings.len() as u64)
-            .unwrap_or(0))
+            .map(|projection| projection.consumer_bindings)
+            .unwrap_or_default())
+    }
+
+    pub async fn projected_consumer_count(&self, ticket_id: &str) -> Result<u64> {
+        Ok(self.projected_consumer_bindings(ticket_id).await?.len() as u64)
     }
 
     pub async fn projected_consumer_binding_exists(
