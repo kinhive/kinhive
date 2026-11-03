@@ -1,9 +1,24 @@
 packages:
   - packages/*
 
-onlyBuiltDependencies:
-  - bufferutil
-  - esbuild
-  - node-datachannel
-  - utf-8-validate
-  - utp-native
+overrides:
+  fast-uri: ^3.1.9
+  devalue: ^5.9.3
+  browserslist: ^4.28.7
+  ws: ^8.21.0
+  source-map-js: ^1.2.2
+  baseline-browser-mapping: ^2.11.0
+
+storeDir: .pnpm-store
+
+allowBuilds:
+  bufferutil: true
+  esbuild: true
+  lefthook: true
+  node-datachannel: true
+  tree-sitter-javascript: false
+  tree-sitter-rust: false
+  tree-sitter-typescript: false
+  unrs-resolver: false
+  utf-8-validate: true
+  utp-native: true

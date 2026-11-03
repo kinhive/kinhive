@@ -2,7 +2,7 @@
 	"name": "kinhive",
 	"private": true,
 	"type": "module",
-	"packageManager": "pnpm@10.33.0",
+	"packageManager": "pnpm@12.16.1",
 	"scripts": {
 		"build:web": "turbo run build --filter=@kinhive/web",
 		"build": "pnpm build:web && pnpm build:backend",
@@ -76,18 +76,5 @@
 		"vitest": "^5.0.5",
 		"web-tree-sitter": "^0.26.13",
 		"yaml-language-server": "1.23.0"
-	},
-	"pnpm": {
-		"overrides": {
-			"fast-uri": "^3.1.9",
-			"devalue": "^5.9.3",
-			"browserslist": "^4.28.7",
-			"ws": "^8.21.0",
-			"source-map-js": "^1.2.2",
-			"baseline-browser-mapping": "^2.11.0"
-		},
-		"onlyBuiltDependencies": [
-			"lefthook"
-		]
 	}
 }

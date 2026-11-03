@@ -28,7 +28,7 @@ Kinhive is a monorepo for sharing local folders as access-controlled peer-to-pee
 ### Prerequisites
 
 - Node.js 26 (`.nvmrc`)
-- pnpm 10.33.0 (`packageManager` in `package.json`)
+- pnpm 12.16.1 (`packageManager` in `package.json`)
 - Rust stable (`rust-toolchain.toml`)
 - Docker, only for compose-based multi-peer testing
 
