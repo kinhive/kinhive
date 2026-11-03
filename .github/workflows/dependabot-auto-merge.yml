@@ -1,5 +1,8 @@
 name: Dependabot Auto Merge
 
+# The pull_request side runs CI (including the Dependabot Gate job) with a
+# read-only token; this workflow runs on the default branch with write
+# permissions and takes the merge decision from the gate's check run.
 on:
   workflow_run:
     workflows:
@@ -8,57 +11,230 @@ on:
       - completed
 
 permissions:
+  actions: read
+  checks: read
   contents: write
+  issues: write
   pull-requests: write
 
 jobs:
   auto-merge:
+    name: Merge On Dependabot Gate
     if: |
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'pull_request'
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - name: Merge Labeled Dependabot PR After CI
+      # The verdict and the merge decision come from main, never from code the
+      # pull request controls.
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Resolve Gate State
+        id: gate
         uses: actions/github-script@v9
         with:
           script: |
-            const prs = context.payload.workflow_run.pull_requests || [];
-            if (prs.length === 0) {
-              core.info('No pull request linked to this workflow_run.');
+            const run = context.payload.workflow_run;
+            const linked = run.pull_requests || [];
+            if (linked.length === 0) {
+              core.info('No pull request is linked to this workflow run.');
               return;
             }
 
-            const prNumber = prs[0].number;
+            const pull_number = linked[0].number;
+            core.setOutput('pull_request', pull_number);
+
             const { data: pr } = await github.rest.pulls.get({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              pull_number: prNumber
+              pull_number,
             });
 
             if (pr.user?.login !== 'dependabot[bot]') {
-              core.info(`PR #${prNumber} is not from Dependabot; skipping.`);
+              core.info(`PR #${pull_number} is not authored by Dependabot; skipping.`);
+              core.setOutput('state', 'skip');
               return;
             }
-
-            const labels = (pr.labels || []).map((l) => l.name);
-            if (!labels.includes('automerge')) {
-              core.info(`PR #${prNumber} has no 'automerge' label; skipping.`);
-              return;
-            }
-
             if (pr.state !== 'open' || pr.draft) {
-              core.info(`PR #${prNumber} is not open/mergeable state; skipping.`);
+              core.info(`PR #${pull_number} is ${pr.state}${pr.draft ? ' and draft' : ''}; skipping.`);
+              core.setOutput('state', 'skip');
+              return;
+            }
+            if (pr.head.sha !== run.head_sha) {
+              core.info(`PR #${pull_number} already moved to ${pr.head.sha}; the run for that commit decides.`);
+              core.setOutput('state', 'skip');
+              return;
+            }
+
+            const unsuccessful = ['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'];
+            let gate = null;
+            let failing = [];
+            for (let attempt = 0; attempt < 12; attempt += 1) {
+              const { data } = await github.rest.checks.listForRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: pr.head.sha,
+                per_page: 100,
+              });
+              const checks = data.check_runs.filter(
+                (check) => check.check_suite?.id === run.check_suite_id,
+              );
+              gate = checks.find((check) => check.name === 'Dependabot Gate') || null;
+              failing = checks
+                .filter((check) => unsuccessful.includes(check.conclusion))
+                .map((check) => check.name);
+              if (failing.length > 0 || gate?.status === 'completed' || attempt === 11) {
+                break;
+              }
+              await new Promise((resolve) => setTimeout(resolve, 5000));
+            }
+
+            if (failing.length > 0) {
+              core.setOutput('state', 'failure');
+              core.setOutput('failing', failing.join(', '));
+              return;
+            }
+            if (!gate) {
+              core.setOutput('state', 'missing');
+              return;
+            }
+            if (gate.conclusion !== 'success') {
+              core.setOutput('state', 'failure');
+              core.setOutput('failing', `Dependabot Gate (${gate.conclusion || gate.status})`);
+              return;
+            }
+            if (run.conclusion !== 'success') {
+              core.setOutput('state', 'failure');
+              core.setOutput('failing', `CI (${run.conclusion})`);
+              return;
+            }
+            core.setOutput('state', 'success');
+
+      - name: Download Merge Verdict
+        if: steps.gate.outputs.state == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: dependabot-gate-metadata
+          path: ${{ runner.temp }}/gate-metadata
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Evaluate Merge Policy
+        id: policy
+        if: steps.gate.outputs.state == 'success'
+        env:
+          GATE_METADATA: ${{ runner.temp }}/gate-metadata/dependabot-metadata.json
+          PULL_REQUEST: ${{ steps.gate.outputs.pull_request }}
+        run: node scripts/dependabot-merge-policy.mjs "$GATE_METADATA" "$PULL_REQUEST"
+
+      - name: Act On The Gate
+        if: always() && steps.gate.outputs.state != 'skip' && steps.gate.outputs.pull_request != ''
+        uses: actions/github-script@v9
+        env:
+          GATE_STATE: ${{ steps.gate.outputs.state }}
+          FAILING: ${{ steps.gate.outputs.failing }}
+          ELIGIBLE: ${{ steps.policy.outputs.eligible }}
+          REASON: ${{ steps.policy.outputs.reason }}
+          PULL_REQUEST: ${{ steps.gate.outputs.pull_request }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pull_number = Number(process.env.PULL_REQUEST);
+            if (!pull_number) {
+              core.info('No pull request to act on.');
+              return;
+            }
+            if (process.env.GATE_STATE === 'skip') {
+              core.info('Nothing to act on for a skipped gate state.');
+              return;
+            }
+
+            const marker = '<!-- dependabot-gate -->';
+            const commentOnce = async (body) => {
+              const { data: comments } = await github.rest.issues.listComments({
+                owner,
+                repo,
+                issue_number: pull_number,
+                per_page: 100,
+              });
+              if (comments.some((comment) => (comment.body || '').trim() === body.trim())) {
+                core.info('The same report is already on the pull request.');
+                return;
+              }
+              await github.rest.issues.createComment({ owner, repo, issue_number: pull_number, body });
+            };
+
+            if (process.env.GATE_STATE !== 'success') {
+              const failing = (process.env.FAILING || '')
+                .split(',')
+                .map((name) => name.trim())
+                .filter(Boolean)
+                .map((name) => `\`${name}\``)
+                .join(', ');
+              const blocked = failing
+                ? `failing checks: ${failing}`
+                : 'the `Dependabot Gate` check did not report';
+              await commentOnce(
+                `${marker}\nDependabot auto-merge is blocked — ${blocked}. [CI run](${process.env.RUN_URL})`,
+              );
+              return;
+            }
+
+            if (process.env.ELIGIBLE !== 'true') {
+              const reason = process.env.REASON || 'no merge verdict was produced';
+              await commentOnce(
+                `${marker}\nDependabot auto-merge holds this update for a person — ${reason}.` +
+                  '\n\nThe `Dependabot Gate` passed; only updates inside the compatible semver slot merge on their own.',
+              );
               return;
             }
 
             try {
-              await github.rest.pulls.merge({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: prNumber,
-                merge_method: 'squash'
+              await github.rest.pulls.createReview({
+                owner,
+                repo,
+                pull_number,
+                event: 'APPROVE',
+                body: 'The Dependabot Gate passed; approving this update for auto-merge.',
               });
-              core.info(`Merged PR #${prNumber}.`);
             } catch (error) {
-              core.warning(`Could not auto-merge PR #${prNumber}: ${error.message}`);
+              core.warning(`Could not approve PR #${pull_number}: ${error.message}`);
+            }
+
+            try {
+              await github.rest.issues.createLabel({
+                owner,
+                repo,
+                name: 'automerge',
+                color: '0e8a16',
+                description: 'Dependabot update the gate approved for auto-merge',
+              });
+            } catch (error) {
+              core.info(`Label 'automerge' is already present or cannot be created: ${error.message}`);
+            }
+            try {
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: pull_number,
+                labels: ['automerge'],
+              });
+            } catch (error) {
+              core.warning(`Could not label PR #${pull_number}: ${error.message}`);
+            }
+
+            try {
+              await github.rest.pulls.merge({ owner, repo, pull_number, merge_method: 'squash' });
+              core.info(`Merged PR #${pull_number}.`);
+            } catch (error) {
+              await commentOnce(
+                `${marker}\nDependabot auto-merge could not merge this pull request: ${error.message}`,
+              );
+              core.setFailed(`Merge of PR #${pull_number} failed: ${error.message}`);
             }

@@ -72,6 +72,105 @@ jobs:
           PID_RFMT=$!
           wait $PID_LINT $PID_FMT $PID_RFMT
 
+  # Compiles and unit-tests a Dependabot pull request, because nothing else on a
+  # pull request does. `pull_request` runs get a read-only token, so the job only
+  # records its verdict; dependabot-auto-merge.yml re-evaluates that verdict from
+  # main and does the writing.
+  dependabot-gate:
+    name: Dependabot Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      !github.event.pull_request.draft
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: 0
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Read pnpm Version From packageManager
+        id: pnpm-version
+        run: |
+          version=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' package.json)
+          if [ -z "$version" ]; then
+            echo "Could not parse pnpm version from package.json packageManager field"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ steps.pnpm-version.outputs.version }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install mold linker
+        run: sudo apt-get update && sudo apt-get install -y mold
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@nextest
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fetch Dependabot Metadata
+        id: dependabot-metadata
+        uses: dependabot/fetch-metadata@v3
+
+      - name: Record Merge Verdict
+        env:
+          UPDATED_DEPENDENCIES: ${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          GATE_METADATA: ${{ runner.temp }}/dependabot-gate/dependabot-metadata.json
+        run: |
+          dependencies="${UPDATED_DEPENDENCIES:-[]}"
+          if ! printf '%s' "$dependencies" | jq -e . > /dev/null 2>&1; then
+            echo "Dependabot metadata is not valid JSON; recording an empty dependency list." >&2
+            dependencies='[]'
+          fi
+          mkdir -p "$(dirname "$GATE_METADATA")"
+          printf '%s' "$dependencies" \
+            | jq --argjson pullRequest "$PULL_REQUEST" '{pullRequest: $pullRequest, dependencies: .}' \
+            > "$GATE_METADATA"
+          node scripts/dependabot-merge-policy.mjs "$GATE_METADATA" "$PULL_REQUEST"
+
+      - name: Upload Merge Verdict
+        uses: actions/upload-artifact@v7
+        with:
+          name: dependabot-gate-metadata
+          path: ${{ runner.temp }}/dependabot-gate/dependabot-metadata.json
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Backend Unit Tests
+        run: pnpm test:backend:fast
+
+      # The type-check lives in the web build, so a dependency bump that breaks
+      # it must fail here rather than on the next master run.
+      - name: Build Web
+        run: pnpm build:web
+
+      - name: Web Unit Tests
+        run: pnpm test:frontend:unit
+
   quality-and-unit:
     name: Quality And Unit Tests
     runs-on: ubuntu-latest

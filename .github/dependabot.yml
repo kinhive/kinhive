@@ -38,8 +38,8 @@ updates:
     open-pull-requests-limit: 10
     ignore:
       # iroh-blobs/docs/gossip are still 0.x, where the Cargo minor slot is the
-      # breaking one. dependabot-auto-approve reads update-type only and cannot
-      # tell 0.x apart, so these minors arrive pre-approved with `automerge`.
+      # breaking one: the merge policy refuses those updates, and ignoring them
+      # here keeps a weekly run from opening PRs nobody will auto-merge.
       # `iroh` itself is 1.x and stays on the normal patch/minor flow.
       - dependency-name: "iroh-blobs"
         update-types:
