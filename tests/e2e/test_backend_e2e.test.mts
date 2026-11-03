@@ -347,6 +347,7 @@ describe("backend E2E", () => {
 				target: string;
 				fsType: string;
 				isReadOnly: boolean;
+				isDirectory: boolean;
 			}[]
 		>(PEER1_URL, "/api/mounts");
 		expect(mounts.length).toBeGreaterThan(0);
@@ -354,6 +355,7 @@ describe("backend E2E", () => {
 		expect(mounts[0]).toHaveProperty("target");
 		expect(mounts[0]).toHaveProperty("fsType");
 		expect(mounts[0]).toHaveProperty("isReadOnly");
+		expect(mounts[0]).toHaveProperty("isDirectory");
 	});
 
 	// ── Path validation ──────────────────────────────────────────────────────

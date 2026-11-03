@@ -68,11 +68,15 @@ pub async fn node_info(State(state): State<Arc<AppState>>) -> Json<NodeInfoRespo
 fn load_mounts() -> anyhow::Result<Vec<MountInfoResponse>> {
     Ok(load_mount_descriptors()?
         .into_iter()
-        .map(|mount: MountDescriptor| MountInfoResponse {
-            source: mount.source,
-            target: mount.target,
-            fs_type: mount.fs_type,
-            is_read_only: mount.is_read_only,
+        .map(|mount: MountDescriptor| {
+            let is_directory = mount.is_directory();
+            MountInfoResponse {
+                source: mount.source,
+                target: mount.target,
+                fs_type: mount.fs_type,
+                is_read_only: mount.is_read_only,
+                is_directory,
+            }
         })
         .collect())
 }

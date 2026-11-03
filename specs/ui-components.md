@@ -244,9 +244,10 @@ Modal for managing a specific shared folder.
 ### Mount Quick Select
 
 The create-share and join-share forms render path suggestions above their path field: one
-button per writable directory mount (`isDirectoryMount`); file mounts, read-only mounts and an
-empty mount list render no suggestions, and clicking a suggestion selects its path
-(`onSelectPath`). Bound tests: `packages/web/src/client/components/__tests__/MountQuickSelect.test.mts`
+button per writable directory mount (`isDirectoryMount`, backed by the mounts API's
+`isDirectory` flag); file mounts, read-only mounts and an empty mount list render no
+suggestions, and clicking a suggestion selects its path (`onSelectPath`). Bound tests:
+`packages/web/src/client/components/__tests__/MountQuickSelect.test.mts`
 (`offers only directories as suggestions`, `excludes read-only mounts`,
 `selects the clicked suggestion path`).
 

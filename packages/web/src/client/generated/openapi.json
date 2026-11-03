@@ -1717,11 +1717,15 @@
           "source",
           "target",
           "fsType",
-          "isReadOnly"
+          "isReadOnly",
+          "isDirectory"
         ],
         "properties": {
           "fsType": {
             "type": "string"
+          },
+          "isDirectory": {
+            "type": "boolean"
           },
           "isReadOnly": {
             "type": "boolean"

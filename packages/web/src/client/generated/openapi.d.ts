@@ -676,6 +676,7 @@ export interface components {
         };
         MountInfoResponse: {
             fsType: string;
+            isDirectory: boolean;
             isReadOnly: boolean;
             source: string;
             target: string;

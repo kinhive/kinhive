@@ -183,6 +183,11 @@ Utilities for resolving filesystem mount information.
 - Returns `null` for writable paths.
 - Returns `null` for unmounted paths.
 
+### isDirectoryMount
+
+- Reads the `isDirectory` flag the mounts API reports for each entry.
+- A directory whose name contains a dot is still a directory; a file bind mount is not.
+
 ---
 
 ## Theme Toggle

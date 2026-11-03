@@ -26,7 +26,7 @@ that add no behavior beyond the listing itself. The row list is generated from
 | POST   | `/api/invites/create`        | `specs/ticket-lifecycle.md` § "Ticket Issuance", § "Invite String Format"                                         |
 | GET    | `/api/invites/list`          | OpenAPI-only (listing)                                                                                            |
 | POST   | `/api/invites/redeem`        | `specs/ticket-lifecycle.md` § "Invite String Format"; `specs/authorization.md` § "Self-Join Rejection" (JOIN-001) |
-| GET    | `/api/mounts`                | OpenAPI-only (listing)                                                                                            |
+| GET    | `/api/mounts`                | `specs/api-surface.md` § "Mount Listing"                                                                          |
 | GET    | `/api/nodeInfo`              | `specs/web-infrastructure.md` § "Express Proxy Server"                                                            |
 | GET    | `/api/openapi.json`          | OpenAPI-only (the schema document itself)                                                                         |
 | GET    | `/api/peers`                 | `specs/authorization.md` § "Peer Grant Updates"; `specs/endpoint-runtime.md` § "Connection Path Reporting"        |
@@ -49,3 +49,19 @@ that add no behavior beyond the listing itself. The row list is generated from
 | POST   | `/api/trust/grant`           | `specs/authorization.md` § "Trust API Contract" (TRUST-001)                                                       |
 | GET    | `/api/trust/grants`          | `specs/authorization.md` § "Trust API Contract" (TRUST-003)                                                       |
 | POST   | `/api/validatePath`          | `specs/space-identity.md` § "Root Path Validation"                                                                |
+
+## § Mount Listing
+
+`GET /api/mounts` lists the entries of `proc/self/mounts` whose source is a block device or a
+remote path, each with `source`, `target`, `fsType`, `isReadOnly` and `isDirectory`.
+
+`isDirectory` reports whether the mount target is a directory in the backend's filesystem view:
+true for directory targets, including those whose name contains a dot, and false for file bind
+mounts such as `/etc/hosts` and for targets that cannot be inspected. Consumers filter folder
+pickers and the Locations list on this field instead of inferring folder-ness from the target
+path's shape.
+
+Bound tests: `packages/backend/tests/api_shares.rs` (`mounts_list_items_have_expected_fields`,
+`mounts_list_reports_directory_state_from_the_filesystem`), `packages/backend/src/fs/validation.rs`
+(`mount_descriptor_reports_directory_targets_from_the_filesystem`),
+`packages/web/src/client/utils/__tests__/mountUtils.test.mts` (`isDirectoryMount`).
