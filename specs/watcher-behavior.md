@@ -137,10 +137,12 @@ The polling-fallback readiness half (first `incremental_scan()`) is UNBOUND.
 
 <!-- Informed by: [User-story-76] -->
 
-A Space root this node owns and cannot write to — a read-only mount, or a directory without
-write permission — is a **source only**: the watcher publishes its content into the
-document and the Space serves as a publisher. Remote content is never materialized back
-into such a root. A writable root stays bidirectional (watcher plus read-mirror).
+A Space root this node publishes from and cannot write to — a read-only mount, or a directory
+without write permission — is a **source only**: the watcher publishes its content into the
+document and the Space serves as a publisher, and remote content is never materialized back
+into the root. Owned shares (`shareCreate`) and write-capable joins (`shareJoin`) both run
+this path through `start_bidirectional_sync`; a writable root there stays bidirectional
+(watcher plus read-mirror). A read join is a mirror, never a source, and is covered below.
 
 `fs::validate_root_path` accepts a read-only mount for `RootPathPurpose::ShareSource` and
 still rejects it for `RootPathPurpose::DownloadTarget`. `fs::is_writable_root` answers the
