@@ -1,0 +1,16 @@
+---
+# Roll back to the release each host recorded as "previous" (Story 230).
+#
+#   ansible-playbook -i <private-inventory> playbooks/rollback.yml
+#
+# The recorded digests are replayed — not the tag, which may have moved since —
+# through the same path as a deploy: backup, recreate, verify, gate, record. The
+# record rotates, so a second rollback returns to the release you left
+# (docs/10-deployment.md § Rolling back). `scripts/release.sh rollback` wraps it.
+- name: Roll back to the previous release
+  hosts: kinhive
+  become: true
+  vars:
+    kinhive_rollback: true
+  roles:
+    - kinhive

@@ -1,9 +1,26 @@
 ---
 kinhive_dir: /opt/kinhive
 kinhive_compose_file: docker-compose.prod.yml
+# Compose file installed on the host. The released digest pins are read from the
+# copy that lands in kinhive_dir.
+kinhive_compose_src: "{{ playbook_dir }}/../../docker-compose.prod.yml"
 kinhive_image_owner: baterja
 kinhive_backend_stats_port: 46815
 kinhive_rust_log: info
+# Release input: a tag published for both images — `sha-<short>` from CI,
+# `latest`, a branch tag. Empty deploys the digest pins recorded in the compose
+# file (docs/10-deployment.md § Releasing an image tag).
+kinhive_image_tag: ""
+# Set by playbooks/rollback.yml: redeploy the release recorded under "previous".
+kinhive_rollback: false
+# Pre-deploy archive of the backend-data volume; the deploy aborts before any
+# container is replaced when it cannot be written and verified.
+kinhive_backup_image: alpine:3
+kinhive_backup_keep: 5
+kinhive_backup_dir: "{{ kinhive_dir }}/backups"
+# Passed through to deploy-gate.sh as --only; empty runs every gate. A
+# diagnostic aid, not a deploy setting on the real hosts.
+kinhive_deploy_gate_only: ""
 # GitHub PAT with read:packages for `docker login ghcr.io`. Lives OUTSIDE git;
 # override in the private inventory if it sits elsewhere.
 ghcr_pat_file: "<private-secrets>/ghcr_pat"
