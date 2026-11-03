@@ -8,7 +8,7 @@ version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/"
-    target-branch: "master"
+    target-branch: "main"
     schedule:
       interval: "weekly"
     labels:
@@ -29,7 +29,7 @@ updates:
 
   - package-ecosystem: "cargo"
     directory: "/"
-    target-branch: "master"
+    target-branch: "main"
     schedule:
       interval: "weekly"
     labels:
@@ -58,7 +58,7 @@ updates:
 
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "master"
+    target-branch: "main"
     schedule:
       interval: "weekly"
     labels:
@@ -67,7 +67,7 @@ updates:
 
   - package-ecosystem: "devcontainers"
     directory: "/"
-    target-branch: "master"
+    target-branch: "main"
     schedule:
       interval: "weekly"
     labels:
