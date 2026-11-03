@@ -25,10 +25,10 @@
 #
 # Images (docs/10-deployment.md § Images):
 #   Both services pull a digest-pinned reference. The value after `:-` is the
-#   recorded pin; `KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` in .env override
-#   it for a temporary rollback (a digest, never a tag). The deploy gate
-#   (scripts/deploy-gate.sh) compares the pin with the digest the host runs and
-#   fails the deploy on drift.
+#   recorded release; `KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` in .env hold
+#   the digests a deploy resolved, so a host runs exactly one release. A tag
+#   entered here is rejected by the deploy gate (scripts/deploy-gate.sh), which
+#   compares the reference with the digest the host runs and fails on drift.
 services:
   backend:
     image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/baterja/kinhive-backend@sha256:78db9d85671051bc92d917a8f97b127b3e022285c8ba4c7d33b2f832110ecdab}

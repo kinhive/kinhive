@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Deploy a published image tag to the Kinhive hosts, roll the previous one
+# back, or print what each host runs (Story 230). Wraps the Ansible plays in
+# infra/playbooks; the host data stays in the private inventory.
+#
+# Usage:
+#   scripts/release.sh deploy <tag> [--limit <hosts>] [--check]
+#   scripts/release.sh rollback     [--limit <hosts>] [--check]
+#   scripts/release.sh status       [--limit <hosts>]
+#
+#   <tag> is a tag CI published for both images (`sha-<short>`, `latest`, a
+#   branch tag). The play resolves it to a digest on each host, backs up the
+#   data volume, recreates the stack, runs the deploy gate and records the
+#   release with the one it replaced (docs/10-deployment.md § Releasing an image
+#   tag). A digest reference is not a tag: put it in the compose file.
+#
+#   --limit  run on a subset of the inventory (Ansible --limit).
+#   --check  Ansible check mode; the plan still pulls, so resolution is verified.
+#
+# Inventory: MIKRUS_INVENTORY (default <private-inventory>).
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+INVENTORY="${MIKRUS_INVENTORY:-<private-inventory>}"
+
+die() { printf 'release: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    sed -n '2,20p' "$0" >&2
+    exit 2
+}
+
+COMMAND="${1:-}"
+[ $# -gt 0 ] && shift
+
+TAG=""
+LIMIT=()
+CHECK=()
+case "$COMMAND" in
+    deploy)
+        [ $# -gt 0 ] || die "deploy needs a tag"
+        TAG="$1"
+        shift
+        ;;
+    rollback | status) ;;
+    -h | --help | "") usage ;;
+    *) die "unknown command: $COMMAND" ;;
+esac
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --limit)
+            LIMIT=(--limit "${2:?--limit needs a value}")
+            shift 2
+            ;;
+        --check) CHECK=(--check) && shift ;;
+        -h | --help) usage ;;
+        *) die "unknown argument: $1" ;;
+    esac
+done
+
+case "$TAG" in
+    "") ;;
+    *@* | *:* | */*) die "not an image tag: '$TAG' (a digest reference belongs in docker-compose.prod.yml)" ;;
+    *[!A-Za-z0-9._-]*) die "not an image tag: '$TAG'" ;;
+esac
+
+[ -f "$INVENTORY" ] || die "inventory not found: $INVENTORY (set MIKRUS_INVENTORY)"
+
+play() {
+    (cd "$REPO_ROOT/infra" && ansible-playbook -i "$INVENTORY" "$@" ${LIMIT[@]+"${LIMIT[@]}"})
+}
+
+case "$COMMAND" in
+    deploy) play playbooks/deploy.yml -e "kinhive_image_tag=$TAG" ${CHECK[@]+"${CHECK[@]}"} ;;
+    rollback) play playbooks/rollback.yml ${CHECK[@]+"${CHECK[@]}"} ;;
+    status) play playbooks/release-status.yml ;;
+esac

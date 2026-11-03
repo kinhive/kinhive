@@ -3,6 +3,12 @@
 # Ports derive from mikrus_id: Iroh QUIC/UDP 20000+ID, public web 30000+ID.
 # The web UI itself binds loopback on kinhive_web_internal_port; the `proxy`
 # role's Caddy owns the public port with HTTP basic auth (Story 72).
+#
+# One deploy is: resolve the release (a tag, the recorded pins, or the previous
+# record for a rollback) → back up the data volume → recreate the stack →
+# verify → run the deploy gate → record what runs. A deploy of a release the
+# host already runs skips the backup and the recreate
+# (docs/10-deployment.md § Releasing an image tag).
 
 - name: Create deployment directory
   ansible.builtin.file:
@@ -12,14 +18,20 @@
 
 - name: Install production compose file
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../../docker-compose.prod.yml"
-    dest: "{{ kinhive_dir }}/docker-compose.prod.yml"
+    src: "{{ kinhive_compose_src }}"
+    dest: "{{ kinhive_dir }}/{{ kinhive_compose_file }}"
     mode: "0644"
 
 - name: Install the deploy gate next to the compose file
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../../scripts/deploy-gate.sh"
     dest: "{{ kinhive_dir }}/deploy-gate.sh"
+    mode: "0755"
+
+- name: Install the release record helper next to the compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../scripts/release-state.sh"
+    dest: "{{ kinhive_dir }}/release-state.sh"
     mode: "0755"
 
 - name: Check the pinned admin token file exists (operator host)
@@ -46,15 +58,34 @@
   register: backend_admin_token_raw
   no_log: true
 
-- name: Write compose .env (ports derived from mikrus_id)
-  ansible.builtin.template:
-    src: env.j2
-    dest: "{{ kinhive_dir }}/.env"
-    mode: "0600"
-  no_log: true
+- name: Read the image pins recorded in the compose file
+  ansible.builtin.slurp:
+    src: "{{ kinhive_dir }}/{{ kinhive_compose_file }}"
+  register: kinhive_compose_copy
 
-- name: Keep the node state on the named data volume
-  ansible.builtin.include_tasks: data-volume.yml
+- name: Resolve the recorded pins into image references
+  ansible.builtin.set_fact:
+    kinhive_pin_backend: "{{ ((kinhive_compose_copy.content | b64decode | regex_findall('\\$\\{KINHIVE_BACKEND_IMAGE:-([^}]+)\\}')) + ['']) | first }}"
+    kinhive_pin_web: "{{ ((kinhive_compose_copy.content | b64decode | regex_findall('\\$\\{KINHIVE_WEB_IMAGE:-([^}]+)\\}')) + ['']) | first }}"
+
+- name: Fail when the compose file carries no digest pins
+  ansible.builtin.assert:
+    that:
+      - kinhive_pin_backend is search('@sha256:')
+      - kinhive_pin_web is search('@sha256:')
+    fail_msg: >-
+      {{ kinhive_dir }}/{{ kinhive_compose_file }} does not resolve
+      KINHIVE_BACKEND_IMAGE / KINHIVE_WEB_IMAGE to digest pins
+      (docs/10-deployment.md § Images).
+
+- name: Resolve the image repositories the release comes from
+  ansible.builtin.set_fact:
+    kinhive_backend_repo: "{{ kinhive_pin_backend | regex_replace('@sha256:.*$', '') }}"
+    kinhive_web_repo: "{{ kinhive_pin_web | regex_replace('@sha256:.*$', '') }}"
+
+- name: Resolve the registry that serves them
+  ansible.builtin.set_fact:
+    kinhive_registry: "{{ (kinhive_backend_repo, kinhive_web_repo) | map('regex_replace', '/.*$', '') | unique | first }}"
 
 - name: Check GHCR PAT file exists (operator host)
   delegate_to: localhost
@@ -78,12 +109,89 @@
   register: ghcr_pat_raw
   no_log: true
 
-- name: Log in to GHCR
-  ansible.builtin.command: docker login ghcr.io -u {{ kinhive_image_owner }} --password-stdin
+# Before the plan: resolving a tag pulls both images from the registry.
+- name: Log in to the image registry
+  ansible.builtin.command: docker login {{ kinhive_registry }} -u {{ kinhive_image_owner }} --password-stdin
   args:
     stdin: "{{ ghcr_pat_raw.content | b64decode | trim }}"
   no_log: true
   changed_when: false
+
+# The helper owns the record: it resolves a tag to the digests it points at
+# right now, decides whether anything has to be replaced, and returns the record
+# to write once the gates passed.
+- name: Plan the release
+  ansible.builtin.command:
+    argv: "{{ ['bash', kinhive_dir ~ '/release-state.sh', 'plan', '--dir', kinhive_dir, '--backend-repo', kinhive_backend_repo, '--web-repo', kinhive_web_repo] + (['--rollback'] if (kinhive_rollback | bool) else (['--tag', kinhive_image_tag] if (kinhive_image_tag | length > 0) else ['--backend-image', kinhive_pin_backend, '--web-image', kinhive_pin_web])) }}"
+    chdir: "{{ kinhive_dir }}"
+  register: kinhive_plan_task
+  changed_when: false
+
+- name: Read the release plan
+  ansible.builtin.set_fact:
+    kinhive_plan: "{{ kinhive_plan_task.stdout | from_json }}"
+
+- name: Report the release plan
+  ansible.builtin.debug:
+    msg: >-
+      {{ kinhive_plan.reason }} ({{ kinhive_plan.mode }}):
+      {{ (kinhive_plan.running | default({}, true)).backend_image | default('no running backend', true) }}
+      -> {{ kinhive_plan.incoming.backend_image }}
+
+- name: Keep the node state on the named data volume
+  ansible.builtin.include_tasks: data-volume.yml
+
+# The archive protects the SQLite stores and the node identity against a bad
+# release writing to them. It is taken with the backend stopped and verified
+# before anything is replaced; a failure restarts the stack untouched and ends
+# the play (docs/10-deployment.md § Releasing an image tag).
+- name: Back up the data volume before it is replaced
+  when: kinhive_plan.action == 'deploy'
+  block:
+    - name: Archive the data volume
+      ansible.builtin.command:
+        argv:
+          [
+            bash,
+            "{{ kinhive_dir }}/release-state.sh",
+            backup,
+            --dir,
+            "{{ kinhive_dir }}",
+            --backup-dir,
+            "{{ kinhive_backup_dir }}",
+            --keep,
+            "{{ kinhive_backup_keep }}",
+            --image,
+            "{{ kinhive_backup_image }}",
+          ]
+        chdir: "{{ kinhive_dir }}"
+      register: kinhive_backup
+
+    - name: Report the backup
+      ansible.builtin.debug:
+        msg: "{{ kinhive_backup.stdout_lines }}"
+  rescue:
+    - name: Bring the backend back up as it was
+      ansible.builtin.command:
+        argv:
+          [docker, compose, -f, "{{ kinhive_compose_file }}", start, backend]
+        chdir: "{{ kinhive_dir }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Stop the deploy because the backup failed
+      ansible.builtin.fail:
+        msg: >-
+          The pre-deploy backup of the data volume failed
+          ({{ (kinhive_backup.stderr | default('', true) or kinhive_backup.msg | default('', true)) | trim }}).
+          The running containers were not replaced.
+
+- name: Write compose .env (ports derived from mikrus_id, release pins)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ kinhive_dir }}/.env"
+    mode: "0600"
+  no_log: true
 
 - name: Pull stack images
   ansible.builtin.command: docker compose -f {{ kinhive_compose_file }} pull
@@ -98,8 +206,8 @@
   register: compose_up
   changed_when: compose_up.stdout is search('(Started|Created|Recreated)')
 
-- name: Log out of GHCR (do not persist the PAT on this host)
-  ansible.builtin.command: docker logout ghcr.io
+- name: Log out of the image registry (do not persist the PAT on this host)
+  ansible.builtin.command: docker logout {{ kinhive_registry }}
   changed_when: false
 
 - name: Verify both services are running
@@ -141,8 +249,7 @@
 # the play output; drift fails the play (docs/10-deployment.md § Deployment gate).
 - name: Run the deploy gate
   ansible.builtin.command:
-    argv:
-      [bash, "{{ kinhive_dir }}/deploy-gate.sh", "--dir", "{{ kinhive_dir }}"]
+    argv: "{{ ['bash', kinhive_dir ~ '/deploy-gate.sh', '--dir', kinhive_dir] + (['--only', kinhive_deploy_gate_only] if (kinhive_deploy_gate_only | length > 0) else []) }}"
     chdir: "{{ kinhive_dir }}"
   register: kinhive_deploy_gate
   changed_when: false
@@ -159,3 +266,14 @@
     fail_msg: >-
       The deploy gate reported drift — see the measurements above;
       docs/10-deployment.md § Deployment gate explains each gate.
+
+# Written last, so the record only ever names a release that passed its gates.
+- name: Record the release this host runs
+  ansible.builtin.copy:
+    content: "{{ kinhive_plan.state | to_nice_json }}\n"
+    dest: "{{ kinhive_dir }}/deploy-state.json"
+    mode: "0644"
+
+- name: Report the release record
+  ansible.builtin.debug:
+    msg: "{{ (kinhive_plan.state.current | default({}, true)) | to_nice_json }}"

@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Local smoke test for the release flow (Story 230): starts a throwaway
+# registry, pushes two fixture releases and runs the real role against a
+# temporary deployment directory on this machine.
+#
+# It exercises what the plays decide, not the hosts: tag resolution, the record,
+# the pre-deploy backup, the idempotent re-deploy, the pinned deploy and the
+# rollback. The fixture stack is two small containers that answer /api with 401
+# and hold a fake node identity, so the gate's images and data gates are real;
+# relay and connectionPath need an Iroh node and are not part of this run.
+#
+# Requires docker (the daemon may be remote) and ansible-core.
+#
+# Usage: infra/tests/release-local.sh
+#
+#   KINHIVE_TEST_REGISTRY_PORT  registry port on the docker host (default 5055)
+#   KINHIVE_TEST_WEB_PORT       web port of the fixture stack (default 3399)
+#   KINHIVE_TEST_STATS_PORT     backend port of the fixture stack (default 46897)
+#   KINHIVE_TEST_NETNS          container whose network namespace the fixture
+#                               joins — set it when the play runs inside a
+#                               container and the daemon lives on its host
+#   KINHIVE_TEST_KEEP           keep the work directory
+set -uo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd "$HERE/../.." && pwd)
+REGISTRY_PORT="${KINHIVE_TEST_REGISTRY_PORT:-5055}"
+WEB_PORT="${KINHIVE_TEST_WEB_PORT:-3399}"
+STATS_PORT="${KINHIVE_TEST_STATS_PORT:-46897}"
+NETNS="${KINHIVE_TEST_NETNS:-}"
+REGISTRY="127.0.0.1:$REGISTRY_PORT"
+REG_NAME="kinhive-release-test-registry"
+WORK=$(mktemp -d)
+DEPLOY="$WORK/deploy"
+SECRETS="$WORK/secrets"
+
+fails=0
+ok() { printf 'ok   %s\n' "$*"; }
+bad() { printf 'FAIL %s\n' "$*"; fails=$((fails + 1)); }
+check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 — expected [$2] got [$3]"; fi; }
+state_field() {
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' \
+        "$DEPLOY/deploy-state.json" "$1" 2>/dev/null
+}
+running_digest() { # <backend|web>
+    (cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q "$1") | head -n1 |
+        xargs -r -I{} docker inspect -f '{{.Image}}' {} |
+        xargs -r -I{} docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' {} |
+        grep "kinhive-$1@" | head -n1
+}
+count_backups() { ls -1 "$DEPLOY"/backups/backend-data-*.tar.gz 2>/dev/null | wc -l | tr -d ' '; }
+
+cleanup() {
+    (cd "$DEPLOY" && docker compose -f docker-compose.prod.yml down -v >/dev/null 2>&1)
+    docker rm -f "$REG_NAME" >/dev/null 2>&1
+    if [ -n "${KINHIVE_TEST_KEEP:-}" ]; then
+        printf 'work directory kept: %s\n' "$WORK"
+    else
+        find "$WORK" -mindepth 1 -delete >/dev/null 2>&1
+    fi
+}
+trap cleanup EXIT
+
+mkdir -p "$WORK/bin" "$DEPLOY" "$SECRETS"
+printf 'test-admin-token\n' >"$SECRETS/admin.token"
+printf 'test-pat\n' >"$SECRETS/pat"
+cp "$HERE/ss-shim.sh" "$WORK/bin/ss"
+chmod +x "$WORK/bin/ss"
+
+docker rm -f "$REG_NAME" >/dev/null 2>&1
+docker run -d --rm --name "$REG_NAME" -p "$REGISTRY_PORT:5000" registry:2 >/dev/null ||
+    { printf 'cannot start the fixture registry\n' >&2; exit 1; }
+for _ in $(seq 1 40); do
+    docker pull -q "$REGISTRY/probe/none:probe" >/dev/null 2>&1 && break
+    sleep 0.5
+done
+
+build_release() { # <tag> <marker>
+    docker build -q -t "$REGISTRY/kinhive-backend:$1" -t "$REGISTRY/kinhive-web:$1" \
+        --build-arg "RELEASE=$2" "$HERE/release-fixture" >/dev/null || return 1
+    docker push -q "$REGISTRY/kinhive-backend:$1" >/dev/null || return 1
+    docker push -q "$REGISTRY/kinhive-web:$1" >/dev/null
+}
+digest_of() { # <registry>/<repo>:<tag> — the repo@sha256 reference the registry serves
+    docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" |
+        grep "^${1%:*}@" | head -n1
+}
+
+build_release sha-aaaaaaa a || { printf 'cannot build the fixture release\n' >&2; exit 1; }
+build_release sha-bbbbbbb b || { printf 'cannot build the fixture release\n' >&2; exit 1; }
+A_BACKEND=$(digest_of "$REGISTRY/kinhive-backend:sha-aaaaaaa")
+A_WEB=$(digest_of "$REGISTRY/kinhive-web:sha-aaaaaaa")
+B_BACKEND=$(digest_of "$REGISTRY/kinhive-backend:sha-bbbbbbb")
+B_WEB=$(digest_of "$REGISTRY/kinhive-web:sha-bbbbbbb")
+[ -n "$A_BACKEND" ] && [ -n "$A_WEB" ] && [ -n "$B_BACKEND" ] && [ -n "$B_WEB" ] ||
+    { printf 'the fixture images carry no repo digest\n' >&2; exit 1; }
+printf 'fixtures: A=%s B=%s\n' "${A_BACKEND##*@}" "${B_BACKEND##*@}"
+
+if [ -n "$NETNS" ]; then NET_MODE="container:$NETNS"; else NET_MODE="host"; fi
+cat >"$WORK/docker-compose.test.yml" <<EOF
+services:
+  backend:
+    image: \${KINHIVE_BACKEND_IMAGE:-$A_BACKEND}
+    network_mode: "$NET_MODE"
+    restart: "no"
+    environment:
+      IROH_DATA_DIR: /data/iroh
+      IROH_BIND_PORT: \${IROH_BIND_PORT:-20000}
+      SERVE_PORT: \${BACKEND_STATS_PORT:-46815}
+    volumes:
+      - backend-data:/data/iroh
+  web:
+    image: \${KINHIVE_WEB_IMAGE:-$A_WEB}
+    network_mode: "$NET_MODE"
+    restart: "no"
+    environment:
+      SERVE_PORT: \${WEB_PORT:-3000}
+
+volumes:
+  backend-data:
+    driver: local
+EOF
+
+cat >"$WORK/inventory.yml" <<'EOF'
+all:
+  children:
+    kinhive:
+      hosts:
+        release-test:
+          ansible_connection: local
+EOF
+
+play() {
+    (cd "$REPO_ROOT/infra" && PATH="$WORK/bin:$PATH" ansible-playbook -i "$WORK/inventory.yml" \
+        tests/release-local.yml -e "test_deploy_dir=$DEPLOY" -e "test_compose=$WORK/docker-compose.test.yml" \
+        -e "test_web_port=$WEB_PORT" -e "test_stats_port=$STATS_PORT" -e "test_secret_dir=$SECRETS" "$@" 2>&1)
+}
+
+printf '\n== 1. deploy tag sha-aaaaaaa on a host with no record ==\n'
+out=$(play -e kinhive_image_tag=sha-aaaaaaa); rc=$?
+check "the deploy passes its gates" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -30
+check "the record names the tag" sha-aaaaaaa "$(state_field 'd["current"]["tag"]')"
+check "the record pins the resolved backend digest" "$A_BACKEND" "$(state_field 'd["current"]["backend_image"]')"
+check "a first deploy has no previous release" None "$(state_field 'd["previous"]')"
+check "the backend runs the resolved digest" "$A_BACKEND" "$(running_digest backend)"
+check "the web runs the resolved digest" "$A_WEB" "$(running_digest web)"
+check "a virgin host has nothing to back up" 0 "$(count_backups)"
+
+printf '\n== 2. deploy the same tag again ==\n'
+out=$(play -e kinhive_image_tag=sha-aaaaaaa); rc=$?
+check "the second deploy passes" 0 "$rc"
+printf '%s\n' "$out" | grep -q 'changed=0' && ok "a repeated deploy changes nothing" ||
+    bad "a repeated deploy reported changes: $(printf '%s\n' "$out" | grep -E '^release-test' | tail -n1)"
+check "the repeated deploy took no backup" 0 "$(count_backups)"
+
+printf '\n== 3. deploy tag sha-bbbbbbb ==\n'
+out=$(play -e kinhive_image_tag=sha-bbbbbbb); rc=$?
+check "the deploy passes its gates" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -30
+check "the record moves to the new tag" sha-bbbbbbb "$(state_field 'd["current"]["tag"]')"
+check "the previous release is the replaced tag" sha-aaaaaaa "$(state_field 'd["previous"]["tag"]')"
+check "the previous release keeps its digests" "$A_BACKEND" "$(state_field 'd["previous"]["backend_image"]')"
+check "the backend runs the new digest" "$B_BACKEND" "$(running_digest backend)"
+check "the deploy backed the data volume up" 1 "$(count_backups)"
+
+printf '\n== 4. roll back ==\n'
+out=$(play -e kinhive_rollback=true); rc=$?
+check "the rollback passes its gates" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -30
+check "the record moves back to the previous tag" sha-aaaaaaa "$(state_field 'd["current"]["tag"]')"
+check "the rollback records the release it left" sha-bbbbbbb "$(state_field 'd["previous"]["tag"]')"
+check "the backend runs the rolled-back digest" "$A_BACKEND" "$(running_digest backend)"
+check "the rollback backed the data volume up" 2 "$(count_backups)"
+
+printf '\n== 5. a failed backup stops the deploy before anything is replaced ==\n'
+out=$(play -e kinhive_image_tag=sha-bbbbbbb -e kinhive_backup_image=alpine:does-not-exist); rc=$?
+[ "$rc" -ne 0 ] && ok "the deploy aborts" || bad "a failed backup did not stop the deploy"
+printf '%s\n' "$out" | grep -qi 'backup of the data volume failed' && ok "the failure names the backup" ||
+    bad "the failure does not name the backup: $(printf '%s\n' "$out" | grep -iE 'fatal|msg' | tail -n3)"
+check "the containers still run the old release" "$A_BACKEND" "$(running_digest backend)"
+check "the record still names the old release" sha-aaaaaaa "$(state_field 'd["current"]["tag"]')"
+(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps --status running --services) | grep -qx backend &&
+    ok "the backend was brought back up" || bad "the backend was left stopped"
+
+printf '\n== 6. back to sha-bbbbbbb, then a pinned deploy returns the recorded pins ==\n'
+out=$(play -e kinhive_image_tag=sha-bbbbbbb); rc=$?
+check "the deploy passes its gates" 0 "$rc"
+out=$(play); rc=$?
+check "the pinned deploy passes its gates" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -30
+check "the pinned deploy records no tag" None "$(state_field 'd["current"]["tag"]')"
+check "the pinned deploy returns to the pins" "$A_BACKEND" "$(state_field 'd["current"]["backend_image"]')"
+check "the backend runs the pinned digest" "$A_BACKEND" "$(running_digest backend)"
+check "the pinned deploy records the replaced release" sha-bbbbbbb "$(state_field 'd["previous"]["tag"]')"
+
+printf '\n== 7. the status play prints the record ==\n'
+out=$(cd "$REPO_ROOT/infra" && PATH="$WORK/bin:$PATH" ansible-playbook -i "$WORK/inventory.yml" \
+    playbooks/release-status.yml -e "kinhive_dir=$DEPLOY" 2>&1)
+printf '%s\n' "$out" | grep -q "current pinned ($A_BACKEND)" && ok "status prints the current release" ||
+    bad "status did not print the record: $(printf '%s\n' "$out" | grep -A2 'Report the release' | tail -3)"
+printf '%s\n' "$out" | grep -q 'previous sha-bbbbbbb' && ok "status prints the previous release" ||
+    bad "status did not print the previous release"
+
+printf '\n%d failure(s)\n' "$fails"
+exit $([ "$fails" -eq 0 ] && echo 0 || echo 1)

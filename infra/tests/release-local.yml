@@ -1,0 +1,23 @@
+---
+# Runs the `kinhive` role on this machine against a fixture stack: the local
+# smoke test for the release flow (Story 230), driven by
+# infra/tests/release-local.sh. This is not a deploy — the real entry points are
+# playbooks/deploy.yml and playbooks/rollback.yml.
+- name: Release mechanics on this machine
+  hosts: kinhive
+  become: false
+  gather_facts: false
+  vars:
+    kinhive_dir: "{{ test_deploy_dir }}"
+    kinhive_compose_src: "{{ test_compose }}"
+    kinhive_web_bind_host: 127.0.0.1
+    kinhive_web_internal_port: "{{ test_web_port }}"
+    kinhive_backend_stats_port: "{{ test_stats_port }}"
+    backend_admin_token_file: "{{ test_secret_dir }}/admin.token"
+    ghcr_pat_file: "{{ test_secret_dir }}/pat"
+    # The fixture stack is not an Iroh node: relay and connectionPath cannot be
+    # measured, so the gate runs the gates this machine can answer for.
+    kinhive_deploy_gate_only: images,data
+    mikrus_id: 0
+  roles:
+    - kinhive

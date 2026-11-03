@@ -1,0 +1,37 @@
+---
+# Print the release each host records (Story 230).
+#
+#   ansible-playbook -i <private-inventory> playbooks/release-status.yml
+#
+# `scripts/release.sh status` wraps it.
+- name: Show the recorded releases
+  hosts: kinhive
+  gather_facts: false
+  tasks:
+    - name: Read the release record
+      ansible.builtin.command:
+        argv:
+          [
+            bash,
+            "{{ kinhive_dir }}/release-state.sh",
+            show,
+            --state,
+            "{{ kinhive_dir }}/deploy-state.json",
+          ]
+      register: kinhive_record
+      changed_when: false
+      failed_when: false
+
+    - name: Parse the release record
+      ansible.builtin.set_fact:
+        kinhive_current: "{{ (kinhive_record.stdout | from_json).current | default({}, true) if kinhive_record.rc == 0 else {} }}"
+        kinhive_previous: "{{ (kinhive_record.stdout | from_json).previous | default({}, true) if kinhive_record.rc == 0 else {} }}"
+
+    - name: Report the release record
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}:
+          {% if kinhive_current %}current {{ kinhive_current.tag or 'pinned' }}
+          ({{ kinhive_current.backend_image }}), deployed {{ kinhive_current.deployed_at }}{% else %}no release recorded{% endif %}
+          — {% if kinhive_previous %}previous {{ kinhive_previous.tag or 'pinned' }}
+          ({{ kinhive_previous.backend_image }}){% else %}no previous release recorded{% endif %}

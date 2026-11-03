@@ -1,0 +1,17 @@
+---
+# Deploy one published image tag to the Kinhive hosts (Story 230).
+#
+#   ansible-playbook -i <private-inventory> playbooks/deploy.yml \
+#     -e kinhive_image_tag=sha-1a2b3c4
+#
+# Each host resolves the tag to digest pins, backs up its data volume, recreates
+# the stack, runs the deploy gate and records the release together with the one
+# it replaced (docs/10-deployment.md § Releasing an image tag). `scripts/release.sh
+# deploy <tag>` wraps this play.
+- name: Deploy an image tag
+  hosts: kinhive
+  become: true
+  vars:
+    kinhive_rollback: false
+  roles:
+    - kinhive
