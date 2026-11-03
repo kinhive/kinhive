@@ -213,19 +213,32 @@ jobs:
           FULL: ${{ inputs.full }}
         run: bash scripts/ci-changed-scopes.sh | tee -a "$GITHUB_OUTPUT"
 
-  # Both heavy suites live in one matrix job so `fail-fast` cancels the sibling
-  # the moment either leg fails: `docker-image-publish` needs both, so the
-  # survivor's remaining minutes cannot change the run's outcome. Independent
-  # jobs get no such cancellation from `needs:` alone.
+  # Every heavy suite lives in one matrix job so `fail-fast` cancels the sibling
+  # legs the moment one of them fails: `docker-image-publish` needs the job, so
+  # the survivors' remaining minutes cannot change the run's outcome.
+  # Independent jobs get no such cancellation from `needs:` alone.
   #
   # The matrix follows the classifier: a batch that can only break the images
   # keeps the docker leg, and one that touches nothing a leg compiles runs
   # neither.
+  #
+  # The Rust tests and the release tail are separate legs because each leg's
+  # cache is written from its `target/` when the leg ends: a debug tree kept for
+  # the cache does not fit on one runner next to the release build, so the
+  # integration leg stops after its tests and the release tail builds in a
+  # target of its own.
   heavy-suite:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     needs: [quality-and-unit, changes]
     if: needs.changes.outputs.heavy == 'true'
+    # Both knobs are hashed into the artifact cache key, so changing either one
+    # rebuilds instead of restoring artifacts built with the other setting.
+    env:
+      CARGO_INCREMENTAL: 0
+      # Line tables only: full debug info pushes the linked test binaries past
+      # the runner's free disk; backtraces keep file/line information.
+      CARGO_PROFILE_DEV_DEBUG: 1
     strategy:
       fail-fast: true
       matrix:
@@ -233,7 +246,7 @@ jobs:
 
     steps:
       - name: Free Runner Disk Space
-        if: matrix.suite == 'integration'
+        if: matrix.suite != 'docker'
         run: |
           df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
@@ -266,22 +279,25 @@ jobs:
           cache: pnpm
 
       - name: Setup Rust
-        if: matrix.suite == 'integration'
+        if: matrix.suite != 'docker'
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install mold linker
-        if: matrix.suite == 'integration'
+        if: matrix.suite != 'docker'
         run: sudo apt-get update && sudo apt-get install -y mold
 
       - name: Install cargo-nextest
         if: matrix.suite == 'integration'
         uses: taiki-e/install-action@nextest
 
+      # The matrix legs share one job id, so the key needs the leg name: both
+      # legs write `target/` and would otherwise race for a single entry.
       - name: Rust Cache
-        if: matrix.suite == 'integration'
+        if: matrix.suite != 'docker'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: .
+          key: ${{ matrix.suite }}
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
@@ -292,6 +308,7 @@ jobs:
         run: echo "version=$(cat .nvmrc | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright Browsers
+        if: matrix.suite != 'integration'
         id: playwright-cache
         uses: actions/cache@v5
         with:
@@ -301,32 +318,23 @@ jobs:
             playwright-${{ runner.os }}-
 
       - name: Install Playwright Chromium
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        if: matrix.suite != 'integration' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Install Playwright Dependencies (cached)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        if: matrix.suite != 'integration' && steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
 
       # --- Integration suite ---
+      # The leg ends here: its cache is written from `target/debug` after the
+      # last step, so the artifacts must still be on disk when the job closes.
       - name: Backend Integration Tests
         if: matrix.suite == 'integration'
-        env:
-          CARGO_INCREMENTAL: 0
-          # Line tables only: full debug info pushes ~500 linked test binaries
-          # past the runner's free disk; backtraces keep file/line information.
-          CARGO_PROFILE_DEV_DEBUG: 1
         run: cargo nextest run --manifest-path packages/backend/Cargo.toml --profile ci --test '*'
 
-      - name: Drop Debug Artifacts
-        if: matrix.suite == 'integration'
-        run: rm -rf target/debug
-
+      # --- Release and browser suite ---
       - name: Run CI Test Suite
-        if: matrix.suite == 'integration'
-        env:
-          CARGO_INCREMENTAL: 0
-          CARGO_PROFILE_DEV_DEBUG: 1
+        if: matrix.suite == 'release-e2e'
         run: pnpm test:ci
 
       # --- Docker suite ---
