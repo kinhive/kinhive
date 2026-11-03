@@ -247,6 +247,10 @@ pub struct ValidatePathResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ShareRemoveInput {
     pub share_id: String,
+    /// Irreversibly drop the share's document, local state and (for joined
+    /// shares) its mirrored files. Omitted or `false` only disables the share.
+    #[serde(default)]
+    pub purge: bool,
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -254,6 +254,7 @@ export const SharePeerResponse = z.object({
 });
 
 export const ShareRemoveInput = z.object({
+	purge: z.boolean().optional(),
 	shareId: z.string(),
 });
 

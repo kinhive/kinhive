@@ -277,6 +277,18 @@ pub async fn import_and_start_sync(
     state: &AppState,
     ticket: DocTicket,
 ) -> Result<ImportedDoc, AppError> {
+    let doc_id = ticket.capability.id();
+    if state
+        .ticket_store
+        .removed_share_ids()
+        .await
+        .map_err(|e| AppError::internal(format!("removal projection failed: {e}")))?
+        .contains(&doc_id.to_string())
+    {
+        return Err(AppError::conflict(
+            "share was removed on this peer and cannot be joined again",
+        ));
+    }
     let ticket_nodes = ticket.nodes.clone();
     let ticket_peer_ids: Vec<String> = ticket.nodes.iter().map(|n| n.id.to_string()).collect();
 

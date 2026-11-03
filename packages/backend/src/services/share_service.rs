@@ -905,8 +905,14 @@ pub async fn start_bidirectional_sync(
 
 // ── Share removal ────────────────────────────────────────────────────────────
 
-/// Remove a share: revoke all tickets/entitlements, stop watcher, record activity.
-pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), AppError> {
+/// Remove a share: revoke all tickets/entitlements, stop watcher, record
+/// activity. With `purge`, additionally delete the share's local state: the
+/// joiner's mirrored files, SQL rows, and the iroh document itself.
+pub async fn remove_share(
+    state: &AppState,
+    share_id_str: &str,
+    purge: bool,
+) -> Result<(), AppError> {
     let share_id = iroh_docs::NamespaceId::from_str(share_id_str)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
 
@@ -1010,11 +1016,18 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
     // Remove content providers for this share
     state.content_providers.remove_space(share_id_str).await;
 
+    if purge {
+        purge_share_state(state, share_id, share_id_str).await?;
+    }
+
     // Record activity event
     state
         .record_activity(
             ActivityEventKind::ShareRemoved,
-            format!("Removed share {share_id_str}"),
+            format!(
+                "{} share {share_id_str}",
+                if purge { "Purged" } else { "Removed" }
+            ),
             Some(share_id_str.to_owned()),
             None,
             None,
@@ -1022,6 +1035,139 @@ pub async fn remove_share(state: &AppState, share_id_str: &str) -> Result<(), Ap
         .await;
 
     Ok(())
+}
+
+/// Deletes a removed share's local state. The removal marker written by
+/// [`remove_share`] keeps the namespace dead across restarts even if a step
+/// here fails; a retry is idempotent.
+///
+/// Owned shares keep their source directory: only a joined share (one with a
+/// stored joined ticket) owns its materialized target.
+async fn purge_share_state(
+    state: &AppState,
+    share_id: iroh_docs::NamespaceId,
+    share_id_str: &str,
+) -> Result<(), AppError> {
+    let internal = |what: &str, e: &dyn std::fmt::Display| {
+        AppError::internal(format!("failed to purge share: {what}: {e}"))
+    };
+
+    let joined = state
+        .ticket_store
+        .list_joined()
+        .await
+        .map_err(|e| internal("list joined tickets", &e))?
+        .into_iter()
+        .filter(|row| row.share_id == share_id_str)
+        .collect::<Vec<_>>();
+
+    if !joined.is_empty() {
+        let root = match state.mirror_state.get_read_mirror_root(share_id_str).await {
+            Ok(Some(root)) => Some(root),
+            _ => joined.iter().find_map(|row| row.root_path.clone()),
+        };
+        if let Some(root) = root {
+            let mirrored = state
+                .mirror_state
+                .list_mirrored_entries_sorted(share_id_str)
+                .await
+                .map_err(|e| internal("list mirrored entries", &e))?;
+            let relative_paths: Vec<String> =
+                mirrored.into_iter().map(|e| e.relative_path).collect();
+            remove_materialized_files(PathBuf::from(root), relative_paths)
+                .await
+                .map_err(|e| internal("remove materialized directory", &e))?;
+        }
+    }
+
+    state
+        .mirror_state
+        .purge_share(share_id_str)
+        .await
+        .map_err(|e| internal("delete mirror state", &e))?;
+    state
+        .ticket_store
+        .delete_joined_for_share(share_id_str)
+        .await
+        .map_err(|e| internal("delete joined ticket", &e))?;
+
+    close_all_doc_handles(&state.docs, share_id)
+        .await
+        .map_err(|e| internal("close document handles", &e))?;
+    state
+        .docs
+        .drop_doc(share_id)
+        .await
+        .map_err(|e| internal("drop document", &e))?;
+    Ok(())
+}
+
+/// `drop_doc` refuses a replica held open by more than one handle, and the
+/// docs engine counts one handle per `open` call that was never closed. Closes
+/// all but the handle `drop_doc` itself releases.
+async fn close_all_doc_handles(
+    docs: &DocsApi,
+    share_id: iroh_docs::NamespaceId,
+) -> anyhow::Result<()> {
+    let Some(doc) = docs.open(share_id).await? else {
+        return Ok(());
+    };
+    let handles = doc.status().await?.handles;
+    for _ in 1..handles {
+        doc.close().await?;
+    }
+    Ok(())
+}
+
+/// Deletes the mirrored files under `root`, prunes the directories that
+/// emptied, and removes `root` itself when nothing else lives in it. Files
+/// the user keeps next to the mirror (see the local-mirror conflict rule) are
+/// left alone, so `root` survives in that case.
+async fn remove_materialized_files(
+    root: PathBuf,
+    relative_paths: Vec<String>,
+) -> std::io::Result<()> {
+    use std::path::Component;
+
+    tokio::task::spawn_blocking(move || {
+        if !root.is_absolute() {
+            return Err(std::io::Error::other("materialized root is not absolute"));
+        }
+        let mut dirs = BTreeSet::new();
+        for rel in relative_paths {
+            let rel = std::path::Path::new(&rel);
+            if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+                continue;
+            }
+            match std::fs::remove_file(root.join(rel)) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            let mut parent = rel.parent();
+            while let Some(dir) = parent.filter(|p| !p.as_os_str().is_empty()) {
+                dirs.insert(root.join(dir));
+                parent = dir.parent();
+            }
+        }
+        for dir in dirs.iter().rev() {
+            let _ = std::fs::remove_dir(dir);
+        }
+        match std::fs::remove_dir(&root) {
+            Ok(()) => Ok(()),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::DirectoryNotEmpty
+                ) =>
+            {
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }
 
 // ── Per-space author resolution ──────────────────────────────────────────────

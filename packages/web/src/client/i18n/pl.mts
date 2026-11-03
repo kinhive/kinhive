@@ -141,6 +141,14 @@ export const pl: Dictionary = {
 	"details.removeConfirmWarn": "This action cannot be undone.",
 	"details.removing": "Removing...",
 	"details.remove": "Remove",
+	"details.purgeFolder": "Delete folder data",
+	"details.purgeConfirmTitle": "Delete folder data?",
+	"details.purgeConfirmBody":
+		"This removes the folder from this device, deletes its synced files here and drops its local data. The owner and other devices are not affected.",
+	"details.purgeConfirmWarn":
+		"Synced files are deleted from this device. This action cannot be undone.",
+	"details.purging": "Deleting...",
+	"details.purge": "Delete data",
 
 	"conflict.one": "sync conflict",
 	"conflict.many": "sync conflicts",

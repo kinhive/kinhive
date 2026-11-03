@@ -59,6 +59,7 @@ export component ShareDetails(&{
   let &[issuing] = track(false);
   let peerLoadSeq = 0;
   let &[showRemoveConfirm] = track(false);
+  let &[showPurgeConfirm] = track(false);
   let &[removing] = track(false);
   let &[trustCapsByPeer] = track<Record<string, SpaceTrustValues>>({});
   let &[trustBusyPeerId] = track<string | null>(null);
@@ -313,11 +314,20 @@ export component ShareDetails(&{
   }
 
   async function handleRemoveConfirm() {
+    await submitRemoval(false);
+  }
+
+  async function handlePurgeConfirm() {
+    await submitRemoval(true);
+  }
+
+  async function submitRemoval(purge: boolean) {
     removing = true;
     error = null;
     try {
-      await apiDataClient.removeShare({ shareId });
+      await apiDataClient.removeShare({ shareId, purge });
       showRemoveConfirm = false;
+      showPurgeConfirm = false;
       removing = false;
       if (onShareRemoved) {
         onShareRemoved();
@@ -656,7 +666,57 @@ export component ShareDetails(&{
       >
         {t("details.removeFolder")}
       </button>
+      <button
+        class="action-danger"
+        onClick={() => {
+          showPurgeConfirm = true;
+        }}
+      >
+        {t("details.purgeFolder")}
+      </button>
     </div>
+
+    if (showPurgeConfirm) {
+      <Modal
+        title={t("details.purgeConfirmTitle")}
+        isOpen={true}
+        onClose={() => {
+          showPurgeConfirm = false;
+        }}
+        busy={removing}
+      >
+        <p class="text-(--color-text-muted) text-sm mb-4">
+          {t("details.purgeConfirmBody")}
+        </p>
+        <div
+          class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-lg p-3"
+        >
+          <p class="text-xs text-(--color-warning)">
+            {t("details.purgeConfirmWarn")}
+          </p>
+        </div>
+        <div
+          class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4"
+        >
+          <button
+            class="action-danger disabled:opacity-50"
+            onClick={handlePurgeConfirm}
+            disabled={removing}
+          >
+            {removing ? t("details.purging") : t("details.purge")}
+          </button>
+          <button
+            class="action-secondary"
+            onClick={() => {
+              showPurgeConfirm = false;
+            }}
+            disabled={removing}
+          >
+            {t("action.cancel")}
+          </button>
+        </div>
+      </Modal>
+    }
 
     if (showRemoveConfirm) {
       <Modal

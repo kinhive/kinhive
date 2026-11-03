@@ -330,6 +330,26 @@ impl MirrorStateStore {
         Ok(configs)
     }
 
+    /// Deletes every row this store keeps for `share_id`, in one transaction.
+    pub async fn purge_share(&self, share_id: &str) -> Result<()> {
+        let mut connection = self.connection.lock().await;
+        let tx = connection.transaction()?;
+        for table in [
+            "mirror_entries",
+            "sync_conflicts",
+            "read_mirror_configs",
+            "space_authors",
+            "name_map",
+        ] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE share_id = ?1"),
+                params![share_id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub async fn delete_entry(&self, share_id: &str, relative_path: &str) -> Result<()> {
         let connection = self.connection.lock().await;
         connection.execute(

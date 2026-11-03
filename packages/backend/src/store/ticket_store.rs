@@ -240,6 +240,14 @@ impl SqliteTicketStore {
         Ok(())
     }
 
+    pub async fn delete_joined_for_share(&self, share_id: &str) -> Result<usize> {
+        let conn = self.connection.lock().await;
+        Ok(conn.execute(
+            "DELETE FROM joined_tickets WHERE share_id = ?1",
+            params![share_id],
+        )?)
+    }
+
     pub async fn list_joined(&self) -> Result<Vec<StoredJoinedTicket>> {
         let conn = self.connection.lock().await;
         let mut stmt = conn.prepare(
