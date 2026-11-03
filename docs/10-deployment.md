@@ -75,11 +75,12 @@ exactly those digests. An Ansible-managed host gets the same two variables writt
 gate rejects a reference without `@sha256:`). `.env` is therefore the per-host record of the
 running release, and re-running the playbook rewrites it from the compose pins.
 
-CI builds both images in the `docker-build-and-compose-e2e` job and the `Docker Image
-Publish` job (`.github/workflows/ci.yml`) pushes them to GHCR once the full test suite
-passes. Master runs are batched: an external dispatcher triggers the workflow once master
-has been quiet for 3h, so images for the newest master land up to 3h after the last merge
-(check `gh run list --workflow CI --branch main` for the run covering the SHA you deploy).
+CI builds both images in the docker leg of the `heavy-suite` job (`heavy-suite (docker)` in a
+run's job list), and the `Docker Image Publish` job (`.github/workflows/ci.yml`) pushes them to
+GHCR once the full test suite passes. Master runs are batched: an external dispatcher
+triggers the workflow once master has been quiet for 3h, so images for the newest master land
+up to 3h after the last merge (check `gh run list --workflow CI --branch main` for the run
+covering the SHA you deploy).
 The publish job writes `ghcr.io/<repository>-backend` and `ghcr.io/<repository>-web`
 (`ghcr.io/kinhive/kinhive-backend` / `-web` here, distroless and node-slim respectively); the
 pins above still name the `ghcr.io/baterja/kinhive-*` packages — the images the hosts
