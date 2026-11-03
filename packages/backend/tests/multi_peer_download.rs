@@ -3,7 +3,7 @@
 //! Exercises the full `get_bytes_multi_source` path between real Iroh
 //! endpoints on loopback, plus the trust-gated content announcement flow.
 //!
-//! Spec: requirements/[User-story-55]multi-peer-integration-test-harness.md
+//! Spec: specs/sync-reconciliation.md § "Multi-Source Download"
 
 mod common;
 
@@ -43,8 +43,6 @@ fn discover_only_caps() -> TrustCaps {
 }
 
 /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-003]
-/// Spec: requirements/[User-story-55] AC "2 providers, 1 consumer — consumer
-/// downloads blob from provider via `get_bytes_multi_source`".
 ///
 /// Two peers hold the blob in their local stores and have granted the
 /// consumer `can_sync_from` for SPACE. The consumer issues a multi-source
@@ -83,8 +81,6 @@ async fn two_providers_one_consumer_downloads_real_bytes() -> Result<()> {
 }
 
 /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-003]
-/// Spec: requirements/[User-story-55] AC "3 providers registered, 1 fails
-/// (shut down) — consumer still downloads from remaining 2".
 ///
 /// One of the providers is taken offline by closing its endpoint. The
 /// consumer must still complete the download from the surviving providers.
@@ -126,8 +122,7 @@ async fn failover_when_one_provider_is_down() -> Result<()> {
     Ok(())
 }
 
-/// Spec: requirements/[User-story-55] AC "blob downloaded from remote is
-/// announced to other peers (batch announcement flow)".
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download"
 ///
 /// After the consumer downloads a blob from provider 1, it announces
 /// availability for SPACE to peers it has granted `can_announce_to`. The
@@ -205,8 +200,6 @@ async fn announce_after_download_registers_consumer_as_provider() -> Result<()> 
 }
 
 /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-003]
-/// Spec: requirements/[User-story-55] AC "provider without `can_sync_from`
-/// trust is skipped, trusted provider serves the blob".
 ///
 /// Two peers both hold and are registered as providers for the same hash.
 /// Only one of them granted the consumer `can_sync_from`. The other granted

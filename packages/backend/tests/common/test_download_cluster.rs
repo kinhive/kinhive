@@ -5,7 +5,7 @@
 //! address lookup, and drives the actual download / announce code paths
 //! end-to-end without mocks.
 //!
-//! Spec: requirements/[User-story-55]multi-peer-integration-test-harness.md
+//! Spec: specs/sync-reconciliation.md § "Multi-Source Download"
 
 #![allow(dead_code)]
 

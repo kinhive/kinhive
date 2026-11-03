@@ -369,13 +369,11 @@ impl TestDownloadState {
     }
 }
 
-/// Spec: requirements/[User-story-18] AC "announcements only sent to peers with
-/// can_announce_to for that space".
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
 ///
 /// A peer that holds *some* outgoing trust caps from us, but NOT
 /// `can_announce_to` for the queried space, MUST NOT appear in the
 /// announcement target list.
-/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
 #[tokio::test]
 async fn announce_excludes_peers_without_can_announce_to() {
     let t = TestDownloadState::new().await;
@@ -413,13 +411,11 @@ async fn announce_excludes_peers_without_can_announce_to() {
     );
 }
 
-/// Spec: requirements/[User-story-18] AC "announcements only sent to peers with
-/// can_announce_to for that space".
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
 ///
 /// Only peers with an outgoing grant that includes `can_announce_to` for the
 /// queried space appear in the target list. Other peers — even those with full
 /// other capabilities — are filtered out.
-/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
 #[tokio::test]
 async fn announce_includes_only_peers_with_can_announce_to() {
     let t = TestDownloadState::new().await;

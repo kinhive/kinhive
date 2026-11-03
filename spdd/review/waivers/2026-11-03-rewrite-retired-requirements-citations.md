@@ -1,0 +1,6 @@
+## 2026-11-03 — docs: repoint retired requirements/ citations at the living specs
+
+- Scope: `packages/backend/tests/multi_source_download.rs`, `packages/backend/tests/multi_peer_download.rs`, `packages/backend/tests/common/test_download_cluster.rs`, `packages/web/src/client/i18n/en.mts`
+- Why lightweight: comment-only rewrite. Since the file-based backlog retired, `Spec:` annotations cited `requirements/[User-story-…]` paths that no longer exist, so each citation now names the living section (`specs/sync-reconciliation.md` § "Multi-Source Download" for the two download suites, `.github/instructions/web.instructions.md` § UI Terminology for the i18n dictionary). No story or archived-card path is cited: a story is not a durable reference and can be superseded, so the living spec is the only target. No executable statement, test assertion or behaviour changes.
+- Risk check: the diff touches doc comments plus one TypeScript comment; nothing is compiled differently, which the gate confirms — `cargo fmt --check`, `cargo clippy --tests -- -D warnings`, `cargo nextest`, `pnpm build:web` and `pnpm check:spec-links` all pass on the branch.
+- Follow-up: none. The spec already carries the story lineage in its `<!-- Informed by: [User-story-18], …, [User-story-55] -->` line, so no `specs/` edit is needed.
