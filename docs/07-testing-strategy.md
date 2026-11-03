@@ -219,6 +219,31 @@ Override via env vars: `PEER1_WEB_PORT`, `PEER2_WEB_PORT`, `PEER1_BACKEND_PORT`,
 
 Playwright writes files directly to these directories; backends pick them up via filesystem watchers.
 
+### Tier 5: Process-Layer Peers (no Docker, ~10s)
+
+Three or more real `kinhive-backend` binaries on free ports, driven through the authenticated HTTP API. This is the process layer the three-peer scenarios need, and the closest local equivalent to a release run: no Docker, no in-process test router.
+
+```bash
+# Build the binary once, with the light release profile
+CARGO_PROFILE_RELEASE_OPT_LEVEL=0 CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
+  CARGO_PROFILE_RELEASE_LTO=off \
+  cargo build --release --manifest-path packages/backend/Cargo.toml --bin kinhive-backend
+
+# Run every process-layer scenario
+scripts/e2e-peers.sh run all
+```
+
+Files: `scripts/e2e-peers.sh`
+
+| Command                  | What it covers                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `run transitivity`       | A owns a space, B joins read-only, B's re-share stays at the Read ceiling       |
+| `run swarm`              | A publishes, B mirrors, C joins both and downloads through the share stack      |
+| `run all`                | both scenarios; sizes the run to the peers they need                            |
+| `up` / `status` / `down` | leave N peers running for manual poking, then stop them and verify the teardown |
+
+Each peer gets its own data directory, share/mirror root, HTTP port, Iroh UDP port and admin bearer token under one run root (`<root>/peers/<name>/{data,mirror}`). `down` sends SIGTERM, escalates to SIGKILL after `E2E_PEERS_SHUTDOWN_GRACE`, reports how many processes exited and how many still carry the run root in `/proc/<pid>/environ`, then removes the run root — a non-zero survivor or stray count fails the command. `--keep` keeps the run root for inspection, and `E2E_PEERS_BIN` points the harness at a static musl build to exercise the exact binary a hot-patch deploy ships.
+
 ## Adding New Tests
 
 ### Backend Integration Test
