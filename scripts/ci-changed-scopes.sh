@@ -92,10 +92,10 @@ fi
 
 heavy=false
 suites='[]'
-# `docker-image-publish` consumes the images artifact of the docker leg, so
-# every non-empty suite set includes it. `integration` runs the Rust test
-# binaries, `release-e2e` builds the release backend and runs the web and
-# browser suites; both follow a backend or web change.
+# `docker-image-publish` promotes the `sha-` tag the docker leg pushes, so every
+# non-empty suite set includes it. `integration` runs the Rust test binaries,
+# `release-e2e` builds the release backend and runs the web and browser suites;
+# both follow a backend or web change.
 if [ "$backend" = true ] || [ "$web" = true ]; then
     heavy=true
     suites='["docker","integration","release-e2e"]'
