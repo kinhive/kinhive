@@ -18,7 +18,7 @@ Put the HTTP control plane behind a dedicated compose bridge network (only the w
 - Explicit IPv6 trade-off documentation (bridge + IPv6 config vs host networking with loopback-bound API) in the compose file header and `docs/10-deployment.md`; live direct-vs-relay gate as rollout blocker.
 - `docs/10-deployment.md` § new `## Delegated Auth (Reverse-Proxy Integration Contract)`: no user auth by default, backend trusts its network perimeter, nginx `auth_request` / traefik `ForwardAuth` pattern, header set/strip obligations, TLS + rate limiting at the proxy, LAN-only posture.
 - Opt-in bearer mode: `BACKEND_API_TOKEN` env, default unset/empty = off; when set, `/api` routes require `Authorization: Bearer <token>` (401 otherwise), constant-time compare, never logged.
-- `specs/deployment-security.md` (sections `§ "Network Perimeter"`, `§ "Delegated Auth Contract"`, `§ "Optional Bearer Token"`).
+- `specs/deployment-security.md` (sections `§ "Network Perimeter"`, `§ "Delegated Auth Contract"`; the planned `Optional Bearer Token` section was dropped in favour of the shipped admin token — § Implementation Outcome).
 - Ansible base role firewall defaults: inbound default-deny; allows only SSH `10000+mikrus_id`/tcp, web `30000+mikrus_id`/tcp, Iroh `20000+mikrus_id`/udp.
 
 ### Out of Scope
@@ -135,8 +135,8 @@ No data migration (volume, images, env contract unchanged; `BACKEND_STATS_HOST` 
 
 ### New Files
 
-- `specs/deployment-security.md` — sections `§ "Network Perimeter"`, `§ "Delegated Auth Contract"`, `§ "Optional Bearer Token"`; spec-link target for the new tests and the normative home of the proxy contract.
-- `packages/backend/tests/api_bearer_token.rs` — bearer-mode behavior tests (default off; 401 on missing/wrong token; pass on correct token; `/// Spec: specs/deployment-security.md § "Optional Bearer Token"`).
+- `specs/deployment-security.md` — sections `§ "Network Perimeter"`, `§ "Delegated Auth Contract"` (the planned `Optional Bearer Token` section was dropped — § Implementation Outcome); spec-link target for the new tests and the normative home of the proxy contract.
+- `packages/backend/tests/api_bearer_token.rs` — bearer-mode behavior tests (superseded: not built; the shipped spec sections are `§ "Network Perimeter"` and `§ "Delegated Auth Contract"`).
 - `infra/requirements.yml` — pins `community.general` (for `community.general.ufw`), installed on the operator host via `ansible-galaxy collection install -r infra/requirements.yml` (fallback if collections must stay out: idempotent `ansible.builtin.command: ufw …` tasks).
 
 ### Modified Files
@@ -232,7 +232,7 @@ Inline `#[cfg(test)] mod tests` in `packages/backend/src/lib.rs`:
 
 ### Integration / Contract Tests
 
-`packages/backend/tests/api_bearer_token.rs` (with `/// Spec: specs/deployment-security.md § "Optional Bearer Token"`):
+`packages/backend/tests/api_bearer_token.rs` (superseded — not built; the shipped enforcement is `packages/web/src/deployment-topology.test.mts`):
 
 - token unset ⇒ `/api/nodeInfo` 200 without any `Authorization` header (default-off guarantee);
 - token set ⇒ no header 401, wrong token 401, correct `Authorization: Bearer` 200;
@@ -267,3 +267,22 @@ Topology/contract gates (runbook + Ansible, not CI — `ci.yml` untouched by sta
 - Every acceptance criterion in **R** maps to a Safeguard: topology + reachability ⇒ topology gates; QUIC directness ⇒ live gate; contract docs ⇒ runbook review check; bearer behavior ⇒ integration tests + unit test; CI gates ⇒ Static/Lint; firewall ⇒ Ansible checks (syntax, idempotence, SSH survival); IPv6 trade-off text ⇒ doc review check.
 - **Open dependency (not a contradiction):** the direct-QUIC-under-bridge claim is unverified (Knowledge Gap in the analysis); the Canvas names the live gate as a rollout blocker and the host-network fallback as pre-decided, so the design does not assume the outcome.
 - **Known trade-off, stated rather than hidden:** bridge networking + Docker IPv6 NAT is strictly more moving parts than host networking; it is chosen because the perimeter requirement is structural, and the sync-plane risk is bounded by measurement and a rollback.
+
+## Implementation Outcome (reconciliation)
+
+This Canvas is the pre-implementation record; what shipped differs in four places:
+
+- **Bearer mode removed.** Every `/api/*` route already requires the mandatory admin token
+  (`specs/operator-auth.md`), so `BACKEND_API_TOKEN`, `api_bearer_token_from_env`, the bearer
+  layer, `packages/backend/tests/api_bearer_token.rs` and `§ "Optional Bearer Token"` were not
+  built. The spec sections that shipped are `§ "Network Perimeter"`, `§ "Delegated Auth
+Contract"`, `§ "Firewall Defaults"` and `§ "Live Direct-Path Gate"`.
+- **Network name and publish knob.** The network ships as `kinhive-net` (product rename);
+  `WEB_PUBLISH_HOST` (default `127.0.0.1`) is where the web port is published, and
+  `WEB_HOST=0.0.0.0` is only the in-container bind.
+- **Enforcement moved to the web test tree.** `packages/web/src/deployment-topology.test.mts`
+  asserts the compose topology and the base-role firewall ordering; `packages/web/src/server.test.mts`
+  asserts the verbatim header forwarding that motivates the proxy strip contract.
+- **Firewall was already shipped** in `infra/roles/base`; this change adds the ufw/Docker-bypass
+  statement to the guide and the ordering contract to the spec. The live direct-path gate stays
+  deferred to the rollout: no host was deployed or restarted by this change.

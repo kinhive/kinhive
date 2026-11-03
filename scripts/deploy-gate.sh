@@ -10,8 +10,9 @@
 #   relay           the endpoint uses the production n0 relay, never the canary set
 #   connectionpath  every known peer reports a real transport path
 #
-# Read-only: docker inspect/cp/logs and the loopback API, never a restart or a
-# recreate. Exit 0 when every gate passed, 1 when one failed.
+# Read-only: docker inspect/cp/logs/exec and the backend API (through the web
+# container when the API has no host listener), never a restart or a recreate.
+# Exit 0 when every gate passed, 1 when one failed.
 #
 # Usage:
 #   deploy-gate.sh [--dir <deployment dir>] [--only <gate[,gate]>]
@@ -249,9 +250,24 @@ else:
 }
 
 api_probe() { # api_probe <path> — prints an HTTP 200 body, or nothing
-    local port="${API_PORT:-$DEFAULT_API_PORT}"
+    local port body
     [ -n "${TOKEN:-}" ] || return 0
-    curl -fsS -m 10 -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$port/api/$1" 2>/dev/null
+    port="${API_PORT:-$DEFAULT_API_PORT}"
+    body=$(curl -fsS -m 10 -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$port/api/$1" 2>/dev/null) &&
+        { printf '%s' "$body"; return 0; }
+    # A bridge deployment publishes no backend TCP port, so there is no host
+    # listener to curl; ask through the web container, which shares the compose
+    # network (specs/deployment-security.md § "Network Perimeter").
+    [ -n "${WEB_CID:-}" ] || return 0
+    docker exec -e API_TOKEN="$TOKEN" -e API_PATH="$1" "$WEB_CID" node -e '
+const url = `http://${process.env.BACKEND_STATS_HOST}:${process.env.BACKEND_STATS_PORT}/api/${process.env.API_PATH}`;
+fetch(url, { headers: { Authorization: `Bearer ${process.env.API_TOKEN}` } })
+    .then(async (res) => {
+        if (!res.ok) process.exit(1);
+        process.stdout.write(await res.text());
+    })
+    .catch(() => process.exit(1));
+' 2>/dev/null
 }
 
 load_api_access() {
@@ -276,7 +292,7 @@ gate_relay() {
     fi
     body=$(api_probe nodeInfo)
     if [ -z "$body" ]; then
-        record relay FAIL "backend API did not answer on 127.0.0.1:$API_PORT"
+        record relay FAIL "backend API did not answer (host port $API_PORT or the web container's upstream)"
         return
     fi
     relay=$(printf '%s' "$body" |
@@ -309,7 +325,7 @@ gate_connectionpath() {
     fi
     body=$(api_probe peers)
     if [ -z "$body" ]; then
-        record connectionpath FAIL "GET /api/peers did not answer on 127.0.0.1:$API_PORT"
+        record connectionpath FAIL "GET /api/peers did not answer (host port $API_PORT or the web container's upstream)"
         return
     fi
     verdict=$(printf '%s' "$body" | python3 -c '

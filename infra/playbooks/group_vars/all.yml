@@ -6,8 +6,10 @@ kinhive_dir: /opt/kinhive
 kinhive_image_owner: baterja
 kinhive_backend_stats_port: 46815
 kinhive_rust_log: info
-# The web UI binds loopback only; the `proxy` role's Caddy fronts it on the
-# public port with HTTP basic auth (Story 72).
+# The web container serves on every interface inside its bridge network; its
+# published port is bound to `kinhive_web_bind_host` on the host, so only the
+# `proxy` role's Caddy (or an SSH tunnel) reaches the UI (Story 72).
+kinhive_web_container_bind_host: 0.0.0.0
 kinhive_web_bind_host: 127.0.0.1
 kinhive_web_internal_port: 3000
 # Pinned BACKEND_ADMIN_TOKEN: feeds the backend (.env) and the Caddy upstream

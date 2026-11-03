@@ -267,7 +267,7 @@ Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`)
 - `docs/09-ci-performance-analysis.md` — analiza wydajności CI i buildów lokalnych.
 - `docs/10-deployment.md` — wdrożenie produkcyjne na małych, self-hosted VPS.
 - `docs/e2e-sync-flow-diagram.md` — prześledzony przepływ synchronizacji owner → joiner przez Space Invite.
-- `specs/` — żywe specyfikacje tożsamości Space, synchronizacji, autoryzacji, ticketów, zachowania watchera, UI i infrastruktury web, a także conformance audit.
+- `specs/` — żywe specyfikacje tożsamości Space, synchronizacji, autoryzacji, ticketów, zachowania watchera, UI, infrastruktury web i bezpieczeństwa wdrożenia, a także conformance audit.
 - [GitHub issues](https://github.com/kinhive/kinhive/issues) — karty stories (`type:story`) i board Projects, który je odzwierciedla.
 - `spdd/` — artefakty procesu SPDD: prompty, analizy i review.
 
