@@ -69,8 +69,8 @@ deployment record; this block repeats them so the docs and the deployment agree
 (`bash scripts/check-image-pins.sh` fails while they differ):
 
 ```dotenv
-KINHIVE_BACKEND_IMAGE=ghcr.io/baterja/kinhive-backend@sha256:78db9d85671051bc92d917a8f97b127b3e022285c8ba4c7d33b2f832110ecdab
-KINHIVE_WEB_IMAGE=ghcr.io/baterja/kinhive-web@sha256:3278a5f36d0e25dd097d699cacf2407a58166cff28e16102cd3ea87d366fcade
+KINHIVE_BACKEND_IMAGE=ghcr.io/kinhive/kinhive-backend@sha256:f193131b76e19eac9f4a0be0d2f608cb73e2c5b1968306ff2b6374dfad065b16
+KINHIVE_WEB_IMAGE=ghcr.io/kinhive/kinhive-web@sha256:275e093a13463d7a42c936303e4217cd865704c6248a7ed21f6fcbb675d0f9d9
 ```
 
 The compose file's defaults are the **recorded release**: a manual `docker compose up -d` runs
@@ -87,9 +87,10 @@ triggers the workflow once master has been quiet for 3h, so images for the newes
 up to 3h after the last merge (check `gh run list --workflow CI --branch main` for the run
 covering the SHA you deploy).
 Both jobs write `ghcr.io/<repository>-backend` and `ghcr.io/<repository>-web`
-(`ghcr.io/kinhive/kinhive-backend` / `-web` here, distroless and node-slim respectively); the
-pins above still name the `ghcr.io/baterja/kinhive-*` packages — the images the hosts
-actually run. Move both pins to the new package once a master publish has produced it.
+(`ghcr.io/kinhive/kinhive-backend` / `-web` here, distroless and node-slim respectively). The
+pins above name the batch published from `5a27ada`; hosts deployed before that batch still run
+the retired `ghcr.io/baterja/kinhive-*` images, and the deploy gate reports the drift
+until their next deploy rewrites `.env`.
 
 Never build these images on the target VPS — the Rust release build does not fit in 1 GB of RAM.
 
@@ -365,8 +366,8 @@ hand (also after a `scripts/hot-patch.sh` deploy) with:
 deploy gate — /opt/kinhive
 
 gate           result detail
-images         PASS  backend ghcr.io/baterja/kinhive-backend@sha256:78db…
-images         PASS  web ghcr.io/baterja/kinhive-web@sha256:3278…
+images         PASS  backend ghcr.io/kinhive/kinhive-backend@sha256:f193…
+images         PASS  web ghcr.io/kinhive/kinhive-web@sha256:275e…
 binary         PASS  kinhive-backend matches the pinned image (3f2a91c4e7bd)
 data           PASS  /data/iroh is the named volume kinhive_backend-data; identity and event store present
 relay          PASS  https://euc1-1.relay.n0.iroh.link./; no iroh-canary lines since start

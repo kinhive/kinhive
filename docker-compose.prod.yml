@@ -46,7 +46,7 @@
 #   compares the reference with the digest the host runs and fails on drift.
 services:
   backend:
-    image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/baterja/kinhive-backend@sha256:78db9d85671051bc92d917a8f97b127b3e022285c8ba4c7d33b2f832110ecdab}
+    image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/kinhive/kinhive-backend@sha256:f193131b76e19eac9f4a0be0d2f608cb73e2c5b1968306ff2b6374dfad065b16}
     restart: unless-stopped
     networks:
       - kinhive-net
@@ -82,7 +82,7 @@ services:
       start_period: 10s
 
   web:
-    image: ${KINHIVE_WEB_IMAGE:-ghcr.io/baterja/kinhive-web@sha256:3278a5f36d0e25dd097d699cacf2407a58166cff28e16102cd3ea87d366fcade}
+    image: ${KINHIVE_WEB_IMAGE:-ghcr.io/kinhive/kinhive-web@sha256:275e093a13463d7a42c936303e4217cd865704c6248a7ed21f6fcbb675d0f9d9}
     command: ["node", "src/server.mts"]
     restart: unless-stopped
     networks:
