@@ -30,6 +30,7 @@ export const BulkConflictResolveResponse = z.object({
 export const CompactionStats = z.object({
 	events_deleted: z.number().int(),
 	streams_compacted: z.number().int().min(0),
+	streams_folded: z.number().int().min(0),
 });
 
 export const NameMappingReason = z.enum(["ReservedMarker", "ReservedName", "ForbiddenChar", "TrailingDotOrSpace", "NonUtf8Name", "CaseCollision", "NormalizationCollision", "AliasNameCollision", "ContainmentRefused", "UnrepresentableName"]);

@@ -223,7 +223,7 @@ Startup rebuilds trusted and whitelisted peers from `PeerEvent` projections. Tic
 
 ### Event stream compaction
 
-Terminal-state event streams (revoked/expired tickets, fully-revoked peers, empty trust grants) are compacted periodically when the system is idle, or on demand via `POST /api/admin/compact`. Compaction deletes pre-snapshot events older than the retention window in one SQLite transaction and never touches post-snapshot events, so snapshots remain valid replay baselines. Tuning (env vars):
+Terminal-state event streams (revoked/expired tickets, fully-revoked peers, empty trust grants) are compacted periodically when the system is idle, or on demand via `POST /api/admin/compact`. Compaction deletes pre-snapshot events older than the retention window in one SQLite transaction and never touches post-snapshot events, so snapshots remain valid replay baselines. Active streams are snapshot-folded under the same window once they carry more than 200 old pre-snapshot events; the surviving snapshot plus the post-snapshot tail replays to the same state as the full log. Tuning (env vars):
 
 - `EVENT_STREAM_RETENTION_DAYS` (default 90) — min age before events are eligible for deletion
 - `COMPACTION_IDLE_THRESHOLD_SECS` (default 120) — seconds of silence before the system is idle

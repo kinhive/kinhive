@@ -210,3 +210,16 @@ Call sequence (idle path): `IdleDetector::tick` (on a timer) → `run_compaction
 - **Activity-log preservation — RESOLVED (dropped).** The story's "Activity Log Preservation" section and its `NOT IN (SELECT event_id FROM activity …)` clause are unmoot: `activity.rs` is in-memory with no `event_id` column and no persisted table, so there is nothing to preserve. User approved dropping it (no persistence card needed).
 - **Idle detector — RESOLVED (standalone).** No "last API request" tracking existed; a minimal standalone detector was introduced (axum middleware + DB-derived last-event/count). Refactor to share with Story 47 (VACUUM) when that story lands.
 - **Non-terminal compaction — RESOLVED (deferred).** Story Phase 3 (snapshot-fold for active streams) is out of scope for the first increment; Phases 1–2 first.
+
+## Implementation Outcome — Phase 3 (non-terminal snapshot fold)
+
+- `compact_active_streams` folds old pre-snapshot events of active streams into the
+  surviving snapshot; `compact_streams` runs it after the terminal pass, and
+  `run_compaction` (idle loop and `POST /api/admin/compact`) calls that.
+- `CompactionStats.streams_folded` reports the fold pass beside the terminal
+  `streams_compacted` count.
+- The "Out of Scope" line and the "deferred" consistency finding above describe the
+  Phase 1–2 increment only; Phase 3 is implemented, gated on
+  `EVENT_STREAM_RETENTION_DAYS` and the strict `> 200` old-pre-snapshot-event threshold.
+- Safeguard delivered: `packages/backend/tests/event_compaction.rs` proves folded-stream
+  replay equality with full replay and measures the retention/threshold gates.

@@ -376,11 +376,16 @@ periodically or on demand to bound storage growth (Story 23).
 - **Terminal streams** are eligible for full pre-snapshot deletion: ticket streams in
   `Revoked`/`Expired` state, peer streams with no active grants and no whitelist, and
   trust streams with an empty grants map.
+- **Active streams** are compacted non-destructively by snapshot folding: when a stream's
+  snapshot state is non-terminal and more than 200 events at or before
+  `snapshot.last_sequence` are older than the retention window, those events are deleted
+  and the snapshot becomes the replay baseline. Active streams below that volume are left
+  untouched.
 - Compaction deletes only events with `sequence <= snapshot.last_sequence` and
   `created_at` older than `EVENT_STREAM_RETENTION_DAYS` (default 90 days). Events newer
   than the retention window and all post-snapshot events are always preserved.
-- Compaction runs in a single SQLite transaction and is idempotent: re-running over
-  already-compacted streams is a no-op.
+- Each compaction pass runs in a single SQLite transaction and is idempotent: re-running
+  over already-compacted streams is a no-op.
 - The snapshot always remains a valid replay baseline: reducers are pure
   `(State, Event) -> State`, so replaying from `(snapshot, events_after_snapshot)`
   produces the same state as a full replay.

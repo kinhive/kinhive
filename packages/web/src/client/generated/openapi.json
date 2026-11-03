@@ -1302,6 +1302,7 @@
         "description": "Aggregate result of one compaction pass.",
         "required": [
           "streams_compacted",
+          "streams_folded",
           "events_deleted"
         ],
         "properties": {
@@ -1313,6 +1314,11 @@
           "streams_compacted": {
             "type": "integer",
             "description": "Number of terminal streams whose pre-snapshot events were deleted.",
+            "minimum": 0
+          },
+          "streams_folded": {
+            "type": "integer",
+            "description": "Number of active streams whose old pre-snapshot events were folded into\nthe surviving snapshot.",
             "minimum": 0
           }
         }

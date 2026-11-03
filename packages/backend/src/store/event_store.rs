@@ -58,9 +58,16 @@ impl SqliteTicketStore {
         let mut stored = Vec::with_capacity(events.len());
 
         for event in events {
+            // The surviving snapshot bounds the sequence space too: compaction can
+            // empty a stream's log, and a sequence restart below the snapshot would
+            // hide the new events from snapshot-based replay.
             let next_seq: i64 = tx
                 .query_row(
-                    "SELECT COALESCE(MAX(sequence), 0) + 1 FROM events WHERE stream_id = ?1",
+                    "SELECT COALESCE(MAX(sequence_bound), 0) + 1 FROM ( \
+                         SELECT MAX(sequence) AS sequence_bound FROM events WHERE stream_id = ?1 \
+                         UNION ALL \
+                         SELECT last_sequence FROM snapshots WHERE stream_id = ?1 \
+                     )",
                     params![event.stream_id],
                     |row| row.get(0),
                 )
@@ -185,32 +192,115 @@ impl SqliteTicketStore {
 pub struct CompactionStats {
     /// Number of terminal streams whose pre-snapshot events were deleted.
     pub streams_compacted: usize,
+    /// Number of active streams whose old pre-snapshot events were folded into
+    /// the surviving snapshot.
+    pub streams_folded: usize,
     /// Total number of events deleted across all streams.
     pub events_deleted: i64,
+}
+
+/// Minimum number of old pre-snapshot events an active stream must hold before
+/// snapshot-fold compaction is worthwhile.
+pub const NON_TERMINAL_COMPACTION_MIN_EVENTS: i64 = 200;
+
+/// Materialized state of a stream, decoded from its latest snapshot.
+enum StreamState {
+    Ticket(TicketState),
+    Peer(PeerAccessState),
+    Trust(TrustState),
+}
+
+impl StreamState {
+    fn is_terminal(&self) -> bool {
+        match self {
+            Self::Ticket(state) => state.is_terminal(),
+            Self::Peer(state) => state.active_grants == 0 && !state.whitelisted,
+            Self::Trust(state) => state.grants.is_empty(),
+        }
+    }
+}
+
+fn parse_stream_state(stream_id: &str, state_json: &str) -> Option<StreamState> {
+    if stream_id.starts_with("ticket:") {
+        serde_json::from_str::<TicketState>(state_json)
+            .ok()
+            .map(StreamState::Ticket)
+    } else if stream_id.starts_with("peer:") {
+        serde_json::from_str::<PeerAccessState>(state_json)
+            .ok()
+            .map(StreamState::Peer)
+    } else if stream_id.starts_with("trust:") {
+        serde_json::from_str::<TrustState>(state_json)
+            .ok()
+            .map(StreamState::Trust)
+    } else {
+        None
+    }
 }
 
 /// Classify a stream's materialized state (JSON) as terminal for compaction.
 ///
 /// Terminal means the stream cannot transition again, so all pre-snapshot events
-/// older than the retention window are safe to delete. Unrecognised stream ids or
-/// unparseable state JSON are treated as non-terminal (never deleted).
+/// older than the retention window are safe to delete. Sync streams, unrecognised
+/// stream ids and unparseable state JSON are treated as non-terminal (never
+/// deleted).
 pub fn is_terminal_stream(stream_id: &str, state_json: &str) -> bool {
-    if stream_id.starts_with("ticket:") {
-        matches!(
-            serde_json::from_str::<TicketState>(state_json),
-            Ok(TicketState::Revoked | TicketState::Expired)
-        )
-    } else if stream_id.starts_with("peer:") {
-        serde_json::from_str::<PeerAccessState>(state_json)
-            .map(|state| state.active_grants == 0 && !state.whitelisted)
-            .unwrap_or(false)
-    } else if stream_id.starts_with("trust:") {
-        serde_json::from_str::<TrustState>(state_json)
-            .map(|state| state.grants.is_empty())
-            .unwrap_or(false)
-    } else {
-        false
+    parse_stream_state(stream_id, state_json).is_some_and(|state| state.is_terminal())
+}
+
+/// Whether a snapshot state belongs to an active stream, whose old pre-snapshot
+/// events can be folded into that snapshot without losing state.
+fn is_foldable_active_stream(stream_id: &str, state_json: &str) -> bool {
+    parse_stream_state(stream_id, state_json).is_some_and(|state| !state.is_terminal())
+}
+
+fn retention_cutoff(retention_days: i64) -> String {
+    (chrono::Utc::now() - chrono::Duration::days(retention_days))
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+fn load_snapshot_rows(tx: &rusqlite::Transaction<'_>) -> Result<Vec<(String, String, i64)>> {
+    let mut stmt = tx.prepare("SELECT stream_id, state, last_sequence FROM snapshots")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(2)?,
+        ))
+    })?;
+
+    let mut snapshots = Vec::new();
+    for row in rows {
+        snapshots.push(row?);
     }
+    Ok(snapshots)
+}
+
+fn count_pre_snapshot_events(
+    tx: &rusqlite::Transaction<'_>,
+    stream_id: &str,
+    last_sequence: i64,
+    cutoff: &str,
+) -> Result<i64> {
+    Ok(tx.query_row(
+        "SELECT COUNT(*) FROM events \
+         WHERE stream_id = ?1 AND sequence <= ?2 AND created_at <= ?3",
+        params![stream_id, last_sequence, cutoff],
+        |row| row.get(0),
+    )?)
+}
+
+fn delete_pre_snapshot_events(
+    tx: &rusqlite::Transaction<'_>,
+    stream_id: &str,
+    last_sequence: i64,
+    cutoff: &str,
+) -> Result<usize> {
+    Ok(tx.execute(
+        "DELETE FROM events \
+         WHERE stream_id = ?1 AND sequence <= ?2 AND created_at <= ?3",
+        params![stream_id, last_sequence, cutoff],
+    )?)
 }
 
 impl SqliteTicketStore {
@@ -221,38 +311,17 @@ impl SqliteTicketStore {
     /// snapshot always remains a valid replay baseline. Events younger than the
     /// retention window and all post-snapshot events are preserved.
     pub async fn compact_terminal_streams(&self, retention_days: i64) -> Result<CompactionStats> {
-        let cutoff = (chrono::Utc::now() - chrono::Duration::days(retention_days))
-            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let cutoff = retention_cutoff(retention_days);
 
         let conn = self.connection().await;
         let tx = conn.unchecked_transaction()?;
 
-        let snapshots: Vec<(String, String, i64)> = {
-            let mut stmt = tx.prepare("SELECT stream_id, state, last_sequence FROM snapshots")?;
-            let rows = stmt.query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, i64>(2)?,
-                ))
-            })?;
-            let mut snapshots = Vec::new();
-            for row in rows {
-                snapshots.push(row?);
-            }
-            snapshots
-        };
-
         let mut stats = CompactionStats::default();
-        for (stream_id, state_json, last_sequence) in snapshots {
+        for (stream_id, state_json, last_sequence) in load_snapshot_rows(&tx)? {
             if !is_terminal_stream(&stream_id, &state_json) {
                 continue;
             }
-            let deleted = tx.execute(
-                "DELETE FROM events \
-                 WHERE stream_id = ?1 AND sequence <= ?2 AND created_at <= ?3",
-                params![stream_id, last_sequence, cutoff],
-            )?;
+            let deleted = delete_pre_snapshot_events(&tx, &stream_id, last_sequence, &cutoff)?;
             if deleted > 0 {
                 tracing::info!(
                     stream_id = %stream_id,
@@ -265,6 +334,55 @@ impl SqliteTicketStore {
         }
 
         tx.commit()?;
+        Ok(stats)
+    }
+
+    /// Fold old pre-snapshot events of active streams into their surviving
+    /// snapshot, in a single SQLite transaction.
+    ///
+    /// A stream is eligible when its snapshot state is non-terminal and more than
+    /// [`NON_TERMINAL_COMPACTION_MIN_EVENTS`] events at or before
+    /// `snapshot.last_sequence` are older than the retention window. Reducers are
+    /// pure `(State, Event) -> State` functions, so replaying the surviving
+    /// snapshot plus post-snapshot events reproduces the full-replay state.
+    pub async fn compact_active_streams(&self, retention_days: i64) -> Result<CompactionStats> {
+        let cutoff = retention_cutoff(retention_days);
+
+        let conn = self.connection().await;
+        let tx = conn.unchecked_transaction()?;
+
+        let mut stats = CompactionStats::default();
+        for (stream_id, state_json, last_sequence) in load_snapshot_rows(&tx)? {
+            if !is_foldable_active_stream(&stream_id, &state_json) {
+                continue;
+            }
+            let eligible = count_pre_snapshot_events(&tx, &stream_id, last_sequence, &cutoff)?;
+            if eligible <= NON_TERMINAL_COMPACTION_MIN_EVENTS {
+                continue;
+            }
+            let deleted = delete_pre_snapshot_events(&tx, &stream_id, last_sequence, &cutoff)?;
+            if deleted > 0 {
+                tracing::info!(
+                    stream_id = %stream_id,
+                    events_deleted = deleted,
+                    "snapshot-fold compaction"
+                );
+                stats.streams_folded += 1;
+                stats.events_deleted += deleted as i64;
+            }
+        }
+
+        tx.commit()?;
+        Ok(stats)
+    }
+
+    /// Run both compaction passes: terminal deletion, then the non-terminal
+    /// snapshot fold.
+    pub async fn compact_streams(&self, retention_days: i64) -> Result<CompactionStats> {
+        let mut stats = self.compact_terminal_streams(retention_days).await?;
+        let folded = self.compact_active_streams(retention_days).await?;
+        stats.streams_folded += folded.streams_folded;
+        stats.events_deleted += folded.events_deleted;
         Ok(stats)
     }
 
@@ -328,5 +446,41 @@ mod tests {
     #[test]
     fn unknown_stream_prefix_is_not_terminal() {
         assert!(!is_terminal_stream("unknown:xyz", "\"Revoked\""));
+    }
+
+    #[test]
+    fn active_stream_states_are_foldable() {
+        assert!(is_foldable_active_stream(
+            "ticket:ticket-1",
+            "{\"Pending\":{\"use_count\":0,\"max_uses\":1,\"entitlement_count\":0}}"
+        ));
+        assert!(is_foldable_active_stream(
+            "ticket:ticket-1",
+            "{\"Claimed\":{\"use_count\":1,\"max_uses\":1}}"
+        ));
+        assert!(is_foldable_active_stream(
+            "peer:node-1",
+            "{\"active_grants\":1,\"whitelisted\":false}"
+        ));
+        assert!(is_foldable_active_stream(
+            "trust:a:b",
+            "{\"grants\":{\"s1\":{\"can_discover\":true,\"can_sync_from\":false,\"can_announce_to\":false}}}"
+        ));
+    }
+
+    #[test]
+    fn terminal_unknown_and_unparseable_states_are_not_foldable() {
+        assert!(!is_foldable_active_stream("ticket:ticket-1", "\"Revoked\""));
+        assert!(!is_foldable_active_stream(
+            "peer:node-1",
+            "{\"active_grants\":0,\"whitelisted\":false}"
+        ));
+        assert!(!is_foldable_active_stream("trust:a:b", "{\"grants\":{}}"));
+        assert!(!is_foldable_active_stream(
+            "sync:share-1",
+            "\"WatcherStarted\""
+        ));
+        assert!(!is_foldable_active_stream("unknown:xyz", "{}"));
+        assert!(!is_foldable_active_stream("ticket:ticket-1", "garbage"));
     }
 }
