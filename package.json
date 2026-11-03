@@ -19,7 +19,6 @@
 		"setup:git-commit-template": "git config commit.template .gitmessage.spdd.txt",
 		"check:openapi:generated": "bash scripts/check-openapi-generated.sh",
 		"check:image-pins": "bash scripts/check-image-pins.sh",
-		"leann:rebuild": "bash scripts/leann-rebuild.sh",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "eslint packages/web/src/ *.mjs",
