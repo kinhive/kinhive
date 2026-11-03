@@ -1,0 +1,6 @@
+## 2026-11-03 — fix(protocol): reclaim per-ticket claim locks once claims settle
+
+- Scope: `packages/backend/src/protocol/claim_locks.rs` (new `ClaimLocks` registry), `packages/backend/src/protocol/entitlement_claim.rs` (the `claim_locks` field and the `live_claim_locks` accessor), `packages/backend/tests/claim_security.rs` (reclamation regression test), `specs/authorization.md` (AUTH-005 bounded-registry clause).
+- Why lightweight: the claim protocol keeps its behavior — wire format, policy evaluation and emitted events are untouched; only the lifetime of the per-ticket serialization lock changes. No schema, API or domain change.
+- Risk check: the registry holds a `Weak` reference per ticket and the claim task keeps the strong `Arc` for its critical section, so a waiter upgrades to the lock the holder already owns (a unit test asserts the handle identity) and a fresh lock is created only after the previous one is gone — no window with two mutexes on one ticket. The registry mutex is a `std::sync::Mutex` held for map operations only, never across an `await`, so it cannot trip `clippy::await_holding_lock` or stall the claim path. Gates: `pnpm test:backend` (nextest, includes the library unit tests) and the `claim_security` integration binary.
+- Follow-up: none.

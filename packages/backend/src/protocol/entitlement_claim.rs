@@ -26,9 +26,9 @@
 //!    side.
 //!
 //! The protocol is intentionally tiny: one request, one response, then the
-//! connection closes.  No long-lived state is held server side.
+//! connection closes.  No per-connection state is held server side.
 
-use std::{collections::HashMap, io, sync::Arc};
+use std::{io, sync::Arc};
 
 use anyhow::{Context, Result};
 use iroh::{
@@ -37,8 +37,8 @@ use iroh::{
     protocol::{AcceptError, ProtocolHandler},
 };
 use serde::{Deserialize, Serialize};
-use tokio::sync::Mutex;
 
+use super::claim_locks::ClaimLocks;
 use crate::{
     auth::AuthHook,
     ticket_policy::{TicketPolicyEngine, TicketStatus},
@@ -100,7 +100,7 @@ pub struct EntitlementClaimHandler {
     auth: AuthHook,
     policy_engine: Arc<TicketPolicyEngine>,
     /// Per-issued-ticket claim locks, keyed by ticket id.
-    claim_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+    claim_locks: ClaimLocks,
 }
 
 impl std::fmt::Debug for EntitlementClaimHandler {
@@ -122,18 +122,17 @@ impl EntitlementClaimHandler {
             ticket_store,
             auth,
             policy_engine,
-            claim_locks: Arc::new(Mutex::new(HashMap::new())),
+            claim_locks: ClaimLocks::default(),
         }
     }
 
-    /// Fetch (or create) the serialization lock for one issued ticket.
-    async fn claim_lock(&self, ticket_id: &str) -> Arc<Mutex<()>> {
-        self.claim_locks
-            .lock()
-            .await
-            .entry(ticket_id.to_string())
-            .or_default()
-            .clone()
+    /// Number of per-ticket claim locks currently held live.
+    ///
+    /// An entry exists only while a claim on its ticket holds the lock, so a
+    /// settled handler reports zero however many tickets it has served.
+    /// Test-support accessor, like [`Self::process`].
+    pub fn live_claim_locks(&self) -> usize {
+        self.claim_locks.count()
     }
 
     /// Validate + claim. Returns the response to send back.
@@ -161,7 +160,7 @@ impl EntitlementClaimHandler {
                 return EntitlementClaimResponse::deny("entitlement lookup failed");
             }
         };
-        let ticket_lock = self.claim_lock(&ticket_key).await;
+        let ticket_lock = self.claim_locks.acquire(&ticket_key);
         let _claim_guard = ticket_lock.lock().await;
 
         let ent = match self

@@ -98,7 +98,7 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 3. **AUTH-002.** If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
 4. **AUTH-003.** The entitlement's Cedar policy MUST be evaluated on every claim, identically on the local join path and on the remote entitlement-claim ALPN
 5. **AUTH-004.** On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — use-count exhaustion gates new claims only and MUST NOT cascade into grant revocation, so the grant of an already-claimed join stays valid (expiry is different: it additionally cascades into grant revocation at the enforcement sweep — § Periodic Authorization Enforcement)
-6. **AUTH-005.** Claims sharing an issued ticket MUST be serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner
+6. **AUTH-005.** Claims sharing an issued ticket MUST be serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner. The per-ticket lock registry MUST hold an entry for a ticket only while a claim holds that ticket's lock, so a node that has served many tickets carries no lock for the ones it finished. Bound tests: `concurrent_claims_grant_exactly_one_node`, `racing_claims_on_one_handler_bind_exactly_one_node`, `claim_locks_are_reclaimed_after_claims_complete`, `entries_disappear_after_each_claim_completes`, `contention_never_yields_two_locks_for_one_ticket`
 
 ### Entitlement Lifecycle Matrix
 
