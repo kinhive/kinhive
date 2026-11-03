@@ -401,6 +401,44 @@ impl TicketPolicyEngine {
         }
     }
 
+    /// Evaluate an issued ticket's own policy for a claim by one consumer.
+    ///
+    /// Shared by the local join path and the remote entitlement-claim ALPN so
+    /// the two entry points cannot disagree about what a ticket allows.
+    /// `projected_consumer_count` is the ticket's projected consumer count;
+    /// a consumer already bound to the ticket is judged with `useCount = 0`,
+    /// because a re-claim is idempotent and must not consume use-count.
+    /// A ticket with no stored policy denies: absence is never a licence.
+    pub fn evaluate_ticket_claim(
+        &self,
+        ticket_id: &str,
+        share_id: &str,
+        cedar_policy_text: Option<&str>,
+        projected_consumer_count: u64,
+        consumer_already_bound: bool,
+        current_timestamp: i64,
+    ) -> PolicyDecision {
+        let Some(cedar_policy_text) = cedar_policy_text else {
+            return PolicyDecision {
+                allowed: false,
+                reason: "ticket has no policy".to_string(),
+            };
+        };
+        self.evaluate_join(
+            ticket_id,
+            share_id,
+            cedar_policy_text,
+            &JoinContext {
+                current_timestamp,
+                use_count: if consumer_already_bound {
+                    0
+                } else {
+                    projected_consumer_count
+                },
+            },
+        )
+    }
+
     /// Evaluate whether a join is allowed for a given ticket.
     pub fn evaluate_join(
         &self,

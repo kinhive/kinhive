@@ -11,8 +11,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use backend_rs::auth::AuthHook;
+use backend_rs::domain::event_emitter::{emit, ticket_event};
 use backend_rs::entitlement_claim::{EntitlementClaimHandler, EntitlementClaimRequest};
-use backend_rs::ticket_policy::{TicketPolicyEngine, TicketStatus};
+use backend_rs::handlers::join_pipeline::{consume_local_ticket, validate_local_ticket};
+use backend_rs::services::share_service;
+use backend_rs::ticket_policy::{JoinContext, TicketConstraint, TicketPolicyEngine, TicketStatus};
+use backend_rs::ticket_reducer::TicketEvent;
 use common::issue_ticket_helper::issue_ticket_with_constraints;
 use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::{TestNode, get_request, json_body, post_json};
@@ -140,8 +144,6 @@ async fn concurrent_claims_grant_exactly_one_node() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn racing_claims_on_one_handler_bind_exactly_one_node() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
-    let share = create_share(&node_a, "claim-race-direct", None).await?;
-    let share_id = share["id"].as_str().unwrap().to_owned();
 
     let handler = EntitlementClaimHandler::new(
         node_a.state.ticket_store.clone(),
@@ -150,6 +152,8 @@ async fn racing_claims_on_one_handler_bind_exactly_one_node() -> anyhow::Result<
     );
 
     for round in 0..3 {
+        let share = create_share(&node_a, &format!("claim-race-direct-{round}"), None).await?;
+        let share_id = share["id"].as_str().unwrap().to_owned();
         let json = issue_ticket_with_constraints(
             &node_a,
             &share_id,
@@ -197,7 +201,7 @@ async fn racing_claims_on_one_handler_bind_exactly_one_node() -> anyhow::Result<
             .await?;
         assert_eq!(
             grants.len(),
-            round + 1,
+            1,
             "round {round}: only the binding winner may hold a share grant"
         );
         assert_eq!(
@@ -217,8 +221,6 @@ async fn claim_locks_are_reclaimed_after_claims_complete() -> anyhow::Result<()>
     const CLAIMS: usize = 12;
 
     let node_a = TestNode::start().await?;
-    let share = create_share(&node_a, "claim-lock-reclaim", None).await?;
-    let share_id = share["id"].as_str().unwrap().to_owned();
 
     let handler = EntitlementClaimHandler::new(
         node_a.state.ticket_store.clone(),
@@ -232,6 +234,8 @@ async fn claim_locks_are_reclaimed_after_claims_complete() -> anyhow::Result<()>
     );
 
     for claim in 0..CLAIMS {
+        let share = create_share(&node_a, &format!("claim-lock-reclaim-{claim}"), None).await?;
+        let share_id = share["id"].as_str().unwrap().to_owned();
         let json = issue_ticket_with_constraints(
             &node_a,
             &share_id,
@@ -473,6 +477,311 @@ async fn claim_within_updated_time_limit_still_works() -> anyhow::Result<()> {
         status,
         StatusCode::OK,
         "a claim within the updated time limit must pass: {body}"
+    );
+    Ok(())
+}
+
+// ── Story 115: the issued ticket's policy gates a remote claim ────────────────
+
+/// A ticket consumed by a join denies a remote claim on a fresh entitlement
+/// minted from it: re-sharing reopens the usage window, it does not refund
+/// consumer slots.
+/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-019]
+#[tokio::test(flavor = "multi_thread")]
+async fn ticket_consumed_by_a_join_denies_a_remote_claim_on_a_reissued_entitlement()
+-> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let share = create_share(&node_a, "ticket-policy-reissue", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let first =
+        issue_ticket_with_constraints(&node_a, &share_id, r#"[{"type":"max_uses","max":1}]"#)
+            .await?;
+    let invite = first["invite"].as_str().unwrap().to_owned();
+    let first_entitlement = first["entitlementId"].as_str().unwrap().to_owned();
+
+    // The local join consumes the ticket through the steps redeem_invite runs.
+    let local = validate_local_ticket(&node_a.state, &share_id, &invite, &first_entitlement)
+        .await?
+        .expect("the issuer resolves its own ticket");
+    assert!(!local.already_bound);
+    let ticket_id = local.record.id.clone();
+    consume_local_ticket(&node_a.state, &local).await?;
+    assert_eq!(
+        node_a
+            .state
+            .ticket_store
+            .projected_consumer_count(&ticket_id)
+            .await?,
+        1,
+        "the local join must consume the ticket's only slot"
+    );
+
+    let reissued =
+        issue_ticket_with_constraints(&node_a, &share_id, r#"[{"type":"max_uses","max":1}]"#)
+            .await?;
+    let reissued_entitlement = reissued["entitlementId"].as_str().unwrap().to_owned();
+    assert_ne!(
+        reissued_entitlement, first_entitlement,
+        "re-sharing a consumed ticket must mint a fresh entitlement"
+    );
+
+    let (status, body) =
+        join_share_raw(&node_b, reissued["invite"].as_str().unwrap(), "", None).await?;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a fresh entitlement must not refund a consumer slot: {body}"
+    );
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("ticket policy denied"),
+        "the denial must name the ticket policy, got {body}"
+    );
+    assert_eq!(
+        node_a
+            .state
+            .ticket_store
+            .projected_consumer_count(&ticket_id)
+            .await?,
+        1,
+        "a denied claim must not bind a consumer"
+    );
+    Ok(())
+}
+
+/// Constraints tightened after issue reach the remote claim, judged against
+/// the projected consumer count rather than a stale per-record use count.
+/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-019]
+#[tokio::test(flavor = "multi_thread")]
+async fn remote_claim_follows_constraints_tightened_after_issue() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let node_c = TestNode::start().await?;
+    let share = create_share(&node_a, "ticket-policy-tighten", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let issued = share_service::issue_ticket(
+        &node_a.state,
+        &share_id,
+        "Read",
+        None,
+        Some(vec![TicketConstraint::MaxUses { max: 3 }]),
+        2,
+    )
+    .await?;
+    let ticket_id = issued.ticket_id.clone();
+    let ticket_str = issued.ticket_string.clone();
+    let first_entitlement = issued.entitlements[0].entitlement_id.clone();
+    let second_entitlement = issued.entitlements[1].entitlement_id.clone();
+
+    let local = validate_local_ticket(&node_a.state, &share_id, &ticket_str, &first_entitlement)
+        .await?
+        .expect("the issuer resolves its own ticket");
+    consume_local_ticket(&node_a.state, &local).await?;
+
+    let handler = EntitlementClaimHandler::new(
+        node_a.state.ticket_store.clone(),
+        AuthHook::new(),
+        node_a.state.policy_engine.clone(),
+    );
+    let claim = |entitlement_id: &str| EntitlementClaimRequest {
+        ticket: ticket_str.clone(),
+        entitlement_id: entitlement_id.to_string(),
+    };
+
+    // One consumer is bound and max_uses is 3, so the claim passes.
+    let allowed = handler
+        .process(node_b.state.our_node_id.clone(), claim(&first_entitlement))
+        .await;
+    assert!(
+        allowed.ok,
+        "a claim within the ticket's remaining slots must pass: {:?}",
+        allowed.error
+    );
+
+    let update_resp = node_a
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/tickets/constraints",
+            format!(r#"{{"id":"{ticket_id}","constraints":[{{"type":"max_uses","max":1}}]}}"#),
+        )?)
+        .await?;
+    assert_eq!(update_resp.status(), StatusCode::OK);
+
+    let denied = handler
+        .process(node_c.state.our_node_id.clone(), claim(&second_entitlement))
+        .await;
+    assert!(
+        !denied.ok,
+        "the tightened max_uses must deny the second consumer"
+    );
+    assert_eq!(
+        denied.error.as_deref(),
+        Some("ticket policy denied"),
+        "the ticket policy, not the entitlement policy, must deny this claim"
+    );
+    assert_eq!(
+        node_a
+            .state
+            .ticket_store
+            .projected_consumer_count(&ticket_id)
+            .await?,
+        2,
+        "a denied claim must not bind a consumer"
+    );
+    Ok(())
+}
+
+/// A re-claim by the already bound consumer stays idempotent: it passes on an
+/// exhausted ticket and consumes no further slot.
+/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-019]
+#[tokio::test(flavor = "multi_thread")]
+async fn reclaim_by_the_bound_node_stays_idempotent() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let share = create_share(&node_a, "claim-reclaim-idempotent", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let json =
+        issue_ticket_with_constraints(&node_a, &share_id, r#"[{"type":"max_uses","max":1}]"#)
+            .await?;
+    let ticket_str = json["invite"].as_str().unwrap().to_owned();
+    let entitlement_id = json["entitlementId"].as_str().unwrap().to_owned();
+
+    let handler = EntitlementClaimHandler::new(
+        node_a.state.ticket_store.clone(),
+        AuthHook::new(),
+        node_a.state.policy_engine.clone(),
+    );
+    let claimant = node_a.state.our_node_id.clone();
+    let request = || EntitlementClaimRequest {
+        ticket: ticket_str.clone(),
+        entitlement_id: entitlement_id.clone(),
+    };
+
+    let first = handler.process(claimant.clone(), request()).await;
+    assert!(first.ok, "the first claim must bind: {:?}", first.error);
+    let ticket_id = node_a
+        .state
+        .ticket_store
+        .projected_entitlement_by_id(&entitlement_id)
+        .await?
+        .expect("entitlement projects")
+        .issued_ticket_id;
+    let bound_slots = node_a
+        .state
+        .ticket_store
+        .projected_consumer_count(&ticket_id)
+        .await?;
+    assert_eq!(bound_slots, 1, "the first claim binds one slot");
+
+    let second = handler.process(claimant, request()).await;
+    assert!(
+        second.ok,
+        "the bound consumer's re-claim must stay idempotent: {:?}",
+        second.error
+    );
+    assert_eq!(
+        node_a
+            .state
+            .ticket_store
+            .projected_consumer_count(&ticket_id)
+            .await?,
+        bound_slots,
+        "a re-claim must not consume another consumer slot"
+    );
+    let ticket = node_a
+        .state
+        .ticket_store
+        .get_projected_issued_ticket(&ticket_id)
+        .await?
+        .expect("ticket projects");
+    assert_eq!(ticket.use_count, bound_slots);
+    Ok(())
+}
+
+/// A ticket whose stored policy is absent denies on the remote path, the same
+/// rule the local join path applies.
+/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-019]
+#[tokio::test(flavor = "multi_thread")]
+async fn ticket_without_policy_denies_remote_claim() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    emit(
+        &node_a.state.ticket_store,
+        &[
+            ticket_event(
+                "t-no-policy",
+                TicketEvent::Issued {
+                    ticket_id: "t-no-policy".to_string(),
+                    share_id: "share-no-policy".to_string(),
+                    mode: "Read".to_string(),
+                    ticket: "ticket-no-policy".to_string(),
+                    created_at: chrono::Utc::now().to_rfc3339(),
+                    expires_at: None,
+                    constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+                    cedar_policy: None,
+                    entitlement_count: 1,
+                    max_uses_per_entitlement: 1,
+                },
+            ),
+            ticket_event(
+                "t-no-policy",
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: "ent-no-policy".to_string(),
+                    max_uses: 1,
+                },
+            ),
+        ],
+    )
+    .await;
+
+    // The entitlement policy of this ticket allows an unbound claim, so only
+    // the ticket gate can deny it.
+    let entitlement = node_a
+        .state
+        .ticket_store
+        .projected_entitlement_by_id("ent-no-policy")
+        .await?
+        .expect("entitlement projects");
+    let entitlement_decision = node_a.state.policy_engine.evaluate_entitlement_join(
+        &entitlement.entitlement_id,
+        "share-no-policy",
+        entitlement
+            .cedar_policy
+            .as_deref()
+            .expect("entitlement carries a policy"),
+        &JoinContext {
+            current_timestamp: chrono::Utc::now().timestamp(),
+            use_count: 0,
+        },
+    );
+    assert!(
+        entitlement_decision.allowed,
+        "discriminator: the entitlement gate allows this claim"
+    );
+
+    let handler = EntitlementClaimHandler::new(
+        node_a.state.ticket_store.clone(),
+        AuthHook::new(),
+        node_a.state.policy_engine.clone(),
+    );
+    let response = handler
+        .process(
+            "claimant-node".to_string(),
+            EntitlementClaimRequest {
+                ticket: "ticket-no-policy".to_string(),
+                entitlement_id: "ent-no-policy".to_string(),
+            },
+        )
+        .await;
+    assert_eq!(
+        response.error.as_deref(),
+        Some("ticket policy denied"),
+        "a ticket with no stored policy must deny the claim"
     );
     Ok(())
 }

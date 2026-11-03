@@ -42,12 +42,16 @@ struct Peers {
 async fn issue_invite(
     node: &TestNode,
     space_id: &str,
+    constraints: Option<&str>,
 ) -> anyhow::Result<(StatusCode, serde_json::Value)> {
-    let body = serde_json::json!({ "spaceId": space_id }).to_string();
+    let mut body = serde_json::json!({ "spaceId": space_id });
+    if let Some(constraints) = constraints {
+        body["constraints"] = serde_json::from_str(constraints)?;
+    }
     let resp = node
         .app
         .clone()
-        .oneshot(post_json("/api/invites/create", body)?)
+        .oneshot(post_json("/api/invites/create", body.to_string())?)
         .await?;
     let status = resp.status();
     Ok((status, json_body(resp).await?))
@@ -105,16 +109,24 @@ async fn three_way(seed: &[u8]) -> anyhow::Result<Peers> {
     cross_whitelist(&owner, &last);
     cross_whitelist(&middle, &last);
     let root_last = tempfile::tempdir()?;
-    let invite_c = generate_ticket(&owner, &share_id, "Read").await?;
+    // B's join consumed the single-use ticket, so the re-share that admits C
+    // declares a consumer ceiling of two (AUTH-019).
+    let (status, invite_c) =
+        issue_invite(&owner, &share_id, Some(r#"[{"type":"max_uses","max":2}]"#)).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the re-share that admits C must be created: {invite_c}"
+    );
     redeem(
         &last,
-        &invite_c.ticket,
-        &invite_c.entitlement_id,
+        invite_c["invite"].as_str().unwrap_or_default(),
+        invite_c["entitlementId"].as_str().unwrap_or_default(),
         root_last.path(),
         "C must join S through the owner",
     )
     .await?;
-    let (status, reshare) = issue_invite(&middle, &share_id).await?;
+    let (status, reshare) = issue_invite(&middle, &share_id, None).await?;
     assert_eq!(
         status,
         StatusCode::OK,

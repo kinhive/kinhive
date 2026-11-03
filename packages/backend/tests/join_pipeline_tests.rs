@@ -157,18 +157,7 @@ impl TestPipelineState {
 }
 
 fn sample_issued(id: &str, ticket_str: &str) -> StoredIssuedTicket {
-    StoredIssuedTicket {
-        id: id.to_string(),
-        share_id: "share-1".to_string(),
-        mode: "Read".to_string(),
-        ticket: ticket_str.to_string(),
-        status: TicketStatus::Pending,
-        created_at: chrono::Utc::now().to_rfc3339(),
-        expires_at: None,
-        use_count: 0,
-        constraints: default_constraints(),
-        cedar_policy: None,
-    }
+    sample_issued_with_constraints(id, ticket_str, default_constraints())
 }
 
 fn sample_issued_with_constraints(
@@ -176,18 +165,32 @@ fn sample_issued_with_constraints(
     ticket_str: &str,
     constraints: Vec<TicketConstraint>,
 ) -> StoredIssuedTicket {
+    let created_at = chrono::Utc::now().to_rfc3339();
+    let created_ts = chrono::DateTime::parse_from_rfc3339(&created_at)
+        .map(|dt| dt.timestamp())
+        .unwrap_or(0);
+    let cedar_policy =
+        TicketPolicyEngine::generate_permit_policy(id, "share-1", &constraints, created_ts);
     StoredIssuedTicket {
         id: id.to_string(),
         share_id: "share-1".to_string(),
         mode: "Read".to_string(),
         ticket: ticket_str.to_string(),
         status: TicketStatus::Pending,
-        created_at: chrono::Utc::now().to_rfc3339(),
+        created_at,
         expires_at: None,
         use_count: 0,
         constraints,
-        cedar_policy: None,
+        cedar_policy: Some(cedar_policy),
     }
+}
+
+/// An issued ticket whose stored policy is absent — reachable when a
+/// projection holds an `Issued` event written without one.
+fn sample_issued_without_policy(id: &str, ticket_str: &str) -> StoredIssuedTicket {
+    let mut ticket = sample_issued(id, ticket_str);
+    ticket.cedar_policy = None;
+    ticket
 }
 
 // ── Step 1: validate_local_ticket ────────────────────────────────────────────
@@ -295,6 +298,21 @@ async fn step1_rejects_expired_ticket() {
 
     let result = validate_local_ticket(&ctx.state, "share-1", "expired-ticket-str", "").await;
     assert!(result.is_err());
+}
+
+/// A ticket whose stored policy is absent is denied, not read as unconstrained.
+/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-019]
+#[tokio::test]
+async fn step1_rejects_ticket_without_policy() {
+    let ctx = TestPipelineState::new().await;
+    let ticket = sample_issued_without_policy("t-no-policy", "no-policy-ticket-str");
+    ctx.insert_issued(&ticket).await;
+
+    let result = validate_local_ticket(&ctx.state, "share-1", "no-policy-ticket-str", "").await;
+    assert!(
+        matches!(result, Err(backend_rs::error::AppError::Forbidden(_))),
+        "a ticket with no stored policy must be denied, not treated as unconstrained"
+    );
 }
 
 // ── Step 2: validate_entitlement ─────────────────────────────────────────────

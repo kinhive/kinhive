@@ -96,9 +96,10 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 1. **AUTH-001.** The entitlement MUST exist in the projection and not be expired or revoked (claimability per state is settled by the Entitlement Lifecycle matrix below)
 2. If `grantee_node_id` is NULL, an `EntitlementClaimed` event binds it to the joiner's nodeId
 3. **AUTH-002.** If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
-4. **AUTH-003.** The entitlement's Cedar policy MUST be evaluated on every claim, identically on the local join path and on the remote entitlement-claim ALPN
-5. **AUTH-004.** On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — use-count exhaustion gates new claims only and MUST NOT cascade into grant revocation, so the grant of an already-claimed join stays valid (expiry is different: it additionally cascades into grant revocation at the enforcement sweep — § Periodic Authorization Enforcement)
-6. **AUTH-005.** Claims sharing an issued ticket MUST be serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner. The per-ticket lock registry MUST hold an entry for a ticket only while a claim holds that ticket's lock, so a node that has served many tickets carries no lock for the ones it finished. Bound tests: `concurrent_claims_grant_exactly_one_node`, `racing_claims_on_one_handler_bind_exactly_one_node`, `claim_locks_are_reclaimed_after_claims_complete`, `entries_disappear_after_each_claim_completes`, `contention_never_yields_two_locks_for_one_ticket`
+4. **AUTH-019.** The issued ticket's own Cedar policy MUST be evaluated before every claim, identically on the local join path and on the remote entitlement-claim ALPN, with `useCount` set to the ticket's projected consumer count (`projected_consumer_count`, never the record's stale `use_count`); a consumer already bound to the ticket is judged with `useCount = 0`, so its re-claim stays idempotent and consumes no further slot. A ticket with no stored policy denies on both paths, and a failed consumer-count lookup denies too — absence is never a licence (AUTH-009 is the same rule for blob requests). Constraints tightened after issue reach both paths through this gate because the ticket policy is regenerated from the current constraint set (specs/ticket-lifecycle.md § "Ticket Constraint Updates"). Bound tests: `ticket_consumed_by_a_join_denies_a_remote_claim_on_a_reissued_entitlement`, `remote_claim_follows_constraints_tightened_after_issue`, `reclaim_by_the_bound_node_stays_idempotent`, `ticket_without_policy_denies_remote_claim`, `step1_rejects_ticket_without_policy`
+5. **AUTH-003.** The entitlement's Cedar policy MUST be evaluated on every claim, identically on the local join path and on the remote entitlement-claim ALPN
+6. **AUTH-004.** On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — use-count exhaustion gates new claims only and MUST NOT cascade into grant revocation, so the grant of an already-claimed join stays valid (expiry is different: it additionally cascades into grant revocation at the enforcement sweep — § Periodic Authorization Enforcement)
+7. **AUTH-005.** Claims sharing an issued ticket MUST be serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner. The per-ticket lock registry MUST hold an entry for a ticket only while a claim holds that ticket's lock, so a node that has served many tickets carries no lock for the ones it finished. Bound tests: `concurrent_claims_grant_exactly_one_node`, `racing_claims_on_one_handler_bind_exactly_one_node`, `claim_locks_are_reclaimed_after_claims_complete`, `entries_disappear_after_each_claim_completes`, `contention_never_yields_two_locks_for_one_ticket`
 
 ### Entitlement Lifecycle Matrix
 
@@ -134,16 +135,17 @@ covers either).
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
-| Property               | Guarantee                                                                               |
-| ---------------------- | --------------------------------------------------------------------------------------- |
-| Node binding           | Entitlement binds to exactly one nodeId on first claim                                  |
-| Claim atomicity        | Concurrent claims for one issued ticket serialize; only the binding winner gets a grant |
-| Replay resistance      | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse                 |
-| Independent revocation | Each entitlement can be revoked individually                                            |
-| Cascade revocation     | Revoking a ticket cascades to all its entitlements                                      |
-| Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement         |
-| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join                       |
-| Ticket binding         | Entitlement is verified to belong to the ticket being joined                            |
+| Property               | Guarantee                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Node binding           | Entitlement binds to exactly one nodeId on first claim                                                                        |
+| Claim atomicity        | Concurrent claims for one issued ticket serialize; only the binding winner gets a grant                                       |
+| Replay resistance      | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse                                                       |
+| Independent revocation | Each entitlement can be revoked individually                                                                                  |
+| Cascade revocation     | Revoking a ticket cascades to all its entitlements                                                                            |
+| Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement                                               |
+| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join                                                             |
+| Ticket policy gating   | The issued ticket's own policy gates every claim on both entry points, judged against the projected consumer count (AUTH-019) |
+| Ticket binding         | Entitlement is verified to belong to the ticket being joined                                                                  |
 
 - **AUTH-014.** Redeeming a local invite MUST reject, with `403 entitlement does not belong to
 this ticket`, any ticket record whose space differs from the invite's `spaceId` — whether the

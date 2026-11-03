@@ -225,9 +225,35 @@ impl EntitlementClaimHandler {
             return EntitlementClaimResponse::deny("entitlement bound to a different node");
         }
 
-        // Spec: Entitlement Claim Flow step 4 — the remote path enforces the
-        // same Cedar policy as the local join path. A re-claim by the already
-        // bound node is idempotent and must not consume use-count.
+        // Spec: specs/authorization.md § "Entitlement Claim Flow" steps 4-5
+        // [AUTH-003, AUTH-019] — a remote claim passes the same two gates as a
+        // local join: first the issued ticket's own policy, judged against the
+        // projected consumer count read under the claim lock above, then the
+        // entitlement's policy. A re-claim by an already bound consumer is
+        // idempotent: it is judged with `useCount = 0`.
+        let consumer_bindings = match self
+            .ticket_store
+            .projected_consumer_bindings(&issued.id)
+            .await
+        {
+            Ok(bindings) => bindings,
+            Err(e) => {
+                tracing::error!(error = %e, "consumer binding lookup error");
+                return EntitlementClaimResponse::deny("ticket policy lookup failed");
+            }
+        };
+        let ticket_decision = self.policy_engine.evaluate_ticket_claim(
+            &issued.id,
+            &issued.share_id,
+            issued.cedar_policy.as_deref(),
+            consumer_bindings.len() as u64,
+            consumer_bindings.contains(&remote_node_id),
+            chrono::Utc::now().timestamp(),
+        );
+        if !ticket_decision.allowed {
+            return EntitlementClaimResponse::deny("ticket policy denied");
+        }
+
         if let Some(ref cedar_policy) = ent.cedar_policy {
             let ctx = crate::ticket_policy::JoinContext {
                 current_timestamp: chrono::Utc::now().timestamp(),

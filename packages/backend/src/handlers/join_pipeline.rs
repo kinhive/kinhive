@@ -102,7 +102,15 @@ pub async fn validate_local_ticket(
     }
 
     let consumer_peer_id = state.our_node_id.clone();
-    let already_bound = ticket_has_consumer_binding(state, &record.id, &consumer_peer_id).await;
+    let consumer_bindings = state
+        .ticket_store
+        .projected_consumer_bindings(&record.id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "consumer binding lookup failed during join");
+            AppError::internal("ticket policy lookup failed")
+        })?;
+    let already_bound = consumer_bindings.contains(&consumer_peer_id);
 
     if matches!(record.status, TicketStatus::Revoked | TicketStatus::Expired)
         || (record.status == TicketStatus::Claimed && !already_bound)
@@ -110,27 +118,19 @@ pub async fn validate_local_ticket(
         return Err(AppError::bad_request("ticket unavailable"));
     }
 
-    if let Some(ref cedar_text) = record.cedar_policy {
-        let now_ts = chrono::Utc::now().timestamp();
-        let consumer_count = state
-            .ticket_store
-            .projected_consumer_count(&record.id)
-            .await
-            .unwrap_or(record.use_count);
-        let ctx = JoinContext {
-            current_timestamp: now_ts,
-            use_count: if already_bound { 0 } else { consumer_count },
-        };
-        let decision =
-            state
-                .policy_engine
-                .evaluate_join(&record.id, &record.share_id, cedar_text, &ctx);
-        if !decision.allowed {
-            return Err(AppError::forbidden(format!(
-                "policy denied: {}",
-                decision.reason
-            )));
-        }
+    let decision = state.policy_engine.evaluate_ticket_claim(
+        &record.id,
+        &record.share_id,
+        record.cedar_policy.as_deref(),
+        consumer_bindings.len() as u64,
+        already_bound,
+        chrono::Utc::now().timestamp(),
+    );
+    if !decision.allowed {
+        return Err(AppError::forbidden(format!(
+            "policy denied: {}",
+            decision.reason
+        )));
     }
 
     Ok(Some(ValidatedLocalTicket {

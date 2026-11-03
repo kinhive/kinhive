@@ -13,6 +13,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
+use common::issue_ticket_helper::issue_ticket_with_constraints;
 use common::peer_auth::cross_whitelist;
 use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::TestNode;
@@ -95,11 +96,15 @@ async fn offline_third_peer_converges_after_restart() -> anyhow::Result<()> {
     let node_c = TestNode::start().await?;
     cross_whitelist(&node_a, &node_c);
     let root_c = tempfile::tempdir()?;
-    let invite_c = generate_ticket(&node_a, &share_id, "Read").await?;
+    // B's join consumed the single-use ticket, so the re-share that admits C
+    // declares a consumer ceiling of two (AUTH-019).
+    let invite_c =
+        issue_ticket_with_constraints(&node_a, &share_id, r#"[{"type":"max_uses","max":2}]"#)
+            .await?;
     let (status, joined_c) = join_share_raw(
         &node_c,
-        &invite_c.ticket,
-        &invite_c.entitlement_id,
+        invite_c["invite"].as_str().unwrap(),
+        "",
         Some(root_c.path().to_str().expect("utf-8 mirror root")),
     )
     .await?;
