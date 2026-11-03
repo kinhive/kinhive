@@ -554,6 +554,11 @@ export interface components {
             events_deleted: number;
             /** @description Number of terminal streams whose pre-snapshot events were deleted. */
             streams_compacted: number;
+            /**
+             * @description Number of active streams whose old pre-snapshot events were folded into
+             *     the surviving snapshot.
+             */
+            streams_folded: number;
         };
         /**
          * @description One row of a share's cross-OS compatibility list: a wire path that

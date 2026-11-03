@@ -1,6 +1,6 @@
-//! Event-stream compaction (Story 23, Phases 1–2).
+//! Event-stream compaction (Story 23).
 //!
-//! Terminal-state detection and the DELETE query live in
+//! Terminal-state detection and the DELETE queries live in
 //! [`crate::store::event_store`]; this module owns the orchestration, the
 //! idle-detector state, and the background loop that triggers automatic
 //! compaction when the system is idle and due.
@@ -68,7 +68,7 @@ pub async fn run_compaction(
     store: &SqliteTicketStore,
     retention_days: i64,
 ) -> anyhow::Result<CompactionStats> {
-    store.compact_terminal_streams(retention_days).await
+    store.compact_streams(retention_days).await
 }
 
 /// Age (seconds) of the most recent event; `None` when there are no events.
@@ -137,6 +137,7 @@ pub fn start_compaction_loop(state: Arc<AppState>) -> tokio::task::JoinHandle<()
                     }
                     tracing::info!(
                         streams_compacted = stats.streams_compacted,
+                        streams_folded = stats.streams_folded,
                         events_deleted = stats.events_deleted,
                         "idle compaction complete"
                     );
