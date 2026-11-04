@@ -1620,7 +1620,7 @@
         "properties": {
           "invite": {
             "type": "string",
-            "description": "The invite string to redeem (starts with `shinv1_`)."
+            "description": "The invite string to redeem (starts with `kinhive1_`)."
           },
           "rootPath": {
             "type": [

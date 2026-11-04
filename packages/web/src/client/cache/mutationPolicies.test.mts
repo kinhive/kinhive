@@ -126,7 +126,7 @@ describe("mutation policies", () => {
 
 		await expect(
 			redeemInviteWithPolicy({
-				invite: "shinv1_test",
+				invite: "kinhive1_test",
 				rootPath: "/tmp",
 			}),
 		).rejects.toThrow("join failed");

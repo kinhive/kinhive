@@ -165,7 +165,7 @@ describe("api response validation", () => {
 				["createShare", () => apiRestClient.createShare({ name: "t" })],
 				[
 					"redeemInvite",
-					() => apiRestClient.redeemInvite({ invite: "shinv1_x" }),
+					() => apiRestClient.redeemInvite({ invite: "kinhive1_x" }),
 				],
 				[
 					"createInvite",

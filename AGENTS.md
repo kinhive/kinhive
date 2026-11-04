@@ -1,4 +1,4 @@
-# Kinhive (kinhive)
+# Kinhive
 
 ## Stack
 

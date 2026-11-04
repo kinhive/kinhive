@@ -38,12 +38,12 @@ pub struct SpaceInvite {
 }
 
 /// Prefix for invite strings to distinguish from raw DocTickets.
-const INVITE_PREFIX: &str = "shinv1_";
+const INVITE_PREFIX: &str = "kinhive1_";
 
 impl SpaceInvite {
     /// Serialize this invite to a compact, shareable string.
     ///
-    /// Format: `shinv1_<BASE32(JSON)>`
+    /// Format: `kinhive1_<BASE32(JSON)>`
     pub fn to_string_repr(&self) -> String {
         let json = serde_json::to_vec(self).expect("SpaceInvite is always serializable");
         let encoded = data_encoding::BASE32_NOPAD.encode(&json);
@@ -93,7 +93,7 @@ mod tests {
         let invite = sample_invite();
         let encoded = invite.to_string_repr();
 
-        assert!(encoded.starts_with("shinv1_"));
+        assert!(encoded.starts_with("kinhive1_"));
         assert!(!encoded.contains(char::is_uppercase)); // lowercase base32
 
         let decoded = SpaceInvite::from_string_repr(&encoded).unwrap();
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_encoding() {
-        let result = SpaceInvite::from_string_repr("shinv1_!!!invalid!!!");
+        let result = SpaceInvite::from_string_repr("kinhive1_!!!invalid!!!");
         assert!(result.is_err());
     }
 
@@ -116,7 +116,7 @@ mod tests {
     fn rejects_malformed_json() {
         let bad_json = b"not json at all";
         let encoded = data_encoding::BASE32_NOPAD.encode(bad_json);
-        let invite_str = format!("shinv1_{}", encoded.to_lowercase());
+        let invite_str = format!("kinhive1_{}", encoded.to_lowercase());
         let result = SpaceInvite::from_string_repr(&invite_str);
         assert!(result.is_err());
     }

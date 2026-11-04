@@ -97,7 +97,7 @@ const LONG_SHARE_ID =
 const LONG_ROOT_PATH =
 	"/mnt/nas-volumes/team-shared/projects/2026/very-long-folder-name-that-overflows";
 const LONG_LINK_TOKEN =
-	"shinv10123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+	"kinhive10123456789abcdef0123456789abcdef0123456789abcdef0123456789";
 
 const test = base.extend<{ slowEdge: void; consoleErrors: string[] }>({
 	// UI_BUNDLE_DELAY_MS throttles the app bundle fetch and

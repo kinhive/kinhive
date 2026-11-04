@@ -2,7 +2,7 @@ use super::issue_ticket_helper::issue_ticket;
 use super::support::TestNode;
 
 pub struct GeneratedTicket {
-    /// The invite string (shinv1_…) used for joining.
+    /// The invite string (kinhive1_…) used for joining.
     pub ticket: String,
     pub entitlement_id: String,
 }

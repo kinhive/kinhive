@@ -6,12 +6,12 @@ Bezpieczna synchronizacja plików peer-to-peer w oparciu o Iroh.
 
 Kinhive to monorepo do udostępniania lokalnych folderów jako kontrolowanych dostępem przestrzeni peer-to-peer (Spaces). Łączy backend w Rustcie (Iroh, axum, SQLite, Cedar) z interfejsem web Ripple/TSRX serwowanym przez mały proxy HTTP w Node.
 
-> Uwaga nazewnicza: katalog repozytorium nadal nazywa się `kinhive`, podczas gdy pakiety, artefakty Dockerowe i UI w większości używają nazwy `kinhive`. Story 35 śledzi planowane, ogólnoprojektowe uporządkowanie nazewnictwa.
+> Uwaga nazewnicza: repozytorium to `kinhive/kinhive`; lokalny katalog roboczy może nadal nazywać się `kinhive`.
 
 ## Aktualne możliwości
 
 - Tworzenie Space z lokalnego folderu i publikowanie zmian plików przez Iroh docs/blobs.
-- Zapraszanie drugiego peera czytelnym stringiem Space Invite (`shinv1_...`) tworzonym przez `POST /api/invites/create`.
+- Zapraszanie drugiego peera czytelnym stringiem Space Invite (`kinhive1_...`) tworzonym przez `POST /api/invites/create`.
 - Realizacja zaproszeń przez `POST /api/invites/redeem` i synchronizacja Space do lokalnej ścieżki.
 - Synchronizacja dwukierunkowa dla Space z uprawnieniem Write oraz synchronizacja tylko do odczytu dla Space z uprawnieniem Read.
 - Pobieranie zawartości równolegle od wielu providerów (`GET /api/contentProviders`, `MAX_CONCURRENT_DOWNLOADS`).

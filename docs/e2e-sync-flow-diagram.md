@@ -10,7 +10,7 @@ This document traces **every step** the application performs when Node B joins N
 **Key architectural facts:**
 
 - All joins are **read-only** (invites always create Read capability)
-- Sharing uses **Space Invites** (`shinv1_...`) not raw DocTickets
+- Sharing uses **Space Invites** (`kinhive1_...`) not raw DocTickets
 - State mutations flow through **domain events** → **reducers** → **projection caches**
 - Per-space **directional trust** is emitted at join time (SpaceTrustGranted)
 
@@ -37,14 +37,14 @@ sequenceDiagram
     Note over Test,B_FS: Phase 2 — Create Space Invite
     Test->>A_HTTP: POST /api/invites/create {spaceId}
     A_HTTP->>A_Iroh: doc.share(Read) → DocTicket (internal)
-    A_HTTP-->>Test: {invite: "shinv1_...", entitlementId}
+    A_HTTP-->>Test: {invite: "kinhive1_...", entitlementId}
 
     Note over Test,B_FS: Phase 3 — Cross-Whitelist (test-only)
     Test->>A_Iroh: auth.allow(B.node_id)
     Test->>B_Iroh: auth.allow(A.node_id)
 
     Note over Test,B_FS: Phase 4 — Redeem Invite on Node B
-    Test->>B_HTTP: POST /api/invites/redeem {invite: "shinv1_...", rootPath}
+    Test->>B_HTTP: POST /api/invites/redeem {invite: "kinhive1_...", rootPath}
     B_HTTP->>B_HTTP: Parse SpaceInvite → space_id, entitlement_id, source_nodes
     B_HTTP->>B_HTTP: Build DocTicket(Read, namespace_id, nodes)
     B_HTTP->>A_Iroh: QUIC/ALPN "entitlement-claim:0"
@@ -119,7 +119,7 @@ flowchart TD
     K --> L
     L --> M["emit_strict() → events table + projection cache"]
     C --> N["Build SpaceInvite{space_id, entitlement_id, source_nodes}"]
-    N --> O["Serialize: shinv1_ + BASE32_NOPAD(JSON)"]
+    N --> O["Serialize: kinhive1_ + BASE32_NOPAD(JSON)"]
     C --> P["Return CreatedInvite{invite_string, entitlement_id}"]
 
     style M fill:#e8f5e9
@@ -128,7 +128,7 @@ flowchart TD
     style L fill:#e8f5e9
 ```
 
-**Invite string format:** `shinv1_<BASE32_NOPAD(JSON)>`
+**Invite string format:** `kinhive1_<BASE32_NOPAD(JSON)>`
 
 ```json
 {
@@ -146,7 +146,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["POST /api/invites/redeem<br/>{invite: 'shinv1_...', rootPath}"] --> B[invite_redeem handler]
+    A["POST /api/invites/redeem<br/>{invite: 'kinhive1_...', rootPath}"] --> B[invite_redeem handler]
     B --> C[invite_service::redeem_invite]
 
     C --> S1["Step 1: Parse SpaceInvite<br/>Decode BASE32 → space_id, entitlement_id, source_nodes"]

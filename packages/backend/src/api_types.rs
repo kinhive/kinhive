@@ -382,7 +382,7 @@ pub struct InviteListItem {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InviteRedeemInput {
-    /// The invite string to redeem (starts with `shinv1_`).
+    /// The invite string to redeem (starts with `kinhive1_`).
     pub invite: String,
     /// Optional root path for synced content.
     pub root_path: Option<String>,
