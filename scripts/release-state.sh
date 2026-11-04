@@ -300,14 +300,16 @@ print((volumes.get("backend-data") or {}).get("name") or "")
 
     # Streamed out of a read-only mount: the archive lands where this runs, so
     # the caller's filesystem and the docker daemon need not be the same host.
-    if ! docker run --rm --network none -v "$volume":/data:ro "$BACKUP_IMAGE" \
+    # `--log-driver none`: the archive streams over stdout, and the default
+    # json-file driver would keep a second full copy of it on the host disk.
+    if ! docker run --rm --network none --log-driver none -v "$volume":/data:ro "$BACKUP_IMAGE" \
         tar -czf - -C /data . >"$archive"; then
         rm -f "$archive"
         die "archiving volume $volume failed" 4
     fi
     [ -s "$archive" ] || die "the archive $archive is empty" 4
 
-    listing=$(docker run --rm -i --network none "$BACKUP_IMAGE" tar -tzf - <"$archive" 2>/dev/null) ||
+    listing=$(docker run --rm -i --network none --log-driver none "$BACKUP_IMAGE" tar -tzf - <"$archive" 2>/dev/null) ||
         die "the archive $archive cannot be read back" 4
     files=$(printf '%s\n' "$listing" | grep -cv '/$' || true)
     if [ "$files" -eq 0 ]; then
