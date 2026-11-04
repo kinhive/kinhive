@@ -595,6 +595,12 @@ in `<private-secrets>/backend_admin_token_<host>`.
   `/data/iroh/admin.token` and restart the backend (or
   set `BACKEND_ADMIN_TOKEN` in `.env`). Every client that stored the old token returns to
   the token gate.
+- **Revocation vs. the transport:** the default posture is open mode, where revoking a peer
+  removes its grants but leaves its live connections up — the peer keeps what it already
+  replicated and every new blob fetch is refused, while later file entries still replicate
+  because the namespace key cannot be recalled. Run `IROH_PEER_WHITELIST=strict` on a
+  deployment where revocation must also close the connection (`specs/authorization.md`
+  § Periodic Authorization Enforcement, AUTH-022).
 - **Backups:** back up the whole `<project>_backend-data` volume (`/data/iroh` inside it). It holds
   the SQLite stores, the synced blobs, and `secret.key`, the node's persistent identity.
   Losing `secret.key` means losing the node identity: issued tickets and entitlements that

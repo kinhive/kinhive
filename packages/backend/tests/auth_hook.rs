@@ -241,3 +241,110 @@ async fn unmanaged_alpn_always_passes_through() -> anyhow::Result<()> {
     client.close().await;
     Ok(router.shutdown().await?)
 }
+
+// ── Revocation and the live transport (AUTH-022) ─────────────────────────────
+
+/// Wait until the hook tracks a connection to `peer`, returning it.
+async fn wait_for_tracked_connection(
+    auth: &AuthHook,
+    peer: iroh::EndpointId,
+    timeout: Duration,
+) -> Connection {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        if let Some(conn) = auth.live_connections(&peer).into_iter().next() {
+            return conn;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the hook never tracked a connection to the peer"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Wait until `conn` reports a close reason, up to `timeout`.
+async fn wait_for_close(conn: &Connection, timeout: Duration) -> bool {
+    let deadline = tokio::time::Instant::now() + timeout;
+    while tokio::time::Instant::now() < deadline {
+        if conn.close_reason().is_some() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    conn.close_reason().is_some()
+}
+
+/// Revoking a peer in open mode leaves its connection up.
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-022]
+#[tokio::test]
+async fn open_mode_revocation_keeps_the_live_connection() -> anyhow::Result<()> {
+    let auth = AuthHook::with_mode_and_managed_alpns(AuthMode::Open, &[TEST_ALPN]);
+    let server = TestServer::start(auth).await?;
+    let client = make_client().await?;
+    let client_id = client.id();
+
+    let conn = tokio::time::timeout(
+        Duration::from_secs(5),
+        client.connect(server.addr(), TEST_ALPN),
+    )
+    .await??;
+    let tracked =
+        wait_for_tracked_connection(&server.auth, client_id, Duration::from_secs(5)).await;
+
+    assert_eq!(
+        server.auth.disconnect_peer(&client_id),
+        0,
+        "open mode must close nothing on revocation"
+    );
+
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        conn.close_reason().is_none() && tracked.close_reason().is_none(),
+        "the revoked peer's connection must stay up in open mode"
+    );
+    assert!(
+        !server.auth.live_connections(&client_id).is_empty(),
+        "the live connection must stay tracked"
+    );
+
+    conn.close(VarInt::from_u32(0), b"test done");
+    client.close().await;
+    server.shutdown().await
+}
+
+/// Revoking a peer in strict mode closes its tracked connections.
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-022]
+#[tokio::test]
+async fn strict_mode_revocation_closes_the_live_connection() -> anyhow::Result<()> {
+    let auth = AuthHook::with_managed_alpns(&[TEST_ALPN]);
+    let server = TestServer::start(auth).await?;
+    let client = make_client().await?;
+    let client_id = client.id();
+    server.auth.allow(client_id);
+
+    let conn = tokio::time::timeout(
+        Duration::from_secs(5),
+        client.connect(server.addr(), TEST_ALPN),
+    )
+    .await??;
+    let tracked =
+        wait_for_tracked_connection(&server.auth, client_id, Duration::from_secs(5)).await;
+
+    assert!(
+        server.auth.disconnect_peer(&client_id) >= 1,
+        "strict mode must close the tracked connections"
+    );
+    assert!(
+        wait_for_close(&conn, Duration::from_secs(5)).await,
+        "the peer must observe the close in strict mode"
+    );
+    assert!(
+        tracked.close_reason().is_some(),
+        "the registry handle must see the close"
+    );
+    assert!(server.auth.live_connections(&client_id).is_empty());
+
+    client.close().await;
+    server.shutdown().await
+}

@@ -448,7 +448,7 @@ flowchart TD
     I --> J["Emit PeerEvent::GrantRevoked"]
     J --> K["stop_doc(share_id)"]
     K --> L["auth.revoke(peer_node_id)"]
-    L --> M["auth.disconnect_peer(peer_node_id)<br/>→ close QUIC (VarInt 403)"]
+    L --> M["auth.disconnect_peer(peer_node_id)<br/>→ strict mode only: close QUIC (VarInt 403)"]
     M --> N["Record EntitlementExpired activity"]
 
     style J fill:#e8f5e9
