@@ -270,3 +270,11 @@ Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`)
 - `spdd/` — artefakty procesu SPDD: prompty, analizy i review.
 
 Pozostała dokumentacja projektu jest po angielsku; ten plik jest tłumaczeniem `README.md`.
+
+## Licencja
+
+kinhive jest udostępniany na licencji **GNU Affero General Public License v3.0 only** (`AGPL-3.0-only`); pełny tekst w [LICENSE](LICENSE).
+
+Copyright (C) 2026 baterja i współtwórcy kinhive.
+
+Klauzula sieciowa AGPL ma tu zastosowanie: kto uruchamia zmodyfikowany kinhive jako usługę sieciową, musi zaoferować jej użytkownikom odpowiadający kod źródłowy.
