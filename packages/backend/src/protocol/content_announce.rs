@@ -6,6 +6,7 @@
 //! finishes the stream without waiting for a response.
 
 use std::io;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use iroh::{
@@ -16,6 +17,7 @@ use iroh::{
 use tracing::{debug, warn};
 
 use crate::store::content_provider_registry::ContentProviderRegistry;
+use crate::store::ticket_store::SqliteTicketStore;
 
 pub const CONTENT_ANNOUNCE_ALPN: &[u8] = b"/kinhive/content-announce/1";
 const MAX_PAYLOAD_BYTES: usize = 256 * 1024; // 256 KB — batch of hashes
@@ -35,15 +37,27 @@ pub struct ContentAnnouncement {
 ///
 /// When a peer connects on [`CONTENT_ANNOUNCE_ALPN`] it sends a
 /// [`ContentAnnouncement`].  We register the sender as a provider for each
-/// announced hash in our local [`ContentProviderRegistry`].
+/// announced hash in our local [`ContentProviderRegistry`] — but only for
+/// Spaces we hold a trust grant in (see [`holds_space_grant`]); an
+/// announcement for any other Space is dropped.
 #[derive(Clone, Debug)]
 pub struct ContentAnnounceHandler {
     content_providers: ContentProviderRegistry,
+    ticket_store: Arc<SqliteTicketStore>,
+    our_node_id: String,
 }
 
 impl ContentAnnounceHandler {
-    pub fn new(content_providers: ContentProviderRegistry) -> Self {
-        Self { content_providers }
+    pub fn new(
+        content_providers: ContentProviderRegistry,
+        ticket_store: Arc<SqliteTicketStore>,
+        our_node_id: String,
+    ) -> Self {
+        Self {
+            content_providers,
+            ticket_store,
+            our_node_id,
+        }
     }
 }
 
@@ -63,20 +77,45 @@ impl ProtocolHandler for ContentAnnounceHandler {
 
         match serde_json::from_slice::<ContentAnnouncement>(&payload) {
             Ok(announcement) => {
-                debug!(
-                    remote = %remote_id,
-                    space = %announcement.space_id,
-                    hashes = announcement.content_hashes.len(),
-                    "received content announcement"
-                );
+                match holds_space_grant(
+                    &self.ticket_store,
+                    &self.our_node_id,
+                    &announcement.space_id,
+                )
+                .await
+                {
+                    Ok(true) => {
+                        debug!(
+                            remote = %remote_id,
+                            space = %announcement.space_id,
+                            hashes = announcement.content_hashes.len(),
+                            "received content announcement"
+                        );
 
-                self.content_providers
-                    .register_batch(
-                        &announcement.space_id,
-                        &announcement.content_hashes,
-                        &remote_id,
-                    )
-                    .await;
+                        self.content_providers
+                            .register_batch(
+                                &announcement.space_id,
+                                &announcement.content_hashes,
+                                &remote_id,
+                            )
+                            .await;
+                    }
+                    Ok(false) => {
+                        debug!(
+                            remote = %remote_id,
+                            space = %announcement.space_id,
+                            "ignoring content announcement for a space this node holds no grant in"
+                        );
+                    }
+                    Err(e) => {
+                        warn!(
+                            remote = %remote_id,
+                            space = %announcement.space_id,
+                            error = %e,
+                            "dropping content announcement: trust state unavailable"
+                        );
+                    }
+                }
             }
             Err(e) => {
                 warn!(
@@ -128,12 +167,40 @@ pub async fn announce_content_to_peer(
     Ok(())
 }
 
+// ── Space membership ────────────────────────────────────────────────────────
+
+/// Whether `node_id` holds a trust grant for exactly `space_id`, as granter or
+/// as grantee.
+///
+/// Both directions count: we granted a peer something in the Space, or a peer
+/// granted us something in it. A wildcard grant does not count — an
+/// announcement names one Space, so the node must know that Space specifically.
+pub async fn holds_space_grant(
+    ticket_store: &SqliteTicketStore,
+    node_id: &str,
+    space_id: &str,
+) -> Result<bool> {
+    let outgoing = ticket_store.list_trust_grants_from(node_id).await?;
+    if outgoing
+        .iter()
+        .any(|(_, trust_state)| trust_state.has_space_grant(space_id))
+    {
+        return Ok(true);
+    }
+    let incoming = ticket_store.list_trust_grants_to(node_id).await?;
+    Ok(incoming
+        .iter()
+        .any(|(_, trust_state)| trust_state.has_space_grant(space_id)))
+}
+
 /// Compute the list of peer node IDs eligible to receive a content announcement
 /// for the given space.
 ///
-/// A peer is eligible if `our_node_id` has issued them a grant whose effective
-/// caps for `space_id` include `can_announce_to` (resolved with wildcard fallback
-/// via [`TrustState::can_announce_to`]).
+/// A peer is eligible only when `our_node_id` has issued it a grant that names
+/// `space_id` and carries `can_announce_to`
+/// ([`crate::domain::trust_reducer::TrustState::can_announce_to_space`]).
+/// A wildcard grant never widens the announce set: it is not membership in any
+/// Space.
 ///
 /// Pure trust-cache query, no network. Exposed primarily for testing the
 /// announcement-scoping invariant from [Story 18]; production callers should
@@ -148,7 +215,7 @@ pub async fn eligible_announce_targets(
         .await?;
     let mut targets = Vec::new();
     for (peer_id, trust_state) in grants {
-        if trust_state.can_announce_to(space_id) {
+        if trust_state.can_announce_to_space(space_id) {
             targets.push(peer_id);
         }
     }

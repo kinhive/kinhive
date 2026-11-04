@@ -994,6 +994,45 @@ impl SqliteTicketStore {
         Ok(results)
     }
 
+    /// List all per-space trust grants where a specific node is the grantee.
+    ///
+    /// Scans `trust_state_cache` for rows whose stream_id ends in
+    /// `:{grantee_node_id}` — the inbound direction. Returns
+    /// `(granter_node_id, TrustState)` pairs.
+    pub async fn list_trust_grants_to(
+        &self,
+        grantee_node_id: &str,
+    ) -> Result<Vec<(String, crate::domain::trust_reducer::TrustState)>> {
+        let suffix = format!(":{grantee_node_id}");
+        let conn = self.connection().await;
+        let mut stmt = conn.prepare(
+            "SELECT stream_id, state_json FROM trust_state_cache \
+             WHERE substr(stream_id, -?1) = ?2",
+        )?;
+        let rows = stmt
+            .query_map(params![suffix.len() as i64, suffix], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let mut results = Vec::new();
+        for (stream_id, state_json) in rows {
+            // stream_id = "trust:{granter}:{grantee}" — extract granter
+            let Some(granter_node_id) = stream_id
+                .strip_prefix("trust:")
+                .and_then(|rest| rest.strip_suffix(&suffix))
+            else {
+                continue;
+            };
+            let state: crate::domain::trust_reducer::TrustState = serde_json::from_str(&state_json)
+                .with_context(|| format!("failed to decode trust cache for {stream_id}"))?;
+            if !state.grants.is_empty() {
+                results.push((granter_node_id.to_owned(), state));
+            }
+        }
+        Ok(results)
+    }
+
     async fn materialize_peer_grants_for_stream(
         &self,
         stream_id: &str,

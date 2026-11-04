@@ -280,7 +280,9 @@ A `TrustGrant` represents capabilities that a granter has issued to a grantee fo
 
 - **`can_discover`**: Grantee can learn about granter's existence on this space
 - **`can_sync_from`**: Grantee can download content from granter for this space
-- **`can_announce_to`**: Granter will announce new content availability to grantee
+- **`can_announce_to`**: Granter will announce new content availability to grantee for this
+  space (a wildcard grant never extends announcements to Spaces the grantee never joined —
+  see § "Wildcard Trust")
 
 ### Discovery Rule
 
@@ -315,6 +317,9 @@ A trust grant with `space_id: "*"` is a **wildcard grant**. It applies to all sp
 - Wildcard grants are evaluated **in addition to** per-space grants.
 - When checking capabilities for Space X, the effective capabilities are the union of any Space X-specific grant and the wildcard grant.
 - Wildcard grants use the same `TrustCaps` structure (`can_discover`, `can_sync_from`, `can_announce_to`).
+- Content-announcement targeting is the one exception to the union rule: an announcement names
+  one Space, so the target must hold `can_announce_to` in that Space itself. A wildcard grant
+  never widens the announce set (`specs/sync-reconciliation.md` FETCH-003).
 - A wildcard grant does **not** automatically create per-space events. It is a single grant that is resolved at query time.
 
 #### Use Cases

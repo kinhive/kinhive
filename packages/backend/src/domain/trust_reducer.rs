@@ -83,6 +83,10 @@ impl TrustState {
     ///
     /// Returns the union of the space-specific grant (if any) and the wildcard
     /// grant (if any). See specs/authorization.md § "Wildcard Trust".
+    ///
+    /// Announcement targeting is the exception: it resolves per space through
+    /// [`Self::can_announce_to_space`], because an announcement names one Space
+    /// and a wildcard grant is not membership in it.
     pub fn effective_caps(&self, space_id: &str) -> TrustCaps {
         let specific = self.grants.get(space_id);
         let wildcard = self.grants.get(WILDCARD_SPACE);
@@ -108,9 +112,23 @@ impl TrustState {
         self.effective_caps(space_id).can_sync_from
     }
 
-    /// Check if the granter will announce to the grantee on a specific space.
-    pub fn can_announce_to(&self, space_id: &str) -> bool {
-        self.effective_caps(space_id).can_announce_to
+    /// Whether this state carries an effective grant for exactly `space_id`.
+    ///
+    /// The wildcard grant does not count: it expresses trust in a peer, not
+    /// membership in any particular Space.
+    pub fn has_space_grant(&self, space_id: &str) -> bool {
+        self.grants.get(space_id).is_some_and(TrustCaps::has_any)
+    }
+
+    /// Whether the granter will announce to the grantee for exactly `space_id`.
+    ///
+    /// The wildcard grant is deliberately ignored: an announcement names one
+    /// Space, so the target must be entitled in that Space itself. A wildcard
+    /// `can_announce_to` alone never admits a peer to a Space's announcements.
+    pub fn can_announce_to_space(&self, space_id: &str) -> bool {
+        self.grants
+            .get(space_id)
+            .is_some_and(|caps| caps.can_announce_to)
     }
 
     /// Whether this peer has any trust relationship (specific or wildcard).
@@ -293,7 +311,7 @@ mod tests {
         let (new_state, effects) = TrustReducer::reduce(&state, &event).unwrap();
         assert!(new_state.can_discover("space_x"));
         assert!(new_state.can_sync_from("space_x"));
-        assert!(new_state.can_announce_to("space_x"));
+        assert!(new_state.can_announce_to_space("space_x"));
         assert_eq!(effects.len(), 1);
     }
 
@@ -312,7 +330,7 @@ mod tests {
         let (new_state, _) = TrustReducer::reduce(&state, &event).unwrap();
         assert!(new_state.can_discover("space_x"));
         assert!(!new_state.can_sync_from("space_x"));
-        assert!(!new_state.can_announce_to("space_x"));
+        assert!(!new_state.can_announce_to_space("space_x"));
     }
 
     #[test]
@@ -363,15 +381,40 @@ mod tests {
         // space_x: full
         assert!(state.can_discover("space_x"));
         assert!(state.can_sync_from("space_x"));
-        assert!(state.can_announce_to("space_x"));
+        assert!(state.can_announce_to_space("space_x"));
 
         // space_y: discover only
         assert!(state.can_discover("space_y"));
         assert!(!state.can_sync_from("space_y"));
-        assert!(!state.can_announce_to("space_y"));
+        assert!(!state.can_announce_to_space("space_y"));
 
         // space_z: nothing
         assert!(!state.can_discover("space_z"));
+    }
+
+    #[test]
+    fn wildcard_announce_does_not_reach_a_space() {
+        let mut state = TrustState::empty();
+        state.grants.insert(WILDCARD_SPACE.into(), full_caps());
+
+        // Wildcard trust still resolves for discovery and sync, but it is not
+        // membership in any Space, so it never widens announcements.
+        assert!(state.can_discover("space_x"));
+        assert!(state.can_sync_from("space_x"));
+        assert!(!state.can_announce_to_space("space_x"));
+        assert!(!state.has_space_grant("space_x"));
+    }
+
+    #[test]
+    fn space_announce_requires_a_space_grant() {
+        let mut state = TrustState::empty();
+        state.grants.insert("space_x".into(), full_caps());
+        state.grants.insert(WILDCARD_SPACE.into(), discover_only());
+
+        assert!(state.can_announce_to_space("space_x"));
+        assert!(state.has_space_grant("space_x"));
+        assert!(!state.can_announce_to_space("space_y"));
+        assert!(!state.has_space_grant("space_y"));
     }
 
     #[test]

@@ -499,6 +499,8 @@ pub async fn create_app_from_endpoint(
             content_announce::CONTENT_ANNOUNCE_ALPN,
             Arc::new(content_announce::ContentAnnounceHandler::new(
                 content_providers.clone(),
+                ticket_store.clone(),
+                endpoint.id().to_string(),
             )),
         )
         .spawn();
