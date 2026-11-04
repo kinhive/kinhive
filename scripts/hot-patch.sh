@@ -124,7 +124,7 @@ ship_backend() {
             "docker cp - \$(docker ps -q --filter name=$BACKEND_CONTAINER_FILTER | head -1):/"
     rm -rf "$stage"
     ssh -o BatchMode=yes -o ConnectTimeout=12 -p "$T_PORT" -i "$KEY" "$T_USER@$T_HOST" \
-        BACKEND_CONTAINER_FILTER="$BACKEND_CONTAINER_FILTER" API_CHECK_PORT="$API_CHECK_PORT" 'bash -s' <<'REMOTE'
+        BACKEND_CONTAINER_FILTER="$BACKEND_CONTAINER_FILTER" API_CHECK_PORT="$API_CHECK_PORT" WEB_CHECK_PORT="$WEB_CHECK_PORT" 'bash -s' <<'REMOTE'
 set -euo pipefail
 CTR=$(docker ps -q --filter "name=$BACKEND_CONTAINER_FILTER" | head -1)
 [ -n "$CTR" ] || { echo "FAIL: no running backend container matching $BACKEND_CONTAINER_FILTER"; exit 1; }
@@ -145,19 +145,21 @@ docker cp /tmp/kinhive-backend.hotpatch "$CTR:$BIN_PATH"
 rm -f /tmp/kinhive-backend.hotpatch
 docker restart "$CTR" >/dev/null
 ok=""
-# The musl binary boots fast, but the host is a small VPS — allow headroom.
+# The API port is published to the host only on the pre-bridge topology; on the
+# bridge network the backend listens inside the compose network, so the web
+# container's published port is the host-reachable path to /api.
 for _ in $(seq 1 30); do
     sleep 2
-    # The API is up if it answers at all on the route — 200 (no gate) or 401
-    # (admin-token gate on) are both healthy; 400/404 mean the route is live.
-    # Only connection refusal (000) or a 5xx means the node is not serving.
-    code=$(curl -s -o /dev/null -w '%{http_code}' "localhost:$API_CHECK_PORT/api/nodeInfo" || true)
-    case "$code" in
-        2*|3*|4*) ok=1; break ;;
-    esac
+    for port in "$API_CHECK_PORT" "$WEB_CHECK_PORT"; do
+        # 200 (no gate) and 401 (admin-token gate on) are both healthy.
+        code=$(curl -s -o /dev/null -w '%{http_code}' "localhost:$port/api/nodeInfo" || true)
+        case "$code" in
+            2*|3*|4*) ok=1; break 2 ;;
+        esac
+    done
 done
 if [ -n "$ok" ]; then
-    echo "OK: backend responds on :$API_CHECK_PORT"
+    echo "OK: backend responds on /api/nodeInfo"
 else
     echo "FAIL: backend does not respond after restart"
     docker logs --since 2m "$CTR" | tail -5
