@@ -85,6 +85,10 @@ When a share owner issues a ticket, one or more entitlement events are created:
 - It starts pending with no projected `grantee_node_id`
 - It can be configured with `max_uses`, expiry constraints, and a per-entitlement Cedar policy
 
+`max_uses` defaults to 1: a ticket admits exactly one peer unless issuance asks for
+more. Each successful claim binds its own entitlement to the claiming node
+(`grantee_node_id`), so a multi-use ticket never leaves two peers sharing one grant.
+
 Entitlement state is materialized from the event log into ticket projections.
 
 ## § Entitlement Claim Flow
