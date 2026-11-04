@@ -6,8 +6,6 @@ Secure peer-to-peer file synchronization over Iroh.
 
 Kinhive is a monorepo for sharing local folders as access-controlled peer-to-peer Spaces. It combines a Rust backend built on Iroh, axum, SQLite, and Cedar with a Ripple/TSRX web UI served through a small Node HTTP proxy.
 
-> Naming note: the repository is `kinhive/kinhive`; a local checkout directory may still be named `kinhive`.
-
 ## Current Capabilities
 
 - Create a Space from a local folder and publish file changes through Iroh docs/blobs.
