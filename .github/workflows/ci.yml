@@ -180,6 +180,89 @@ jobs:
       - name: Web Unit Tests
         run: pnpm test:frontend:unit
 
+  # The pull-request gate used to be `lint-and-format` alone, which cannot see a
+  # generated artefact go stale: the OpenAPI document is emitted by the backend
+  # binary, and the suite that owns `check:openapi:generated` runs on the
+  # default branch only. #303 set the crate license, utoipa copied it into
+  # `info.license`, and the drift reached the default branch unseen.
+  #
+  # The classifier keeps the compile off pull requests whose diff cannot reach
+  # the artifact, and `check:image-pins` / `check:spec-links` ride along: they
+  # cost seconds and fail the same way, after a merge, inside the batch.
+  generated-artifacts:
+    name: Generated Artifacts In Sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # The classifier diffs the pull request against its base branch.
+          fetch-depth: 0
+
+      - name: Read pnpm Version From packageManager
+        id: pnpm-version
+        run: |
+          version=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' package.json)
+          if [ -z "$version" ]; then
+            echo "Could not parse pnpm version from package.json packageManager field"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ steps.pnpm-version.outputs.version }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      # The verdict decides whether the compile happens at all, so prove the
+      # table before using it; the suite runs in half a second.
+      - name: Test Classifier
+        run: bash scripts/tests/ci-changed-scopes.test.sh
+
+      - name: Classify Changed Scopes
+        id: classify
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: bash scripts/ci-changed-scopes.sh | tee -a "$GITHUB_OUTPUT"
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Repository Checks
+        run: |
+          pnpm check:image-pins
+          pnpm check:spec-links
+
+      - name: Setup Rust
+        if: steps.classify.outputs.generated == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install mold linker
+        if: steps.classify.outputs.generated == 'true'
+        run: sudo apt-get update && sudo apt-get install -y mold
+
+      - name: Rust Cache
+        if: steps.classify.outputs.generated == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+
+      # Regenerates the document with the backend binary the way a developer
+      # would, then compares bytes: a stale artifact fails here, on the pull
+      # request, instead of in the next batch on the default branch.
+      - name: Generated OpenAPI In Sync
+        if: steps.classify.outputs.generated == 'true'
+        run: pnpm check:openapi:generated
+
   quality-and-unit:
     name: Quality And Unit Tests
     runs-on: ubuntu-latest

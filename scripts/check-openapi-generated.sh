@@ -21,6 +21,10 @@ hash_after_zod="$(sha256sum "$openapi_zod_file" 2>/dev/null | awk '{print $1}')"
 if [ "$hash_before_json" != "$hash_after_json" ] || [ "$hash_before_ts" != "$hash_after_ts" ] || [ "$hash_before_zod" != "$hash_after_zod" ]; then
   echo "OpenAPI generated files are out of date."
   echo "Run: pnpm generate:openapi"
+  # The diff is what the author needs to act on, and a CI log is where they read
+  # it: without it, finding which field drifted costs a local regeneration.
+  git --no-pager diff --stat -- "$openapi_json_file" "$openapi_ts_file" "$openapi_zod_file" 2> /dev/null || true
+  git --no-pager diff --unified=3 -- "$openapi_json_file" "$openapi_ts_file" "$openapi_zod_file" 2> /dev/null || true
   exit 1
 fi
 
