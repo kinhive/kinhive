@@ -74,6 +74,9 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install mold linker
+        run: sudo apt-get update && sudo apt-get install -y mold
+
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
