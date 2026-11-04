@@ -323,6 +323,12 @@ impl BlobAccessDecision {
 /// Allowed when the hash is on the internal allow-list, or when the peer holds
 /// a projected grant for at least one share referencing the hash. Untracked
 /// hashes and store errors deny.
+///
+/// Every lookup a refusal needs runs before the decision is taken, so the cost
+/// of a denial does not say whether the hash is tracked: both deny paths read
+/// the share index and project the peer's grants exactly once. The variant and
+/// the logged reason stay server-side diagnostic detail — the wire carries the
+/// same permission abort either way.
 pub async fn authorize_blob_access(
     ticket_store: &SqliteTicketStore,
     node_id: &str,
@@ -334,10 +340,6 @@ pub async fn authorize_blob_access(
         return BlobAccessDecision::Allow;
     }
     let shares = index.shares_for_hash(hash).await;
-    if shares.is_empty() {
-        return BlobAccessDecision::DenyUnknownHash;
-    }
-
     let peer_grants = match ticket_store.projected_peer_grants_for_node(node_id).await {
         Ok(grants) => grants,
         Err(e) => {
@@ -345,17 +347,41 @@ pub async fn authorize_blob_access(
             return BlobAccessDecision::DenyStoreError;
         }
     };
-    for share_id in &shares {
-        let share_id_compact = *share_id;
-        if peer_grants
+
+    if shares.is_empty() {
+        return BlobAccessDecision::DenyUnknownHash;
+    }
+    let granted = shares.iter().any(|share_id| {
+        peer_grants
             .iter()
-            .any(|g| ShareId::from_share_id(&g.share_id) == share_id_compact)
-        {
-            return BlobAccessDecision::Allow;
-        }
+            .any(|grant| ShareId::from_share_id(&grant.share_id) == *share_id)
+    });
+    if granted {
+        return BlobAccessDecision::Allow;
     }
 
     BlobAccessDecision::DenyNoGrant
+}
+
+/// Decide a whole `get_many` batch: allowed only when every hash is.
+///
+/// Every hash is examined before the batch is answered — the loop has no early
+/// exit — so the request costs the same whichever hash refused it and the peer
+/// cannot learn from the shape of the work which entry failed.
+pub async fn authorize_blob_batch(
+    ticket_store: &SqliteTicketStore,
+    node_id: &str,
+    hashes: &[Hash],
+    index: &BlobShareIndex,
+    internal: &InternalBlobAllowList,
+) -> bool {
+    let mut allowed = true;
+    for hash in hashes {
+        allowed &= authorize_blob_access(ticket_store, node_id, hash, index, internal)
+            .await
+            .is_allowed();
+    }
+    allowed
 }
 
 // ── Request shape ────────────────────────────────────────────────────────────
@@ -466,8 +492,8 @@ async fn blob_auth_loop(
                 // Notify-only variant, nothing to do.
             }
             ProviderMessage::GetManyRequestReceived(msg) => {
-                // For get_many, check all hashes. If any is unauthorized, reject the
-                // entire request.
+                // Authorize the whole batch: every hash is examined, and a
+                // refusal is a single permission abort for the request.
                 let connection_id = msg.inner.connection_id;
                 if !get_many_selects_batch(&msg.inner.request) {
                     warn!(
@@ -478,25 +504,31 @@ async fn blob_auth_loop(
                     msg.tx.send(Err(AbortReason::Permission)).await.ok();
                     continue;
                 }
-                let mut all_allowed = true;
-                for hash in &msg.inner.request.hashes {
-                    if !check_blob_access(
-                        &connections,
-                        connection_id,
-                        hash,
-                        &index,
-                        &ticket_store,
-                        &internal,
-                    )
-                    .await
-                    {
-                        all_allowed = false;
-                        break;
+                let hashes = &msg.inner.request.hashes;
+                let allowed = match connections.inner.get(&connection_id) {
+                    Some(endpoint_id) => {
+                        authorize_blob_batch(
+                            &ticket_store,
+                            &endpoint_id.to_string(),
+                            hashes,
+                            &index,
+                            &internal,
+                        )
+                        .await
                     }
-                }
-                if all_allowed {
+                    None => {
+                        warn!(connection_id, "blob auth: unknown connection_id");
+                        false
+                    }
+                };
+                if allowed {
                     msg.tx.send(Ok(())).await.ok();
                 } else {
+                    warn!(
+                        connection_id,
+                        hashes = hashes.len(),
+                        "blob batch request denied"
+                    );
                     msg.tx.send(Err(AbortReason::Permission)).await.ok();
                 }
             }

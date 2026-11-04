@@ -286,6 +286,7 @@ impl SqliteTicketStore {
         &self,
         node_id: &str,
     ) -> Result<Vec<StoredPeerGrant>> {
+        self.note_grant_projection();
         let stream_id = format!("peer:{node_id}");
         Ok(self
             .materialize_peer_grants_for_stream(&stream_id)

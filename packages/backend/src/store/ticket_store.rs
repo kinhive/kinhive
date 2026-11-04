@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result, anyhow};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -171,11 +171,27 @@ pub struct SqliteTicketStore {
     connection: Arc<Mutex<Connection>>,
     /// Snapshot threshold for projection caches (events before snapshotting).
     pub(crate) snapshot_threshold: i64,
+    /// Peer grant projections materialised since the store was opened.
+    grant_projections: AtomicU64,
 }
 
 impl SqliteTicketStore {
     pub(crate) async fn connection(&self) -> tokio::sync::MutexGuard<'_, rusqlite::Connection> {
         self.connection.lock().await
+    }
+
+    /// Record one materialised peer grant projection.
+    pub(crate) fn note_grant_projection(&self) {
+        self.grant_projections.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Peer grant projections this store has materialised so far.
+    ///
+    /// A refused blob request must not disclose whether the hash is known, so
+    /// both denial paths project the peer's grants; this meter makes that work
+    /// observable.
+    pub fn grant_projections(&self) -> u64 {
+        self.grant_projections.load(Ordering::Relaxed)
     }
 
     pub async fn load(path: PathBuf) -> Result<Self> {
@@ -195,6 +211,7 @@ impl SqliteTicketStore {
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
             snapshot_threshold,
+            grant_projections: AtomicU64::new(0),
         })
     }
 
