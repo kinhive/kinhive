@@ -1,0 +1,93 @@
+name: Compile Check
+
+# The pull-request gate only lints, so a merge-order break reaches the default
+# branch unseen: #254 renamed the backend crate while #257 added a test against
+# the old name, and neither pull request failed. This workflow compiles the
+# backend test targets and type-checks the web on every push to the default
+# branch, outside the batched CI run, so the break surfaces in minutes instead
+# of at the end of the next 3h window.
+#
+# It deliberately does not run on pull requests: a compile check of a PR head
+# cannot see the merged result, and pull-request minutes stay reserved for the
+# lint gate and the Dependabot gate.
+
+on:
+  push:
+    branches:
+      - main
+    # Kept in sync with `paths-ignore` in ci.yml: a diff that cannot compile
+    # differently (docs, specs, planning artifacts, infrastructure) costs no run.
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "spdd/**"
+      - "infra/**"
+      - "**/*.md"
+      - ".gitignore"
+  workflow_dispatch:
+
+concurrency:
+  group: compile-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Backend Test Targets And Web Types
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Free Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/local/share/boost
+          sudo apt-get clean
+          df -h /
+
+      - name: Read pnpm Version From packageManager
+        id: pnpm-version
+        run: |
+          version=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' package.json)
+          if [ -z "$version" ]; then
+            echo "Could not parse pnpm version from package.json packageManager field"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ steps.pnpm-version.outputs.version }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Every test target, not just the library: the crate-rename break lived in
+      # a test file, and `--tests` is what compiles those.
+      - name: Compile Backend Test Targets
+        run: cargo check --manifest-path packages/backend/Cargo.toml --tests
+
+      # The type-check lives in the web build; running it here keeps a generated
+      # OpenAPI or type break off the default branch too.
+      - name: Type-Check Web
+        run: pnpm --filter @kinhive/web exec tsrx-tsc --noEmit
