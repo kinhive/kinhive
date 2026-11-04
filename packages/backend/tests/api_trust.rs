@@ -28,7 +28,6 @@ async fn trust_grant_creates_and_lists() -> anyhow::Result<()> {
                     "spaceId": "space-1",
                     "canDiscover": true,
                     "canSyncFrom": true,
-                    "canAnnounceTo": false
                 })
                 .to_string(),
             )?)
@@ -54,7 +53,50 @@ async fn trust_grant_creates_and_lists() -> anyhow::Result<()> {
         assert_eq!(grants_arr[0]["spaceId"], "space-1");
         assert_eq!(grants_arr[0]["canDiscover"], true);
         assert_eq!(grants_arr[0]["canSyncFrom"], true);
-        assert_eq!(grants_arr[0]["canAnnounceTo"], false);
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-001]
+///
+/// A payload written against the retired announce capability still applies:
+/// unknown fields are ignored, so an older client keeps working.
+#[tokio::test]
+async fn trust_grant_ignores_the_retired_announce_field() -> anyhow::Result<()> {
+    with_app_state(|app, _state, _dir| async move {
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-legacy",
+                    "spaceId": "space-legacy",
+                    "canDiscover": true,
+                    "canSyncFrom": true,
+                    "canAnnounceTo": true
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let list_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/trust/grants")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(list_resp.status(), StatusCode::OK);
+        let grants = json_body(list_resp).await?;
+        let row = &grants.as_array().unwrap()[0];
+        assert_eq!(row["granteeNodeId"], "peer-legacy");
+        assert_eq!(row["canDiscover"], true);
+        assert_eq!(row["canSyncFrom"], true);
+        assert!(row.get("canAnnounceTo").is_none());
 
         Ok(())
     })
@@ -74,8 +116,7 @@ async fn trust_grant_update_changes_caps() -> anyhow::Result<()> {
                     "granteeNodeId": "peer-abc",
                     "spaceId": "space-1",
                     "canDiscover": true,
-                    "canSyncFrom": false,
-                    "canAnnounceTo": false
+                    "canSyncFrom": false
                 })
                 .to_string(),
             )?)
@@ -92,7 +133,6 @@ async fn trust_grant_update_changes_caps() -> anyhow::Result<()> {
                     "spaceId": "space-1",
                     "canDiscover": true,
                     "canSyncFrom": true,
-                    "canAnnounceTo": true
                 })
                 .to_string(),
             )?)
@@ -112,7 +152,6 @@ async fn trust_grant_update_changes_caps() -> anyhow::Result<()> {
         let grants_arr = grants.as_array().unwrap();
         assert_eq!(grants_arr.len(), 1);
         assert_eq!(grants_arr[0]["canSyncFrom"], true);
-        assert_eq!(grants_arr[0]["canAnnounceTo"], true);
 
         Ok(())
     })
@@ -131,8 +170,7 @@ async fn trust_revoke_removes_grant() -> anyhow::Result<()> {
                     "granteeNodeId": "peer-abc",
                     "spaceId": "space-1",
                     "canDiscover": true,
-                    "canSyncFrom": false,
-                    "canAnnounceTo": false
+                    "canSyncFrom": false
                 })
                 .to_string(),
             )?)
@@ -323,7 +361,6 @@ async fn discoverable_lists_inbound_can_discover_grants() -> anyhow::Result<()> 
                     capabilities: kinhive_backend::domain::trust_reducer::TrustCaps {
                         can_discover,
                         can_sync_from: true,
-                        can_announce_to: false,
                     },
                 },
             );
@@ -347,7 +384,6 @@ async fn discoverable_lists_inbound_can_discover_grants() -> anyhow::Result<()> 
         assert_eq!(arr[0]["granterNodeId"], granter);
         assert_eq!(arr[0]["spaceId"], "space-in");
         assert_eq!(arr[0]["canSyncFrom"], true);
-        assert_eq!(arr[0]["canAnnounceTo"], false);
 
         Ok(())
     })

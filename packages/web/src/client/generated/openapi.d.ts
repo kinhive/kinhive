@@ -596,7 +596,6 @@ export interface components {
         /** @enum {string} */
         ConnectionPath: "unknown" | "direct" | "relay";
         DiscoverableEntry: {
-            canAnnounceTo: boolean;
             canSyncFrom: boolean;
             granterNodeId: string;
             spaceId: string;
@@ -704,7 +703,6 @@ export interface components {
             whitelistedPeers: number;
         };
         OutgoingTrustGrant: {
-            canAnnounceTo: boolean;
             canDiscover: boolean;
             canSyncFrom: boolean;
             granteeNodeId: string;
@@ -794,7 +792,6 @@ export interface components {
         };
         /** @description Per-space trust capabilities granted by a peer. */
         SpaceTrustInfo: {
-            canAnnounceTo: boolean;
             canDiscover: boolean;
             canSyncFrom: boolean;
             spaceId: string;
@@ -845,19 +842,16 @@ export interface components {
         /**
          * @description Per-space, per-peer trust capabilities.
          *
-         *     Each field is independent — a peer can be discoverable without being
-         *     syncable, or syncable without receiving announcements.
+         *     Each field is independent — a peer can be discoverable without also
+         *     being syncable.
          */
         TrustCaps: {
-            /** @description Granter will announce new content availability to grantee for this space. */
-            can_announce_to: boolean;
             /** @description Grantee can learn about granter's existence on this space. */
             can_discover: boolean;
             /** @description Grantee can download content from granter for this space. */
             can_sync_from: boolean;
         };
         TrustGrantInput: {
-            canAnnounceTo?: boolean;
             canDiscover?: boolean;
             canSyncFrom?: boolean;
             granteeNodeId: string;

@@ -1,10 +1,9 @@
 /**
  * Per-space directional trust toggles for a single peer (Story 18).
  *
- * Renders three independent capability switches:
+ * Renders two independent capability switches:
  *   - canDiscover    — peer can learn about us on this space
  *   - canSyncFrom    — peer can download content from us for this space
- *   - canAnnounceTo  — we will announce new content availability to this peer
  *
  * Trust is *directional*: these grants are issued by us as granter and
  * apply only to this space. They do not imply or affect any other space.
@@ -16,7 +15,6 @@
 export type SpaceTrustValues = {
   canDiscover: boolean;
   canSyncFrom: boolean;
-  canAnnounceTo: boolean;
 };
 
 export component SpaceTrustControls(&{
@@ -58,16 +56,6 @@ export component SpaceTrustControls(&{
         onInput={toggle("canSyncFrom")}
       />
       <span>"Sync from us"</span>
-    </label>
-    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-      <input
-        type="checkbox"
-        class="accent-(--color-accent)"
-        checked={caps.canAnnounceTo}
-        {disabled}
-        onInput={toggle("canAnnounceTo")}
-      />
-      <span>"Announce to"</span>
     </label>
   </div>
 }

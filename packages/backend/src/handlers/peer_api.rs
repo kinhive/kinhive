@@ -59,7 +59,6 @@ pub struct SpaceTrustInfo {
     pub space_id: String,
     pub can_discover: bool,
     pub can_sync_from: bool,
-    pub can_announce_to: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -262,7 +261,6 @@ pub async fn peers_list(
                     space_id,
                     can_discover: caps.can_discover,
                     can_sync_from: caps.can_sync_from,
-                    can_announce_to: caps.can_announce_to,
                 })
                 .collect(),
             _ => Vec::new(),

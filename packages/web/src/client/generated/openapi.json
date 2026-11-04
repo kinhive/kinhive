@@ -4,7 +4,8 @@
     "title": "kinhive-backend",
     "description": "",
     "license": {
-      "name": ""
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
     },
     "version": "0.1.0"
   },
@@ -1423,13 +1424,9 @@
         "required": [
           "granterNodeId",
           "spaceId",
-          "canSyncFrom",
-          "canAnnounceTo"
+          "canSyncFrom"
         ],
         "properties": {
-          "canAnnounceTo": {
-            "type": "boolean"
-          },
           "canSyncFrom": {
             "type": "boolean"
           },
@@ -1815,13 +1812,9 @@
           "granteeNodeId",
           "spaceId",
           "canDiscover",
-          "canSyncFrom",
-          "canAnnounceTo"
+          "canSyncFrom"
         ],
         "properties": {
-          "canAnnounceTo": {
-            "type": "boolean"
-          },
           "canDiscover": {
             "type": "boolean"
           },
@@ -2135,13 +2128,9 @@
         "required": [
           "spaceId",
           "canDiscover",
-          "canSyncFrom",
-          "canAnnounceTo"
+          "canSyncFrom"
         ],
         "properties": {
-          "canAnnounceTo": {
-            "type": "boolean"
-          },
           "canDiscover": {
             "type": "boolean"
           },
@@ -2301,17 +2290,12 @@
       },
       "TrustCaps": {
         "type": "object",
-        "description": "Per-space, per-peer trust capabilities.\n\nEach field is independent — a peer can be discoverable without being\nsyncable, or syncable without receiving announcements.",
+        "description": "Per-space, per-peer trust capabilities.\n\nEach field is independent — a peer can be discoverable without also\nbeing syncable.",
         "required": [
           "can_discover",
-          "can_sync_from",
-          "can_announce_to"
+          "can_sync_from"
         ],
         "properties": {
-          "can_announce_to": {
-            "type": "boolean",
-            "description": "Granter will announce new content availability to grantee for this space."
-          },
           "can_discover": {
             "type": "boolean",
             "description": "Grantee can learn about granter's existence on this space."
@@ -2329,9 +2313,6 @@
           "spaceId"
         ],
         "properties": {
-          "canAnnounceTo": {
-            "type": "boolean"
-          },
           "canDiscover": {
             "type": "boolean"
           },

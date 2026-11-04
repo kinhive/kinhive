@@ -439,7 +439,7 @@ mod tests {
         assert!(is_terminal_stream("trust:a:b", "{\"grants\":{}}"));
         assert!(!is_terminal_stream(
             "trust:a:b",
-            "{\"grants\":{\"s1\":{\"can_discover\":true,\"can_sync_from\":false,\"can_announce_to\":false}}}"
+            "{\"grants\":{\"s1\":{\"can_discover\":true,\"can_sync_from\":false}}}"
         ));
     }
 
@@ -464,7 +464,7 @@ mod tests {
         ));
         assert!(is_foldable_active_stream(
             "trust:a:b",
-            "{\"grants\":{\"s1\":{\"can_discover\":true,\"can_sync_from\":false,\"can_announce_to\":false}}}"
+            "{\"grants\":{\"s1\":{\"can_discover\":true,\"can_sync_from\":false}}}"
         ));
     }
 

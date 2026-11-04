@@ -23,7 +23,6 @@ fn sync_only_caps() -> TrustCaps {
     TrustCaps {
         can_discover: true,
         can_sync_from: true,
-        can_announce_to: false,
     }
 }
 

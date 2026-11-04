@@ -1289,11 +1289,10 @@ mod trust_state_tests {
     use kinhive_backend::trust_reducer::{TrustCaps, TrustState, WILDCARD_SPACE};
     use std::collections::HashMap;
 
-    fn caps(discover: bool, sync: bool, announce: bool) -> TrustCaps {
+    fn caps(discover: bool, sync: bool) -> TrustCaps {
         TrustCaps {
             can_discover: discover,
             can_sync_from: sync,
-            can_announce_to: announce,
         }
     }
 
@@ -1301,12 +1300,11 @@ mod trust_state_tests {
     #[test]
     fn effective_caps_specific_only() {
         let state = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(true, true, false))]),
+            grants: HashMap::from([("space_x".into(), caps(true, true))]),
         };
         let eff = state.effective_caps("space_x");
         assert!(eff.can_discover);
         assert!(eff.can_sync_from);
-        assert!(!eff.can_announce_to);
         // Unknown space returns nothing
         assert_eq!(state.effective_caps("space_y"), TrustCaps::none());
     }
@@ -1315,7 +1313,7 @@ mod trust_state_tests {
     #[test]
     fn effective_caps_wildcard_only() {
         let state = TrustState {
-            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, false, false))]),
+            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, false))]),
         };
         // Wildcard applies to any space
         let eff = state.effective_caps("space_x");
@@ -1328,28 +1326,26 @@ mod trust_state_tests {
     fn effective_caps_union_of_specific_and_wildcard() {
         let state = TrustState {
             grants: HashMap::from([
-                ("space_x".into(), caps(false, true, false)),
-                (WILDCARD_SPACE.into(), caps(true, false, true)),
+                ("space_x".into(), caps(false, true)),
+                (WILDCARD_SPACE.into(), caps(true, false)),
             ]),
         };
         let eff = state.effective_caps("space_x");
-        // Union: discover from wildcard, sync_from from specific, announce from wildcard
+        // Union: discover from wildcard, sync_from from specific
         assert!(eff.can_discover);
         assert!(eff.can_sync_from);
-        assert!(eff.can_announce_to);
     }
 
     /// Spec: specs/authorization.md § "Wildcard Trust"
     #[test]
     fn effective_caps_wildcard_does_not_affect_unrelated_queries_on_wildcard_key() {
         let state = TrustState {
-            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, true, true))]),
+            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, true))]),
         };
         // Querying the wildcard key itself should return the wildcard caps
         let eff = state.effective_caps(WILDCARD_SPACE);
         assert!(eff.can_discover);
         assert!(eff.can_sync_from);
-        assert!(eff.can_announce_to);
     }
 
     /// Spec: specs/authorization.md § "Wildcard Trust"
@@ -1359,12 +1355,12 @@ mod trust_state_tests {
         assert!(!empty.has_wildcard_trust());
 
         let with_specific = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(true, true, false))]),
+            grants: HashMap::from([("space_x".into(), caps(true, true))]),
         };
         assert!(!with_specific.has_wildcard_trust());
 
         let with_wildcard = TrustState {
-            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, false, false))]),
+            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, false))]),
         };
         assert!(with_wildcard.has_wildcard_trust());
     }
@@ -1376,13 +1372,13 @@ mod trust_state_tests {
         assert!(!empty.has_any_trust());
 
         let with_grant = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(true, true, false))]),
+            grants: HashMap::from([("space_x".into(), caps(true, true))]),
         };
         assert!(with_grant.has_any_trust());
 
         // All-false caps means no trust
         let with_none = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(false, false, false))]),
+            grants: HashMap::from([("space_x".into(), caps(false, false))]),
         };
         assert!(!with_none.has_any_trust());
     }

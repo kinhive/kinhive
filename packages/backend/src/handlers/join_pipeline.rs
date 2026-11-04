@@ -503,7 +503,6 @@ pub async fn record_peer_grants(
                 capabilities: crate::domain::trust_reducer::TrustCaps {
                     can_discover: true,
                     can_sync_from: true,
-                    can_announce_to: false,
                 },
             },
         ));

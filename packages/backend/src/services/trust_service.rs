@@ -5,7 +5,7 @@
 
 use crate::AppState;
 use crate::domain::event_emitter;
-use crate::domain::trust_reducer::{TrustCaps, TrustEvent, TrustState};
+use crate::domain::trust_reducer::{TrustCaps, TrustEvent};
 use crate::error::AppError;
 use utoipa::ToSchema;
 
@@ -118,7 +118,6 @@ pub async fn list_outgoing_grants(state: &AppState) -> Result<Vec<OutgoingTrustG
                 space_id: space_id.clone(),
                 can_discover: caps.can_discover,
                 can_sync_from: caps.can_sync_from,
-                can_announce_to: caps.can_announce_to,
             });
         }
     }
@@ -157,25 +156,12 @@ pub async fn list_discoverable(state: &AppState) -> Result<Vec<DiscoverableEntry
                     granter_node_id: granter.to_string(),
                     space_id: space_id.clone(),
                     can_sync_from: caps.can_sync_from,
-                    can_announce_to: caps.can_announce_to,
                 });
             }
         }
     }
 
     Ok(result)
-}
-
-/// Build trust announcement payload for a specific peer (what we've granted them).
-pub fn build_announcement_for_peer(trust_state: &TrustState) -> Vec<TrustGrantAnnouncement> {
-    trust_state
-        .grants
-        .iter()
-        .map(|(space_id, caps)| TrustGrantAnnouncement {
-            space_id: space_id.clone(),
-            capabilities: caps.clone(),
-        })
-        .collect()
 }
 
 // ── Result types ─────────────────────────────────────────────────────────────
@@ -187,7 +173,6 @@ pub struct OutgoingTrustGrant {
     pub space_id: String,
     pub can_discover: bool,
     pub can_sync_from: bool,
-    pub can_announce_to: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize, ToSchema)]
@@ -196,18 +181,4 @@ pub struct DiscoverableEntry {
     pub granter_node_id: String,
     pub space_id: String,
     pub can_sync_from: bool,
-    pub can_announce_to: bool,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TrustGrantAnnouncement {
-    pub space_id: String,
-    pub capabilities: TrustCaps,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TrustAnnouncement {
-    pub grants: Vec<TrustGrantAnnouncement>,
 }

@@ -67,7 +67,6 @@ describe("SharePeerList", () => {
 					"peer-trust-1": {
 						canDiscover: true,
 						canSyncFrom: false,
-						canAnnounceTo: false,
 					},
 				},
 				onTrustChange,
@@ -75,13 +74,11 @@ describe("SharePeerList", () => {
 		});
 		expect(target.textContent).toContain("Discoverable");
 		expect(target.textContent).toContain("Sync from us");
-		expect(target.textContent).toContain("Announce to");
 		const checkboxes = target.querySelectorAll<HTMLInputElement>(
 			'input[type="checkbox"]',
 		);
-		expect(checkboxes.length).toBe(3);
+		expect(checkboxes.length).toBe(2);
 		expect(checkboxes[0]?.checked).toBe(true);
 		expect(checkboxes[1]?.checked).toBe(false);
-		expect(checkboxes[2]?.checked).toBe(false);
 	});
 });
