@@ -20,6 +20,7 @@ use iroh_docs::store::Query;
 
 use kinhive_backend::blob_auth::{
     BlobAccessDecision, BlobShareIndex, InternalBlobAllowList, ShareId, authorize_blob_access,
+    authorize_blob_batch,
 };
 use kinhive_backend::domain::event_emitter::{emit_strict, peer_event};
 use kinhive_backend::domain::peer_reducer::PeerEvent;
@@ -165,6 +166,117 @@ async fn store_error_fails_closed() -> Result<()> {
         authorize_blob_access(&store, PEER, &hash, &index, &internal).await,
         BlobAccessDecision::DenyStoreError
     );
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-021]
+#[tokio::test]
+async fn deny_paths_do_equal_work() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let store = open_store(dir.path()).await;
+    let index = BlobShareIndex::new();
+    let internal = InternalBlobAllowList::new();
+    let unknown = Hash::from([7u8; 32]);
+    let tracked = Hash::from([8u8; 32]);
+    index.register(tracked, OTHER_SHARE).await;
+
+    let before = store.grant_projections();
+    assert_eq!(
+        authorize_blob_access(&store, PEER, &unknown, &index, &internal).await,
+        BlobAccessDecision::DenyUnknownHash
+    );
+    let unknown_work = store.grant_projections() - before;
+
+    let before = store.grant_projections();
+    assert_eq!(
+        authorize_blob_access(&store, PEER, &tracked, &index, &internal).await,
+        BlobAccessDecision::DenyNoGrant
+    );
+    let no_grant_work = store.grant_projections() - before;
+
+    assert_eq!(
+        unknown_work, no_grant_work,
+        "an untracked hash and a tracked hash without a grant must cost the same store lookups"
+    );
+    assert_eq!(unknown_work, 1, "one refusal is one grant projection");
+
+    // The allowed path keeps the same single projection.
+    let allowed = Hash::from([9u8; 32]);
+    index.register(allowed, SHARE).await;
+    grant_share(&store, PEER, SHARE).await;
+    let before = store.grant_projections();
+    assert_eq!(
+        authorize_blob_access(&store, PEER, &allowed, &index, &internal).await,
+        BlobAccessDecision::Allow
+    );
+    assert_eq!(
+        store.grant_projections() - before,
+        1,
+        "the allowed path must not pay more than a refusal"
+    );
+
+    // Wall clock: the samples interleave, so a loaded box slows both refusals
+    // alike. Equal work keeps the totals inside a 2x band (measured ~1.0); a
+    // path that skipped the projection runs orders of magnitude faster.
+    const SAMPLES: u32 = 128;
+    const TOLERANCE: f64 = 2.0;
+    let (mut unknown_ns, mut no_grant_ns) = (0u128, 0u128);
+    for _ in 0..SAMPLES {
+        let started = std::time::Instant::now();
+        authorize_blob_access(&store, PEER, &unknown, &index, &internal).await;
+        unknown_ns += started.elapsed().as_nanos();
+
+        let started = std::time::Instant::now();
+        authorize_blob_access(&store, PEER, &tracked, &index, &internal).await;
+        no_grant_ns += started.elapsed().as_nanos();
+    }
+    let (faster, slower) = if unknown_ns <= no_grant_ns {
+        (unknown_ns, no_grant_ns)
+    } else {
+        (no_grant_ns, unknown_ns)
+    };
+    assert!(faster > 0, "the refusals must take measurable time");
+    assert!(
+        slower as f64 <= faster as f64 * TOLERANCE,
+        "refusals differ by more than the {TOLERANCE}x tolerance over {SAMPLES} samples: \
+         untracked {unknown_ns}ns vs ungranted {no_grant_ns}ns"
+    );
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-021]
+#[tokio::test]
+async fn get_many_examines_every_hash_before_denying() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let store = open_store(dir.path()).await;
+    let index = BlobShareIndex::new();
+    let internal = InternalBlobAllowList::new();
+    let allowed = Hash::from([11u8; 32]);
+    let ungranted = Hash::from([12u8; 32]);
+    let unknown = Hash::from([13u8; 32]);
+    index.register(allowed, SHARE).await;
+    index.register(ungranted, OTHER_SHARE).await;
+    grant_share(&store, PEER, SHARE).await;
+
+    let denied_first = [unknown, allowed, ungranted];
+    let denied_last = [allowed, ungranted, unknown];
+    for batch in [denied_first.as_slice(), denied_last.as_slice()] {
+        let before = store.grant_projections();
+        assert!(
+            !authorize_blob_batch(&store, PEER, batch, &index, &internal).await,
+            "a batch that contains a refused hash is refused"
+        );
+        assert_eq!(
+            store.grant_projections() - before,
+            batch.len() as u64,
+            "every hash is examined, whatever position the refusal sits in"
+        );
+    }
+
+    let before = store.grant_projections();
+    assert!(authorize_blob_batch(&store, PEER, &[allowed, allowed], &index, &internal).await);
+    assert_eq!(store.grant_projections() - before, 2);
+    assert!(authorize_blob_batch(&store, PEER, &[], &index, &internal).await);
     Ok(())
 }
 
