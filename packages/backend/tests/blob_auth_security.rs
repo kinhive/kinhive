@@ -230,6 +230,87 @@ async fn blob_fetches_are_deny_by_default_on_the_wire() -> Result<()> {
     Ok(())
 }
 
+// ── Collection children (AUTH-020) ──────────────────────────────────────────
+
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-020]
+#[tokio::test(flavor = "multi_thread")]
+async fn get_with_child_offsets_is_denied() -> Result<()> {
+    use iroh_blobs::get::fsm;
+    use iroh_blobs::hashseq::HashSeq;
+    use iroh_blobs::protocol::{ChunkRanges, ChunkRangesSeq, ERR_PERMISSION, GetRequest};
+
+    // 0 = provider holding the collection, 1 = peer with a grant for its space.
+    let cluster = TestDownloadCluster::start(2).await?;
+    cluster.grant_trust(0, 1, SPACE, sync_only_caps()).await?;
+
+    let child_hash = cluster.nodes[0]
+        .state
+        .blobs
+        .add_bytes(Bytes::from_static(b"collection child payload"))
+        .temp_tag()
+        .await?
+        .hash();
+    cluster.nodes[0]
+        .state
+        .blobs
+        .tags()
+        .set(child_hash.to_string(), child_hash)
+        .await?;
+
+    let hash_seq: HashSeq = [child_hash].into_iter().collect();
+    let root_bytes: Bytes = hash_seq.into();
+    let root = cluster
+        .ingest_blob_for(0, 1, SPACE, root_bytes.clone())
+        .await?;
+    // The child is tracked for the same space, so the denial below comes from
+    // the request's shape, not from the child's hash being unknown.
+    cluster.nodes[0]
+        .state
+        .blob_share_index
+        .register(child_hash, SPACE)
+        .await;
+
+    let (fetched, was_remote) =
+        get_bytes_multi_source(&cluster.nodes[1].state, SPACE, &root.to_string()).await?;
+    assert_eq!(
+        fetched, root_bytes,
+        "the whole-blob fetch must still succeed"
+    );
+    assert!(was_remote, "the root must be fetched from the provider");
+
+    let connection = cluster.nodes[1]
+        .state
+        .endpoint
+        .connect(cluster.nodes[0].endpoint_addr(), iroh_blobs::ALPN)
+        .await?;
+    let child_request = GetRequest::new(
+        root,
+        ChunkRangesSeq::from_ranges([ChunkRanges::empty(), ChunkRanges::all()]),
+    );
+    let connected = fsm::start(connection, child_request, Default::default())
+        .next()
+        .await?;
+    let fsm::ConnectedNext::StartChild(child) = connected.next().await? else {
+        anyhow::bail!("a child-offset request must start at a child");
+    };
+    let denial = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        child.next(child_hash).next(),
+    )
+    .await
+    .expect("a child request must not hang")
+    .expect_err("a child-offset request must be denied");
+    let denial: iroh_blobs::get::GetError = denial.into();
+    assert_eq!(
+        denial.iroh_error_code(),
+        Some(ERR_PERMISSION),
+        "expected a permission abort, got: {denial:?}"
+    );
+
+    cluster.close().await;
+    Ok(())
+}
+
 // ── Startup index rebuild ───────────────────────────────────────────────────
 
 async fn doc_entry_hash(

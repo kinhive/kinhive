@@ -34,6 +34,7 @@ Every incoming iroh-blobs `get`, `get_many` and `observe` request is intercepted
 - **AUTH-008 (MUST).** A hash no share references is denied unless it sits on the explicit `InternalBlobAllowList` (empty in production).
 - **AUTH-009 (MUST).** Store errors during grant lookup deny the request (fail closed); sync retries.
 - **AUTH-010 (MUST).** The hash → share index is rebuilt from the persisted doc manifests at startup, before the router accepts connections, and kept current on every doc entry publication and sync cycle.
+- **AUTH-020 (MUST).** Authorization covers whole raw blobs only. iroh-blobs serves the range at offset 0 as the requested blob and every range at offset >= 1 as the child of a `HashSeq` root, which it reads and sends without a second authorization check — so a `get` whose selection does not address exactly its own root blob at offset 0 is refused with the permission abort instead of partially served, and a `get_many` batch is refused when a selection falls outside its own hashes (`ranges[i]` selects `hashes[i]` there) or repeats past the batch. A collection request (`GetRequest::all`) is denied with them: when collections are introduced, the denial is relaxed deliberately, with per-child authorization. Bound tests: `get_with_child_offsets_is_denied` (packages/backend/tests/blob_auth_security.rs), `get_must_select_the_root_blob_only` and `get_many_ranges_must_stay_inside_the_batch` (packages/backend/src/blob_auth.rs).
 
 ## § Whitelist and Trust Persistence
 
