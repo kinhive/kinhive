@@ -22,6 +22,10 @@
 //! (`meta:name`, `meta:file:*`, …) are share-scoped like file content and
 //! require the same grant — nothing is implicitly internal.
 //!
+//! Requests are authorized in their whole-blob shape only: a request whose
+//! ranges address the child of a `HashSeq` is refused, because iroh-blobs serves
+//! that child without a second authorization check.
+//!
 //! ## Tier 2 Optimizations
 //!
 //! - Share IDs stored as fixed 32-byte arrays instead of heap-allocated Strings.
@@ -34,6 +38,7 @@ use std::sync::Arc;
 
 use iroh::EndpointId;
 use iroh_blobs::Hash;
+use iroh_blobs::protocol::{ChunkRangesSeq, GetManyRequest};
 use iroh_blobs::provider::events::{
     AbortReason, ConnectMode, EventMask, EventSender, ObserveMode, ProviderMessage, RequestMode,
 };
@@ -353,6 +358,32 @@ pub async fn authorize_blob_access(
     BlobAccessDecision::DenyNoGrant
 }
 
+// ── Request shape ────────────────────────────────────────────────────────────
+
+/// Blob authorization covers whole raw blobs only.
+///
+/// iroh-blobs serves the range at offset 0 as the requested blob and every range
+/// at offset >= 1 as the child of a `HashSeq` root, which it reads and sends
+/// without a second authorization check. A `get` therefore has to select exactly
+/// one blob at offset 0; a selection that addresses children is refused instead
+/// of partially served.
+fn get_selects_root_blob(ranges: &ChunkRangesSeq) -> bool {
+    ranges.is_blob()
+}
+
+/// A `get_many` batch requests one root blob per hash, the range at offset `i`
+/// selecting the content of `hashes[i]` — this path never dereferences a
+/// collection. Selections outside the batch are refused so a mixed batch cannot
+/// widen the set of blobs its hash checks authorize.
+fn get_many_selects_batch(request: &GetManyRequest) -> bool {
+    !request.ranges.is_infinite()
+        && request
+            .ranges
+            .iter()
+            .enumerate()
+            .all(|(offset, ranges)| ranges.is_empty() || offset < request.hashes.len())
+}
+
 // ── Blob auth handler ────────────────────────────────────────────────────────
 
 /// Create an [`EventSender`] that intercepts blob requests for authorization.
@@ -407,6 +438,15 @@ async fn blob_auth_loop(
             ProviderMessage::GetRequestReceived(msg) => {
                 let hash = msg.inner.request.hash;
                 let connection_id = msg.inner.connection_id;
+                if !get_selects_root_blob(&msg.inner.request.ranges) {
+                    warn!(
+                        connection_id,
+                        hash = %hash,
+                        "blob request denied: range addresses collection children"
+                    );
+                    msg.tx.send(Err(AbortReason::Permission)).await.ok();
+                    continue;
+                }
                 let allowed = check_blob_access(
                     &connections,
                     connection_id,
@@ -429,6 +469,15 @@ async fn blob_auth_loop(
                 // For get_many, check all hashes. If any is unauthorized, reject the
                 // entire request.
                 let connection_id = msg.inner.connection_id;
+                if !get_many_selects_batch(&msg.inner.request) {
+                    warn!(
+                        connection_id,
+                        hashes = msg.inner.request.hashes.len(),
+                        "blob request denied: get_many ranges select outside the batch"
+                    );
+                    msg.tx.send(Err(AbortReason::Permission)).await.ok();
+                    continue;
+                }
                 let mut all_allowed = true;
                 for hash in &msg.inner.request.hashes {
                     if !check_blob_access(
@@ -516,6 +565,7 @@ async fn check_blob_access(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iroh_blobs::protocol::{ChunkRanges, GetRequest};
 
     #[tokio::test]
     async fn blob_share_index_tracks_hashes() {
@@ -648,5 +698,45 @@ mod tests {
 
         let shares = index.shares_for_hash(&hash).await;
         assert_eq!(shares.len(), 1);
+    }
+
+    #[test]
+    fn get_must_select_the_root_blob_only() {
+        let hash = Hash::from([7u8; 32]);
+
+        assert!(get_selects_root_blob(&GetRequest::blob(hash).ranges));
+        // A collection request selects the root and every child.
+        assert!(!get_selects_root_blob(&GetRequest::all(hash).ranges));
+        // The child of a hash sequence: offset 1, nothing at offset 0.
+        assert!(!get_selects_root_blob(&ChunkRangesSeq::from_ranges([
+            ChunkRanges::empty(),
+            ChunkRanges::all()
+        ])));
+        // A whole range spec that repeats past the root addresses children too.
+        assert!(!get_selects_root_blob(
+            &ChunkRangesSeq::from_ranges_infinite([ChunkRanges::all()])
+        ));
+    }
+
+    #[test]
+    fn get_many_ranges_must_stay_inside_the_batch() {
+        let a = Hash::from([8u8; 32]);
+        let b = Hash::from([9u8; 32]);
+
+        let batch: GetManyRequest = [a, b].into_iter().collect();
+        assert!(get_many_selects_batch(&batch));
+        let single: GetManyRequest = [a].into_iter().collect();
+        assert!(get_many_selects_batch(&single));
+
+        let beyond_batch = GetManyRequest::new(
+            vec![a],
+            ChunkRangesSeq::from_ranges([ChunkRanges::empty(), ChunkRanges::all()]),
+        );
+        assert!(!get_many_selects_batch(&beyond_batch));
+        let repeating = GetManyRequest::new(
+            vec![a],
+            ChunkRangesSeq::from_ranges_infinite([ChunkRanges::all()]),
+        );
+        assert!(!get_many_selects_batch(&repeating));
     }
 }
