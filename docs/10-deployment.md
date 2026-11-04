@@ -150,7 +150,37 @@ The deploy gate (§ Deployment gate) enforces the shape: exactly one volume moun
 Back up the whole `<project>_backend-data` volume: it holds the node identity together with the
 tickets and entitlements that reference it. Every deploy does this before it replaces the stack
 (§ Releasing an image tag) — the archives land in `<kinhive_dir>/backups/`, which is on the host
-and outside the volume.
+and outside the volume. The archive is streamed through a throwaway container, so it runs with
+`--log-driver none`: the default `json-file` driver would keep a second copy of the archive in
+`/var/lib/docker/containers/<id>/<id>-json.log` and double the disk the backup needs.
+
+### Moving an existing host to a new deployment directory
+
+The compose project name is the directory name, so moving `/opt/<old>` to `/opt/kinhive`
+creates a new project, a new `<project>_backend-data` volume and new containers — all empty.
+The `kinhive` role cannot move such a host by itself: it inspects the backend through the
+compose file in `kinhive_dir`, and that project has no container before its first `up`.
+
+Move the state by hand, one host at a time, with the other peer serving:
+
+1. Stop the old stack including the proxy profile:
+   `cd /opt/<old> && docker compose -f docker-compose.prod.yml --profile proxy down`.
+2. Find the volume that holds the identity — on the pre-rename layout the state sits in an
+   anonymous volume mounted at `/data/iroh`, not in the named volume:
+   `docker inspect <old-backend> --format '{{range .Mounts}}{{.Type}} {{.Name}} -> {{.Destination}}{{"\n"}}{{end}}'`.
+3. Create the target volume and copy the tree into it, then compare the identities:
+   `docker volume create kinhive_backend-data`
+   `docker run --rm --log-driver none -v <source-volume>:/from:ro -v kinhive_backend-data:/to alpine:3 sh -c 'cp -a /from/. /to/'`
+   `docker run --rm --log-driver none -v <source-volume>:/from:ro -v kinhive_backend-data:/to alpine:3 sha256sum /from/secret.key /to/secret.key`
+4. Run the playbook for that host. Its pre-deploy backup archives the new volume, the stack
+   starts on the migrated tree, and the proxy probe must answer 401.
+5. Compare `/api/nodeInfo`'s `nodeId` with the value the host reported before the move, then
+   delete the old anonymous volume. Keep the old directory, images and named volume until the
+   second host is moved and the two-host share → invite → redeem → sync → delete test passes;
+   they are the rollback.
+6. Share roots recorded under `/data/<name>` inside the old named volume do not follow the
+   state tree. After the move those shares point at paths the container no longer has: copy
+   the directories to a host path and recreate the shares, or remove the records.
 
 ## Port mapping (mikr.us example)
 
