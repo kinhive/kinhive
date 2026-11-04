@@ -14,6 +14,7 @@ use bytes::Bytes;
 use common::test_download_cluster::TestDownloadCluster;
 
 use kinhive_backend::domain::trust_reducer::TrustCaps;
+use kinhive_backend::protocol::content_announce::{ContentAnnouncement, announce_content_to_peer};
 use kinhive_backend::sync::multi_source_download::get_bytes_multi_source;
 
 const SPACE: &str = "space-multi-peer";
@@ -194,6 +195,87 @@ async fn announce_after_download_registers_consumer_as_provider() -> Result<()> 
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+
+    cluster.close().await;
+    Ok(())
+}
+
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
+///
+/// The receiving side drops an announcement for a Space it holds no grant in,
+/// so a peer cannot seed the registry with foreign Spaces. Once the receiver
+/// holds a grant for that Space the same announcement registers.
+#[tokio::test(flavor = "multi_thread")]
+async fn announcement_for_unjoined_space_is_ignored() -> Result<()> {
+    let cluster = TestDownloadCluster::start(2).await?;
+    // 0 = announcer, 1 = receiver that holds no grant in SPACE.
+    let hash = "ab".repeat(32);
+    let announcer = cluster.nodes[0].state.clone();
+    let receiver = cluster.nodes[1].state.clone();
+    let receiver_addr = iroh::EndpointAddr::from(receiver.our_node_id.parse::<iroh::EndpointId>()?);
+    let announcement = ContentAnnouncement {
+        space_id: SPACE.to_string(),
+        content_hashes: vec![hash.clone()],
+    };
+
+    announce_content_to_peer(&announcer.endpoint, receiver_addr.clone(), &announcement).await?;
+    assert!(
+        receiver
+            .content_providers
+            .providers_for(SPACE, &hash)
+            .await
+            .is_empty(),
+        "an announcement for a Space the receiver holds no grant in must not register a provider"
+    );
+
+    // The gate is live, not a dead path: with a Space grant the same
+    // announcement registers the announcer.
+    cluster.grant_trust(0, 1, SPACE, sync_only_caps()).await?;
+    announce_content_to_peer(&announcer.endpoint, receiver_addr, &announcement).await?;
+    assert_eq!(
+        receiver.content_providers.providers_for(SPACE, &hash).await,
+        vec![announcer.our_node_id.clone()],
+        "a receiver holding a grant for the Space must register the announcer"
+    );
+
+    cluster.close().await;
+    Ok(())
+}
+
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
+///
+/// A wildcard grant does not admit the receiver to a Space's announcements
+/// either: only a grant that names the Space counts.
+#[tokio::test(flavor = "multi_thread")]
+async fn wildcard_grant_does_not_admit_foreign_announcements() -> Result<()> {
+    let cluster = TestDownloadCluster::start(2).await?;
+    cluster
+        .grant_trust(
+            0,
+            1,
+            kinhive_backend::domain::trust_reducer::WILDCARD_SPACE,
+            full_caps(),
+        )
+        .await?;
+
+    let hash = "cd".repeat(32);
+    let announcer = cluster.nodes[0].state.clone();
+    let receiver = cluster.nodes[1].state.clone();
+    let announcement = ContentAnnouncement {
+        space_id: SPACE.to_string(),
+        content_hashes: vec![hash.clone()],
+    };
+    let receiver_addr = iroh::EndpointAddr::from(receiver.our_node_id.parse::<iroh::EndpointId>()?);
+    announce_content_to_peer(&announcer.endpoint, receiver_addr, &announcement).await?;
+
+    assert!(
+        receiver
+            .content_providers
+            .providers_for(SPACE, &hash)
+            .await
+            .is_empty(),
+        "a wildcard grant must not admit the receiver to a Space it holds no grant in"
+    );
 
     cluster.close().await;
     Ok(())

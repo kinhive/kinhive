@@ -250,10 +250,19 @@ trust model (`specs/authorization.md` § "Directional Trust Model"):
   with `no providers known`. Enforcing tests: `packages/backend/tests/multi_source_download.rs`
   (`local_store_hit_skips_providers`, `no_providers_returns_error`).
 - **FETCH-003 (MUST).** Content-availability announcements target only peers this node has
-  granted `can_announce_to`; inbound grants never widen the announce set. Enforcing tests:
+  granted `can_announce_to` for the announced Space; inbound grants never widen the announce
+  set, and a wildcard (`*`) grant is not membership — it never admits a peer to any Space's
+  announcements. The target must also be entitled in that Space, so a peer whose only
+  announce capability arrives through a wildcard grant is excluded. The receiving side drops
+  an announcement for a Space it holds no grant in (either direction), so a peer cannot seed
+  the provider registry with foreign Spaces. Enforcing tests:
   `packages/backend/tests/multi_source_download.rs`
   (`announce_excludes_peers_without_can_announce_to`,
-  `announce_includes_only_peers_with_can_announce_to`, `announce_ignores_inbound_grants`).
+  `announce_includes_only_peers_with_can_announce_to`, `announce_ignores_inbound_grants`,
+  `wildcard_announce_never_reaches_non_member`) and
+  `packages/backend/tests/multi_peer_download.rs`
+  (`announcement_for_unjoined_space_is_ignored`,
+  `wildcard_grant_does_not_admit_foreign_announcements`).
 
 Concurrency: the downloader's connection pool is bounded with a default of 3
 (`config_max_concurrent_downloads_defaults_to_3`) and per-attempt outcomes are recorded in

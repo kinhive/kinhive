@@ -507,3 +507,47 @@ async fn announce_ignores_inbound_grants() {
         "inbound grants must not become outbound announcement targets; got {targets:?}"
     );
 }
+
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-003]
+///
+/// A wildcard `can_announce_to` grant is not membership: a peer holding only a
+/// wildcard grant MUST NOT receive announcements for a Space it never joined,
+/// while a peer holding a grant for that Space still does.
+#[tokio::test]
+async fn wildcard_announce_never_reaches_non_member() {
+    let t = TestDownloadState::new().await;
+
+    // Peer C: wildcard grant carrying can_announce_to, no grant for space-a.
+    t.grant_outgoing_trust(
+        "peer-c",
+        kinhive_backend::domain::trust_reducer::WILDCARD_SPACE,
+        kinhive_backend::domain::trust_reducer::TrustCaps {
+            can_discover: true,
+            can_sync_from: true,
+            can_announce_to: true,
+        },
+    )
+    .await;
+    // Peer D: the same capabilities, granted for the announced Space.
+    t.grant_outgoing_trust(
+        "peer-d",
+        "space-a",
+        kinhive_backend::domain::trust_reducer::TrustCaps {
+            can_discover: true,
+            can_sync_from: true,
+            can_announce_to: true,
+        },
+    )
+    .await;
+
+    let targets =
+        kinhive_backend::protocol::content_announce::eligible_announce_targets(&t.state, "space-a")
+            .await
+            .expect("query eligible targets");
+    assert_eq!(
+        targets,
+        vec!["peer-d".to_string()],
+        "only the Space-granted peer should be announced to — a wildcard grant is not \
+         membership; got {targets:?}"
+    );
+}

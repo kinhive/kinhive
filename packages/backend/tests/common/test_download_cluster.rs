@@ -314,6 +314,8 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
             Arc::new(
                 kinhive_backend::protocol::content_announce::ContentAnnounceHandler::new(
                     content_providers.clone(),
+                    ticket_store.clone(),
+                    endpoint.id().to_string(),
                 ),
             ),
         )
