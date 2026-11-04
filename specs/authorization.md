@@ -75,6 +75,7 @@ not assumed.
 - **AUTH-016.** Current behavior: revocation is local to the revoking node. Revoking the peer a third peer obtained access through removes that peer's grants and whitelist entry on the revoker, while the second-generation grant keeps working across the enforcement sweep and restarts of every peer. Bound test: `revoking_the_middle_peer_does_not_cascade_to_third_peer`. **Not met:** revocation is not transitive; cascading it to downstream grants needs a per-edge revocation design.
 - **AUTH-017 (MUST).** A read-only joiner serves blobs it holds under the same blob-level authorization as the owner: any peer holding a projected grant for a share that references the hash may fetch it from any provider, owner or joiner. Bound test: `read_joiner_serves_held_content_after_owner_departs`.
 - **AUTH-018 (MUST).** A peer without a projected grant is refused by every provider, owner and joiner alike, both at the authorization gate and on the blob wire, and the bytes never reach its store. Bound test: `unauthorized_peer_is_refused_by_owner_and_read_joiner`.
+- **AUTH-031 (MUST).** The owner A of Space S observes a peer C only through something C did that names S: C's own traffic to A under a grant naming S, or a `can_discover` grant from C to A whose `spaceId` is S. Nothing a third party does can reveal C to A — neither a re-share through B, nor C's traffic to B, nor B's grants to C. **Not met:** three channels carry an identity past that rule. A blob request names no Space, so a fetch is authorized by hash across every share instead of for the Space that grants it (#304). Docs sync has no per-Space admission gate, so a peer admitted to the Space's namespace — which every re-shared peer holds — can sync the Space with the owner. The Space's sync swarm is one gossip topic, and iroh-gossip's HyParView forwards a `Join` to its active view, so an owner learns a downstream peer's node id when that peer subscribes. No test is bound while the statement is unmet; each blocker closes on its own story.
 
 ## § Entitlement Model
 
@@ -291,7 +292,7 @@ Carol discovers Bob on Space X when:
 1. Bob has issued a trust grant with `can_discover: true` for Carol on Space X
 2. Bob holds content for Space X
 
-Privacy guarantee: A peer is **never discoverable** unless they explicitly grant discoverability. No third party can reveal a peer's existence.
+- **TRUST-006 (MUST).** A peer is never discoverable unless it granted discoverability itself: only a `can_discover` grant from that peer to the observer, naming that Space, makes it discoverable there. No third party can reveal a peer's existence. **Not met:** the second sentence does not hold on the wire; the channels that carry a peer's identity outside its own grants are named in AUTH-031 and its blockers (#304, docs-sync admission, the Space's gossip topic).
 
 ### Event-Sourced State
 
@@ -378,6 +379,13 @@ canSyncFrom, canAnnounceTo}` creates the grant for (grantee, space) or updates i
   peers have issued to this node where `canDiscover` is set — one row per (granter, space)
   carrying `canSyncFrom` and `canAnnounceTo`. Enforcing test:
   `packages/backend/tests/api_trust.rs::discoverable_lists_inbound_can_discover_grants`.
+- **TRUST-005 (MUST).** A trust grant names exactly one Space: `spaceId` is a single Space
+  identifier, and a wildcard (`"*"`) is not a grant. A capability check resolves the grant for
+  the Space the operation names and never unions in a grant made for another Space. **Not met:**
+  `POST /api/trust/grant` accepts `spaceId: "*"` and § "Wildcard Trust" resolves it across every
+  Space the granter holds or will hold; announcements already exclude it
+  (`specs/sync-reconciliation.md` FETCH-003), and retiring wildcards from the remaining trust and
+  sync paths is #306.
 
 ## § Event Compaction
 
