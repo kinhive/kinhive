@@ -36,7 +36,7 @@ async fn invite_create_returns_valid_invite_string() -> anyhow::Result<()> {
 
         let invite_str = invite["invite"].as_str().expect("invite string");
         assert!(
-            invite_str.starts_with("shinv1_"),
+            invite_str.starts_with("kinhive1_"),
             "invite should start with prefix"
         );
 

@@ -653,7 +653,7 @@ export interface components {
             status: components["schemas"]["TicketStatus"];
         };
         InviteRedeemInput: {
-            /** @description The invite string to redeem (starts with `shinv1_`). */
+            /** @description The invite string to redeem (starts with `kinhive1_`). */
             invite: string;
             /** @description Optional root path for synced content. */
             rootPath?: string | null;

@@ -19,7 +19,7 @@ pub async fn create_share(
 
 /// Join a share via the invite-based `/api/invites/redeem` endpoint.
 ///
-/// The `invite` parameter is the full invite string (e.g. `shinv1_…`).
+/// The `invite` parameter is the full invite string (e.g. `kinhive1_…`).
 /// The `_entitlement_id` parameter is kept for signature compatibility but
 /// is ignored — the entitlement is already embedded in the invite.
 pub async fn join_share_raw(

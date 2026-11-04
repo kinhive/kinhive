@@ -24,8 +24,8 @@ Rebuild the devcontainer after changing `.devcontainer/devcontainer.json` or `po
 
 Eight named Docker volumes accelerate rebuild cycles and improve continuity:
 
-| Volume                      | Mount Path                         | Purpose                                       |
-| --------------------------- | ---------------------------------- | --------------------------------------------- |
+| Volume                   | Mount Path                         | Purpose                                       |
+| ------------------------ | ---------------------------------- | --------------------------------------------- |
 | `kinhive-node-modules`   | `node_modules/`                    | pnpm package linking on every rebuild         |
 | `kinhive-pnpm-store`     | `.pnpm-store/`                     | pnpm global store with cached packages v10    |
 | `kinhive-turbo-cache`    | `.turbo/`                          | Turbo build system cache                      |

@@ -15,7 +15,7 @@
 4. A `TicketEvent::Issued` event is appended to the event log, then materialized into `ticket_state_cache`
 5. A `TicketEvent::EntitlementCreated` event is appended for the invite's entitlement
 6. A `TicketIssued` activity event is recorded
-7. A `SpaceInvite` string is returned (`shinv1_<BASE32(JSON)>`) containing `space_id`, `entitlement_id`, and `source_nodes`
+7. A `SpaceInvite` string is returned (`kinhive1_<BASE32(JSON)>`) containing `space_id`, `entitlement_id`, and `source_nodes`
 
 Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
@@ -23,7 +23,7 @@ Issued-ticket, entitlement, and consumer-binding reads come from event-log proje
 
 <!-- Informed by: [User-story-32] -->
 
-The API uses Space Invite strings as the user-facing sharing primitive: `shinv1_<BASE32_NOPAD(JSON)>`.
+The API uses Space Invite strings as the user-facing sharing primitive: `kinhive1_<BASE32_NOPAD(JSON)>`.
 
 **Structure**: `SpaceInvite { space_id, entitlement_id, source_nodes: [{ node_id, relay_url? }] }`
 

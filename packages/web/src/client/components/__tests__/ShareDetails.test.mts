@@ -84,7 +84,7 @@ describe("ShareDetails", () => {
 		});
 		mockApiDataClient.listTrustGrants.mockResolvedValue([]);
 		mockApiDataClient.createInvite.mockResolvedValue({
-			invite: "shinv1_generated_invite",
+			invite: "kinhive1_generated_invite",
 			entitlementId: "entitlement-1",
 			createdAt: "2024-01-15T10:30:00Z",
 			expiresAt: null,
@@ -133,7 +133,7 @@ describe("ShareDetails", () => {
 		expect(onTicketIssued).toHaveBeenCalled();
 		expect(
 			(target.querySelector("textarea") as HTMLTextAreaElement).value,
-		).toBe("shinv1_generated_invite");
+		).toBe("kinhive1_generated_invite");
 
 		const copyButton = Array.from(target.querySelectorAll("button")).find(
 			(button) => button.textContent?.trim() === "Copy link",
@@ -141,7 +141,7 @@ describe("ShareDetails", () => {
 		copyButton.click();
 		await flushAsync();
 		expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-			"shinv1_generated_invite",
+			"kinhive1_generated_invite",
 		);
 	});
 

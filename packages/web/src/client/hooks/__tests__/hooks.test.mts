@@ -114,10 +114,10 @@ describe("useShares", () => {
 		mockApiDataClient.listShares.mockResolvedValue([joined]);
 
 		const hook = useShares();
-		await hook.joinShare("shinv1_abc123", "/mirror");
+		await hook.joinShare("kinhive1_abc123", "/mirror");
 
 		expect(mockApiDataClient.redeemInvite).toHaveBeenCalledWith({
-			invite: "shinv1_abc123",
+			invite: "kinhive1_abc123",
 			rootPath: "/mirror",
 		});
 	});
@@ -127,10 +127,10 @@ describe("useShares", () => {
 		mockApiDataClient.listShares.mockResolvedValue([]);
 
 		const hook = useShares();
-		await hook.joinShare("shinv1_invite");
+		await hook.joinShare("kinhive1_invite");
 
 		expect(mockApiDataClient.redeemInvite).toHaveBeenCalledWith({
-			invite: "shinv1_invite",
+			invite: "kinhive1_invite",
 			rootPath: undefined,
 		});
 	});

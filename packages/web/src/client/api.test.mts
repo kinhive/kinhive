@@ -168,7 +168,7 @@ describe("apiRestClient fetch layer", () => {
 		mockErrorResponse();
 
 		await expect(
-			apiRestClient.redeemInvite({ invite: "shinv1_bad" }),
+			apiRestClient.redeemInvite({ invite: "kinhive1_bad" }),
 		).rejects.toThrow("API Error: Bad Request invalid payload");
 	});
 
