@@ -269,3 +269,11 @@ Filesystem watcher tuning (`packages/backend/src/fs/watcher_config.rs`):
 - [GitHub issues](https://github.com/kinhive/kinhive/issues) - story cards (`type:story`) and the Projects board that mirrors them.
 - `spdd/` - SPDD process artifacts, prompts, reviews, and analysis.
 - `README.pl.md` - Polish translation of this document.
+
+## License
+
+kinhive is licensed under the **GNU Affero General Public License v3.0 only** (`AGPL-3.0-only`); the full text is in [LICENSE](LICENSE).
+
+Copyright (C) 2026 baterja and kinhive contributors.
+
+The AGPL network clause applies here: anyone who runs a modified kinhive as a network service must offer the corresponding source to its users.
