@@ -35,6 +35,12 @@ pub struct SpaceInvite {
     pub entitlement_id: String,
     /// Nodes that can provide content for this space.
     pub source_nodes: Vec<InviteSource>,
+    /// Capability of the re-share edge this invite offers its joiner.
+    ///
+    /// The transport ticket is Read-mode regardless; a `Write` edge is an
+    /// app-level permission the joiner exercises over the write-forward channel.
+    #[serde(default)]
+    pub edge_capability: crate::domain::edge_reducer::EdgeCapability,
 }
 
 /// Prefix for invite strings to distinguish from raw DocTickets.
@@ -73,6 +79,7 @@ mod tests {
         SpaceInvite {
             space_id: "abc123def456".to_string(),
             entitlement_id: "ent-789".to_string(),
+            edge_capability: crate::domain::edge_reducer::EdgeCapability::Write,
             source_nodes: vec![
                 InviteSource {
                     node_id: "node_aaa".to_string(),
@@ -135,6 +142,7 @@ mod tests {
         let invite = SpaceInvite {
             space_id: "ns1".to_string(),
             entitlement_id: "e1".to_string(),
+            edge_capability: crate::domain::edge_reducer::EdgeCapability::Read,
             source_nodes: vec![InviteSource {
                 node_id: "n1".to_string(),
                 relay_url: None,
