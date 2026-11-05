@@ -9,6 +9,8 @@
 //! * [`AuthMode::Open`] (default) — all peers that complete the TLS handshake
 //!   are accepted.  Access control is fully delegated to iroh-docs' internal
 //!   ticket/capability validation, which is the real security boundary.
+//!   Revoking a peer removes its grants and leaves its live connection up:
+//!   AUTH-022 puts the transport boundary in [`AuthMode::Strict`] only.
 //!
 //! * [`AuthMode::Strict`] — only explicitly whitelisted peers are accepted on
 //!   the managed Iroh ALPNs.  Useful for closed networks where both sides are
@@ -56,7 +58,11 @@ pub struct AuthHook {
     managed_alpns: Arc<Vec<Vec<u8>>>,
     /// Optional grant store for defence-in-depth grant checking in Strict mode.
     grant_store: Arc<RwLock<Option<Arc<SqliteTicketStore>>>>,
-    /// Connection registry: tracks active connections per peer for active disconnection.
+    /// Connection registry: tracks active connections per peer.
+    ///
+    /// Populated in both modes so [`AuthHook::live_connections`] can report a
+    /// peer's transport path; only [`AuthHook::disconnect_peer`] acts on it,
+    /// and closing connections is a Strict-mode action.
     connections: Arc<RwLock<HashMap<EndpointId, Vec<WeakConnectionHandle>>>>,
 }
 
@@ -124,8 +130,15 @@ impl AuthHook {
 
     /// Actively disconnect a peer by closing all tracked connections.
     ///
+    /// Strict mode only: a revoked peer keeps its live transport in Open mode
+    /// (AUTH-022), so this closes nothing there and returns 0.
+    ///
     /// Returns the number of connections that were successfully closed.
     pub fn disconnect_peer(&self, id: &EndpointId) -> usize {
+        if self.mode == AuthMode::Open {
+            tracing::debug!(peer_id = %id, "open mode: revocation leaves live connections up");
+            return 0;
+        }
         let mut conns = self.connections.write().expect("auth connections poisoned");
         let handles = match conns.remove(id) {
             Some(h) => h,
@@ -208,7 +221,7 @@ impl EndpointHooks for AuthHook {
         let alpn_str = String::from_utf8_lossy(alpn);
 
         if self.mode == AuthMode::Open {
-            // Track connection for active disconnection on revocation.
+            // Tracked so `live_connections` can report this peer's path.
             self.track_connection(remote_id, conn.weak_handle());
             tracing::debug!(peer_id = %remote_id, alpn = %alpn_str, "accepted connection (open mode)");
             return AfterHandshakeOutcome::accept();
@@ -245,7 +258,8 @@ impl EndpointHooks for AuthHook {
             }
         }
 
-        // Track connection for active disconnection on revocation.
+        // Tracked so `live_connections` can report this peer's path and
+        // `disconnect_peer` can close it in this mode.
         self.track_connection(remote_id, conn.weak_handle());
         tracing::debug!(peer_id = %remote_id, alpn = %alpn_str, "accepted connection");
         AfterHandshakeOutcome::accept()

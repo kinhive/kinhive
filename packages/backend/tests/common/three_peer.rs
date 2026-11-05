@@ -130,3 +130,24 @@ pub async fn fetch_blob_from(
     .map_err(|_| anyhow::anyhow!("blob fetch from {} timed out", provider.state.our_node_id))??;
     Ok(requester.state.blobs.get_bytes(hash).await?.to_vec())
 }
+
+/// `node`'s bound sockets as a dialable loopback address.
+///
+/// Test endpoints run with the relay and discovery disabled and bind wildcard
+/// sockets, so a peer dialled by id alone carries no addresses.
+pub fn loopback_addr(node: &TestNode) -> iroh::EndpointAddr {
+    let mut addr = iroh::EndpointAddr::new(node.state.endpoint.id());
+    for socket in node.state.endpoint.bound_sockets() {
+        let ip = match socket.ip() {
+            std::net::IpAddr::V4(ip) if ip.is_unspecified() => {
+                std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)
+            }
+            std::net::IpAddr::V6(ip) if ip.is_unspecified() => {
+                std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST)
+            }
+            ip => ip,
+        };
+        addr = addr.with_ip_addr(std::net::SocketAddr::new(ip, socket.port()));
+    }
+    addr
+}

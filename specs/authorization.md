@@ -173,6 +173,8 @@ When a peer is revoked via `POST /api/peers/revoke`:
 - Whitelist removal is represented by `PeerEvent::WhitelistRevoked`
 - Any active read-sync tasks for shares previously granted to the peer are stopped
 - The peer is removed from the in-memory `AuthHook` whitelist
+- In Strict mode its tracked connections are closed; in Open mode the connection stays up and
+  only the grants are gone (AUTH-022)
 - A `PeerRevoked` activity event is recorded
 
 ## § Per-Share Peer Revocation
@@ -196,7 +198,7 @@ When a ticket is revoked via `POST /api/tickets/revoke`:
 - For each affected grant's share, the read-sync task on this node is stopped (node-local operation; does not affect remote peers' sync tasks)
 - If a peer has no remaining projected grants after cascade removal, whitelist and trust events remove that peer from projected access state
 
-> **Note**: Remote peers are not immediately disconnected. Existing connections continue until the peer attempts to reconnect, at which point the whitelist check rejects them in strict mode.
+> **Note**: Revocation does not terminate a live connection in Open mode (AUTH-022): the peer keeps the connection and what it already synced, and every new fetch is refused by the grant check. Strict mode additionally closes the revoked peer's tracked connections.
 
 ## § Peer Grant Updates
 
@@ -240,6 +242,25 @@ On each enforcement cycle:
   sweep can clear. Bound tests: `next_entitlement_expiry_skips_spent_claimed_deadlines`
   and `next_entitlement_expiry_tracks_pending_deadline`
   (packages/backend/tests/projection_cache_tests.rs).
+- **AUTH-022 (MUST NOT).** Revoking a peer — directly, for one share, or through a
+  ticket/entitlement cascade — MUST NOT close its live transport connections in Open mode.
+  Grant removal is the enforcement boundary there: every new blob request is refused
+  (AUTH-007), so content the peer never fetched is never served to it. What it keeps is its
+  connection, the bytes it already replicated, and the namespace key it obtained when it
+  joined — that key cannot be recalled, so file entries published later still replicate into
+  its replica even though their bytes do not. The transport boundary belongs to Strict mode,
+  where `AuthHook::disconnect_peer` closes the peer's tracked connections and the same call is
+  a no-op in Open mode. The connection registry is diagnostic in both modes —
+  `AuthHook::live_connections` reports a peer's selected path, which `/api/sharePeers` exposes
+  — and enforcement-only in Strict mode. Bound tests:
+  `open_mode_revocation_keeps_the_live_connection` (in Open mode the connection is still up
+  1 s after the revocation and `disconnect_peer` closes nothing),
+  `strict_mode_revocation_closes_the_live_connection` (the peer observes the close within
+  5 s) in packages/backend/tests/auth_hook.rs, and
+  `revoked_peer_in_open_mode_keeps_its_connection_and_new_fetch_is_denied`
+  (packages/backend/tests/revocation_transport.rs) on real endpoints: a joined peer, revoked,
+  keeps its connection while a blob published after the revocation is refused and never
+  reaches its store.
 
 This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked within seconds of expiry without manual intervention.
 
