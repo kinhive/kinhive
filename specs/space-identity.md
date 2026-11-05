@@ -117,7 +117,11 @@ Space removal (`POST /api/shareRemove`) disables a Space; it does not purge it (
 
 **SPACE-008.** A removed or purged Space is terminal for its namespace id on that peer: redeeming an invite for it MUST be refused with `409 Conflict` instead of silently re-importing a Space that startup would never resume.
 
-Blob bytes are released, not unlinked: dropping the document leaves its content blobs unreferenced, and the blob store frees them only through garbage collection, which this backend does not run. A purge therefore guarantees that the Space's blobs are no longer indexed, authorised or served, not that disk space is reclaimed.
+**SPACE-009.** A purge reclaims the purged Space's blob bytes. Before dropping the document it captures every hash the Space references — its document entries and the content hashes its mirror projection recorded — and the store then deletes exactly those hashes that no surviving Space references. A hash a surviving document still references, and a blob held by an in-flight transfer (the blob store's temporary tags), stay in the store. Bytes orphaned by any path other than a purge are never reclaimed.
+
+**SPACE-010.** Reclamation is asynchronous and logged: it must not add a synchronous sweep to the purge request. The candidate set is persisted before the document is dropped, so a reclamation interrupted by a restart resumes on the next run. If the hashes surviving documents reference cannot be enumerated, the run deletes nothing and keeps the candidates for a later attempt — an incomplete protection map never reaches the sweep.
+
+A purge therefore guarantees both halves: the Space's blobs are no longer indexed, authorised or served, and their bytes are removed from the store unless a surviving Space references them.
 
 ## § Capability Levels
 

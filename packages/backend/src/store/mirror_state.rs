@@ -350,6 +350,107 @@ impl MirrorStateStore {
         Ok(())
     }
 
+    /// Records the hashes a purged Space referenced, so the reclamation can
+    /// finish — or resume after a restart — once the document is dropped.
+    pub async fn stage_blob_reclaim(&self, share_id: &str, hashes: &[String]) -> Result<()> {
+        let mut connection = self.connection.lock().await;
+        let tx = connection.transaction()?;
+        {
+            let mut statement = tx.prepare(
+                "
+                INSERT OR IGNORE INTO pending_blob_reclaims (share_id, hash)
+                VALUES (?1, ?2)
+                ",
+            )?;
+            for hash in hashes {
+                statement.execute(params![share_id, hash])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Shares with reclaim candidates still waiting for a sweep.
+    pub async fn list_pending_reclaim_shares(&self) -> Result<Vec<String>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT DISTINCT share_id
+            FROM pending_blob_reclaims
+            ORDER BY share_id ASC
+            ",
+        )?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut shares = Vec::new();
+        for row in rows {
+            shares.push(row?);
+        }
+        Ok(shares)
+    }
+
+    pub async fn list_pending_reclaims(&self, share_id: &str) -> Result<Vec<String>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT hash
+            FROM pending_blob_reclaims
+            WHERE share_id = ?1
+            ORDER BY hash ASC
+            ",
+        )?;
+        let rows = statement.query_map(params![share_id], |row| row.get::<_, String>(0))?;
+        let mut hashes = Vec::new();
+        for row in rows {
+            hashes.push(row?);
+        }
+        Ok(hashes)
+    }
+
+    pub async fn clear_pending_reclaims(&self, share_id: &str) -> Result<()> {
+        let connection = self.connection.lock().await;
+        connection.execute(
+            "DELETE FROM pending_blob_reclaims WHERE share_id = ?1",
+            params![share_id],
+        )?;
+        Ok(())
+    }
+
+    /// Content hashes a single Space recorded in the mirror projection.
+    pub async fn list_referenced_hashes(&self, share_id: &str) -> Result<Vec<String>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT DISTINCT content_hash
+            FROM mirror_entries
+            WHERE share_id = ?1 AND content_hash IS NOT NULL
+            ",
+        )?;
+        let rows = statement.query_map(params![share_id], |row| row.get::<_, String>(0))?;
+        let mut hashes = Vec::new();
+        for row in rows {
+            hashes.push(row?);
+        }
+        Ok(hashes)
+    }
+
+    /// Content hashes every Space recorded in the mirror projection.
+    pub async fn list_all_referenced_hashes(&self) -> Result<Vec<String>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT DISTINCT content_hash
+            FROM mirror_entries
+            WHERE content_hash IS NOT NULL
+            ",
+        )?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut hashes = Vec::new();
+        for row in rows {
+            hashes.push(row?);
+        }
+        Ok(hashes)
+    }
+
     pub async fn delete_entry(&self, share_id: &str, relative_path: &str) -> Result<()> {
         let connection = self.connection.lock().await;
         connection.execute(
@@ -666,6 +767,13 @@ impl MirrorStateStore {
 
             CREATE INDEX IF NOT EXISTS idx_name_map_share_local
             ON name_map(share_id, local_path);
+
+            CREATE TABLE IF NOT EXISTS pending_blob_reclaims (
+                share_id TEXT NOT NULL,
+                hash TEXT NOT NULL,
+                staged_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (share_id, hash)
+            );
             ",
         )?;
         Ok(())
@@ -934,6 +1042,92 @@ mod tests {
             store.reverse_wire_path("share-unknown", b"plain.txt"),
             None,
             "unprimed shares have no reverse mapping"
+        );
+    }
+
+    #[tokio::test]
+    async fn staged_blob_reclaims_survive_a_reload_and_leave_purged_rows_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+        let store = MirrorStateStore::load(path.clone())
+            .await
+            .expect("load store");
+
+        store
+            .stage_blob_reclaim("share-doomed", &["hash-a".to_owned(), "hash-b".to_owned()])
+            .await
+            .expect("stage reclaim");
+        store
+            .upsert_entry(
+                "share-doomed",
+                "a.bin",
+                PathKind::Mirrored,
+                Some("hash-a"),
+                None,
+            )
+            .await
+            .expect("upsert entry");
+        store
+            .upsert_entry(
+                "share-live",
+                "b.bin",
+                PathKind::Mirrored,
+                Some("hash-b"),
+                None,
+            )
+            .await
+            .expect("upsert live entry");
+
+        assert_eq!(
+            store
+                .list_referenced_hashes("share-doomed")
+                .await
+                .expect("references"),
+            vec!["hash-a".to_owned()]
+        );
+        let mut live = store
+            .list_all_referenced_hashes()
+            .await
+            .expect("all references");
+        live.sort();
+        assert_eq!(live, vec!["hash-a".to_owned(), "hash-b".to_owned()]);
+
+        store.purge_share("share-doomed").await.expect("purge rows");
+        assert!(
+            store
+                .list_referenced_hashes("share-doomed")
+                .await
+                .expect("references after purge")
+                .is_empty()
+        );
+
+        let reloaded = MirrorStateStore::load(path).await.expect("reload store");
+        assert_eq!(
+            reloaded
+                .list_pending_reclaim_shares()
+                .await
+                .expect("pending shares"),
+            vec!["share-doomed".to_owned()],
+            "a staged reclamation must outlive the purge and the process"
+        );
+        assert_eq!(
+            reloaded
+                .list_pending_reclaims("share-doomed")
+                .await
+                .expect("pending hashes"),
+            vec!["hash-a".to_owned(), "hash-b".to_owned()]
+        );
+
+        reloaded
+            .clear_pending_reclaims("share-doomed")
+            .await
+            .expect("clear");
+        assert!(
+            reloaded
+                .list_pending_reclaim_shares()
+                .await
+                .expect("pending after clear")
+                .is_empty()
         );
     }
 }
