@@ -193,7 +193,7 @@ gh issue create --label type:story --label state:draft \
   --title "User Story <n>: <title>" --body-file <draft.md>
 ```
 
-The [Projects v2 board](https://github.com/users/baterja/projects/1) mirrors the
+The [Projects v2 board](https://github.com/orgs/kinhive/projects/1) mirrors the
 issues: the `State` single-select carries the same value as the `state:` label
 and the `Story` text field carries the story number. Labels are the source of
 truth; a label change needs the board field updated with it.
