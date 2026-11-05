@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Classify the paths a CI run changed into the suites that can be affected by
 # them, so a default-branch batch provisions only the heavy work its diff can
-# break.
+# break. `generated` answers a narrower question for pull requests: whether the
+# diff can change the committed OpenAPI artifacts.
 #
 # Writes `key=value` lines on stdout (a workflow step appends them to
 # $GITHUB_OUTPUT) and diagnostics on stderr. An input the classifier cannot
@@ -21,6 +22,7 @@ full=${FULL:-false}
 backend=false
 web=false
 runtime=false
+generated=false
 count=0
 matched=()
 
@@ -40,6 +42,26 @@ touches_backend() {
     return 1
 }
 
+# Inputs of the committed OpenAPI artifacts that a pull request can prove
+# without paying for a release compile of the backend: the crate metadata the
+# serializer copies into `info`, the dependency resolution that decides the
+# generator and formatter versions, the artifacts themselves, and the scripts
+# that generate and check them. A source-only change is deliberately absent -
+# it can stale the document too, but proving that on every backend pull request
+# costs a cold release build (~9 minutes measured), while the default-branch
+# batch already runs the same check for the price of its own compile.
+touches_generated() {
+    case "$1" in
+        Cargo.toml | */Cargo.toml | Cargo.lock | rust-toolchain.toml) return 0 ;;
+        packages/web/src/client/generated/* | scripts/generate-openapi*) return 0 ;;
+        # The check's own implementation: a pull request that edits it has to
+        # prove the check still passes on a current artifact.
+        scripts/check-openapi-generated.sh | scripts/ci-changed-scopes.sh) return 0 ;;
+        package.json | pnpm-lock.yaml | pnpm-workspace.yaml) return 0 ;;
+    esac
+    return 1
+}
+
 # Source trees, toolchain pins and configs the web bundle and the JS test
 # runners read.
 touches_web() {
@@ -55,6 +77,7 @@ set_every_scope() {
     backend=true
     web=true
     runtime=true
+    generated=true
 }
 
 if [ "$full" = "true" ]; then
@@ -83,6 +106,10 @@ else
             web=true
             matched+=("web      $path")
         fi
+        if touches_generated "$path"; then
+            generated=true
+            matched+=("generated  $path")
+        fi
     done < <(git diff --name-only --no-renames -z "$base" "$head")
 
     if [ "${#matched[@]}" -gt 0 ]; then
@@ -104,10 +131,11 @@ elif [ "$runtime" = true ]; then
     suites='["docker"]'
 fi
 
-echo "scopes: backend=${backend} web=${web} runtime=${runtime} over ${count} changed file(s)" >&2
+echo "scopes: backend=${backend} web=${web} runtime=${runtime} generated=${generated} over ${count} changed file(s)" >&2
 
 echo "backend=${backend}"
 echo "web=${web}"
 echo "runtime=${runtime}"
+echo "generated=${generated}"
 echo "heavy=${heavy}"
 echo "suites=${suites}"

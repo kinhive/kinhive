@@ -148,24 +148,28 @@ pnpm --filter @kinhive/web test:unit -- handleClick  # vitest pattern matching
 
 ## CI/CD Pipeline
 
-`.github/workflows/ci.yml` provisions four units of work:
+`.github/workflows/ci.yml` provisions five units of work:
 
 1. **Lint And Format** — pull requests only: ESLint, Prettier and `cargo fmt --check`.
-2. **Quality And Unit Tests** — every default-branch run: clippy, the web bundle, Rust unit and memory-budget tests, and the repository checks (`check:image-pins`, `check:spec-links`).
-3. **Heavy Suite** — two legs in one matrix job, so a failure cancels its sibling: `integration` (Rust integration tests, then `pnpm test:ci`) and `docker` (image builds, then the compose e2e).
-4. **Docker Image Publish** — default branch only, from the images the `docker` leg built.
+2. **Generated Artifacts In Sync** — pull requests only: `check:image-pins` and `check:spec-links` always, plus the regenerated OpenAPI document compared byte for byte (`check:openapi:generated`) when the classifier says the diff reaches the artifact's inputs. The batch owns that check too, so without this gate a stale artifact is caught only after it has been merged.
+3. **Quality And Unit Tests** — every default-branch run: clippy, the web bundle, Rust unit and memory-budget tests, and the repository checks (`check:image-pins`, `check:spec-links`).
+4. **Heavy Suite** — two legs in one matrix job, so a failure cancels its sibling: `integration` (Rust integration tests, then `pnpm test:ci`) and `docker` (image builds, then the compose e2e).
+5. **Docker Image Publish** — default branch only, from the images the `docker` leg built.
 
 Default-branch runs are batched: an external dispatcher fires one `workflow_dispatch` once the branch has been quiet for three hours, so several merges validate in one run instead of one pipeline per push.
 
 ### Default-branch batch scoping
 
-A batch provisions the heavy suite only when its diff can affect it. `scripts/ci-changed-scopes.sh` classifies the batch's changed paths — everything merged since the last successful run on the branch — into up to three scopes:
+A batch provisions the heavy suite only when its diff can affect it. `scripts/ci-changed-scopes.sh` classifies a run's changed paths — for a batch, everything merged since the last successful run on the branch; for a pull request, the diff against its base branch — into four scopes:
 
-| Scope     | Covers                                                                                      | Provisions               |
-| --------- | ------------------------------------------------------------------------------------------- | ------------------------ |
-| `backend` | Rust workspace sources, `Cargo.toml`/`Cargo.lock`, `rust-toolchain.toml`, `.cargo/`         | integration leg + images |
-| `web`     | the web package, `tests/`, the root package and lockfiles, node/turbo/ts/Playwright configs | integration leg + images |
-| `runtime` | compose files, `compose-e2e.env`, `packages/*/Dockerfile`, `.dockerignore`                  | docker leg only          |
+| Scope       | Covers                                                                                                                                             | Provisions                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `backend`   | Rust workspace sources, `Cargo.toml`/`Cargo.lock`, `rust-toolchain.toml`, `.cargo/`                                                                | integration leg + images       |
+| `web`       | the web package, `tests/`, the root package and lockfiles, node/turbo/ts/Playwright configs                                                        | integration leg + images       |
+| `runtime`   | compose files, `compose-e2e.env`, `packages/*/Dockerfile`, `.dockerignore`                                                                         | docker leg only                |
+| `generated` | crate manifests and `Cargo.lock`, the committed OpenAPI files, `scripts/generate-openapi*` and the check's own scripts, root package and lockfiles | the pull-request artifact gate |
+
+`generated` is deliberately narrower than `backend`: proving the document stale costs a cold release build of the backend (9m 45s measured on the first pull-request run), so the pull request pays it only where the drift originates — crate metadata, the dependency resolution, the artifacts themselves, the generator and the check — and a source-only change stays with the batch, which runs the same check for the price of its own compile.
 
 The exact globs live in that script, exercised by `scripts/tests/ci-changed-scopes.test.sh`. A batch touching none of the scopes (`docs/`, `specs/`, `spdd/`, `infra/`, `scripts/`, `.github/`, `*.md`) runs Quality And Unit Tests only, and publishes no images because there is no `docker` leg to build them. `gh workflow run ci.yml -f full=true` forces every suite; so does a diff base the classifier cannot resolve.
 
