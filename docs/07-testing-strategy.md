@@ -186,6 +186,8 @@ E2E tests and multi-peer dev instances use isolated ports to avoid conflicts:
 
 **Important**: Do not mix dev and test ports. The Playwright config does NOT use `webServer` block—test orchestration is responsibility of `test_search_ui.spec.ts`.
 
+**Configurable ports:** the suite reads `E2E_WEB_PORT` (default 3001) and `E2E_PEER_WEB_PORT` (default 3002), so an unrelated listener on either port cannot fail the run — `E2E_WEB_PORT=3101 E2E_PEER_WEB_PORT=3102 pnpm test:e2e:quick`. The backend stats ports stay fixed.
+
 ### Tier 4: Compose E2E (Slowest, ~10–20m)
 
 Multi-container Docker Compose tests with two separate Iroh peers communicating over a bridge network. Validates production-like deployment and cross-peer sync.
