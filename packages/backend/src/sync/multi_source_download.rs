@@ -50,7 +50,7 @@ pub fn build_content_downloader(
 /// Fetch blob bytes, trying the local store first and then trusted providers.
 ///
 /// Returns `(bytes, was_remote)`; `was_remote` is `true` when at least one
-/// provider was contacted (callers batch-announce those hashes).
+/// provider was contacted.
 pub async fn get_bytes_multi_source(
     state: &AppState,
     share_id: &str,

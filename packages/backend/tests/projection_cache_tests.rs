@@ -650,7 +650,6 @@ async fn space_trust_grant_and_revoke_lifecycle() -> Result<()> {
                     capabilities: TrustCaps {
                         can_discover: true,
                         can_sync_from: true,
-                        can_announce_to: false,
                     },
                 },
             ),
@@ -663,7 +662,6 @@ async fn space_trust_grant_and_revoke_lifecycle() -> Result<()> {
                     capabilities: TrustCaps {
                         can_discover: true,
                         can_sync_from: false,
-                        can_announce_to: false,
                     },
                 },
             ),
@@ -680,7 +678,6 @@ async fn space_trust_grant_and_revoke_lifecycle() -> Result<()> {
         .expect("should have caps for space_x");
     assert!(caps_x.can_discover);
     assert!(caps_x.can_sync_from);
-    assert!(!caps_x.can_announce_to);
 
     let caps_y = store
         .trust_caps_for_space(granter, grantee, space_y)
@@ -762,7 +759,6 @@ async fn space_trust_directionality() -> Result<()> {
                 capabilities: TrustCaps {
                     can_discover: true,
                     can_sync_from: true,
-                    can_announce_to: false,
                 },
             },
         )],

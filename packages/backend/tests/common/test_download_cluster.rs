@@ -1,8 +1,8 @@
-//! In-process multi-peer test harness for download/announce flows (Story 55).
+//! In-process multi-peer test harness for download flows (Story 55).
 //!
 //! `TestDownloadCluster` stands up N `TestNode`-shaped backends on loopback
 //! Iroh endpoints, mutually exchanges their addressing info via in-memory
-//! address lookup, and drives the actual download / announce code paths
+//! address lookup, and drives the actual download code path
 //! end-to-end without mocks.
 //!
 //! Spec: specs/sync-reconciliation.md § "Multi-Source Download"
@@ -123,12 +123,9 @@ impl TestDownloadCluster {
     /// Issue an outgoing trust grant FROM `granter_idx` TO `grantee_idx`
     /// for `space_id` with the given capabilities.
     ///
-    /// Trust is directional: the grant is recorded on **both** sides because
-    /// the production trust_announce ALPN propagation is out of scope for
-    /// these tests. Production code paths inspect:
-    ///
-    /// - granter's own outgoing grants (announce_content_to_peers)
-    /// - the grantee's local view of the granter's grants (filter_trusted_providers)
+    /// Trust is directional: the grant is recorded on **both** sides so the
+    /// granter's outgoing view and the grantee's local view of the granter's
+    /// grants agree, which is what provider selection reads.
     ///
     /// Both sides see the same event, keyed by `trust:{granter}:{grantee}`.
     pub async fn grant_trust(
@@ -296,7 +293,7 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
     let content_providers = ContentProviderRegistry::new();
 
     // Build the iroh Router with the same ALPN handlers as production so that
-    // blob transfer + content announcements resolve real handlers on the wire.
+    // blob transfer resolves real handlers on the wire.
     // The router is held on `ClusterNode` to keep its spawned accept loops
     // alive for the lifetime of the node.
     let iroh_router = iroh::protocol::Router::builder(endpoint.clone())
@@ -309,16 +306,6 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
         )
         .accept(iroh_gossip::ALPN, Arc::new(gossip.clone()))
         .accept(iroh_docs::ALPN, Arc::new(docs.clone()))
-        .accept(
-            kinhive_backend::protocol::content_announce::CONTENT_ANNOUNCE_ALPN,
-            Arc::new(
-                kinhive_backend::protocol::content_announce::ContentAnnounceHandler::new(
-                    content_providers.clone(),
-                    ticket_store.clone(),
-                    endpoint.id().to_string(),
-                ),
-            ),
-        )
         .spawn();
 
     let our_node_id = endpoint.id().to_string();

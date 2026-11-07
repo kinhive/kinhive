@@ -55,7 +55,6 @@ async fn joined_space_policy_stages_metadata_but_not_file_content() -> Result<()
             TrustCaps {
                 can_discover: true,
                 can_sync_from: true,
-                can_announce_to: false,
             },
         )
         .await?;

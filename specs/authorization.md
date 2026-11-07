@@ -301,9 +301,6 @@ A `TrustGrant` represents capabilities that a granter has issued to a grantee fo
 
 - **`can_discover`**: Grantee can learn about granter's existence on this space
 - **`can_sync_from`**: Grantee can download content from granter for this space
-- **`can_announce_to`**: Granter will announce new content availability to grantee for this
-  space (a wildcard grant never extends announcements to Spaces the grantee never joined —
-  see § "Wildcard Trust")
 
 ### Discovery Rule
 
@@ -320,7 +317,7 @@ Trust state is event-sourced via `TrustEvent` variants (`SpaceTrustGranted`, `Sp
 
 ### Trust Grant Lifecycle
 
-- **On share join**: When a peer joins a share, `SpaceTrustGranted` events are emitted for each provider+space pair. The provider is the granter, the joiner is the grantee. Default capabilities: `can_discover: true, can_sync_from: true, can_announce_to: false`.
+- **On share join**: When a peer joins a share, `SpaceTrustGranted` events are emitted for each provider+space pair. The provider is the granter, the joiner is the grantee. Default capabilities: `can_discover: true, can_sync_from: true`.
 - **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside the existing grant revocation events.
 - **Manual trust**: A user can grant trust to a peer directly (without any active space relationship). This enables "trusted contacts" — peers who can later be given permissions or auto-trusted on future spaces.
 - **API**: The `/api/peers` response includes per-space `trustGrants` for each peer.
@@ -337,10 +334,7 @@ A trust grant with `space_id: "*"` is a **wildcard grant**. It applies to all sp
 
 - Wildcard grants are evaluated **in addition to** per-space grants.
 - When checking capabilities for Space X, the effective capabilities are the union of any Space X-specific grant and the wildcard grant.
-- Wildcard grants use the same `TrustCaps` structure (`can_discover`, `can_sync_from`, `can_announce_to`).
-- Content-announcement targeting is the one exception to the union rule: an announcement names
-  one Space, so the target must hold `can_announce_to` in that Space itself. A wildcard grant
-  never widens the announce set (`specs/sync-reconciliation.md` FETCH-003).
+- Wildcard grants use the same `TrustCaps` structure (`can_discover`, `can_sync_from`).
 - A wildcard grant does **not** automatically create per-space events. It is a single grant that is resolved at query time.
 
 #### Use Cases
@@ -380,7 +374,7 @@ The trust surface is four owner-authority routes (OPAUTH-001): `POST /api/trust/
 four manage or report the grants of § "Directional Trust Model".
 
 - **TRUST-001 (MUST).** `POST /api/trust/grant` with `{granteeNodeId, spaceId, canDiscover,
-canSyncFrom, canAnnounceTo}` creates the grant for (grantee, space) or updates its
+canSyncFrom}` creates the grant for (grantee, space) or updates its
   capabilities in place, answering `200` with `{"ok":true}`; a repeat POST for the same pair
   changes the existing grant, and grants for different spaces of one peer stay independent.
   An empty `granteeNodeId` or `spaceId` answers `400`. Enforcing tests:
@@ -397,7 +391,7 @@ canSyncFrom, canAnnounceTo}` creates the grant for (grantee, space) or updates i
   `trust_multiple_spaces_per_peer`).
 - **TRUST-004 (MUST).** `GET /api/trust/discoverable` answers `200` with the grants other
   peers have issued to this node where `canDiscover` is set — one row per (granter, space)
-  carrying `canSyncFrom` and `canAnnounceTo`. Enforcing test:
+  carrying `canSyncFrom`. Enforcing test:
   `packages/backend/tests/api_trust.rs::discoverable_lists_inbound_can_discover_grants`.
 
 ## § Event Compaction

@@ -26,8 +26,6 @@ pub struct TrustGrantInput {
     pub can_discover: bool,
     #[serde(default)]
     pub can_sync_from: bool,
-    #[serde(default)]
-    pub can_announce_to: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -77,7 +75,6 @@ pub async fn trust_grant(
     let caps = TrustCaps {
         can_discover: input.can_discover,
         can_sync_from: input.can_sync_from,
-        can_announce_to: input.can_announce_to,
     };
 
     trust_service::grant_trust(&state, &input.grantee_node_id, &input.space_id, caps).await?;

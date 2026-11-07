@@ -25,9 +25,7 @@ pub use store::peer_grant_store;
 pub use store::projection_cache;
 pub use store::ticket_store;
 
-use protocol::content_announce;
 pub use protocol::entitlement_claim;
-use protocol::trust_announce;
 
 pub use domain::event_emitter;
 pub use domain::events;
@@ -493,21 +491,6 @@ pub async fn create_app_from_endpoint(
         .accept(
             entitlement_claim::ENTITLEMENT_CLAIM_ALPN,
             entitlement_handler,
-        )
-        .accept(
-            trust_announce::TRUST_ANNOUNCE_ALPN,
-            Arc::new(trust_announce::TrustAnnounceHandler::new(
-                ticket_store.clone(),
-                endpoint.id().to_string(),
-            )),
-        )
-        .accept(
-            content_announce::CONTENT_ANNOUNCE_ALPN,
-            Arc::new(content_announce::ContentAnnounceHandler::new(
-                content_providers.clone(),
-                ticket_store.clone(),
-                endpoint.id().to_string(),
-            )),
         )
         .spawn();
 

@@ -60,7 +60,6 @@ export const ConflictResolveResponse = z.object({
 export const ConnectionPath = z.enum(["unknown", "direct", "relay"]);
 
 export const DiscoverableEntry = z.object({
-	canAnnounceTo: z.boolean(),
 	canSyncFrom: z.boolean(),
 	granterNodeId: z.string(),
 	spaceId: z.string(),
@@ -171,7 +170,6 @@ export const NodeInfoResponse = z.object({
 });
 
 export const OutgoingTrustGrant = z.object({
-	canAnnounceTo: z.boolean(),
 	canDiscover: z.boolean(),
 	canSyncFrom: z.boolean(),
 	granteeNodeId: z.string(),
@@ -203,7 +201,6 @@ export const PeerRevokeResponse = z.object({
 });
 
 export const SpaceTrustInfo = z.object({
-	canAnnounceTo: z.boolean(),
 	canDiscover: z.boolean(),
 	canSyncFrom: z.boolean(),
 	spaceId: z.string(),
@@ -299,13 +296,11 @@ export const TicketRevokeInput = z.object({
 });
 
 export const TrustCaps = z.object({
-	can_announce_to: z.boolean(),
 	can_discover: z.boolean(),
 	can_sync_from: z.boolean(),
 });
 
 export const TrustGrantInput = z.object({
-	canAnnounceTo: z.boolean().optional(),
 	canDiscover: z.boolean().optional(),
 	canSyncFrom: z.boolean().optional(),
 	granteeNodeId: z.string(),

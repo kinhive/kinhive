@@ -144,7 +144,6 @@ export component SharePeerList(&{
                       {
                         canDiscover: false,
                         canSyncFrom: false,
-                        canAnnounceTo: false,
                       }}
                     disabled={trustBusyPeerId === peer.peerId}
                     onUpdate={(next) => onTrustChange(peer.peerId, next)}

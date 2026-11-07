@@ -127,7 +127,6 @@ export component ShareDetails(&{
         acc[grant.granteeNodeId] = {
           canDiscover: grant.canDiscover,
           canSyncFrom: grant.canSyncFrom,
-          canAnnounceTo: grant.canAnnounceTo,
         };
         return acc;
       }, {});
@@ -143,8 +142,7 @@ export component ShareDetails(&{
     trustBusyPeerId = peerId;
     error = null;
     try {
-      const noneGranted =
-        !next.canDiscover && !next.canSyncFrom && !next.canAnnounceTo;
+      const noneGranted = !next.canDiscover && !next.canSyncFrom;
       if (noneGranted) {
         await apiDataClient.revokeTrust({
           granteeNodeId: peerId,
@@ -158,7 +156,6 @@ export component ShareDetails(&{
           spaceId: shareId,
           canDiscover: next.canDiscover,
           canSyncFrom: next.canSyncFrom,
-          canAnnounceTo: next.canAnnounceTo,
         });
       }
     } catch (e) {
