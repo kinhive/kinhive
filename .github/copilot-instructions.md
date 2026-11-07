@@ -144,7 +144,7 @@ Enforcement in this repository:
 - OpenAPI frontend discovery workflow: `docs/06-openapi-frontend-discovery.md`
 - SPDD workflow reference (naming, lifecycle, review): `docs/spdd-workflow-reference.md`
 - Design docs (future-facing): `spdd/analysis/01-content-sharing-design.md`, `spdd/analysis/02-backup-space-design.md`
-- SPDD migration plan: `docs/spdd-migration.md`
+- SPDD migration record (historical): `docs/spdd-migration.md`
 - Reusable backend norms: `spdd/template/backend-norms.md`
 - Reusable frontend norms: `spdd/template/frontend-norms.md`
 - Global safeguards: `spdd/template/global-safeguards.md`
