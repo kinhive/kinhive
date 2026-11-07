@@ -13,7 +13,7 @@
 The audit applies to every file that ships always-on guidance to coding agents or governs the SPDD workflow:
 
 - `docs/spdd-workflow-reference.md` — canonical SPDD flow
-- `docs/spdd-migration.md` — historical migration record
+- `docs/spdd-migration.md` — stub; full record in `spdd/archive/spdd-migration.md`
 - `docs/spdd-guideline-audit-checklist.md` — this file
 - `.github/copilot-instructions.md` — repo-wide always-on instructions
 - `.github/instructions/*.instructions.md` — path-scoped instructions
