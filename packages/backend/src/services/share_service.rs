@@ -948,7 +948,7 @@ pub async fn start_bidirectional_sync(
 /// activity. With `purge`, additionally delete the share's local state: the
 /// joiner's mirrored files, SQL rows, and the iroh document itself.
 pub async fn remove_share(
-    state: &AppState,
+    state: &Arc<AppState>,
     share_id_str: &str,
     purge: bool,
 ) -> Result<(), AppError> {
@@ -965,6 +965,19 @@ pub async fn remove_share(
             AppError::not_found("share not found")
         })?
         .ok_or_else(|| AppError::not_found("share not found"))?;
+
+    // The document is the only complete list of what the Space references, so
+    // its hashes are captured before the purge drops it. Staging keeps them
+    // across a restart, and stops the purge when the manifest is unreadable:
+    // the bytes stay rather than being reclaimed blind.
+    if purge {
+        let hashes = crate::services::blob_reclaim::capture_space_hashes(state, share_id_str)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to read share content hashes: {e}")))?;
+        crate::services::blob_reclaim::stage(state, share_id_str, &hashes)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to stage blob reclamation: {e}")))?;
+    }
 
     let revoked_ticket_ids: Vec<String> = state
         .ticket_store

@@ -422,7 +422,13 @@ pub async fn create_app_from_endpoint(
     std::fs::create_dir_all(data_dir.join("blobs"))?;
     std::fs::create_dir_all(data_dir.join("docs"))?;
 
-    let fs_store = FsStore::load(data_dir.join("blobs")).await?;
+    // The blob store's garbage collector executes staged Space reclamations:
+    // the store exposes no on-demand sweep entry point.
+    let blob_reclaim = Arc::new(services::blob_reclaim::BlobReclaim::new());
+    let blobs_dir = data_dir.join("blobs");
+    let mut blob_options = iroh_blobs::store::fs::options::Options::new(&blobs_dir);
+    blob_options.gc = Some(blob_reclaim.gc_config());
+    let fs_store = FsStore::load_with_opts(blobs_dir.join("blobs.db"), blob_options).await?;
     let blobs_store: BlobsStore = fs_store.into();
 
     let gossip = Gossip::builder().spawn(endpoint.clone());
@@ -541,6 +547,7 @@ pub async fn create_app_from_endpoint(
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
         compaction_tracker: Arc::new(IdleTracker::new()),
     });
+    blob_reclaim.attach(&state);
 
     // Removal projection for startup resume: a share whose sync event stream
     // recorded `AllSyncStopped` is removed and must not resume as a live space
