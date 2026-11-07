@@ -6,6 +6,8 @@ import { expect, test } from "@playwright/test";
 import {
 	APP_TITLE_PATTERN,
 	E2E_ADMIN_TOKEN,
+	E2E_PEER_WEB_PORT,
+	E2E_WEB_PORT,
 	adminAuthHeaders,
 	createShareViaModal,
 	ensureCleanDir,
@@ -100,17 +102,20 @@ function killProcessGroup(pid: number, signal: NodeJS.Signals) {
 const peers: PeerConfig[] = [
 	{
 		name: "peer1",
-		webPort: 3001,
+		webPort: E2E_WEB_PORT,
 		backendPort: 46816,
 		irohDataDir: ".data/iroh-test-peer1",
 	},
 	{
 		name: "peer2",
-		webPort: 3002,
+		webPort: E2E_PEER_WEB_PORT,
 		backendPort: 46817,
 		irohDataDir: ".data/iroh-test-peer2",
 	},
 ];
+
+const peerBaseURL = (peer: PeerConfig) => `http://localhost:${peer.webPort}`;
+const peer2BaseURL = `http://localhost:${E2E_PEER_WEB_PORT}`;
 
 const testDataRoot = path.resolve(".data/playwright-e2e");
 const uniqueTestDir = (name: string) => makeTestDir(testDataRoot, name);
@@ -162,8 +167,11 @@ test.beforeAll(async () => {
 		// Wait for both peers to be ready via the web proxy -> backend.
 		await waitFor(
 			async () =>
-				(await httpOk("http://localhost:3001/api/nodeInfo")) &&
-				(await httpOk("http://localhost:3002/api/nodeInfo")),
+				(
+					await Promise.all(
+						peers.map((peer) => httpOk(`${peerBaseURL(peer)}/api/nodeInfo`)),
+					)
+				).every(Boolean),
 			E2E_TIMEOUTS.peerServersReady,
 		);
 	} catch (e) {
@@ -270,12 +278,12 @@ test("join via ticket between two peers", async ({ page, context }) => {
 
 	// Join from a separate peer (second web server on a different port).
 	const peer2 = await context.newPage();
-	await peer2.goto("http://localhost:3002/");
+	await peer2.goto(`${peer2BaseURL}/`);
 	await peer2.getByRole("button", { name: "Moje foldery" }).click();
 	await waitForSharesReady(peer2);
 
 	const joinRes = await peer2.request.post(
-		"http://localhost:3002/api/invites/redeem",
+		`${peer2BaseURL}/api/invites/redeem`,
 		{
 			headers: adminAuthHeaders(),
 			data: { invite: ticketFull },
@@ -291,12 +299,9 @@ test("join via ticket between two peers", async ({ page, context }) => {
 		);
 	}
 	async function peer2HasShareId() {
-		const res = await peer2.request.get(
-			"http://localhost:3002/api/sharesList",
-			{
-				headers: adminAuthHeaders(),
-			},
-		);
+		const res = await peer2.request.get(`${peer2BaseURL}/api/sharesList`, {
+			headers: adminAuthHeaders(),
+		});
 		const shares = (await res.json()) as unknown;
 		if (!Array.isArray(shares)) return false;
 		return shares.some((s) => {
@@ -349,7 +354,7 @@ test("syncs a file from peer one into peer two", async ({ page, context }) => {
 	const ticket = await ticketTextarea.inputValue();
 
 	const peer2 = await context.newPage();
-	await peer2.goto("http://localhost:3002/");
+	await peer2.goto(`${peer2BaseURL}/`);
 	await joinShareViaModal(peer2, ticket, readerRoot);
 	await expect(
 		peer2.getByRole("heading", { name: "Udostępnione mi" }),

@@ -11,6 +11,24 @@ export const APP_TITLE_PATTERN = /Kinhive/;
 export const E2E_ADMIN_TOKEN =
 	process.env.BACKEND_ADMIN_TOKEN || "e2e-admin-token";
 
+function readPort(name: string, fallback: number): number {
+	const raw = process.env[name];
+	if (raw === undefined || raw === "") return fallback;
+	const port = Number(raw);
+	if (!Number.isInteger(port) || port < 1 || port > 65535) {
+		throw new Error(
+			`${name} must be a TCP port between 1 and 65535, got "${raw}"`,
+		);
+	}
+	return port;
+}
+
+/** Web port of the first peer server; raise it when 3001 is already taken. */
+export const E2E_WEB_PORT = readPort("E2E_WEB_PORT", 3001);
+
+/** Web port of the second peer server; raise it when 3002 is already taken. */
+export const E2E_PEER_WEB_PORT = readPort("E2E_PEER_WEB_PORT", 3002);
+
 export function adminAuthHeaders(): Record<string, string> {
 	return { Authorization: `Bearer ${E2E_ADMIN_TOKEN}` };
 }

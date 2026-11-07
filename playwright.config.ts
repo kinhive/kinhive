@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 // TODO make it parallelizable and use more workers locally
 
+const webPort = process.env.E2E_WEB_PORT ?? "3001";
+
 export default defineConfig({
 	testDir: "tests/e2e",
 	testMatch: ["**/*.spec.ts"],
@@ -12,7 +14,7 @@ export default defineConfig({
 	reporter: [["html", { open: "never" }]],
 
 	use: {
-		baseURL: "http://localhost:3001",
+		baseURL: `http://localhost:${webPort}`,
 		trace: "on-first-retry",
 	},
 
