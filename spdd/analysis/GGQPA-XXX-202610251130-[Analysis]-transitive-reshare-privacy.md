@@ -71,6 +71,8 @@ below cite the wt70 tree.
 - Owner review decisions 1–5 above (this feature's requirement source)
 - Owner revision decisions (task task) — Candidate D (B-owned namespace)
   evaluation + corrected upward-propagation rule (up iff B→A is Write)
+- Story 312 — records the downstream-visibility rule and its Not-met status
+  (`specs/authorization.md` AUTH-031, TRUST-006; open question 2 closed)
 
 ## Project Fingerprint
 
@@ -396,9 +398,9 @@ Candidate D can only have one of the two along a chain.
   yes; Candidate A's default = yes via B fan-out. Now also interacts with the
   upward rule (fan-out peers' writes reach A too when B→A is Write). UNVERIFIED
   decision.
-- Interaction with wildcard grants during re-share (does a wildcard A→X make X a
-  "direct path" for visibility exceptions?) — assumed yes (it is a direct grant);
-  needs confirmation.
+- Interaction with wildcard grants during re-share — ANSWERED 2026-11-04 (open
+  question 2): wildcards are retired (#306), so a wildcard is never a "direct
+  path" for the visibility exception.
 - `announce_trust_to_peer` sender is unwired (grep-verified): when wired, its
   payload must stay pair-scoped — currently it is (`build_announcement_for_peer`),
   but there is no test pinning that.
@@ -412,7 +414,11 @@ Candidate D can only have one of the two along a chain.
    NEVER travel upward" default is withdrawn. Incorporated into the write-domain
    design, Candidate A/D descriptions, AUTH-007 + new AUTH-012 and AC 8.
 2. (Visibility exceptions) Are wildcard grants "direct paths" for the exception in
-   rule 1? Recommended: yes.
+   rule 1? — **ANSWERED by the owner 2026-11-04: No — Option 2.** Wildcards are
+   retired outright (#306), so a wildcard can never be a direct path; visibility
+   rests only on a grant that names the Space. Recorded as `specs/authorization.md`
+   AUTH-031 (the definition, marked **Not met**) and TRUST-005 (one Space per
+   grant).
 3. (Cap default) Should `create_invite`'s new capability default remain Read for
    backward compatibility? Recommended: yes.
 
@@ -422,9 +428,10 @@ Candidate D can only have one of the two along a chain.
 - [x] In/out of scope defined
 - [x] Concepts mapped to code
 - [x] Approach chosen (Candidate A, re-affirmed against Candidate D)
-- [ ] Open questions resolved or explicitly deferred — 1 resolved by owner (upward
-      rule, 2026-10-25); 2 deferred to the owner (wildcard-as-direct-path,
-      capability default)
+- [x] Open questions resolved or explicitly deferred — 1 resolved by owner (upward
+      rule, 2026-10-25); 2 resolved by owner 2026-11-04 ("No — Option 2", wildcards
+      retired in #306); 3 answered as recommended (Read default) and implemented in
+      #313
 
 ## Unverified Claims (honesty markers)
 
