@@ -80,8 +80,8 @@ the spec it inspects.
 5. **Path rot.** Every repo-relative file path named in a code span of
    `specs/*.md` must exist. `scripts/check-spec-paths.sh` (run by
    `scripts/check-spec-links.sh`) fails on a missing path and prints
-   `specs/<file>.md:<line>`; globs and bare directories claim no single file
-   and are advisory. Review `specs/path-allowlist.txt` in the same pass: every
+   `specs/<file>.md:<line>`; globs, bare directories and `<…>` placeholders
+   claim no single file and are advisory. Review `specs/path-allowlist.txt` in the same pass: every
    entry carries a `# reason`, and an entry whose reason is gone, whose path
    now exists, or that no spec claims is pruned.
 
