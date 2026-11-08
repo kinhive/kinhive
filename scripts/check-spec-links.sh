@@ -3,11 +3,12 @@
 #
 # Verify that backend test files contain Spec: annotations linking tests
 # to living specifications, that every `specs/<f>.md § "<heading>"` reference
-# resolves to a heading of that spec file, then run scripts/check-spec-links.sh's
-# Story 68 companion scripts/check-spec-ids.sh (spec ID <-> test citation
-# integrity). Exits 0 if all test files have at least one Spec: annotation,
-# every section reference resolves and the ID check is clean, non-zero
-# otherwise.
+# resolves to a heading of that spec file, that every repo-relative file path
+# named in a code span of specs/*.md exists (scripts/check-spec-paths.sh),
+# then run the Story 68 companion scripts/check-spec-ids.sh (spec ID <-> test
+# citation integrity). Exits 0 if all test files have at least one Spec:
+# annotation, every section reference resolves, every spec path exists and the
+# ID check is clean, non-zero otherwise.
 #
 # Usage: ./scripts/check-spec-links.sh [--strict] [--self-test]
 #
@@ -177,6 +178,17 @@ if [ "$SECTION_REF_FINDINGS" -gt 0 ]; then
     echo "  ⚠ $SECTION_REF_FINDINGS advisory reference(s) in spdd/ (planning artifacts naming sections not yet written; not gated)"
 fi
 
+# ── Spec path rot (Story 329) ─────────────────────────────────────────────────
+# Every repo-relative file path named in a code span of specs/*.md must exist
+# in the tree. A path legitimately absent (generated at build, supplied by a
+# deployment) belongs in specs/path-allowlist.txt with a reason; globs and bare
+# directories claim no single file and are advisory.
+
+echo ""
+if ! bash "$SCRIPT_DIR/check-spec-paths.sh"; then
+    EXIT_CODE=1
+fi
+
 # ── Spec statement-ID check (Story 68) ────────────────────────────────────────
 # Both directions of the binding: a spec ID with no citing Spec: annotation,
 # a Spec: citation of an ID no spec defines, or a duplicate ID fails here.
@@ -188,10 +200,10 @@ fi
 
 echo ""
 if [ "$EXIT_CODE" -eq 0 ]; then
-    echo "✓ All required spec links present."
+    echo "✓ Spec link audit passed: test links, section references, spec paths and statement IDs."
 else
-    echo "✗ Some test files are missing spec links."
-    echo "  Add /// Spec: specs/<section>.md § \"<heading>\" before #[test]"
+    echo "✗ Spec link audit failed (see the findings above)."
+    echo "  Test links: add /// Spec: specs/<section>.md § \"<heading>\" before #[test]"
 fi
 
 exit "$EXIT_CODE"
