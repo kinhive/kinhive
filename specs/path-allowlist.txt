@@ -1,0 +1,11 @@
+# Repo-relative file paths that specs/*.md may name even though they are
+# absent from the tree, because they are generated at build time or supplied
+# by a deployment. One path per line, each followed by a `# reason`:
+#
+#   packages/example/generated.json  # written by the build script
+#
+# scripts/check-spec-paths.sh fails on an entry without a reason, and reports
+# an entry that is claimed by no spec or whose path exists again as advisory,
+# because the entry is then dead. The conformance audit
+# (specs/conformance-audit.md, "The Checklist" step 5) reviews this list and
+# prunes entries whose reason is gone.
