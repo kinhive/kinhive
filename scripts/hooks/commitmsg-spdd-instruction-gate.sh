@@ -87,6 +87,16 @@ if [ "$behavior_changed" = "yes" ]; then
   fi
 fi
 
+# --- Owning spec pointer ------------------------------------------------
+# Derived on every run from path mentions in specs/ and Spec: citations in the
+# staged files. Names at most three owners, stays silent when none resolves,
+# and never changes the exit code.
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if command -v node >/dev/null 2>&1; then
+  node "$SCRIPT_DIR/../spec-owner.mjs" --staged 2>/dev/null || true
+fi
+
 # --- Advisory behavior lint ---
 # Detection runs here rather than in pre-commit so a single warning can be
 # answered by the Behavior-Changed: trailer. Every fire is recorded as an
@@ -121,7 +131,6 @@ fi
 # specs/ is staged
 ast_findings=""
 if command -v node >/dev/null 2>&1; then
-  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
   ast_out="$(node "$SCRIPT_DIR/advisory-spdd-lint-ast.mjs" --staged 2>/dev/null || true)"
   if [ -n "$ast_out" ]; then
     checks="${checks:+$checks, }ast"
