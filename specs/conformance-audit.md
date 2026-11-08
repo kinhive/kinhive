@@ -15,11 +15,45 @@
   `packages/backend/src/auth/`).
 - A change that updates a spec statement SHOULD record its `CONFORM-NNN` or a
   `Spec:` test binding in the same PR (Story 68's traceability goal).
+- **Each run covers the delta since the last one.** The cursor below names the
+  commit the previous audit covered. It is a cursor, not a log: overwrite it,
+  never append. The audit PR that records findings advances it in the same
+  change; nothing else writes it. With no cursor, step 0 falls back to the last
+  90 days and records that fallback in `§ Findings Log`.
+
+Audited through: c3c95fa8d37375b33ac25f62d03620242e14dc46 (2026-11-08)
 
 ## § The Checklist
 
 Run these steps in order. Each step is executable by someone who did not write
 the spec it inspects.
+
+0. **Delta first.** Read the cursor in `§ When to Audit`. With a cursor,
+   `git diff <cursor>..HEAD` is the window; with none, use the last 90 days and
+   record the fallback in `§ Findings Log`. Keep changed `specs/**` files and
+   every changed path a spec names — other paths are outside the audit surface —
+   then group by owning spec: a changed `specs/<name>.md` owns itself, and a
+   changed code or test path is owned by every spec that names it. Sample the
+   owning specs before the rest; the audit PR itself is in the next window and
+   that is expected. Copy-pasteable, from the repo root:
+
+   ```bash
+   cursor=$(sed -n 's/^Audited through: \([0-9a-f]\{7,40\}\).*/\1/p' specs/conformance-audit.md)
+   if [ -n "$cursor" ]; then
+     changed=$(git diff --name-only "$cursor"..HEAD)
+   else
+     echo "no cursor; falling back to the last 90 days — record this in the findings log" >&2
+     changed=$(git log --since='90 days ago' --name-only --pretty=format: | sed '/^$/d' | sort -u)
+   fi
+   printf '%s\n' "$changed" | sed '/^$/d' | while IFS= read -r path; do
+     case "$path" in
+       specs/*.md) printf '%s\t%s\n' "$path" "$path" ;;
+       *) for spec in specs/*.md; do
+            grep -qF -- "$path" "$spec" && printf '%s\t%s\n' "$spec" "$path"
+          done ;;
+     esac
+   done | sort | awk -F'\t' '$1 != prev { printf "\n%s\n", $1; prev = $1 } { printf "  %s\n", $2 }'
+   ```
 
 1. **ID coverage run.** Every normative statement (RFC-keyword `MUST`/`SHOULD`/
    `MUST NOT`, and declarative rules like "is denied only when", "fail closed")
@@ -57,6 +91,12 @@ the spec it inspects.
 ## § Findings Log
 
 <!-- Oldest first. Update in the audit that produces the finding. -->
+
+**2026-11-08 — cursor seeded.** No cursor existed before this run, so step 0
+used its 90-day fallback; the grouped output is recorded in this audit's PR and
+covers all twelve specs. The cursor now names the `main` tip the run covered, so
+the next run starts from there. No finding is added or closed: CONFORM-001…003
+stay open for their own fix cards.
 
 ### CONFORM-001 — `specs/authorization.md` is silent on joiner re-share
 
