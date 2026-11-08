@@ -1212,8 +1212,18 @@ pub async fn resolve_space_author(
     state: &AppState,
     share_id: &str,
 ) -> anyhow::Result<iroh_docs::AuthorId> {
-    let author_str = state
-        .mirror_state
+    resolve_space_author_from(&state.mirror_state, share_id).await
+}
+
+/// Resolve the per-space author from the mirror state alone.
+///
+/// Presence of this author is the local write identity for the Space: an owner
+/// and a write joiner have one, a read-only joiner does not.
+pub async fn resolve_space_author_from(
+    mirror_state: &crate::store::mirror_state::MirrorStateStore,
+    share_id: &str,
+) -> anyhow::Result<iroh_docs::AuthorId> {
+    let author_str = mirror_state
         .get_space_author(share_id)
         .await?
         .ok_or_else(|| anyhow::anyhow!("no per-space author found for space {share_id}"))?;

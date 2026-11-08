@@ -600,6 +600,11 @@ export interface components {
             granterNodeId: string;
             spaceId: string;
         };
+        /**
+         * @description What a re-share edge allows its grantee to do in the Space.
+         * @enum {string}
+         */
+        EdgeCapability: "Read" | "Write";
         EntitlementListQuery: {
             ticketId: string;
         };
@@ -630,6 +635,11 @@ export interface components {
         };
         InviteCreateInput: {
             constraints?: null | components["schemas"]["Vec"];
+            /**
+             * @description Edge capability this invite offers its joiner: `Read` (default) or
+             *     `Write`. The transport ticket stays Read-mode either way.
+             */
+            edgeCapability?: string | null;
             /** @description Optional expiry timestamp (RFC 3339). */
             expiresAt?: string | null;
             /** @description The space (share) ID to create an invite for. */
@@ -638,6 +648,8 @@ export interface components {
         InviteCreateResponse: {
             /** @description Timestamp when the invite was created. */
             createdAt: string;
+            /** @description Edge capability this invite offers its joiner. */
+            edgeCapability: components["schemas"]["EdgeCapability"];
             /** @description The entitlement ID embedded in this invite. */
             entitlementId: string;
             /** @description Optional expiry timestamp. */

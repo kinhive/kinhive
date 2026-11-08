@@ -115,12 +115,14 @@ stay open for their own fix cards.
   capability (always Read), so the capability ceiling holds (see
   `packages/backend/tests/three_peer_transitivity.rs`
   `read_joiner_re_share_outcome_is_pinned`).
-- **Status:** SILENT. `specs/authorization.md` never states whether a non-owner
-  joiner may re-share.
-- **Proposed resolution:** owner decision — either **codify** ("a joiner may
-  issue tickets capped at its own capability") or **change** the semantics
-  ("only the owner issues tickets"), then bind a test to the statement. Recorded
-  from Story 70 AC 1 (PR #45), not decided here.
+- **Status:** RESOLVED (2026-11-04, Story 79). Owner decision Q3 = A: the story
+  states the W1 special case in place. `specs/authorization.md` § "Transitive
+  Re-Share Write Forward" now codifies joiner re-share: AUTH-022 (a joiner grants
+  a downstream edge, read or write, without an ownership check), AUTH-023 (an
+  invite defaults to `Read`) and AUTH-029 (per-hop privacy). Bound tests:
+  `packages/backend/tests/reshare_write_forward.rs`
+  `read_joiner_offers_write_edge_without_reaching_the_owner`,
+  `re_share_invite_defaults_to_a_read_edge`.
 
 ### CONFORM-002 — `specs/authorization.md` is silent on revocation cascade
 
@@ -131,10 +133,16 @@ stay open for their own fix cards.
   local/independent, with **no cascade** across node boundaries (see
   `packages/backend/tests/three_peer_transitivity.rs`
   `revoking_the_middle_peer_does_not_cascade_to_third_peer`).
-- **Status:** SILENT. The spec does not say whether revocation cascades.
-- **Proposed resolution:** owner decision — confirm independent (non-cascading)
-  revocation is intended and state it in the lifecycle matrix with a bound test,
-  or implement cascade. Recorded from Story 70 AC 3 (PR #45), not decided here.
+- **Status:** RESOLVED (2026-11-04, Story 79). Owner decision Q1 = R5 scope:
+  re-shares are isolated by default, so an upstream revocation has nothing to
+  cascade to. Cascade is confined to delegated-mint chains (P-CAP-13), which
+  the tree does not implement yet, so nothing in it claims a cascade it cannot
+  perform.
+  AUTH-016 states it and AUTH-027 binds it. Bound tests:
+  `packages/backend/tests/three_peer_transitivity.rs`
+  `revoking_the_middle_peer_does_not_cascade_to_third_peer` and
+  `packages/backend/tests/reshare_write_forward.rs`
+  `revoking_the_upstream_peer_leaves_the_downstream_edge_active`.
 
 ### CONFORM-003 — `specs/authorization.md` replay-resistance row is stale on the rejoin cap
 

@@ -69,16 +69,21 @@ pub struct EntitlementClaimResponse {
     pub share_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capability: Option<String>,
+    /// Capability of the re-share edge this invite offered, when it offered one.
+    /// The transport capability above stays Read regardless.
+    #[serde(rename = "edgeCapability", skip_serializing_if = "Option::is_none")]
+    pub edge_capability: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 
 impl EntitlementClaimResponse {
-    fn ok(share_id: String, capability: &str) -> Self {
+    fn ok(share_id: String, capability: &str, edge_capability: Option<String>) -> Self {
         Self {
             ok: true,
             share_id: Some(share_id),
             capability: Some(capability.to_string()),
+            edge_capability,
             error: None,
         }
     }
@@ -88,6 +93,7 @@ impl EntitlementClaimResponse {
             ok: false,
             share_id: None,
             capability: None,
+            edge_capability: None,
             error: Some(reason.into()),
         }
     }
@@ -295,7 +301,34 @@ impl EntitlementClaimHandler {
             .flatten();
         let already_whitelisted = peer_state.as_ref().is_some_and(|state| state.whitelisted);
 
+        // An invite minted with an edge capability records its offer against
+        // the entitlement; claiming that entitlement binds the edge to the
+        // claimant. The transport capability stays Read.
+        let edge_offer = match self
+            .ticket_store
+            .edge_for_entitlement(&ent.entitlement_id)
+            .await
+        {
+            Ok(edge) => edge,
+            Err(e) => {
+                tracing::warn!(error = %e, "edge offer lookup failed; claiming without an edge");
+                None
+            }
+        };
+
         let mut events = Vec::new();
+        if let Some(edge) = &edge_offer
+            && edge.active
+            && edge.grantee_node_id.is_none()
+        {
+            events.push(crate::domain::event_emitter::edge_event(
+                edge.edge_id.clone(),
+                crate::domain::edge_reducer::EdgeEvent::EdgeBound {
+                    edge_id: edge.edge_id.clone(),
+                    grantee_node_id: remote_node_id.clone(),
+                },
+            ));
+        }
         if !already_bound {
             events.push(crate::domain::event_emitter::ticket_event(
                 &ent.issued_ticket_id,
@@ -346,7 +379,11 @@ impl EntitlementClaimHandler {
             self.auth.allow(id);
         }
 
-        EntitlementClaimResponse::ok(issued.share_id.clone(), capability)
+        EntitlementClaimResponse::ok(
+            issued.share_id.clone(),
+            capability,
+            edge_offer.map(|edge| edge.capability.as_str().to_string()),
+        )
     }
 }
 

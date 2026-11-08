@@ -111,6 +111,17 @@ pub fn trust_event(
     }
 }
 
+/// Helper to build a re-share edge event.
+pub fn edge_event(
+    edge_id: impl Into<String>,
+    event: crate::domain::edge_reducer::EdgeEvent,
+) -> DomainEvent {
+    DomainEvent::Edge {
+        edge_id: edge_id.into(),
+        event,
+    }
+}
+
 /// Load all events for a stream and return them (convenience wrapper).
 pub async fn load_stream(
     store: &SqliteTicketStore,

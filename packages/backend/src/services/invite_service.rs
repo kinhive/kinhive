@@ -18,6 +18,8 @@ use crate::services::share_service;
 pub struct CreatedInvite {
     /// The compact invite string to share.
     pub invite_string: String,
+    /// Edge capability the invite offers its joiner.
+    pub edge_capability: crate::domain::edge_reducer::EdgeCapability,
     /// The entitlement ID embedded in this invite.
     pub entitlement_id: String,
     /// RFC 3339 creation timestamp.
@@ -35,8 +37,11 @@ pub async fn create_invite(
     space_id: &str,
     expires_at: Option<String>,
     constraints: Option<Vec<crate::ticket_policy::TicketConstraint>>,
+    edge_capability: Option<crate::domain::edge_reducer::EdgeCapability>,
 ) -> Result<CreatedInvite, AppError> {
-    // Always read-only: write capability is a separate trust concern.
+    // The transport ticket is always read-mode: a write capability is an
+    // app-level edge, never a namespace secret handed to the joiner.
+    let edge_capability = edge_capability.unwrap_or_default();
     let issued =
         share_service::issue_ticket(state, space_id, "Read", expires_at, constraints, 1).await?;
 
@@ -51,9 +56,20 @@ pub async fn create_invite(
     let relay_url = addr.relay_urls().next().map(|u| u.to_string());
     let direct_addresses: Vec<String> = addr.ip_addrs().map(|a| a.to_string()).collect();
 
+    if edge_capability.allows_write() {
+        crate::services::reshare_service::offer_reshare_edge(
+            state,
+            space_id,
+            edge_capability,
+            Some(entitlement.entitlement_id.clone()),
+        )
+        .await?;
+    }
+
     let invite = SpaceInvite {
         space_id: space_id.to_string(),
         entitlement_id: entitlement.entitlement_id.clone(),
+        edge_capability,
         source_nodes: vec![InviteSource {
             node_id: state.our_node_id.clone(),
             relay_url,
@@ -66,6 +82,7 @@ pub async fn create_invite(
         entitlement_id: entitlement.entitlement_id.clone(),
         created_at: issued.created_at,
         expires_at: issued.expires_at,
+        edge_capability,
     })
 }
 

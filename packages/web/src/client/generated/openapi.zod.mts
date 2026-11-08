@@ -65,6 +65,8 @@ export const DiscoverableEntry = z.object({
 	spaceId: z.string(),
 });
 
+export const EdgeCapability = z.enum(["Read", "Write"]);
+
 export const EntitlementListQuery = z.object({
 	ticketId: z.string(),
 });
@@ -101,12 +103,14 @@ export const Vec = z.array(z.union([z.object({
 
 export const InviteCreateInput = z.object({
 	constraints: z.union([z.null(), Vec]).optional(),
+	edgeCapability: z.string().nullable().optional(),
 	expiresAt: z.string().nullable().optional(),
 	spaceId: z.string(),
 });
 
 export const InviteCreateResponse = z.object({
 	createdAt: z.string(),
+	edgeCapability: EdgeCapability,
 	entitlementId: z.string(),
 	expiresAt: z.string().nullable().optional(),
 	invite: z.string(),
@@ -345,6 +349,7 @@ export const schemas = {
 	ConflictResolveResponse,
 	ConnectionPath,
 	DiscoverableEntry,
+	EdgeCapability,
 	EntitlementListQuery,
 	TicketStatus,
 	EntitlementRecord,

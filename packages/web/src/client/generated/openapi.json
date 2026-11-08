@@ -1438,6 +1438,14 @@
           }
         }
       },
+      "EdgeCapability": {
+        "type": "string",
+        "description": "What a re-share edge allows its grantee to do in the Space.",
+        "enum": [
+          "Read",
+          "Write"
+        ]
+      },
       "EntitlementListQuery": {
         "type": "object",
         "required": [
@@ -1542,6 +1550,13 @@
               }
             ]
           },
+          "edgeCapability": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Edge capability this invite offers its joiner: `Read` (default) or\n`Write`. The transport ticket stays Read-mode either way."
+          },
           "expiresAt": {
             "type": [
               "string",
@@ -1560,12 +1575,17 @@
         "required": [
           "invite",
           "entitlementId",
-          "createdAt"
+          "createdAt",
+          "edgeCapability"
         ],
         "properties": {
           "createdAt": {
             "type": "string",
             "description": "Timestamp when the invite was created."
+          },
+          "edgeCapability": {
+            "$ref": "#/components/schemas/EdgeCapability",
+            "description": "Edge capability this invite offers its joiner."
           },
           "entitlementId": {
             "type": "string",

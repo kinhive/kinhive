@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::edge_reducer::EdgeEvent;
 use super::peer_reducer::PeerEvent;
 use super::sync_reducer::SyncEvent;
 use super::ticket_reducer::TicketEvent;
@@ -28,6 +29,11 @@ pub enum DomainEvent {
         trust_pair_id: String,
         event: TrustEvent,
     },
+    Edge {
+        /// Stream key: the re-share edge id.
+        edge_id: String,
+        event: EdgeEvent,
+    },
 }
 
 impl DomainEvent {
@@ -38,6 +44,7 @@ impl DomainEvent {
             Self::Peer { node_id, .. } => format!("peer:{node_id}"),
             Self::Sync { share_id, .. } => format!("sync:{share_id}"),
             Self::Trust { trust_pair_id, .. } => format!("trust:{trust_pair_id}"),
+            Self::Edge { edge_id, .. } => format!("edge:{edge_id}"),
         }
     }
 
@@ -80,6 +87,15 @@ impl DomainEvent {
                 TrustEvent::SpaceTrustRevoked { .. } => "SpaceTrustRevoked",
                 TrustEvent::Unknown => "Unknown",
             },
+            Self::Edge { event, .. } => match event {
+                EdgeEvent::EdgeOffered { .. } => "EdgeOffered",
+                EdgeEvent::EdgeBound { .. } => "EdgeBound",
+                EdgeEvent::EdgeCapabilityUpdated { .. } => "EdgeCapabilityUpdated",
+                EdgeEvent::EdgeRevoked { .. } => "EdgeRevoked",
+                EdgeEvent::DownstreamWriteApplied { .. } => "DownstreamWriteApplied",
+                EdgeEvent::UpstreamWriteRepublished { .. } => "UpstreamWriteRepublished",
+                EdgeEvent::Unknown => "Unknown",
+            },
         }
     }
 
@@ -90,6 +106,7 @@ impl DomainEvent {
             Self::Peer { event, .. } => serde_json::to_string(event).unwrap_or_default(),
             Self::Sync { event, .. } => serde_json::to_string(event).unwrap_or_default(),
             Self::Trust { event, .. } => serde_json::to_string(event).unwrap_or_default(),
+            Self::Edge { event, .. } => serde_json::to_string(event).unwrap_or_default(),
         }
     }
 }

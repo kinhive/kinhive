@@ -26,15 +26,30 @@ pub async fn invite_create(
     State(state): State<Arc<AppState>>,
     Json(input): Json<InviteCreateInput>,
 ) -> Result<Json<InviteCreateResponse>, AppError> {
-    let created =
-        invite_service::create_invite(&state, &input.space_id, input.expires_at, input.constraints)
-            .await?;
+    let edge_capability = match input.edge_capability.as_deref() {
+        Some(raw) => Some(raw.parse().map_err(|_| {
+            AppError::bad_request(format!(
+                "invalid edgeCapability: {raw} (expected Read or Write)"
+            ))
+        })?),
+        None => None,
+    };
+
+    let created = invite_service::create_invite(
+        &state,
+        &input.space_id,
+        input.expires_at,
+        input.constraints,
+        edge_capability,
+    )
+    .await?;
 
     Ok(Json(InviteCreateResponse {
         invite: created.invite_string,
         entitlement_id: created.entitlement_id,
         created_at: created.created_at,
         expires_at: created.expires_at,
+        edge_capability: created.edge_capability,
     }))
 }
 

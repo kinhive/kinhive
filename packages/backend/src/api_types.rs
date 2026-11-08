@@ -348,6 +348,9 @@ pub struct InviteCreateInput {
     pub expires_at: Option<String>,
     /// Optional ticket constraints (defaults apply if omitted).
     pub constraints: Option<TicketConstraints>,
+    /// Edge capability this invite offers its joiner: `Read` (default) or
+    /// `Write`. The transport ticket stays Read-mode either way.
+    pub edge_capability: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -361,6 +364,8 @@ pub struct InviteCreateResponse {
     pub created_at: String,
     /// Optional expiry timestamp.
     pub expires_at: Option<String>,
+    /// Edge capability this invite offers its joiner.
+    pub edge_capability: crate::domain::edge_reducer::EdgeCapability,
 }
 
 #[derive(Deserialize, ToSchema)]

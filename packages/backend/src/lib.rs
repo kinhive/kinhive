@@ -26,6 +26,7 @@ pub use store::projection_cache;
 pub use store::ticket_store;
 
 pub use protocol::entitlement_claim;
+pub use protocol::reshare_write;
 
 pub use domain::event_emitter;
 pub use domain::events;
@@ -491,6 +492,17 @@ pub async fn create_app_from_endpoint(
         .accept(
             entitlement_claim::ENTITLEMENT_CLAIM_ALPN,
             entitlement_handler,
+        )
+        .accept(
+            reshare_write::RESHARE_WRITE_ALPN,
+            Arc::new(reshare_write::ReshareWriteHandler::new(
+                ticket_store.clone(),
+                mirror_state.clone(),
+                blob_share_index.clone(),
+                docs_api.clone(),
+                blobs_store.clone(),
+                endpoint.clone(),
+            )),
         )
         .spawn();
 
