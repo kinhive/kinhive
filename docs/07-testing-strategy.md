@@ -365,6 +365,7 @@ pnpm test:e2e -- --trace on
 ## References
 
 - Main testing flow: [README.md](../README.md#run-tests)
+- End-to-end sync flow diagrams: [docs/e2e-sync-flow-diagram.md](./e2e-sync-flow-diagram.md)
 - Backend module guidelines: [packages/backend/README.md](../packages/backend/README.md)
 - Component tests roadmap: tracked as story cards in the issue backlog
 - TDD workflow: Write failing tests before implementation; use SPDD `/spdd-generate` for test-alongside-code generation
