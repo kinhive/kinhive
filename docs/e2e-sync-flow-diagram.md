@@ -1,7 +1,7 @@
 # E2E Sync Flow: Owner-to-Joiner File Sync via Space Invite
 
 > Full operational trace of sync between two peers (Node A = owner, Node B = joiner via Space Invite).
-> Updated: May 2026 — reflects invite-based sharing (Story 32), per-space directional trust (Story 18), and event-sourced state management.
+> Updated: November 2026 — refreshed against the iroh 1.4 interim stack (ALPN name, watcher/read-sync timers, snapshot schema, and claim events).
 
 ## Overview
 
@@ -47,8 +47,8 @@ sequenceDiagram
     Test->>B_HTTP: POST /api/invites/redeem {invite: "kinhive1_...", rootPath}
     B_HTTP->>B_HTTP: Parse SpaceInvite → space_id, entitlement_id, source_nodes
     B_HTTP->>B_HTTP: Build DocTicket(Read, namespace_id, nodes)
-    B_HTTP->>A_Iroh: QUIC/ALPN "entitlement-claim:0"
-    A_Iroh-->>B_HTTP: {ok: true}
+    B_HTTP->>A_Iroh: QUIC/ALPN "/kinhive/entitlement-claim/1"
+    A_Iroh-->>B_HTTP: {ok: true, shareId, capability}
     B_HTTP->>B_Iroh: docs.import(ticket) → Doc
     B_Iroh->>A_Iroh: doc.start_sync(nodes) [QUIC CRDT]
     B_HTTP->>B_FS: start read-sync background
@@ -86,8 +86,8 @@ flowchart TD
     I --> J["watchers.start_watcher(doc_id, root_path)"]
     I --> K["start_read_sync_background(doc_id, root_path)"]
     J --> L{"notify available?"}
-    L -->|Yes| M[OS-native debounced watcher<br/>500ms debounce, max 50 events]
-    L -->|No| N[Polling fallback<br/>2s base → 30s max adaptive]
+    L -->|Yes| M[OS-native debounced watcher<br/>500ms debounce, max 100 events]
+    L -->|No| N[Polling fallback<br/>10s base → 120s max adaptive]
     J --> O["full_scan(root_path)"]
     O --> P["Walk dir → ingest existing files"]
     C --> Q["activity.record(ShareCreated)"]
@@ -155,15 +155,15 @@ flowchart TD
 
     S3["Step 3: claim_remote_entitlement()"]
     S3 --> S3a["Connect to source node via QUIC"]
-    S3a --> S3b["Open ALPN 'entitlement-claim:0'"]
+    S3a --> S3b["Open ALPN '/kinhive/entitlement-claim/1'"]
     S3b --> S3c["Send {ticket_str, entitlement_id}"]
-    S3c --> S3d{"Source validates:<br/>entitlement exists?<br/>status == Pending?<br/>Cedar policy allows?"}
-    S3d -->|OK| S3e["Source responds {ok: true}"]
+    S3c --> S3d{"Source validates:<br/>ticket + entitlement valid?<br/>not claimed by another node?<br/>ticket + Cedar policies allow?"}
+    S3d -->|OK| S3e["Source responds {ok: true, shareId, capability}"]
     S3d -->|Fail| S3f["Source responds {ok: false, error}"]
 
     S3e --> S4["Step 4: import_and_start_sync()"]
     S4 --> S4a["auth.allow(source.node_id)"]
-    S4a --> S4b["docs.import(ticket) timeout: 30s"]
+    S4a --> S4b["docs.import(ticket) timeout: 10s"]
     S4b --> S4c["doc.start_sync(nodes)<br/>→ QUIC CRDT handshake"]
 
     S4c --> S5["Step 5: record_peer_grants()"]
@@ -200,7 +200,7 @@ flowchart TD
     A --> B{"Detection method"}
 
     B -->|"notify (preferred)"| C["OS inotify/FSEvents<br/>500ms debounce"]
-    B -->|"polling (fallback)"| D["Next poll tick (2s)<br/>dir mtime changed → re-read children<br/>stat() → new file detected"]
+    B -->|"polling (fallback)"| D["Next poll tick (10s)<br/>dir mtime changed → re-read children<br/>stat() → new file detected"]
 
     C --> E[Watcher event loop receives batch]
     D --> E
@@ -250,13 +250,13 @@ sequenceDiagram
 
 **Protocol stack:**
 
-| Layer     | Protocol         | Purpose                                         |
-| --------- | ---------------- | ----------------------------------------------- |
-| Transport | QUIC (UDP)       | Reliable, multiplexed, encrypted connections    |
-| Identity  | iroh-net         | Node IDs (Ed25519 public keys), relay discovery |
-| Documents | iroh-docs (CRDT) | Replicate key-value namespace entries           |
-| Blobs     | iroh-blobs       | Content-addressed blob transfer (hash → bytes)  |
-| Auth      | Custom ALPN      | Entitlement-claim handshake before join         |
+| Layer     | Protocol         | Purpose                                              |
+| --------- | ---------------- | ---------------------------------------------------- |
+| Transport | QUIC (UDP)       | Reliable, multiplexed, encrypted connections         |
+| Identity  | iroh 1.x         | Node IDs (Ed25519 public keys), relay discovery      |
+| Documents | iroh-docs (CRDT) | Replicate key-value namespace entries                |
+| Blobs     | iroh-blobs       | Content-addressed blob transfer (hash → bytes)       |
+| Auth      | Custom ALPN      | `/kinhive/entitlement-claim/1` handshake before join |
 
 ---
 
@@ -264,7 +264,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["Read-sync background task wakes<br/>(every ~6 seconds)"]
+    A["Read-sync background task wakes<br/>(every 3 seconds)"]
     A --> B["sync_read_mirror_once()"]
 
     B --> C["Phase: discovering-local-state"]
@@ -355,23 +355,24 @@ sequenceDiagram
     B->>Net: Connect to A's endpoint<br/>(address from invite source_nodes)
     Net->>A: QUIC handshake<br/>(TLS 1.3, Ed25519 identity)
 
-    B->>Net: Open ALPN stream<br/>protocol: "entitlement-claim:0"
+    B->>Net: Open ALPN stream<br/>protocol: "/kinhive/entitlement-claim/1"
     Net->>A: Stream opened
 
     B->>A: JSON request:<br/>{ticket_str, entitlement_id}
 
     Note over A: Validation checks:
-    A->>A: 1. Entitlement exists in projection cache?
-    A->>A: 2. Status == Pending?
-    A->>A: 3. Belongs to this ticket?
-    A->>A: 4. Cedar policy allows B's node_id?
+    A->>A: 1. Ticket + entitlement exist, not revoked/expired
+    A->>A: 2. Ticket not claimed by another node
+    A->>A: 3. Entitlement belongs to this ticket / bound to B
+    A->>A: 4. Ticket policy allows the claim
+    A->>A: 5. Entitlement Cedar policy allows the join
 
     alt All checks pass
-        A->>A: Emit TicketEvent::EntitlementClaimed
-        A->>A: Emit PeerEvent::GrantCreated
-        A->>A: Emit TrustEvent::SpaceTrustGranted
+        A->>A: Emit EntitlementClaimed + ConsumerBound (if newly bound)
+        A->>A: Emit GrantCreated (only if no grant yet)
+        A->>A: Emit Whitelisted (if not whitelisted)
         A->>A: auth.allow(B.node_id)
-        A-->>B: JSON response: {ok: true}
+        A-->>B: JSON response: {ok: true, shareId, capability}
     else Any check fails
         A-->>B: JSON response: {ok: false, error: "reason"}
     end
@@ -384,8 +385,8 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     subgraph "tickets.sqlite3 (Event-Sourced)"
-        EV["events (append-only log)<br/>stream_id, event_type, payload,<br/>sequence, created_at"]
-        SNAP["snapshots<br/>stream_id, state_json,<br/>last_sequence"]
+        EV["events (append-only log)<br/>stream_id, event_type, payload,<br/>metadata, sequence, created_at"]
+        SNAP["snapshots<br/>stream_id, state,<br/>last_sequence"]
         TSC["ticket_state_cache<br/>(TicketReducer projection)"]
         PSC["peer_state_cache<br/>(PeerReducer projection)"]
         TRSC["trust_state_cache<br/>(TrustReducer projection)"]
@@ -445,7 +446,7 @@ flowchart TD
     H -->|"Deny"| E
 
     E --> I["Find peer grants linked<br/>to affected entitlements"]
-    I --> J["Emit PeerEvent::GrantRevoked"]
+    I --> J["Emit GrantRevoked + ReadSyncStopped<br/>+ WhitelistRevoked + EntitlementExpired<br/>(+ TicketExpired if all entitlements expired)"]
     J --> K["stop_doc(share_id)"]
     K --> L["auth.revoke(peer_node_id)"]
     L --> M["auth.disconnect_peer(peer_node_id)<br/>→ strict mode only: close QUIC (VarInt 403)"]
@@ -459,18 +460,18 @@ flowchart TD
 
 ## Timing Profile (Typical)
 
-| Step                           | Duration   | Bottleneck            |
-| ------------------------------ | ---------- | --------------------- |
-| Share creation                 | <100ms     | Iroh doc create       |
-| Invite creation                | <100ms     | Cedar policy gen      |
-| Entitlement claim (ALPN)       | <50ms      | QUIC round-trip       |
-| Ticket import + sync start     | 1-5s       | QUIC CRDT handshake   |
-| Watcher initial scan           | <100ms     | Empty dir             |
-| File write detection (notify)  | <500ms     | Debounce window       |
-| File write detection (polling) | 1-2s       | Poll interval         |
-| Iroh CRDT propagation          | <1s        | QUIC background sync  |
-| Read-sync loop wake            | 0-6s       | 6s polling interval   |
-| Reconciliation + file write    | <100ms     | Small files           |
-| Auth enforcement cycle         | 10s        | Configurable interval |
-| **Total (notify path)**        | **~3-7s**  |                       |
-| **Total (polling path)**       | **~5-10s** |                       |
+| Step                           | Duration   | Bottleneck               |
+| ------------------------------ | ---------- | ------------------------ |
+| Share creation                 | <100ms     | Iroh doc create          |
+| Invite creation                | <100ms     | Cedar policy gen         |
+| Entitlement claim (ALPN)       | <50ms      | QUIC round-trip          |
+| Ticket import + sync start     | 1-5s       | QUIC CRDT handshake      |
+| Watcher initial scan           | <100ms     | Empty dir                |
+| File write detection (notify)  | <500ms     | Debounce window          |
+| File write detection (polling) | 0-10s      | Poll interval (10s base) |
+| Iroh CRDT propagation          | <1s        | QUIC background sync     |
+| Read-sync loop wake            | 0-3s       | 3s polling interval      |
+| Reconciliation + file write    | <100ms     | Small files              |
+| Auth enforcement cycle         | 10s        | Configurable interval    |
+| **Total (notify path)**        | **~2-10s** |                          |
+| **Total (polling path)**       | **~2-20s** |                          |
