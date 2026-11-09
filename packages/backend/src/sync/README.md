@@ -186,4 +186,4 @@ for i in 0..30 {
 
 - **`lib.rs`** — Sync orchestration functions
 - **`reconciler.rs`** — Sort-merge planning algorithm
-- **`mirror_state.rs`** — SQLite persistence
+- **`store/mirror_state/`** — SQLite persistence
