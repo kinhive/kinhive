@@ -36,3 +36,8 @@ Recommended initial direction is a hybrid model:
 ## Next Trigger to Promote to Story
 
 - Product decision that audit/undo is a scheduled deliverable for a release.
+
+## Archive
+
+- archived: 2026-11-09
+- superseded-by: spdd/analysis/GGQPA-XXX-202605041200-[Analysis]-event-sourcing-state-machine-reducers.md

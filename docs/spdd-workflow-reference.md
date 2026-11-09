@@ -154,6 +154,13 @@ spdd/analysis/{ID}-{TIMESTAMP}-[Analysis]-{description}.md
 - `GGQPA-XXX-202605021200-[Analysis]-ticket-expiry-automation.md`
 - `GH-42-202605031400-[Analysis]-sync-resume-disconnect.md`
 
+Every analysis starts with a `## Status` block: `State:` (`Active`, `Frozen`,
+`Superseded`, `Closed`), `Readiness:` (what remains before a Canvas;
+`Canvas-ready` when nothing is open) and `Source:` (the story issue or a short
+origin note). A superseded record adds `Superseded-by:`. Update `State:` when
+the lifecycle changes; archive the file with `spdd-archive.sh` when the story
+closes.
+
 ### REASONS Canvas Files
 
 ```
