@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Deploy a published image tag to the Kinhive hosts, roll the previous one
-# back, or print what each host runs (Story 230). Wraps the Ansible plays in
+# Deploy published images to the Kinhive hosts, roll the previous release back,
+# or print what each host runs (Story 230). Wraps the Ansible plays in
 # infra/playbooks; the host data stays in the private inventory.
 #
 # Usage:
-#   scripts/release.sh deploy <tag> [--limit <hosts>] [--check]
-#   scripts/release.sh rollback     [--limit <hosts>] [--check]
-#   scripts/release.sh status       [--limit <hosts>]
+#   scripts/release.sh deploy [<tag>] [--limit <hosts>] [--check]
+#   scripts/release.sh rollback       [--limit <hosts>] [--check]
+#   scripts/release.sh status         [--limit <hosts>]
 #
-#   <tag> is a tag CI published for both images (`sha-<short>`, `latest`, a
-#   branch tag). The play resolves it to a digest on each host, backs up the
-#   data volume, recreates the stack, runs the deploy gate and records the
-#   release with the one it replaced (docs/10-deployment.md § Releasing an image
-#   tag). A digest reference is not a tag: put it in the compose file.
+#   deploy without a tag deploys `latest`, the newest published images — the
+#   normal release. Pass a tag CI published for both images (`sha-<short>`, a
+#   branch tag) to pin that build. The play resolves the tag to a digest on each
+#   host, backs up the data volume, recreates the stack, runs the deploy gate and
+#   records the release with the one it replaced; the repository records no
+#   digests (docs/10-deployment.md § Releasing images).
 #
 #   --limit  run on a subset of the inventory (Ansible --limit).
 #   --check  Ansible check mode; the plan still pulls, so resolution is verified.
@@ -26,7 +27,7 @@ INVENTORY="${MIKRUS_INVENTORY:-<private-inventory>}"
 die() { printf 'release: %s\n' "$*" >&2; exit 1; }
 
 usage() {
-    sed -n '2,20p' "$0" >&2
+    sed -n '2,22p' "$0" >&2
     exit 2
 }
 
@@ -38,9 +39,13 @@ LIMIT=()
 CHECK=()
 case "$COMMAND" in
     deploy)
-        [ $# -gt 0 ] || die "deploy needs a tag"
-        TAG="$1"
-        shift
+        case "${1:-}" in
+            "" | -*) TAG=latest ;;
+            *)
+                TAG="$1"
+                shift
+                ;;
+        esac
         ;;
     rollback | status) ;;
     -h | --help | "") usage ;;
@@ -61,7 +66,7 @@ done
 
 case "$TAG" in
     "") ;;
-    *@* | *:* | */*) die "not an image tag: '$TAG' (a digest reference belongs in docker-compose.prod.yml)" ;;
+    *@* | *:* | */*) die "not an image tag: '$TAG' (the host records the digest; the play never takes one)" ;;
     *[!A-Za-z0-9._-]*) die "not an image tag: '$TAG'" ;;
 esac
 

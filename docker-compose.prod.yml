@@ -39,14 +39,15 @@
 #                       token (specs/operator-auth.md).
 #
 # Images (docs/10-deployment.md § Images):
-#   Both services pull a digest-pinned reference. The value after `:-` is the
-#   recorded release; `KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` in .env hold
-#   the digests a deploy resolved, so a host runs exactly one release. A tag
-#   entered here is rejected by the deploy gate (scripts/deploy-gate.sh), which
-#   compares the reference with the digest the host runs and fails on drift.
+#   The defaults are the published `latest` tags; the repository records no
+#   release digests. A deploy resolves the tag to a digest on the host and writes
+#   `KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` into .env as `repo@sha256:…`,
+#   so a later recreate keeps running the release the host recorded. The deploy
+#   gate (scripts/deploy-gate.sh) compares the running digest with that host
+#   value and fails when it drifts.
 services:
   backend:
-    image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/kinhive/kinhive-backend@sha256:f193131b76e19eac9f4a0be0d2f608cb73e2c5b1968306ff2b6374dfad065b16}
+    image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/kinhive/kinhive-backend:latest}
     restart: unless-stopped
     networks:
       - kinhive-net
@@ -82,7 +83,7 @@ services:
       start_period: 10s
 
   web:
-    image: ${KINHIVE_WEB_IMAGE:-ghcr.io/kinhive/kinhive-web@sha256:275e093a13463d7a42c936303e4217cd865704c6248a7ed21f6fcbb675d0f9d9}
+    image: ${KINHIVE_WEB_IMAGE:-ghcr.io/kinhive/kinhive-web:latest}
     command: ["node", "src/server.mts"]
     restart: unless-stopped
     networks:
@@ -122,6 +123,9 @@ services:
   # `proxy` Ansible role does that); stacks without the role keep serving the
   # web UI directly.
   proxy:
+    # Third-party base image, pinned to a version and its digest as a supply-chain
+    # measure; it is not a Kinhive release and no release moves it. Vetting a new
+    # Caddy version edits this line.
     image: caddy:2.11.7-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
     restart: unless-stopped
     network_mode: host

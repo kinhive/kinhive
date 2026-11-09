@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Keeps the recorded image pins in sync: the digest-pinned references in
-# docker-compose.prod.yml and the ```dotenv block of docs/10-deployment.md
-# § Images must carry the same two values, and both must be digests.
-# The devcontainer image's pnpm pin must equal `packageManager` in package.json.
+# Guards the two image references the repository still owns:
+# - docker-compose.prod.yml must default the application services to the
+#   published `:latest` tags, never to a digest or another tag. What a host runs
+#   is recorded on the host (its .env and deploy-state.json); the repository
+#   records no release digests, so no release needs a pin-bump commit
+#   (docs/10-deployment.md § Images).
+# - the devcontainer image's pnpm pin must equal `packageManager` in package.json.
 #
 # Usage: check-image-pins.sh
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE="$REPO_ROOT/docker-compose.prod.yml"
-DOC="$REPO_ROOT/docs/10-deployment.md"
 DEVCONTAINER_DOCKERFILE="$REPO_ROOT/.devcontainer/Dockerfile"
 ROOT_PACKAGE_JSON="$REPO_ROOT/package.json"
 
@@ -18,27 +20,19 @@ fail() {
     exit 1
 }
 
-compose_pins=$(sed -n 's/^ *image: ${KINHIVE_\(BACKEND\|WEB\)_IMAGE:-\(.*\)}$/KINHIVE_\1_IMAGE=\2/p' "$COMPOSE" | sort)
-doc_pins=$(awk '/^```dotenv$/{inside=1; next} /^```$/{inside=0} inside' "$DOC" |
-    grep -E '^KINHIVE_(BACKEND|WEB)_IMAGE=' | sort)
+expected_defaults="KINHIVE_BACKEND_IMAGE=ghcr.io/kinhive/kinhive-backend:latest
+KINHIVE_WEB_IMAGE=ghcr.io/kinhive/kinhive-web:latest"
+compose_defaults=$(sed -n 's/^ *image: ${KINHIVE_\(BACKEND\|WEB\)_IMAGE:-\(.*\)}$/KINHIVE_\1_IMAGE=\2/p' "$COMPOSE" | sort)
 
-[ -n "$compose_pins" ] || fail "no digest pins found in docker-compose.prod.yml"
-[ -n "$doc_pins" ] || fail "no dotenv pin block found in docs/10-deployment.md § Images"
-
-while IFS= read -r pin; do
-    case "${pin#*=}" in
-        *@sha256:*) ;;
-        *) fail "pin is not a digest: $pin" ;;
-    esac
-done <<<"$compose_pins"
-
-if [ "$compose_pins" != "$doc_pins" ]; then
-    printf 'check-image-pins: the compose pins and the documented pins disagree:\n' >&2
-    diff -u <(printf '%s\n' "$doc_pins") <(printf '%s\n' "$compose_pins") >&2
+[ -n "$compose_defaults" ] || fail "no KINHIVE_*_IMAGE defaults found in docker-compose.prod.yml"
+if [ "$compose_defaults" != "$expected_defaults" ]; then
+    printf 'check-image-pins: the compose image defaults must be the published :latest tags —\n' >&2
+    printf 'a host records the digest it runs in .env/deploy-state.json, the repository records none:\n' >&2
+    diff -u <(printf '%s\n' "$expected_defaults") <(printf '%s\n' "$compose_defaults") >&2
     exit 1
 fi
 
-printf 'check-image-pins: OK\n%s\n' "$compose_pins"
+printf 'check-image-pins: compose defaults OK (published :latest)\n'
 
 image_pnpm=$(sed -n 's/^ARG PNPM_VERSION=\(.*\)$/\1/p' "$DEVCONTAINER_DOCKERFILE")
 pinned_pnpm=$(sed -n 's/.*"packageManager": *"pnpm@\([^"]*\)".*/\1/p' "$ROOT_PACKAGE_JSON")

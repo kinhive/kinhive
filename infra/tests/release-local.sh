@@ -4,10 +4,11 @@
 # temporary deployment directory on this machine.
 #
 # It exercises what the plays decide, not the hosts: tag resolution, the record,
-# the pre-deploy backup, the idempotent re-deploy, the pinned deploy and the
-# rollback. The fixture stack is two small containers that answer /api with 401
-# and hold a fake node identity, so the gate's images and data gates are real;
-# relay and connectionPath need an Iroh node and are not part of this run.
+# the pre-deploy backup, the idempotent re-deploy, the untagged (latest) deploy,
+# the rollback and the manual `.env` record. The fixture stack is two small
+# containers that answer /api with 401 and hold a fake node identity, so the
+# gate's images and data gates are real; relay and connectionPath need an Iroh
+# node and are not part of this run.
 #
 # Requires docker (the daemon may be remote) and ansible-core.
 #
@@ -85,9 +86,17 @@ digest_of() { # <registry>/<repo>:<tag> — the repo@sha256 reference the regist
     docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" |
         grep "^${1%:*}@" | head -n1
 }
+tag_latest() { # <tag> — move the fixture registry's latest tags to <tag>
+    local repo
+    for repo in kinhive-backend kinhive-web; do
+        docker tag "$REGISTRY/$repo:$1" "$REGISTRY/$repo:latest" &&
+            docker push -q "$REGISTRY/$repo:latest" >/dev/null || return 1
+    done
+}
 
 build_release sha-aaaaaaa a || { printf 'cannot build the fixture release\n' >&2; exit 1; }
 build_release sha-bbbbbbb b || { printf 'cannot build the fixture release\n' >&2; exit 1; }
+tag_latest sha-aaaaaaa || { printf 'cannot tag the fixture release latest\n' >&2; exit 1; }
 A_BACKEND=$(digest_of "$REGISTRY/kinhive-backend:sha-aaaaaaa")
 A_WEB=$(digest_of "$REGISTRY/kinhive-web:sha-aaaaaaa")
 B_BACKEND=$(digest_of "$REGISTRY/kinhive-backend:sha-bbbbbbb")
@@ -100,7 +109,7 @@ if [ -n "$NETNS" ]; then NET_MODE="container:$NETNS"; else NET_MODE="host"; fi
 cat >"$WORK/docker-compose.test.yml" <<EOF
 services:
   backend:
-    image: \${KINHIVE_BACKEND_IMAGE:-$A_BACKEND}
+    image: \${KINHIVE_BACKEND_IMAGE:-$REGISTRY/kinhive-backend:latest}
     network_mode: "$NET_MODE"
     restart: "no"
     environment:
@@ -110,7 +119,7 @@ services:
     volumes:
       - backend-data:/data/iroh
   web:
-    image: \${KINHIVE_WEB_IMAGE:-$A_WEB}
+    image: \${KINHIVE_WEB_IMAGE:-$REGISTRY/kinhive-web:latest}
     network_mode: "$NET_MODE"
     restart: "no"
     environment:
@@ -133,7 +142,8 @@ EOF
 play() {
     (cd "$REPO_ROOT/infra" && PATH="$WORK/bin:$PATH" ansible-playbook -i "$WORK/inventory.yml" \
         tests/release-local.yml -e "test_deploy_dir=$DEPLOY" -e "test_compose=$WORK/docker-compose.test.yml" \
-        -e "test_web_port=$WEB_PORT" -e "test_stats_port=$STATS_PORT" -e "test_secret_dir=$SECRETS" "$@" 2>&1)
+        -e "test_registry=$REGISTRY" -e "test_web_port=$WEB_PORT" -e "test_stats_port=$STATS_PORT" \
+        -e "test_secret_dir=$SECRETS" "$@" 2>&1)
 }
 
 printf '\n== 1. deploy tag sha-aaaaaaa on a host with no record ==\n'
@@ -183,23 +193,62 @@ check "the record still names the old release" sha-aaaaaaa "$(state_field 'd["cu
 (cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps --status running --services) | grep -qx backend &&
     ok "the backend was brought back up" || bad "the backend was left stopped"
 
-printf '\n== 6. back to sha-bbbbbbb, then a pinned deploy returns the recorded pins ==\n'
+printf '\n== 6. back to sha-bbbbbbb, then an untagged deploy resolves latest ==\n'
 out=$(play -e kinhive_image_tag=sha-bbbbbbb); rc=$?
 check "the deploy passes its gates" 0 "$rc"
 out=$(play); rc=$?
-check "the pinned deploy passes its gates" 0 "$rc"
+check "the latest deploy passes its gates" 0 "$rc"
 [ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -30
-check "the pinned deploy records no tag" None "$(state_field 'd["current"]["tag"]')"
-check "the pinned deploy returns to the pins" "$A_BACKEND" "$(state_field 'd["current"]["backend_image"]')"
-check "the backend runs the pinned digest" "$A_BACKEND" "$(running_digest backend)"
-check "the pinned deploy records the replaced release" sha-bbbbbbb "$(state_field 'd["previous"]["tag"]')"
+check "the latest deploy records the tag" latest "$(state_field 'd["current"]["tag"]')"
+printf '%s\n' "$out" | grep -q 'deploying latest (tag)' && ok "the plan reports a tag deploy" ||
+    bad "the plan does not report a tag deploy: $(printf '%s\n' "$out" | grep -m1 'deploying')"
+check "the latest deploy runs the digest latest resolves to" "$A_BACKEND" "$(state_field 'd["current"]["backend_image"]')"
+check "the backend runs the resolved digest" "$A_BACKEND" "$(running_digest backend)"
+check "the latest deploy records the replaced release" sha-bbbbbbb "$(state_field 'd["previous"]["tag"]')"
 
-printf '\n== 7. the status play prints the record ==\n'
+printf '\n== 7. latest moves: an untagged deploy follows it ==\n'
+tag_latest sha-bbbbbbb && ok "moved the fixture latest tag" || bad "cannot move the latest tag"
+out=$(play); rc=$?
+check "the moved-latest deploy passes its gates" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -30
+check "the record follows latest to the new digest" "$B_BACKEND" "$(state_field 'd["current"]["backend_image"]')"
+check "the backend runs the new digest" "$B_BACKEND" "$(running_digest backend)"
+out=$(play); rc=$?
+printf '%s\n' "$out" | grep -q 'changed=0' && ok "re-deploying latest changes nothing" ||
+    bad "a repeated latest deploy reported changes: $(printf '%s\n' "$out" | grep -E '^release-test' | tail -n1)"
+
+printf '\n== 8. release-state.sh pin writes the host record ==\n'
+out=$(bash "$REPO_ROOT/scripts/release-state.sh" pin --dir "$DEPLOY" \
+    --backend-repo "$REGISTRY/kinhive-backend" --web-repo "$REGISTRY/kinhive-web"); rc=$?
+check "pin resolves and records latest" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -10
+check "the .env records the backend digest" "KINHIVE_BACKEND_IMAGE=$B_BACKEND" \
+    "$(grep '^KINHIVE_BACKEND_IMAGE=' "$DEPLOY/.env")"
+check "the .env records the web digest" "KINHIVE_WEB_IMAGE=$B_WEB" \
+    "$(grep '^KINHIVE_WEB_IMAGE=' "$DEPLOY/.env")"
+check "pin keeps the other .env lines" "IROH_BIND_PORT=20000" \
+    "$(grep '^IROH_BIND_PORT=' "$DEPLOY/.env")"
+out=$("$REPO_ROOT/scripts/deploy-gate.sh" --dir "$DEPLOY" --only images); rc=$?
+check "the images gate accepts the recorded release" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -6
+
+printf '\n== 8b. the images gate fails when the host records no digest ==\n'
+cp "$DEPLOY/.env" "$DEPLOY/.env.record"
+mv "$DEPLOY/deploy-state.json" "$DEPLOY/deploy-state.json.record"
+grep -v '^KINHIVE_' "$DEPLOY/.env.record" >"$DEPLOY/.env"
+out=$("$REPO_ROOT/scripts/deploy-gate.sh" --dir "$DEPLOY" --only images); rc=$?
+check "the images gate fails without a host record" 1 "$rc"
+printf '%s\n' "$out" | grep -q 'records no image' && ok "the failure names the missing record" ||
+    bad "the failure does not name the missing record: $(printf '%s\n' "$out" | tail -3)"
+mv "$DEPLOY/deploy-state.json.record" "$DEPLOY/deploy-state.json"
+mv "$DEPLOY/.env.record" "$DEPLOY/.env"
+
+printf '\n== 9. the status play prints the record ==\n'
 out=$(cd "$REPO_ROOT/infra" && PATH="$WORK/bin:$PATH" ansible-playbook -i "$WORK/inventory.yml" \
     playbooks/release-status.yml -e "kinhive_dir=$DEPLOY" 2>&1)
-printf '%s\n' "$out" | grep -q "current pinned ($A_BACKEND)" && ok "status prints the current release" ||
+printf '%s\n' "$out" | grep -q "current latest ($B_BACKEND)" && ok "status prints the current release" ||
     bad "status did not print the record: $(printf '%s\n' "$out" | grep -A2 'Report the release' | tail -3)"
-printf '%s\n' "$out" | grep -q 'previous sha-bbbbbbb' && ok "status prints the previous release" ||
+printf '%s\n' "$out" | grep -q 'previous latest' && ok "status prints the previous release" ||
     bad "status did not print the previous release"
 
 printf '\n%d failure(s)\n' "$fails"
