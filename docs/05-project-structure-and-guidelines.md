@@ -14,7 +14,10 @@ kinhive/
 │   │   │   ├── fs/                # Filesystem watcher and fs-specific logic
 │   │   │   ├── mirror_state.rs    # SQLite persistence for mirror entries/conflicts
 │   │   │   ├── reconciler.rs      # Sort-merge reconciliation planning
-│   │   │   └── lib.rs             # App composition + HTTP handlers
+│   │   │   ├── app_state.rs       # Shared state and shutdown handles
+│   │   │   ├── routes.rs          # HTTP route table and OpenAPI document
+│   │   │   ├── startup.rs         # Node identity, endpoint and app factory
+│   │   │   └── lib.rs             # Module composition and public re-exports
 │   │   └── tests/                 # Integration tests
 │   └── web/                       # Frontend app and server proxy
 ├── test_search_ui.spec.ts         # E2E test entry

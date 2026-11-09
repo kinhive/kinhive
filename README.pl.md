@@ -150,7 +150,10 @@ Dla wdrożeń produkcyjnych (reverse proxy, TLS, autoryzacja) patrz `docs/10-dep
 │   │   │   ├── services/     # usługi orkiestracji peerów i synchronizacji
 │   │   │   ├── store/        # sklepy SQLite i cache'e projekcji
 │   │   │   ├── sync/         # cykl życia read-sync i postęp
-│   │   │   └── lib.rs        # kompozycja aplikacji i rejestracja tras
+│   │   │   ├── app_state.rs  # współdzielony stan aplikacji i uchwyty zamknięcia
+│   │   │   ├── routes.rs     # tablica tras HTTP i dokument OpenAPI
+│   │   │   ├── startup.rs    # tożsamość węzła, endpoint i fabryka aplikacji
+│   │   │   └── lib.rs        # kompozycja modułów i publiczne re-eksporty
 │   │   ├── tests/            # testy integracyjne backendu
 │   │   └── README.md         # dokumentacja backendu
 │   └── web/                  # Frontend Ripple/TSRX i serwer proxy Node

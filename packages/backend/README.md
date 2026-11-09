@@ -395,7 +395,10 @@ WEB_PORT=3001 BACKEND_STATS_PORT=46816 pnpm exec playwright test
 
 ```
 packages/backend/src/
-├── lib.rs                       # App factory, HTTP routes, sync loops
+├── app_state.rs                 # Shared AppState and shutdown handles
+├── routes.rs                    # HTTP route table and OpenAPI document
+├── startup.rs                   # Node identity, endpoint and app factory
+├── lib.rs                       # Module composition and public re-exports
 ├── sync/
 │   ├── mod.rs                   # Module definition + architecture docs
 │   └── progress.rs              # SyncProgress, ReadSyncManager, ProgressThrottle

@@ -66,7 +66,7 @@ missing header, or an empty credential is rejected. Enforcing tests:
 - **OPAUTH-007 (MUST).** `BACKEND_STATS_HOST` is a comma-separated list of bind addresses
   that defaults to `127.0.0.1,::1` (dual-stack loopback); a blank or missing value means the
   default, and explicit values are honoured as given. Enforcing tests:
-  `packages/backend/src/lib.rs::tests` (`stats_bind_hosts_default_to_dual_loopback`,
+  `packages/backend/src/startup.rs::tests` (`stats_bind_hosts_default_to_dual_loopback`,
   `stats_bind_hosts_honour_explicit_values`). The web proxy reaches the backend over
   loopback, and no other host can open a socket to the control plane.
 - Anything wider must be set explicitly and knowingly. Dual stack is the encouraged

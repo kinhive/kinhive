@@ -7,7 +7,7 @@
 
 <!-- Informed by: [User-story-63] -->
 
-The backend's Iroh endpoint (`packages/backend/src/lib.rs` `build_endpoint`) is built with the
+The backend's Iroh endpoint (`packages/backend/src/startup.rs` `build_endpoint`) is built with the
 `presets::N0` preset: n0 DNS/pkarr discovery plus relay fallback. By default the endpoint binds
 wildcard IP sockets — an IPv4 socket on `0.0.0.0` and an IPv6 socket on `[::]` — both on
 ephemeral ports chosen by the OS at startup.
@@ -26,10 +26,10 @@ runtime logs must never reference the `iroh-canary` relay set.
 - **IROH-001 (MUST).** Setting `IROH_BIND_PORT=<port>` pins the QUIC/UDP sockets to that
   port on all interfaces. Enforcing tests:
   `packages/backend/tests/iroh_bind_port.rs::pinned_bind_port_is_used_for_quic_sockets`,
-  `packages/backend/src/lib.rs::tests::parse_bind_port_accepts_valid_port`.
+  `packages/backend/src/startup.rs::tests::parse_bind_port_accepts_valid_port`.
 - **IROH-002 (MUST).** Unset, invalid, or `0` values keep the ephemeral-port default,
   falling back silently in the `AppConfig::from_env` convention. Enforcing test:
-  `packages/backend/src/lib.rs::tests::parse_bind_port_falls_back_to_ephemeral_default`.
+  `packages/backend/src/startup.rs::tests::parse_bind_port_falls_back_to_ephemeral_default`.
 
 Per-family semantics of the pin: the IPv4 `0.0.0.0:<port>` socket is required and startup
 fails loudly if the port is unavailable (UNBOUND — no test covers the unavailable-port
@@ -53,11 +53,11 @@ The node's Iroh `SecretKey` is its cryptographic identity (see `specs/authorizat
   on first run, so the node id survives restarts and distinct data dirs hold distinct
   identities. Enforcing tests: `packages/backend/tests/node_identity.rs`
   (`node_identity_survives_restart`, `distinct_data_dirs_get_distinct_identities`),
-  `packages/backend/src/lib.rs::tests` (`load_or_create_secret_key_persists_identity`,
+  `packages/backend/src/startup.rs::tests` (`load_or_create_secret_key_persists_identity`,
   `load_or_create_secret_key_file_is_0600`, `load_or_create_secret_key_distinct_dirs_distinct_ids`).
 - **IROH-004 (MUST).** A wrong-length key file is a startup error — never a silent
   regenerate (that would silently change the node identity). Enforcing test:
-  `packages/backend/src/lib.rs::tests::load_or_create_secret_key_rejects_corrupt_file`.
+  `packages/backend/src/startup.rs::tests::load_or_create_secret_key_rejects_corrupt_file`.
 
 The write is atomic (temp file + rename) (UNBOUND — no test asserts the write path).
 
