@@ -30,6 +30,14 @@ function defaultExpiryValue(): string {
   return toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000));
 }
 
+/**
+ * Share detail panel for one Space: tickets, peers, conflicts and sync status.
+ *
+ * Owns local form/selection state and polls sync progress while a transfer is
+ * active; server data is fetched per open and not cached here. Ticket and peer
+ * sections are delegated to their child components, and mutations go through
+ * the API client.
+ */
 export component ShareDetails(&{
   shareId,
   mounts,

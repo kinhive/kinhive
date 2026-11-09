@@ -1,29 +1,16 @@
-//! Per-target local name policy for materializing wire paths (Story 71).
+//! Per-target local name policy for materializing wire paths.
 //!
-//! A wire path segment may carry name bytes that a given local OS cannot
-//! store as-is (`:`, `\`, reserved device names, trailing dots, non-UTF-8
-//! bytes) or that would collide with another key on a case- or
-//! normalization-insensitive root. The policy maps such segments onto local
-//! names reversibly: every non-identity mapping is recorded in the name map,
-//! and the reverse direction is table-driven only.
+//! Maps source segments the local OS cannot store (`:`, `\`, reserved device
+//! names, trailing dots, non-UTF-8) or that would collide on a case- or
+//! normalization-insensitive root. Every non-identity mapping is recorded in
+//! the name map; the reverse direction is table-driven only.
 //!
-//! ## The reserved PUA marker
+//! `U+F000` marks aliases and is escaped inside source names (doubled on byte
+//! targets; `U+F000..=U+F0FF` block escape on Windows-style targets), so an
+//! aliased name can never collide with a real source name. The display form
+//! strips the marker.
 //!
-//! `U+F000` marks alias names and is escaped inside source names, so no real
-//! source name can ever claim an alias's local name:
-//!
-//! - Byte targets (POSIX): every occurrence of the marker byte sequence in a
-//!   source name is doubled. Escaped names therefore contain the marker only
-//!   in even-length runs.
-//! - Windows-style targets: the escape block `U+F000..=U+F0FF` maps
-//!   forbidden characters to `U+F000 + <char>` (Cygwin style) and literal
-//!   block characters are prefixed with the marker itself.
-//!
-//! An alias name embeds exactly one bare marker (byte targets: a single
-//! marker run; Windows-style targets: the marker followed by a non-block
-//! character), which escaped source names can never produce. The display
-//! form of an alias strips that marker.
-
+//! See `specs/sync-reconciliation.md` for the wire-path contract.
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},

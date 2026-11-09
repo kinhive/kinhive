@@ -9,48 +9,34 @@ use tokio::time::Duration;
 
 /// Runtime settings for [`super::watcher::WatcherManager`].
 ///
-/// Loaded from the process environment with compile-time defaults.
-/// All settings are clamped to safe ranges at construction time.
-///
-/// Decision (2026-04): keep environment-variable configuration for now.
-/// The watcher has a small, operationally-tuned setting surface and env-based
-/// overrides keep test/dev/CI workflows simple. Revisit `watcher.toml` if the
-/// setting set grows materially or requires per-share granularity.
-///
-/// ## Recommended values
-///
-/// | Variable | Default | Range | Rationale |
-/// |---|---|---|---|
-/// | `WATCHER_DEBOUNCE_TIME_MS` | 500 | 200–1000 ms | Absorbs editor burst-writes without visible latency |
-/// | `WATCHER_DEBOUNCE_MAX_EVENTS` | 100 | 32–500 | Triggers flush during bulk copies to bound queue size |
-/// | `WATCHER_POLL_MIN_SECS` | 10 | 5–30 s | Keeps polling responsive without constant disk churn |
-/// | `WATCHER_POLL_MAX_SECS` | 120 | 60–300 s | Backs off under idle load; saves CPU on quiet trees |
-/// | `WATCHER_POLL_BACKOFF_FACTOR` | 2 | 2–3 | Exponential; reaches idle steady-state quickly |
-/// | `WATCHER_CACHE_MAX_FILES_PER_DIR` | 5000 | 1000–20000 | Caps per-directory index size |
-/// | `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` | 524288 | 131072–2097152 | Bounds memory for very wide directories |
-/// | `WATCHER_PHASE2_PARALLELISM` | 8 | 4–16 (max 32) | 8 suits HDD/NFS; 16 is safe on a fast local SSD |
-/// | `WATCHER_LINUX_NICE_LEVEL` | 10 | 5–15 | Keeps polling below interactive workload priority |
-/// | `WATCHER_FORCE_POLLING` | false | true/false | Test and debugging override that skips notify and always uses polling |
-/// | `WATCHER_INITIAL_SCAN_TIMEOUT_SECS` | 60 | 1–600 s | Bounds read-sync gating during startup and write joins |
-///
-/// ## Cache capacity estimate
-///
-/// At the default 512 KiB path budget per directory
-/// (`WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR`), a process budget of 256 MiB
-/// holds about 512 worst-case cached directories plus allocator overhead.
-/// Real trees are typically much narrower, so effective capacity is higher.
+/// Loaded from the environment and clamped to safe ranges at construction. The
+/// env-var surface is deliberate: it is small and operationally tuned. Revisit
+/// `watcher.toml` if per-share granularity is ever needed. At the default
+/// 512 KiB path budget, a 256 MiB process budget holds ~512 worst-case
+/// directories plus allocator overhead.
 #[derive(Clone, Debug)]
 pub struct WatcherRuntimeConfig {
+    /// `WATCHER_DEBOUNCE_TIME_MS` — default 500 ms, range 200–1000.
     pub debounce_ms: u64,
+    /// `WATCHER_DEBOUNCE_MAX_EVENTS` — default 100, range 32–500.
     pub debounce_max_events: usize,
+    /// `WATCHER_POLL_MIN_SECS` — default 10 s, range 5–30.
     pub poll_min_interval: Duration,
+    /// `WATCHER_POLL_MAX_SECS` — default 120 s, range 60–300.
     pub poll_max_interval: Duration,
+    /// `WATCHER_POLL_BACKOFF_FACTOR` — default 2, range 2–3.
     pub poll_backoff_factor: u32,
+    /// `WATCHER_CACHE_MAX_FILES_PER_DIR` — default 5 000, range 1 000–20 000.
     pub cache_max_files_per_dir: usize,
+    /// `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` — default 512 KiB, range 128 KiB–2 MiB.
     pub cache_max_path_bytes_per_dir: usize,
+    /// `WATCHER_PHASE2_PARALLELISM` — default 8, range 4–16 (max 32).
     pub phase2_parallelism: usize,
+    /// `WATCHER_LINUX_NICE_LEVEL` — default 10, range 5–15.
     pub linux_nice_level: i32,
+    /// `WATCHER_FORCE_POLLING` — default false; skips notify and always polls.
     pub force_polling: bool,
+    /// `WATCHER_INITIAL_SCAN_TIMEOUT_SECS` — default 60 s, range 1–600.
     pub initial_scan_timeout: Duration,
 }
 

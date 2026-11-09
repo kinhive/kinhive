@@ -1,17 +1,11 @@
-//! Filesystem application of reconciliation plans (Story 71).
+//! Filesystem application of reconciliation plans.
 //!
 //! Every operation is bound to the mirror root's directory handles via
-//! [`SafeRoot`]: cage escapes are impossible even under symlink races,
-//! symlinks anywhere at or inside the target path are refused (and recorded
-//! as not materialized with a containment reason), and writes land as a fresh
-//! inode through a temporary file plus rename so a hardlink to a file outside
-//! the root is never modified through.
+//! [`SafeRoot`]: symlinks at or inside the target are refused, and writes land
+//! as a fresh inode through a temporary file plus rename. Segments the OS
+//! cannot store are mapped through [`LocalNamePolicy`] and the name map.
 //!
-//! Local names come from the [`LocalNamePolicy`] and the name map: segments
-//! the target OS cannot store verbatim are mapped reversibly, and names that
-//! would collide on a case- or normalization-insensitive root are materialized
-//! under a collision alias with a per-share compatibility row.
-
+//! See `specs/sync-reconciliation.md` for the containment and naming contract.
 use std::path::Path;
 
 use bytes::Bytes;

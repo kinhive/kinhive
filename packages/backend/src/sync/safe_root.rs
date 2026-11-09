@@ -1,16 +1,13 @@
-//! Race-free containment for materializing wire paths (Story 71).
+//! Race-free containment for materializing wire paths.
 //!
 //! [`SafeRoot`] holds an open handle on the mirror root and performs every
-//! create, write, rename and delete relative to directory handles. On Linux
-//! each path component is opened with `openat2(RESOLVE_IN_ROOT |
-//! RESOLVE_NO_SYMLINKS)` where the kernel supports it, falling back to
-//! `openat(O_NOFOLLOW)` walks — either way a component that is a symlink is
-//! refused, and no operation can ever resolve outside the root, even while an
-//! attacker swaps directories for symlinks mid-operation.
+//! create, write, rename and delete relative to directory handles: on Linux
+//! `openat2(RESOLVE_IN_ROOT | RESOLVE_NO_SYMLINKS)`, falling back to
+//! `openat(O_NOFOLLOW)` walks. A symlink component is refused, so no operation
+//! resolves outside the root even while directories are swapped mid-operation.
+//! Writes create a fresh inode and `rename` it into place.
 //!
-//! Writes create a fresh inode in a temporary file and `rename` it into
-//! place, so a hardlink to a file outside the root is never modified through.
-
+//! See `specs/sync-reconciliation.md` for the containment contract.
 use std::{
     fmt,
     path::{Path, PathBuf},
@@ -565,7 +562,7 @@ use platform::*;
 /// Path-based stand-in for targets without `openat`: it refuses symlink
 /// components via metadata checks and still writes through a temporary file
 /// plus rename, but it cannot bind operations to directory handles. The
-/// handle-bound Windows/macOS materializer lands with Story 71 B3.
+/// handle-bound Windows/macOS materializer is not implemented yet.
 #[cfg(not(unix))]
 mod platform {
     use std::{
