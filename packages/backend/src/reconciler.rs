@@ -1,60 +1,19 @@
 //! Sort-merge reconciliation engine for mirror synchronization.
 //!
-//! # Algorithm
+//! Both inputs must arrive in ascending `relative_path` order; the merge then
+//! keeps only the two stream heads in memory (O(1) per step). Raw cursors must
+//! use `ORDER BY relative_path ASC`; [`plan_reconciliation`] sorts convenience
+//! inputs itself.
 //!
-//! Both the tracked-entry stream and the incoming manifest stream are consumed in
-//! ascending path order (like a merge step in merge-sort). At each step only two
-//! entries need to be in memory: the current head of each stream. This gives
-//! O(1) per-step memory overhead regardless of dataset size.
+//! Rename detection uses a bounded hash→path buffer; when it fills, excess pairs
+//! degrade to Delete + Create without losing correctness. The
+//! `rename_buffer_limit` doc below states the memory bound.
 //!
-//! Rename detection keeps a bounded hash→path buffer; when the buffer is full
-//! excess pairs degrade gracefully to plain Delete + Create without losing
-//! correctness.
+//! Known hazards: a watcher push does not update `mirror_state`, so the first
+//! read-sync can re-create an existing file (idempotent); concurrent writes are
+//! resolved by iroh-docs last-writer-wins and the loser is silently overwritten.
 //!
-//! # Bidirectional sync and conflict semantics
-//!
-//! When both peers hold **Write** capability, each runs a **watcher** (local→doc)
-//! and a **read-sync** (doc→local). Iroh-docs resolves concurrent writes to the
-//! same key with **last-writer-wins** (LWW) by timestamp; the losing peer's
-//! version is silently overwritten on the next read-sync cycle.
-//!
-//! ## Known limitations
-//!
-//! - **Redundant first-cycle download**: The watcher does not update
-//!   `mirror_state`, so the first read-sync after a local push sees no tracked
-//!   entry and emits a `Create` for content that already exists on disk.
-//!   The write is idempotent (same content) and self-corrects on the next cycle.
-//!
-//! - **Silent overwrites on true concurrent edits**: If both peers modify the
-//!   same file within the same sync interval, LWW picks one version. The loser
-//!   receives an `Update` action and their local change is replaced.
-//!   A future version should track watcher-pushed paths and emit a
-//!   `ConcurrentWrite` conflict instead of a plain `Update`.
-//!
-//! # Sorted-input precondition
-//!
-//! Both streams **must** yield items in ascending lexicographic order by
-//! `relative_path`. The caller is responsible for this:
-//!
-//! - **SQLite tracked cursor**: query with `ORDER BY relative_path ASC`
-//!   (see `MirrorStateStore::list_mirrored_entries_sorted`).
-//! - **Iroh-docs manifest**: document keys are stored in sorted order; iterate
-//!   using `Query::all()` or a range query.
-//! - **In-memory Vec**: call `.sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path))`
-//!   before iterating.
-//!
-//! The convenience function [`plan_reconciliation`] handles sorting automatically.
-//!
-//! # Real-world performance characteristics
-//!
-//! | Operation              | Behaviour                                              |
-//! |------------------------|--------------------------------------------------------|
-//! | Bulk add               | Manifest >> tracked; drains manifest as Creates         |
-//! | Bulk delete            | Tracked >> manifest; fast-forwards, emits Deletes      |
-//! | Limited edits          | Mostly Equal compares, O(1) skip per unchanged file    |
-//! | Batch rename           | Same-hash Delete+Create pairs → single Rename event    |
-//! | Gradual file creation  | Repeated Update actions; no re-download of unchanged   |
-//! | First-time large share | Tracked is empty; pure Create stream from manifest     |
+//! Semantics and IDs: `specs/sync-reconciliation.md`.
 
 use crate::mirror_state::{ConflictKind, MirrorEntry, MirrorEntryCursor, SyncConflict};
 use serde::{Deserialize, Serialize};
@@ -447,26 +406,9 @@ where
 
 /// Streaming reconciliation for large or memory-constrained datasets.
 ///
-/// Yields [`ReconciliationEvent`]s one-at-a-time with O(1) per-step memory
-/// overhead. Both iterators **must** be pre-sorted in ascending order by
-/// `relative_path` — see the module-level docs.
-///
-/// ```rust,ignore
-/// let tracked = mirror_store.list_mirrored_entries_sorted(&share_id).await?;
-/// let local_extras: HashSet<_> = mirror_store
-///     .list_local_extra_paths(&share_id).await?
-///     .into_iter().collect();
-///
-/// for event in reconcile_sorted(
-///     ReconcilerConfig::default(),
-///     share_id,
-///     tracked.into_iter(),
-///     iroh_manifest_iterator,   // already sorted — iroh-docs iterates keys in order
-///     local_extras,
-/// ) {
-///     match event { ... }
-/// }
-/// ```
+/// Yields events one at a time with O(1) per-step memory. Both iterators must
+/// be pre-sorted by `relative_path`; see the module-level precondition. Use
+/// [`plan_reconciliation`] when sorting convenience inputs is acceptable.
 pub fn reconcile_sorted<T, M>(
     config: ReconcilerConfig,
     share_id: String,

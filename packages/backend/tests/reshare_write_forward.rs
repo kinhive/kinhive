@@ -279,8 +279,8 @@ fn contains_node(view: &serde_json::Value, node_id: &str) -> bool {
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-022]
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-029]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-032]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-039]
 ///
 /// A read-only joiner grants a downstream peer write access: no ownership
 /// check, no namespace secret, and the owner's views never learn about the
@@ -363,7 +363,7 @@ async fn read_joiner_offers_write_edge_without_reaching_the_owner() -> anyhow::R
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-023]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-033]
 ///
 /// Without an explicit edge capability an invite offers Read, and no write
 /// edge exists for the joiner.
@@ -405,7 +405,7 @@ async fn re_share_invite_defaults_to_a_read_edge() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-024]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-034]
 ///
 /// A write op from a peer holding no write edge is refused before it can touch
 /// the disk, and the refusal carries a stable code.
@@ -442,7 +442,7 @@ async fn write_forward_without_an_active_edge_is_denied_before_disk() -> anyhow:
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-025]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-035]
 ///
 /// With read-only upstream access the downstream write lands in B's own mirror
 /// domain, recorded against the edge's provenance author, and never reaches the
@@ -509,7 +509,7 @@ async fn downstream_write_stays_in_the_resharers_domain_when_upstream_is_read() 
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-024]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-034]
 ///
 /// Revoking the edge closes the channel immediately: the very next op from the
 /// same peer is refused, and the file it named never appears.
@@ -557,7 +557,7 @@ async fn revoked_write_edge_stops_the_next_op() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-028]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-038]
 ///
 /// A `put` whose content the receiver cannot obtain is refused rather than
 /// applied with missing bytes.
@@ -600,7 +600,7 @@ async fn write_op_for_unregistered_content_is_refused() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-026]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-036]
 ///
 /// With write access upstream, B republishes the downstream change authored by
 /// its own per-space author; the owner never sees the downstream writer.
@@ -656,7 +656,7 @@ async fn downstream_write_is_republished_as_the_resharers_own_author() -> anyhow
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-027]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-037]
 ///
 /// Revoking B's upstream access never reaches the edge B issued: it survives
 /// the enforcement sweep and a restart, and still admits C's writes.
@@ -730,7 +730,7 @@ async fn revoking_the_upstream_peer_leaves_the_downstream_edge_active() -> anyho
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-030]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-040]
 ///
 /// Every re-share ticket is read-mode at the transport layer, even when the
 /// minter holds write access and offers a write edge.

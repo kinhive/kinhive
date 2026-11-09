@@ -831,44 +831,18 @@ async fn full_scan(
     Ok(())
 }
 
-/// Incrementally scan `root_path` using per-directory mtime caching.
+/// Incremental scan of `root_path` with per-directory mtime caching.
 ///
-/// On each call only directories whose mtime changed since the last call have
-/// their children re-read via `read_dir`.  This keeps the polling cost
-/// proportional to **what changed** rather than the full tree size.
+/// Phase 1 re-reads only directories whose mtime changed; phase 2 stats every
+/// tracked file because content writes do not change a directory's mtime.
+/// Cost is O(D + F) on a static tree and O(D + k·c) when k directories changed.
 ///
-/// ## Two-phase approach
-///
-/// - **Phase 1 — structural scan**: BFS over directories.  An unchanged dir
-///   (mtime matches `dir_cache`) is *not* `read_dir`'d; its cached file list
-///   is added to `current_files` and its cached sub-directory paths are pushed
-///   onto the traversal stack.  A changed dir calls `read_dir`, processes
-///   children, and updates the cache.
-///
-/// - **Phase 2 — modification check**: File content changes do **not** alter
-///   the containing directory's mtime (POSIX semantics).  After the structural
-///   scan, every tracked file still believed to be present is stat'd to detect
-///   size/mtime changes and re-ingested if needed.
-///
-/// ## Cross-platform notes
-///
-/// - Linux/macOS/APFS/ext4: directory mtime semantics are reliable for child
-///   create/delete/rename detection.
-/// - Windows/NTFS: mtime semantics are also suitable, but timestamp granularity
-///   can vary by backing storage and virtualization layers.
-/// - FAT/exFAT or network filesystems may have coarse timestamp precision; in
-///   those cases this algorithm still remains correct because size checks and
-///   periodic polling continue to detect updates, potentially with extra scans.
-///
-/// ## Complexity (per tick)
-///
-/// | Scenario              | Dominant cost                                  |
-/// |-----------------------|------------------------------------------------|
-/// | Fully static tree     | O(D) dir-stat + O(F) file-stat                 |
-/// | k dirs changed        | O(D) dir-stat + O(k·c) `read_dir` (c=children)|
-/// | First call (no cache) | O(D) dir-stat + O(D·c) `read_dir` (full scan) |
-///
-/// D = total directory count, F = tracked file count.
+/// Hazards:
+/// - Windows/NTFS and virtualized storage can report coarse timestamps; size
+///   checks and periodic polling still converge.
+/// - FAT/exFAT and network filesystems may have unreliable mtimes; correctness
+///   relies on the phase-2 stat pass at the cost of extra scans.
+/// - The directory cache is cleared when ignore rules change.
 #[allow(clippy::too_many_arguments)]
 async fn incremental_scan(
     docs: &DocsApi,

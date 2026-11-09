@@ -63,24 +63,11 @@ pub async fn read_doc_string_key(
     read_meta(&state.docs, &state.blobs, doc_id, key).await
 }
 
-/// Fetch a map from relative file path to its true byte size as recorded in
-/// the `meta:file:` document entries.
+/// Map each relative path to its true byte size from `meta:file:` entries.
 ///
-/// This is needed to correctly reconstruct 0-byte files on the reader side.
-/// The `meta:file:` blobs are read from the local store, which the
-/// joined-space download policy keeps populated (`join_pipeline::joined_space_policy`).
-/// The watcher stores a 1-byte null sentinel (`\x00`) in the `file:` doc key
-/// instead of an empty blob (iroh-docs rejects truly empty blobs).  The
-/// `"size"` field in the companion `meta:file:` entry carries the truthful
-/// file size, so the reader can write an empty file when size is 0.
-///
-/// # Known limitation
-///
-/// A genuine 1-byte file whose sole content byte is `\x00` appears identical
-/// to a 0-byte sentinel at the wire level.  The `"size"` field disambiguates
-/// on the reader side, so the file is still written correctly.  A future wire
-/// format revision (e.g. a content-type flag or a length-prefix) could
-/// eliminate the ambiguity entirely.
+/// The watcher stores a 1-byte `\x00` sentinel for empty files, so the reader
+/// uses this size to write a real 0-byte file. A genuine 1-byte `\x00` file is
+/// indistinguishable on the wire; the size field disambiguates it.
 pub async fn fetch_meta_sizes(
     doc: &iroh_docs::api::Doc,
     blobs: &BlobsStore,

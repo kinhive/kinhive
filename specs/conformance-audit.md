@@ -117,9 +117,9 @@ stay open for their own fix cards.
   `read_joiner_re_share_outcome_is_pinned`).
 - **Status:** RESOLVED (2026-11-04, Story 79). Owner decision Q3 = A: the story
   states the W1 special case in place. `specs/authorization.md` § "Transitive
-  Re-Share Write Forward" now codifies joiner re-share: AUTH-022 (a joiner grants
-  a downstream edge, read or write, without an ownership check), AUTH-023 (an
-  invite defaults to `Read`) and AUTH-029 (per-hop privacy). Bound tests:
+  Re-Share Write Forward" now codifies joiner re-share: AUTH-032 (a joiner grants
+  a downstream edge, read or write, without an ownership check), AUTH-033 (an
+  invite defaults to `Read`) and AUTH-039 (per-hop privacy). Bound tests:
   `packages/backend/tests/reshare_write_forward.rs`
   `read_joiner_offers_write_edge_without_reaching_the_owner`,
   `re_share_invite_defaults_to_a_read_edge`.
@@ -138,7 +138,7 @@ stay open for their own fix cards.
   cascade to. Cascade is confined to delegated-mint chains (P-CAP-13), which
   the tree does not implement yet, so nothing in it claims a cascade it cannot
   perform.
-  AUTH-016 states it and AUTH-027 binds it. Bound tests:
+  AUTH-016 states it and AUTH-037 binds it. Bound tests:
   `packages/backend/tests/three_peer_transitivity.rs`
   `revoking_the_middle_peer_does_not_cascade_to_third_peer` and
   `packages/backend/tests/reshare_write_forward.rs`
