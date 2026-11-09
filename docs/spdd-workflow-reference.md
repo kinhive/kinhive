@@ -2,6 +2,19 @@
 
 This document is the **canonical source** for the SPDD workflow. Other files (`.github/copilot-instructions.md`, path-specific instructions) should link here for process details rather than duplicating them.
 
+## Contents
+
+- [Visuals](#visuals)
+- [Artifact Roles](#artifact-roles)
+- [Classify → Implement → Review](#classify--implement--review)
+- [Review Lifecycle](#review-lifecycle)
+- [Archiving](#archiving)
+- [Guideline Audit](#guideline-audit)
+- [File Naming Convention](#file-naming-convention)
+- [File Lifecycle](#file-lifecycle)
+- [Git Commit Conventions](#git-commit-conventions)
+- [Review Workflow](#review-workflow)
+
 ## Visuals
 
 Prose carries the reasoning; a visual carries structure, sequence, state, comparison or

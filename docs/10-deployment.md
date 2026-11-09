@@ -8,6 +8,26 @@ For a Synology NAS (`Container Manager`) with a read-only source folder, see
 `11-synology-deployment.md`; that guide reuses the compose file and the owner-only access
 setup described here.
 
+## Contents
+
+- [Topology](#topology)
+- [Images](#images)
+- [Host requirements](#host-requirements)
+- [Data volume](#data-volume)
+- [Port mapping (mikr.us example)](#port-mapping-mikrus-example)
+- [Delegated Auth (Reverse-Proxy Integration Contract)](#delegated-auth-reverse-proxy-integration-contract)
+- [Live direct-path gate](#live-direct-path-gate)
+- [Automated deployment with Ansible (recommended)](#automated-deployment-with-ansible-recommended)
+- [Releasing an image tag](#releasing-an-image-tag)
+- [Rolling back](#rolling-back)
+- [Deployment gate](#deployment-gate)
+- [First boot (manual reference)](#first-boot-manual-reference)
+- [Admin token](#admin-token)
+- [Owner-only web access (Story 72)](#owner-only-web-access-story-72)
+- [Operations](#operations)
+- [Troubleshooting](#troubleshooting)
+- [Fast iteration (hot-patch)](#fast-iteration-hot-patch)
+
 ## Topology
 
 Each host runs the same stack from `docker-compose.prod.yml`:
