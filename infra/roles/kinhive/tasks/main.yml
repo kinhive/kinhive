@@ -4,11 +4,12 @@
 # The web UI itself binds loopback on kinhive_web_internal_port; the `proxy`
 # role's Caddy owns the public port with HTTP basic auth (Story 72).
 #
-# One deploy is: resolve the release (a tag, the recorded pins, or the previous
-# record for a rollback) → back up the data volume → recreate the stack →
-# verify → run the deploy gate → record what runs. A deploy of a release the
-# host already runs skips the backup and the recreate
-# (docs/10-deployment.md § Releasing an image tag).
+# One deploy is: resolve the release (a tag, or the previous record for a
+# rollback) → back up the data volume → recreate the stack → verify → run the
+# deploy gate → record what runs. The tag is resolved to digests on the host and
+# only those digests are kept here, in .env and the release record. A deploy of
+# a release the host already runs skips the backup and the recreate
+# (docs/10-deployment.md § Releasing images).
 
 - name: Create deployment directory
   ansible.builtin.file:
@@ -58,35 +59,6 @@
   register: backend_admin_token_raw
   no_log: true
 
-- name: Read the image pins recorded in the compose file
-  ansible.builtin.slurp:
-    src: "{{ kinhive_dir }}/{{ kinhive_compose_file }}"
-  register: kinhive_compose_copy
-
-- name: Resolve the recorded pins into image references
-  ansible.builtin.set_fact:
-    kinhive_pin_backend: "{{ ((kinhive_compose_copy.content | b64decode | regex_findall('\\$\\{KINHIVE_BACKEND_IMAGE:-([^}]+)\\}')) + ['']) | first }}"
-    kinhive_pin_web: "{{ ((kinhive_compose_copy.content | b64decode | regex_findall('\\$\\{KINHIVE_WEB_IMAGE:-([^}]+)\\}')) + ['']) | first }}"
-
-- name: Fail when the compose file carries no digest pins
-  ansible.builtin.assert:
-    that:
-      - kinhive_pin_backend is search('@sha256:')
-      - kinhive_pin_web is search('@sha256:')
-    fail_msg: >-
-      {{ kinhive_dir }}/{{ kinhive_compose_file }} does not resolve
-      KINHIVE_BACKEND_IMAGE / KINHIVE_WEB_IMAGE to digest pins
-      (docs/10-deployment.md § Images).
-
-- name: Resolve the image repositories the release comes from
-  ansible.builtin.set_fact:
-    kinhive_backend_repo: "{{ kinhive_pin_backend | regex_replace('@sha256:.*$', '') }}"
-    kinhive_web_repo: "{{ kinhive_pin_web | regex_replace('@sha256:.*$', '') }}"
-
-- name: Resolve the registry that serves them
-  ansible.builtin.set_fact:
-    kinhive_registry: "{{ (kinhive_backend_repo, kinhive_web_repo) | map('regex_replace', '/.*$', '') | unique | first }}"
-
 - name: Check GHCR PAT file exists (operator host)
   delegate_to: localhost
   become: false
@@ -111,7 +83,7 @@
 
 # Before the plan: resolving a tag pulls both images from the registry.
 - name: Log in to the image registry
-  ansible.builtin.command: docker login {{ kinhive_registry }} -u {{ kinhive_image_owner }} --password-stdin
+  ansible.builtin.command: docker login {{ kinhive_image_registry }} -u {{ kinhive_image_owner }} --password-stdin
   args:
     stdin: "{{ ghcr_pat_raw.content | b64decode | trim }}"
   no_log: true
@@ -122,7 +94,7 @@
 # to write once the gates passed.
 - name: Plan the release
   ansible.builtin.command:
-    argv: "{{ ['bash', kinhive_dir ~ '/release-state.sh', 'plan', '--dir', kinhive_dir, '--backend-repo', kinhive_backend_repo, '--web-repo', kinhive_web_repo] + (['--rollback'] if (kinhive_rollback | bool) else (['--tag', kinhive_image_tag] if (kinhive_image_tag | length > 0) else ['--backend-image', kinhive_pin_backend, '--web-image', kinhive_pin_web])) }}"
+    argv: "{{ ['bash', kinhive_dir ~ '/release-state.sh', 'plan', '--dir', kinhive_dir, '--backend-repo', kinhive_backend_image_repo, '--web-repo', kinhive_web_image_repo] + (['--rollback'] if (kinhive_rollback | bool) else ['--tag', kinhive_image_tag]) }}"
     chdir: "{{ kinhive_dir }}"
   register: kinhive_plan_task
   changed_when: false
@@ -144,7 +116,7 @@
 # The archive protects the SQLite stores and the node identity against a bad
 # release writing to them. It is taken with the backend stopped and verified
 # before anything is replaced; a failure restarts the stack untouched and ends
-# the play (docs/10-deployment.md § Releasing an image tag).
+# the play (docs/10-deployment.md § Releasing images).
 - name: Back up the data volume before it is replaced
   when: kinhive_plan.action == 'deploy'
   block:
@@ -186,7 +158,7 @@
           ({{ (kinhive_backup.stderr | default('', true) or kinhive_backup.msg | default('', true)) | trim }}).
           The running containers were not replaced.
 
-- name: Write compose .env (ports derived from mikrus_id, release pins)
+- name: Write compose .env (ports derived from mikrus_id, recorded release digests)
   ansible.builtin.template:
     src: env.j2
     dest: "{{ kinhive_dir }}/.env"
@@ -207,7 +179,7 @@
   changed_when: compose_up.stdout is search('(Started|Created|Recreated)')
 
 - name: Log out of the image registry (do not persist the PAT on this host)
-  ansible.builtin.command: docker logout {{ kinhive_registry }}
+  ansible.builtin.command: docker logout {{ kinhive_image_registry }}
   changed_when: false
 
 - name: Verify both services are running

@@ -4,8 +4,9 @@
 # § Deployment gate).
 #
 # Gates:
-#   images          backend/web images match the digest pins in the compose file
-#   binary          the backend binary in the container equals the pinned image's
+#   images          backend/web images match the digest the host recorded (its
+#                   .env, or the release record when .env has none)
+#   binary          the backend binary in the container equals the recorded image's
 #   data            /data/iroh is the named data volume, with no anonymous volume
 #   relay           the endpoint uses the production n0 relay, never the canary set
 #   connectionpath  every known peer reports a real transport path
@@ -35,7 +36,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         -h | --help)
-            sed -n '2,21p' "$0"
+            sed -n '2,23p' "$0"
             exit 0
             ;;
         *)
@@ -47,8 +48,10 @@ done
 
 DIR="${DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 COMPOSE_FILE="$DIR/docker-compose.prod.yml"
+ENV_FILE="$DIR/.env"
+STATE_FILE="$DIR/deploy-state.json"
 # The backend binary moved to /usr/local/bin/kinhive-backend with the crate
-# rename; containers and pins published before it still carry the old path.
+# rename; containers and images published before it still carry the old path.
 BIN_NAMES="/usr/local/bin/kinhive-backend /usr/local/bin/backend-rs"
 DEFAULT_API_PORT=46815
 
@@ -91,37 +94,78 @@ fi
 
 BACKEND_CID=$(container_of backend)
 WEB_CID=$(container_of web)
-COMPOSE_JSON=""
 
-pin_of() { # pin_of <service> — the image reference the compose file resolves to
-    if [ -z "$COMPOSE_JSON" ]; then
-        COMPOSE_JSON=$(compose config --format json 2>/dev/null)
+env_value() { # <name> — the value of KEY in the deployment .env, empty when absent
+    [ -f "$ENV_FILE" ] || return 0
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$ENV_FILE" | tail -n1 |
+        sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/" -e 's/[[:space:]]*$//'
+}
+
+record_value() { # <backend_image|web_image> — the release record's current value
+    [ -f "$STATE_FILE" ] || return 0
+    python3 - "$STATE_FILE" "$1" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        record = json.load(handle)
+except (OSError, ValueError):
+    sys.exit(0)
+value = (record.get("current") or {}).get(sys.argv[2]) or ""
+print(value)
+PY
+}
+
+recorded_image() { # <service> — "<image>\t<source>", empty when the host records none
+    local service="$1" var field value
+    case "$service" in
+        backend)
+            var=KINHIVE_BACKEND_IMAGE
+            field=backend_image
+            ;;
+        web)
+            var=KINHIVE_WEB_IMAGE
+            field=web_image
+            ;;
+        *) return 1 ;;
+    esac
+    value=$(env_value "$var")
+    if [ -n "$value" ]; then
+        printf '%s\t%s' "$value" ".env"
+        return 0
     fi
-    [ -n "$COMPOSE_JSON" ] || return 0
-    printf '%s' "$COMPOSE_JSON" |
-        python3 -c 'import json,sys; print(json.load(sys.stdin)["services"].get(sys.argv[1], {}).get("image", ""))' "$1"
+    value=$(record_value "$field")
+    [ -n "$value" ] || return 0
+    printf '%s\t%s' "$value" "deploy-state.json"
 }
 
 check_pinned_image() { # <service> <cid>
-    local service="$1" cid="$2" pin repo digest image_id candidate measured=""
-    pin=$(pin_of "$service")
+    local service="$1" cid="$2" var line expected source repo digest image_id candidate measured=""
+    case "$service" in
+        backend) var=KINHIVE_BACKEND_IMAGE ;;
+        web) var=KINHIVE_WEB_IMAGE ;;
+    esac
     if [ -z "$cid" ]; then
         record images FAIL "$service: container is not running"
         return
     fi
-    if [ -z "$pin" ]; then
-        record images FAIL "$service: no image reference in $COMPOSE_FILE"
+    line=$(recorded_image "$service")
+    expected="${line%%$'\t'*}"
+    source="${line#*$'\t'}"
+    if [ -z "$expected" ]; then
+        record images FAIL "$service: the host records no image — $var is missing from $ENV_FILE and $STATE_FILE has no current release; deploy with scripts/release.sh (or record a manual stack with release-state.sh plan/pin)"
         return
     fi
-    case "$pin" in
+    case "$expected" in
         *@sha256:*) ;;
         *)
-            record images FAIL "$service: pin is not a digest ($pin)"
+            record images FAIL "$service: the recorded image is not a digest ($expected)"
             return
             ;;
     esac
-    repo="${pin%@*}"
-    digest="${pin##*@}"
+    repo="${expected%@*}"
+    digest="${expected##*@}"
     image_id=$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)
     while IFS= read -r candidate; do
         case "$candidate" in
@@ -131,9 +175,9 @@ check_pinned_image() { # <service> <cid>
     if [ -z "$measured" ]; then
         record images FAIL "$service: the running image has no digest for $repo (locally built image)"
     elif [ "${measured##*@}" = "$digest" ]; then
-        record images PASS "$service $measured"
+        record images PASS "$service $measured (recorded in $source)"
     else
-        record images FAIL "$service runs ${measured##*@}, pin is $digest ($repo)"
+        record images FAIL "$service runs ${measured##*@}, recorded is $digest ($repo, $source)"
     fi
 }
 
@@ -165,12 +209,13 @@ bin_path() { # <container or image> — the first known binary path present
 }
 
 gate_binary() {
-    local pin created running image running_path image_path
+    local expected_line expected created running image running_path image_path
     if [ -z "$BACKEND_CID" ]; then
         record binary SKIP "backend container is not running"
         return
     fi
-    pin=$(pin_of backend)
+    expected_line=$(recorded_image backend)
+    expected="${expected_line%%$'\t'*}"
     if ! running_path=$(bin_path "$BACKEND_CID"); then
         record binary WARN "no backend binary at $BIN_NAMES in the running container — it does not look like the deployment image"
         return
@@ -180,13 +225,20 @@ gate_binary() {
         record binary WARN "no $running_path in the running container — it does not look like the deployment image"
         return
     fi
-    if [ -z "$pin" ]; then
-        record binary WARN "no backend image pin to compare against"
+    if [ -z "$expected" ]; then
+        record binary WARN "the host records no backend image to compare against"
         return
     fi
-    created=$(docker create --pull=never "$pin" 2>/dev/null)
+    case "$expected" in
+        *@sha256:*) ;;
+        *)
+            record binary WARN "the recorded backend image is not a digest ($expected)"
+            return
+            ;;
+    esac
+    created=$(docker create --pull=never "$expected" 2>/dev/null)
     if [ -z "$created" ]; then
-        record binary WARN "pinned image $pin is not present on this host"
+        record binary WARN "recorded image $expected is not present on this host"
         return
     fi
     image_path=$(bin_path "$created") || image_path=""
@@ -194,9 +246,9 @@ gate_binary() {
     [ -n "$image_path" ] && image=$(container_file_hash "$created" "$image_path")
     docker rm -f "$created" >/dev/null 2>&1
     if [ -n "$image" ] && [ "$running" = "$image" ]; then
-        record binary PASS "${running_path##*/} matches the pinned image ($(short "$running"))"
+        record binary PASS "${running_path##*/} matches the recorded image ($(short "$running"))"
     else
-        record binary WARN "${running_path##*/} $(short "$running") differs from the pinned image $(short "$image") — hot-patched build, the image digest does not describe the running code"
+        record binary WARN "${running_path##*/} $(short "$running") differs from the recorded image $(short "$image") — hot-patched build, the image digest does not describe the running code"
     fi
 }
 

@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Release record for a Kinhive host: resolves a named image tag to the digest
-# pins of one release, plans a deploy or a rollback, and takes the pre-deploy
-# backup of the data volume. The Ansible role is the only caller
-# (`infra/roles/kinhive`); `scripts/release.sh` drives the plays.
+# Release record for a Kinhive host: resolves a named image tag to the digests
+# of one release, writes them into a deployment's .env, plans a deploy or a
+# rollback, and takes the pre-deploy backup of the data volume. The Ansible role
+# is the main caller (`infra/roles/kinhive`); `scripts/release.sh` drives the
+# plays, and `pin` serves a manual stack.
 #
 # Usage:
 #   release-state.sh plan --dir <deployment dir> [--state <path>]
 #                         (--tag <tag> | --rollback | --backend-image <ref> --web-image <ref>)
 #                         [--backend-repo <repo> --web-repo <repo>]
+#   release-state.sh pin --dir <deployment dir>
+#                        --backend-repo <repo> --web-repo <repo> [--tag <tag>]
 #   release-state.sh backup --dir <deployment dir> [--backup-dir <dir>]
 #                           [--keep <n>] [--image <image>]
 #   release-state.sh show [--state <path>]
+#
+# `pin` resolves the tag (default `latest`) on this host and writes the two
+# digest references into <dir>/.env, which is the release a manual stack records.
 #
 # `plan` prints one JSON document on stdout:
 #   action    deploy | skip            skip means the running stack already is
@@ -44,7 +50,7 @@ COMMAND="${1:-}"
 die() { printf 'release-state: %s\n' "$*" >&2; exit "${2:-2}"; }
 
 usage() {
-    sed -n '2,27p' "$0" >&2
+    sed -n '2,33p' "$0" >&2
     exit 2
 }
 
@@ -140,6 +146,58 @@ print(json.dumps(record))
 PY
 }
 
+# write_env_images <env file> <backend image> <web image> — replace the two
+# KINHIVE_*_IMAGE lines in place, keep every other line, mode 0600.
+write_env_images() {
+    local env_file="$1"
+    ENV_BACKEND="$2" ENV_WEB="$3" python3 - "$env_file" <<'PY'
+import os
+import sys
+
+path = sys.argv[1]
+wanted = {
+    "KINHIVE_BACKEND_IMAGE": os.environ["ENV_BACKEND"],
+    "KINHIVE_WEB_IMAGE": os.environ["ENV_WEB"],
+}
+lines = []
+if os.path.exists(path):
+    with open(path, encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+written = set()
+output = []
+for line in lines:
+    name = line.split("=", 1)[0].strip()
+    if "=" in line and not line.lstrip().startswith("#") and name in wanted:
+        output.append(f"{name}={wanted[name]}")
+        written.add(name)
+    else:
+        output.append(line)
+for name, value in wanted.items():
+    if name not in written:
+        output.append(f"{name}={value}")
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as handle:
+    handle.write("\n".join(output) + "\n")
+os.chmod(tmp, 0o600)
+os.replace(tmp, path)
+PY
+}
+
+pin() {
+    [ -n "$DIR" ] || die "pin needs --dir"
+    [ -d "$DIR" ] || die "deployment directory not found: $DIR"
+    [ -n "$BACKEND_REPO" ] && [ -n "$WEB_REPO" ] ||
+        die "pin needs --backend-repo and --web-repo"
+    local tag="${TAG:-latest}" env_file
+    env_file="$DIR/.env"
+    printf 'release-state: resolving %s\n' "$tag" >&2
+    BACKEND_IMAGE=$(resolve_tag "$BACKEND_REPO" "$tag") || exit $?
+    WEB_IMAGE=$(resolve_tag "$WEB_REPO" "$tag") || exit $?
+    write_env_images "$env_file" "$BACKEND_IMAGE" "$WEB_IMAGE"
+    printf 'release-state: recorded %s (%s) and %s (%s) in %s\n' \
+        "$BACKEND_IMAGE" "$BACKEND_REPO" "$WEB_IMAGE" "$WEB_REPO" "$env_file"
+}
+
 plan() {
     [ -n "$DIR" ] || die "plan needs --dir"
     [ -d "$DIR" ] || die "deployment directory not found: $DIR"
@@ -171,6 +229,7 @@ PY
                 BACKEND_IMAGE=$(resolve_tag "$BACKEND_REPO" "$TAG") || exit $?
                 WEB_IMAGE=$(resolve_tag "$WEB_REPO" "$TAG") || exit $?
                 action_tag="$TAG"
+                MODE=tag
             else
                 [ -n "$BACKEND_IMAGE" ] && [ -n "$WEB_IMAGE" ] ||
                     die "plan needs --tag, --rollback or both --backend-image/--web-image"
@@ -341,6 +400,7 @@ show() {
 
 case "$COMMAND" in
     plan) plan ;;
+    pin) pin ;;
     backup) backup ;;
     show) show ;;
     *) usage ;;

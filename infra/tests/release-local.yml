@@ -10,7 +10,13 @@
   vars:
     kinhive_dir: "{{ test_deploy_dir }}"
     kinhive_compose_src: "{{ test_compose }}"
+    # The role deploys from its configured repositories; the fixture registry
+    # serves the two release images for this run.
+    kinhive_image_registry: "{{ test_registry }}"
+    kinhive_backend_image_repo: "{{ test_registry }}/kinhive-backend"
+    kinhive_web_image_repo: "{{ test_registry }}/kinhive-web"
     kinhive_web_bind_host: 127.0.0.1
+    kinhive_web_container_bind_host: 0.0.0.0
     kinhive_web_internal_port: "{{ test_web_port }}"
     kinhive_backend_stats_port: "{{ test_stats_port }}"
     backend_admin_token_file: "{{ test_secret_dir }}/admin.token"

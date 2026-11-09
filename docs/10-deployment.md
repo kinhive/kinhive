@@ -18,7 +18,7 @@ setup described here.
 - [Delegated Auth (Reverse-Proxy Integration Contract)](#delegated-auth-reverse-proxy-integration-contract)
 - [Live direct-path gate](#live-direct-path-gate)
 - [Automated deployment with Ansible (recommended)](#automated-deployment-with-ansible-recommended)
-- [Releasing an image tag](#releasing-an-image-tag)
+- [Releasing images](#releasing-images)
 - [Rolling back](#rolling-back)
 - [Deployment gate](#deployment-gate)
 - [First boot (manual reference)](#first-boot-manual-reference)
@@ -82,22 +82,28 @@ that fallback.
 
 ## Images
 
-The stack runs **digest-pinned** images: `docker-compose.prod.yml` resolves
-`KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` from the environment and otherwise uses the pin
-recorded in the file, so a host cannot quietly pick up a newer `:latest`. The pins are the
-deployment record; this block repeats them so the docs and the deployment agree
-(`bash scripts/check-image-pins.sh` fails while they differ):
+The stack runs the **published `latest` images**: `docker-compose.prod.yml` resolves
+`KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` from the environment and otherwise pulls
+`ghcr.io/kinhive/kinhive-backend:latest` / `-web:latest`. The repository records no release
+digests, so a release is a deploy, not a commit.
+
+A deploy resolves the tag to a digest on each host and writes the two digest references into the
+deployment's `.env`:
 
 ```dotenv
-KINHIVE_BACKEND_IMAGE=ghcr.io/kinhive/kinhive-backend@sha256:f193131b76e19eac9f4a0be0d2f608cb73e2c5b1968306ff2b6374dfad065b16
-KINHIVE_WEB_IMAGE=ghcr.io/kinhive/kinhive-web@sha256:275e093a13463d7a42c936303e4217cd865704c6248a7ed21f6fcbb675d0f9d9
+KINHIVE_BACKEND_IMAGE=ghcr.io/kinhive/kinhive-backend@sha256:…
+KINHIVE_WEB_IMAGE=ghcr.io/kinhive/kinhive-web@sha256:…
 ```
 
-The compose file's defaults are the **recorded release**: a manual `docker compose up -d` runs
-exactly those digests. An Ansible-managed host gets the same two variables written into its
-`.env` from whatever release the play deployed — always as a digest, never as a tag (the deploy
-gate rejects a reference without `@sha256:`). `.env` is therefore the per-host record of the
-running release, and re-running the playbook rewrites it from the compose pins.
+That file is the per-host record of the running release: a `docker compose up -d` or a container
+recreate uses it, so the stack keeps running the release the host recorded even after `latest`
+moves. Following `latest` means running a deploy (§ Releasing images). `deploy-state.json`
+(§ Releasing images) keeps the same pair with the tag and timestamps, and the deploy gate defaults
+to the `.env` value and falls back to that record when `.env` has none.
+
+The one digest reference left in the compose file is the third-party `caddy` base image. It is a
+version pin for the perimeter proxy, not a Kinhive release: nothing about a release moves it, and
+upgrading Caddy is its own deliberate edit.
 
 CI builds both images in the docker leg of the `heavy-suite` job (`heavy-suite (docker)` in a
 run's job list) and publishes them to GHCR under `sha-<short sha>` as it builds; the
@@ -107,10 +113,7 @@ triggers the workflow once master has been quiet for 3h, so images for the newes
 up to 3h after the last merge (check `gh run list --workflow CI --branch main` for the run
 covering the SHA you deploy).
 Both jobs write `ghcr.io/<repository>-backend` and `ghcr.io/<repository>-web`
-(`ghcr.io/kinhive/kinhive-backend` / `-web` here, distroless and node-slim respectively). The
-pins above name the batch published from `5a27ada`; hosts deployed before that batch still run
-the retired `ghcr.io/baterja/kinhive-*` images, and the deploy gate reports the drift
-until their next deploy rewrites `.env`.
+(`ghcr.io/kinhive/kinhive-backend` / `-web` here, distroless and node-slim respectively).
 
 Never build these images on the target VPS — the Rust release build does not fit in 1 GB of RAM.
 
@@ -169,7 +172,7 @@ The deploy gate (§ Deployment gate) enforces the shape: exactly one volume moun
 
 Back up the whole `<project>_backend-data` volume: it holds the node identity together with the
 tickets and entitlements that reference it. Every deploy does this before it replaces the stack
-(§ Releasing an image tag) — the archives land in `<kinhive_dir>/backups/`, which is on the host
+(§ Releasing images) — the archives land in `<kinhive_dir>/backups/`, which is on the host
 and outside the volume. The archive is streamed through a throwaway container, so it runs with
 `--log-driver none`: the default `json-file` driver would keep a second copy of the archive in
 `/var/lib/docker/containers/<id>/<id>-json.log` and double the disk the backup needs.
@@ -309,11 +312,11 @@ external firewall. The SSH allow covers the LOCAL sshd port
 before the first run. The
 playbooks are idempotent: re-run them anytime; a second run reports no changes.
 
-A run installs `docker-compose.prod.yml` with its digest pins and the deploy gate next to it,
-migrates a shadowed data volume once (§ Data volume), backs the data volume up, recreates the
-stack, finishes by running the gate (§ Deployment gate) and records the release it deployed with
-the one it replaced (§ Releasing an image tag); the gate report and the record are printed in the
-play output.
+A run installs `docker-compose.prod.yml` (whose image defaults are the published `:latest` tags)
+and the deploy gate next to it, migrates a shadowed data volume once (§ Data volume), backs the
+data volume up, recreates the stack, finishes by running the gate (§ Deployment gate) and records
+the release it deployed with the one it replaced (§ Releasing images); the gate report and the
+record are printed in the play output.
 
 The deploy verify step also probes `/api/nodeInfo` on the loopback web port and
 fails the play unless it answers `401` — this proves the web `/api` proxy reaches the
@@ -325,34 +328,37 @@ challenge and foreign-`Host` requests get their connection closed.
 
 See `infra/README.md` for the layout and prerequisites.
 
-## Releasing an image tag
+## Releasing images
 
-A deploy can take a published tag instead of the recorded pins — `sha-<short>` from CI, `latest`,
-a branch tag:
+A release deploys a published image tag. `scripts/release.sh deploy` with no tag deploys
+`latest` — the newest images CI promoted — and that is the normal release:
 
 ```bash
-scripts/release.sh deploy sha-1a2b3c4            # every host in the private inventory
-scripts/release.sh deploy sha-1a2b3c4 --limit host-a
+scripts/release.sh deploy                 # latest, every host in the private inventory
+scripts/release.sh deploy sha-1a2b3c4     # pin one published build instead
+scripts/release.sh deploy --limit host-a  # a subset of the inventory
 ```
 
-That runs `playbooks/deploy.yml`, i.e. the same `kinhive` role as the full site play:
+The tag is the input; the digest it resolves to is what the host records. `deploy` runs
+`playbooks/deploy.yml`, i.e. the same `kinhive` role as the full site play (which also defaults to
+`latest`):
 
 1. **Resolve.** Each host pulls `<repo>:<tag>` for both images and reads the digest the tag
-   resolves to right now. The tag is the input; the digest is what the host gets pinned to. A tag
-   that does not exist ends the play before anything changes.
+   resolves to right now. A tag that does not exist ends the play before anything changes.
 2. **Plan.** `release-state.sh plan` compares the resolved digests with what the containers
    actually run. A host that already runs the release stops here: no backup, no recreate, no
-   record change, so deploying the same tag twice changes nothing.
+   record change, so deploying the same release twice changes nothing.
 3. **Back up.** The `backend-data` volume is archived to `<kinhive_dir>/backups/` with the backend
    stopped and the volume mounted read-only, so a SQLite store is never copied mid-write. The
    play fails — and brings the backend back up untouched — when the archive cannot be written, is
    empty, or does not contain `secret.key`. `kinhive_backup_keep` keeps the newest archives
    (default 5).
-4. **Deploy.** `.env` gets the resolved digest pins, `docker compose pull` and `up -d` recreate
-   the stack, then the post-deploy checks run (both services running, web port accepting
+4. **Deploy.** `.env` gets the resolved digest references, `docker compose pull` and `up -d`
+   recreate the stack, then the post-deploy checks run (both services running, web port accepting
    connections, Iroh UDP socket bound, `/api/nodeInfo` answering `401`).
-5. **Gate.** `deploy-gate.sh` measures the running digests against the pins, the data volume
-   shape, the relay set and the peer connection paths (§ Deployment gate); drift fails the play.
+5. **Gate.** `deploy-gate.sh` measures the running digests against the `.env` record, the data
+   volume shape, the relay set and the peer connection paths (§ Deployment gate); drift fails the
+   play.
 6. **Record.** `<kinhive_dir>/deploy-state.json` is written last, so it only ever names a release
    that passed its gates. It is a plain file in the deployment directory and survives a reboot:
 
@@ -360,7 +366,7 @@ That runs `playbooks/deploy.yml`, i.e. the same `kinhive` role as the full site 
    {
    	"version": 1,
    	"current": {
-   		"tag": "sha-1a2b3c4",
+   		"tag": "latest",
    		"backend_image": "ghcr.io/owner/kinhive-backend@sha256:…",
    		"web_image": "ghcr.io/owner/kinhive-web@sha256:…",
    		"deployed_at": "2026-11-03T12:15:03Z"
@@ -379,10 +385,18 @@ That runs `playbooks/deploy.yml`, i.e. the same `kinhive` role as the full site 
    runs, the measured container digests otherwise (`"tag": null` on a host that predates the
    record).
 
-A deploy without a tag (`playbooks/site.yml`, or `playbooks/deploy.yml` without
-`-e kinhive_image_tag`) runs the digest pins recorded in the compose file and records them with
-`"tag": null`. The image tag an operator can always re-enter is the one CI published, so
-`gh run list --workflow CI --branch main` and the record together answer "which build is this".
+Deploying `latest` again after CI promotes a new batch moves the hosts forward; no repository
+change is involved, and `scripts/release.sh status` (backed by the same record) answers which build
+each host actually runs. A build promoted as `sha-<short>` can still be deployed or rolled back to
+by name as long as GHCR keeps the tag.
+
+On a manual stack the same record is written by the helper instead of a play:
+
+```bash
+./release-state.sh pin --dir /opt/kinhive \
+    --backend-repo ghcr.io/kinhive/kinhive-backend \
+    --web-repo ghcr.io/kinhive/kinhive-web            # --tag sha-<short> to pin a build
+```
 
 ## Rolling back
 
@@ -416,28 +430,33 @@ hand (also after a `scripts/hot-patch.sh` deploy) with:
 deploy gate — /opt/kinhive
 
 gate           result detail
-images         PASS  backend ghcr.io/kinhive/kinhive-backend@sha256:f193…
-images         PASS  web ghcr.io/kinhive/kinhive-web@sha256:275e…
-binary         PASS  kinhive-backend matches the pinned image (3f2a91c4e7bd)
+images         PASS  backend ghcr.io/kinhive/kinhive-backend@sha256:… (recorded in .env)
+images         PASS  web ghcr.io/kinhive/kinhive-web@sha256:… (recorded in .env)
+binary         PASS  kinhive-backend matches the recorded image (3f2a91c4e7bd)
 data           PASS  /data/iroh is the named volume kinhive_backend-data; identity and event store present
 relay          PASS  https://euc1-1.relay.n0.iroh.link./; no iroh-canary lines since start
 connectionpath PASS  2 peer(s): 2 direct, 0 relay
 ```
 
-| Gate             | Measures                                                                                                                                            |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `images`         | the digest the container runs against the pin in the compose file (a tag pin fails)                                                                 |
-| `binary`         | the container's `kinhive-backend` against the pinned image's — `WARN` means a hot-patched build, so the digest no longer describes the running code |
-| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                             |
-| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                                   |
-| `connectionpath` | no known peer reports `connectionPath: unknown`; `SKIP` while no peer has joined                                                                    |
+| Gate             | Measures                                                                                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `images`         | the digest the container runs against the digest the host recorded in `.env` (or in `deploy-state.json` when `.env` has none); a tag or a missing record fails |
+| `binary`         | the container's `kinhive-backend` against the recorded image's — `WARN` means a hot-patched build, so the digest no longer describes the running code          |
+| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                                        |
+| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                                              |
+| `connectionpath` | no known peer reports `connectionPath: unknown`; `SKIP` while no peer has joined                                                                               |
+
+The `images` gate is what makes the host record binding: the compose defaults are `:latest`, so
+only the `.env` digest (or the release record) can tell a correctly recreated stack from one that
+silently followed a moved tag. A host with neither record fails instead of falling back to the
+compose default.
 
 The gate only reads (`docker inspect`/`cp`/`logs`/`exec` and the backend API — through the web
 container when the backend publishes no host port); it never restarts the stack.
 `--only <gate[,gate]>` measures a subset — a diagnostic aid, not a deploy path.
 
 The gate runs before the release record is written, so a host records only releases that passed
-it (§ Releasing an image tag).
+it (§ Releasing images).
 
 ## First boot (manual reference)
 
@@ -449,16 +468,22 @@ and for hosts where automation is not desired.
 git clone <this repo> && cd kinhive   # only for the compose file + docs
 cp docker-compose.prod.yml /opt/kinhive/
 cp scripts/deploy-gate.sh /opt/kinhive/
+cp scripts/release-state.sh /opt/kinhive/
 cd /opt/kinhive
 echo "IROH_BIND_PORT=20123" > .env           # per-host values
 echo "WEB_PORT=30123" >> .env
-docker compose -f docker-compose.prod.yml pull    # pulls the pinned digests
+./release-state.sh pin --dir . \
+    --backend-repo ghcr.io/kinhive/kinhive-backend \
+    --web-repo ghcr.io/kinhive/kinhive-web   # pulls latest, records the digests in .env
 docker compose -f docker-compose.prod.yml up -d
 ./deploy-gate.sh
 ```
 
-The compose file carries the digest pins, so the manual flow needs no image variables. A pin
-override in `.env` is only for a temporary rollback (§ Images).
+`pin` pulls the published image tag, resolves it to a digest on the host and writes the two
+references into `.env`; that file is the record the gate checks and what a later
+`docker compose up -d` keeps running. The compose file itself only names the `latest` tags. For a
+temporary rollback, run `pin --tag sha-<older>` (or write the older digests into `.env` by hand)
+and recreate the stack (§ Images).
 
 Then create a share in the web UI on host A, generate a ticket, and redeem it from host B's
 UI. Files sync directly between the two hosts over QUIC.
@@ -599,17 +624,18 @@ in `<private-secrets>/backend_admin_token_<host>`.
 
 ## Operations
 
-- **Upgrade:** run the playbook (§ Automated deployment) — it pulls the recorded pins, migrates
-  a shadowed data volume, backs the data volume up, recreates the stack, runs the deploy gate and
-  records the release. By hand: `docker compose -f docker-compose.prod.yml pull && docker compose
--f docker-compose.prod.yml up -d` (add `--profile proxy` to also pull/refresh Caddy), then
-  `./deploy-gate.sh` — the by-hand path writes no backup and no record.
+- **Upgrade:** `scripts/release.sh deploy` (§ Releasing images) resolves `latest` on each host,
+  backs the data volume up, recreates the stack, runs the deploy gate and records the release. By
+  hand: `docker compose -f docker-compose.prod.yml pull && docker compose
+-f docker-compose.prod.yml up -d` pulls and runs the `:latest` tags (add `--profile proxy` to also
+  pull/refresh Caddy) — that path writes no backup and no record, so run
+  `./release-state.sh pin` first when the host must keep a specific release, then
+  `./deploy-gate.sh`.
 - **Roll back an image:** `scripts/release.sh rollback` (§ Rolling back) redeploys the release the
   host recorded as previous, with the same backup and gate as a deploy. To pin a specific older
-  release, deploy its tag (`scripts/release.sh deploy sha-<older>`); on a manual setup put the
-  older digest in `KINHIVE_BACKEND_IMAGE` / `KINHIVE_WEB_IMAGE` in `.env` and recreate the stack,
-  then move the pin in `docker-compose.prod.yml` and the § Images block — the next playbook run
-  rewrites `.env` from the compose pins.
+  release, deploy its tag (`scripts/release.sh deploy sha-<older>`); on a manual setup run
+  `./release-state.sh pin --tag sha-<older>` (or write the older digests into `.env`) and recreate
+  the stack — the host record is the only place an image reference is kept.
 - **Rotate the admin token:** replace `<private-secrets>/backend_admin_token_<host>`
   and re-run the playbook (Ansible flow). On manual setups: delete
   `/data/iroh/admin.token` and restart the backend (or
@@ -653,9 +679,11 @@ in `<private-secrets>/backend_admin_token_<host>`.
   compose project name comes from the directory, so a second directory starts a second stack.
   Deploy from the directory the host was first deployed from, or set `kinhive_dir` in the
   private inventory (§ Data volume).
-- Deploy gate reports `images FAIL`: the pin and the running digest disagree (a `:latest` pull,
-  a locally built image, or an override that is not a digest). Pull the pinned reference and
-  re-run; `binary WARN` is the hot-patch case — re-run the playbook to restore the image build.
+- Deploy gate reports `images FAIL`: the container does not match the digest the host recorded —
+  a recreate followed a moved `:latest` tag, a local build replaced the image, or `.env` holds a
+  tag instead of a digest. Run `scripts/release.sh deploy` (or `release-state.sh pin`) and
+  recreate the stack; `binary WARN` is the hot-patch case — re-run the playbook to restore the
+  image build.
 - No login prompt (or an empty reply) on the public port: the `proxy` service is not
   running, or its Caddyfile host matcher does not match the `Host` header the mikr.us edge
   forwards. Check `docker compose logs proxy`; if the loopback probe passes but the outside

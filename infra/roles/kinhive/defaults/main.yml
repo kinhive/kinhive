@@ -1,16 +1,24 @@
 ---
 kinhive_dir: /opt/kinhive
 kinhive_compose_file: docker-compose.prod.yml
-# Compose file installed on the host. The released digest pins are read from the
-# copy that lands in kinhive_dir.
+# Compose file installed on the host. Its application image references are the
+# published `:latest` defaults; what a host actually runs is recorded on the host
+# (its .env and deploy-state.json), never in this file.
 kinhive_compose_src: "{{ playbook_dir }}/../../docker-compose.prod.yml"
 kinhive_image_owner: baterja
+# The published images every release comes from. The tag below is resolved to a
+# digest on each host; only that digest is written into .env and the release
+# record (docs/10-deployment.md § Images).
+kinhive_image_registry: ghcr.io
+kinhive_backend_image_repo: "{{ kinhive_image_registry }}/kinhive/kinhive-backend"
+kinhive_web_image_repo: "{{ kinhive_image_registry }}/kinhive/kinhive-web"
 kinhive_backend_stats_port: 46815
 kinhive_rust_log: info
-# Release input: a tag published for both images — `sha-<short>` from CI,
-# `latest`, a branch tag. Empty deploys the digest pins recorded in the compose
-# file (docs/10-deployment.md § Releasing an image tag).
-kinhive_image_tag: ""
+# Release input: a tag published for both images. `latest` (the default) deploys
+# the newest published images; `sha-<short>` or a branch tag pins that build.
+# `playbooks/rollback.yml` sets kinhive_rollback instead (docs/10-deployment.md
+# § Releasing images).
+kinhive_image_tag: latest
 # Set by playbooks/rollback.yml: redeploy the release recorded under "previous".
 kinhive_rollback: false
 # Pre-deploy archive of the backend-data volume; the deploy aborts before any
