@@ -282,6 +282,14 @@ Input can be provided in two ways:
 
 An enriched context document saved to `spdd/analysis/<file-name>.md` that transforms raw business requirements into a **strategic-level** analysis containing:
 
+The document MUST start with a `## Status` block:
+
+- `State: Active` — change to `Frozen`, `Superseded` or `Closed` when the decision lifecycle changes.
+- `Readiness:` — what remains before a Canvas; `Canvas-ready` when nothing is open.
+- `Source:` — the story issue (`#N`) or a short origin note.
+
+Then:
+
 - Original business requirements (preserved verbatim)
 - Domain concept identification (existing and new concepts, conceptual relationships, business rules — grounded in codebase exploration)
 - Strategic approach (solution direction, key design decisions, trade-offs, alternatives considered)
@@ -301,6 +309,7 @@ An enriched context document saved to `spdd/analysis/<file-name>.md` that transf
 - Do NOT modify any existing files in the codebase
 - Always read ALL `@` referenced files completely
 - Always create `spdd/analysis/` directory if it does not exist
+- Every analysis MUST start with the `## Status` block; a superseded record also names `Superseded-by:`
 - File name MUST follow the naming convention defined above
 - Use `GGQPA-XXX` if JIRA ticket number cannot be extracted from context
 - Acceptance Criteria coverage MUST assess every AC from the requirement

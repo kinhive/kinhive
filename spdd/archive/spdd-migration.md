@@ -865,7 +865,7 @@ flowchart LR
 
 Choose one from current `requirements/` or `spdd/analysis/` backlog. Good candidates:
 
-- `spdd/analysis/GGQPA-XXX-202605030940-[Analysis]-event-sourcing-adoption-roadmap.md` — architectural change, high SPDD value
+- `spdd/archive/analysis/GGQPA-XXX-202605030940-[Analysis]-event-sourcing-adoption-roadmap.md` — architectural change, high SPDD value
 - `spdd/archive/User-story-1/requirements/[User-story-1]backend-memory-budgets-and-regression-guards.md` — focused backend work
 - A new feature not yet started
 

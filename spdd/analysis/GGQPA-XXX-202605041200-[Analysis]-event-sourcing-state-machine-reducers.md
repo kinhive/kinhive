@@ -323,7 +323,7 @@ fn revoked_ticket_rejects_all_events() {
 
 ## Related Artifacts
 
-- `spdd/analysis/GGQPA-XXX-202605030940-[Analysis]-event-sourcing-adoption-roadmap.md` (initial analysis, superseded)
+- `spdd/archive/analysis/GGQPA-XXX-202605030940-[Analysis]-event-sourcing-adoption-roadmap.md` (initial analysis, superseded)
 - `packages/backend/src/store/` — existing SQLite stores (become projections)
 - `packages/backend/src/handlers/tickets.rs` — procedural ticket logic (first migration candidate)
 - `packages/backend/src/services/peer_service.rs` — enforcement cascade (migration candidate)

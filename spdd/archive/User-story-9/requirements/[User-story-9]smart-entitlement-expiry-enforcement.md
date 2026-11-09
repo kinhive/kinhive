@@ -81,7 +81,7 @@ The 10-second polling loop is functionally correct and adequate for current scal
 - `packages/backend/src/services/peer_service.rs` — current enforcement loop
 - `packages/backend/src/store/entitlement_store.rs` — `expire_due_entitlements_returning_ids`
 - `specs/authorization.md` § Periodic Authorization Enforcement
-- `spdd/analysis/GGQPA-XXX-202605030940-[Analysis]-event-sourcing-adoption-roadmap.md`
+- `spdd/archive/analysis/GGQPA-XXX-202605030940-[Analysis]-event-sourcing-adoption-roadmap.md`
 
 ## Archive
 
