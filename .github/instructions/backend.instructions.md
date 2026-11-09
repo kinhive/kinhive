@@ -26,7 +26,7 @@ Exceptions (not event-sourced by design):
 
 - Keep sync lifecycle and progress orchestration in src/sync.
 - Keep filesystem access and watcher behavior in src/fs.
-- Keep diff/reconciliation logic in src/reconciler.rs.
+- Keep diff/reconciliation logic in src/reconciler/.
 - Keep SQLite persistence and cursor paging in src/mirror_state.rs.
 - Avoid cross-cutting refactors that blur these ownership lines.
 

@@ -15,7 +15,7 @@ FILE="${1:-}"
 
 if [ -z "$FILE" ]; then
   echo "Usage: pnpm test:backend:related <file-path>"
-  echo "Example: pnpm test:backend:related packages/backend/src/reconciler.rs"
+  echo "Example: pnpm test:backend:related packages/backend/src/reconciler/engine.rs"
   exit 1
 fi
 
@@ -49,7 +49,7 @@ fi
 declare -A MAP
 
 # Single-file modules
-MAP["src/reconciler.rs"]="mirror_reconciliation"
+MAP["src/reconciler"]="mirror_reconciliation"
 MAP["src/auth.rs"]="auth_hook api_authorization api_trust"
 MAP["src/config.rs"]="api_node_info"
 MAP["src/blob_auth.rs"]="e2e_sync e2e_backend_multi_app"
