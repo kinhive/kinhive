@@ -2,6 +2,25 @@
 
 Living specification for frontend component behavior.
 
+## Contents
+
+- [App Shell and Drawer Navigation](#app-shell-and-drawer-navigation)
+- [Command Palette](#command-palette)
+- [Error Display](#error-display)
+- [Overview Tab](#overview-tab)
+- [Share Card](#share-card)
+- [Share Details](#share-details)
+- [Share and Join Forms](#share-and-join-forms)
+- [Tickets Tab](#tickets-tab)
+- [Peers Tab](#peers-tab)
+- [Settings](#settings)
+- [Hooks](#hooks)
+- [Optimistic Mutations (Cache Policies)](#optimistic-mutations-cache-policies)
+- [Rationale](#rationale)
+
+Statements carrying a `*-NNN` ID and the behavior bullets are normative. The
+`Rationale` section records why a decision was made; it is not a test contract.
+
 ---
 
 ## App Shell and Drawer Navigation
@@ -397,3 +416,30 @@ Frontend applies optimistic updates to the cache before server confirmation, wit
 ### Spec Links
 
 - Ticket mutation: see `specs/ticket-lifecycle.md § "Ticket Revocation"`.
+
+---
+
+## Rationale
+
+### Boot shell
+
+The shell renders synchronously so `#app` is never empty while the startup auth
+probe is pending. The header and navigation source are shared between the boot
+shell and the app so the drawer cannot drift between phases.
+
+### Primary action placement
+
+Below `lg` the header has no room for two labelled actions, so they move into
+the `Dodaj` sheet with one entry point; desktop keeps them inline. Rendering the
+sheet actions disabled while the boot shell is up preserves the layout without
+allowing an action before auth settles.
+
+### Tap targets
+
+The 44px floor follows the owner's 2026-10-29 decision and is the strictest
+direction of the Story 80/Story 82 criteria; fine pointers keep 40x40.
+
+### Optimistic mutations
+
+Cache updates land before the server confirms so the UI stays responsive; each
+mutation rolls back on failure rather than inventing a confirmed state.
