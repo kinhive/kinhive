@@ -3,6 +3,30 @@
 > Living specification — always reflects current expected behavior.
 > Updated in the same PR that changes behavior.
 
+## Contents
+
+- [Peer Identity via TLS](#-peer-identity-via-tls)
+- [Whitelist Enforcement](#-whitelist-enforcement)
+- [Blob-Level Authorization](#-blob-level-authorization)
+- [Whitelist and Trust Persistence](#-whitelist-and-trust-persistence)
+- [Ticket-Based Access](#-ticket-based-access)
+- [Re-Share Transitivity](#-re-share-transitivity)
+- [Transitive Re-Share Write Forward](#-transitive-re-share-write-forward)
+- [Entitlement Model](#-entitlement-model)
+- [Entitlement Claim Flow](#-entitlement-claim-flow)
+- [Self-Join Rejection](#-self-join-rejection)
+- [Entitlement Security Properties](#-entitlement-security-properties)
+- [Peer Revocation](#-peer-revocation)
+- [Per-Share Peer Revocation](#-per-share-peer-revocation)
+- [Ticket Revocation Cascade](#-ticket-revocation-cascade)
+- [Peer Grant Updates](#-peer-grant-updates)
+- [Periodic Authorization Enforcement](#-periodic-authorization-enforcement)
+- [Sync-Loop Pre-Cycle Authorization Check](#-sync-loop-pre-cycle-authorization-check)
+- [Defence-in-Depth Layers](#-defence-in-depth-layers)
+- [Directional Trust Model](#-directional-trust-model)
+- [Trust API Contract](#-trust-api-contract)
+- [Event Compaction](#-event-compaction)
+
 ## § Peer Identity via TLS
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md -->
