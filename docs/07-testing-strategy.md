@@ -2,6 +2,18 @@
 
 Kinhive uses a tiered testing approach to balance coverage with execution time. This document outlines the strategy and how to run each tier locally and in CI.
 
+## Contents
+
+- [Test Tiers](#test-tiers)
+- [Running Tests Locally](#running-tests-locally)
+- [CI/CD Pipeline](#cicd-pipeline)
+- [Port Isolation](#port-isolation)
+- [Adding New Tests](#adding-new-tests)
+- [Performance Tips](#performance-tips)
+- [Debugging Failed Tests](#debugging-failed-tests)
+- [References](#references)
+- [Frontend Testing Patterns](#frontend-testing-patterns)
+
 ## Test Tiers
 
 ### Tier 0: Unit (Very Fast, ~10–30s)
