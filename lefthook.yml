@@ -1,6 +1,11 @@
 pre-commit:
   parallel: true
   jobs:
+    # Blocks staged literals from SENSITIVE_PATTERNS_FILE when present; no-op otherwise.
+    - name: secret-guard
+      run: bash scripts/hooks/secret-guard.sh --staged
+      fail_text: "Blocked value from SENSITIVE_PATTERNS_FILE found in staged changes."
+
     # Read-only advisory — touches no files, safe to parallelize with anything.
     - name: advisory-spdd-lint
       run: bash scripts/hooks/advisory-spdd-lint.sh
@@ -54,6 +59,9 @@ prepare-commit-msg:
 
 commit-msg:
   commands:
+    secret-guard-msg:
+      run: bash scripts/hooks/secret-guard.sh --commit-msg {1}
+      fail_text: "Blocked value from SENSITIVE_PATTERNS_FILE found in commit message."
     spdd-instruction-gate:
       run: bash scripts/hooks/commitmsg-spdd-instruction-gate.sh {1}
       fail_text: "Include SPDD and Instructions-Read lines in commit message."
