@@ -277,7 +277,7 @@ async fn share_join_rejects_system_mount_download_target() -> anyhow::Result<()>
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(invite_resp.status(), StatusCode::OK);

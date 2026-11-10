@@ -35,7 +35,7 @@ async fn read_join_with_root_path_starts_background_sync_and_reports_progress() 
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(invite_resp.status(), StatusCode::OK);

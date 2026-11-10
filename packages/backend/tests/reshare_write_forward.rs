@@ -45,7 +45,7 @@ async fn create_invite(
     space_id: &str,
     edge_capability: Option<&str>,
 ) -> anyhow::Result<(StatusCode, serde_json::Value)> {
-    let mut body = serde_json::json!({ "spaceId": space_id });
+    let mut body = serde_json::json!({ "spaceId": space_id, "linkTtlSecs": 3600 });
     if let Some(edge) = edge_capability {
         body["edgeCapability"] = serde_json::json!(edge);
     }

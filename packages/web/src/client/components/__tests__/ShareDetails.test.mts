@@ -6,6 +6,15 @@ import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { t } from "../../i18n/index.mts";
 import { ShareDetails } from "../ShareDetails.tsrx";
 
+const mockApiRestClient = vi.hoisted(() => ({
+	listInvites: vi.fn(),
+	revokeEntitlement: vi.fn(),
+}));
+
+vi.mock("../../api-rest.mts", () => ({
+	apiRestClient: mockApiRestClient,
+}));
+
 const mockApiDataClient = vi.hoisted(() => ({
 	listShares: vi.fn(),
 	listSharePeers: vi.fn(),
@@ -14,6 +23,7 @@ const mockApiDataClient = vi.hoisted(() => ({
 	updatePeerGrant: vi.fn(),
 	createInvite: vi.fn(),
 	removeShare: vi.fn(),
+	revokeEntitlement: vi.fn(),
 	listShareConflicts: vi.fn(),
 	resolveConflict: vi.fn(),
 	resolveAllConflicts: vi.fn(),
@@ -88,6 +98,16 @@ describe("ShareDetails", () => {
 			entitlementId: "entitlement-1",
 			createdAt: "2024-01-15T10:30:00Z",
 			expiresAt: null,
+			linkExpiresAt: "2024-01-16T10:30:00Z",
+		});
+		mockApiRestClient.listInvites.mockResolvedValue([]);
+		mockApiRestClient.revokeEntitlement.mockResolvedValue({
+			entitlementId: "entitlement-1",
+			issuedTicketId: "ticket-1",
+			status: "revoked",
+			maxUses: 1,
+			useCount: 0,
+			createdAt: "2024-01-15T10:30:00Z",
 		});
 		Object.defineProperty(navigator, "clipboard", {
 			value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -124,12 +144,23 @@ describe("ShareDetails", () => {
 		expect(mockApiDataClient.createInvite).toHaveBeenCalledWith(
 			expect.objectContaining({
 				spaceId: "share-1",
+				linkTtlSecs: 24 * 60 * 60,
 				constraints: expect.arrayContaining([
 					expect.objectContaining({ type: "max_uses", max: 1 }),
 					expect.objectContaining({ type: "expires_after" }),
 				]),
 			}),
 		);
+		const payload = mockApiDataClient.createInvite.mock.calls[0]?.[0] as {
+			expiresAt?: string;
+		};
+		const oneYearMs = 365 * 24 * 60 * 60 * 1000;
+		expect(
+			Math.abs(
+				new Date(payload.expiresAt as string).getTime() -
+					(Date.now() + oneYearMs),
+			),
+		).toBeLessThan(5 * 60 * 1000);
 		expect(onTicketIssued).toHaveBeenCalled();
 		expect(
 			(target.querySelector("textarea") as HTMLTextAreaElement).value,
@@ -247,5 +278,86 @@ describe("ShareDetails", () => {
 			shareId: "share-1",
 			strategy: "keep_local",
 		});
+	});
+
+	it("omits the access deadline when No term is chosen", async () => {
+		const target = mountShareDetails();
+		await flushAsync();
+
+		const noTerm = Array.from(target.querySelectorAll("label")).find(
+			(label) => label.textContent?.trim() === t("details.noAccessTerm"),
+		);
+		const checkbox = noTerm?.querySelector(
+			"input[type=checkbox]",
+		) as HTMLInputElement;
+		expect(checkbox).toBeTruthy();
+		checkbox.checked = true;
+		checkbox.dispatchEvent(new Event("input", { bubbles: true }));
+		await flushAsync();
+
+		const createButton = Array.from(target.querySelectorAll("button")).find(
+			(button) => button.textContent?.trim() === t("details.createLinkButton"),
+		) as HTMLButtonElement;
+		createButton.click();
+		await flushAsync();
+
+		const payload = mockApiDataClient.createInvite.mock.calls[0]?.[0] as {
+			expiresAt?: string;
+			linkTtlSecs?: number;
+			constraints: Array<{ type: string }>;
+		};
+		expect(payload.linkTtlSecs).toBe(24 * 60 * 60);
+		expect(payload.expiresAt).toBeUndefined();
+		expect(
+			payload.constraints.some(
+				(constraint) => constraint.type === "expires_after",
+			),
+		).toBe(false);
+	});
+
+	it("labels revoking an unclaimed invite as revoking the invite", async () => {
+		mockApiRestClient.listInvites.mockResolvedValue([
+			{
+				entitlementId: "ent-pending",
+				status: "pending",
+				createdAt: "2024-01-15T10:30:00Z",
+				expiresAt: null,
+				linkExpiresAt: "2024-01-16T10:30:00Z",
+			},
+			{
+				entitlementId: "ent-claimed",
+				status: "claimed",
+				createdAt: "2024-01-15T10:30:00Z",
+				expiresAt: null,
+				linkExpiresAt: "2024-01-16T10:30:00Z",
+			},
+			{
+				entitlementId: "ent-expired",
+				status: "expired",
+				createdAt: "2024-01-15T10:30:00Z",
+				expiresAt: null,
+				linkExpiresAt: "2024-01-16T10:30:00Z",
+			},
+		]);
+		const target = mountShareDetails();
+		await flushAsync();
+		await flushAsync();
+
+		const labels = Array.from(target.querySelectorAll("button")).map((button) =>
+			button.textContent?.trim(),
+		);
+		expect(labels).toContain(t("details.revokeInvite"));
+		expect(labels).toContain(t("details.revokeAccess"));
+		expect(target.textContent).toContain(t("links.status.off"));
+
+		const revokeInvite = Array.from(target.querySelectorAll("button")).find(
+			(button) => button.textContent?.trim() === t("details.revokeInvite"),
+		) as HTMLButtonElement;
+		revokeInvite.click();
+		await flushAsync();
+
+		expect(mockApiDataClient.revokeEntitlement).toHaveBeenCalledWith(
+			"ent-pending",
+		);
 	});
 });

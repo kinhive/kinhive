@@ -3,6 +3,7 @@ import type {
 	BulkConflictResolveInput,
 	ConflictResolveInput,
 	DiscoverableEntry,
+	EntitlementRecord,
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteRedeemInput,
@@ -124,6 +125,19 @@ export const mutationPolicyMap = {
 		resolveInvalidateKeys: () => [
 			queryKeys.ticketsIssued(),
 			queryKeys.activity(),
+		],
+	},
+	entitlementRevoke: {
+		metadata: {
+			hints: ["peers", "activity", "shares", "tickets.issued"],
+			highRisk: true,
+		},
+		resolveInvalidateKeys: () => [
+			queryKeys.peers(),
+			queryKeys.activity(),
+			queryKeys.shares(),
+			["shares", "peers"],
+			queryKeys.ticketsIssued(),
 		],
 	},
 	peerRevoke: {
@@ -348,6 +362,16 @@ export function revokeTicketWithPolicy(
 		variables: input,
 		execute: (variables) => apiRestClient.revokeTicket(variables),
 		optimistic: optimisticRevokeTicket,
+	});
+}
+
+export function revokeEntitlementWithPolicy(
+	entitlementId: string,
+): Promise<EntitlementRecord> {
+	return runMutation({
+		name: "entitlementRevoke",
+		variables: entitlementId,
+		execute: (variables) => apiRestClient.revokeEntitlement(variables),
 	});
 }
 

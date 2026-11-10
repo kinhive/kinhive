@@ -2,7 +2,7 @@ mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
-use kinhive_backend::event_emitter::{emit, peer_event, ticket_event};
+use kinhive_backend::event_emitter::{emit, emit_strict, peer_event, ticket_event};
 use kinhive_backend::ticket_policy::TicketStatus;
 use kinhive_backend::ticket_reducer::TicketEvent;
 use std::str::FromStr;
@@ -30,7 +30,7 @@ async fn peer_grant_update_changes_capability() -> anyhow::Result<()> {
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             let invite_json = json_body(invite_resp).await?;
@@ -153,7 +153,7 @@ async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_a_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_a_id),
                 )?)
                 .await?;
             let invite_a_json = json_body(invite_a_resp).await?;
@@ -171,7 +171,7 @@ async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
             let invite_b_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_b_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_b_id),
                 )?)
                 .await?;
             let invite_b_json = json_body(invite_b_resp).await?;
@@ -341,7 +341,7 @@ async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
         let share_id = share["id"].as_str().unwrap().to_string();
 
         // Issue an invite
-        let issue_body = serde_json::json!({ "spaceId": &share_id });
+        let issue_body = serde_json::json!({ "spaceId": &share_id, "linkTtlSecs": 3600 });
         let resp = app
             .clone()
             .oneshot(post_json("/api/invites/create", issue_body.to_string())?)
@@ -442,7 +442,7 @@ async fn ticket_revoke_cascades_to_projected_peer_access() -> anyhow::Result<()>
         let share_id = share["id"].as_str().unwrap().to_string();
 
         // Issue an invite
-        let issue_body = serde_json::json!({ "spaceId": &share_id });
+        let issue_body = serde_json::json!({ "spaceId": &share_id, "linkTtlSecs": 3600 });
         let resp = app
             .clone()
             .oneshot(post_json("/api/invites/create", issue_body.to_string())?)
@@ -542,10 +542,11 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
         let share = json_body(resp).await?;
         let share_id = share["id"].as_str().unwrap().to_string();
 
-        // Issue an invite with a 1-second expiry
-        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(1)).to_rfc3339();
+        // Issue an invite with a short access window; the link may not outlive it.
+        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(2)).to_rfc3339();
         let issue_body = serde_json::json!({
             "spaceId": &share_id,
+            "linkTtlSecs": 1,
             "expiresAt": &expires_at,
         });
         let resp = app
@@ -628,10 +629,11 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
         let created = json_body(resp).await?;
         let share_id = created["id"].as_str().unwrap().to_owned();
 
-        // Issue an invite that expires in ~1 second
-        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(1)).to_rfc3339();
+        // Issue an invite that expires in ~2 seconds; the link may not outlive it.
+        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(2)).to_rfc3339();
         let body = serde_json::json!({
             "spaceId": share_id,
+            "linkTtlSecs": 1,
             "expiresAt": expires_at,
         });
         let resp = app
@@ -695,6 +697,10 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
 }
 
 /// Seeds a share with an already-expired entitlement and one peer grant for it.
+///
+/// The events are written directly: the create API refuses a link that outlives
+/// its access, and this fixture needs the shape of an invite whose access
+/// window has already elapsed.
 async fn seed_expired_entitlement_grant(
     app: &axum::Router,
     state: &std::sync::Arc<kinhive_backend::AppState>,
@@ -710,30 +716,52 @@ async fn seed_expired_entitlement_grant(
     let share = json_body(resp).await?;
     let share_id = share["id"].as_str().unwrap().to_string();
 
+    let ticket_id = format!("ticket-{peer}");
+    let ent_id = format!("entitlement-{peer}");
+    let created_at = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
     let expires_at = (chrono::Utc::now() - chrono::Duration::seconds(5)).to_rfc3339();
-    let resp = app
-        .clone()
-        .oneshot(post_json(
-            "/api/invites/create",
-            serde_json::json!({ "spaceId": &share_id, "expiresAt": &expires_at }).to_string(),
-        )?)
-        .await?;
-    let invite = json_body(resp).await?;
-    let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
-
-    emit(
+    emit_strict(
         &state.ticket_store,
-        &[peer_event(
-            peer,
-            kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
-                node_id: peer.to_string(),
-                share_id: share_id.clone(),
-                capability: "Read".to_string(),
-                entitlement_id: Some(ent_id.clone()),
-            },
-        )],
+        &[
+            ticket_event(
+                &ticket_id,
+                TicketEvent::Issued {
+                    ticket_id: ticket_id.clone(),
+                    share_id: share_id.clone(),
+                    mode: "Read".to_string(),
+                    ticket: format!("ticket-string-{peer}"),
+                    created_at,
+                    expires_at: Some(expires_at),
+                    link_expires_at: None,
+                    constraints: vec![kinhive_backend::ticket_policy::TicketConstraint::MaxUses {
+                        max: 1,
+                    }],
+                    cedar_policy: None,
+                    entitlement_count: 1,
+                    max_uses_per_entitlement: 1,
+                },
+            ),
+            ticket_event(
+                &ticket_id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: ent_id.clone(),
+                    max_uses: 1,
+                    link_expires_at: None,
+                },
+            ),
+            peer_event(
+                peer,
+                kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(ent_id.clone()),
+                },
+            ),
+        ],
     )
-    .await;
+    .await
+    .expect("seed expired entitlement events");
 
     Ok((share_id, ent_id))
 }
@@ -843,6 +871,7 @@ async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Resul
                 "/api/invites/create",
                 serde_json::json!({
                     "spaceId": &share_id,
+                    "linkTtlSecs": 1,
                     "constraints": [{"type": "expires_after", "durationSecs": 1}],
                 })
                 .to_string(),
@@ -940,7 +969,7 @@ async fn share_with_invite(app: &axum::Router, name: &str) -> anyhow::Result<(St
         .clone()
         .oneshot(post_json(
             "/api/invites/create",
-            serde_json::json!({ "spaceId": &share_id }).to_string(),
+            serde_json::json!({ "spaceId": &share_id, "linkTtlSecs": 3600 }).to_string(),
         )?)
         .await?;
     let invite = json_body(resp).await?;
@@ -1008,6 +1037,7 @@ async fn entitlement_revoke_leaves_sibling_grants_untouched() -> anyhow::Result<
                 TicketEvent::EntitlementCreated {
                     entitlement_id: ent_b.clone(),
                     max_uses: 1,
+                    link_expires_at: None,
                 },
             )],
         )
@@ -1042,6 +1072,134 @@ async fn entitlement_revoke_leaves_sibling_grants_untouched() -> anyhow::Result<
         assert!(
             state.read_sync.stop_doc(&doc_id).await,
             "sibling's sync must keep running"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+#[tokio::test]
+async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"lapsed-link-sweep","rootPath":null}"#,
+            )?)
+            .await?;
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        let expires_at = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({
+                    "spaceId": &share_id,
+                    "linkTtlSecs": 1,
+                    "expiresAt": &expires_at,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let invite = json_body(resp).await?;
+        let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
+
+        // A bound multi-use sibling whose link also lapses: without the guard it
+        // projects Expired and its holder can no longer re-claim.
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({
+                    "spaceId": &share_id,
+                    "linkTtlSecs": 1,
+                    "constraints": [{"type": "max_uses", "max": 2}],
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let sibling = json_body(resp).await?;
+        let sibling_id = sibling["entitlementId"].as_str().unwrap().to_string();
+        let peer = "lapsed-link-peer";
+        let ticket_id = state
+            .ticket_store
+            .projected_entitlement_by_id(&sibling_id)
+            .await?
+            .expect("sibling entitlement projects")
+            .issued_ticket_id;
+        emit(
+            &state.ticket_store,
+            &[ticket_event(
+                &ticket_id,
+                TicketEvent::EntitlementClaimed {
+                    entitlement_id: sibling_id.clone(),
+                    claimer_node_id: peer.to_string(),
+                },
+            )],
+        )
+        .await;
+        grant_for(&state, peer, &share_id, &sibling_id).await;
+
+        // The link lapses while the access it grants is still running.
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 0, "an unredeemed link expiring revokes nothing");
+
+        let ticket = state
+            .ticket_store
+            .list_projected_issued_tickets()
+            .await?
+            .into_iter()
+            .find(|ticket| ticket.share_id == share_id)
+            .expect("ticket projects");
+        assert_eq!(
+            ticket.status,
+            TicketStatus::Pending,
+            "a lapsed link must not expire the ticket's access"
+        );
+
+        let entitlement = state
+            .ticket_store
+            .projected_entitlement_by_id(&ent_id)
+            .await?
+            .expect("entitlement projects");
+        assert_eq!(
+            entitlement.status,
+            TicketStatus::Expired,
+            "the invite list reports the lapsed link as expired"
+        );
+        assert!(
+            !entitlement.expiry_cascade_done,
+            "a lapsed link writes no expiry event and cascades to nothing"
+        );
+
+        let sibling = state
+            .ticket_store
+            .projected_entitlement_by_id(&sibling_id)
+            .await?
+            .expect("sibling entitlement projects");
+        assert_eq!(
+            sibling.status,
+            TicketStatus::Pending,
+            "a bound multi-use invite keeps its access"
+        );
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(peer)
+            .await?;
+        assert!(
+            grants.iter().any(|grant| {
+                grant.granted_via_entitlement_id.as_deref() == Some(sibling_id.as_str())
+            }),
+            "the sibling's grant must survive a lapsed sibling link"
         );
         Ok(())
     })

@@ -1536,7 +1536,8 @@
       "InviteCreateInput": {
         "type": "object",
         "required": [
-          "spaceId"
+          "spaceId",
+          "linkTtlSecs"
         ],
         "properties": {
           "constraints": {
@@ -1562,7 +1563,13 @@
               "string",
               "null"
             ],
-            "description": "Optional expiry timestamp (RFC 3339)."
+            "description": "Optional expiry timestamp (RFC 3339) of the access this invite grants."
+          },
+          "linkTtlSecs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lifetime of the invite link in seconds, counted from creation.",
+            "minimum": 1
           },
           "spaceId": {
             "type": "string",
@@ -1576,6 +1583,7 @@
           "invite",
           "entitlementId",
           "createdAt",
+          "linkExpiresAt",
           "edgeCapability"
         ],
         "properties": {
@@ -1596,11 +1604,15 @@
               "string",
               "null"
             ],
-            "description": "Optional expiry timestamp."
+            "description": "Optional expiry timestamp of the access the invite grants."
           },
           "invite": {
             "type": "string",
             "description": "The compact invite string to share with the joiner."
+          },
+          "linkExpiresAt": {
+            "type": "string",
+            "description": "Deadline for redeeming this invite."
           }
         }
       },
@@ -1622,7 +1634,15 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Expiry of the access this invite granted."
+          },
+          "linkExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Deadline for redeeming this invite."
           },
           "status": {
             "$ref": "#/components/schemas/TicketStatus"

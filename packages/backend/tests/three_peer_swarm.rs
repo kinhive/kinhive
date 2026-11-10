@@ -44,7 +44,7 @@ async fn issue_invite(
     space_id: &str,
     constraints: Option<&str>,
 ) -> anyhow::Result<(StatusCode, serde_json::Value)> {
-    let mut body = serde_json::json!({ "spaceId": space_id });
+    let mut body = serde_json::json!({ "spaceId": space_id, "linkTtlSecs": 3600 });
     if let Some(constraints) = constraints {
         body["constraints"] = serde_json::from_str(constraints)?;
     }

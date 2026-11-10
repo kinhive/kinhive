@@ -27,6 +27,7 @@ export type InviteCreateInput = Schemas["InviteCreateInput"];
 export type InviteCreateResponse = Schemas["InviteCreateResponse"];
 export type InviteRedeemInput = Schemas["InviteRedeemInput"];
 export type InviteListItem = Schemas["InviteListItem"];
+export type EntitlementRecord = Schemas["EntitlementRecord"];
 export type TicketRevokeInput = Schemas["TicketRevokeInput"];
 export type PeerRevokeInput = Schemas["PeerRevokeInput"];
 export type PeerGrantUpdateInput = Schemas["PeerGrantUpdateInput"];

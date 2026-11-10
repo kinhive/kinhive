@@ -37,6 +37,7 @@ fn issued_event() -> TicketEvent {
         cedar_policy: None,
         entitlement_count: 1,
         max_uses_per_entitlement: 5,
+        link_expires_at: None,
     }
 }
 
@@ -44,6 +45,7 @@ fn entitlement_created(index: usize) -> TicketEvent {
     TicketEvent::EntitlementCreated {
         entitlement_id: format!("entitlement-{index}"),
         max_uses: 5,
+        link_expires_at: None,
     }
 }
 

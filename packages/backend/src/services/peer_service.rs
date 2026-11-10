@@ -265,6 +265,24 @@ pub async fn update_peer_grant(
         .ok_or_else(|| AppError::not_found("no grant found for this peer and share"))
 }
 
+/// Whether an entitlement's access window has elapsed.
+///
+/// The entitlement's own deadline and the ticket's deadline are the same clock
+/// for invites; either one having passed means the access is over. A lapsed
+/// link deadline is deliberately not part of this check: an unredeemed link
+/// expiring revokes nothing.
+fn access_deadline_lapsed(
+    ticket: &crate::store::ticket_store::StoredIssuedTicket,
+    entitlement: &crate::entitlement_store::StoredEntitlement,
+) -> bool {
+    let lapsed = |deadline: Option<&str>| {
+        deadline
+            .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+            .is_some_and(|deadline| chrono::Utc::now() >= deadline)
+    };
+    lapsed(entitlement.expires_at.as_deref()) || lapsed(ticket.expires_at.as_deref())
+}
+
 /// Run one cycle of periodic authorization enforcement.
 ///
 /// 1. Expires entitlements past their `expires_at` deadline.
@@ -307,6 +325,13 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         let mut all_expired = !entitlements.is_empty();
         for entitlement in &entitlements {
             if entitlement.status == TicketStatus::Expired {
+                // A lapsed link deadline is derived state: it is read as expired
+                // but writes nothing and cascades to nothing. Only an elapsed
+                // access window expires the entitlement and its grants.
+                if !access_deadline_lapsed(ticket, entitlement) {
+                    all_expired = false;
+                    continue;
+                }
                 has_expired = true;
                 if !entitlement.expiry_cascade_done {
                     expired_entitlements

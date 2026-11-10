@@ -42,7 +42,7 @@ async fn peers_list_includes_joined_peer() -> anyhow::Result<()> {
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -116,7 +116,7 @@ async fn peers_list_reports_direct_path_after_join() -> anyhow::Result<()> {
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -233,7 +233,7 @@ async fn peer_revoke_removes_peer_from_list() -> anyhow::Result<()> {
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             let invite_json = json_body(invite_resp).await?;
@@ -299,7 +299,7 @@ async fn share_peers_lists_joined_peer_with_capability() -> anyhow::Result<()> {
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             let invite_json = json_body(invite_resp).await?;

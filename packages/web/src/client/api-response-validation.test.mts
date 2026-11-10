@@ -169,7 +169,11 @@ describe("api response validation", () => {
 				],
 				[
 					"createInvite",
-					() => apiRestClient.createInvite({ spaceId: "space-1" }),
+					() =>
+						apiRestClient.createInvite({
+							spaceId: "space-1",
+							linkTtlSecs: 3600,
+						}),
 				],
 				["listInvites", () => apiRestClient.listInvites("space-1")],
 				[

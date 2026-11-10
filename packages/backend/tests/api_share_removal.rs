@@ -56,7 +56,7 @@ async fn remove_share_revokes_pending_tickets() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -216,7 +216,7 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
                 .clone()
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -268,7 +268,7 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
                 .clone()
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             // The iroh doc still exists after share removal, so invite generation

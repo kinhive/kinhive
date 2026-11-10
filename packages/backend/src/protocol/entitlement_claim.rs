@@ -220,7 +220,18 @@ impl EntitlementClaimHandler {
             }
         }
 
-        if matches!(ent.status, TicketStatus::Revoked | TicketStatus::Expired) {
+        if matches!(ent.status, TicketStatus::Revoked) {
+            return EntitlementClaimResponse::deny("entitlement unavailable");
+        }
+
+        // A never-claimed entitlement is redeemable only until its link deadline.
+        // The projection already reads such a row as expired; naming the link
+        // keeps the deny reason distinct from an access expiry.
+        if ent.grantee_node_id.is_none() && is_past_deadline(ent.link_expires_at.as_deref()) {
+            return EntitlementClaimResponse::deny("invite link expired");
+        }
+
+        if matches!(ent.status, TicketStatus::Expired) {
             return EntitlementClaimResponse::deny("entitlement unavailable");
         }
 
@@ -421,6 +432,13 @@ impl ProtocolHandler for EntitlementClaimHandler {
     }
 }
 
+/// Whether a deadline timestamp (RFC 3339) has been reached.
+pub(crate) fn is_past_deadline(deadline: Option<&str>) -> bool {
+    deadline
+        .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+        .is_some_and(|deadline| chrono::Utc::now() >= deadline.with_timezone(&chrono::Utc))
+}
+
 /// Client-side helper: open an entitlement-claim connection to `owner` and
 /// wait for the ack.
 ///
@@ -457,4 +475,292 @@ pub async fn claim_entitlement_remote(
         serde_json::from_slice(&resp_bytes).context("deserialize response")?;
 
     Ok(resp)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::domain::event_emitter::{emit_strict, ticket_event};
+    use crate::domain::ticket_reducer::TicketEvent;
+    use crate::store::event_store::EventRecord;
+    use crate::ticket_policy::{TicketPolicyEngine, default_constraints};
+
+    const SHARE_ID: &str = "share-1";
+    const TICKET_ID: &str = "ticket-1";
+    const ENTITLEMENT_ID: &str = "entitlement-1";
+    const TICKET_STRING: &str = "ticket-string";
+
+    struct Fixture {
+        handler: EntitlementClaimHandler,
+        store: Arc<SqliteTicketStore>,
+        _dir: tempfile::TempDir,
+    }
+
+    fn rfc3339(offset_secs: i64) -> String {
+        (chrono::Utc::now() + chrono::Duration::seconds(offset_secs)).to_rfc3339()
+    }
+
+    impl Fixture {
+        async fn with_deadlines(link_expires_at: Option<&str>, expires_at: Option<&str>) -> Self {
+            Self::with_deadlines_and_uses(link_expires_at, expires_at, 1).await
+        }
+
+        async fn with_deadlines_and_uses(
+            link_expires_at: Option<&str>,
+            expires_at: Option<&str>,
+            max_uses: u64,
+        ) -> Self {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let store = Arc::new(
+                SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+                    .await
+                    .expect("store init"),
+            );
+            let created_at = chrono::Utc::now().to_rfc3339();
+            let created_ts = chrono::DateTime::parse_from_rfc3339(&created_at)
+                .expect("created at")
+                .timestamp();
+            let constraints = default_constraints();
+            let cedar_policy = TicketPolicyEngine::generate_permit_policy(
+                TICKET_ID,
+                SHARE_ID,
+                &constraints,
+                created_ts,
+            );
+            let events = vec![
+                ticket_event(
+                    TICKET_ID,
+                    TicketEvent::Issued {
+                        ticket_id: TICKET_ID.into(),
+                        share_id: SHARE_ID.into(),
+                        mode: "Read".into(),
+                        ticket: TICKET_STRING.into(),
+                        created_at,
+                        expires_at: expires_at.map(str::to_string),
+                        link_expires_at: link_expires_at.map(str::to_string),
+                        constraints,
+                        cedar_policy: Some(cedar_policy),
+                        entitlement_count: 1,
+                        max_uses_per_entitlement: max_uses,
+                    },
+                ),
+                ticket_event(
+                    TICKET_ID,
+                    TicketEvent::EntitlementCreated {
+                        entitlement_id: ENTITLEMENT_ID.into(),
+                        max_uses,
+                        link_expires_at: link_expires_at.map(str::to_string),
+                    },
+                ),
+            ];
+            emit_strict(&store, &events).await.expect("seed events");
+            let handler = EntitlementClaimHandler::new(
+                store.clone(),
+                AuthHook::new(),
+                Arc::new(TicketPolicyEngine::new().expect("policy engine")),
+            );
+            Self {
+                handler,
+                store,
+                _dir: dir,
+            }
+        }
+
+        async fn claim(&self, node_id: &str) -> EntitlementClaimResponse {
+            self.handler
+                .process(
+                    node_id.to_string(),
+                    EntitlementClaimRequest {
+                        ticket: TICKET_STRING.into(),
+                        entitlement_id: ENTITLEMENT_ID.into(),
+                    },
+                )
+                .await
+        }
+
+        async fn entitlement(&self) -> crate::entitlement_store::StoredEntitlement {
+            self.store
+                .projected_entitlement_by_id(ENTITLEMENT_ID)
+                .await
+                .expect("projection")
+                .expect("entitlement")
+        }
+
+        async fn seed_claim(&self, node_id: &str) {
+            emit_strict(
+                &self.store,
+                &[ticket_event(
+                    TICKET_ID,
+                    TicketEvent::EntitlementClaimed {
+                        entitlement_id: ENTITLEMENT_ID.into(),
+                        claimer_node_id: node_id.into(),
+                    },
+                )],
+            )
+            .await
+            .expect("seed claim");
+        }
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+    #[tokio::test]
+    async fn claim_after_link_deadline_is_denied() {
+        let fixture = Fixture::with_deadlines(Some(&rfc3339(-60)), None).await;
+
+        let response = fixture.claim("peer-a").await;
+
+        assert!(!response.ok, "a lapsed link must be refused");
+        assert_eq!(response.error.as_deref(), Some("invite link expired"));
+        let entitlement = fixture.entitlement().await;
+        assert!(
+            entitlement.grantee_node_id.is_none(),
+            "a denied claim must not bind the entitlement"
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[tokio::test]
+    async fn claim_before_link_deadline_survives_the_deadline_once_claimed() {
+        let fixture = Fixture::with_deadlines(Some(&rfc3339(5)), Some(&rfc3339(3600))).await;
+
+        let first = fixture.claim("peer-a").await;
+        assert!(first.ok, "a claim inside the link window must pass");
+
+        tokio::time::sleep(Duration::from_secs(6)).await;
+
+        let second = fixture.claim("peer-a").await;
+        assert!(
+            second.ok,
+            "a claimed entitlement ignores the link deadline: {:?}",
+            second.error
+        );
+        assert_eq!(
+            fixture.entitlement().await.grantee_node_id.as_deref(),
+            Some("peer-a")
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+    #[tokio::test]
+    async fn a_bound_multi_use_entitlement_keeps_its_access_after_the_link_lapses() {
+        let fixture =
+            Fixture::with_deadlines_and_uses(Some(&rfc3339(-60)), Some(&rfc3339(3600)), 3).await;
+        fixture.seed_claim("peer-a").await;
+
+        let entitlement = fixture.entitlement().await;
+        assert_eq!(
+            entitlement.status,
+            TicketStatus::Pending,
+            "a partially used invite stays redeemable by its bound grantee"
+        );
+
+        let response = fixture.claim("peer-a").await;
+        assert!(
+            response.ok,
+            "the link clock must not deny the bound grantee: {:?}",
+            response.error
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[tokio::test]
+    async fn legacy_issued_event_without_link_deadline_claims_unchanged() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let store = Arc::new(
+            SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+                .await
+                .expect("store init"),
+        );
+        let created_at = chrono::Utc::now().to_rfc3339();
+        let created_ts = chrono::DateTime::parse_from_rfc3339(&created_at)
+            .expect("created at")
+            .timestamp();
+        let cedar_policy = TicketPolicyEngine::generate_permit_policy(
+            TICKET_ID,
+            SHARE_ID,
+            &default_constraints(),
+            created_ts,
+        );
+        // Payload shape written before invites had a lifetime of their own.
+        let issued = serde_json::json!({
+            "Issued": {
+                "ticket_id": TICKET_ID,
+                "share_id": SHARE_ID,
+                "mode": "Read",
+                "ticket": TICKET_STRING,
+                "created_at": created_at,
+                "expires_at": null,
+                "constraints": [{"type": "max_uses", "max": 1}],
+                "cedar_policy": cedar_policy,
+                "entitlement_count": 1,
+                "max_uses_per_entitlement": 1,
+            }
+        });
+        let stored = store
+            .append_events(&[
+                EventRecord {
+                    stream_id: format!("ticket:{TICKET_ID}"),
+                    event_type: "TicketIssued".into(),
+                    payload: issued.to_string(),
+                    metadata: None,
+                },
+                EventRecord {
+                    stream_id: format!("ticket:{TICKET_ID}"),
+                    event_type: "EntitlementCreated".into(),
+                    payload: serde_json::json!({
+                        "EntitlementCreated": {
+                            "entitlement_id": ENTITLEMENT_ID,
+                            "max_uses": 1,
+                        }
+                    })
+                    .to_string(),
+                    metadata: None,
+                },
+            ])
+            .await
+            .expect("append legacy events");
+        store
+            .refresh_projection_caches_for_events(&stored)
+            .await
+            .expect("project legacy events");
+
+        let ticket = store
+            .get_projected_issued_ticket(TICKET_ID)
+            .await
+            .expect("projection")
+            .expect("ticket");
+        assert_eq!(ticket.link_expires_at, None);
+        assert_eq!(
+            store
+                .projected_entitlement_by_id(ENTITLEMENT_ID)
+                .await
+                .expect("projection")
+                .expect("entitlement")
+                .link_expires_at,
+            None
+        );
+
+        let handler = EntitlementClaimHandler::new(
+            store.clone(),
+            AuthHook::new(),
+            Arc::new(TicketPolicyEngine::new().expect("policy engine")),
+        );
+        let response = handler
+            .process(
+                "peer-a".to_string(),
+                EntitlementClaimRequest {
+                    ticket: TICKET_STRING.into(),
+                    entitlement_id: ENTITLEMENT_ID.into(),
+                },
+            )
+            .await;
+        assert!(
+            response.ok,
+            "legacy invites claim as before: {:?}",
+            response.error
+        );
+    }
 }

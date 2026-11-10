@@ -6,6 +6,7 @@ import type {
 	ConflictResolveInput,
 	ConflictResolveResponse,
 	DiscoverableEntry,
+	EntitlementRecord,
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteListItem,
@@ -123,6 +124,7 @@ export interface ApiRestClient {
 	removeShare(input: ShareRemoveInput): Promise<void>;
 	createInvite(input: InviteCreateInput): Promise<InviteCreateResponse>;
 	listInvites(spaceId: string): Promise<InviteListItem[]>;
+	revokeEntitlement(entitlementId: string): Promise<EntitlementRecord>;
 	getShareSyncProgress(shareId: string): Promise<SyncProgress | null>;
 	listMounts(): Promise<MountInfo[]>;
 	listActivity(): Promise<ActivityEvent[]>;
@@ -183,6 +185,11 @@ export const apiRestClient: ApiRestClient = {
 			z.array(schemas.InviteListItem),
 			{ method: "GET" },
 		),
+	revokeEntitlement: (entitlementId) =>
+		request("entitlements/revoke", schemas.EntitlementRecord, {
+			method: "POST",
+			body: JSON.stringify({ entitlementId }),
+		}),
 	getShareSyncProgress: (shareId) =>
 		request(
 			`shareSyncProgress?shareId=${encodeURIComponent(shareId)}`,

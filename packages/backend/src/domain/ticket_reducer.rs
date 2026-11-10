@@ -53,6 +53,10 @@ pub enum TicketEvent {
         ticket: String,
         created_at: String,
         expires_at: Option<String>,
+        /// Deadline for redeeming the invite carried by this ticket; absent in
+        /// events written before invites had a lifetime of their own.
+        #[serde(default)]
+        link_expires_at: Option<String>,
         constraints: TicketConstraints,
         cedar_policy: Option<String>,
         entitlement_count: u64,
@@ -62,6 +66,10 @@ pub enum TicketEvent {
     EntitlementCreated {
         entitlement_id: String,
         max_uses: u64,
+        /// Deadline for redeeming this entitlement's invite. Absent in events
+        /// written before invites had a lifetime of their own.
+        #[serde(default)]
+        link_expires_at: Option<String>,
     },
     /// A consumer peer claimed an entitlement.
     EntitlementClaimed {
@@ -476,6 +484,52 @@ mod tests {
                 window: None,
             }
         );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[test]
+    fn issued_event_without_link_deadline_deserializes_from_old_payload() {
+        let json = r#"{"Issued":{"ticket_id":"t","share_id":"s","mode":"Read","ticket":"ticket","created_at":"2026-01-01T00:00:00Z","expires_at":null,"constraints":[],"cedar_policy":null,"entitlement_count":1,"max_uses_per_entitlement":1}}"#;
+        let event: TicketEvent = serde_json::from_str(json).unwrap();
+        match event {
+            TicketEvent::Issued {
+                link_expires_at, ..
+            } => assert_eq!(link_expires_at, None),
+            other => panic!("unexpected event: {other:?}"),
+        }
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[test]
+    fn entitlement_created_without_link_deadline_deserializes_from_old_payload() {
+        let json = r#"{"EntitlementCreated":{"entitlement_id":"e","max_uses":1}}"#;
+        let event: TicketEvent = serde_json::from_str(json).unwrap();
+        match event {
+            TicketEvent::EntitlementCreated {
+                link_expires_at, ..
+            } => assert_eq!(link_expires_at, None),
+            other => panic!("unexpected event: {other:?}"),
+        }
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[test]
+    fn issued_event_round_trips_the_link_deadline() {
+        let event: TicketEvent = serde_json::from_str(
+            r#"{"Issued":{"ticket_id":"t","share_id":"s","mode":"Read","ticket":"ticket","created_at":"2026-01-01T00:00:00Z","expires_at":null,"link_expires_at":"2026-01-02T00:00:00+00:00","constraints":[],"cedar_policy":null,"entitlement_count":1,"max_uses_per_entitlement":1}}"#,
+        )
+        .unwrap();
+        let encoded = serde_json::to_string(&event).unwrap();
+        let decoded: TicketEvent = serde_json::from_str(&encoded).unwrap();
+        match decoded {
+            TicketEvent::Issued {
+                link_expires_at, ..
+            } => assert_eq!(
+                link_expires_at.as_deref(),
+                Some("2026-01-02T00:00:00+00:00")
+            ),
+            other => panic!("unexpected event: {other:?}"),
+        }
     }
 
     /// Spec: specs/ticket-lifecycle.md § "Cross-Version Enum Compatibility"

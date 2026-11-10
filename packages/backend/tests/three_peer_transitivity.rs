@@ -36,7 +36,7 @@ async fn issue_invite(
     node: &TestNode,
     space_id: &str,
 ) -> anyhow::Result<(StatusCode, serde_json::Value)> {
-    let body = serde_json::json!({ "spaceId": space_id }).to_string();
+    let body = serde_json::json!({ "spaceId": space_id, "linkTtlSecs": 3600 }).to_string();
     let resp = node
         .app
         .clone()
@@ -231,7 +231,8 @@ async fn access_through_read_joiner_never_exceeds_read() -> anyhow::Result<()> {
             "Write",
             None,
             None,
-            1
+            1,
+            Some(3600)
         )
         .await
         .is_err(),
@@ -244,7 +245,8 @@ async fn access_through_read_joiner_never_exceeds_read() -> anyhow::Result<()> {
             "Write",
             None,
             None,
-            1
+            1,
+            Some(3600)
         )
         .await
         .is_err(),
@@ -259,7 +261,8 @@ async fn access_through_read_joiner_never_exceeds_read() -> anyhow::Result<()> {
             "Write",
             None,
             None,
-            1
+            1,
+            Some(3600)
         )
         .await
         .is_ok(),

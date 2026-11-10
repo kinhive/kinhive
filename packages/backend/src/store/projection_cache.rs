@@ -579,6 +579,7 @@ impl SqliteTicketStore {
                     ticket: ticket_string,
                     created_at,
                     expires_at,
+                    link_expires_at,
                     constraints,
                     cedar_policy,
                     ..
@@ -592,6 +593,7 @@ impl SqliteTicketStore {
                         status: TicketStatus::Pending,
                         created_at,
                         expires_at,
+                        link_expires_at,
                         use_count: 0,
                         constraints,
                         cedar_policy,
@@ -600,6 +602,7 @@ impl SqliteTicketStore {
                 TicketEvent::EntitlementCreated {
                     entitlement_id,
                     max_uses,
+                    link_expires_at,
                 } => {
                     let Some(ticket_ref) = ticket.as_ref() else {
                         continue;
@@ -624,6 +627,8 @@ impl SqliteTicketStore {
                             max_uses,
                             use_count: 0,
                             expires_at: ticket_ref.expires_at.clone(),
+                            link_expires_at: link_expires_at
+                                .or_else(|| ticket_ref.link_expires_at.clone()),
                             created_at: ticket_ref.created_at.clone(),
                             cedar_policy,
                             expiry_cascade_done: false,
@@ -759,7 +764,9 @@ impl SqliteTicketStore {
 
         for entitlement in entitlements.values_mut() {
             if entitlement.status == TicketStatus::Pending
-                && is_expired_at(entitlement.expires_at.as_deref())
+                && (is_expired_at(entitlement.expires_at.as_deref())
+                    || (entitlement.grantee_node_id.is_none()
+                        && is_expired_at(entitlement.link_expires_at.as_deref())))
             {
                 entitlement.status = TicketStatus::Expired;
             }

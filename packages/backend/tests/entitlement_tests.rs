@@ -33,6 +33,7 @@ async fn seed_ticket(store: &SqliteTicketStore, ticket_id: &str) {
                 cedar_policy: Some("permit(principal, action, resource);".to_string()),
                 entitlement_count: 1,
                 max_uses_per_entitlement: 2,
+                link_expires_at: None,
             },
         )],
     )
@@ -48,6 +49,7 @@ async fn seed_entitlement(store: &SqliteTicketStore, ticket_id: &str, entitlemen
             TicketEvent::EntitlementCreated {
                 entitlement_id: entitlement_id.to_string(),
                 max_uses: 2,
+                link_expires_at: None,
             },
         )],
     )

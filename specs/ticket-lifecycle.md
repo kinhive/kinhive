@@ -33,6 +33,51 @@ back is `GET /api/invites/list`, never a side effect of issuing. Bound tests:
 
 Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
+## § Invite Link Lifetime
+
+<!-- Informed by: spdd/analysis/GH-355-202611101415-[Analysis]-invite-link-lifetime.md, [User-story-365] -->
+
+An invite is redeemable until its own deadline, independent of how long the access it grants
+lasts. `POST /api/invites/create` requires `linkTtlSecs` (integer ≥ 1): the issuer stores
+`link_expires_at = createdAt (whole seconds) + linkTtlSecs` on the ticket's `Issued` event and on the
+`EntitlementCreated` event of every invite minted on that ticket (both `#[serde(default)]`).
+There is no server-side default link lifetime. Two create-time rejections, verbatim:
+
+- `linkTtlSecs is required and must be a positive number of seconds` — the field is absent or
+  `0`; nothing is issued.
+- `invite link cannot outlive the access it grants` — `link_expires_at` falls after the effective
+  access deadline (the earlier of `expiresAt` and an `expires_after` constraint). Equal deadlines
+  are accepted, and a request with no access term has nothing to compare. Nothing is issued.
+
+**TLC-004.** An unbound pending entitlement whose `link_expires_at` has passed projects as
+`Expired` — it stays in the log as history, nothing is deleted or swept early — and a claim on it
+is denied with `invite link expired`; no `EntitlementClaimed` is written. Once the entitlement is
+bound, the link clock stops: a claimed or partially used entitlement ignores the link deadline and
+its access runs to `expires_at`, or forever with no access term. Bound tests:
+`protocol::entitlement_claim::tests::claim_after_link_deadline_is_denied`,
+`protocol::entitlement_claim::tests::claim_before_link_deadline_survives_the_deadline_once_claimed`,
+`protocol::entitlement_claim::tests::a_bound_multi_use_entitlement_keeps_its_access_after_the_link_lapses`,
+`api_invites::invite_create_requires_a_positive_link_ttl`,
+`api_invites::invite_create_rejects_a_link_outliving_its_access`,
+`api_invites::a_second_invite_cannot_outlive_a_constraint_only_access_window`,
+`join_pipeline_tests::step2_denies_a_lapsed_link_with_its_own_reason`,
+`api_invites::a_second_invite_cannot_outlive_the_ticket_it_joins`,
+`api_invites::invite_list_reports_a_lapsed_link_as_expired`,
+`api_grants::lapsed_link_leaves_the_ticket_and_its_access_alone`.
+
+`Issued` and `EntitlementCreated` events written before the field existed replay and claim
+unchanged (absent ⇒ no link limit):
+`domain::ticket_reducer::tests::issued_event_without_link_deadline_deserializes_from_old_payload`,
+`protocol::entitlement_claim::tests::legacy_issued_event_without_link_deadline_claims_unchanged`.
+
+The projected ticket carries the deadline of the invitation issued with it as the fallback for
+entitlement rows that have none; a lapsed link never expires the ticket itself, because one
+`Pending` ticket can carry several links with different deadlines. `GET /api/invites/list`
+reports `linkExpiresAt` next to `expiresAt`, so a client can tell which clock ran out.
+Revoking an unclaimed link is `POST /api/entitlements/revoke` on its entitlement: it writes
+`EntitlementRevoked` and touches no grant. Bound test:
+`api_entitlements::revoking_a_pending_invite_leaves_other_grants_intact`.
+
 ## § Invite String Format
 
 <!-- Informed by: [User-story-32] -->
@@ -53,7 +98,7 @@ The API uses Space Invite strings as the user-facing sharing primitive: `kinhive
 
 Iroh tickets are deterministic per doc+mode+node under stable network conditions. If a projected ticket for the same document already exists:
 
-- If the existing ticket is `Pending`: the existing ticket is returned (no duplicate created) and a fresh entitlement is appended to it, with the ticket's `max_uses` raised to cover every claimable link (§ "Ticket Issuance")
+- If the existing ticket is `Pending`: the existing ticket is returned (no duplicate created) and a fresh entitlement is appended to it, with the ticket's `max_uses` raised to cover every claimable link (§ "Ticket Issuance"). If its effective access deadline (`expiresAt`, or `expires_after` anchored at the ticket's `created_at`) has already passed, the ticket is re-issued instead — `api_invites::a_pending_ticket_with_an_elapsed_constraint_window_is_reissued`
 - If the existing ticket is `Claimed`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` — existing claimed entitlements are unaffected
 - If the existing ticket is `Expired`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` with the re-share window — previously expired entitlements remain expired
 - If the existing ticket is `Revoked`: return 409 Conflict ("revoked") — revocation is terminal and cannot be undone
@@ -62,7 +107,7 @@ Iroh tickets are deterministic per doc+mode+node under stable network conditions
 
 <!-- Informed by: [User-story-13] -->
 
-When a ticket is re-issued (from `Claimed` or `Expired` state):
+When a ticket is re-issued (from `Claimed`, `Expired`, or a `Pending` ticket whose effective access deadline has passed):
 
 1. New entitlements are created with fresh UUIDs and independent Cedar policies, deriving their window (creation anchor, expiry, constraints) from the re-share window exactly as on first issuance
 2. A `TicketEvent::ReIssued { additional_entitlements, window }` event is emitted, where `window { created_at, expires_at, constraints }` is the re-share window. When `window` is absent (events written before it existed), the original ticket window is kept and replay is unchanged
@@ -79,12 +124,12 @@ This enables the owner to invite new peers without revoking existing peers' acce
 
 <!-- Informed by: [User-story-12] -->
 
-| Status    | Meaning                                              |
-| --------- | ---------------------------------------------------- |
-| `Pending` | Active, can be used for joins                        |
-| `Claimed` | At least one entitlement claimed, bound to a grantee |
-| `Revoked` | Manually revoked by owner                            |
-| `Expired` | Time-based constraint elapsed                        |
+| Status    | Meaning                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------- |
+| `Pending` | Active, can be used for joins                                                                                 |
+| `Claimed` | At least one entitlement claimed, bound to a grantee                                                          |
+| `Revoked` | Manually revoked by owner                                                                                     |
+| `Expired` | Time-based constraint elapsed, or an unbound pending invite's link deadline passed (§ "Invite Link Lifetime") |
 
 Use-count exhaustion is not a status and not expiry — it gates new claims only
 and never cascades into grant revocation, while expiry additionally cascades
@@ -138,7 +183,7 @@ stateDiagram-v2
 
 | State      | `claim`                                                                                                                                                                                                    | `re-issue`                                                                                                                                                                                                                                     | `revoke`                                                                                                                                                                                                | `constraint update`                                                                                                                                                                 | `expiry sweep`                                                                                                                                                                         | `Space removal`                                                                                                | `restart`                                                                                                        |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `Pending`  | `ConsumerBound` increments `use_count`; at `max_uses` the ticket becomes `Claimed` — `reducer_tests::consumer_bound_transitions_to_claimed_at_max`, `join_pipeline_tests::step7_claims_ticket_at_max_uses` | adds entitlements, stays `Pending` — `reducer_tests::re_issued_from_pending_adds_entitlements`                                                                                                                                                 | becomes `Revoked` with the entitlement cascade — `reducer_tests::revoke_from_pending_produces_cascade_effect`, `api_tickets::revoke_ticket_marks_ticket_revoked`                                        | full set replaces and Cedar regenerates (TLC-001) — `api_tickets::constraint_update_replaces_whole_constraint_set`, `reducer_tests::constraints_updated_full_set_replaces_max_uses` | becomes `Expired` — `reducer_tests::expired_from_pending`, `api_tickets::issued_ticket_with_past_expiry_is_cleaned_up`                                                                 | pending tickets and their entitlements are revoked — `api_share_removal::remove_share_revokes_pending_tickets` | rebuilt verbatim by replay — `projection_cache_tests::ticket_state_cache_matches_projected_ticket_after_rebuild` |
+| `Pending`  | `ConsumerBound` increments `use_count`; at `max_uses` the ticket becomes `Claimed` — `reducer_tests::consumer_bound_transitions_to_claimed_at_max`, `join_pipeline_tests::step7_claims_ticket_at_max_uses` | adds entitlements, stays `Pending`; an elapsed access window re-issues instead — `reducer_tests::re_issued_from_pending_adds_entitlements`, `api_invites::a_pending_ticket_with_an_elapsed_constraint_window_is_reissued`                      | becomes `Revoked` with the entitlement cascade — `reducer_tests::revoke_from_pending_produces_cascade_effect`, `api_tickets::revoke_ticket_marks_ticket_revoked`                                        | full set replaces and Cedar regenerates (TLC-001) — `api_tickets::constraint_update_replaces_whole_constraint_set`, `reducer_tests::constraints_updated_full_set_replaces_max_uses` | becomes `Expired` — `reducer_tests::expired_from_pending`, `api_tickets::issued_ticket_with_past_expiry_is_cleaned_up`                                                                 | pending tickets and their entitlements are revoked — `api_share_removal::remove_share_revokes_pending_tickets` | rebuilt verbatim by replay — `projection_cache_tests::ticket_state_cache_matches_projected_ticket_after_rebuild` |
 | `Claimed`  | `ConsumerBound` is a no-op (already bound) — `reducer_tests::claimed_consumer_bound_is_noop`; new claimants still gate per entitlement (§ "Entitlement Claim Flow")                                        | becomes `Pending` with fresh entitlements (200 + new entitlement id) — `reducer_tests::re_issued_from_claimed_reactivates`, `api_tickets::share_ticket_returns_conflict_for_claimed_ticket` (the name is stale; the test asserts the re-issue) | becomes `Revoked` with the cascade — `reducer_tests::claimed_can_be_revoked`, `api_entitlements::ticket_revoke_cascades_to_entitlements`, `api_grants::ticket_revoke_cascades_to_projected_peer_access` | rejected (`InvalidTransition`); the API answers 400 (§ "Ticket Constraint Updates") — UNBOUND                                                                                       | per-entitlement `EntitlementExpired` only; a ticket-level `Expired` on `Claimed` is an `InvalidTransition` — `reducer_tests::entitlement_expired_is_noop_in_every_state`               | claim history remains (§ "Space Removal Cascades to Tickets") — UNBOUND                                        | UNBOUND                                                                                                          |
 | `ReIssued` | the fresh entitlements are claimable past the old deadline — `claim_security::reissued_invite_after_deadline_passes_is_claimable`                                                                          | adds further entitlements (the post-event state is `Pending`) — `reducer_tests::re_issued_from_pending_adds_entitlements`                                                                                                                      | as `Pending` — `reducer_tests::revoke_from_pending_produces_cascade_effect`                                                                                                                             | as `Pending` (TLC-001) — UNBOUND                                                                                                                                                    | the re-share window's `expires_at` governs — UNBOUND                                                                                                                                   | as `Pending` — UNBOUND                                                                                         | the window survives the projection rebuild — `claim_security::reissue_window_survives_projection_rebuild`        |
 | `Revoked`  | terminal: rejected — `reducer_tests::revoked_state_rejects_all_events`; the join path rejects — `join_pipeline_tests::step1_rejects_revoked_ticket`                                                        | 409 Conflict, revocation is terminal (§ "Ticket Determinism and Conflict Handling") — `api_tickets::share_ticket_returns_conflict_for_revoked_ticket`                                                                                          | terminal: rejected — `reducer_tests::revoked_state_rejects_all_events`                                                                                                                                  | terminal: rejected — `reducer_tests::revoked_state_rejects_all_events`                                                                                                              | nothing to sweep; `EntitlementExpired` is a no-op — `reducer_tests::entitlement_expired_is_noop_in_every_state`                                                                        | revoked history remains (§ "Space Removal Cascades to Tickets") — UNBOUND                                      | UNBOUND                                                                                                          |

@@ -35,7 +35,7 @@ async fn issued_tickets_endpoint_includes_new_ticket() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -79,7 +79,7 @@ async fn share_ticket_writes_only_events_and_projection_state() -> anyhow::Resul
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -146,7 +146,7 @@ async fn local_join_uses_projected_consumer_bindings() -> anyhow::Result<()> {
         .clone()
         .oneshot(post_json(
             "/api/invites/create",
-            format!(r#"{{"spaceId":"{}"}}"#, share_id),
+            format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
         )?)
         .await?;
     let invite_json = json_body(invite_resp).await?;
@@ -213,7 +213,7 @@ async fn revoke_ticket_marks_ticket_revoked() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -269,7 +269,7 @@ async fn revoke_claimed_ticket_transitions_to_revoked() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -292,6 +292,7 @@ async fn revoke_claimed_ticket_transitions_to_revoked() -> anyhow::Result<()> {
                     TicketEvent::EntitlementCreated {
                         entitlement_id: "ent-unclaimed".to_string(),
                         max_uses: 1,
+                        link_expires_at: None,
                     },
                 )],
             )
@@ -367,7 +368,7 @@ async fn revoke_claimed_ticket_transitions_to_revoked() -> anyhow::Result<()> {
                 .clone()
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(
@@ -400,7 +401,7 @@ async fn joined_tickets_list_records_successful_join() -> anyhow::Result<()> {
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             let invite_json = json_body(invite_resp).await?;
@@ -451,17 +452,20 @@ async fn issued_ticket_with_past_expiry_is_cleaned_up() -> anyhow::Result<()> {
         let created = json_body(create_resp).await?;
         let share_id = created["id"].as_str().unwrap().to_owned();
 
+        let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(2)).to_rfc3339();
         let issue_resp = app
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
                 format!(
-                    r#"{{"spaceId":"{}","expiresAt":"2001-01-01T00:00:00Z"}}"#,
-                    share_id
+                    r#"{{"spaceId":"{}","linkTtlSecs":1,"expiresAt":"{}"}}"#,
+                    share_id, expires_at
                 ),
             )?)
             .await?;
         assert_eq!(issue_resp.status(), StatusCode::OK);
+        // Let the access window elapse so the ticket projects as expired.
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
 
         let issued_resp = app
             .oneshot(
@@ -501,7 +505,7 @@ async fn share_join_rejects_locally_revoked_ticket() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(issue_resp.status(), StatusCode::OK);
@@ -558,6 +562,7 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
             use_count: 0,
             constraints: vec![TicketConstraint::MaxUses { max: 1 }],
             cedar_policy: None,
+            link_expires_at: None,
         };
         emit(
             &state.ticket_store,
@@ -575,6 +580,7 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
                         cedar_policy: issued.cedar_policy.clone(),
                         entitlement_count: 1,
                         max_uses_per_entitlement: max_uses_from_constraints(&issued.constraints),
+                        link_expires_at: None,
                     },
                 ),
                 ticket_event(
@@ -582,6 +588,7 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
                     TicketEvent::EntitlementCreated {
                         entitlement_id: "ent-fake-1".to_string(),
                         max_uses: 1,
+                        link_expires_at: None,
                     },
                 ),
             ],
@@ -626,7 +633,7 @@ async fn share_ticket_returns_ticket_string() -> anyhow::Result<()> {
         let invite_resp = app
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
 
@@ -660,7 +667,7 @@ async fn share_ticket_write_does_not_require_peer_id() -> anyhow::Result<()> {
         let invite_resp = app
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
 
@@ -693,7 +700,7 @@ async fn share_join_rejects_ticket_with_empty_nodes_payload() -> anyhow::Result<
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         let invite_json = json_body(invite_resp).await?;
@@ -739,7 +746,7 @@ async fn share_ticket_creates_entitlements() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(issue_resp.status(), StatusCode::OK);
@@ -782,7 +789,7 @@ async fn create_invite_allocates_a_fresh_entitlement_per_call() -> anyhow::Resul
                 .clone()
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(issue_resp.status(), StatusCode::OK);
@@ -879,7 +886,7 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(issue_resp.status(), StatusCode::OK);
@@ -911,7 +918,7 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(
@@ -952,7 +959,7 @@ async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(issue_resp.status(), StatusCode::OK);
@@ -980,7 +987,7 @@ async fn share_ticket_returns_conflict_for_revoked_ticket() -> anyhow::Result<()
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(
@@ -1020,7 +1027,7 @@ async fn share_ticket_reissues_expired_ticket() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(issue_resp.status(), StatusCode::OK);
@@ -1046,7 +1053,7 @@ async fn share_ticket_reissues_expired_ticket() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(
@@ -1088,7 +1095,7 @@ async fn constraint_update_replaces_whole_constraint_set() -> anyhow::Result<()>
             .oneshot(post_json(
                 "/api/invites/create",
                 format!(
-                    r#"{{"spaceId":"{share_id}","expiresAt":"{expires_at}","constraints":[{{"type":"max_uses","max":3}},{{"type":"expires_after","durationSecs":600}}]}}"#
+                    r#"{{"spaceId":"{share_id}","linkTtlSecs":600,"expiresAt":"{expires_at}","constraints":[{{"type":"max_uses","max":3}},{{"type":"expires_after","durationSecs":600}}]}}"#
                 ),
             )?)
             .await?;
@@ -1163,7 +1170,7 @@ async fn constraint_update_adding_time_limit_regenerates_claim_policy() -> anyho
             .oneshot(post_json(
                 "/api/invites/create",
                 format!(
-                    r#"{{"spaceId":"{share_id}","constraints":[{{"type":"max_uses","max":3}}]}}"#
+                    r#"{{"spaceId":"{share_id}","linkTtlSecs":3600,"constraints":[{{"type":"max_uses","max":3}}]}}"#
                 ),
             )?)
             .await?;

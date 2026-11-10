@@ -557,7 +557,7 @@ create_share() { # peer name root
 # Mints an invite on `peer` for SHARE_ID; fills INVITE.
 create_invite() { # peer [constraints-json]
   local peer=$1 constraints=${2:-}
-  local body="{\"spaceId\":\"$SHARE_ID\""
+  local body="{\"spaceId\":\"$SHARE_ID\",\"linkTtlSecs\":86400"
   if [ -n "$constraints" ]; then
     body="$body,\"constraints\":$constraints"
   fi
@@ -609,7 +609,7 @@ scenario_transitivity() {
 
   # AUTH-015: re-share by a read-only joiner. Both outcomes are pinned; what
   # must never happen is a capability above B's own Read.
-  api_call b POST /api/invites/create "{\"spaceId\":\"$share_id\"}"
+  api_call b POST /api/invites/create "{\"spaceId\":\"$share_id\",\"linkTtlSecs\":86400}"
   local reshare_status=$HTTP_STATUS
   if [ "$reshare_status" = "200" ]; then
     ok "B may re-share the space (AUTH-015: allowed, status 200)"
@@ -651,7 +651,7 @@ scenario_swarm() {
   expect_file_matches "C mirrors seed.bin from A" "$ROOT/peers/c/mirror/seed.bin" "$expected/seed.bin" || return 1
 
   # C redeems B's re-share so its provider registry resolves both holders.
-  api_call b POST /api/invites/create "{\"spaceId\":\"$share_id\"}"
+  api_call b POST /api/invites/create "{\"spaceId\":\"$share_id\",\"linkTtlSecs\":86400}"
   if [ "$HTTP_STATUS" != "200" ]; then
     bad "B could not re-share for C (HTTP $HTTP_STATUS: ${HTTP_BODY:0:300})"
     return 1

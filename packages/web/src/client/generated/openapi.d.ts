@@ -640,8 +640,13 @@ export interface components {
              *     `Write`. The transport ticket stays Read-mode either way.
              */
             edgeCapability?: string | null;
-            /** @description Optional expiry timestamp (RFC 3339). */
+            /** @description Optional expiry timestamp (RFC 3339) of the access this invite grants. */
             expiresAt?: string | null;
+            /**
+             * Format: int64
+             * @description Lifetime of the invite link in seconds, counted from creation.
+             */
+            linkTtlSecs: number;
             /** @description The space (share) ID to create an invite for. */
             spaceId: string;
         };
@@ -652,15 +657,20 @@ export interface components {
             edgeCapability: components["schemas"]["EdgeCapability"];
             /** @description The entitlement ID embedded in this invite. */
             entitlementId: string;
-            /** @description Optional expiry timestamp. */
+            /** @description Optional expiry timestamp of the access the invite grants. */
             expiresAt?: string | null;
             /** @description The compact invite string to share with the joiner. */
             invite: string;
+            /** @description Deadline for redeeming this invite. */
+            linkExpiresAt: string;
         };
         InviteListItem: {
             createdAt: string;
             entitlementId: string;
+            /** @description Expiry of the access this invite granted. */
             expiresAt?: string | null;
+            /** @description Deadline for redeeming this invite. */
+            linkExpiresAt?: string | null;
             status: components["schemas"]["TicketStatus"];
         };
         InviteRedeemInput: {

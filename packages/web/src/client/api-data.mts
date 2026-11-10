@@ -39,6 +39,7 @@ import {
 	resolveConflictWithPolicy,
 	revokePeerWithPolicy,
 	revokeSharePeerWithPolicy,
+	revokeEntitlementWithPolicy,
 	revokeTicketWithPolicy,
 	revokeTrustWithPolicy,
 	updatePeerGrantWithPolicy,
@@ -106,6 +107,8 @@ export const apiDataClient = {
 	redeemInvite: (input: InviteRedeemInput) => redeemInviteWithPolicy(input),
 	removeShare: (input: ShareRemoveInput) => removeShareWithPolicy(input),
 	revokeTicket: (input: TicketRevokeInput) => revokeTicketWithPolicy(input),
+	revokeEntitlement: (entitlementId: string) =>
+		revokeEntitlementWithPolicy(entitlementId),
 	revokePeer: (peerId: string) => revokePeerWithPolicy(peerId),
 	revokeSharePeer: (peerId: string, shareId: string) =>
 		revokeSharePeerWithPolicy({ peerId, shareId }),

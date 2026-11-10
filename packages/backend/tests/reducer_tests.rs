@@ -38,6 +38,7 @@ mod ticket_reducer_tests {
             cedar_policy: None,
             entitlement_count: 2,
             max_uses_per_entitlement: 1,
+            link_expires_at: None,
         };
         let (new_state, effects) = TicketReducer::reduce(&state, &event).unwrap();
         assert_eq!(new_state, state);
@@ -51,6 +52,7 @@ mod ticket_reducer_tests {
         let event = TicketEvent::EntitlementCreated {
             entitlement_id: "e1".into(),
             max_uses: 1,
+            link_expires_at: None,
         };
         let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
         assert_eq!(new_state, pending(0, 3, 1),);
@@ -201,6 +203,7 @@ mod ticket_reducer_tests {
             TicketEvent::EntitlementCreated {
                 entitlement_id: "e".into(),
                 max_uses: 1,
+                link_expires_at: None,
             },
             TicketEvent::ReIssued {
                 window: None,
@@ -328,10 +331,12 @@ mod ticket_reducer_tests {
             TicketEvent::EntitlementCreated {
                 entitlement_id: "e1".into(),
                 max_uses: 1,
+                link_expires_at: None,
             },
             TicketEvent::EntitlementCreated {
                 entitlement_id: "e2".into(),
                 max_uses: 1,
+                link_expires_at: None,
             },
             TicketEvent::ConsumerBound {
                 consumer_peer_id: "p1".into(),

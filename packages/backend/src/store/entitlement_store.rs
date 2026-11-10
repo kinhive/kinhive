@@ -7,6 +7,9 @@ pub struct StoredEntitlement {
     pub max_uses: u64,
     pub use_count: u64,
     pub expires_at: Option<String>,
+    /// Deadline for redeeming this entitlement's invite; `None` for entitlements
+    /// issued before invites had a lifetime of their own.
+    pub link_expires_at: Option<String>,
     pub created_at: String,
     pub cedar_policy: Option<String>,
     /// Terminal marker set once the enforcement sweep has cascade-revoked

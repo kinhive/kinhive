@@ -149,6 +149,8 @@ pub struct StoredIssuedTicket {
     pub status: crate::ticket_policy::TicketStatus,
     pub created_at: String,
     pub expires_at: Option<String>,
+    /// Deadline for redeeming the invite issued with this ticket.
+    pub link_expires_at: Option<String>,
     pub use_count: u64,
     pub constraints: TicketConstraints,
     pub cedar_policy: Option<String>,
