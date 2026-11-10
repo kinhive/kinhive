@@ -517,10 +517,10 @@ async fn a_second_invite_cannot_outlive_a_constraint_only_access_window() -> any
     .await
 }
 
-/// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+/// Spec: specs/ticket-lifecycle.md § "Ticket Determinism and Conflict Handling"
 #[tokio::test]
 async fn a_pending_ticket_with_an_elapsed_constraint_window_is_reissued() -> anyhow::Result<()> {
-    with_app(|app, _dir| async move {
+    with_app_state(|app, state, _dir| async move {
         let space_id = create_share(&app, "Elapsed Constraint Window").await?;
         let resp = app
             .clone()
@@ -535,6 +535,11 @@ async fn a_pending_ticket_with_an_elapsed_constraint_window_is_reissued() -> any
             )?)
             .await?;
         assert_eq!(resp.status(), StatusCode::OK);
+        let first = json_body(resp).await?;
+        let first_entitlement = first["entitlementId"]
+            .as_str()
+            .expect("first entitlement id")
+            .to_owned();
 
         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
 
@@ -548,6 +553,27 @@ async fn a_pending_ticket_with_an_elapsed_constraint_window_is_reissued() -> any
             resp.status(),
             StatusCode::OK,
             "an elapsed constraint window must re-issue, not lock the space out"
+        );
+        let second = json_body(resp).await?;
+        let second_entitlement = second["entitlementId"]
+            .as_str()
+            .expect("second entitlement id")
+            .to_owned();
+        let first_ticket = state
+            .ticket_store
+            .projected_entitlement_by_id(&first_entitlement)
+            .await?
+            .expect("first entitlement projects")
+            .issued_ticket_id;
+        let second_ticket = state
+            .ticket_store
+            .projected_entitlement_by_id(&second_entitlement)
+            .await?
+            .expect("second entitlement projects")
+            .issued_ticket_id;
+        assert_eq!(
+            first_ticket, second_ticket,
+            "an elapsed window must re-issue on the same ticket"
         );
         Ok(())
     })

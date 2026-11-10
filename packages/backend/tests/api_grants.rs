@@ -1109,8 +1109,8 @@ async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<
         let invite = json_body(resp).await?;
         let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
 
-        // A bound multi-use sibling whose link also lapses: without the guard the
-        // projection expires it and the sweep cascades its grant.
+        // A bound multi-use sibling whose link also lapses: without the guard it
+        // projects Expired and its holder can no longer re-claim.
         let resp = app
             .clone()
             .oneshot(post_json(

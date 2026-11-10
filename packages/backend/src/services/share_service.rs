@@ -1521,6 +1521,8 @@ pub async fn issue_ticket(
                 &existing.constraints,
                 ticket_created_ts,
             );
+            // An elapsed window is re-issued, not extended: extend anchors new
+            // links at the dead window and would reject every request.
             if !access.is_some_and(|deadline| deadline <= chrono::Utc::now()) {
                 return extend_pending_ticket(
                     state,
@@ -1528,13 +1530,13 @@ pub async fn issue_ticket(
                     entitlement_count,
                     &constraints,
                     &created_at,
+                    access,
                     link_expires_at.as_str(),
                 )
                 .await;
             }
         }
 
-        // Claimed, expired, or a pending ticket whose access window elapsed: re-issue
         let count = entitlement_count.max(1);
         let new_entitlements = create_entitlement_batch(
             &existing.id,
@@ -1702,6 +1704,7 @@ async fn extend_pending_ticket(
     entitlement_count: u32,
     constraints: &[crate::ticket_policy::TicketConstraint],
     created_at: &str,
+    access: Option<chrono::DateTime<chrono::Utc>>,
     link_expires_at: &str,
 ) -> Result<IssuedTicket, AppError> {
     use crate::domain::ticket_reducer::TicketEvent;
@@ -1711,14 +1714,6 @@ async fn extend_pending_ticket(
     let link_deadline = chrono::DateTime::parse_from_rfc3339(link_expires_at)
         .map(|deadline| deadline.with_timezone(&chrono::Utc))
         .map_err(|_| AppError::internal("invalid link deadline"))?;
-    let ticket_created_ts = chrono::DateTime::parse_from_rfc3339(&existing.created_at)
-        .map(|dt| dt.timestamp())
-        .unwrap_or(0);
-    let access = crate::services::invite_service::access_deadline(
-        existing.expires_at.as_deref(),
-        &existing.constraints,
-        ticket_created_ts,
-    );
     crate::services::invite_service::ensure_link_within_access(link_deadline, access)?;
 
     let outstanding = state
