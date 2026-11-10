@@ -668,16 +668,16 @@ test.describe("Kinhive UI smoke", () => {
 // This scenario asserts the deferred boot shell: every nav item is present but
 // disabled while the startup probe is unresolved. The shell only mounts while
 // no admin token is stored, so it starts from a clean session whatever the
-// runner seeds, and only reaches the shell on a bundle that renders it before
-// the probe settles.
-test.describe("Boot shell (deploy-gated: deferred nav shell, clean session)", () => {
+// runner seeds. The behaviour is a product contract (UISHELL-001/002), not a
+// property of one bundle: on a build that predates the shell the test fails
+// like any other regression test would.
+test.describe("Boot shell (deferred nav shell, clean session)", () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 	// Spec: specs/ui-components.md § "Boot Sequence" [UISHELL-001, UISHELL-002]
 	// Spec: specs/ui-components.md § "Header and Navigation Source" [UISHELL-005]
 	test("mobile: the drawer nav renders before the startup probe resolves", async ({
 		page,
 	}, info) => {
-		test.info().annotations.push({ type: "deploy-gated" });
 		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
 		// A stalled probe keeps the shell, and its deferred navigation, mounted.
 		await page.route("**/api/nodeInfo", () => new Promise(() => {}));
