@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { IssuedTicket, Share } from "../../api-contracts.mts";
-import { t } from "../../i18n/index.mts";
+import { t, tf } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { TicketsTab } from "../TicketsTab.tsrx";
 
@@ -104,7 +104,7 @@ describe("TicketsTab", () => {
 		const text = el.textContent ?? "";
 		expect(text).toContain(t("links.viewOnlyLink"));
 		expect(text).toContain(t("links.status.active"));
-		expect(text).toContain("max 5 uses");
+		expect(text).toContain(tf("links.policy.maxUses", { max: 5 }));
 		expect(text).toContain(`${t("links.uses")} 2`);
 		expect(text).toContain("docabc123");
 

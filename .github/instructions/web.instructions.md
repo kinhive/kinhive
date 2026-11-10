@@ -51,8 +51,8 @@ All user-facing strings live in the terminology dictionary
 `packages/web/src/client/i18n/`: `pl.mts` carries the shipped Polish product labels and `en.mts` the
 English code/fallback values (identical key sets, typed by `keyof typeof en`). Components read labels
 through `t()`/`tf()` from `i18n/index.mts` and never hardcode a label the dictionary defines. Tab and
-group labels change only in `packages/web/src/client/navigation.mts`. Strings without a dictionary row
-keep their current English text in both dictionaries (they are not translated).
+group labels change only in `packages/web/src/client/navigation.mts`. Every key has a Polish label in
+`pl.mts`; the English values in `en.mts` are the code/fallback copy.
 
 | Internal / API Term    | Key                                                        | Shipped Label (PL)                                   | Fallback (EN)                               |
 | ---------------------- | ---------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------- |

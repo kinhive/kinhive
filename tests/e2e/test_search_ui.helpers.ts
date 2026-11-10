@@ -49,7 +49,7 @@ export async function waitForSharesReady(page: Page) {
 		() => {
 			const pageText = document.body.textContent || "";
 			return (
-				pageText.includes("No shared folders yet") ||
+				pageText.includes("Brak udostępnionych folderów") ||
 				pageText.includes("Szczegóły")
 			);
 		},
@@ -60,7 +60,7 @@ export async function waitForSharesReady(page: Page) {
 export async function closeShareDetails(page: Page) {
 	if (
 		!(await page
-			.getByText("Folder ID")
+			.getByText("ID folderu")
 			.isVisible()
 			.catch(() => false))
 	) {
@@ -68,7 +68,7 @@ export async function closeShareDetails(page: Page) {
 	}
 
 	await page.getByRole("button", { name: "Close" }).click();
-	await expect(page.getByText("Folder ID")).not.toBeVisible({
+	await expect(page.getByText("ID folderu")).not.toBeVisible({
 		timeout: E2E_TIMEOUTS.detailsFadeOut,
 	});
 }
@@ -85,7 +85,7 @@ export async function openShareDetails(page: Page, shareName?: string) {
 	await expect(card).toBeVisible();
 	await card.getByRole("button", { name: "Szczegóły" }).click();
 	await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
-	await expect(page.getByText("Folder ID")).toBeVisible({
+	await expect(page.getByText("ID folderu")).toBeVisible({
 		timeout: E2E_TIMEOUTS.openShareDetails,
 	});
 }

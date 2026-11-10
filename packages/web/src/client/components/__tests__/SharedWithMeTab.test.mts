@@ -25,7 +25,7 @@ describe("SharedWithMeTab", () => {
 		const el = mountSharedWithMeTab({ joinedTickets: [], ticketsError: null });
 		expect(el.textContent).toContain(t("nav.shared"));
 		expect(el.textContent).toContain(t("shared.emptyTitle"));
-		expect(el.textContent).toContain(`Use ${t("action.addFromLink")}`);
+		expect(el.textContent).toContain(`Użyj ${t("action.addFromLink")}`);
 	});
 
 	it("renders joined folder details", () => {

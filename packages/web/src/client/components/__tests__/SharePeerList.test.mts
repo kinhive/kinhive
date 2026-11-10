@@ -12,8 +12,8 @@ describe("SharePeerList", () => {
 			target,
 			props: { peers: [], onRevoke: vi.fn() },
 		});
-		expect(target.textContent).toContain("Only you have access");
-		expect(target.textContent).toContain("Create a link below");
+		expect(target.textContent).toContain(t("peers.emptyTitle"));
+		expect(target.textContent).toContain(t("peers.emptyBody"));
 	});
 
 	it("renders deterministic avatars and friendly peer status", () => {

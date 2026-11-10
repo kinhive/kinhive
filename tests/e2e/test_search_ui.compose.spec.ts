@@ -105,9 +105,9 @@ test("compose: create folder and generate link @docker", async ({ page }) => {
 	);
 	await openShareDetails(page);
 
-	await page.getByRole("button", { name: "Create link" }).click();
+	await page.getByRole("button", { name: "Utwórz link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Your generated link will appear here."]',
+		'textarea[placeholder="Utworzony link pojawi się tutaj."]',
 	);
 	await expect(ticketTextarea).toBeVisible();
 	await expect(ticketTextarea).not.toHaveValue("", {
@@ -147,9 +147,9 @@ test("compose: syncs a file from peer one into peer two @docker", async ({
 	await sleep(3_500);
 
 	await openShareDetails(page, shareName);
-	await page.getByRole("button", { name: "Create link" }).click();
+	await page.getByRole("button", { name: "Utwórz link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Your generated link will appear here."]',
+		'textarea[placeholder="Utworzony link pojawi się tutaj."]',
 	);
 	await expect(ticketTextarea).not.toHaveValue("", {
 		timeout: E2E_TIMEOUTS.ticketTextarea,

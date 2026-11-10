@@ -223,6 +223,32 @@ test("loads with the correct page title", async ({ page }) => {
 	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
 });
 
+// The gate is the one screen a token-less browser reaches, so it gets its own
+// context: no seeded token, a deliberate 401, and the one-shot rejection notice.
+test("admin token gate submits on Enter and reports a rejected token", async ({
+	browser,
+}) => {
+	const context = await browser.newContext({ baseURL: peerBaseURL(peers[0]) });
+	const page = await context.newPage();
+	try {
+		await page.goto("/");
+		await expect(
+			page.getByRole("heading", { name: "Wymagany token administratora" }),
+		).toBeVisible({ timeout: E2E_TIMEOUTS.adminGate });
+
+		const field = page.getByLabel("Token administratora");
+		await field.fill("definitely-wrong-token");
+		await field.press("Enter");
+
+		await expect(page.getByRole("alert")).toContainText(
+			"Ten token został odrzucony",
+			{ timeout: E2E_TIMEOUTS.adminGate },
+		);
+	} finally {
+		await context.close();
+	}
+});
+
 test("create share and generate ticket", async ({ page }) => {
 	await page.goto("/");
 	await page.getByRole("button", { name: "Moje foldery" }).click();
@@ -235,9 +261,9 @@ test("create share and generate ticket", async ({ page }) => {
 	await createShareViaModal(page, shareName, shareRoot);
 	await openShareDetails(page, shareName);
 
-	await page.getByRole("button", { name: "Create link" }).click();
+	await page.getByRole("button", { name: "Utwórz link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Your generated link will appear here."]',
+		'textarea[placeholder="Utworzony link pojawi się tutaj."]',
 	);
 	await expect(ticketTextarea).toBeVisible();
 	await expect(ticketTextarea).not.toHaveValue("", {
@@ -260,15 +286,15 @@ test("join via ticket between two peers", async ({ page, context }) => {
 	await openShareDetails(page, shareName);
 
 	const folderIdCardText = await page
-		.getByText("Folder ID")
+		.getByText("ID folderu")
 		.locator("..")
 		.innerText();
 	const shareId = folderIdCardText.match(/[a-f0-9]{64}/)?.[0];
 	if (!shareId) throw new Error("Failed to read Folder ID from details view");
 
-	await page.getByRole("button", { name: "Create link" }).click();
+	await page.getByRole("button", { name: "Utwórz link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Your generated link will appear here."]',
+		'textarea[placeholder="Utworzony link pojawi się tutaj."]',
 	);
 	await expect(ticketTextarea).toBeVisible();
 	await expect(ticketTextarea).not.toHaveValue("", {
@@ -344,9 +370,9 @@ test("syncs a file from peer one into peer two", async ({ page, context }) => {
 	await sleep(3_500);
 
 	await openShareDetails(page, shareName);
-	await page.getByRole("button", { name: "Create link" }).click();
+	await page.getByRole("button", { name: "Utwórz link" }).click();
 	const ticketTextarea = page.locator(
-		'textarea[placeholder="Your generated link will appear here."]',
+		'textarea[placeholder="Utworzony link pojawi się tutaj."]',
 	);
 	await expect(ticketTextarea).not.toHaveValue("", {
 		timeout: E2E_TIMEOUTS.ticketTextarea,
@@ -395,10 +421,10 @@ test("opens and closes share details modal", async ({ page }) => {
 	await createShareViaModal(page, shareName, shareRoot);
 
 	await openShareDetails(page, shareName);
-	await expect(page.getByText("Folder ID")).toBeVisible();
+	await expect(page.getByText("ID folderu")).toBeVisible();
 
 	await page.getByRole("button", { name: "Close" }).click();
-	await expect(page.getByText("Folder ID")).not.toBeVisible();
+	await expect(page.getByText("ID folderu")).not.toBeVisible();
 });
 
 test("switches workspace tabs and renders each pane", async ({ page }) => {
@@ -432,10 +458,10 @@ test("opens and closes join-ticket modal", async ({ page }) => {
 	await expect(
 		page.getByRole("heading", { name: "Dodaj folder z linku" }),
 	).toBeVisible();
-	await expect(page.getByPlaceholder("Paste invite link")).toBeVisible();
+	await expect(page.getByPlaceholder("Wklej link zaproszenia")).toBeVisible();
 	await expect(page.getByPlaceholder("/data/sync/incoming")).toBeVisible();
 
-	await page.getByRole("button", { name: "Cancel" }).click();
+	await page.getByRole("button", { name: "Anuluj" }).click();
 	await expect(
 		page.getByRole("heading", { name: "Dodaj folder z linku" }),
 	).not.toBeVisible();
@@ -521,14 +547,16 @@ test("blocks join when destination is on read-only mount", async ({ page }) => {
 
 	await page.goto("/");
 	await page.getByRole("button", { name: "Dodaj z linku" }).click();
-	await page.getByPlaceholder("Paste invite link").fill("fake-ticket-value");
+	await page
+		.getByPlaceholder("Wklej link zaproszenia")
+		.fill("fake-ticket-value");
 	await page
 		.getByPlaceholder("/data/sync/incoming")
 		.fill(`${mockedRoTarget}/sync-target`);
 	await page.getByRole("button", { name: "Dodaj", exact: true }).click();
 
 	await expect(
-		page.getByText(/Cannot sync into read-only location/),
+		page.getByText(/Nie można synchronizować do lokalizacji tylko do odczytu/),
 	).toBeVisible();
 });
 
@@ -562,7 +590,7 @@ test("renders peer sessions from peers API", async ({ page }) => {
 			"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
 		),
 	).toBeVisible();
-	await expect(page.getByText("2 shares")).toBeVisible();
+	await expect(page.getByText("2 udostępnienia")).toBeVisible();
 });
 
 test("revokes peer from peers tab", async ({ page }) => {
@@ -612,12 +640,14 @@ test("revokes peer from peers tab", async ({ page }) => {
 	await page.goto("/");
 	await disableQueryCacheFor(page, ["peers", "list"]);
 	await page.getByRole("button", { name: "Osoby z dostępem" }).click();
-	await expect(page.getByText("1 shares")).toBeVisible();
+	await expect(page.getByText("1 udostępnienia")).toBeVisible();
 
 	await page.getByRole("button", { name: "Odbierz dostęp" }).click();
 	await expect.poll(() => revokeCalls).toBeGreaterThan(0);
 	await expect.poll(() => peerRevoked).toBe(true);
-	await expect(page.getByText("No one connected yet.")).toBeVisible();
+	await expect(
+		page.getByText("Nikt jeszcze nie jest połączony."),
+	).toBeVisible();
 });
 
 test("shows and revokes peers in share details", async ({ page }) => {
@@ -678,10 +708,8 @@ test("shows and revokes peers in share details", async ({ page }) => {
 	await expect(
 		page.getByRole("dialog").getByText("Osoby z dostępem"),
 	).toBeVisible();
-	await expect(page.getByText(/Tylko podgląd · Ready/)).toBeVisible();
-	await expect(
-		page.getByText(/Connection pending · Sending changes/),
-	).toBeVisible();
+	await expect(page.getByText(/Tylko podgląd · Gotowe/)).toBeVisible();
+	await expect(page.getByText(/Łączenie… · Wysyłanie zmian/)).toBeVisible();
 	await page.getByRole("button", { name: "Odbierz dostęp" }).first().click();
 	await expect.poll(() => revokeCalls).toBeGreaterThan(0);
 	await expect.poll(() => peerRevoked).toBe(true);
