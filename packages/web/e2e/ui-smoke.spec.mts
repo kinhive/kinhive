@@ -5,53 +5,81 @@ import {
 	type Page,
 } from "@playwright/test";
 import { mockedPayload } from "./api-mocks.mts";
+import { t, tf } from "../src/client/i18n/index.mts";
 
 type Tab = { label: string; landmark: (page: Page) => Locator };
 
+// Visible copy comes from the active dictionary, so a translation change moves
+// the assertions with it instead of leaving English literals behind.
 const TABS: Tab[] = [
 	{
-		label: "Przegląd",
-		landmark: (p) => p.getByRole("heading", { name: "To urządzenie" }),
+		label: t("nav.overview"),
+		landmark: (p) => p.getByRole("heading", { name: t("device.this") }),
 	},
 	{
-		label: "Moje foldery",
+		label: t("nav.folders"),
 		landmark: (p) =>
 			p
-				.getByText("No shared folders yet")
-				.or(p.getByRole("button", { name: "Szczegóły" }))
+				.getByText(t("list.emptyTitle"))
+				.or(p.getByRole("button", { name: t("folder.details") }))
 				.first(),
 	},
 	{
-		label: "Zaproszenia",
-		landmark: (p) => p.getByRole("heading", { name: "Aktywne zaproszenia" }),
+		label: t("nav.links"),
+		landmark: (p) => p.getByRole("heading", { name: t("links.title") }),
 	},
 	{
-		label: "Udostępnione mi",
+		label: t("nav.shared"),
 		landmark: (p) =>
-			p.getByRole("heading", { name: "Udostępnione mi", exact: true }),
+			p.getByRole("heading", { name: t("nav.shared"), exact: true }),
 	},
 	{
-		label: "Osoby z dostępem",
+		label: t("nav.people"),
 		landmark: (p) =>
-			p.getByRole("heading", { name: "Osoby z dostępem", exact: true }),
+			p.getByRole("heading", { name: t("nav.people"), exact: true }),
 	},
 	{
-		label: "Lokalizacje",
+		label: t("nav.settings"),
 		landmark: (p) =>
-			p.getByRole("heading", { name: "Lokalizacje", exact: true }),
+			p.getByRole("heading", { name: t("settings.locations"), exact: true }),
 	},
 ];
 
-const SHARE_ACTION = "Udostępnij folder";
-const SHARE_DIALOG_TITLE = "Udostępnij folder";
-const SHARE_SUBMIT = "Udostępnij";
-const SHARE_NAME_LABEL = "Nazwa";
-const JOIN_ACTION = "Dodaj z linku";
-const JOIN_DIALOG_TITLE = "Dodaj folder z linku";
-const JOIN_SUBMIT = "Dodaj";
-const JOIN_LINK_LABEL = "Link zaproszenia";
-const LINKS_STATUS_WORDS = ["Aktywny", "Wykorzystany", "Wyłączony"];
-const LOCATIONS_TAB_LABEL = "Lokalizacje";
+const SHARE_ACTION = t("action.shareFolder");
+const SHARE_DIALOG_TITLE = t("share.title");
+const SHARE_SUBMIT = t("share.submit");
+const SHARE_NAME_LABEL = t("field.name");
+const JOIN_ACTION = t("action.addFromLink");
+const JOIN_DIALOG_TITLE = t("join.title");
+const JOIN_SUBMIT = t("join.submit");
+const JOIN_LINK_LABEL = t("field.inviteLink");
+const LINKS_STATUS_WORDS = [
+	t("links.status.active"),
+	t("links.status.used"),
+	t("links.status.off"),
+];
+const LOCATIONS_TAB_LABEL = t("settings.locations");
+const PRIMARY_ADD_ACTION = t("action.add");
+const CANCEL_ACTION = t("action.cancel");
+const DIALOG_CLOSE = t("a11y.close");
+const SHOW_DETAILS = t("folder.details");
+const COPY_ID = t("details.copyId");
+const ROOT_LABEL = t("card.root");
+const SINGLE_USE_LABEL = t("reuse.single");
+const MAX_USES_LABEL = tf("links.policy.maxUses", { max: 5 });
+const MENU_TRIGGER = t("app.menu");
+
+// specs/ui-components.md fixes these two accessible names verbatim
+// ([NAVDRAW-005] scrim, [NAVDRAW-007] nav landmark): they are the spec's
+// contract, not product copy, so they stay as written.
+const NAV_LANDMARK = "Main navigation";
+const CLOSE_MENU = "Close menu";
+
+function escapeRegExp(value: string): string {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const USES_ABOVE_ONE = new RegExp(`${escapeRegExp(t("links.uses"))}\\s*[2-9]`);
 
 // A mounts payload as the container image ships it: real folder mounts plus
 // the system-file bind mounts that must never be offered as destinations.
@@ -108,11 +136,10 @@ const NODE_INFO = {
 	activeWatchers: 0,
 	whitelistedPeers: 0,
 };
-const THEME_TO_DARK = "Przełącz na tryb ciemny";
-const THEME_TO_LIGHT = "Switch to light mode";
+const THEME_TO_DARK = t("theme.toDark");
+const THEME_TO_LIGHT = t("theme.toLight");
 const MIN_TOUCH_TARGET_PX = 44;
 const MIN_FINE_POINTER_TARGET_PX = 40;
-const PRIMARY_ADD_ACTION = "Dodaj";
 const LONG_SHARE_ID =
 	"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 const LONG_ROOT_PATH =
@@ -173,7 +200,7 @@ function navItem(page: Page, label: string): Locator {
 }
 
 async function openNavIfCollapsed(page: Page, label: string = TABS[0].label) {
-	const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+	const menu = page.getByRole("button", { name: MENU_TRIGGER, exact: true });
 	const item = navItem(page, label);
 	await expect(menu.or(item).first()).toBeVisible({
 		timeout: 15_000,
@@ -359,10 +386,10 @@ test.describe("Kinhive UI smoke", () => {
 	}, info) => {
 		test.skip(info.project.name !== "desktop", "desktop-only layout check");
 		await expect(
-			page.getByRole("navigation", { name: "Main navigation" }),
+			page.getByRole("navigation", { name: NAV_LANDMARK }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: /^(open )?menu$/i }),
+			page.getByRole("button", { name: MENU_TRIGGER, exact: true }),
 		).toBeHidden();
 	});
 
@@ -371,7 +398,7 @@ test.describe("Kinhive UI smoke", () => {
 		page,
 	}, info) => {
 		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
-		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+		const menu = page.getByRole("button", { name: MENU_TRIGGER, exact: true });
 		await expect(menu).toHaveAttribute("aria-expanded", "false");
 		await menu.click();
 		await expect(menu).toHaveAttribute("aria-expanded", "true");
@@ -384,7 +411,7 @@ test.describe("Kinhive UI smoke", () => {
 		page,
 	}, info) => {
 		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
-		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+		const menu = page.getByRole("button", { name: MENU_TRIGGER, exact: true });
 
 		await menu.click();
 		await page.keyboard.press("Escape");
@@ -394,7 +421,7 @@ test.describe("Kinhive UI smoke", () => {
 
 		await menu.click();
 		await page
-			.getByRole("button", { name: "Close menu", exact: true })
+			.getByRole("button", { name: CLOSE_MENU, exact: true })
 			.click({ position: { x: 360, y: 400 } });
 		await expect(menu).toHaveAttribute("aria-expanded", "false");
 		await expect(menu).toBeFocused();
@@ -420,7 +447,7 @@ test.describe("Kinhive UI smoke", () => {
 		await expect(
 			dialog.getByRole("button", { name: SHARE_SUBMIT, exact: true }),
 		).toBeVisible();
-		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await dialog.getByRole("button", { name: CANCEL_ACTION }).click();
 		await expect(
 			page.getByRole("heading", { name: SHARE_DIALOG_TITLE }),
 		).toBeHidden();
@@ -434,7 +461,7 @@ test.describe("Kinhive UI smoke", () => {
 		await expect(
 			dialog.getByRole("button", { name: JOIN_SUBMIT, exact: true }),
 		).toBeVisible();
-		await dialog.getByRole("button", { name: "Close" }).click();
+		await dialog.getByRole("button", { name: DIALOG_CLOSE }).click();
 		await expect(
 			page.getByRole("heading", { name: JOIN_DIALOG_TITLE }),
 		).toBeHidden();
@@ -445,9 +472,9 @@ test.describe("Kinhive UI smoke", () => {
 		page,
 	}) => {
 		const html = page.locator("html");
-		const toggle = page.getByRole("button", {
-			name: new RegExp(`^(${THEME_TO_DARK}|${THEME_TO_LIGHT})$`),
-		});
+		const toggle = page
+			.getByRole("button", { name: THEME_TO_DARK, exact: true })
+			.or(page.getByRole("button", { name: THEME_TO_LIGHT, exact: true }));
 		const initial = (await html.getAttribute("data-theme")) ?? "light";
 		const next = initial === "dark" ? "light" : "dark";
 
@@ -480,7 +507,7 @@ test.describe("Kinhive UI smoke", () => {
 		expect(box.height).toBeLessThanOrEqual(844 * 0.92 + 1);
 
 		await expect(dialog.getByRole("heading")).toHaveCount(1);
-		const closeBtn = dialog.getByRole("button", { name: "Close" });
+		const closeBtn = dialog.getByRole("button", { name: DIALOG_CLOSE });
 		await expect(closeBtn).toHaveText("✕");
 		const closeBox = (await closeBtn.boundingBox())!;
 		expect(closeBox.width).toBeGreaterThanOrEqual(44);
@@ -490,7 +517,7 @@ test.describe("Kinhive UI smoke", () => {
 			name: SHARE_SUBMIT,
 			exact: true,
 		});
-		const cancel = dialog.getByRole("button", { name: "Cancel" });
+		const cancel = dialog.getByRole("button", { name: CANCEL_ACTION });
 		await expect(primary).toBeVisible();
 		const primaryBox = (await primary.boundingBox())!;
 		const cancelBox = (await cancel.boundingBox())!;
@@ -528,8 +555,10 @@ test.describe("Kinhive UI smoke", () => {
 		});
 		await reloadApp(page);
 		await expect(TABS[0].landmark(page)).toBeVisible();
-		await expect(page.locator("main p").first()).toContainText("Sprawdzanie…");
-		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+		await expect(page.locator("main p").first()).toContainText(
+			t("overview.checking"),
+		);
+		const menu = page.getByRole("button", { name: MENU_TRIGGER, exact: true });
 		await menu.click();
 		await expect(menu).toHaveAttribute("aria-expanded", "true");
 		for (const tab of TABS) {
@@ -594,12 +623,12 @@ test.describe("Kinhive UI smoke", () => {
 		await expect(rows).toHaveCount(2);
 
 		const singleUse = rows.first();
-		await expect(singleUse).toContainText("Single-use");
-		await expect(singleUse).not.toContainText(/Uses:\s*[2-9]/);
+		await expect(singleUse).toContainText(SINGLE_USE_LABEL);
+		await expect(singleUse).not.toContainText(USES_ABOVE_ONE);
 		await expect(singleUse).toContainText(LINKS_STATUS_WORDS[1]);
 
 		const limited = rows.nth(1);
-		await expect(limited).toContainText("max 5 uses");
+		await expect(limited).toContainText(MAX_USES_LABEL);
 		await expect(limited).toContainText(LINKS_STATUS_WORDS[0]);
 
 		const meta = (await rows.first().textContent()) ?? "";
@@ -636,7 +665,13 @@ test.describe("Kinhive UI smoke", () => {
 	});
 });
 
-test.describe("Boot shell (deploy-gated: fails on hosts running a bundle older than this fix)", () => {
+// This scenario asserts the deferred boot shell: every nav item is present but
+// disabled while the startup probe is unresolved. The shell only mounts while
+// no admin token is stored, so it starts from a clean session whatever the
+// runner seeds, and only reaches the shell on a bundle that renders it before
+// the probe settles.
+test.describe("Boot shell (deploy-gated: deferred nav shell, clean session)", () => {
+	test.use({ storageState: { cookies: [], origins: [] } });
 	// Spec: specs/ui-components.md § "Boot Sequence" [UISHELL-001, UISHELL-002]
 	// Spec: specs/ui-components.md § "Header and Navigation Source" [UISHELL-005]
 	test("mobile: the drawer nav renders before the startup probe resolves", async ({
@@ -644,9 +679,10 @@ test.describe("Boot shell (deploy-gated: fails on hosts running a bundle older t
 	}, info) => {
 		test.info().annotations.push({ type: "deploy-gated" });
 		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
+		// A stalled probe keeps the shell, and its deferred navigation, mounted.
 		await page.route("**/api/nodeInfo", () => new Promise(() => {}));
 		await page.goto("/", { waitUntil: "domcontentloaded" });
-		const menu = page.getByRole("button", { name: /^(open )?menu$/i });
+		const menu = page.getByRole("button", { name: MENU_TRIGGER, exact: true });
 		await expect(menu).toBeVisible({ timeout: 10_000 });
 		await menu.click();
 		await expect(menu).toHaveAttribute("aria-expanded", "true");
@@ -731,7 +767,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		page,
 	}) => {
 		await openNavIfCollapsed(page);
-		const nav = page.getByRole("navigation", { name: "Main navigation" });
+		const nav = page.getByRole("navigation", { name: NAV_LANDMARK });
 		await expect(nav).toBeVisible();
 		await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 		await expect(nav.locator("button[aria-current='page']")).toHaveCount(1);
@@ -902,7 +938,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 			.first();
 		await expect(card).toBeVisible();
 
-		const pathEl = card.locator("p").filter({ hasText: "Root:" }).first();
+		const pathEl = card.locator("p").filter({ hasText: ROOT_LABEL }).first();
 		await expect(pathEl).toContainText(LONG_ROOT_PATH.slice(-24));
 		const wrap = await pathEl.evaluate((el) => ({
 			scroll: el.scrollWidth,
@@ -917,7 +953,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		await expect(idEl).toContainText("...");
 		await expect(card).not.toContainText(LONG_SHARE_ID);
 
-		await card.getByRole("button", { name: "Copy ID", exact: true }).click();
+		await card.getByRole("button", { name: COPY_ID, exact: true }).click();
 		expect(await copiedText(page), "copy sends the full share ID").toBe(
 			LONG_SHARE_ID,
 		);
@@ -937,12 +973,12 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		await routeLongShare(page);
 		await stubClipboard(page);
 		await goToTab(page, TABS[1].label);
-		await page.getByRole("button", { name: "Szczegóły", exact: true }).click();
+		await page.getByRole("button", { name: SHOW_DETAILS, exact: true }).click();
 
 		const dialog = page.getByRole("dialog");
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByText(LONG_SHARE_ID)).toBeVisible();
-		await dialog.getByRole("button", { name: "Copy ID", exact: true }).click();
+		await dialog.getByRole("button", { name: COPY_ID, exact: true }).click();
 		expect(await copiedText(page), "copy sends the full folder ID").toBe(
 			LONG_SHARE_ID,
 		);

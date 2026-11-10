@@ -7,6 +7,9 @@ export const en = {
 	"app.loading": "Loading...",
 	"app.menu": "Menu",
 
+	// Accessible names for icon-only controls.
+	"a11y.close": "Close",
+
 	"nav.overview": "Overview",
 	"nav.folders": "My folders",
 	"nav.shared": "Shared with me",
