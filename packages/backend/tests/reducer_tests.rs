@@ -11,9 +11,18 @@ use kinhive_backend::domain::reducer::{DomainReducer, reduce_batch};
 
 mod ticket_reducer_tests {
     use super::*;
+    use kinhive_backend::ticket_policy::{TicketConstraint, TicketConstraints};
     use kinhive_backend::ticket_reducer::{
-        TicketEffect, TicketEvent, TicketReducer, TicketReducerError, TicketState,
+        TicketEffect, TicketEvent, TicketReducer, TicketReducerError, TicketState, TicketWindow,
     };
+
+    fn reissue_window(constraints: TicketConstraints) -> TicketWindow {
+        TicketWindow {
+            created_at: "2026-01-01T00:00:00Z".into(),
+            expires_at: None,
+            constraints,
+        }
+    }
 
     fn pending(use_count: u64, max_uses: u64, entitlement_count: u64) -> TicketState {
         TicketState::Pending {
@@ -176,6 +185,36 @@ mod ticket_reducer_tests {
         };
         let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
         assert_eq!(new_state, pending(1, 3, 5));
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Re-Issue State Transitions"
+    #[test]
+    fn re_issued_from_pending_adopts_the_window_max_uses() {
+        let state = pending(1, 3, 2);
+        let event = TicketEvent::ReIssued {
+            window: Some(reissue_window(vec![TicketConstraint::MaxUses { max: 1 }])),
+            additional_entitlements: 3,
+        };
+        let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(
+            new_state,
+            pending(1, 1, 5),
+            "the re-share window's cap replaces the raised cap"
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Re-Issue State Transitions"
+    #[test]
+    fn re_issued_from_pending_keeps_max_uses_when_the_window_sets_none() {
+        let state = pending(1, 3, 2);
+        let event = TicketEvent::ReIssued {
+            window: Some(reissue_window(vec![TicketConstraint::ExpiresAfter {
+                duration_secs: 60,
+            }])),
+            additional_entitlements: 1,
+        };
+        let (new_state, _) = TicketReducer::reduce(&state, &event).unwrap();
+        assert_eq!(new_state, pending(1, 3, 3));
     }
 
     /// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
