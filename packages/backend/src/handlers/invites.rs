@@ -41,6 +41,7 @@ pub async fn invite_create(
         input.expires_at,
         input.constraints,
         edge_capability,
+        input.link_ttl_secs,
     )
     .await?;
 
@@ -49,6 +50,7 @@ pub async fn invite_create(
         entitlement_id: created.entitlement_id,
         created_at: created.created_at,
         expires_at: created.expires_at,
+        link_expires_at: Some(created.link_expires_at),
         edge_capability: created.edge_capability,
     }))
 }
@@ -80,6 +82,7 @@ pub async fn invite_list(
             status: ent.status,
             created_at: ent.created_at,
             expires_at: ent.expires_at,
+            link_expires_at: ent.link_expires_at,
         })
         .collect();
 

@@ -33,6 +33,47 @@ back is `GET /api/invites/list`, never a side effect of issuing. Bound tests:
 
 Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
+## § Invite Link Lifetime
+
+<!-- Informed by: spdd/analysis/GH-355-202611101415-[Analysis]-invite-link-lifetime.md, [User-story-365] -->
+
+An invite is redeemable until its own deadline, independent of how long the access it grants
+lasts. `POST /api/invites/create` requires `linkTtlSecs` (integer ≥ 1): the issuer stores
+`link_expires_at = createdAt + linkTtlSecs` on the ticket's `Issued` event and on the
+`EntitlementCreated` event of every invite minted on that ticket (both `#[serde(default)]`).
+There is no server-side default link lifetime. Two create-time rejections, verbatim:
+
+- `linkTtlSecs is required and must be a positive number of seconds` — the field is absent or
+  `0`; nothing is issued.
+- `invite link cannot outlive the access it grants` — `link_expires_at` falls after the effective
+  access deadline (the earlier of `expiresAt` and an `expires_after` constraint). Equal deadlines
+  are accepted, and a request with no access term has nothing to compare. Nothing is issued.
+
+**TLC-004.** A pending entitlement whose `link_expires_at` has passed projects as `Expired` — it
+stays in the log as history, nothing is deleted or swept early — and a claim on it is denied with
+`invite link expired`; no `EntitlementClaimed` is written. A claimed entitlement ignores the link
+deadline: its access runs to `expires_at`, or forever with no access term. Bound tests:
+`protocol::entitlement_claim::tests::claim_after_link_deadline_is_denied`,
+`protocol::entitlement_claim::tests::claim_before_link_deadline_survives_the_deadline_once_claimed`,
+`api_invites::invite_create_requires_a_positive_link_ttl`,
+`api_invites::invite_create_rejects_a_link_outliving_its_access`,
+`api_invites::a_second_invite_cannot_outlive_the_ticket_it_joins`,
+`api_invites::invite_list_reports_a_lapsed_link_as_expired`,
+`api_grants::lapsed_link_leaves_the_ticket_and_its_access_alone`.
+
+`Issued` and `EntitlementCreated` events written before the field existed replay and claim
+unchanged (absent ⇒ no link limit):
+`domain::ticket_reducer::tests::issued_event_without_link_deadline_deserializes_from_old_payload`,
+`protocol::entitlement_claim::tests::legacy_issued_event_without_link_deadline_claims_unchanged`.
+
+The projected ticket carries the deadline of the invitation issued with it as the fallback for
+entitlement rows that have none; a lapsed link never expires the ticket itself, because one
+`Pending` ticket can carry several links with different deadlines. `GET /api/invites/list`
+reports `linkExpiresAt` next to `expiresAt`, so a client can tell which clock ran out.
+Revoking an unclaimed link is `POST /api/entitlements/revoke` on its entitlement: it writes
+`EntitlementRevoked` and touches no grant. Bound test:
+`api_entitlements::revoking_a_pending_invite_leaves_other_grants_intact`.
+
 ## § Invite String Format
 
 <!-- Informed by: [User-story-32] -->
@@ -79,12 +120,12 @@ This enables the owner to invite new peers without revoking existing peers' acce
 
 <!-- Informed by: [User-story-12] -->
 
-| Status    | Meaning                                              |
-| --------- | ---------------------------------------------------- |
-| `Pending` | Active, can be used for joins                        |
-| `Claimed` | At least one entitlement claimed, bound to a grantee |
-| `Revoked` | Manually revoked by owner                            |
-| `Expired` | Time-based constraint elapsed                        |
+| Status    | Meaning                                                                                              |
+| --------- | ---------------------------------------------------------------------------------------------------- |
+| `Pending` | Active, can be used for joins                                                                        |
+| `Claimed` | At least one entitlement claimed, bound to a grantee                                                 |
+| `Revoked` | Manually revoked by owner                                                                            |
+| `Expired` | Time-based constraint elapsed, or a pending invite's link deadline passed (§ "Invite Link Lifetime") |
 
 Use-count exhaustion is not a status and not expiry — it gates new claims only
 and never cascades into grant revocation, while expiry additionally cascades

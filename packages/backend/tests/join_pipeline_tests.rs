@@ -144,6 +144,7 @@ impl TestPipelineState {
                 cedar_policy: ticket.cedar_policy.clone(),
                 entitlement_count: 1,
                 max_uses_per_entitlement,
+                link_expires_at: None,
             },
         )];
 
@@ -183,6 +184,7 @@ fn sample_issued_with_constraints(
         use_count: 0,
         constraints,
         cedar_policy: Some(cedar_policy),
+        link_expires_at: None,
     }
 }
 
@@ -234,6 +236,7 @@ async fn step1_falls_back_to_entitlement_when_ticket_string_rebuilt() {
             TicketEvent::EntitlementCreated {
                 entitlement_id: "ent-1".to_string(),
                 max_uses: 1,
+                link_expires_at: None,
             },
         )],
     )
@@ -264,6 +267,7 @@ async fn step1_rejects_entitlement_fallback_for_another_space() {
             TicketEvent::EntitlementCreated {
                 entitlement_id: "ent-1".to_string(),
                 max_uses: 1,
+                link_expires_at: None,
             },
         )],
     )

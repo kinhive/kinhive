@@ -2,7 +2,7 @@ mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
-use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::event_emitter::{emit, peer_event, ticket_event};
 use kinhive_backend::ticket_reducer::TicketEvent;
 use tower::ServiceExt;
 
@@ -27,7 +27,7 @@ async fn entitlements_list_returns_entitlements_for_ticket() -> anyhow::Result<(
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(issue_resp.status(), StatusCode::OK);
@@ -52,6 +52,7 @@ async fn entitlements_list_returns_entitlements_for_ticket() -> anyhow::Result<(
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-extra-list".to_string(),
                     max_uses: 1,
+                    link_expires_at: None,
                 },
             )],
         )
@@ -92,7 +93,7 @@ async fn entitlement_revoke_marks_revoked() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         let issued = json_body(issue_resp).await?;
@@ -150,7 +151,7 @@ async fn ticket_revoke_cascades_to_entitlements() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(issue_resp.status(), StatusCode::OK);
@@ -175,6 +176,7 @@ async fn ticket_revoke_cascades_to_entitlements() -> anyhow::Result<()> {
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-extra-cascade".to_string(),
                     max_uses: 1,
+                    link_expires_at: None,
                 },
             )],
         )
@@ -209,6 +211,94 @@ async fn ticket_revoke_cascades_to_entitlements() -> anyhow::Result<()> {
             );
         }
 
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+#[tokio::test]
+async fn revoking_a_pending_invite_leaves_other_grants_intact() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let create_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"Revoke Pending Invite","rootPath":null}"#,
+            )?)
+            .await?;
+        let share_id = json_body(create_resp).await?["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let issue = |app: axum::Router, share_id: String| async move {
+            let resp = app
+                .oneshot(post_json(
+                    "/api/invites/create",
+                    format!(r#"{{"spaceId":"{share_id}","linkTtlSecs":3600}}"#),
+                )?)
+                .await?;
+            assert_eq!(resp.status(), StatusCode::OK);
+            json_body(resp).await
+        };
+        let first = issue(app.clone(), share_id.clone()).await?;
+        let second = issue(app.clone(), share_id.clone()).await?;
+        let first_ent = first["entitlementId"].as_str().unwrap().to_owned();
+        let second_ent = second["entitlementId"].as_str().unwrap().to_owned();
+
+        let peer = "pending-revoke-peer";
+        emit(
+            &state.ticket_store,
+            &[peer_event(
+                peer,
+                kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
+                    node_id: peer.to_string(),
+                    share_id: share_id.clone(),
+                    capability: "Read".to_string(),
+                    entitlement_id: Some(second_ent.clone()),
+                },
+            )],
+        )
+        .await;
+
+        let revoke_resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/entitlements/revoke",
+                format!(r#"{{"entitlementId":"{first_ent}"}}"#),
+            )?)
+            .await?;
+        assert_eq!(revoke_resp.status(), StatusCode::OK);
+        assert_eq!(json_body(revoke_resp).await?["status"], "revoked");
+
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(peer)
+            .await?;
+        assert_eq!(
+            grants.len(),
+            1,
+            "revoking an unclaimed invite must not touch a grant held through another one"
+        );
+        assert_eq!(
+            grants[0].granted_via_entitlement_id.as_deref(),
+            Some(second_ent.as_str())
+        );
+
+        let entitlements = state
+            .ticket_store
+            .projected_entitlements_for_space(&share_id)
+            .await?;
+        let second = entitlements
+            .iter()
+            .find(|entitlement| entitlement.entitlement_id == second_ent)
+            .expect("second entitlement projects");
+        assert_eq!(
+            second.status,
+            kinhive_backend::ticket_policy::TicketStatus::Pending,
+            "the sibling invite stays claimable"
+        );
         Ok(())
     })
     .await

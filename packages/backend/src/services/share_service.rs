@@ -1365,6 +1365,8 @@ pub struct IssuedTicket {
     pub ticket_string: String,
     pub created_at: String,
     pub expires_at: Option<String>,
+    /// Deadline for redeeming the invite issued with this call.
+    pub link_expires_at: Option<String>,
     pub constraints: Vec<crate::ticket_policy::TicketConstraint>,
     pub constraints_label: String,
     pub entitlements: Vec<crate::entitlement_store::StoredEntitlement>,
@@ -1377,10 +1379,14 @@ fn create_entitlement_batch(
     count: u32,
     constraints: &[crate::ticket_policy::TicketConstraint],
     expires_at: &Option<String>,
+    link_expires_at: Option<&str>,
     created_at: &str,
-    created_ts: i64,
 ) -> Vec<crate::entitlement_store::StoredEntitlement> {
     use crate::ticket_policy::{TicketConstraint, TicketPolicyEngine};
+
+    let created_ts = chrono::DateTime::parse_from_rfc3339(created_at)
+        .map(|dt| dt.timestamp())
+        .unwrap_or(0);
 
     let count = count.max(1) as usize;
     let max_uses = constraints
@@ -1410,6 +1416,7 @@ fn create_entitlement_batch(
                 max_uses,
                 use_count: 0,
                 expires_at: expires_at.clone(),
+                link_expires_at: link_expires_at.map(str::to_string),
                 created_at: created_at.to_string(),
                 cedar_policy: Some(cedar),
                 expiry_cascade_done: false,
@@ -1426,10 +1433,29 @@ pub async fn issue_ticket(
     expires_at: Option<String>,
     constraints: Option<Vec<crate::ticket_policy::TicketConstraint>>,
     entitlement_count: u32,
+    link_ttl_secs: Option<u64>,
 ) -> Result<IssuedTicket, AppError> {
     use crate::ticket_policy::{
         TicketPolicyEngine, constraints_display_label, default_constraints,
     };
+
+    let created_at = chrono::Utc::now().to_rfc3339();
+    let created_ts = chrono::DateTime::parse_from_rfc3339(&created_at)
+        .map(|dt| dt.timestamp())
+        .unwrap_or(0);
+    let constraints = constraints.unwrap_or_else(default_constraints);
+    // The link deadline is decided before anything is written: a missing TTL
+    // or a link that would outlive its access rejects the whole request.
+    let (link_expires_at, link_deadline) =
+        crate::services::invite_service::link_deadline(created_ts, link_ttl_secs)?;
+    crate::services::invite_service::ensure_link_within_access(
+        link_deadline,
+        crate::services::invite_service::access_deadline(
+            expires_at.as_deref(),
+            &constraints,
+            created_ts,
+        ),
+    )?;
 
     let doc_id = iroh_docs::NamespaceId::from_str(share_id)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
@@ -1461,13 +1487,7 @@ pub async fn issue_ticket(
         })?;
 
     let ticket_id = crate::ticket_store::next_ticket_id(state);
-    let created_at = chrono::Utc::now().to_rfc3339();
     let ticket_str = ticket.to_string();
-    let constraints = constraints.unwrap_or_else(default_constraints);
-
-    let created_ts = chrono::DateTime::parse_from_rfc3339(&created_at)
-        .map(|dt| dt.timestamp())
-        .unwrap_or(0);
     let cedar_policy =
         TicketPolicyEngine::generate_permit_policy(&ticket_id, share_id, &constraints, created_ts);
     let constraints_label = constraints_display_label(&constraints);
@@ -1500,6 +1520,7 @@ pub async fn issue_ticket(
                 &constraints,
                 &created_at,
                 created_ts,
+                link_expires_at.as_str(),
             )
             .await;
         }
@@ -1512,8 +1533,8 @@ pub async fn issue_ticket(
             count,
             &constraints,
             &expires_at,
+            Some(link_expires_at.as_str()),
             &created_at,
-            created_ts,
         );
 
         let mut events = vec![ticket_event(
@@ -1533,6 +1554,7 @@ pub async fn issue_ticket(
                 crate::domain::ticket_reducer::TicketEvent::EntitlementCreated {
                     entitlement_id: ent.entitlement_id.clone(),
                     max_uses: ent.max_uses,
+                    link_expires_at: ent.link_expires_at.clone(),
                 },
             ));
         }
@@ -1560,6 +1582,7 @@ pub async fn issue_ticket(
             ticket_string: existing.ticket,
             created_at,
             expires_at,
+            link_expires_at: Some(link_expires_at),
             constraints,
             constraints_label,
             entitlements: new_entitlements,
@@ -1574,6 +1597,7 @@ pub async fn issue_ticket(
         status: TicketStatus::Pending,
         created_at: created_at.clone(),
         expires_at: expires_at.clone(),
+        link_expires_at: Some(link_expires_at.clone()),
         use_count: 0,
         constraints: constraints.clone(),
         cedar_policy: Some(cedar_policy),
@@ -1586,8 +1610,8 @@ pub async fn issue_ticket(
         count,
         &constraints,
         &expires_at,
+        Some(link_expires_at.as_str()),
         &stored.created_at,
-        created_ts,
     );
 
     let max_uses_per = constraints
@@ -1608,6 +1632,7 @@ pub async fn issue_ticket(
             ticket: ticket_str.clone(),
             created_at: stored.created_at.clone(),
             expires_at: expires_at.clone(),
+            link_expires_at: stored.link_expires_at.clone(),
             constraints: constraints.clone(),
             cedar_policy: stored.cedar_policy.clone(),
             entitlement_count: count as u64,
@@ -1620,6 +1645,7 @@ pub async fn issue_ticket(
             crate::domain::ticket_reducer::TicketEvent::EntitlementCreated {
                 entitlement_id: ent.entitlement_id.clone(),
                 max_uses: ent.max_uses,
+                link_expires_at: ent.link_expires_at.clone(),
             },
         ));
     }
@@ -1647,6 +1673,7 @@ pub async fn issue_ticket(
         ticket_string: ticket_str,
         created_at: stored.created_at,
         expires_at,
+        link_expires_at: stored.link_expires_at,
         constraints,
         constraints_label,
         entitlements,
@@ -1667,8 +1694,21 @@ async fn extend_pending_ticket(
     constraints: &[crate::ticket_policy::TicketConstraint],
     created_at: &str,
     created_ts: i64,
+    link_expires_at: &str,
 ) -> Result<IssuedTicket, AppError> {
     use crate::domain::ticket_reducer::TicketEvent;
+
+    // The new entitlement inherits the ticket's access deadline, so that is the
+    // access the link has to fit inside — not the window the request asked for.
+    let link_deadline = chrono::DateTime::parse_from_rfc3339(link_expires_at)
+        .map(|deadline| deadline.with_timezone(&chrono::Utc))
+        .map_err(|_| AppError::internal("invalid link deadline"))?;
+    let access = crate::services::invite_service::access_deadline(
+        existing.expires_at.as_deref(),
+        &[],
+        created_ts,
+    );
+    crate::services::invite_service::ensure_link_within_access(link_deadline, access)?;
 
     let outstanding = state
         .ticket_store
@@ -1694,8 +1734,8 @@ async fn extend_pending_ticket(
         count,
         constraints,
         &existing.expires_at,
+        Some(link_expires_at),
         created_at,
-        created_ts,
     );
 
     let mut effective_constraints = existing.constraints.clone();
@@ -1719,6 +1759,7 @@ async fn extend_pending_ticket(
             TicketEvent::EntitlementCreated {
                 entitlement_id: entitlement.entitlement_id.clone(),
                 max_uses: entitlement.max_uses,
+                link_expires_at: entitlement.link_expires_at.clone(),
             },
         ));
     }
@@ -1744,6 +1785,7 @@ async fn extend_pending_ticket(
         ticket_string: existing.ticket.clone(),
         created_at: created_at.to_string(),
         expires_at: existing.expires_at.clone(),
+        link_expires_at: Some(link_expires_at.to_string()),
         constraints_label: crate::ticket_policy::constraints_display_label(&effective_constraints),
         constraints: effective_constraints,
         entitlements,

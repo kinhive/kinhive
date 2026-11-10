@@ -383,13 +383,40 @@ async fn create_invite_with_expiry(
     space_id: &str,
     expires_at: &str,
 ) -> anyhow::Result<serde_json::Value> {
-    let body = serde_json::json!({ "spaceId": space_id, "expiresAt": expires_at }).to_string();
+    let body = serde_json::json!({
+        "spaceId": space_id,
+        "linkTtlSecs": 3600,
+        "expiresAt": expires_at,
+    })
+    .to_string();
     let resp = node
         .app
         .clone()
         .oneshot(post_json("/api/invites/create", body)?)
         .await?;
     json_body(resp).await
+}
+
+/// Issue an invite whose access window has already lapsed on return.
+async fn create_lapsed_invite(
+    node: &TestNode,
+    space_id: &str,
+) -> anyhow::Result<serde_json::Value> {
+    let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(1)).to_rfc3339();
+    let body = serde_json::json!({
+        "spaceId": space_id,
+        "linkTtlSecs": 1,
+        "expiresAt": expires_at,
+    })
+    .to_string();
+    let resp = node
+        .app
+        .clone()
+        .oneshot(post_json("/api/invites/create", body)?)
+        .await?;
+    let invite = json_body(resp).await?;
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    Ok(invite)
 }
 
 async fn list_invites(node: &TestNode, space_id: &str) -> anyhow::Result<serde_json::Value> {
@@ -426,9 +453,8 @@ async fn reissued_invite_after_deadline_passes_is_claimable() -> anyhow::Result<
     let share = create_share(&node_a, "reissue-window", None).await?;
     let share_id = share["id"].as_str().unwrap().to_owned();
 
-    // First share with a redemption deadline already in the past: the ticket
-    // and its entitlement are dead on arrival.
-    let lapsed = create_invite_with_expiry(&node_a, &share_id, "2001-01-01T00:00:00Z").await?;
+    // First share with a redemption deadline that lapses before the re-share.
+    let lapsed = create_lapsed_invite(&node_a, &share_id).await?;
     let lapsed_ent = lapsed["entitlementId"].as_str().unwrap().to_owned();
 
     // Re-share with a fresh deadline.
@@ -471,7 +497,7 @@ async fn reissue_window_survives_projection_rebuild() -> anyhow::Result<()> {
     let share = create_share(&node_a, "reissue-rebuild", None).await?;
     let share_id = share["id"].as_str().unwrap().to_owned();
 
-    let _lapsed = create_invite_with_expiry(&node_a, &share_id, "2001-01-01T00:00:00Z").await?;
+    let _lapsed = create_lapsed_invite(&node_a, &share_id).await?;
 
     let fresh_expiry = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
     let reissued = create_invite_with_expiry(&node_a, &share_id, &fresh_expiry).await?;
@@ -680,6 +706,7 @@ async fn remote_claim_follows_constraints_tightened_after_issue() -> anyhow::Res
         None,
         Some(vec![TicketConstraint::MaxUses { max: 3 }]),
         2,
+        Some(3600),
     )
     .await?;
     let ticket_id = issued.ticket_id.clone();
@@ -835,6 +862,7 @@ async fn ticket_without_policy_denies_remote_claim() -> anyhow::Result<()> {
                     cedar_policy: None,
                     entitlement_count: 1,
                     max_uses_per_entitlement: 1,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -842,6 +870,7 @@ async fn ticket_without_policy_denies_remote_claim() -> anyhow::Result<()> {
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-no-policy".to_string(),
                     max_uses: 1,
+                    link_expires_at: None,
                 },
             ),
         ],

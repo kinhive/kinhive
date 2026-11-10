@@ -8,11 +8,20 @@
 use std::str::FromStr;
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
+
 use crate::AppState;
 use crate::api_types::Share;
 use crate::domain::space_invite::{InviteSource, SpaceInvite};
 use crate::error::AppError;
 use crate::services::share_service;
+use crate::ticket_policy::TicketConstraint;
+
+/// Reason returned when a create request carries no usable link lifetime.
+pub const LINK_TTL_REQUIRED: &str =
+    "linkTtlSecs is required and must be a positive number of seconds";
+/// Reason returned when the link would outlive the access it grants.
+pub const LINK_OUTLIVES_ACCESS: &str = "invite link cannot outlive the access it grants";
 
 /// Result of creating an invite.
 pub struct CreatedInvite {
@@ -24,8 +33,64 @@ pub struct CreatedInvite {
     pub entitlement_id: String,
     /// RFC 3339 creation timestamp.
     pub created_at: String,
-    /// Optional RFC 3339 expiry timestamp.
+    /// Optional RFC 3339 expiry timestamp of the access the invite grants.
     pub expires_at: Option<String>,
+    /// RFC 3339 deadline for redeeming this invite.
+    pub link_expires_at: String,
+}
+
+/// Deadline for redeeming an invite created at `created_ts`.
+///
+/// The API never invents a link lifetime: a missing or zero TTL is a bad
+/// request.
+pub fn link_deadline(
+    created_ts: i64,
+    link_ttl_secs: Option<u64>,
+) -> Result<(String, DateTime<Utc>), AppError> {
+    let Some(ttl) = link_ttl_secs
+        .and_then(|ttl| i64::try_from(ttl).ok())
+        .filter(|ttl| *ttl > 0)
+    else {
+        return Err(AppError::bad_request(LINK_TTL_REQUIRED));
+    };
+    let deadline = created_ts
+        .checked_add(ttl)
+        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts, 0))
+        .ok_or_else(|| AppError::bad_request(LINK_TTL_REQUIRED))?;
+    Ok((deadline.to_rfc3339(), deadline))
+}
+
+/// Effective access deadline: the earlier of an explicit `expiresAt` and an
+/// `expires_after` constraint anchored at `anchor_ts`.
+pub fn access_deadline(
+    expires_at: Option<&str>,
+    constraints: &[TicketConstraint],
+    anchor_ts: i64,
+) -> Option<DateTime<Utc>> {
+    let explicit = expires_at
+        .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+        .map(|deadline| deadline.with_timezone(&Utc));
+    let from_constraint = constraints.iter().find_map(|constraint| match constraint {
+        TicketConstraint::ExpiresAfter { duration_secs } => {
+            DateTime::<Utc>::from_timestamp(anchor_ts + *duration_secs as i64, 0)
+        }
+        _ => None,
+    });
+    match (explicit, from_constraint) {
+        (Some(explicit), Some(constraint)) => Some(explicit.min(constraint)),
+        (explicit, constraint) => explicit.or(constraint),
+    }
+}
+
+/// Rejects a link deadline that would outlive the access it grants.
+pub fn ensure_link_within_access(
+    link: DateTime<Utc>,
+    access: Option<DateTime<Utc>>,
+) -> Result<(), AppError> {
+    if access.is_some_and(|access| link > access) {
+        return Err(AppError::bad_request(LINK_OUTLIVES_ACCESS));
+    }
+    Ok(())
 }
 
 /// Create a Space Invite for a given space.
@@ -36,14 +101,23 @@ pub async fn create_invite(
     state: &Arc<AppState>,
     space_id: &str,
     expires_at: Option<String>,
-    constraints: Option<Vec<crate::ticket_policy::TicketConstraint>>,
+    constraints: Option<Vec<TicketConstraint>>,
     edge_capability: Option<crate::domain::edge_reducer::EdgeCapability>,
+    link_ttl_secs: Option<u64>,
 ) -> Result<CreatedInvite, AppError> {
     // The transport ticket is always read-mode: a write capability is an
     // app-level edge, never a namespace secret handed to the joiner.
     let edge_capability = edge_capability.unwrap_or_default();
-    let issued =
-        share_service::issue_ticket(state, space_id, "Read", expires_at, constraints, 1).await?;
+    let issued = share_service::issue_ticket(
+        state,
+        space_id,
+        "Read",
+        expires_at,
+        constraints,
+        1,
+        link_ttl_secs,
+    )
+    .await?;
 
     // Pick the first (and only) entitlement.
     let entitlement = issued
@@ -82,6 +156,9 @@ pub async fn create_invite(
         entitlement_id: entitlement.entitlement_id.clone(),
         created_at: issued.created_at,
         expires_at: issued.expires_at,
+        link_expires_at: issued
+            .link_expires_at
+            .ok_or_else(|| AppError::internal("invite issued without a link deadline"))?,
         edge_capability,
     })
 }
@@ -207,4 +284,69 @@ pub async fn redeem_invite(
     .await?;
 
     Ok(share)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CREATED_TS: i64 = 1_700_000_000;
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[test]
+    fn link_ttl_is_required_and_positive() {
+        for ttl in [None, Some(0)] {
+            match link_deadline(CREATED_TS, ttl) {
+                Err(AppError::BadRequest(reason)) => assert_eq!(reason, LINK_TTL_REQUIRED),
+                other => panic!("expected a bad request for {ttl:?}, got {other:?}"),
+            }
+        }
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[test]
+    fn link_deadline_counts_from_creation() {
+        let (deadline, parsed) = link_deadline(CREATED_TS, Some(3600)).expect("valid ttl");
+        assert_eq!(
+            parsed,
+            DateTime::<Utc>::from_timestamp(CREATED_TS + 3600, 0).unwrap()
+        );
+        assert_eq!(
+            DateTime::parse_from_rfc3339(&deadline).unwrap(),
+            DateTime::parse_from_rfc3339("2023-11-14T23:13:20+00:00").unwrap()
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[test]
+    fn link_may_not_outlive_the_access_it_grants() {
+        let access = DateTime::<Utc>::from_timestamp(CREATED_TS + 60, 0).unwrap();
+        let later = DateTime::<Utc>::from_timestamp(CREATED_TS + 120, 0).unwrap();
+
+        match ensure_link_within_access(later, Some(access)) {
+            Err(AppError::BadRequest(reason)) => assert_eq!(reason, LINK_OUTLIVES_ACCESS),
+            other => panic!("expected a bad request, got {other:?}"),
+        }
+        assert!(ensure_link_within_access(access, Some(access)).is_ok());
+        assert!(ensure_link_within_access(later, None).is_ok());
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime"
+    #[test]
+    fn access_deadline_takes_the_earlier_clock() {
+        let expires_after = [TicketConstraint::ExpiresAfter { duration_secs: 60 }];
+        let explicit = DateTime::<Utc>::from_timestamp(CREATED_TS + 3600, 0)
+            .unwrap()
+            .to_rfc3339();
+
+        assert_eq!(access_deadline(None, &[], CREATED_TS), None);
+        assert_eq!(
+            access_deadline(Some(&explicit), &expires_after, CREATED_TS),
+            DateTime::<Utc>::from_timestamp(CREATED_TS + 60, 0)
+        );
+        assert_eq!(
+            access_deadline(Some(&explicit), &[], CREATED_TS),
+            DateTime::<Utc>::from_timestamp(CREATED_TS + 3600, 0)
+        );
+    }
 }

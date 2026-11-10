@@ -61,6 +61,7 @@ async fn ticket_state_cache_matches_projected_ticket_after_rebuild() -> Result<(
                 cedar_policy: Some("permit(principal, action, resource);".to_string()),
                 entitlement_count: 1,
                 max_uses_per_entitlement: 2,
+                link_expires_at: None,
             },
         ),
         ticket_event(
@@ -68,6 +69,7 @@ async fn ticket_state_cache_matches_projected_ticket_after_rebuild() -> Result<(
             TicketEvent::EntitlementCreated {
                 entitlement_id: "ent-1".to_string(),
                 max_uses: 2,
+                link_expires_at: None,
             },
         ),
         ticket_event(
@@ -149,6 +151,7 @@ async fn emit_refreshes_ticket_projection_cache_for_claimed_streams() -> Result<
                     cedar_policy: Some("permit(principal, action, resource);".to_string()),
                     entitlement_count: 1,
                     max_uses_per_entitlement: 1,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -156,6 +159,7 @@ async fn emit_refreshes_ticket_projection_cache_for_claimed_streams() -> Result<
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-live".to_string(),
                     max_uses: 1,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -221,6 +225,7 @@ async fn projected_issued_ticket_contains_full_event_backed_store_fields() -> Re
                     cedar_policy: Some(cedar_policy.to_string()),
                     entitlement_count: 1,
                     max_uses_per_entitlement: 3,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -228,6 +233,7 @@ async fn projected_issued_ticket_contains_full_event_backed_store_fields() -> Re
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-projected".to_string(),
                     max_uses: 3,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -290,6 +296,7 @@ async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts()
                     cedar_policy: None,
                     entitlement_count: 2,
                     max_uses_per_entitlement: 3,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -297,6 +304,7 @@ async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts()
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-1".to_string(),
                     max_uses: 1,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -304,6 +312,7 @@ async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts()
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-2".to_string(),
                     max_uses: 2,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -804,6 +813,7 @@ async fn next_entitlement_expiry_skips_spent_claimed_deadlines() -> Result<()> {
                     cedar_policy: None,
                     entitlement_count: 1,
                     max_uses_per_entitlement: 1,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -811,6 +821,7 @@ async fn next_entitlement_expiry_skips_spent_claimed_deadlines() -> Result<()> {
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-wake-spent".to_string(),
                     max_uses: 1,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -854,6 +865,7 @@ async fn next_entitlement_expiry_tracks_pending_deadline() -> Result<()> {
                     cedar_policy: None,
                     entitlement_count: 1,
                     max_uses_per_entitlement: 1,
+                    link_expires_at: None,
                 },
             ),
             ticket_event(
@@ -861,6 +873,7 @@ async fn next_entitlement_expiry_tracks_pending_deadline() -> Result<()> {
                 TicketEvent::EntitlementCreated {
                     entitlement_id: "ent-wake-future".to_string(),
                     max_uses: 1,
+                    link_expires_at: None,
                 },
             ),
         ],
@@ -900,6 +913,7 @@ async fn legacy_constraints_updated_event_replays_as_max_uses_only() -> Result<(
                 cedar_policy: None,
                 entitlement_count: 1,
                 max_uses_per_entitlement: 3,
+                link_expires_at: None,
             },
         ),
         ticket_event(
@@ -907,6 +921,7 @@ async fn legacy_constraints_updated_event_replays_as_max_uses_only() -> Result<(
             TicketEvent::EntitlementCreated {
                 entitlement_id: "ent-legacy-1".to_string(),
                 max_uses: 3,
+                link_expires_at: None,
             },
         ),
     ];

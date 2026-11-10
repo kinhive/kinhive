@@ -33,6 +33,7 @@ fn sample_issued(id: &str, ticket_str: &str) -> StoredIssuedTicket {
         use_count: 0,
         constraints: default_constraints(),
         cedar_policy: None,
+        link_expires_at: None,
     }
 }
 
@@ -58,6 +59,7 @@ fn issued_event(ticket: &StoredIssuedTicket) -> TicketEvent {
         cedar_policy: ticket.cedar_policy.clone(),
         entitlement_count: 1,
         max_uses_per_entitlement,
+        link_expires_at: None,
     }
 }
 

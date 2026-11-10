@@ -1562,7 +1562,16 @@
               "string",
               "null"
             ],
-            "description": "Optional expiry timestamp (RFC 3339)."
+            "description": "Optional expiry timestamp (RFC 3339) of the access this invite grants."
+          },
+          "linkTtlSecs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime of the invite link in seconds, counted from `createdAt`. Required:\nthe server never invents a link lifetime.",
+            "minimum": 0
           },
           "spaceId": {
             "type": "string",
@@ -1596,11 +1605,18 @@
               "string",
               "null"
             ],
-            "description": "Optional expiry timestamp."
+            "description": "Optional expiry timestamp of the access the invite grants."
           },
           "invite": {
             "type": "string",
             "description": "The compact invite string to share with the joiner."
+          },
+          "linkExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Deadline for redeeming this invite."
           }
         }
       },
@@ -1622,7 +1638,15 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Expiry of the access this invite granted."
+          },
+          "linkExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Deadline for redeeming this invite."
           },
           "status": {
             "$ref": "#/components/schemas/TicketStatus"

@@ -30,7 +30,7 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -107,7 +107,7 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
             )?)
             .await?;
         assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -225,7 +225,7 @@ async fn read_joined_share_rejects_runtime_writes() -> anyhow::Result<()> {
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -285,7 +285,7 @@ async fn invite_joined_share_is_read_only() -> anyhow::Result<()> {
             let invite_resp = owner_app
                 .oneshot(post_json(
                     "/api/invites/create",
-                    format!(r#"{{"spaceId":"{}"}}"#, share_id),
+                    format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
             assert_eq!(invite_resp.status(), StatusCode::OK);
@@ -355,7 +355,7 @@ async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Resul
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share1_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share1_id),
             )?)
             .await?;
         let invite1 = json_body(invite1_resp).await?;
@@ -365,7 +365,7 @@ async fn share_join_rejects_entitlement_from_different_ticket() -> anyhow::Resul
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                format!(r#"{{"spaceId":"{}"}}"#, share2_id),
+                format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share2_id),
             )?)
             .await?;
         let invite2 = json_body(invite2_resp).await?;
@@ -422,7 +422,7 @@ async fn share_join_rejects_entitlement_from_different_space_when_ticket_string_
                 app.clone()
                     .oneshot(post_json(
                         "/api/invites/create",
-                        format!(r#"{{"spaceId":"{space_id}"}}"#),
+                        format!(r#"{{"spaceId":"{space_id}","linkTtlSecs":3600}}"#),
                     )?)
                     .await?,
             )

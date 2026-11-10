@@ -10,7 +10,7 @@ pub async fn issue_ticket(
     doc_id: &str,
     _mode: &str,
 ) -> anyhow::Result<serde_json::Value> {
-    let body = serde_json::json!({ "spaceId": doc_id }).to_string();
+    let body = serde_json::json!({ "spaceId": doc_id, "linkTtlSecs": 3600 }).to_string();
     let resp = node
         .app
         .clone()
@@ -26,7 +26,22 @@ pub async fn issue_ticket_with_constraints(
     constraints_json: &str,
 ) -> anyhow::Result<serde_json::Value> {
     let constraints: serde_json::Value = serde_json::from_str(constraints_json)?;
-    let body = serde_json::json!({ "spaceId": doc_id, "constraints": constraints }).to_string();
+    // A link may not outlive its access, so an explicit access window caps it.
+    let link_ttl_secs = constraints
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|constraint| constraint["type"] == "expires_after")
+        .and_then(|constraint| constraint["durationSecs"].as_u64())
+        .filter(|ttl| *ttl > 0)
+        .unwrap_or(3600)
+        .min(3600);
+    let body = serde_json::json!({
+        "spaceId": doc_id,
+        "linkTtlSecs": link_ttl_secs,
+        "constraints": constraints,
+    })
+    .to_string();
     let resp = node
         .app
         .clone()
