@@ -23,6 +23,7 @@ const mockApiDataClient = vi.hoisted(() => ({
 	updatePeerGrant: vi.fn(),
 	createInvite: vi.fn(),
 	removeShare: vi.fn(),
+	revokeEntitlement: vi.fn(),
 	listShareConflicts: vi.fn(),
 	resolveConflict: vi.fn(),
 	resolveAllConflicts: vi.fn(),
@@ -355,7 +356,7 @@ describe("ShareDetails", () => {
 		revokeInvite.click();
 		await flushAsync();
 
-		expect(mockApiRestClient.revokeEntitlement).toHaveBeenCalledWith(
+		expect(mockApiDataClient.revokeEntitlement).toHaveBeenCalledWith(
 			"ent-pending",
 		);
 	});

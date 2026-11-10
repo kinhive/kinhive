@@ -331,7 +331,7 @@ export component ShareDetails(&{
     revokingInviteId = entitlementId;
     error = null;
     try {
-      await apiRestClient.revokeEntitlement(entitlementId);
+      await apiDataClient.revokeEntitlement(entitlementId);
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -788,11 +788,6 @@ export component ShareDetails(&{
                             )}`}
                           >
                             {t(inviteStatusKey(invite.status))}
-                          </span>
-                          <span class="text-xs text-(--color-text-muted)">
-                            {tf("details.inviteCreated", {
-                              date: new Date(invite.createdAt).toLocaleString(),
-                            })}
                           </span>
                         </p>
                         <p class="text-xs text-(--color-text-muted) mt-1">

@@ -1109,6 +1109,38 @@ async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<
         let invite = json_body(resp).await?;
         let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
 
+        // A second invite on the same ticket carries a live link and a bound grant:
+        // without the guard a lapsed sibling link expires the ticket and cascades.
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({ "spaceId": &share_id, "linkTtlSecs": 60 }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let sibling = json_body(resp).await?;
+        let sibling_id = sibling["entitlementId"].as_str().unwrap().to_string();
+        let peer = "lapsed-link-peer";
+        let ticket_id = state
+            .ticket_store
+            .projected_entitlement_by_id(&sibling_id)
+            .await?
+            .expect("sibling entitlement projects")
+            .issued_ticket_id;
+        emit(
+            &state.ticket_store,
+            &[ticket_event(
+                &ticket_id,
+                TicketEvent::EntitlementClaimed {
+                    entitlement_id: sibling_id.clone(),
+                    claimer_node_id: peer.to_string(),
+                },
+            )],
+        )
+        .await;
+        grant_for(&state, peer, &share_id, &sibling_id).await;
+
         // The link lapses while the access it grants is still running.
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
 
@@ -1142,6 +1174,27 @@ async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<
         assert!(
             !entitlement.expiry_cascade_done,
             "a lapsed link writes no expiry event and cascades to nothing"
+        );
+
+        let sibling = state
+            .ticket_store
+            .projected_entitlement_by_id(&sibling_id)
+            .await?
+            .expect("sibling entitlement projects");
+        assert_eq!(
+            sibling.status,
+            TicketStatus::Claimed,
+            "a live sibling invite keeps its claim"
+        );
+        let grants = state
+            .ticket_store
+            .projected_peer_grants_for_node(peer)
+            .await?;
+        assert!(
+            grants.iter().any(|grant| {
+                grant.granted_via_entitlement_id.as_deref() == Some(sibling_id.as_str())
+            }),
+            "the sibling's grant must survive a lapsed sibling link"
         );
         Ok(())
     })

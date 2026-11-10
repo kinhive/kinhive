@@ -433,7 +433,7 @@ impl ProtocolHandler for EntitlementClaimHandler {
 }
 
 /// Whether a deadline timestamp (RFC 3339) has been reached.
-fn is_past_deadline(deadline: Option<&str>) -> bool {
+pub(crate) fn is_past_deadline(deadline: Option<&str>) -> bool {
     deadline
         .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
         .is_some_and(|deadline| chrono::Utc::now() >= deadline.with_timezone(&chrono::Utc))

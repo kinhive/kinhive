@@ -165,6 +165,11 @@ pub async fn validate_entitlement(
         ));
     }
 
+    if ent.grantee_node_id.is_none()
+        && crate::protocol::entitlement_claim::is_past_deadline(ent.link_expires_at.as_deref())
+    {
+        return Err(AppError::bad_request("invite link expired"));
+    }
     if matches!(ent.status, TicketStatus::Revoked | TicketStatus::Expired) {
         return Err(AppError::bad_request("entitlement unavailable"));
     }

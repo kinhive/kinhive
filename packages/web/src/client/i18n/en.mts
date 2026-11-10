@@ -138,7 +138,6 @@ export const en = {
 	"details.linkOutlivesAccess": "The link cannot outlive the access it grants",
 	"details.invites": "Invites",
 	"details.noInvites": "No invites yet.",
-	"details.inviteCreated": "Created {date}",
 	"details.inviteLinkExpires": "Link until {date}",
 	"details.inviteAccessExpires": "Access until {date}",
 	"details.revokeInvite": "Revoke invite",

@@ -338,6 +338,42 @@ async fn step2_rejects_nonexistent_entitlement() {
     assert!(result.is_err());
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+#[tokio::test]
+async fn step2_denies_a_lapsed_link_with_its_own_reason() {
+    let ctx = TestPipelineState::new().await;
+    let ticket = sample_issued("t-lapsed", "lapsed-ticket-str");
+    ctx.insert_issued(&ticket).await;
+
+    let link_expires_at = (chrono::Utc::now() - chrono::Duration::seconds(60)).to_rfc3339();
+    emit(
+        &ctx.state.ticket_store,
+        &[ticket_event(
+            "t-lapsed",
+            TicketEvent::EntitlementCreated {
+                entitlement_id: "ent-lapsed".to_string(),
+                max_uses: 1,
+                link_expires_at: Some(link_expires_at),
+            },
+        )],
+    )
+    .await;
+
+    let local = ValidatedLocalTicket {
+        record: ticket,
+        already_bound: false,
+        consumer_peer_id: "peer-x".into(),
+    };
+    let result = validate_entitlement(&ctx.state, "ent-lapsed", &local).await;
+    match result {
+        Err(kinhive_backend::error::AppError::BadRequest(reason)) => {
+            assert_eq!(reason, "invite link expired")
+        }
+        Err(other) => panic!("expected a bad request, got {other:?}"),
+        Ok(_) => panic!("expected a lapsed-link rejection"),
+    }
+}
+
 // ── Step 7: consume_local_ticket ─────────────────────────────────────────────
 /// Spec: specs/authorization.md § "Entitlement Claim Flow"
 #[tokio::test]

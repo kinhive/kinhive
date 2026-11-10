@@ -39,7 +39,7 @@ Issued-ticket, entitlement, and consumer-binding reads come from event-log proje
 
 An invite is redeemable until its own deadline, independent of how long the access it grants
 lasts. `POST /api/invites/create` requires `linkTtlSecs` (integer ≥ 1): the issuer stores
-`link_expires_at = createdAt + linkTtlSecs` on the ticket's `Issued` event and on the
+`link_expires_at = createdAt (whole seconds) + linkTtlSecs` on the ticket's `Issued` event and on the
 `EntitlementCreated` event of every invite minted on that ticket (both `#[serde(default)]`).
 There is no server-side default link lifetime. Two create-time rejections, verbatim:
 
@@ -53,7 +53,8 @@ There is no server-side default link lifetime. Two create-time rejections, verba
 `Expired` — it stays in the log as history, nothing is deleted or swept early — and a claim on it
 is denied with `invite link expired`; no `EntitlementClaimed` is written. Once the entitlement is
 bound, the link clock stops: a claimed or partially used entitlement ignores the link deadline and
-its access runs to `expires_at`, or forever with no access term. Bound tests:
+its access runs to `expires_at`, or forever with no access term. When both clocks have passed, the
+deny reason is `invite link expired`. Bound tests:
 `protocol::entitlement_claim::tests::claim_after_link_deadline_is_denied`,
 `protocol::entitlement_claim::tests::claim_before_link_deadline_survives_the_deadline_once_claimed`,
 `protocol::entitlement_claim::tests::a_bound_multi_use_entitlement_keeps_its_access_after_the_link_lapses`,

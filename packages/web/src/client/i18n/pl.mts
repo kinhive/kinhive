@@ -139,7 +139,6 @@ export const pl: Dictionary = {
 	"details.linkOutlivesAccess": "Link nie może być ważny dłużej niż dostęp",
 	"details.invites": "Zaproszenia",
 	"details.noInvites": "Brak zaproszeń.",
-	"details.inviteCreated": "Utworzono {date}",
 	"details.inviteLinkExpires": "Link do {date}",
 	"details.inviteAccessExpires": "Dostęp do {date}",
 	"details.revokeInvite": "Odwołaj zaproszenie",

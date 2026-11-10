@@ -1703,10 +1703,13 @@ async fn extend_pending_ticket(
     let link_deadline = chrono::DateTime::parse_from_rfc3339(link_expires_at)
         .map(|deadline| deadline.with_timezone(&chrono::Utc))
         .map_err(|_| AppError::internal("invalid link deadline"))?;
+    let ticket_created_ts = chrono::DateTime::parse_from_rfc3339(&existing.created_at)
+        .map(|dt| dt.timestamp())
+        .unwrap_or(created_ts);
     let access = crate::services::invite_service::access_deadline(
         existing.expires_at.as_deref(),
-        &[],
-        created_ts,
+        &existing.constraints,
+        ticket_created_ts,
     );
     crate::services::invite_service::ensure_link_within_access(link_deadline, access)?;
 

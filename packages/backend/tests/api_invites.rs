@@ -483,3 +483,36 @@ async fn a_second_invite_cannot_outlive_the_ticket_it_joins() -> anyhow::Result<
     })
     .await
 }
+
+/// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+#[tokio::test]
+async fn a_second_invite_cannot_outlive_a_constraint_only_access_window() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let space_id = create_share(&app, "Extend Constraint Bound").await?;
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({
+                    "spaceId": &space_id,
+                    "linkTtlSecs": 2,
+                    "constraints": [{"type": "expires_after", "durationSecs": 4}],
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let resp = app
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({ "spaceId": &space_id, "linkTtlSecs": 10 }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let error = json_body(resp).await?;
+        assert_eq!(error["error"].as_str(), Some(LINK_OUTLIVES_ACCESS));
+        Ok(())
+    })
+    .await
+}
