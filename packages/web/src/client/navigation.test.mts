@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { mountComponent } from "./testUtils/mountComponent.mts";
 import { CommandPalette } from "./components/CommandPalette.tsrx";
+import { t } from "./i18n/index.mts";
 import { NAV_ITEMS } from "./navigation.mts";
 import type { WorkspaceTab } from "./types.mts";
 
@@ -54,7 +55,7 @@ describe("navigation source", () => {
 			(el) => el.textContent?.trim(),
 		);
 		for (const item of NAV_ITEMS) {
-			expect(labels).toContain(`Go to ${item.label}`);
+			expect(labels).toContain(`${t("command.goTo")} ${item.label}`);
 		}
 	});
 });

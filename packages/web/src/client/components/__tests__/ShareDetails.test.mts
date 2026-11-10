@@ -105,9 +105,9 @@ describe("ShareDetails", () => {
 		);
 		expect(target.textContent).toContain("Project Files");
 		expect(target.textContent).toContain(t("nav.people"));
-		expect(target.textContent).toContain("Create invite link");
-		expect(target.textContent).toContain("Single-use");
-		expect(target.textContent).toContain("Copy link");
+		expect(target.textContent).toContain(t("details.createLink"));
+		expect(target.textContent).toContain(t("reuse.single"));
+		expect(target.textContent).toContain(t("details.copyLink"));
 	});
 
 	it("issues a constrained folder link and copies the full generated token", async () => {
@@ -116,7 +116,7 @@ describe("ShareDetails", () => {
 		await flushAsync();
 
 		const createButton = Array.from(target.querySelectorAll("button")).find(
-			(button) => button.textContent?.trim() === "Create link",
+			(button) => button.textContent?.trim() === t("details.createLinkButton"),
 		) as HTMLButtonElement;
 		createButton.click();
 		await flushAsync();
@@ -136,7 +136,7 @@ describe("ShareDetails", () => {
 		).toBe("kinhive1_generated_invite");
 
 		const copyButton = Array.from(target.querySelectorAll("button")).find(
-			(button) => button.textContent?.trim() === "Copy link",
+			(button) => button.textContent?.trim() === t("details.copyLink"),
 		) as HTMLButtonElement;
 		copyButton.click();
 		await flushAsync();

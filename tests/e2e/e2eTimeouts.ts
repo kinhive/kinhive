@@ -6,6 +6,7 @@ export function timeoutFor(localMs: number, ciMs = localMs): number {
 
 export const E2E_TIMEOUTS = {
 	peerServersReady: timeoutFor(20_000, 60_000),
+	adminGate: timeoutFor(10_000, 20_000),
 	waitForSharesReady: timeoutFor(4_000, 10_000),
 	openShareDetails: timeoutFor(5_000, 15_000),
 	ticketTextarea: timeoutFor(8_000, 30_000),

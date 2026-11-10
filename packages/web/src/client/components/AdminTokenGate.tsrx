@@ -1,10 +1,14 @@
 import { track } from "ripple";
-import { setAdminToken } from "../utils/adminToken.mts";
+import {
+  consumeAdminTokenRejected,
+  setAdminToken,
+} from "../utils/adminToken.mts";
 import { t } from "../i18n/index.mts";
 
 export component AdminTokenGate() {
   let &[token] = track("");
   let &[busy] = track(false);
+  const &[rejected] = track(consumeAdminTokenRejected());
 
   function unlock() {
     const trimmed = token.trim();
@@ -12,6 +16,11 @@ export component AdminTokenGate() {
     busy = true;
     setAdminToken(trimmed);
     globalThis.location?.reload?.();
+  }
+
+  function handleSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    unlock();
   }
 
   <div class="min-h-screen flex items-center justify-center px-5">
@@ -29,23 +38,34 @@ export component AdminTokenGate() {
         {t("admin.body")}
       </p>
 
-      <label class="space-y-1 block">
-        <span class="field-label">{t("admin.fieldLabel")}</span>
-        <input
-          class="field-input"
-          type="password"
-          value={token}
-          onInput={(e) => {
-            token = (e.target as HTMLInputElement).value;
-          }}
-          placeholder={t("admin.placeholder")}
-          disabled={busy}
-        />
-      </label>
+      if (rejected) {
+        <p
+          role="alert"
+          class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
+        >
+          {t("admin.rejected")}
+        </p>
+      }
 
-      <button class="action-secondary w-full" onClick={unlock} disabled={busy}>
-        {t("admin.unlock")}
-      </button>
+      <form class="space-y-4" onSubmit={handleSubmit}>
+        <label class="space-y-1 block">
+          <span class="field-label">{t("admin.fieldLabel")}</span>
+          <input
+            class="field-input"
+            type="password"
+            value={token}
+            onInput={(e) => {
+              token = (e.target as HTMLInputElement).value;
+            }}
+            placeholder={t("admin.placeholder")}
+            disabled={busy}
+          />
+        </label>
+
+        <button type="submit" class="action-secondary w-full" disabled={busy}>
+          {t("admin.unlock")}
+        </button>
+      </form>
     </div>
   </div>
 }

@@ -53,7 +53,7 @@ describe("PeersTab", () => {
 			peersError: null,
 			onRevokePeer: vi.fn(),
 		});
-		expect(el.textContent).toContain("Loading...");
+		expect(el.textContent).toContain(t("app.loading"));
 	});
 
 	it("shows error message", () => {
@@ -73,7 +73,7 @@ describe("PeersTab", () => {
 			peersError: null,
 			onRevokePeer: vi.fn(),
 		});
-		expect(el.textContent).toContain("No one connected yet.");
+		expect(el.textContent).toContain(t("peers.empty"));
 	});
 
 	it("renders peer entries", () => {
@@ -84,9 +84,9 @@ describe("PeersTab", () => {
 			onRevokePeer: vi.fn(),
 		});
 		expect(el.textContent).toContain("b".repeat(64));
-		expect(el.textContent).toContain("2 shares");
+		expect(el.textContent).toContain(`2 ${t("peers.shareCount")}`);
 		expect(el.textContent).toContain("c".repeat(64));
-		expect(el.textContent).toContain("1 shares");
+		expect(el.textContent).toContain(`1 ${t("peers.shareCount")}`);
 	});
 
 	it("renders revoke buttons for each peer", () => {

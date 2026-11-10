@@ -125,6 +125,13 @@ Startup screen selection between the admin-token gate and proxy-delegated auth
   `401` itself.
   Bound tests: `packages/web/src/client/utils/__tests__/adminToken.test.mts`,
   `packages/web/src/client/api-rest.test.mts`.
+- **WEBGATE-003 (MUST).** The gate unlocks on `Enter` in the token field as well as through
+  its button, and a rejected token never returns to the gate silently: the `401` path flags
+  the rejection in `sessionStorage` before reloading, and the gate renders a one-shot
+  rejection notice from that flag (consumed on that render, so a later clean boot shows
+  nothing).
+  Bound tests: `packages/web/src/client/components/__tests__/AdminTokenGate.test.mts`,
+  `packages/web/src/client/utils/__tests__/adminToken.test.mts`.
 
 ---
 

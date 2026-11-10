@@ -33,7 +33,7 @@ describe("SettingsTab", () => {
 			mountsLoading: true,
 			mountsError: null,
 		});
-		expect(el.textContent).toContain("Inspecting storage...");
+		expect(el.textContent).toContain(t("storage.inspecting"));
 	});
 
 	it("shows error message when errored", () => {
@@ -51,7 +51,7 @@ describe("SettingsTab", () => {
 			mountsLoading: false,
 			mountsError: null,
 		});
-		expect(el.textContent).toContain("No storage detected.");
+		expect(el.textContent).toContain(t("storage.empty"));
 	});
 
 	it("lists directory mounts and hides device paths behind details", () => {
