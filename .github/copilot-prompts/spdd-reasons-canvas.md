@@ -215,7 +215,7 @@ Input can be provided in two ways:
    ### Module Architecture
    1. Handler Layer: `src/handlers/` — HTTP adapters (parse request → call service → build response)
    2. Service Layer: `src/services/` — Business logic (validation, orchestration, domain rules)
-   3. Store Layer: `src/mirror_state.rs`, `src/*_store.rs` — SQLite persistence
+   3. Store Layer: `src/store/mirror_state/`, `src/*_store.rs` — SQLite persistence
    4. Sync Layer: `src/sync/` — Read-only mirror sync lifecycle
    5. FS Layer: `src/fs/` — Filesystem watching and operations
    6. Frontend: `packages/web/src/client/` — Ripple/TSRX components + API client

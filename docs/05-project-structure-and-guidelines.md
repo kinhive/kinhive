@@ -12,7 +12,7 @@ kinhive/
 │   │   ├── src/
 │   │   │   ├── sync/              # Read-sync lifecycle and progress tracking
 │   │   │   ├── fs/                # Filesystem watcher and fs-specific logic
-│   │   │   ├── mirror_state.rs    # SQLite persistence for mirror entries/conflicts
+│   │   │   ├── store/mirror_state/ # SQLite persistence for mirror entries/conflicts
 │   │   │   ├── reconciler.rs      # Sort-merge reconciliation planning
 │   │   │   ├── app_state.rs       # Shared state and shutdown handles
 │   │   │   ├── routes.rs          # HTTP route table and OpenAPI document

@@ -1,3 +1,5 @@
+mod migrations;
+
 use std::{
     collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
@@ -711,72 +713,6 @@ impl MirrorStateStore {
         cache
             .get(share_id)
             .and_then(|index| index.reverse_lookup(local))
-    }
-
-    async fn init_schema(&self) -> Result<()> {
-        let connection = self.connection.lock().await;
-        connection.execute_batch(
-            "
-            PRAGMA journal_mode = WAL;
-
-            CREATE TABLE IF NOT EXISTS mirror_entries (
-                share_id TEXT NOT NULL,
-                relative_path TEXT NOT NULL,
-                path_kind TEXT NOT NULL,
-                content_hash TEXT,
-                last_seen_revision TEXT,
-                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (share_id, relative_path)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_mirror_entries_share_kind_path
-            ON mirror_entries(share_id, path_kind, relative_path);
-
-            CREATE TABLE IF NOT EXISTS sync_conflicts (
-                share_id TEXT NOT NULL,
-                relative_path TEXT NOT NULL,
-                kind TEXT NOT NULL,
-                details TEXT NOT NULL,
-                active INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (share_id, relative_path, kind)
-            );
-
-            CREATE TABLE IF NOT EXISTS read_mirror_configs (
-                share_id TEXT NOT NULL PRIMARY KEY,
-                root_path TEXT NOT NULL,
-                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS space_authors (
-                share_id TEXT NOT NULL PRIMARY KEY,
-                author_id TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS name_map (
-                share_id TEXT NOT NULL,
-                wire_path BLOB NOT NULL,
-                local_path BLOB,
-                reason TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (share_id, wire_path)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_name_map_share_local
-            ON name_map(share_id, local_path);
-
-            CREATE TABLE IF NOT EXISTS pending_blob_reclaims (
-                share_id TEXT NOT NULL,
-                hash TEXT NOT NULL,
-                staged_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (share_id, hash)
-            );
-            ",
-        )?;
-        Ok(())
     }
 }
 

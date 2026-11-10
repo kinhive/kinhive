@@ -1,0 +1,6 @@
+## 2026-11-09 — refactor(store): split the mirror-state schema into a module
+
+- Scope: `packages/backend/src/store/mirror_state.rs` becomes `packages/backend/src/store/mirror_state/{mod.rs,migrations.rs}`. The schema DDL and `init_schema` move verbatim into `migrations.rs`; the store, its cursor, the query methods and their tests stay in `mod.rs`. Path references follow the new module in `.github/instructions/backend.instructions.md`, `.github/copilot-prompts/spdd-reasons-canvas.md`, `docs/05-project-structure-and-guidelines.md`, `packages/backend/README.md` and `packages/backend/src/sync/README.md`.
+- Why lightweight: pure module move with no behaviour change. The DDL text is byte-identical, `init_schema` keeps its name, visibility and call site in `load`, and no type, query, signature or public path changes.
+- Risk check: `cargo fmt --check` and clippy pass. `pnpm test:backend` reports 559 passed / 10 skipped (558 / 10 on `main`; the added test is the one below). `migrations::tests::opening_an_old_schema_database_creates_current_tables_and_keeps_rows` was written and green before the move: it opens a database carrying only the original `mirror_entries` and `sync_conflicts` tables, asserts the rows survive, and asserts every table this build uses is created. `pnpm generate:openapi` leaves both generated artifacts byte-identical.
+- Follow-up: none.

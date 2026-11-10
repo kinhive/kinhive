@@ -41,7 +41,7 @@ The backend is organized into specialized modules, each with clear responsibilit
 | **`sync`**             | Read-only mirror sync lifecycle (progress tracking, task management)     | `src/sync/`                     |
 | **`fs`**               | Filesystem watching and operations                                       | `src/fs/`                       |
 | **`reconciler`**       | Sort-merge reconciliation engine (diff + apply planning)                 | `src/reconciler.rs`             |
-| **`mirror_state`**     | SQLite persistence for mirror entries, conflicts, local configs, authors | `src/store/mirror_state.rs`     |
+| **`mirror_state`**     | SQLite persistence for mirror entries, conflicts, local configs, authors | `src/store/mirror_state/`       |
 | **`auth`**             | Endpoint authentication hooks and in-memory whitelist                    | `src/auth.rs`                   |
 | **`event_store`**      | Append-only domain event log and snapshots                               | `src/store/event_store.rs`      |
 | **`projection_cache`** | Event-sourced ticket and peer access read models                         | `src/store/projection_cache.rs` |
@@ -411,7 +411,9 @@ packages/backend/src/
 │   ├── event_store.rs           # Append-only domain events and snapshots
 │   ├── projection_cache.rs      # Ticket and peer access read models
 │   ├── ticket_store.rs          # Migrations and joined-ticket records
-│   └── mirror_state.rs          # SQLite: entries, conflicts, read configs, authors
+│   └── mirror_state/
+│       ├── mod.rs               # Store, cursor and queries
+│       └── migrations.rs        # Schema creation and old-schema upgrades
 
 packages/backend/tests/
 ├── api.rs                       # HTTP endpoint tests (17 tests)
