@@ -104,8 +104,11 @@ classDiagram
 
 - `TicketEvent::Issued.link_expires_at: Option<String>` — RFC 3339 UTC, `#[serde(default)]`.
   Every invite created after this change carries `Some`; `None` only in legacy events.
-- Projection: the ticket row and each entitlement row get `link_expires_at` (new nullable column;
-  copied the same way `expires_at` is at `projection_cache.rs:1198-1206`).
+- Projection: `TicketProjection.ticket` and each `StoredEntitlement` gain `link_expires_at`, copied
+  the same way `expires_at` is (`projection_cache.rs:690`). No SQL column: issued tickets and
+  entitlements are rebuilt from the event log, and the cache holds `TicketState` as JSON
+  (`ticket_state_cache.state_json`, `sql/migrations/0000_init.sql:45`), so an optional field with
+  `#[serde(default)]` deserializes from cached rows as-is.
 - Derived state "link expired" = `status == Pending && link_expires_at <= now`. Not stored, no
   event (analysis § Option set, state diagram).
 - `SpaceInvite.link_expires_at: Option<String>` with
@@ -132,9 +135,10 @@ access, the sweep keeps cascading on `expires_at` only.
 
 ### Migration / Rollout
 
-Phase 1 and phase 2 may ship as separate PRs (phase 2 stacked on phase 1). No data migration; the
-new column is nullable and legacy events project `NULL`. Old clients that omit `linkTtlSecs` get a
-400 — intended (decision 2), the generated client is regenerated in the same PR.
+Phase 1 and phase 2 may ship as separate PRs (phase 2 stacked on phase 1). No data migration and no
+schema change: legacy events project `None`, and cached `ticket_state_cache` rows deserialize because
+the new field is `#[serde(default)]`. Old clients that omit `linkTtlSecs` get a 400 — intended
+(decision 2), the generated client is regenerated in the same PR.
 
 ## S — Structure
 
@@ -158,10 +162,10 @@ graph LR
 ### Modified Files
 
 - `packages/backend/src/domain/ticket_reducer.rs` — `Issued.link_expires_at`.
-- `packages/backend/src/store/projection_cache.rs` — column, projection, pending read-as-expired
+- `packages/backend/src/store/projection_cache.rs` — projection fields, pending read-as-expired
   (`:756-762`) also honours `link_expires_at` for `Pending` rows only.
-- SQL migration under `packages/backend/src/sql/migrations/` — nullable `link_expires_at` on the
-  ticket and entitlement tables.
+- No SQL migration: issued tickets and entitlements are event-replay projections
+  (`ticket_state_cache.state_json`), not columns to alter.
 - `packages/backend/src/protocol/entitlement_claim.rs` — link-deadline check.
 - `packages/backend/src/services/invite_service.rs` — compute deadlines, both validations, embed
   the deadline in `SpaceInvite` (phase 2).
