@@ -13,9 +13,23 @@
 2. An iroh `DocTicket` is generated internally via `doc.share(Read, RelayAndAddresses)`
 3. A Cedar policy is generated from the ticket's constraints
 4. A `TicketEvent::Issued` event is appended to the event log, then materialized into `ticket_state_cache`
-5. A `TicketEvent::EntitlementCreated` event is appended for the invite's entitlement
+5. A `TicketEvent::EntitlementCreated` event is appended for the invite's entitlement — always a fresh UUID with its own Cedar policy, never an entitlement an earlier call already returned
 6. A `TicketIssued` activity event is recorded
 7. A `SpaceInvite` string is returned (`kinhive1_<BASE32(JSON)>`) containing `space_id`, `entitlement_id`, and `source_nodes`
+
+A Space has one ticket per doc+mode, so consecutive calls for the same `Pending` Space
+reuse the ticket string (§ "Ticket Determinism and Conflict Handling") and append to that
+ticket instead of issuing a new one. Each call still owns its own link: the ticket's
+`max_uses` is raised in the same event batch (`TicketEvent::ConstraintsUpdated {
+new_max_uses }`) to one claim per claimable entitlement, because the claim gate judges the
+ticket policy against the number of consumer bindings (specs/authorization.md § "Entitlement Claim Flow").
+Entitlements keep `max_uses: 1` so one link stays single-use,
+and they inherit the ticket's window — the projection rebuilds an entitlement's expiry
+from its ticket, so a link never outlives the ticket it belongs to. Reading existing links
+back is `GET /api/invites/list`, never a side effect of issuing. Bound tests:
+`api_tickets::create_invite_allocates_a_fresh_entitlement_per_call`,
+`claim_security::three_invites_for_one_space_admit_three_distinct_nodes`,
+`claim_security::invite_minted_after_a_claim_stays_claimable`.
 
 Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
@@ -39,7 +53,7 @@ The API uses Space Invite strings as the user-facing sharing primitive: `kinhive
 
 Iroh tickets are deterministic per doc+mode+node under stable network conditions. If a projected ticket for the same document already exists:
 
-- If the existing ticket is `Pending`: the existing ticket is returned (no duplicate created)
+- If the existing ticket is `Pending`: the existing ticket is returned (no duplicate created) and a fresh entitlement is appended to it, with the ticket's `max_uses` raised to cover every claimable link (§ "Ticket Issuance")
 - If the existing ticket is `Claimed`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` — existing claimed entitlements are unaffected
 - If the existing ticket is `Expired`: new entitlements are created and a `ReIssued` event transitions the ticket back to `Pending` with the re-share window — previously expired entitlements remain expired
 - If the existing ticket is `Revoked`: return 409 Conflict ("revoked") — revocation is terminal and cannot be undone
@@ -179,6 +193,7 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 - Has its own Cedar policy (scoped to `principal == Entitlement::"{uuid}"`)
 - Starts pending with no grantee binding in the ticket projection
 - `max_uses` defaults to 1 if not specified via constraints
+- Every issuance appends its own entitlements: minting another invite for the same Space adds a link to the existing ticket instead of returning one a previous call handed out (§ "Ticket Issuance")
 
 ## § Entitlement Revocation
 

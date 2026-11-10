@@ -14,7 +14,7 @@ use crate::store::entitlement_store::StoredEntitlement;
 use crate::store::event_store::{Snapshot, StoredEvent};
 use crate::store::peer_grant_store::{GrantCapability, StoredPeerGrant};
 use crate::store::ticket_store::{SqliteTicketStore, StoredIssuedTicket};
-use crate::ticket_policy::{TicketPolicyEngine, TicketStatus};
+use crate::ticket_policy::{TicketPolicyEngine, TicketStatus, set_max_uses};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TicketStateCacheRow {
@@ -700,7 +700,7 @@ impl SqliteTicketStore {
                             }
                             None => {
                                 if let Some(max_uses) = new_max_uses {
-                                    upsert_max_uses_constraint(&mut ticket.constraints, max_uses);
+                                    set_max_uses(&mut ticket.constraints, max_uses);
                                     ticket.cedar_policy =
                                         Some(TicketPolicyEngine::generate_permit_policy(
                                             &ticket.id,
@@ -1203,21 +1203,6 @@ fn expiry_from_constraints(constraints: &[TicketConstraint], created_ts: i64) ->
         }
         _ => None,
     })
-}
-
-fn upsert_max_uses_constraint(constraints: &mut Vec<TicketConstraint>, max_uses: u64) {
-    if let Some(existing) = constraints
-        .iter_mut()
-        .find_map(|constraint| match constraint {
-            TicketConstraint::MaxUses { max } => Some(max),
-            _ => None,
-        })
-    {
-        *existing = max_uses;
-        return;
-    }
-
-    constraints.push(TicketConstraint::MaxUses { max: max_uses });
 }
 
 #[derive(Debug)]
