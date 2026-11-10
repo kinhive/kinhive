@@ -129,12 +129,15 @@ export const mutationPolicyMap = {
 	},
 	entitlementRevoke: {
 		metadata: {
-			hints: ["peers", "tickets.issued", "activity"],
+			hints: ["peers", "activity", "shares", "tickets.issued"],
+			highRisk: true,
 		},
 		resolveInvalidateKeys: () => [
 			queryKeys.peers(),
-			queryKeys.ticketsIssued(),
 			queryKeys.activity(),
+			queryKeys.shares(),
+			["shares", "peers"],
+			queryKeys.ticketsIssued(),
 		],
 	},
 	peerRevoke: {

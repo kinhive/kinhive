@@ -557,7 +557,7 @@ create_share() { # peer name root
 # Mints an invite on `peer` for SHARE_ID; fills INVITE.
 create_invite() { # peer [constraints-json]
   local peer=$1 constraints=${2:-}
-  local body="{\"spaceId\":\"$SHARE_ID\",\"linkTtlSecs\":86400\""
+  local body="{\"spaceId\":\"$SHARE_ID\",\"linkTtlSecs\":86400"
   if [ -n "$constraints" ]; then
     body="$body,\"constraints\":$constraints"
   fi

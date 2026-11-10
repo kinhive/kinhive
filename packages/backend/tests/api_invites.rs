@@ -516,3 +516,40 @@ async fn a_second_invite_cannot_outlive_a_constraint_only_access_window() -> any
     })
     .await
 }
+
+/// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+#[tokio::test]
+async fn a_pending_ticket_with_an_elapsed_constraint_window_is_reissued() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let space_id = create_share(&app, "Elapsed Constraint Window").await?;
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({
+                    "spaceId": &space_id,
+                    "linkTtlSecs": 1,
+                    "constraints": [{"type": "expires_after", "durationSecs": 1}],
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+
+        let resp = app
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({ "spaceId": &space_id, "linkTtlSecs": 10 }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "an elapsed constraint window must re-issue, not lock the space out"
+        );
+        Ok(())
+    })
+    .await
+}

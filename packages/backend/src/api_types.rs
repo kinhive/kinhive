@@ -344,8 +344,7 @@ pub struct BulkConflictResolveResponse {
 pub struct InviteCreateInput {
     /// The space (share) ID to create an invite for.
     pub space_id: String,
-    /// Lifetime of the invite link in seconds, counted from creation. Required:
-    /// a missing or non-positive value is a bad request.
+    /// Lifetime of the invite link in seconds, counted from creation.
     #[schema(required = true, nullable = false, minimum = 1)]
     pub link_ttl_secs: Option<i64>,
     /// Optional expiry timestamp (RFC 3339) of the access this invite grants.

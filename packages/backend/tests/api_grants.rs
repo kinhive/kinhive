@@ -1109,13 +1109,18 @@ async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<
         let invite = json_body(resp).await?;
         let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
 
-        // A second invite on the same ticket carries a live link and a bound grant:
-        // without the guard a lapsed sibling link expires the ticket and cascades.
+        // A bound multi-use sibling whose link also lapses: without the guard the
+        // projection expires it and the sweep cascades its grant.
         let resp = app
             .clone()
             .oneshot(post_json(
                 "/api/invites/create",
-                serde_json::json!({ "spaceId": &share_id, "linkTtlSecs": 60 }).to_string(),
+                serde_json::json!({
+                    "spaceId": &share_id,
+                    "linkTtlSecs": 1,
+                    "constraints": [{"type": "max_uses", "max": 2}],
+                })
+                .to_string(),
             )?)
             .await?;
         assert_eq!(resp.status(), StatusCode::OK);
@@ -1183,8 +1188,8 @@ async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<
             .expect("sibling entitlement projects");
         assert_eq!(
             sibling.status,
-            TicketStatus::Claimed,
-            "a live sibling invite keeps its claim"
+            TicketStatus::Pending,
+            "a bound multi-use invite keeps its access"
         );
         let grants = state
             .ticket_store

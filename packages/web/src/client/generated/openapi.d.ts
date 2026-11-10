@@ -644,8 +644,7 @@ export interface components {
             expiresAt?: string | null;
             /**
              * Format: int64
-             * @description Lifetime of the invite link in seconds, counted from creation. Required:
-             *     a missing or non-positive value is a bad request.
+             * @description Lifetime of the invite link in seconds, counted from creation.
              */
             linkTtlSecs: number;
             /** @description The space (share) ID to create an invite for. */

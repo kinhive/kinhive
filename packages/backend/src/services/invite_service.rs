@@ -40,9 +40,6 @@ pub struct CreatedInvite {
 }
 
 /// Deadline for redeeming an invite created at `created_ts`.
-///
-/// The API never invents a link lifetime: a missing or zero TTL is a bad
-/// request.
 pub fn link_deadline(
     created_ts: i64,
     link_ttl_secs: Option<i64>,

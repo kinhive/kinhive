@@ -1568,7 +1568,7 @@
           "linkTtlSecs": {
             "type": "integer",
             "format": "int64",
-            "description": "Lifetime of the invite link in seconds, counted from creation. Required:\na missing or non-positive value is a bad request.",
+            "description": "Lifetime of the invite link in seconds, counted from creation.",
             "minimum": 1
           },
           "spaceId": {

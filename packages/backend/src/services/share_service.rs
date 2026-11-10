@@ -1513,19 +1513,28 @@ pub async fn issue_ticket(
         }
 
         if matches!(existing.status, TicketStatus::Pending) {
-            return extend_pending_ticket(
-                state,
-                &existing,
-                entitlement_count,
-                &constraints,
-                &created_at,
-                created_ts,
-                link_expires_at.as_str(),
-            )
-            .await;
+            let ticket_created_ts = chrono::DateTime::parse_from_rfc3339(&existing.created_at)
+                .map(|dt| dt.timestamp())
+                .unwrap_or(0);
+            let access = crate::services::invite_service::access_deadline(
+                existing.expires_at.as_deref(),
+                &existing.constraints,
+                ticket_created_ts,
+            );
+            if !access.is_some_and(|deadline| deadline <= chrono::Utc::now()) {
+                return extend_pending_ticket(
+                    state,
+                    &existing,
+                    entitlement_count,
+                    &constraints,
+                    &created_at,
+                    link_expires_at.as_str(),
+                )
+                .await;
+            }
         }
 
-        // Claimed or Expired: re-issue with new entitlements
+        // Claimed, expired, or a pending ticket whose access window elapsed: re-issue
         let count = entitlement_count.max(1);
         let new_entitlements = create_entitlement_batch(
             &existing.id,
@@ -1693,7 +1702,6 @@ async fn extend_pending_ticket(
     entitlement_count: u32,
     constraints: &[crate::ticket_policy::TicketConstraint],
     created_at: &str,
-    created_ts: i64,
     link_expires_at: &str,
 ) -> Result<IssuedTicket, AppError> {
     use crate::domain::ticket_reducer::TicketEvent;
@@ -1705,7 +1713,7 @@ async fn extend_pending_ticket(
         .map_err(|_| AppError::internal("invalid link deadline"))?;
     let ticket_created_ts = chrono::DateTime::parse_from_rfc3339(&existing.created_at)
         .map(|dt| dt.timestamp())
-        .unwrap_or(created_ts);
+        .unwrap_or(0);
     let access = crate::services::invite_service::access_deadline(
         existing.expires_at.as_deref(),
         &existing.constraints,
