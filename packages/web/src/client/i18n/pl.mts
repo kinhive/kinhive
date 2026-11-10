@@ -7,6 +7,9 @@ export const pl: Dictionary = {
 	"app.loading": "Ładowanie…",
 	"app.menu": "Menu",
 
+	// Accessible names for icon-only controls.
+	"a11y.close": "Zamknij",
+
 	"nav.overview": "Przegląd",
 	"nav.folders": "Moje foldery",
 	"nav.shared": "Udostępnione mi",

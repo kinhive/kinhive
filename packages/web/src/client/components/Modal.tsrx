@@ -1,4 +1,5 @@
 import { effect, track } from "ripple";
+import { t } from "../i18n/index.mts";
 import type { Children } from "ripple";
 
 type Props = {
@@ -122,7 +123,7 @@ export component Modal(&{
       <button
         class="btn btn-ghost btn-icon modal-close"
         type="button"
-        aria-label="Close"
+        aria-label={t("a11y.close")}
         onClick={requestClose}
         disabled={busy}
       >

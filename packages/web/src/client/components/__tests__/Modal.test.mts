@@ -39,9 +39,7 @@ function pressEscape(el: HTMLElement) {
 }
 
 function closeButton(target: HTMLElement) {
-	return target.querySelector(
-		'button[aria-label="Close"]',
-	) as HTMLButtonElement;
+	return target.querySelector("button.modal-close") as HTMLButtonElement;
 }
 
 describe("Modal", () => {
