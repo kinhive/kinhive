@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
 	APP_TITLE_PATTERN,
+	DIALOG_CLOSE,
 	E2E_ADMIN_TOKEN,
 	E2E_PEER_WEB_PORT,
 	E2E_WEB_PORT,
@@ -423,7 +424,7 @@ test("opens and closes share details modal", async ({ page }) => {
 	await openShareDetails(page, shareName);
 	await expect(page.getByText("ID folderu")).toBeVisible();
 
-	await page.getByRole("button", { name: "Close" }).click();
+	await page.getByRole("button", { name: DIALOG_CLOSE }).click();
 	await expect(page.getByText("ID folderu")).not.toBeVisible();
 });
 

@@ -2,10 +2,15 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_TIMEOUTS } from "./e2eTimeouts.ts";
+import { t } from "../../packages/web/src/client/i18n/index.mts";
 
 /** Regex matching the expected page title. Use this in both spec files so a
  *  title change only needs to be updated here. */
 export const APP_TITLE_PATTERN = /Kinhive/;
+
+/** Accessible name of the dialog close button, read from the shipped
+ *  dictionary so a copy change moves the assertion with it. */
+export const DIALOG_CLOSE = t("a11y.close");
 
 /** Admin token shared by the spawned backends and the browser contexts. */
 export const E2E_ADMIN_TOKEN =
@@ -67,7 +72,7 @@ export async function closeShareDetails(page: Page) {
 		return;
 	}
 
-	await page.getByRole("button", { name: "Close" }).click();
+	await page.getByRole("button", { name: DIALOG_CLOSE }).click();
 	await expect(page.getByText("ID folderu")).not.toBeVisible({
 		timeout: E2E_TIMEOUTS.detailsFadeOut,
 	});
@@ -84,7 +89,7 @@ export async function openShareDetails(page: Page, shareName?: string) {
 
 	await expect(card).toBeVisible();
 	await card.getByRole("button", { name: "Szczegóły" }).click();
-	await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
+	await expect(page.getByRole("button", { name: DIALOG_CLOSE })).toBeVisible();
 	await expect(page.getByText("ID folderu")).toBeVisible({
 		timeout: E2E_TIMEOUTS.openShareDetails,
 	});
