@@ -257,28 +257,59 @@ that moves the card forward.
 | `Deferred`    | Intentionally postponed — say why in Readiness                                  | `Draft`/`Defined` when revived                                      |
 
 - `Implemented` is a waiting room, not a resting place: a card may sit there only while its
-  verification is genuinely pending. Older than `SPDD_ARCHIVE_AFTER_DAYS` it must get either
-  the evidence (`Done`) or an explicit `Deferred`/`Blocked` with the reason in Readiness.
-  `spdd-archive.sh check` reports such cards as _implemented awaiting close-out_, and the
-  dashboard footer counts them separately from done work.
-- Closing `Implemented` → `Done` is a docs-only `SPDD: lightweight` commit whose Readiness line
-  records the evidence: what was measured, where and when. "Looks done" is not evidence.
+  verification is genuinely pending. It carries exactly one `verify:*` label naming the surface
+  its claim is proven on, plus a `## Verification` section naming the exact check. Older than
+  `SPDD_ARCHIVE_AFTER_DAYS` it must get either the evidence (`Done`) or an explicit
+  `Deferred`/`Blocked` with the reason in Readiness; the queue drainer reports it as `OVERDUE`
+  rather than letting it rot silently.
+- Only a verification card moves `Implemented` → `Done`. The implementing card stops at
+  `implemented`; close-out is a separate, independent check whose evidence lands on the issue
+  (comment + `## Status`), not in a commit.
 
 #### Verifying a card (Implemented → Done)
 
-The evidence comes from running the system, not from reading the diff:
+Every card declares its verification contract before implementation starts:
 
-- **Live gates on the two-host deployment** (`host-a`/`host-b`, deployed through the
-  Ansible playbooks in `infra/`): sync, sharing, ticket and web-perimeter behaviour is measured
-  on the running hosts — the convention used for the Story 67/72 close-outs. Record each gate
-  result in the Readiness line.
-- **Playwright e2e locally** (`packages/web/e2e/`): UI flows (conflict resolution, share flows,
-  tokens/control sizing) verified against a locally started stack.
-- **Optional third local instance**: a locally started backend joining the two hosts as a third
-  peer, for scenarios two peers cannot express (multi-peer download, transitive re-share, swarm
-  rules).
-- **Tooling and process stories**: verified by running the tooling itself (hooks, lint, CI
-  configuration) and recording the run output in the Readiness line.
+- **`verify:*` label** — exactly one of:
+  - `verify:tooling` — hooks, lint, CI configuration, scripts, process stories: the claim is
+    proven by running the tooling itself;
+  - `verify:docs` — the deliverable is the published artifact: reading and checking it
+    (link/spec-link checkers, rendering) proves the claim;
+  - `verify:e2e` — UI flows proven by the Playwright suite in `packages/web/e2e/` against a
+    locally started stack;
+  - `verify:live` — sync, sharing, ticket and web-perimeter behaviour measured on the two-host
+    deployment (`host-a`/`host-b`, deployed through the `infra/` playbooks);
+  - `verify:peer` — a third local backend joining the hosts, for multi-peer download,
+    transitive re-share and swarm rules.
+- **`## Verification` section** in the issue body: `Surface:`, `How:` (the exact command or click
+  path, and the worktree/branch it runs against), `Evidence:` (what output proves the claim:
+  test names, exit codes, measured values, artifact path), plus an `AC -> check` line per
+  acceptance criterion. A bug without acceptance criteria states its repro plus a regression
+  check.
+
+The verifier is not the implementer: it never edits implementation code, never merges, never
+deploys. It runs the contract against the merged state and records the raw output, exit codes,
+test names and the SHA in one issue comment whose first line is:
+
+```
+<!-- hermes:verify v1 result=pass|fail|inconclusive surface=<surface> sha=<sha> attempt=<n> -->
+```
+
+Outcomes:
+
+- **PASS** — `## Status` becomes `State: Done`,
+  `Readiness: Verified <date> against <sha> via <surface>: <what was measured>. Evidence: <comment URL>`;
+  the label moves to `state:done`, the board field follows, and the issue is closed.
+- **FAIL, first attempt** — the issue returns to `state:defined` with a `### Verification failure`
+  subsection naming the failing acceptance criterion, the command and its output. Rework is then
+  ordinary implementation work.
+- **FAIL, second attempt** — `state:partial`, with the failing criteria named in Readiness.
+- **INCONCLUSIVE** — environment down, flake or missing credentials: the issue stays
+  `implemented`, the attempt is recorded, and the verification card is blocked on the named
+  cause.
+
+`spdd-archive.sh check` still reports _implemented awaiting close-out_; that report is the sweep
+for cards the queue has not reached yet.
 
 The `## Status` section keeps the readiness narrative in the issue body; the
 machine-readable state lives in the `state:` label (and on the board's `State`
@@ -310,15 +341,15 @@ flowchart TD
 
 ### Retention Rules
 
-| Artifact             | Retention                                | Notes                                                          |
-| -------------------- | ---------------------------------------- | -------------------------------------------------------------- |
-| `spdd/prompt/*.md`   | Until its story is archived              | Evolves with code — the primary SPDD artifact                  |
-| `spdd/analysis/*.md` | Until its story is archived              | Strategic context for future reference                         |
-| `spdd/review/*.md`   | **Ephemeral**                            | Delete after findings addressed and code merged                |
-| GitHub issues        | Closed when the card is Implemented/Done | Business-level stories for traceability; the board is the view |
-| `spdd/template/*.md` | **Permanent**                            | Reusable norms/safeguards; update as conventions evolve        |
-| `spdd/archive/`      | **Permanent (read-only history)**        | Where archived artifacts land; never used for active truth     |
-| `specs/`             | **Never archived**                       | Always current behavior                                        |
+| Artifact             | Retention                            | Notes                                                                |
+| -------------------- | ------------------------------------ | -------------------------------------------------------------------- |
+| `spdd/prompt/*.md`   | Until its story is archived          | Evolves with code — the primary SPDD artifact                        |
+| `spdd/analysis/*.md` | Until its story is archived          | Strategic context for future reference                               |
+| `spdd/review/*.md`   | **Ephemeral**                        | Delete after findings addressed and code merged                      |
+| GitHub issues        | Closed at `Done`, after verification | `Implemented` issues stay open until a verification card closes them |
+| `spdd/template/*.md` | **Permanent**                        | Reusable norms/safeguards; update as conventions evolve              |
+| `spdd/archive/`      | **Permanent (read-only history)**    | Where archived artifacts land; never used for active truth           |
+| `specs/`             | **Never archived**                   | Always current behavior                                              |
 
 ## Git Commit Conventions
 
