@@ -60,6 +60,32 @@ pub fn parse_constraints(s: &str) -> TicketConstraints {
     serde_json::from_str(s).unwrap_or_else(|_| default_constraints())
 }
 
+/// The `max_uses` cap a constraint set carries, when it sets one.
+pub fn max_uses_of(constraints: &[TicketConstraint]) -> Option<u64> {
+    constraints.iter().find_map(|constraint| match constraint {
+        TicketConstraint::MaxUses { max } => Some(*max),
+        #[allow(unreachable_patterns)]
+        _ => None,
+    })
+}
+
+/// Replace the `max_uses` cap in a constraint set, adding it when absent.
+pub fn set_max_uses(constraints: &mut TicketConstraints, max: u64) {
+    if let Some(existing) = constraints
+        .iter_mut()
+        .find_map(|constraint| match constraint {
+            TicketConstraint::MaxUses { max } => Some(max),
+            #[allow(unreachable_patterns)]
+            _ => None,
+        })
+    {
+        *existing = max;
+        return;
+    }
+
+    constraints.push(TicketConstraint::MaxUses { max });
+}
+
 /// Serialize constraints to a JSON string.
 pub fn constraints_to_json(c: &TicketConstraints) -> String {
     serde_json::to_string(c).unwrap_or_else(|_| "[]".to_string())

@@ -755,25 +755,28 @@ async fn share_ticket_creates_entitlements() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/ticket-lifecycle.md § "Entitlement Creation"
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
 ///
-/// In the invite model, creating multiple invites for the same Pending share
-/// returns the same underlying ticket and entitlement (idempotent).
+/// The ticket string is deterministic per doc+mode+node, so consecutive
+/// invites for the same Pending Space share one ticket row. Each call still
+/// hands out its own entitlement, and the ticket's claim ceiling grows to
+/// cover every link it has minted — a reused entitlement belongs to whoever
+/// claimed it first.
 #[tokio::test]
-async fn create_invite_is_idempotent_for_pending_ticket() -> anyhow::Result<()> {
-    with_app(|app, _dir| async move {
+async fn create_invite_allocates_a_fresh_entitlement_per_call() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
         let create_resp = app
             .clone()
             .oneshot(post_json(
                 "/api/shareCreate",
-                r#"{"name":"Idempotent Invite","rootPath":null}"#,
+                r#"{"name":"Fresh Entitlement Per Call","rootPath":null}"#,
             )?)
             .await?;
         let created = json_body(create_resp).await?;
         let share_id = created["id"].as_str().unwrap().to_owned();
 
-        // Create multiple invites for the same share
-        let mut ids = Vec::new();
+        let mut invites = Vec::new();
+        let mut entitlement_ids = Vec::new();
         for _ in 0..3 {
             let issue_resp = app
                 .clone()
@@ -784,16 +787,68 @@ async fn create_invite_is_idempotent_for_pending_ticket() -> anyhow::Result<()> 
                 .await?;
             assert_eq!(issue_resp.status(), StatusCode::OK);
             let issued = json_body(issue_resp).await?;
-            ids.push(issued["entitlementId"].as_str().unwrap().to_owned());
+            invites.push(issued["invite"].as_str().unwrap().to_owned());
+            entitlement_ids.push(issued["entitlementId"].as_str().unwrap().to_owned());
         }
 
-        assert_eq!(ids.len(), 3, "should get 3 responses");
-
-        // All should return the same entitlement (idempotent for Pending ticket)
-        assert!(
-            ids.iter().all(|id| id == &ids[0]),
-            "all invites for same Pending ticket should return the same entitlement"
+        assert_eq!(
+            invites
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            3,
+            "every invite call must return its own string: {invites:?}"
         );
+        assert_eq!(
+            entitlement_ids
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            3,
+            "every invite call must hand out its own entitlement: {entitlement_ids:?}"
+        );
+
+        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
+        let space_tickets: Vec<_> = tickets
+            .iter()
+            .filter(|ticket| ticket.share_id == share_id)
+            .collect();
+        assert_eq!(
+            space_tickets.len(),
+            1,
+            "a Pending ticket is reused, never duplicated"
+        );
+        let ticket = space_tickets[0];
+        assert_eq!(
+            max_uses_from_constraints(&ticket.constraints),
+            3,
+            "the ticket must admit one claim per minted link"
+        );
+        assert!(
+            ticket
+                .cedar_policy
+                .as_deref()
+                .is_some_and(|policy| policy.contains("context.useCount < 3")),
+            "the ticket claim policy must follow the raised ceiling: {:?}",
+            ticket.cedar_policy
+        );
+
+        let entitlements = state
+            .ticket_store
+            .projected_entitlements_for_ticket(&ticket.id)
+            .await?;
+        assert_eq!(
+            entitlements.len(),
+            3,
+            "the ticket row owns one entitlement per invite call: {entitlements:?}"
+        );
+        for entitlement in &entitlements {
+            assert_eq!(entitlement.max_uses, 1, "each link stays single-use");
+            assert_eq!(
+                entitlement.use_count, 0,
+                "no link is consumed before a claim"
+            );
+        }
 
         Ok(())
     })

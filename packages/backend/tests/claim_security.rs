@@ -7,10 +7,11 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::issue_ticket_helper::issue_ticket_with_constraints;
+use common::issue_ticket_helper::{issue_ticket, issue_ticket_with_constraints};
 use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::{TestNode, get_request, json_body, post_json};
 use http::StatusCode;
@@ -83,6 +84,112 @@ async fn foreign_claim_beyond_max_uses_is_denied() -> anyhow::Result<()> {
         status,
         StatusCode::OK,
         "claim beyond max_uses by another node must be denied: {body}"
+    );
+    Ok(())
+}
+
+/// Consecutive invites for one Space are independent links: three calls before
+/// any claim produce three strings that three distinct nodes redeem in turn,
+/// and the fourth claim against the same ticket is refused.
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
+#[tokio::test(flavor = "multi_thread")]
+async fn three_invites_for_one_space_admit_three_distinct_nodes() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let share = create_share(&node_a, "invite-per-recipient", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let mut invites = Vec::new();
+    for _ in 0..3 {
+        let issued = issue_ticket(&node_a, &share_id, "Read").await?;
+        invites.push(issued["invite"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(
+        invites.iter().collect::<BTreeSet<_>>().len(),
+        3,
+        "each invite call must return its own string: {invites:?}"
+    );
+
+    let joiners = [
+        TestNode::start().await?,
+        TestNode::start().await?,
+        TestNode::start().await?,
+    ];
+    for (joiner, invite) in joiners.iter().zip(&invites) {
+        let (status, body) = join_share_raw(joiner, invite, "", None).await?;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "each link must admit its own node: {body}"
+        );
+    }
+
+    let latecomer = TestNode::start().await?;
+    let (status, body) = join_share_raw(&latecomer, &invites[0], "", None).await?;
+    assert_ne!(
+        status,
+        StatusCode::OK,
+        "a fourth claim against the same ticket must be refused: {body}"
+    );
+    Ok(())
+}
+
+/// A link minted after another link was claimed is still claimable, and the
+/// node that already bound its link keeps rejoining it idempotently.
+/// Spec: specs/ticket-lifecycle.md § "Ticket Issuance"
+#[tokio::test(flavor = "multi_thread")]
+async fn invite_minted_after_a_claim_stays_claimable() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let node_c = TestNode::start().await?;
+    let share = create_share(&node_a, "invite-after-claim", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let first = issue_ticket(&node_a, &share_id, "Read").await?;
+    let first_invite = first["invite"].as_str().unwrap().to_owned();
+    let second = issue_ticket(&node_a, &share_id, "Read").await?;
+    let second_invite = second["invite"].as_str().unwrap().to_owned();
+    assert_ne!(
+        first_invite, second_invite,
+        "each invite call must return its own string"
+    );
+
+    let (status, body) = join_share_raw(&node_b, &first_invite, "", None).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "first link must be claimable: {body}"
+    );
+
+    let (status, body) = join_share_raw(&node_b, &first_invite, "", None).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the bound node's re-join must stay idempotent: {body}"
+    );
+
+    let (status, body) = join_share_raw(&node_c, &second_invite, "", None).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a link minted before the first claim must survive it: {body}"
+    );
+
+    let ticket = node_a
+        .state
+        .ticket_store
+        .list_projected_issued_tickets()
+        .await?
+        .into_iter()
+        .find(|ticket| ticket.share_id == share_id)
+        .expect("the space ticket projects");
+    assert_eq!(
+        node_a
+            .state
+            .ticket_store
+            .projected_consumer_count(&ticket.id)
+            .await?,
+        2,
+        "two distinct nodes bound two consumer slots"
     );
     Ok(())
 }

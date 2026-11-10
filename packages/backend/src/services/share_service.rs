@@ -1493,22 +1493,15 @@ pub async fn issue_ticket(
         }
 
         if matches!(existing.status, TicketStatus::Pending) {
-            let entitlements = state
-                .ticket_store
-                .projected_entitlements_for_ticket(&existing.id)
-                .await
-                .map_err(|e| {
-                    AppError::internal(format!("failed to load ticket entitlements: {e}"))
-                })?;
-            return Ok(IssuedTicket {
-                ticket_id: existing.id,
-                ticket_string: existing.ticket,
-                created_at: existing.created_at,
-                expires_at: existing.expires_at,
-                constraints_label: constraints_display_label(&existing.constraints),
-                constraints: existing.constraints,
-                entitlements,
-            });
+            return extend_pending_ticket(
+                state,
+                &existing,
+                entitlement_count,
+                &constraints,
+                &created_at,
+                created_ts,
+            )
+            .await;
         }
 
         // Claimed or Expired: re-issue with new entitlements
@@ -1656,6 +1649,103 @@ pub async fn issue_ticket(
         expires_at,
         constraints,
         constraints_label,
+        entitlements,
+    })
+}
+
+/// Allocate a fresh entitlement on an existing `Pending` ticket.
+///
+/// The ticket string is deterministic per doc+mode+node, so a Space keeps one
+/// `Pending` ticket across calls while every call owns its own link: an
+/// entitlement is bound to its claimant for good, never recycled. The ticket's
+/// claim ceiling follows its entitlements — the claim gate judges it against the
+/// number of consumer bindings — so it is raised to cover every claimable link.
+async fn extend_pending_ticket(
+    state: &AppState,
+    existing: &StoredIssuedTicket,
+    entitlement_count: u32,
+    constraints: &[crate::ticket_policy::TicketConstraint],
+    created_at: &str,
+    created_ts: i64,
+) -> Result<IssuedTicket, AppError> {
+    use crate::domain::ticket_reducer::TicketEvent;
+
+    let outstanding = state
+        .ticket_store
+        .projected_entitlements_for_ticket(&existing.id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to load ticket entitlements: {e}")))?
+        .into_iter()
+        .filter(|entitlement| matches!(entitlement.status, TicketStatus::Pending))
+        .count();
+    let bound_consumers = state
+        .ticket_store
+        .projected_consumer_bindings(&existing.id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to load ticket consumer bindings: {e}")))?
+        .len();
+
+    let count = entitlement_count.max(1);
+    // A link never outlives its ticket: the ticket's window is the only expiry
+    // the projection can rebuild for a new entitlement.
+    let entitlements = create_entitlement_batch(
+        &existing.id,
+        &existing.share_id,
+        count,
+        constraints,
+        &existing.expires_at,
+        created_at,
+        created_ts,
+    );
+
+    let mut effective_constraints = existing.constraints.clone();
+    let mut events = Vec::new();
+    let claimable = (bound_consumers as u64)
+        .saturating_add(outstanding as u64)
+        .saturating_add(count as u64);
+    if crate::ticket_policy::max_uses_of(&effective_constraints).is_none_or(|max| claimable > max) {
+        crate::ticket_policy::set_max_uses(&mut effective_constraints, claimable);
+        events.push(ticket_event(
+            &existing.id,
+            TicketEvent::ConstraintsUpdated {
+                new_max_uses: Some(claimable),
+                constraints: None,
+            },
+        ));
+    }
+    for entitlement in &entitlements {
+        events.push(ticket_event(
+            &existing.id,
+            TicketEvent::EntitlementCreated {
+                entitlement_id: entitlement.entitlement_id.clone(),
+                max_uses: entitlement.max_uses,
+            },
+        ));
+    }
+    emit_strict(&state.ticket_store, &events)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to store issued ticket events: {e}")))?;
+
+    state
+        .record_activity(
+            ActivityEventKind::TicketIssued,
+            format!(
+                "Issued {} ticket for share {} ({count} new entitlements)",
+                existing.mode, existing.share_id
+            ),
+            Some(existing.share_id.clone()),
+            None,
+            Some(existing.id.clone()),
+        )
+        .await;
+
+    Ok(IssuedTicket {
+        ticket_id: existing.id.clone(),
+        ticket_string: existing.ticket.clone(),
+        created_at: created_at.to_string(),
+        expires_at: existing.expires_at.clone(),
+        constraints_label: crate::ticket_policy::constraints_display_label(&effective_constraints),
+        constraints: effective_constraints,
         entitlements,
     })
 }
