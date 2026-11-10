@@ -32,7 +32,7 @@ E2E behavior to preserve:
   - `src/protocol/` for non-HTTP protocol handlers (entitlement_claim ALPN)
   - `src/sync/` for read-only mirror sync lifecycle and progress
   - `src/fs/` for filesystem operations/watching
-  - `src/reconciler.rs` for diff/reconciliation logic
+  - `src/reconciler/` for diff/reconciliation logic
 - Living specifications in `specs/` describe current expected behavior (tests reference these)
 
 ## Conventions

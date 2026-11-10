@@ -348,7 +348,7 @@ Input can be provided in two ways:
 
    ```
    ## Safeguards
-   1. Module Boundaries: Do NOT put sync logic outside src/sync/, filesystem logic outside src/fs/, reconciliation logic outside src/reconciler.rs
+   1. Module Boundaries: Do NOT put sync logic outside src/sync/, filesystem logic outside src/fs/, reconciliation logic outside src/reconciler/
    2. Handler Purity: Handlers must NOT contain business logic — only request parsing and response mapping
    3. Service Isolation: Services must NOT import HTTP types (axum extractors, Json, StatusCode)
    4. Port Isolation: Dev ports (3000, 46815) must NOT appear in test code; test ports (3001, 46816) must NOT appear in dev code

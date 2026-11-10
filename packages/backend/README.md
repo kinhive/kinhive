@@ -326,7 +326,7 @@ Auto-select relevant tests from a changed file:
 
 ```bash
 # Source changes → unit tests + mapped integration binaries
-pnpm test:backend:related packages/backend/src/reconciler.rs
+pnpm test:backend:related packages/backend/src/reconciler/engine.rs
 
 # Test file changes → unit tests + that specific binary
 pnpm test:backend:related packages/backend/tests/api_shares.rs
