@@ -87,6 +87,8 @@ export const pl: Dictionary = {
 	"admin.fieldLabel": "Admin token",
 	"admin.placeholder": "admin token",
 	"admin.unlock": "Unlock",
+	"admin.rejected":
+		"That token was rejected — check admin.token in the data directory and try again.",
 
 	"command.title": "Command Palette",
 	"command.placeholder": "Type a command...",

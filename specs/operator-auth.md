@@ -39,7 +39,8 @@ configured. The P2P plane is out of scope — peer authorization is governed by
 - The web UI keeps the token in `localStorage` under `kinhive.adminToken` and sends it
   as `Authorization: Bearer <token>` on every API call. When no token is stored, the UI
   shows a token gate instead of the console; when the backend answers `401`, the UI drops
-  the stored token and returns to the gate.
+  the stored token and returns to the gate with a one-shot notice that the token was
+  rejected (`specs/web-infrastructure.md` § "Probe-First Auth Gate", WEBGATE-003).
 
 ## Token Verification
 
