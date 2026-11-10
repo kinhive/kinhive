@@ -1536,7 +1536,8 @@
       "InviteCreateInput": {
         "type": "object",
         "required": [
-          "spaceId"
+          "spaceId",
+          "linkTtlSecs"
         ],
         "properties": {
           "constraints": {
@@ -1565,13 +1566,10 @@
             "description": "Optional expiry timestamp (RFC 3339) of the access this invite grants."
           },
           "linkTtlSecs": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "format": "int64",
-            "description": "Lifetime of the invite link in seconds, counted from `createdAt`. Required:\nthe server never invents a link lifetime.",
-            "minimum": 0
+            "description": "Lifetime of the invite link in seconds, counted from creation. Required:\na missing or non-positive value is a bad request.",
+            "minimum": 1
           },
           "spaceId": {
             "type": "string",
@@ -1585,6 +1583,7 @@
           "invite",
           "entitlementId",
           "createdAt",
+          "linkExpiresAt",
           "edgeCapability"
         ],
         "properties": {
@@ -1612,10 +1611,7 @@
             "description": "The compact invite string to share with the joiner."
           },
           "linkExpiresAt": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "description": "Deadline for redeeming this invite."
           }
         }

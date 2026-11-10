@@ -344,9 +344,10 @@ pub struct BulkConflictResolveResponse {
 pub struct InviteCreateInput {
     /// The space (share) ID to create an invite for.
     pub space_id: String,
-    /// Lifetime of the invite link in seconds, counted from `createdAt`. Required:
-    /// the server never invents a link lifetime.
-    pub link_ttl_secs: Option<u64>,
+    /// Lifetime of the invite link in seconds, counted from creation. Required:
+    /// a missing or non-positive value is a bad request.
+    #[schema(required = true, nullable = false, minimum = 1)]
+    pub link_ttl_secs: Option<i64>,
     /// Optional expiry timestamp (RFC 3339) of the access this invite grants.
     pub expires_at: Option<String>,
     /// Optional ticket constraints (defaults apply if omitted).
@@ -368,7 +369,7 @@ pub struct InviteCreateResponse {
     /// Optional expiry timestamp of the access the invite grants.
     pub expires_at: Option<String>,
     /// Deadline for redeeming this invite.
-    pub link_expires_at: Option<String>,
+    pub link_expires_at: String,
     /// Edge capability this invite offers its joiner.
     pub edge_capability: crate::domain::edge_reducer::EdgeCapability,
 }

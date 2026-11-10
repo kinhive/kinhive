@@ -765,7 +765,8 @@ impl SqliteTicketStore {
         for entitlement in entitlements.values_mut() {
             if entitlement.status == TicketStatus::Pending
                 && (is_expired_at(entitlement.expires_at.as_deref())
-                    || is_expired_at(entitlement.link_expires_at.as_deref()))
+                    || (entitlement.grantee_node_id.is_none()
+                        && is_expired_at(entitlement.link_expires_at.as_deref())))
             {
                 entitlement.status = TicketStatus::Expired;
             }

@@ -505,6 +505,14 @@ mod tests {
 
     impl Fixture {
         async fn with_deadlines(link_expires_at: Option<&str>, expires_at: Option<&str>) -> Self {
+            Self::with_deadlines_and_uses(link_expires_at, expires_at, 1).await
+        }
+
+        async fn with_deadlines_and_uses(
+            link_expires_at: Option<&str>,
+            expires_at: Option<&str>,
+            max_uses: u64,
+        ) -> Self {
             let dir = tempfile::tempdir().expect("temp dir");
             let store = Arc::new(
                 SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
@@ -536,14 +544,14 @@ mod tests {
                         constraints,
                         cedar_policy: Some(cedar_policy),
                         entitlement_count: 1,
-                        max_uses_per_entitlement: 1,
+                        max_uses_per_entitlement: max_uses,
                     },
                 ),
                 ticket_event(
                     TICKET_ID,
                     TicketEvent::EntitlementCreated {
                         entitlement_id: ENTITLEMENT_ID.into(),
-                        max_uses: 1,
+                        max_uses,
                         link_expires_at: link_expires_at.map(str::to_string),
                     },
                 ),
@@ -579,6 +587,21 @@ mod tests {
                 .await
                 .expect("projection")
                 .expect("entitlement")
+        }
+
+        async fn seed_claim(&self, node_id: &str) {
+            emit_strict(
+                &self.store,
+                &[ticket_event(
+                    TICKET_ID,
+                    TicketEvent::EntitlementClaimed {
+                        entitlement_id: ENTITLEMENT_ID.into(),
+                        claimer_node_id: node_id.into(),
+                    },
+                )],
+            )
+            .await
+            .expect("seed claim");
         }
     }
 
@@ -617,6 +640,28 @@ mod tests {
         assert_eq!(
             fixture.entitlement().await.grantee_node_id.as_deref(),
             Some("peer-a")
+        );
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+    #[tokio::test]
+    async fn a_bound_multi_use_entitlement_keeps_its_access_after_the_link_lapses() {
+        let fixture =
+            Fixture::with_deadlines_and_uses(Some(&rfc3339(-60)), Some(&rfc3339(3600)), 3).await;
+        fixture.seed_claim("peer-a").await;
+
+        let entitlement = fixture.entitlement().await;
+        assert_eq!(
+            entitlement.status,
+            TicketStatus::Pending,
+            "a partially used invite stays redeemable by its bound grantee"
+        );
+
+        let response = fixture.claim("peer-a").await;
+        assert!(
+            response.ok,
+            "the link clock must not deny the bound grantee: {:?}",
+            response.error
         );
     }
 

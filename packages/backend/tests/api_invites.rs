@@ -284,6 +284,7 @@ async fn invite_create_requires_a_positive_link_ttl() -> anyhow::Result<()> {
         for body in [
             format!(r#"{{"spaceId":"{space_id}"}}"#),
             format!(r#"{{"spaceId":"{space_id}","linkTtlSecs":0}}"#),
+            format!(r#"{{"spaceId":"{space_id}","linkTtlSecs":-1}}"#),
         ] {
             let resp = app
                 .clone()
@@ -294,7 +295,7 @@ async fn invite_create_requires_a_positive_link_ttl() -> anyhow::Result<()> {
             assert_eq!(
                 error["error"].as_str(),
                 Some(LINK_TTL_REQUIRED),
-                "the missing and zero TTL share one reason"
+                "a missing, zero or negative TTL shares one reason"
             );
         }
 

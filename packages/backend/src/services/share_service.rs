@@ -1433,7 +1433,7 @@ pub async fn issue_ticket(
     expires_at: Option<String>,
     constraints: Option<Vec<crate::ticket_policy::TicketConstraint>>,
     entitlement_count: u32,
-    link_ttl_secs: Option<u64>,
+    link_ttl_secs: Option<i64>,
 ) -> Result<IssuedTicket, AppError> {
     use crate::ticket_policy::{
         TicketPolicyEngine, constraints_display_label, default_constraints,

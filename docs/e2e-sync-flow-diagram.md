@@ -35,7 +35,7 @@ sequenceDiagram
     A_HTTP->>A_FS: start watcher + read-sync
 
     Note over Test,B_FS: Phase 2 — Create Space Invite
-    Test->>A_HTTP: POST /api/invites/create {spaceId}
+    Test->>A_HTTP: POST /api/invites/create {spaceId, linkTtlSecs}
     A_HTTP->>A_Iroh: doc.share(Read) → DocTicket (internal)
     A_HTTP-->>Test: {invite: "kinhive1_...", entitlementId}
 
@@ -105,7 +105,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["POST /api/invites/create {spaceId}"] --> B[invite_create handler]
+    A["POST /api/invites/create {spaceId, linkTtlSecs}"] --> B[invite_create handler]
     B --> C[invite_service::create_invite]
     C --> D["Delegate to issue_ticket(Read)"]
     D --> E["doc.share(Read, RelayAndAddresses)"]

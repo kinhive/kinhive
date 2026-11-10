@@ -644,10 +644,10 @@ export interface components {
             expiresAt?: string | null;
             /**
              * Format: int64
-             * @description Lifetime of the invite link in seconds, counted from `createdAt`. Required:
-             *     the server never invents a link lifetime.
+             * @description Lifetime of the invite link in seconds, counted from creation. Required:
+             *     a missing or non-positive value is a bad request.
              */
-            linkTtlSecs?: number | null;
+            linkTtlSecs: number;
             /** @description The space (share) ID to create an invite for. */
             spaceId: string;
         };
@@ -663,7 +663,7 @@ export interface components {
             /** @description The compact invite string to share with the joiner. */
             invite: string;
             /** @description Deadline for redeeming this invite. */
-            linkExpiresAt?: string | null;
+            linkExpiresAt: string;
         };
         InviteListItem: {
             createdAt: string;

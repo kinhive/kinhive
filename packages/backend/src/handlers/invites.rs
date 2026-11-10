@@ -50,7 +50,7 @@ pub async fn invite_create(
         entitlement_id: created.entitlement_id,
         created_at: created.created_at,
         expires_at: created.expires_at,
-        link_expires_at: Some(created.link_expires_at),
+        link_expires_at: created.link_expires_at,
         edge_capability: created.edge_capability,
     }))
 }

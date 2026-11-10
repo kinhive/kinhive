@@ -105,7 +105,7 @@ export const InviteCreateInput = z.object({
 	constraints: z.union([z.null(), Vec]).optional(),
 	edgeCapability: z.string().nullable().optional(),
 	expiresAt: z.string().nullable().optional(),
-	linkTtlSecs: z.number().int().min(0).nullable().optional(),
+	linkTtlSecs: z.number().int().min(1),
 	spaceId: z.string(),
 });
 
@@ -115,7 +115,7 @@ export const InviteCreateResponse = z.object({
 	entitlementId: z.string(),
 	expiresAt: z.string().nullable().optional(),
 	invite: z.string(),
-	linkExpiresAt: z.string().nullable().optional(),
+	linkExpiresAt: z.string(),
 });
 
 export const InviteListItem = z.object({

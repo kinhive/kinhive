@@ -45,12 +45,9 @@ pub struct CreatedInvite {
 /// request.
 pub fn link_deadline(
     created_ts: i64,
-    link_ttl_secs: Option<u64>,
+    link_ttl_secs: Option<i64>,
 ) -> Result<(String, DateTime<Utc>), AppError> {
-    let Some(ttl) = link_ttl_secs
-        .and_then(|ttl| i64::try_from(ttl).ok())
-        .filter(|ttl| *ttl > 0)
-    else {
+    let Some(ttl) = link_ttl_secs.filter(|ttl| *ttl > 0) else {
         return Err(AppError::bad_request(LINK_TTL_REQUIRED));
     };
     let deadline = created_ts
@@ -103,7 +100,7 @@ pub async fn create_invite(
     expires_at: Option<String>,
     constraints: Option<Vec<TicketConstraint>>,
     edge_capability: Option<crate::domain::edge_reducer::EdgeCapability>,
-    link_ttl_secs: Option<u64>,
+    link_ttl_secs: Option<i64>,
 ) -> Result<CreatedInvite, AppError> {
     // The transport ticket is always read-mode: a write capability is an
     // app-level edge, never a namespace secret handed to the joiner.
