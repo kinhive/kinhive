@@ -4,6 +4,7 @@ import {
 	type Locator,
 	type Page,
 } from "@playwright/test";
+import { mockedPayload } from "./api-mocks.mts";
 
 type Tab = { label: string; landmark: (page: Page) => Locator };
 
@@ -54,39 +55,59 @@ const LOCATIONS_TAB_LABEL = "Lokalizacje";
 
 // A mounts payload as the container image ships it: real folder mounts plus
 // the system-file bind mounts that must never be offered as destinations.
+// `isDirectory` comes from the target's filesystem entry, not from its name.
 const MOUNTS_WITH_FILE_BINDS = [
 	{
 		source: "/dev/mapper/vg-root",
 		target: "/",
 		fsType: "ext4",
 		isReadOnly: false,
+		isDirectory: true,
 	},
-	{ source: "/dev/sda1", target: "/home", fsType: "ext4", isReadOnly: false },
+	{
+		source: "/dev/sda1",
+		target: "/home",
+		fsType: "ext4",
+		isReadOnly: false,
+		isDirectory: true,
+	},
 	{
 		source: "/dev/mapper/vg-data",
 		target: "/srv/data",
 		fsType: "ext4",
 		isReadOnly: false,
+		isDirectory: true,
 	},
 	{
 		source: "/dev/mapper/vg-root",
 		target: "/etc/hostname",
 		fsType: "ext4",
 		isReadOnly: false,
+		isDirectory: false,
 	},
 	{
 		source: "/dev/mapper/vg-root",
 		target: "/etc/hosts",
 		fsType: "ext4",
 		isReadOnly: false,
+		isDirectory: false,
 	},
 	{
 		source: "/dev/mapper/vg-root",
 		target: "/etc/resolv.conf",
 		fsType: "ext4",
 		isReadOnly: false,
+		isDirectory: false,
 	},
 ];
+const NODE_ID =
+	"b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1";
+const NODE_INFO = {
+	nodeId: NODE_ID,
+	nodeAddr: { nodeId: NODE_ID, addresses: [], relayUrl: null },
+	activeWatchers: 0,
+	whitelistedPeers: 0,
+};
 const THEME_TO_DARK = "Przełącz na tryb ciemny";
 const THEME_TO_LIGHT = "Switch to light mode";
 const MIN_TOUCH_TARGET_PX = 44;
@@ -255,7 +276,7 @@ async function copiedText(page: Page): Promise<string | undefined> {
 async function routeLongShare(page: Page) {
 	await page.route("**/api/sharesList", (route) =>
 		route.fulfill({
-			json: [
+			json: mockedPayload("sharesList", [
 				{
 					id: LONG_SHARE_ID,
 					name: "NAS Archive",
@@ -263,18 +284,18 @@ async function routeLongShare(page: Page) {
 					createdAt: null,
 					rootPath: LONG_ROOT_PATH,
 				},
-			],
+			]),
 		}),
 	);
 	await page.route("**/api/sharePeers**", (route) =>
-		route.fulfill({ json: [] }),
+		route.fulfill({ json: mockedPayload("sharePeers", []) }),
 	);
 	await page.route("**/api/shareConflicts**", (route) =>
-		route.fulfill({ json: [] }),
+		route.fulfill({ json: mockedPayload("shareConflicts", []) }),
 	);
 	await page.route("**/api/shareSyncProgress**", (route) =>
 		route.fulfill({
-			json: {
+			json: mockedPayload("shareSyncProgress", {
 				isError: false,
 				message: "",
 				phase: "completed",
@@ -282,7 +303,7 @@ async function routeLongShare(page: Page) {
 				shareId: LONG_SHARE_ID,
 				totalItems: 0,
 				updatedAt: "2024-01-15T10:30:00Z",
-			},
+			}),
 		}),
 	);
 }
@@ -490,17 +511,20 @@ test.describe("Kinhive UI smoke", () => {
 		page,
 	}, info) => {
 		test.skip(info.project.name !== "mobile", "mobile-only drawer behaviour");
-		let nodeInfoRequests = 0;
+		// The startup probe is a bare fetch; the app's API client always sets a
+		// JSON content type. Answering the probe boots the app shell, and the
+		// stalled data request keeps the UI in its checking state.
 		await page.route("**/api/nodeInfo", async (route) => {
-			nodeInfoRequests += 1;
-			if (nodeInfoRequests === 1) {
-				await route.fulfill({ json: { ok: true } });
+			if (!route.request().headers()["content-type"]) {
+				await route.fulfill({ json: mockedPayload("nodeInfo", NODE_INFO) });
 				return;
 			}
 			await new Promise((resolve) => {
 				setTimeout(resolve, 30_000);
 			});
-			await route.fulfill({ json: { ok: true } }).catch(() => {});
+			await route
+				.fulfill({ json: mockedPayload("nodeInfo", NODE_INFO) })
+				.catch(() => {});
 		});
 		await reloadApp(page);
 		await expect(TABS[0].landmark(page)).toBeVisible();
@@ -522,7 +546,7 @@ test.describe("Kinhive UI smoke", () => {
 	}) => {
 		await page.route("**/api/sharesList", (route) =>
 			route.fulfill({
-				json: [
+				json: mockedPayload("sharesList", [
 					{
 						id: "share1",
 						name: "My Folder",
@@ -530,12 +554,12 @@ test.describe("Kinhive UI smoke", () => {
 						createdAt: null,
 						rootPath: null,
 					},
-				],
+				]),
 			}),
 		);
 		await page.route("**/api/tickets/issued", (route) =>
 			route.fulfill({
-				json: [
+				json: mockedPayload("tickets/issued", [
 					{
 						id: "t-single",
 						shareId: "share1",
@@ -560,7 +584,7 @@ test.describe("Kinhive UI smoke", () => {
 						constraints: [{ type: "max_uses", max: 5 }],
 						constraintsLabel: "max 5 uses",
 					},
-				],
+				]),
 			}),
 		);
 		await reloadApp(page);
@@ -589,7 +613,9 @@ test.describe("Kinhive UI smoke", () => {
 		page,
 	}) => {
 		await page.route("**/api/mounts", (route) =>
-			route.fulfill({ json: MOUNTS_WITH_FILE_BINDS }),
+			route.fulfill({
+				json: mockedPayload("mounts", MOUNTS_WITH_FILE_BINDS),
+			}),
 		);
 		await reloadApp(page);
 		await goToTab(page, LOCATIONS_TAB_LABEL);
@@ -798,7 +824,9 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		page,
 	}) => {
 		await page.route("**/api/mounts", (route) =>
-			route.fulfill({ json: MOUNTS_WITH_FILE_BINDS }),
+			route.fulfill({
+				json: mockedPayload("mounts", MOUNTS_WITH_FILE_BINDS),
+			}),
 		);
 		await reloadApp(page);
 
@@ -927,7 +955,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		test.skip(info.project.name !== "mobile", "mobile-only layout check");
 		await page.route("**/api/tickets/issued", (route) =>
 			route.fulfill({
-				json: [
+				json: mockedPayload("tickets/issued", [
 					{
 						id: "t-1",
 						shareId: "share1",
@@ -940,7 +968,7 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 						constraints: [],
 						constraintsLabel: "",
 					},
-				],
+				]),
 			}),
 		);
 		await reloadApp(page);
