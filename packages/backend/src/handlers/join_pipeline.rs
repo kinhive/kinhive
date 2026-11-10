@@ -328,7 +328,7 @@ pub async fn import_and_start_sync(
         AppError::bad_request("failed to import ticket")
     })?;
 
-    spawn_neighbor_watchdog(doc.clone(), ticket_nodes);
+    spawn_sync_supervisor(doc.clone(), ticket_nodes);
 
     Ok(ImportedDoc {
         doc,
@@ -371,7 +371,7 @@ pub async fn resume_joined_doc_syncs(state: &AppState, removed_share_ids: &BTree
         .await
         {
             Ok(Ok(doc)) => {
-                spawn_neighbor_watchdog(doc, nodes);
+                spawn_sync_supervisor(doc, nodes);
             }
             Ok(Err(err)) => {
                 tracing::error!(share_id = %row.share_id, error = %err, "failed to re-import doc for sync resume");
@@ -387,6 +387,14 @@ pub async fn resume_joined_doc_syncs(state: &AppState, removed_share_ids: &BTree
 const NEIGHBOR_REDIAL_INITIAL: std::time::Duration = std::time::Duration::from_secs(5);
 /// Upper bound of the re-dial backoff while a joined space stays without neighbors.
 const NEIGHBOR_REDIAL_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long a started sync round may stay unfinished before the session is rebuilt.
+const SYNC_ROUND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+/// Delay before the first rebuild of a stalled sync session.
+const SESSION_REBUILD_INITIAL: std::time::Duration = std::time::Duration::from_secs(15);
+/// Upper bound of the rebuild backoff while a space keeps stalling.
+const SESSION_REBUILD_MAX: std::time::Duration = std::time::Duration::from_secs(300);
+/// Period of the supervisor's housekeeping tick.
+const SUPERVISOR_TICK: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Keep a joined space connected to the peers its ticket names.
 ///
@@ -394,54 +402,88 @@ const NEIGHBOR_REDIAL_MAX: std::time::Duration = std::time::Duration::from_secs(
 /// the restarted owner has no address to dial the joiner back. While the space
 /// has no live neighbor, this re-runs `start_sync` with the ticket's peers on a
 /// bounded backoff; each run is a set-reconciliation sync, so entries written
-/// while the space was disconnected replicate as well. The task ends with the
+/// while the space was disconnected replicate as well.
+///
+/// A sync round that ends without a finished exchange leaves the docs engine
+/// with the `(space, peer)` pair marked as running, and the engine then drops
+/// every later `start_sync` for that pair (iroh-docs#121). Re-dialing cannot
+/// clear that marker, so a round that stays unfinished past
+/// [`SYNC_ROUND_TIMEOUT`] rebuilds the session: `leave` drops the engine's
+/// per-peer state for the space and `start_sync` registers it again, which is
+/// what a process restart does for the whole node. The task ends with the
 /// doc's event stream (docs engine shutdown).
-fn spawn_neighbor_watchdog(doc: iroh_docs::api::Doc, peers: Vec<iroh::EndpointAddr>) {
+pub fn spawn_sync_supervisor(doc: iroh_docs::api::Doc, peers: Vec<iroh::EndpointAddr>) {
     if peers.is_empty() {
         return;
     }
     tokio::spawn(async move {
         use futures_util::StreamExt;
         use iroh_docs::engine::LiveEvent;
+        use tokio::time::{Instant, MissedTickBehavior, interval};
 
         let mut events = match doc.subscribe().await {
             Ok(events) => events,
             Err(err) => {
-                tracing::warn!(share_id = %doc.id(), error = %err, "failed to watch doc neighbors");
+                tracing::warn!(share_id = %doc.id(), error = %err, "failed to watch doc sync");
                 return;
             }
         };
         let mut neighbors = std::collections::HashSet::new();
-        let mut backoff = NEIGHBOR_REDIAL_INITIAL;
+        // Start of the round the engine has not reported a result for.
+        let mut round: Option<Instant> = None;
+        let mut redial = NEIGHBOR_REDIAL_INITIAL;
+        let mut next_redial = Instant::now() + redial;
+        let mut rebuild = SESSION_REBUILD_INITIAL;
+        let mut next_rebuild = Instant::now() + rebuild;
+        let mut ticker = interval(SUPERVISOR_TICK);
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
         loop {
-            if neighbors.is_empty() {
-                tokio::select! {
-                    event = events.next() => match event {
-                        Some(Ok(LiveEvent::NeighborUp(peer))) => {
-                            neighbors.insert(peer);
-                            backoff = NEIGHBOR_REDIAL_INITIAL;
-                        }
-                        Some(_) => {}
-                        None => return,
-                    },
-                    () = tokio::time::sleep(backoff) => {
-                        tracing::info!(share_id = %doc.id(), "re-dialing ticket peers of a joined space without live neighbors");
-                        if let Err(err) = doc.start_sync(peers.clone()).await {
-                            tracing::warn!(share_id = %doc.id(), error = %err, "failed to re-dial doc sync");
-                        }
-                        backoff = (backoff * 2).min(NEIGHBOR_REDIAL_MAX);
-                    }
-                }
-            } else {
-                match events.next().await {
+            tokio::select! {
+                event = events.next() => match event {
                     Some(Ok(LiveEvent::NeighborUp(peer))) => {
                         neighbors.insert(peer);
+                        round.get_or_insert_with(Instant::now);
                     }
                     Some(Ok(LiveEvent::NeighborDown(peer))) => {
                         neighbors.remove(&peer);
                     }
+                    Some(Ok(LiveEvent::SyncFinished(_))) => {
+                        round = None;
+                        redial = NEIGHBOR_REDIAL_INITIAL;
+                        next_redial = Instant::now() + redial;
+                        rebuild = SESSION_REBUILD_INITIAL;
+                    }
                     Some(_) => {}
                     None => return,
+                },
+                _ = ticker.tick() => {
+                    let now = Instant::now();
+                    let stalled = round
+                        .is_some_and(|started| now.duration_since(started) >= SYNC_ROUND_TIMEOUT);
+                    if stalled {
+                        if now >= next_rebuild {
+                            tracing::warn!(share_id = %doc.id(), "rebuilding a doc sync session whose last round never finished");
+                            if let Err(err) = doc.leave().await {
+                                tracing::warn!(share_id = %doc.id(), error = %err, "failed to leave the stalled doc session");
+                            }
+                            if let Err(err) = doc.start_sync(peers.clone()).await {
+                                tracing::warn!(share_id = %doc.id(), error = %err, "failed to restart doc sync");
+                            }
+                            round = Some(now);
+                            next_redial = now + redial;
+                            next_rebuild = now + rebuild;
+                            rebuild = (rebuild * 2).min(SESSION_REBUILD_MAX);
+                        }
+                    } else if round.is_none() && neighbors.is_empty() && now >= next_redial {
+                        tracing::info!(share_id = %doc.id(), "re-dialing ticket peers of a joined space without live neighbors");
+                        if let Err(err) = doc.start_sync(peers.clone()).await {
+                            tracing::warn!(share_id = %doc.id(), error = %err, "failed to re-dial doc sync");
+                        }
+                        round = Some(now);
+                        next_redial = now + redial;
+                        redial = (redial * 2).min(NEIGHBOR_REDIAL_MAX);
+                    }
                 }
             }
         }

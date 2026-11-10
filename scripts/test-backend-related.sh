@@ -57,7 +57,7 @@ MAP["src/api_types.rs"]="api_authorization api_entitlements api_grants api_invit
 
 # Directories → likely integration test targets
 MAP["src/domain"]="entitlement_tests reducer_tests api_tickets api_entitlements api_trust"
-MAP["src/handlers"]="api_authorization api_entitlements api_grants api_invites api_node_info api_peers api_shares api_sync api_tickets api_trust api_conflicts api_share_removal join_pipeline_tests"
+MAP["src/handlers"]="api_authorization api_entitlements api_grants api_invites api_node_info api_peers api_shares api_sync api_tickets api_trust api_conflicts api_share_removal join_pipeline_tests sync_session_recovery"
 MAP["src/services"]="api_shares api_peers api_invites e2e_sync e2e_backend_multi_app multi_peer_download multi_source_download"
 MAP["src/store"]="ticket_store_tests event_store_tests projection_cache_tests"
 MAP["src/sync"]="api_sync e2e_sync mirror_reconciliation"
