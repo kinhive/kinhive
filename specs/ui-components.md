@@ -39,8 +39,7 @@ identical in both.
   line is the checking status ("Sprawdzanie…").
   `#app` MUST NOT be empty while the probe is pending. Bound test:
   `packages/web/e2e/ui-smoke.spec.mts` § "mobile: the drawer nav renders before the startup
-  probe resolves" (annotated `deploy-gated`: it asserts boot-shell behaviour and fails on hosts
-  running an older bundle).
+  probe resolves".
 - **UISHELL-002 (MUST).** While the probe is pending, deferred content renders disabled instead
   of absent: every navigation item is visible but `disabled`, so the drawer never drops a
   section. Bound test: `packages/web/e2e/ui-smoke.spec.mts` § "mobile: the drawer nav renders
