@@ -69,7 +69,7 @@ codegen of `iroh` and `cedar-policy-core` at `opt-level = 1` exceeds the 2.5 GiB
 cgroup limit of the small containers the backend is built in (`Cargo.toml:13`).
 Line tables keep panic backtraces with file and line numbers.
 
-### 5. `sccache` in CI - not adopted
+### 5. `sccache` in CI — not adopted
 
 `ci.yml` has no `sccache` step and no `RUSTC_WRAPPER`. A local cache directory does
 not survive a hosted runner, and `SCCACHE_GHA_ENABLED` would duplicate the same
@@ -81,13 +81,13 @@ installs it, and `RUSTC_WRAPPER=sccache` with `SCCACHE_DIR` on a named volume
 (`.devcontainer/devcontainer.json:43-44`) shares compiled dependencies across
 container rebuilds.
 
-### 6. Fuse clippy and test compilation - not adopted
+### 6. Fuse clippy and test compilation — not adopted
 
 `Quality And Unit Tests` runs `cargo clippy -- -D warnings` (`ci.yml:332`) in
 parallel with `pnpm lint`, `pnpm format:check` and `cargo fmt --check`
 (`ci.yml:324-334`), then `cargo nextest ... --lib` (`ci.yml:344`) against the same
 `target/`, so dependency compilation happens once per job. Passing `--tests` to
-clippy in that job would compile all 47 integration test binaries in a job that
+clippy in that job would compile all 45 integration test binaries in a job that
 only executes `--lib` unit tests. Test-target compilation on `main` is covered
 separately by `.github/workflows/compile-check.yml:91` (`cargo check --tests`), and
 the `integration` matrix leg builds the integration binaries against its own cache
@@ -101,7 +101,7 @@ restore key, in both jobs that drive a browser (`ci.yml:211`, `ci.yml:275`). A
 cache hit runs `playwright install-deps chromium`; a miss runs
 `playwright install --with-deps chromium`.
 
-### 8. `cargo-chef` - not adopted; the dependency layer is cached by hand
+### 8. `cargo-chef` — not adopted; the dependency layer is cached by hand
 
 `packages/backend/Dockerfile` splits the build itself: it copies the workspace
 manifests, writes dummy `main.rs`/`lib.rs`/`health-probe.rs` sources, builds the
@@ -119,7 +119,7 @@ Root `Cargo.toml` sets `[profile.release] lto = "thin"` and `strip = true`
 (`Cargo.toml:22`). `codegen-units` stays at Cargo's default of 16;
 `codegen-units = 1` is not set.
 
-### 10. `rust-analyzer` check-only - shipped
+### 10. `rust-analyzer` check-only — shipped
 
 `.vscode/settings.json` sets `"rust-analyzer.check.command": "check"`
 (`.vscode/settings.json:20`) alongside the `[rust]` formatter. Workspace discovery
