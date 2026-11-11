@@ -44,5 +44,5 @@ Story: GH-390, child of initiative GH-391. This branch stacks on `fix/389-fetch-
 
 - No workflow changes: the `Rust Memory Budget Tests` CI step already runs the whole target.
 - English in code, comments, commits and the PR body; comments state the present, never history.
-- The budget constants must sit below the pre-fix peaks (795 MB C5, 567 MB C4).
+- The budget constants must sit below the pre-fix peaks (795 MiB C5, 567 MiB C4).
 - `cargo fmt --check`, `clippy --tests -D warnings`, `pnpm test:backend` must pass.

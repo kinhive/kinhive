@@ -1,4 +1,4 @@
-# Analysis: Bounding the two memory growth vectors behind the 512 MB target
+# Analysis: Bounding the two memory growth vectors behind the 512 MiB target
 
 ## Status
 
@@ -10,10 +10,10 @@
 ## Business Input
 
 Source: GitHub issue GH-390. A node carrying 11 Spaces whose peers no longer exist climbed from
-**40 MB to 795 MB RSS in ~9 s**, was killed, restarted, and repeated. The same binary on an empty
-data dir sits at **34 MB, flat for 60 s**. A second vector: a 600 MB blob fetched into a joined
-Space's mirror raised RSS to **567 MB**. The owner's target is that the backend fits in **512 MB**
-with documented maxima (initiative GH-391, configurations C4 and C5, 256 MB each).
+**40 MiB to 795 MiB RSS in ~9 s**, was killed, restarted, and repeated. The same binary on an empty
+data dir sits at **34 MiB, flat for 60 s**. A second vector: a 600 MiB blob fetched into a joined
+Space's mirror raised RSS to **567 MiB**. The owner's target is that the backend fits in **512 MiB**
+with documented maxima (initiative GH-391, configurations C4 and C5, 256 MiB each).
 
 Both vectors are the same shape — a per-item structure with no maximum — and both are invisible to
 the existing component-level memory tests, which cover the reconciler, the mirror cursor, the
@@ -22,7 +22,7 @@ the existing component-level memory tests, which cover the reconciler, the mirro
 ## Linked Work Items
 
 - GH-390 — this analysis.
-- GH-391 — the initiative: the C1..C5 configuration table and the 256 MB budgets this change
+- GH-391 — the initiative: the C1..C5 configuration table and the 256 MiB budgets this change
   implements for C4 and C5.
 - GH-389 / PR #392 — the fetch-cause work this branch stacks on; it owns the provider loop C4 is
   bounded inside.
@@ -57,7 +57,7 @@ The measured climb is the sum of those: each cycle creates a fresh connection at
 - **R5** Both configurations get a test in `packages/backend/tests/memory_budget.rs` using the
   existing `RssSampler` and `MEASUREMENT_LOCK`, and the C4 test measures two blob sizes and asserts
   comparable growth — that is what distinguishes streaming from a bigger buffer.
-- **R6** The budget constants must sit below the pre-fix peaks (795 MB for C5, 567 MB for C4) so
+- **R6** The budget constants must sit below the pre-fix peaks (795 MiB for C5, 567 MiB for C4) so
   the guard fails on the old behaviour.
 
 ## Strategic Approach
@@ -76,7 +76,7 @@ with its own 1 MiB buffer, and the apply streams it with 256 KiB. Disk cost is b
 batch byte budget, which flushes the batch when the staged total reaches it.
 
 Rejected: (b) keep `Bytes` but cap the batch at one file. That bounds the batch sum but not the
-largest file, so the 600 MB blob still materialises 567 MB. (c) mmap the blob file. It bounds
+largest file, so the 600 MiB blob still materialises 567 MiB. (c) mmap the blob file. It bounds
 nothing the OS cannot reclaim and adds a SIGBUS surface on a full disk.
 
 ### (d) Cap and park per-provider retry state — CHOSEN
