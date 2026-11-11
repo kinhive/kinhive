@@ -110,8 +110,8 @@ classDiagram
 - Dependency direction: app (`kinhive-backend`) → `kinhive-protocol` → upstream (`irpc 1.x`, `iroh`, `postcard`, `serde`). Never the reverse.
 - The crate never imports `axum`, `rusqlite` or the app's `domain`. Storage and policy enter through `CapabilityVerifier` and `MintPolicy` traits implemented in the app.
 - The existing app module `packages/backend/src/protocol/` (`claim_locks.rs`, `entitlement_claim.rs`, `mod.rs`, `reshare_write.rs`) is the app's current ALPN surface and is unrelated to the new crate; it is not renamed or moved.
-- Crate modules: `id` (`SpaceId` and the other id types), `capability` (`Capability`, `CapabilityVerifier`, `MintPolicy`), `bounded` (`BoundedBytes`, `BoundedVec`), `space` (`SpaceRequest`, `CapabilityEnvelope`, `StrikeBudget`, session constructor), `blob_gate`.
-- The app mounts the session on its iroh router (`packages/backend/src/startup.rs:184-187,241`) and lists the ALPN in `IROH_ALPNS` and the `AuthHook` pre-filter (`packages/backend/src/auth.rs:37-42`, `:54`).
+- Crate modules: `id` (`SpaceId` and the crate's own `CapabilityKind`), `capability` (`Capability`, `CapabilityVerifier`, `MintPolicy`), `bounded` (`BoundedBytes`, `BoundedVec`), `space` (`SpaceRequest`, `CapabilityEnvelope`, `StrikeBudget`, session constructor), `blob_gate`.
+- The app mounts the session on its iroh router (`packages/backend/src/startup.rs:236-258`, the `IrohRouter::builder` chain that already accepts blobs, gossip, docs and the two hand-rolled ALPNs) and lists the ALPN in `IROH_ALPNS` and the `AuthHook` pre-filter (`packages/backend/src/auth.rs:42`, `:54`).
 
 ```mermaid
 flowchart LR
@@ -183,7 +183,7 @@ Tasks are grouped by rung. Each lists responsibility, files, signatures, logic a
 - Responsibility: R3.
 - Files: `packages/protocol/Cargo.toml`, `packages/protocol/LICENSE-MIT`, `packages/protocol/LICENSE-APACHE`, `packages/protocol/src/lib.rs`, `packages/protocol/WIRE.md` (stub naming the ALPN and FRAME-1), root `Cargo.toml:1-4` (`members` gains `"packages/protocol"`), `packages/backend/Cargo.toml` (path dependency).
 - Signatures: `[package] name = "kinhive-protocol"`, `version = "0.0.0"`, `license = "MIT OR Apache-2.0"`, `publish = false`.
-- Logic: move `SpaceId` (and `CapabilityKind`, used in `startup.rs` and `domain/space.rs`) into `kinhive_protocol::id`; the app re-imports them.
+- Logic: move `SpaceId` into `kinhive_protocol::id`; the app re-imports it. `CapabilityKind` stays where it is: it is a re-export of `iroh_docs::CapabilityKind` (`domain/space.rs:15`, `startup.rs:343`), and `iroh-docs` leaves the tree at R5 Phase 5. The crate defines its own `CapabilityKind` (`Read`/`Write`) with `From`/`Into` conversions at the app boundary, so the crate never depends on `iroh-docs` for a type that is scheduled for deletion.
 - Completion: `cargo check --workspace --tests` clean; `cargo tree -p kinhive-protocol` shows no `axum`, `rusqlite` or `kinhive-backend`.
 
 **Task 4 — Plumbing, same commit as task 3.**
@@ -196,7 +196,7 @@ Tasks are grouped by rung. Each lists responsibility, files, signatures, logic a
   - `lefthook.yml:32` and `:39` — globs cover `packages/protocol/**/*.rs`; `:44` and `:47` switch to `cargo fmt --all` and `cargo clippy --workspace --tests -- -D warnings`.
   - `scripts/hooks/commitmsg-spdd-instruction-gate.sh:38` — pattern adds `packages/protocol/src/` and `packages/protocol/tests/`; `:115` adds `'packages/protocol/src/'` to the behaviour-change diff.
   - `.github/workflows/compile-check.yml:91`, `.github/workflows/ci.yml:80,330,332,344,520` — `--workspace` instead of `--manifest-path packages/backend/Cargo.toml`. Workflow edits ship in their own PR if the pushing identity lacks workflow permission.
-  - `scripts/check-spec-links.sh:26-27` — add `PROTOCOL_TESTS="packages/protocol/tests"` and include `packages/protocol/src` in the scan.
+  - `scripts/check-spec-links.sh:27-28` — add `PROTOCOL_TESTS="packages/protocol/tests"` and include `packages/protocol/src` in the scan.
 - No change needed: `scripts/hooks/advisory-spdd-lint.sh` has no source-path globs; a `packages/protocol/` path containing `sync|auth|entitlement|cedar|ticket|permission` fires its advisory as designed. `scripts/check-spec-paths.sh:101` already accepts `packages/*`.
 - Completion: Docker image builds; the classifier test passes with the new case; a probe commit staging `packages/protocol/src/` without `Story:` is rejected by the commit-msg gate.
 
@@ -213,7 +213,7 @@ Tasks are grouped by rung. Each lists responsibility, files, signatures, logic a
 **Task 6 — Space ALPN session.**
 
 - Responsibility: R6.
-- Files: `packages/protocol/src/bounded.rs`, `packages/protocol/src/space.rs`, `packages/backend/src/startup.rs` (router mount near `:241`), `packages/backend/src/auth.rs:37-42,54`.
+- Files: `packages/protocol/src/bounded.rs`, `packages/protocol/src/space.rs`, `packages/backend/src/startup.rs` (router mount in the `IrohRouter::builder` chain at `:236-258`), `packages/backend/src/auth.rs:42,54`.
 - Signatures: `pub const SPACE_ALPN: &[u8] = b"/kinhive/space/0";` `pub struct BoundedBytes<const MAX: usize>(Vec<u8>);` and `BoundedVec<T, const MAX: usize>` with `Deserialize` impls that reject a length prefix above `MAX` before allocating; `#[rpc_requests(message = …)] pub enum SpaceRequest { … }` whose every variant takes the capability first and only bounded or fixed-size fields; `pub struct CapabilityEnvelope<V: CapabilityVerifier>`; `pub struct StrikeBudget`.
 - Logic:
   1. Every server is built with `skip_bad_requests(true)`; the enum is append-only.
