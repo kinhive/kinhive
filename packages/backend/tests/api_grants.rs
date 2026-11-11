@@ -928,6 +928,105 @@ async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Resul
     .await
 }
 
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-011]
+///
+/// A multi-use entitlement stops projecting as `claimed` after its first
+/// consumer, yet it keeps serving that consumer's grant. Its `expires_after`
+/// window lives only in the Cedar policy, so the sweep must re-judge a bound
+/// `pending` row exactly like a claimed one.
+#[tokio::test]
+async fn bound_pending_entitlement_past_access_window_cascades_once() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                r#"{"name":"bound-window","rootPath":null}"#,
+            )?)
+            .await?;
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().unwrap().to_string();
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({
+                    "spaceId": &share_id,
+                    "linkTtlSecs": 1,
+                    "constraints": [
+                        {"type": "max_uses", "max": 2},
+                        {"type": "expires_after", "durationSecs": 1}
+                    ],
+                })
+                .to_string(),
+            )?)
+            .await?;
+        let invite = json_body(resp).await?;
+        let ent_id = invite["entitlementId"].as_str().unwrap().to_string();
+        let ticket_id = state
+            .ticket_store
+            .projected_entitlement_by_id(&ent_id)
+            .await?
+            .expect("entitlement projected")
+            .issued_ticket_id;
+
+        let peer = "bound-window-peer";
+        emit(
+            &state.ticket_store,
+            &[
+                ticket_event(
+                    &ticket_id,
+                    TicketEvent::EntitlementClaimed {
+                        entitlement_id: ent_id.clone(),
+                        claimer_node_id: peer.to_string(),
+                    },
+                ),
+                peer_event(
+                    peer,
+                    kinhive_backend::peer_reducer::PeerEvent::GrantCreated {
+                        node_id: peer.to_string(),
+                        share_id: share_id.clone(),
+                        capability: "Read".to_string(),
+                        entitlement_id: Some(ent_id.clone()),
+                    },
+                ),
+            ],
+        )
+        .await;
+
+        let entitlement = state
+            .ticket_store
+            .projected_entitlement_by_id(&ent_id)
+            .await?
+            .expect("entitlement projected after claim");
+        assert_eq!(
+            entitlement.status,
+            TicketStatus::Pending,
+            "a partially used multi-use entitlement must stay pending"
+        );
+
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(
+            removed, 1,
+            "the bound entitlement's elapsed window must cascade once"
+        );
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 0, "the bound expiry must not re-cascade");
+        assert_eq!(
+            entitlement_expired_activity_count(&app).await?,
+            1,
+            "exactly one activity event for the bound expiry"
+        );
+        Ok(())
+    })
+    .await
+}
+
 async fn grant_for(state: &kinhive_backend::AppState, node: &str, share_id: &str, ent_id: &str) {
     emit(
         &state.ticket_store,
