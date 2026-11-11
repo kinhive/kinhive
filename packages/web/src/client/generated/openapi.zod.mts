@@ -119,6 +119,7 @@ export const InviteCreateResponse = z.object({
 });
 
 export const InviteListItem = z.object({
+	bound: z.boolean(),
 	createdAt: z.string(),
 	entitlementId: z.string(),
 	expiresAt: z.string().nullable().optional(),

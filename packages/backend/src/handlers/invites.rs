@@ -83,6 +83,7 @@ pub async fn invite_list(
             created_at: ent.created_at,
             expires_at: ent.expires_at,
             link_expires_at: ent.link_expires_at,
+            bound: ent.grantee_node_id.is_some(),
         })
         .collect();
 

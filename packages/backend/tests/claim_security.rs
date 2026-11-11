@@ -522,7 +522,7 @@ async fn reissue_window_survives_projection_rebuild() -> anyhow::Result<()> {
     let share = create_share(&node_a, "reissue-rebuild", None).await?;
     let share_id = share["id"].as_str().unwrap().to_owned();
 
-    let _lapsed = create_lapsed_invite(&node_a, &share_id).await?;
+    let lapsed = create_lapsed_invite(&node_a, &share_id).await?;
 
     let fresh_expiry = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
     let reissued = create_invite_with_expiry(&node_a, &share_id, &fresh_expiry).await?;
@@ -542,7 +542,27 @@ async fn reissue_window_survives_projection_rebuild() -> anyhow::Result<()> {
         .expect("re-issued entitlement should project");
     assert_eq!(ent.status, TicketStatus::Pending);
     assert_eq!(ent.expires_at.as_deref(), Some(fresh_expiry.as_str()));
-    assert_eq!(ent.created_at, reissued["createdAt"].as_str().unwrap());
+    // The entitlement is anchored to the re-issue, not to the original
+    // issuance: its creation is the append time of its own event, which lands
+    // just after the response's service clock (nanoseconds there, milliseconds
+    // in the envelope), and never the lapsed invite's creation.
+    let ent_created = chrono::DateTime::parse_from_rfc3339(&ent.created_at)?;
+    let reissued_created =
+        chrono::DateTime::parse_from_rfc3339(reissued["createdAt"].as_str().unwrap())?;
+    let lapsed_created =
+        chrono::DateTime::parse_from_rfc3339(lapsed["createdAt"].as_str().unwrap())?;
+    assert!(
+        ent_created >= reissued_created,
+        "created after the re-issue"
+    );
+    assert!(
+        ent_created - reissued_created < chrono::Duration::seconds(5),
+        "created with the re-issue, not later"
+    );
+    assert!(
+        ent_created > lapsed_created,
+        "not the original issuance time"
+    );
 
     let ticket = node_a
         .state

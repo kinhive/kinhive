@@ -1621,11 +1621,17 @@
         "required": [
           "entitlementId",
           "status",
-          "createdAt"
+          "createdAt",
+          "bound"
         ],
         "properties": {
+          "bound": {
+            "type": "boolean",
+            "description": "Whether the invite has been redeemed. A bound invite that still allows\nmore uses reads `pending`, so callers need this to tell it from an\nunclaimed one."
+          },
           "createdAt": {
-            "type": "string"
+            "type": "string",
+            "description": "When this invite's entitlement was created (its own event time), not the\nticket's."
           },
           "entitlementId": {
             "type": "string"

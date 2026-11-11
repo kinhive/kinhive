@@ -607,6 +607,9 @@ impl SqliteTicketStore {
                     let Some(ticket_ref) = ticket.as_ref() else {
                         continue;
                     };
+                    // `expires_after` anchors at the ticket window's start, not at
+                    // this invite: minting another link into a live window must not
+                    // extend it.
                     let created_ts = chrono::DateTime::parse_from_rfc3339(&ticket_ref.created_at)
                         .map(|dt| dt.timestamp())
                         .unwrap_or(0);
@@ -629,7 +632,7 @@ impl SqliteTicketStore {
                             expires_at: ticket_ref.expires_at.clone(),
                             link_expires_at: link_expires_at
                                 .or_else(|| ticket_ref.link_expires_at.clone()),
-                            created_at: ticket_ref.created_at.clone(),
+                            created_at: stored.created_at.clone(),
                             cedar_policy,
                             expiry_cascade_done: false,
                         },

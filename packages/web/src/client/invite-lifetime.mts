@@ -63,20 +63,18 @@ export function inviteStatusKey(
 }
 
 /**
- * Revoke wording for an invite row: an unclaimed link revokes the invite, a
- * claimed one revokes the access it granted. `null` hides the action.
+ * Revoke wording for an invite row: an unredeemed link revokes the invite, a
+ * bound one — claimed, or claimed once and still holding unused slots —
+ * revokes the access it granted. `null` hides the action.
  */
 export function revokeActionKey(
 	status: TicketStatus,
+	bound: boolean,
 ): "details.revokeInvite" | "details.revokeAccess" | null {
-	switch (status) {
-		case "pending":
-			return "details.revokeInvite";
-		case "claimed":
-			return "details.revokeAccess";
-		default:
-			return null;
+	if (status === "pending") {
+		return bound ? "details.revokeAccess" : "details.revokeInvite";
 	}
+	return status === "claimed" ? "details.revokeAccess" : null;
 }
 
 /** Which clock ran out on an invite row, for the row's detail line. */

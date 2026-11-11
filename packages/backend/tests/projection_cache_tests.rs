@@ -383,6 +383,84 @@ async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts()
     Ok(())
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+#[tokio::test]
+async fn two_invites_on_one_ticket_project_their_own_event_times() -> Result<()> {
+    let (store, _dir) = fresh_store().await?;
+    let ticket_id = "ticket-entitlement-created-at";
+
+    emit(
+        &store,
+        &[ticket_event(
+            ticket_id,
+            TicketEvent::Issued {
+                ticket_id: ticket_id.to_string(),
+                share_id: "share-1".to_string(),
+                mode: "Read".to_string(),
+                ticket: "ticket://created-at".to_string(),
+                created_at: "2026-01-01T00:00:00Z".to_string(),
+                expires_at: None,
+                constraints: vec![TicketConstraint::MaxUses { max: 1 }],
+                cedar_policy: None,
+                entitlement_count: 2,
+                max_uses_per_entitlement: 1,
+                link_expires_at: None,
+            },
+        )],
+    )
+    .await;
+
+    // Separate appends: the envelope clock has millisecond resolution, so the
+    // two invites must land in different milliseconds for the check below.
+    for entitlement_id in ["ent-first", "ent-second"] {
+        emit(
+            &store,
+            &[ticket_event(
+                ticket_id,
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: entitlement_id.to_string(),
+                    max_uses: 1,
+                    link_expires_at: None,
+                },
+            )],
+        )
+        .await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    let stored = store
+        .load_stream(&format!("ticket:{ticket_id}"), None)
+        .await?;
+    let event_times: Vec<&str> = stored
+        .iter()
+        .filter(|event| event.event_type == "EntitlementCreated")
+        .map(|event| event.created_at.as_str())
+        .collect();
+    assert_eq!(event_times.len(), 2, "both invites were appended");
+    assert_ne!(
+        event_times[0], event_times[1],
+        "the two invites landed in different milliseconds"
+    );
+
+    let projected = store.projected_entitlements_for_ticket(ticket_id).await?;
+    for (entitlement_id, event_time) in ["ent-first", "ent-second"].iter().zip(&event_times) {
+        let entitlement = projected
+            .iter()
+            .find(|entitlement| entitlement.entitlement_id == *entitlement_id)
+            .expect("invite should materialize");
+        assert_eq!(
+            entitlement.created_at, *event_time,
+            "{entitlement_id} must carry its own event time"
+        );
+        assert_ne!(
+            entitlement.created_at, "2026-01-01T00:00:00Z",
+            "{entitlement_id} must not inherit the ticket's creation time"
+        );
+    }
+
+    Ok(())
+}
+
 /// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
 async fn projected_peer_access_filters_active_grants_across_queries() -> Result<()> {

@@ -3,7 +3,7 @@ import { flushSync } from "ripple";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountComponent } from "../../testUtils/mountComponent.mts";
-import { t } from "../../i18n/index.mts";
+import { t, tf } from "../../i18n/index.mts";
 import { ShareDetails } from "../ShareDetails.tsrx";
 
 const mockApiRestClient = vi.hoisted(() => ({
@@ -323,6 +323,7 @@ describe("ShareDetails", () => {
 				createdAt: "2024-01-15T10:30:00Z",
 				expiresAt: null,
 				linkExpiresAt: "2024-01-16T10:30:00Z",
+				bound: false,
 			},
 			{
 				entitlementId: "ent-claimed",
@@ -330,6 +331,7 @@ describe("ShareDetails", () => {
 				createdAt: "2024-01-15T10:30:00Z",
 				expiresAt: null,
 				linkExpiresAt: "2024-01-16T10:30:00Z",
+				bound: true,
 			},
 			{
 				entitlementId: "ent-expired",
@@ -337,6 +339,7 @@ describe("ShareDetails", () => {
 				createdAt: "2024-01-15T10:30:00Z",
 				expiresAt: null,
 				linkExpiresAt: "2024-01-16T10:30:00Z",
+				bound: false,
 			},
 		]);
 		const target = mountShareDetails();
@@ -358,6 +361,43 @@ describe("ShareDetails", () => {
 
 		expect(mockApiDataClient.revokeEntitlement).toHaveBeenCalledWith(
 			"ent-pending",
+		);
+	});
+
+	it("offers revoking the access of a bound invite that still allows uses", async () => {
+		mockApiRestClient.listInvites.mockResolvedValue([
+			{
+				entitlementId: "ent-bound",
+				status: "pending",
+				createdAt: "2024-01-15T10:30:00Z",
+				expiresAt: null,
+				linkExpiresAt: "2024-01-16T10:30:00Z",
+				bound: true,
+			},
+		]);
+		const target = mountShareDetails();
+		await flushAsync();
+		await flushAsync();
+
+		const labels = Array.from(target.querySelectorAll("button")).map((button) =>
+			button.textContent?.trim(),
+		);
+		expect(labels).toContain(t("details.revokeAccess"));
+		expect(labels).not.toContain(t("details.revokeInvite"));
+		expect(target.textContent).toContain(
+			tf("details.inviteCreated", {
+				date: new Date("2024-01-15T10:30:00Z").toLocaleString(),
+			}),
+		);
+
+		const revokeAccess = Array.from(target.querySelectorAll("button")).find(
+			(button) => button.textContent?.trim() === t("details.revokeAccess"),
+		) as HTMLButtonElement;
+		revokeAccess.click();
+		await flushAsync();
+
+		expect(mockApiDataClient.revokeEntitlement).toHaveBeenCalledWith(
+			"ent-bound",
 		);
 	});
 });

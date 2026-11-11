@@ -171,6 +171,98 @@ async fn invite_list_returns_entitlements_for_space() -> anyhow::Result<()> {
     .await
 }
 
+/// Spec: specs/ticket-lifecycle.md § "Invite Link Lifetime" [TLC-004]
+#[tokio::test]
+async fn invite_list_reports_whether_each_invite_was_redeemed() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let space_id = create_share(&app, "Bound Flag").await?;
+
+        // A multi-use invite stays `pending` after its first claim, so the list
+        // has to say it is bound; an untouched invite reads unbound.
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({
+                    "spaceId": &space_id,
+                    "linkTtlSecs": 3600,
+                    "constraints": [{"type": "max_uses", "max": 2}],
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bound_invite = json_body(resp).await?;
+        let bound_id = bound_invite["entitlementId"]
+            .as_str()
+            .expect("entitlement id")
+            .to_owned();
+
+        let tickets = state.ticket_store.list_projected_issued_tickets().await?;
+        let ticket = tickets
+            .iter()
+            .find(|ticket| ticket.share_id == space_id)
+            .unwrap();
+        use kinhive_backend::ticket_reducer::TicketEvent as TE;
+        emit_strict(
+            &state.ticket_store,
+            &[ticket_event(
+                &ticket.id,
+                TE::EntitlementClaimed {
+                    entitlement_id: bound_id.clone(),
+                    claimer_node_id: "fake-bound-node".into(),
+                },
+            )],
+        )
+        .await?;
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/invites/create",
+                serde_json::json!({ "spaceId": &space_id, "linkTtlSecs": 3600 }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let unbound_invite = json_body(resp).await?;
+        let unbound_id = unbound_invite["entitlementId"]
+            .as_str()
+            .expect("entitlement id")
+            .to_owned();
+
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!("/api/invites/list?spaceId={space_id}"))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let items = json_body(resp).await?;
+        let items = items.as_array().expect("invite list");
+
+        let bound = items
+            .iter()
+            .find(|item| item["entitlementId"] == bound_id.as_str())
+            .expect("claimed invite is listed");
+        assert_eq!(bound["bound"], true, "a claimed invite is bound");
+        assert_eq!(
+            bound["status"], "pending",
+            "a half-used multi-use invite is still pending"
+        );
+
+        let unbound = items
+            .iter()
+            .find(|item| item["entitlementId"] == unbound_id.as_str())
+            .expect("untouched invite is listed");
+        assert_eq!(unbound["bound"], false, "an untouched invite is unbound");
+
+        Ok(())
+    })
+    .await
+}
+
 /// Spec: specs/ticket-lifecycle.md § "Invite String Format"
 #[tokio::test]
 async fn invite_list_returns_empty_for_unknown_space() -> anyhow::Result<()> {

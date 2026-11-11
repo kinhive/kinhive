@@ -385,11 +385,17 @@ pub struct InviteListQuery {
 pub struct InviteListItem {
     pub entitlement_id: String,
     pub status: TicketStatus,
+    /// When this invite's entitlement was created (its own event time), not the
+    /// ticket's.
     pub created_at: String,
     /// Expiry of the access this invite granted.
     pub expires_at: Option<String>,
     /// Deadline for redeeming this invite.
     pub link_expires_at: Option<String>,
+    /// Whether the invite has been redeemed. A bound invite that still allows
+    /// more uses reads `pending`, so callers need this to tell it from an
+    /// unclaimed one.
+    pub bound: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
