@@ -283,10 +283,34 @@ fn access_deadline_lapsed(
     lapsed(entitlement.expires_at.as_deref()) || lapsed(ticket.expires_at.as_deref())
 }
 
+/// Whether an entitlement's Cedar policy still allows access at `now_ts`.
+///
+/// `None` means the entitlement carries no policy text at all; the sweep reads
+/// that as "nothing to expire" rather than as a denial.
+fn cedar_access_valid(
+    state: &AppState,
+    share_id: &str,
+    entitlement: &crate::entitlement_store::StoredEntitlement,
+    now_ts: i64,
+) -> Option<bool> {
+    entitlement.cedar_policy.as_ref().map(|cedar_policy| {
+        state
+            .policy_engine
+            .evaluate_entitlement_validity(
+                &entitlement.entitlement_id,
+                share_id,
+                cedar_policy,
+                now_ts,
+            )
+            .allowed
+    })
+}
+
 /// Run one cycle of periodic authorization enforcement.
 ///
 /// 1. Expires entitlements past their `expires_at` deadline.
-/// 2. Re-evaluates Cedar policies for claimed entitlements with `currentTimestamp`.
+/// 2. Re-evaluates Cedar policies for entitlements that still serve a grantee
+///    (`claimed`, or `pending` but node-bound) with `currentTimestamp`.
 /// 3. Finds peer grants linked to newly-expired/denied entitlements.
 /// 4. Cascades: remove grants, stop sync tasks, remove from whitelist.
 /// 5. Records `EntitlementExpired` activity events and marks each swept
@@ -330,36 +354,34 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
                 // access window expires the entitlement and its grants.
                 if !access_deadline_lapsed(ticket, entitlement) {
                     all_expired = false;
-                    continue;
+                } else {
+                    has_expired = true;
+                    if !entitlement.expiry_cascade_done {
+                        expired_entitlements
+                            .push((ticket.id.clone(), entitlement.entitlement_id.clone()));
+                    }
                 }
+                continue;
+            }
+
+            // Every entitlement that still serves a grantee is re-judged against
+            // its Cedar window: an `expires_after` window lives only in the
+            // policy text and never lands in `expires_at`, so the projection
+            // cannot expire a bound row on its own. Grant lifetime follows
+            // temporal validity only — use-count exhaustion gates new joins at
+            // claim time and must not be misread as expiry (it would kill an
+            // active sync), which is why a bound but not yet exhausted
+            // (`pending`) entitlement is judged exactly like a claimed one.
+            let serves_grantee = entitlement.status == TicketStatus::Claimed
+                || (entitlement.status == TicketStatus::Pending
+                    && entitlement.grantee_node_id.is_some());
+            if serves_grantee
+                && cedar_access_valid(state, &ticket.share_id, entitlement, now_ts) == Some(false)
+            {
                 has_expired = true;
                 if !entitlement.expiry_cascade_done {
                     expired_entitlements
                         .push((ticket.id.clone(), entitlement.entitlement_id.clone()));
-                }
-            } else if entitlement.status == TicketStatus::Claimed {
-                // Re-evaluate Cedar policy for claimed entitlements. Grant
-                // lifetime follows temporal validity only — use-count
-                // exhaustion gates new joins at claim time and must not be
-                // misread as expiry (it would kill an active sync).
-                if let Some(ref cedar_policy) = entitlement.cedar_policy {
-                    let decision = state.policy_engine.evaluate_entitlement_validity(
-                        &entitlement.entitlement_id,
-                        &ticket.share_id,
-                        cedar_policy,
-                        now_ts,
-                    );
-                    if !decision.allowed {
-                        has_expired = true;
-                        if !entitlement.expiry_cascade_done {
-                            expired_entitlements
-                                .push((ticket.id.clone(), entitlement.entitlement_id.clone()));
-                        }
-                    } else {
-                        all_expired = false;
-                    }
-                } else {
-                    all_expired = false;
                 }
             } else {
                 all_expired = false;
