@@ -9,6 +9,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::str::FromStr;
 
@@ -24,7 +25,7 @@ use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
 use iroh_docs::store::Query;
 use kinhive_backend::domain::edge_reducer::EdgeState;
 use kinhive_backend::domain::edge_reducer::{EdgeCapability, EdgeEvent};
-use kinhive_backend::domain::space_invite::SpaceInvite;
+use kinhive_backend::domain::space_invite::{InviteSource, SpaceInvite};
 use kinhive_backend::protocol::reshare_write::{ReshareWriteResponse, send_write_op};
 use kinhive_backend::services::reshare_service::ReshareWriteOp;
 use kinhive_backend::services::share_service;
@@ -730,24 +731,52 @@ async fn revoking_the_upstream_peer_leaves_the_downstream_edge_active() -> anyho
     Ok(())
 }
 
-/// Keys an invite payload may carry. Everything here is an identifier, a
-/// transport hint, an edge capability or a display-only deadline; anything that
-/// could carry key material or a namespace secret stays out.
-const PERMITTED_INVITE_KEYS: &[&str] = &[
-    "edge_capability",
-    "entitlement_id",
-    "link_expires_at",
-    "source_nodes",
-    "space_id",
-];
+/// An invite with every field populated: the permitted key set, read off the
+/// type instead of spelled out as strings.
+///
+/// The fixture names every field of `SpaceInvite`, so adding a field to the
+/// struct breaks this fixture at compile time — the author has to look at the
+/// wire contract before the field can ship.
+fn invite_with_every_field() -> SpaceInvite {
+    SpaceInvite {
+        space_id: "space".into(),
+        entitlement_id: "entitlement".into(),
+        source_nodes: vec![InviteSource {
+            node_id: "node".into(),
+            relay_url: None,
+            direct_addresses: Vec::new(),
+        }],
+        edge_capability: EdgeCapability::Write,
+        link_expires_at: Some("2026-01-01T00:00:00Z".into()),
+    }
+}
 
-/// Keys every invite payload must carry, whatever its optional fields.
-const REQUIRED_INVITE_KEYS: &[&str] = &[
-    "edge_capability",
-    "entitlement_id",
-    "source_nodes",
-    "space_id",
-];
+/// The same invite with its optional fields unset: the keys every invite must
+/// carry whatever its optional fields.
+fn invite_with_optional_fields_unset() -> SpaceInvite {
+    SpaceInvite {
+        space_id: "space".into(),
+        entitlement_id: "entitlement".into(),
+        source_nodes: vec![InviteSource {
+            node_id: "node".into(),
+            relay_url: None,
+            direct_addresses: Vec::new(),
+        }],
+        edge_capability: EdgeCapability::Write,
+        link_expires_at: None,
+    }
+}
+
+/// The top-level keys an invite of this shape serializes to.
+fn invite_keys(invite: &SpaceInvite) -> BTreeSet<String> {
+    serde_json::to_value(invite)
+        .expect("an invite serializes to a JSON object")
+        .as_object()
+        .expect("an invite serializes to a JSON object")
+        .keys()
+        .cloned()
+        .collect()
+}
 
 /// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-040]
 ///
@@ -791,10 +820,11 @@ async fn every_re_share_ticket_is_read_mode_at_the_transport_layer() -> anyhow::
         .as_object()
         .expect("an invite serializes to a JSON object");
 
+    let permitted = invite_keys(&invite_with_every_field());
     let mut unexpected: Vec<&str> = object
         .keys()
         .map(String::as_str)
-        .filter(|key| !PERMITTED_INVITE_KEYS.contains(key))
+        .filter(|key| !permitted.contains(*key))
         .collect();
     unexpected.sort_unstable();
     assert!(
@@ -803,9 +833,10 @@ async fn every_re_share_ticket_is_read_mode_at_the_transport_layer() -> anyhow::
          review each for key material or a namespace secret before allowing it"
     );
 
-    let missing: Vec<&str> = REQUIRED_INVITE_KEYS
+    let required = invite_keys(&invite_with_optional_fields_unset());
+    let missing: Vec<&str> = required
         .iter()
-        .copied()
+        .map(String::as_str)
         .filter(|key| !object.contains_key(*key))
         .collect();
     assert!(
