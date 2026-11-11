@@ -680,10 +680,13 @@ async fn memory_budget_c4_blob_fetch_growth_is_flat_in_blob_size() {
 
 /// C5: a node with many unreachable peers must stay inside its budget.
 ///
-/// Fifty providers are registered and trusted but have no endpoint. Every cycle
-/// tries them, fails, and records the failure; the retry ledger parks each one
-/// after its first failure, so later cycles dial nobody. Peak RSS is asserted
-/// against the C5 budget and the ledger is asserted to have stayed capped.
+/// Fifty providers are registered and trusted but have no endpoint. The first
+/// cycle tries them and records a failure for each; the retry ledger parks them
+/// all, so the later cycles must dial nobody — that is the bound, and it is
+/// asserted directly against the download stats rather than inferred from RSS,
+/// because a loopback dial to an absent endpoint fails too fast to show the
+/// per-attempt cost the live host paid. Peak RSS is asserted against the C5
+/// budget and the ledger against its cap.
 ///
 /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" (SYNC-009)
 #[tokio::test(flavor = "multi_thread")]
@@ -714,12 +717,24 @@ async fn memory_budget_c5_unreachable_peers_stay_bounded() {
 
     let mut sampler = RssSampler::new();
     let mut first_cycle_growth = 0u64;
+    let mut failures_after_first_cycle = 0u64;
 
     for cycle in 0..C5_FETCH_CYCLES {
         let _ = stage_blob_multi_source(consumer, space, &missing).await;
         sampler.sample(&format!("cycle_{}", cycle + 1));
         if cycle == 0 {
             first_cycle_growth = sampler.growth();
+        } else {
+            // Every provider is parked by now, so a cycle must not dial anyone:
+            // the download stats record an attempt only when one was made.
+            let recorded: u64 = consumer
+                .download_stats
+                .all_stats()
+                .await
+                .iter()
+                .map(|stats| stats.failures + stats.successes)
+                .sum();
+            failures_after_first_cycle = recorded;
         }
     }
 
@@ -728,16 +743,23 @@ async fn memory_budget_c5_unreachable_peers_stay_bounded() {
     let later_growth = sampler.growth().saturating_sub(first_cycle_growth);
     eprintln!(
         "C5 unreachable peers: {} peers, {} cycles -> {} KB total growth \
-         (first cycle {} KB, later cycles {} KB), {} tracked, {} parked",
+         (first cycle {} KB, later cycles {} KB), {} tracked, {} parked, \
+         {} provider attempts recorded in total",
         C5_UNREACHABLE_PEERS,
         C5_FETCH_CYCLES,
         sampler.growth(),
         first_cycle_growth,
         later_growth,
         tracked,
-        parked
+        parked,
+        failures_after_first_cycle
     );
 
+    assert_eq!(
+        failures_after_first_cycle, C5_UNREACHABLE_PEERS as u64,
+        "only the first cycle may dial: every peer is parked afterwards, so the \
+         later cycles must add no provider attempt"
+    );
     assert!(
         tracked <= kinhive_backend::sync::retry_ledger::MAX_TRACKED_PEERS,
         "the retry ledger must cap its tracked providers: {tracked} tracked, cap {}",
