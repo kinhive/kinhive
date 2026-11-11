@@ -43,7 +43,7 @@ export const CompatEntryRecord = z.object({
 	wirePath: z.string(),
 });
 
-export const ConflictKind = z.enum(["incoming_shared_path_blocked", "file_system_apply_error", "unknown"]);
+export const ConflictKind = z.enum(["incoming_shared_path_blocked", "file_system_apply_error", "content_fetch_failed", "unknown"]);
 
 export const ConflictResolveInput = z.object({
 	kind: ConflictKind,

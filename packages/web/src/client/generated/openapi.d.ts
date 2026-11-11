@@ -594,7 +594,7 @@ export interface components {
             wirePath: string;
         };
         /** @enum {string} */
-        ConflictKind: "incoming_shared_path_blocked" | "file_system_apply_error" | "unknown";
+        ConflictKind: "incoming_shared_path_blocked" | "file_system_apply_error" | "content_fetch_failed" | "unknown";
         ConflictResolveInput: {
             kind: components["schemas"]["ConflictKind"];
             relativePath: string;

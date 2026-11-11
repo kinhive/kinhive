@@ -223,6 +223,8 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 | `SHARE_MANIFEST_TIMEOUT_SECS`          | `2`               | Timeout per manifest fetch attempt                                       |
 | `SHARE_MANIFEST_MAX_ATTEMPTS`          | `50`              | Maximum manifest fetch attempts                                          |
 | `MAX_CONCURRENT_DOWNLOADS`             | `3`               | Max concurrent provider download attempts per blob                       |
+| `PROVIDER_CONNECT_TIMEOUT_MS`          | `30000`           | Time allowed to connect to one blob provider before failing over         |
+| `CONTENT_FETCH_TIMEOUT_SECS`           | `600`             | Upper bound on one blob fetch across all of its providers                |
 | `STORE_MAX_ACTIVITY_EVENTS`            | `200`             | In-memory activity event cap                                             |
 | `STORE_SNAPSHOT_THRESHOLD`             | `100`             | Events before projection snapshot                                        |
 | `MIRROR_CURSOR_BATCH_SIZE`             | `2048`            | Mirror cursor page size                                                  |

@@ -82,12 +82,10 @@ impl TestDownloadState {
 
         auth_hook.set_grant_store(ticket_store.clone());
 
-        let content_downloader =
-            kinhive_backend::sync::multi_source_download::build_content_downloader(
-                &blobs_store,
-                &endpoint,
-                &kinhive_backend::config::AppConfig::default(),
-            );
+        let content_fetcher = kinhive_backend::sync::multi_source_download::ContentFetcher::new(
+            &endpoint,
+            &kinhive_backend::config::AppConfig::default(),
+        );
         let state = Arc::new(AppState {
             config: kinhive_backend::config::AppConfig::default(),
             our_node_id: endpoint.id().to_string(),
@@ -104,7 +102,7 @@ impl TestDownloadState {
             ticket_seq: Arc::new(AtomicU64::new(1)),
             content_providers: ContentProviderRegistry::new(),
             download_stats: DownloadStatsTracker::new(),
-            content_downloader,
+            content_fetcher,
             blob_share_index,
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
             compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),

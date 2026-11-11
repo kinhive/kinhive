@@ -226,6 +226,8 @@ Trasy share-ticket i share-join są utrzymane tylko dla wybranych testów przez 
 | `SHARE_MANIFEST_TIMEOUT_SECS`          | `2`                         | Timeout jednej próby pobrania manifestu                                          |
 | `SHARE_MANIFEST_MAX_ATTEMPTS`          | `50`                        | Maksymalna liczba prób pobrania manifestu                                        |
 | `MAX_CONCURRENT_DOWNLOADS`             | `3`                         | Maks. równoległych pobrań od providerów dla jednego bloba                        |
+| `PROVIDER_CONNECT_TIMEOUT_MS`          | `30000`                     | Czas na połączenie z jednym providerem przed przejściem do następnego            |
+| `CONTENT_FETCH_TIMEOUT_SECS`           | `600`                       | Górna granica jednego pobrania bloba u wszystkich jego providerów                |
 | `STORE_MAX_ACTIVITY_EVENTS`            | `200`                       | Limit zdarzeń aktywności w pamięci                                               |
 | `STORE_SNAPSHOT_THRESHOLD`             | `100`                       | Liczba zdarzeń przed snapshotem projekcji                                        |
 | `MIRROR_CURSOR_BATCH_SIZE`             | `2048`                      | Rozmiar strony kursora mirrora                                                   |

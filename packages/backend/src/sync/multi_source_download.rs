@@ -1,62 +1,178 @@
 //! Multi-source blob retrieval for the share path.
 //!
-//! A blob missing from the local store is fetched by the node's iroh-blobs
-//! [`Downloader`], fed by [`RegistryDiscovery`]: only registered providers
-//! that granted us `can_sync_from` are tried, one at a time, and a failed
-//! provider hands over to the next. Each request is whole-blob from a single
-//! provider. Every provider attempt is recorded in `DownloadStatsTracker`.
+//! A blob missing from the local store is fetched from the providers the
+//! content-provider registry knows for the space, one at a time: only peers
+//! that granted us `can_sync_from` are offered, a failed provider hands over to
+//! the next, and every attempt is recorded in `DownloadStatsTracker` together
+//! with the class of failure that ended it.
+//!
+//! Each attempt runs against the node's blob connection pool, so a provider
+//! that is already connected is reused and a cold one is dialled inside the
+//! configured connect timeout. The failure class is carried out of the attempt
+//! instead of being collapsed into iroh-blobs' terminal `Unable to download
+//! <hash>`, which discards the per-provider cause.
 
+use std::fmt;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use bytes::Bytes;
-use futures::StreamExt;
 use iroh::{Endpoint, EndpointId};
 use iroh_blobs::api::Store;
-use iroh_blobs::api::downloader::{
-    DownloadOptions, DownloadProgressItem, Downloader, SplitStrategy,
-};
-use iroh_blobs::util::connection_pool;
+use iroh_blobs::get::GetError;
+use iroh_blobs::protocol::{ERR_INTERNAL, ERR_LIMIT, ERR_PERMISSION};
+use iroh_blobs::util::connection_pool::{ConnectionPool, Options, PoolConnectError};
+use iroh_blobs::{Hash, HashAndFormat};
 use tracing::{debug, warn};
 
 use crate::AppState;
 use crate::config::AppConfig;
+use crate::store::content_provider_registry::DownloadStatsTracker;
 use crate::sync::content_discovery::RegistryDiscovery;
 
-/// Time allowed to connect to one provider before failing over to the next.
-const PROVIDER_CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
+/// Why one provider attempt ended without the blob.
+///
+/// The variants are the classes an operator acts on: a slow path, an
+/// unreachable peer, a refused request, or a peer that accepted the request and
+/// could not serve it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProviderFailure {
+    /// The connection to the provider did not complete inside the connect timeout.
+    ConnectTimeout(Duration),
+    /// The provider could not be reached at all (refused, no route, no address).
+    Connect(String),
+    /// The provider refused the request at its blob-authorization gate.
+    Denied,
+    /// The provider rate-limited the request.
+    RateLimited,
+    /// The provider accepted the request but could not serve the blob.
+    ProviderError(u64),
+    /// The transfer started and then failed.
+    Transfer(String),
+}
 
-/// Upper bound on one blob fetch across all its providers.
-const FETCH_TIMEOUT: Duration = Duration::from_secs(600);
+impl ProviderFailure {
+    /// Stable token for logs and metrics.
+    pub fn class(&self) -> &'static str {
+        match self {
+            Self::ConnectTimeout(_) => "connect-timeout",
+            Self::Connect(_) => "connect",
+            Self::Denied => "denied",
+            Self::RateLimited => "rate-limited",
+            Self::ProviderError(_) => "provider-error",
+            Self::Transfer(_) => "transfer",
+        }
+    }
 
-/// The share-path content downloader, sized from `config`.
-pub fn build_content_downloader(
-    store: &Store,
-    endpoint: &Endpoint,
-    config: &AppConfig,
-) -> Downloader {
-    Downloader::new_with_opts(
-        store,
-        endpoint,
-        connection_pool::Options {
-            connect_timeout: PROVIDER_CONNECT_TIMEOUT,
-            max_connections: config.max_concurrent_downloads,
-            ..Default::default()
-        },
-    )
+    fn from_connect(error: PoolConnectError, timeout: Duration) -> Self {
+        match error {
+            PoolConnectError::Timeout { .. } => Self::ConnectTimeout(timeout),
+            other => Self::Connect(other.to_string()),
+        }
+    }
+}
+
+impl fmt::Display for ProviderFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ConnectTimeout(timeout) => {
+                write!(f, "connect timeout after {}", human_duration(*timeout))
+            }
+            Self::Connect(reason) => write!(f, "connect failed: {reason}"),
+            Self::Denied => write!(f, "permission denied by the provider"),
+            Self::RateLimited => write!(f, "rate limited by the provider"),
+            Self::ProviderError(code) => {
+                write!(f, "provider could not serve the blob (error code {code})")
+            }
+            Self::Transfer(reason) => write!(f, "transfer failed: {reason}"),
+        }
+    }
+}
+
+/// Map a failed get onto the class it belongs to.
+///
+/// A get that reached the provider carries the provider's abort code: the blob
+/// gate refuses with `ERR_PERMISSION`, a throttled peer with `ERR_LIMIT`, and a
+/// peer that cannot read the blob out of its store with `ERR_INTERNAL`. A get
+/// with no code never reached the provider's request handler.
+fn get_failure(error: GetError) -> ProviderFailure {
+    match error.iroh_error_code() {
+        Some(code) if code == ERR_PERMISSION => ProviderFailure::Denied,
+        Some(code) if code == ERR_LIMIT => ProviderFailure::RateLimited,
+        Some(code) if code == ERR_INTERNAL => ProviderFailure::ProviderError(code.into_inner()),
+        Some(code) => ProviderFailure::ProviderError(code.into_inner()),
+        None => ProviderFailure::Transfer(error.to_string()),
+    }
+}
+
+/// The share-path content fetcher: one blob-ALPN connection pool plus the
+/// timeout a provider dial is bounded by.
+#[derive(Debug, Clone)]
+pub struct ContentFetcher {
+    pool: ConnectionPool,
+    connect_timeout: Duration,
+}
+
+impl ContentFetcher {
+    /// Build the fetcher from `config`, sized for `endpoint`.
+    pub fn new(endpoint: &Endpoint, config: &AppConfig) -> Self {
+        Self {
+            pool: ConnectionPool::new(
+                endpoint.clone(),
+                iroh_blobs::ALPN,
+                Options {
+                    connect_timeout: config.provider_connect_timeout,
+                    max_connections: config.max_concurrent_downloads,
+                    ..Default::default()
+                },
+            ),
+            connect_timeout: config.provider_connect_timeout,
+        }
+    }
+
+    /// Fetch `hash` whole from `provider` into `blobs`.
+    pub async fn fetch_from(
+        &self,
+        blobs: &Store,
+        stats: &DownloadStatsTracker,
+        provider: EndpointId,
+        hash: Hash,
+    ) -> std::result::Result<(), ProviderFailure> {
+        let started = Instant::now();
+        let connection = self
+            .pool
+            .get_or_connect(provider)
+            .await
+            .map_err(|error| ProviderFailure::from_connect(error, self.connect_timeout))?;
+        match blobs
+            .remote()
+            .fetch((*connection).clone(), HashAndFormat::raw(hash))
+            .await
+        {
+            Ok(_) => {
+                stats
+                    .record_success(&provider.to_string(), started.elapsed())
+                    .await;
+                debug!(hash = %hash, provider = %provider, "blob fetched from remote provider");
+                Ok(())
+            }
+            Err(error) => Err(get_failure(error)),
+        }
+    }
 }
 
 /// Fetch blob bytes, trying the local store first and then trusted providers.
 ///
 /// Returns `(bytes, was_remote)`; `was_remote` is `true` when at least one
-/// provider was contacted.
+/// provider was contacted. A failure names the blob, the space and every
+/// provider that was tried together with the class of its failure.
 pub async fn get_bytes_multi_source(
     state: &AppState,
     share_id: &str,
     content_hash: &str,
 ) -> Result<(Bytes, bool)> {
-    let hash = iroh_blobs::Hash::from_str(content_hash)?;
+    let hash = Hash::from_str(content_hash)?;
 
     if let Ok(bytes) = state.blobs.get_bytes(hash).await {
         return Ok((bytes, false));
@@ -71,73 +187,119 @@ pub async fn get_bytes_multi_source(
         anyhow::bail!("no providers known for blob {content_hash} in space {share_id}");
     }
 
-    let discovery = RegistryDiscovery::new(state, share_id);
-    let tried = tokio::time::timeout(FETCH_TIMEOUT, fetch(state, hash, discovery))
-        .await
-        .unwrap_or_else(|_| {
-            warn!(hash = %content_hash, "blob fetch timed out");
-            0
-        });
-
-    if tried == 0 {
+    let providers = RegistryDiscovery::new(state, share_id)
+        .trusted_providers(content_hash)
+        .await;
+    if providers.is_empty() {
         anyhow::bail!(
             "no trusted providers for blob {content_hash} in space {share_id} \
              ({known} providers known but none trusted)"
         );
     }
 
-    match state.blobs.get_bytes(hash).await {
-        Ok(bytes) => Ok((bytes, true)),
-        Err(e) => Err(anyhow::anyhow!(e).context(format!(
-            "all {tried} contacted providers failed for blob {content_hash}"
-        ))),
+    let outcome = tokio::time::timeout(
+        state.config.content_fetch_timeout,
+        fetch(state, hash, &providers),
+    )
+    .await;
+
+    match outcome {
+        Ok(Ok(())) => match state.blobs.get_bytes(hash).await {
+            Ok(bytes) => Ok((bytes, true)),
+            Err(error) => Err(anyhow::anyhow!(error).context(format!(
+                "blob {content_hash} in space {share_id}: the fetch reported success \
+                 but the local store holds no copy"
+            ))),
+        },
+        Ok(Err(failures)) => Err(anyhow::anyhow!(
+            "blob {content_hash} in space {share_id}: no provider served it ({})",
+            describe_failures(&failures)
+        )),
+        Err(_) => Err(anyhow::anyhow!(
+            "blob {content_hash} in space {share_id}: fetch timed out after {} \
+             with {} provider(s) tried",
+            human_duration(state.config.content_fetch_timeout),
+            providers.len()
+        )),
     }
 }
 
-/// Drive one download, recording per-provider statistics. Returns how many
-/// provider attempts were made.
-async fn fetch(state: &AppState, hash: iroh_blobs::Hash, discovery: RegistryDiscovery) -> usize {
-    let options = DownloadOptions::new(hash, discovery, SplitStrategy::None);
-    let mut events = match state
-        .content_downloader
-        .download_with_opts(options)
-        .stream()
-        .await
-    {
-        Ok(events) => events,
-        Err(e) => {
-            warn!(hash = %hash, error = %e, "content downloader unavailable");
-            return 0;
-        }
-    };
-
-    let mut tried = 0;
-    let mut current: Option<(EndpointId, Instant)> = None;
-    while let Some(event) = events.next().await {
-        match event {
-            DownloadProgressItem::TryProvider { id, .. } => {
-                tried += 1;
-                current = Some((id, Instant::now()));
+/// Try each provider in turn, recording every attempt. Returns the failures
+/// when none of them served the blob.
+async fn fetch(
+    state: &AppState,
+    hash: Hash,
+    providers: &[EndpointId],
+) -> std::result::Result<(), Vec<(EndpointId, ProviderFailure)>> {
+    let mut failures = Vec::new();
+    for provider in providers {
+        match state
+            .content_fetcher
+            .fetch_from(&state.blobs, &state.download_stats, *provider, hash)
+            .await
+        {
+            Ok(()) => return Ok(()),
+            Err(failure) => {
+                warn!(
+                    hash = %hash,
+                    provider = %provider,
+                    class = failure.class(),
+                    error = %failure,
+                    "provider download failed"
+                );
+                state
+                    .download_stats
+                    .record_failure(&provider.to_string())
+                    .await;
+                failures.push((*provider, failure));
             }
-            DownloadProgressItem::ProviderFailed { id, .. } => {
-                warn!(hash = %hash, provider = %id, "provider download failed");
-                state.download_stats.record_failure(&id.to_string()).await;
-                current = None;
-            }
-            DownloadProgressItem::PartComplete { .. } => {
-                if let Some((id, started)) = current.take() {
-                    debug!(hash = %hash, provider = %id, "blob fetched from remote provider");
-                    state
-                        .download_stats
-                        .record_success(&id.to_string(), started.elapsed())
-                        .await;
-                }
-            }
-            DownloadProgressItem::Error(e) => {
-                warn!(hash = %hash, error = %e, "blob download aborted");
-            }
-            _ => {}
         }
     }
-    tried
+    Err(failures)
+}
+
+fn describe_failures(failures: &[(EndpointId, ProviderFailure)]) -> String {
+    failures
+        .iter()
+        .map(|(provider, failure)| format!("provider {provider}: {failure}"))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn human_duration(duration: Duration) -> String {
+    if duration.subsec_nanos() == 0 {
+        format!("{}s", duration.as_secs())
+    } else {
+        format!("{:.1}s", duration.as_secs_f64())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ProviderFailure, human_duration};
+    use std::time::Duration;
+
+    #[test]
+    fn failure_classes_are_distinct_and_named_in_the_message() {
+        let timeout = ProviderFailure::ConnectTimeout(Duration::from_secs(30));
+        assert_eq!(timeout.class(), "connect-timeout");
+        assert_eq!(timeout.to_string(), "connect timeout after 30s");
+
+        let denied = ProviderFailure::Denied;
+        assert_eq!(denied.class(), "denied");
+        assert_eq!(denied.to_string(), "permission denied by the provider");
+
+        let missing = ProviderFailure::ProviderError(3);
+        assert_eq!(missing.class(), "provider-error");
+        assert_eq!(
+            missing.to_string(),
+            "provider could not serve the blob (error code 3)"
+        );
+    }
+
+    #[test]
+    fn sub_second_timeouts_keep_their_precision() {
+        assert_eq!(human_duration(Duration::from_millis(100)), "0.1s");
+        assert_eq!(human_duration(Duration::from_secs(600)), "600s");
+    }
 }
