@@ -730,6 +730,25 @@ async fn revoking_the_upstream_peer_leaves_the_downstream_edge_active() -> anyho
     Ok(())
 }
 
+/// Keys an invite payload may carry. Everything here is an identifier, a
+/// transport hint, an edge capability or a display-only deadline; anything that
+/// could carry key material or a namespace secret stays out.
+const PERMITTED_INVITE_KEYS: &[&str] = &[
+    "edge_capability",
+    "entitlement_id",
+    "link_expires_at",
+    "source_nodes",
+    "space_id",
+];
+
+/// Keys every invite payload must carry, whatever its optional fields.
+const REQUIRED_INVITE_KEYS: &[&str] = &[
+    "edge_capability",
+    "entitlement_id",
+    "source_nodes",
+    "space_id",
+];
+
 /// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-040]
 ///
 /// Every re-share ticket is read-mode at the transport layer, even when the
@@ -763,25 +782,37 @@ async fn every_re_share_ticket_is_read_mode_at_the_transport_layer() -> anyhow::
     );
 
     // The invite payload carries identifiers and an edge capability — no key
-    // material, and no field that could carry a namespace secret.
+    // material, and no field that could carry a namespace secret. The permitted
+    // set is an allow-list rather than an exact expectation, so a new field
+    // fails here by name until it has been reviewed.
     let parsed = SpaceInvite::from_string_repr(reshare["invite"].as_str().unwrap())?;
     let json = serde_json::to_value(&parsed)?;
-    let mut keys: Vec<&str> = json
+    let object = json
         .as_object()
-        .unwrap()
+        .expect("an invite serializes to a JSON object");
+
+    let mut unexpected: Vec<&str> = object
         .keys()
         .map(String::as_str)
+        .filter(|key| !PERMITTED_INVITE_KEYS.contains(key))
         .collect();
-    keys.sort_unstable();
-    assert_eq!(
-        keys,
-        vec![
-            "edge_capability",
-            "entitlement_id",
-            "source_nodes",
-            "space_id"
-        ]
+    unexpected.sort_unstable();
+    assert!(
+        unexpected.is_empty(),
+        "invite carries keys outside the permitted set {unexpected:?}: \
+         review each for key material or a namespace secret before allowing it"
     );
+
+    let missing: Vec<&str> = REQUIRED_INVITE_KEYS
+        .iter()
+        .copied()
+        .filter(|key| !object.contains_key(*key))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "invite is missing required keys {missing:?}"
+    );
+
     assert_eq!(parsed.edge_capability, EdgeCapability::Write);
     assert_eq!(parsed.space_id, space_id);
 
