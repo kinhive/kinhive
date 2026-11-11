@@ -185,6 +185,64 @@ impl SqliteTicketStore {
     }
 }
 
+// ── Expired pending invite-link retention ────────────────────────────────────
+
+/// Aggregate result of one invite-link prune pass.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct InvitePruneStats {
+    /// Number of expired pending tickets whose history was removed.
+    pub tickets_pruned: usize,
+    /// Total number of event rows deleted across those tickets.
+    pub events_deleted: i64,
+}
+
+impl SqliteTicketStore {
+    /// Delete the whole history of the named ticket streams.
+    ///
+    /// A pruned ticket is one nothing can reach again — no claim, no grant, no
+    /// list entry that would resolve it. Its event log, its snapshot and its
+    /// `ticket_state_cache` row therefore go together, so a later projection
+    /// rebuild cannot resurrect a half-record from a surviving snapshot. The
+    /// three deletes run in one transaction: a partial prune would leave a
+    /// snapshot whose event log is gone, which is exactly the replay baseline
+    /// corruption the compaction code guards against.
+    ///
+    /// Streams are addressed by ticket id; ids with no rows are a no-op, so a
+    /// repeated pass over an already-pruned store returns zero.
+    pub async fn delete_ticket_streams(&self, ticket_ids: &[String]) -> Result<InvitePruneStats> {
+        if ticket_ids.is_empty() {
+            return Ok(InvitePruneStats::default());
+        }
+
+        let conn = self.connection().await;
+        let tx = conn.unchecked_transaction()?;
+
+        let mut stats = InvitePruneStats::default();
+        for ticket_id in ticket_ids {
+            let stream_id = format!("ticket:{ticket_id}");
+            let deleted = tx.execute(
+                "DELETE FROM events WHERE stream_id = ?1",
+                params![stream_id],
+            )?;
+            tx.execute(
+                "DELETE FROM snapshots WHERE stream_id = ?1",
+                params![stream_id],
+            )?;
+            tx.execute(
+                "DELETE FROM ticket_state_cache WHERE stream_id = ?1",
+                params![stream_id],
+            )?;
+            if deleted > 0 {
+                stats.tickets_pruned += 1;
+                stats.events_deleted += deleted as i64;
+            }
+        }
+
+        tx.commit()?;
+        Ok(stats)
+    }
+}
+
 // ── Event stream compaction ──────────────────────────────────────────────────
 
 /// Aggregate result of one compaction pass.

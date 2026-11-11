@@ -37,6 +37,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/prune-invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger an immediate expired-invite-link prune pass. */
+        post: operations["prune_invites_now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conflicts/resolve": {
         parameters: {
             query?: never;
@@ -535,7 +552,7 @@ export interface components {
             ticketId?: string | null;
         };
         /** @enum {string} */
-        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved" | "materialized_with_alias" | "name_not_materialized";
+        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved" | "materialized_with_alias" | "name_not_materialized" | "invite_links_pruned";
         BulkConflictResolveInput: {
             shareId: string;
             strategy: components["schemas"]["ConflictResolveStrategy"];
@@ -682,6 +699,16 @@ export interface components {
             /** @description Deadline for redeeming this invite. */
             linkExpiresAt?: string | null;
             status: components["schemas"]["TicketStatus"];
+        };
+        /** @description Aggregate result of one invite-link prune pass. */
+        InvitePruneStats: {
+            /**
+             * Format: int64
+             * @description Total number of event rows deleted across those tickets.
+             */
+            events_deleted: number;
+            /** @description Number of expired pending tickets whose history was removed. */
+            tickets_pruned: number;
         };
         InviteRedeemInput: {
             /** @description The invite string to redeem (starts with `kinhive1_`). */
@@ -968,6 +995,35 @@ export interface operations {
                 };
             };
             /** @description Compaction failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    prune_invites_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invite prune stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitePruneStats"];
+                };
+            };
+            /** @description Prune failed */
             500: {
                 headers: {
                     [name: string]: unknown;

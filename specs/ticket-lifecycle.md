@@ -90,6 +90,44 @@ Revoking an unclaimed link is `POST /api/entitlements/revoke` on its entitlement
 `EntitlementRevoked` and touches no grant. Bound test:
 `api_entitlements::revoking_a_pending_invite_leaves_other_grants_intact`.
 
+## § Expired Pending Link Retention
+
+<!-- Informed by: [User-story-361] -->
+
+An invitation nobody acted on is kept for a retention window after its link clock runs out, then
+dropped. The window is `INVITE_LINK_RETENTION_DAYS` (default 30 days) and is measured from the
+entitlement's own deadline — `link_expires_at`, or `expires_at` for a link issued with no separate
+redeem deadline. A record carrying neither clock (an `Issued` event written before invites had a
+lifetime of their own) is never pruned: there is no window to measure.
+
+A prune pass deletes a ticket's whole history — its event log, its snapshot and its
+`ticket_state_cache` row, in one transaction — and only for a ticket that is still `Pending` whose
+every entitlement is an untouched invitation past the window. An untouched invitation is one with
+no grantee, no `Claimed` or `Revoked` status, and no terminal marker from the enforcement sweep;
+the projected `Expired` status alone is not disqualifying, because for an unbound row it is derived
+from the link clock rather than recorded. One live link keeps the whole ticket: a `Pending` ticket
+can carry several links with different deadlines. A ticket a local join record points at keeps its
+history, so a joined Space keeps its provenance.
+
+**TLC-005.** The prune removes only pending invitations past the retention window, is idempotent,
+never touches a claimed, revoked or swept record, and reports the rows it removed. Bound tests:
+`invite_retention::prune_removes_only_pending_links_past_the_retention_window`,
+`services::invite_retention::tests::the_link_clock_is_the_retention_clock`,
+`services::invite_retention::tests::a_row_without_a_clock_is_never_prunable`.
+`invite_retention::prune_keeps_claimed_and_revoked_records` proves claimed, revoked and swept rows
+survive; `invite_retention::prune_is_idempotent` proves a second pass removes nothing;
+`invite_retention::prune_reports_the_rows_it_removed` proves the counts match the rows deleted;
+`invite_retention::prune_leaves_a_ticket_with_one_live_link_alone` and
+`invite_retention::prune_skips_a_ticket_a_join_record_references` prove the two retention
+exceptions.
+
+The pass is observable: `prune_expired_pending_links` logs one `tracing::info!` with the ticket and
+event counts when it removes anything, and the background loop records an `invite_links_pruned`
+activity entry carrying both counts, which is the "when it last ran" surface. The sweep runs every
+`INVITE_RETENTION_SWEEP_INTERVAL_SECS` (default 3600) and on demand through
+`POST /api/admin/prune-invites`, which returns `{ ticketsPruned, eventsDeleted }`. Bound test:
+`invite_retention::prune_records_an_activity_entry_with_its_counts`.
+
 ## § Invite String Format
 
 <!-- Informed by: [User-story-32] -->

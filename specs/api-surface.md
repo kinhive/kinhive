@@ -18,6 +18,7 @@ that add no behavior beyond the listing itself. The row list is generated from
 | ------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/activity`              | OpenAPI-only (listing)                                                                                            |
 | POST   | `/api/admin/compact`         | `specs/authorization.md` § "Event Compaction"                                                                     |
+| POST   | `/api/admin/prune-invites`   | `specs/ticket-lifecycle.md` § "Expired Pending Link Retention" (TLC-005)                                          |
 | POST   | `/api/conflicts/resolve`     | `specs/sync-reconciliation.md` § "Peer Path Safety" (DOC-KEY-005), § "Conflict Recording"                         |
 | POST   | `/api/conflicts/resolve-all` | `specs/sync-reconciliation.md` § "Bulk Conflict Resolution" (CONF-001)                                            |
 | GET    | `/api/contentProviders`      | `specs/sync-reconciliation.md` § "Content Provider Registry"                                                      |

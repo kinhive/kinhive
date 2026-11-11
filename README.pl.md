@@ -19,6 +19,7 @@ Kinhive to monorepo do udostępniania lokalnych folderów jako kontrolowanych do
 - Zarządzanie kierunkowymi grantami zaufania per Space oraz peerami do odkrycia (`/api/trust/*`).
 - Uwierzytelnianie każdej trasy HTTP per-węzłowym tokenem admina (`specs/operator-auth.md`).
 - Kompaktowanie strumienia zdarzeń cyklicznie lub na żądanie (`POST /api/admin/compact`).
+- Przycinanie wygasłych, niewykorzystanych linków zaproszeń po oknie retencji (`POST /api/admin/prune-invites`, `INVITE_LINK_RETENTION_DAYS`).
 - Opcjonalne, ścisłe sprawdzanie białej listy peerów przez `IROH_PEER_WHITELIST=strict`.
 
 ## Szybki start
@@ -201,7 +202,7 @@ Główne grupy endpointów:
 | Uprawnienia | `GET /api/entitlements`, `POST /api/entitlements/revoke`                                                                                                       |
 | Peery       | `GET /api/peers`, `POST /api/peers/grant`, `POST /api/peers/revoke`, `POST /api/peers/revokeShare`, `GET /api/sharePeers`                                      |
 | Zaufanie    | `GET /api/trust/grants`, `POST /api/trust/grant`, `DELETE /api/trust/grant`, `GET /api/trust/discoverable`                                                     |
-| Admin       | `POST /api/admin/compact`                                                                                                                                      |
+| Admin       | `POST /api/admin/compact`, `POST /api/admin/prune-invites`                                                                                                     |
 
 Trasy share-ticket i share-join są utrzymane tylko dla wybranych testów przez `with_legacy_share_routes`; publiczny przepływ zaproszeń korzysta z `/api/invites/*`.
 
@@ -209,29 +210,31 @@ Trasy share-ticket i share-join są utrzymane tylko dla wybranych testów przez 
 
 ### Backend
 
-| Zmienna                          | Domyślna                    | Cel                                                                              |
-| -------------------------------- | --------------------------- | -------------------------------------------------------------------------------- |
-| `BACKEND_STATS_PORT`             | `46815`                     | Port HTTP API dla `kinhive-backend`                                              |
-| `BACKEND_STATS_HOST`             | `127.0.0.1`                 | Interfejs, do którego binduje się HTTP API (w sieciach kontenerowych: `0.0.0.0`) |
-| `BACKEND_ADMIN_TOKEN`            | generowany                  | Nadpisanie tokena admina (domyślnie: `<IROH_DATA_DIR>/admin.token`)              |
-| `IROH_DATA_DIR`                  | `.data/iroh`                | Katalog stanu backendu dla danych Iroh i SQLite                                  |
-| `IROH_BIND_PORT`                 | nieustawiony (ephemeryczny) | Przypięcie portu gniazda QUIC/UDP Iroh (dla statycznych przekierowań)            |
-| `IROH_PEER_WHITELIST`            | tryb otwarty                | `strict` — odrzuca peerów spoza białej listy na zarządzanych ALPN                |
-| `RUST_LOG`                       | `info` w compose            | Filtr tracingu Rusta                                                             |
-| `SYNC_LOOP_INTERVAL_SECS`        | `3`                         | Interwał głównej pętli synchronizacji                                            |
-| `SYNC_PROGRESS_THROTTLE_MS`      | `750`                       | Minimalny interwał między aktualizacjami postępu                                 |
-| `AUTH_ENFORCEMENT_INTERVAL_SECS` | `10`                        | Interwał cyklicznego wymuszania wygaśnięcia uprawnień                            |
-| `SHARE_IMPORT_TIMEOUT_SECS`      | `10`                        | Timeout importu dokumentu przy realizacji zaproszenia                            |
-| `SHARE_MANIFEST_TIMEOUT_SECS`    | `2`                         | Timeout jednej próby pobrania manifestu                                          |
-| `SHARE_MANIFEST_MAX_ATTEMPTS`    | `50`                        | Maksymalna liczba prób pobrania manifestu                                        |
-| `MAX_CONCURRENT_DOWNLOADS`       | `3`                         | Maks. równoległych pobrań od providerów dla jednego bloba                        |
-| `STORE_MAX_ACTIVITY_EVENTS`      | `200`                       | Limit zdarzeń aktywności w pamięci                                               |
-| `STORE_SNAPSHOT_THRESHOLD`       | `100`                       | Liczba zdarzeń przed snapshotem projekcji                                        |
-| `MIRROR_CURSOR_BATCH_SIZE`       | `2048`                      | Rozmiar strony kursora mirrora                                                   |
-| `EVENT_STREAM_RETENTION_DAYS`    | `90`                        | Minimalny wiek zdarzeń kwalifikujących się do kompaktowania                      |
-| `COMPACTION_IDLE_THRESHOLD_SECS` | `120`                       | Sekundy bezczynności, po których węzeł liczy się jako idle do kompaktowania      |
-| `COMPACTION_INTERVAL_DAYS`       | `30`                        | Minimalna liczba dni między automatycznymi kompaktowaniami                       |
-| `COMPACTION_EVENT_THRESHOLD`     | `5000`                      | Liczba nowych zdarzeń wymuszająca wcześniejsze kompaktowanie                     |
+| Zmienna                                | Domyślna                    | Cel                                                                              |
+| -------------------------------------- | --------------------------- | -------------------------------------------------------------------------------- |
+| `BACKEND_STATS_PORT`                   | `46815`                     | Port HTTP API dla `kinhive-backend`                                              |
+| `BACKEND_STATS_HOST`                   | `127.0.0.1`                 | Interfejs, do którego binduje się HTTP API (w sieciach kontenerowych: `0.0.0.0`) |
+| `BACKEND_ADMIN_TOKEN`                  | generowany                  | Nadpisanie tokena admina (domyślnie: `<IROH_DATA_DIR>/admin.token`)              |
+| `IROH_DATA_DIR`                        | `.data/iroh`                | Katalog stanu backendu dla danych Iroh i SQLite                                  |
+| `IROH_BIND_PORT`                       | nieustawiony (ephemeryczny) | Przypięcie portu gniazda QUIC/UDP Iroh (dla statycznych przekierowań)            |
+| `IROH_PEER_WHITELIST`                  | tryb otwarty                | `strict` — odrzuca peerów spoza białej listy na zarządzanych ALPN                |
+| `RUST_LOG`                             | `info` w compose            | Filtr tracingu Rusta                                                             |
+| `SYNC_LOOP_INTERVAL_SECS`              | `3`                         | Interwał głównej pętli synchronizacji                                            |
+| `SYNC_PROGRESS_THROTTLE_MS`            | `750`                       | Minimalny interwał między aktualizacjami postępu                                 |
+| `AUTH_ENFORCEMENT_INTERVAL_SECS`       | `10`                        | Interwał cyklicznego wymuszania wygaśnięcia uprawnień                            |
+| `SHARE_IMPORT_TIMEOUT_SECS`            | `10`                        | Timeout importu dokumentu przy realizacji zaproszenia                            |
+| `SHARE_MANIFEST_TIMEOUT_SECS`          | `2`                         | Timeout jednej próby pobrania manifestu                                          |
+| `SHARE_MANIFEST_MAX_ATTEMPTS`          | `50`                        | Maksymalna liczba prób pobrania manifestu                                        |
+| `MAX_CONCURRENT_DOWNLOADS`             | `3`                         | Maks. równoległych pobrań od providerów dla jednego bloba                        |
+| `STORE_MAX_ACTIVITY_EVENTS`            | `200`                       | Limit zdarzeń aktywności w pamięci                                               |
+| `STORE_SNAPSHOT_THRESHOLD`             | `100`                       | Liczba zdarzeń przed snapshotem projekcji                                        |
+| `MIRROR_CURSOR_BATCH_SIZE`             | `2048`                      | Rozmiar strony kursora mirrora                                                   |
+| `EVENT_STREAM_RETENTION_DAYS`          | `90`                        | Minimalny wiek zdarzeń kwalifikujących się do kompaktowania                      |
+| `COMPACTION_IDLE_THRESHOLD_SECS`       | `120`                       | Sekundy bezczynności, po których węzeł liczy się jako idle do kompaktowania      |
+| `COMPACTION_INTERVAL_DAYS`             | `30`                        | Minimalna liczba dni między automatycznymi kompaktowaniami                       |
+| `COMPACTION_EVENT_THRESHOLD`           | `5000`                      | Liczba nowych zdarzeń wymuszająca wcześniejsze kompaktowanie                     |
+| `INVITE_LINK_RETENTION_DAYS`           | `30`                        | Liczba dni, przez które wygasły niewykorzystany link zaproszenia jest zachowany  |
+| `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | `3600`                      | Odstęp między przebiegami przycinania wygasłych linków zaproszeń                 |
 
 Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`):
 

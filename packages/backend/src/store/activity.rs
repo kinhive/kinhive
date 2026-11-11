@@ -24,6 +24,8 @@ pub enum ActivityEventKind {
     MaterializedWithAlias,
     /// A wire path could not be materialized on this filesystem.
     NameNotMaterialized,
+    /// Expired pending invite links were pruned past their retention window.
+    InviteLinksPruned,
 }
 
 #[derive(Serialize, ToSchema, Clone)]
