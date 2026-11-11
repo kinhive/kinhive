@@ -33,7 +33,7 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
 /// | `MAX_CONCURRENT_DOWNLOADS` | 3 | count | Max concurrent provider download attempts |
 /// | `PROVIDER_CONNECT_TIMEOUT_MS` | 30000 | milliseconds | Time allowed to connect to one blob provider before failing over |
 /// | `CONTENT_FETCH_TIMEOUT_SECS` | 600 | seconds | Upper bound on one blob fetch across all its providers |
-/// | `APPLY_BATCH_BYTE_BUDGET_MB` | 256 | MiB | Max staged content one apply batch holds |
+/// | `APPLY_BATCH_BYTE_BUDGET_MIB` | 256 | MiB | Max staged content one apply batch holds |
 /// | `PROVIDER_FAILURE_THRESHOLD` | 3 | count | Consecutive provider failures before it is parked |
 /// | `COMPACTION_EVENT_THRESHOLD` | 5000 | count | New events since the last compaction that force an early pass |
 /// | `INVITE_LINK_RETENTION_DAYS` | 30 | days | Retention of an expired pending invite link, measured from its redeem deadline |
@@ -128,8 +128,8 @@ impl AppConfig {
             env_parse::<u64>("PROVIDER_CONNECT_TIMEOUT_MS").unwrap_or(30_000);
         let content_fetch_timeout_secs =
             env_parse::<u64>("CONTENT_FETCH_TIMEOUT_SECS").unwrap_or(600);
-        let apply_batch_byte_budget_mb =
-            env_parse::<u64>("APPLY_BATCH_BYTE_BUDGET_MB").unwrap_or(256);
+        let apply_batch_byte_budget_mib =
+            env_parse::<u64>("APPLY_BATCH_BYTE_BUDGET_MIB").unwrap_or(256);
         let provider_failure_threshold =
             env_parse::<u32>("PROVIDER_FAILURE_THRESHOLD").unwrap_or(3);
         let event_stream_retention_days =
@@ -157,7 +157,7 @@ impl AppConfig {
             max_concurrent_downloads: max_concurrent_downloads.max(1),
             provider_connect_timeout: Duration::from_millis(provider_connect_timeout_ms.max(100)),
             content_fetch_timeout: Duration::from_secs(content_fetch_timeout_secs.max(1)),
-            apply_batch_byte_budget: apply_batch_byte_budget_mb.max(1) * 1024 * 1024,
+            apply_batch_byte_budget: apply_batch_byte_budget_mib.max(1) * 1024 * 1024,
             provider_failure_threshold: provider_failure_threshold.max(1),
             event_stream_retention_days: event_stream_retention_days.max(1),
             compaction_idle_threshold_secs: compaction_idle_threshold_secs.max(1),
@@ -295,7 +295,7 @@ mod tests {
                 ("MAX_CONCURRENT_DOWNLOADS", "5"),
                 ("PROVIDER_CONNECT_TIMEOUT_MS", "45000"),
                 ("CONTENT_FETCH_TIMEOUT_SECS", "120"),
-                ("APPLY_BATCH_BYTE_BUDGET_MB", "64"),
+                ("APPLY_BATCH_BYTE_BUDGET_MIB", "64"),
                 ("PROVIDER_FAILURE_THRESHOLD", "5"),
                 ("EVENT_STREAM_RETENTION_DAYS", "45"),
                 ("COMPACTION_IDLE_THRESHOLD_SECS", "300"),
@@ -363,7 +363,7 @@ mod tests {
                 ("MAX_CONCURRENT_DOWNLOADS", "0"),
                 ("PROVIDER_CONNECT_TIMEOUT_MS", "0"),
                 ("CONTENT_FETCH_TIMEOUT_SECS", "0"),
-                ("APPLY_BATCH_BYTE_BUDGET_MB", "0"),
+                ("APPLY_BATCH_BYTE_BUDGET_MIB", "0"),
                 ("PROVIDER_FAILURE_THRESHOLD", "0"),
                 ("EVENT_STREAM_RETENTION_DAYS", "0"),
                 ("COMPACTION_IDLE_THRESHOLD_SECS", "0"),
