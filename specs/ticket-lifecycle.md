@@ -134,7 +134,13 @@ activity entry carrying both counts, which is the "when it last ran" surface. Th
 
 The API uses Space Invite strings as the user-facing sharing primitive: `kinhive1_<BASE32_NOPAD(JSON)>`.
 
-**Structure**: `SpaceInvite { space_id, entitlement_id, source_nodes: [{ node_id, relay_url? }] }`
+**Structure**: `SpaceInvite { space_id, entitlement_id, source_nodes: [{ node_id, relay_url? }], link_expires_at? }`
+
+`link_expires_at` is an optional RFC 3339 UTC deadline with second precision (`2026-11-11T14:30:00Z`).
+It is display-only: the join form shows it before redeeming, and no issuer-side decision reads it —
+the issuer's stored `link_expires_at` (`§ Invite Link Lifetime`) is the only one the claim gate
+enforces. Older parsers ignore the field, a string written without it still parses, and the web
+decoder (`packages/web/src/client/invite-meta.mts`) returns no deadline for either case.
 
 **Issuance**: `POST /api/invites/create` returns the invite string in the `invite` field. The owner copies this single string to share with a joiner.
 

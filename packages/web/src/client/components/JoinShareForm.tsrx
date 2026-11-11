@@ -1,7 +1,8 @@
 import { track } from "ripple";
 import type { MountInfo } from "../api-contracts.mts";
 import { getReadOnlyMountError } from "../utils/mountUtils.mts";
-import { t } from "../i18n/index.mts";
+import { t, tf } from "../i18n/index.mts";
+import { formatInviteDeadline, inviteDeadlinePassed } from "../invite-meta.mts";
 import { Modal } from "./Modal.tsrx";
 import { MountQuickSelect } from "./MountQuickSelect.tsrx";
 
@@ -62,6 +63,14 @@ export component JoinShareForm(&{
     }
   }
 
+  function deadlineLabel(invite: string): string | null {
+    const deadline = formatInviteDeadline(invite);
+    if (!deadline) return null;
+    return inviteDeadlinePassed(invite)
+      ? tf("join.linkExpired", { date: deadline })
+      : tf("join.linkValidUntil", { date: deadline });
+  }
+
   <Modal title={t("join.title")} {isOpen} {onClose} busy={isBusy}>
     <div class="space-y-4">
       <label class="space-y-1 block">
@@ -77,6 +86,12 @@ export component JoinShareForm(&{
           disabled={isBusy}
         />
       </label>
+
+      if (deadlineLabel(ticket)) {
+        <p class="text-sm text-(--color-text-secondary)">
+          {deadlineLabel(ticket)}
+        </p>
+      }
 
       <label class="space-y-1 block">
         <span class="field-label">{t("field.localPath")}</span>

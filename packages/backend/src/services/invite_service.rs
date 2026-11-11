@@ -134,10 +134,16 @@ pub async fn create_invite(
         .await?;
     }
 
+    let link_expires_at = issued
+        .link_expires_at
+        .clone()
+        .ok_or_else(|| AppError::internal("invite issued without a link deadline"))?;
+
     let invite = SpaceInvite {
         space_id: space_id.to_string(),
         entitlement_id: entitlement.entitlement_id.clone(),
         edge_capability,
+        link_expires_at: Some(link_expires_at.clone()),
         source_nodes: vec![InviteSource {
             node_id: state.our_node_id.clone(),
             relay_url,
@@ -150,9 +156,7 @@ pub async fn create_invite(
         entitlement_id: entitlement.entitlement_id.clone(),
         created_at: issued.created_at,
         expires_at: issued.expires_at,
-        link_expires_at: issued
-            .link_expires_at
-            .ok_or_else(|| AppError::internal("invite issued without a link deadline"))?,
+        link_expires_at,
         edge_capability,
     })
 }
