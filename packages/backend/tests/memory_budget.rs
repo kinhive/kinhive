@@ -558,10 +558,16 @@ fn c5_config() -> AppConfig {
     }
 }
 
-/// Fetch a blob of `size` bytes into a consumer and return the RSS growth.
+/// Fetch a blob of `size` bytes into a consumer, apply it to a mirror root, and
+/// return the RSS growth of the whole read-mirror path.
+///
+/// Measuring the fetch alone would miss the apply phase, which is the other
+/// half of C4: a fetch that stages to disk and an apply that reads it back into
+/// one buffer would still peak with the blob.
 async fn measure_blob_fetch_growth(size: usize) -> u64 {
     let cluster = TestDownloadCluster::start(2).await.expect("cluster");
     let space = "space-c4-blob-fetch";
+    let consumer = &cluster.node(0).state;
 
     // A deterministic, incompressible-enough payload: iroh-blobs stores what it
     // is given, so a repeating pattern would not exercise the transfer path the
@@ -587,17 +593,40 @@ async fn measure_blob_fetch_growth(size: usize) -> u64 {
         .await
         .expect("grant trust");
 
+    let mirror_root = tempfile::tempdir().expect("mirror root");
+
     let mut sampler = RssSampler::new();
-    let (staged, was_remote) =
-        stage_blob_multi_source(&cluster.node(0).state, space, &hash.to_string())
-            .await
-            .expect("fetch blob");
+    let (staged, was_remote) = stage_blob_multi_source(consumer, space, &hash.to_string())
+        .await
+        .expect("fetch blob");
     sampler.sample("after_fetch");
     assert!(was_remote, "the blob must cross the network");
     assert_eq!(
         staged.size(),
         size as u64,
         "the staged file must be complete"
+    );
+
+    // The apply phase is what turns the staged file into the mirror's copy; it
+    // must stream, not read the file back into one buffer.
+    let root = kinhive_backend::sync::SafeRoot::new(mirror_root.path()).expect("safe root");
+    let local = kinhive_backend::sync::LocalRelPath::from_wire(
+        &kinhive_backend::sync::SafeRelativePath::parse(b"payload.bin").expect("wire path"),
+    );
+    root.write_atomic_from_path(
+        &local,
+        staged.path(),
+        kinhive_backend::sync::WriteMode::CreateNew,
+    )
+    .expect("apply staged blob");
+    sampler.sample("after_apply");
+
+    assert_eq!(
+        std::fs::metadata(mirror_root.path().join("payload.bin"))
+            .expect("materialized file")
+            .len(),
+        size as u64,
+        "the applied file must be complete"
     );
 
     let growth = sampler.growth();
