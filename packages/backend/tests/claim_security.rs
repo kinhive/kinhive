@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use common::issue_ticket_helper::{issue_ticket, issue_ticket_with_constraints};
 use common::share_ticket_flow::{create_share, join_share_raw};
-use common::support::{TestNode, get_request, json_body, post_json};
+use common::support::{TestNode, get_request, json_body, max_uses_from_constraints, post_json};
 use http::StatusCode;
 use kinhive_backend::auth::AuthHook;
 use kinhive_backend::domain::event_emitter::{emit, ticket_event};
@@ -397,6 +397,31 @@ async fn create_invite_with_expiry(
     json_body(resp).await
 }
 
+/// Create an invite with an explicit access deadline, link lifetime and
+/// constraint set.
+async fn create_invite_with_window(
+    node: &TestNode,
+    space_id: &str,
+    expires_at: Option<&str>,
+    link_ttl_secs: i64,
+    constraints_json: &str,
+) -> anyhow::Result<serde_json::Value> {
+    let mut body = serde_json::json!({
+        "spaceId": space_id,
+        "linkTtlSecs": link_ttl_secs,
+        "constraints": serde_json::from_str::<serde_json::Value>(constraints_json)?,
+    });
+    if let Some(expires_at) = expires_at {
+        body["expiresAt"] = serde_json::Value::String(expires_at.to_owned());
+    }
+    let resp = node
+        .app
+        .clone()
+        .oneshot(post_json("/api/invites/create", body.to_string())?)
+        .await?;
+    json_body(resp).await
+}
+
 /// Issue an invite whose access window has already lapsed on return.
 async fn create_lapsed_invite(
     node: &TestNode,
@@ -527,6 +552,119 @@ async fn reissue_window_survives_projection_rebuild() -> anyhow::Result<()> {
         .expect("ticket should project");
     assert_eq!(ticket.status, TicketStatus::Pending);
     assert_eq!(ticket.expires_at.as_deref(), Some(fresh_expiry.as_str()));
+    Ok(())
+}
+
+/// A lapsed pending ticket re-shared with a single-use window adopts that
+/// window's claim cap: the one claim spends the ticket, so the next share
+/// cannot raise the cap back over the consumer already bound.
+/// Spec: specs/ticket-lifecycle.md § "Re-Issue State Transitions"
+#[tokio::test(flavor = "multi_thread")]
+async fn reissued_single_use_window_replaces_a_raised_cap() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+    let node_c = TestNode::start().await?;
+    let share = create_share(&node_a, "reissue-single-use", None).await?;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    // A pending ticket that admits three claims, on a window that lapses
+    // without an `expiresAt`: the ticket keeps projecting as pending.
+    let first = create_invite_with_window(
+        &node_a,
+        &share_id,
+        None,
+        1,
+        r#"[{"type":"max_uses","max":3},{"type":"expires_after","durationSecs":2}]"#,
+    )
+    .await?;
+    let first_entitlement = first["entitlementId"].as_str().unwrap().to_owned();
+    let ticket_id = node_a
+        .state
+        .ticket_store
+        .projected_entitlement_by_id(&first_entitlement)
+        .await?
+        .expect("first entitlement projects")
+        .issued_ticket_id;
+
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    let reissued_expiry = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+    let reissued = create_invite_with_window(
+        &node_a,
+        &share_id,
+        Some(&reissued_expiry),
+        1800,
+        r#"[{"type":"max_uses","max":1}]"#,
+    )
+    .await?;
+    let opened = node_a
+        .state
+        .ticket_store
+        .get_projected_issued_ticket(&ticket_id)
+        .await?
+        .expect("ticket should project");
+    assert_eq!(
+        opened.status,
+        TicketStatus::Pending,
+        "the elapsed window must re-issue the ticket, not extend it"
+    );
+
+    let (status, body) =
+        join_share_raw(&node_b, reissued["invite"].as_str().unwrap(), "", None).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the single-use re-share must be claimable once: {body}"
+    );
+
+    let spent = node_a
+        .state
+        .ticket_store
+        .get_projected_issued_ticket(&ticket_id)
+        .await?
+        .expect("ticket should project");
+    assert_eq!(
+        spent.status,
+        TicketStatus::Claimed,
+        "one claim fills a single-use window, so the ticket cannot stay pending"
+    );
+
+    // The next share re-issues instead of sizing a new cap over the bound
+    // consumer, and the fresh link stays unclaimable.
+    let after = create_invite_with_window(
+        &node_a,
+        &share_id,
+        Some(&reissued_expiry),
+        1800,
+        r#"[{"type":"max_uses","max":1}]"#,
+    )
+    .await?;
+    let sized = node_a
+        .state
+        .ticket_store
+        .get_projected_issued_ticket(&ticket_id)
+        .await?
+        .expect("ticket should project");
+    assert_eq!(
+        max_uses_from_constraints(&sized.constraints),
+        1,
+        "a re-share must not raise the cap over the consumer already bound"
+    );
+
+    let (status, body) =
+        join_share_raw(&node_c, after["invite"].as_str().unwrap(), "", None).await?;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a spent single-use window must not refund a consumer slot: {body}"
+    );
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("ticket policy denied"),
+        "the denial must name the ticket policy, got {body}"
+    );
     Ok(())
 }
 

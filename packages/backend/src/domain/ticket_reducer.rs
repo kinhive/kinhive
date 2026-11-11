@@ -327,12 +327,12 @@ impl DomainReducer for TicketReducer {
                 },
                 TicketEvent::ReIssued {
                     additional_entitlements,
-                    ..
+                    window,
                 },
             ) => Ok((
                 TicketState::Pending {
                     use_count: *use_count,
-                    max_uses: *max_uses,
+                    max_uses: reissued_max_uses(window.as_ref(), *max_uses),
                     entitlement_count: entitlement_count + additional_entitlements,
                 },
                 vec![TicketEffect::RecordActivity {
@@ -429,6 +429,14 @@ impl DomainReducer for TicketReducer {
 }
 
 // ── State helpers ────────────────────────────────────────────────────────────
+
+/// Claim cap in force after a re-issue: the cap carried by the new window,
+/// or the cap already in force when the event has no window to apply.
+fn reissued_max_uses(window: Option<&TicketWindow>, current: u64) -> u64 {
+    window
+        .and_then(|window| crate::domain::ticket_policy::max_uses_of(&window.constraints))
+        .unwrap_or(current)
+}
 
 impl TicketState {
     pub fn use_count(&self) -> u64 {
