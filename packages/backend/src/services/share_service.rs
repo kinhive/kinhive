@@ -13,7 +13,6 @@ use std::{
 };
 
 use axum::Json;
-use bytes::Bytes;
 use futures_util::StreamExt;
 use iroh_blobs::api::Store as BlobsStore;
 use iroh_docs::{api::DocsApi, store::Query};
@@ -29,7 +28,7 @@ use crate::error::AppError;
 use crate::fs::watcher_config::WatcherRuntimeConfig;
 use crate::mirror_state::{ConflictKind, PathKind};
 use crate::reconciler::{IncomingManifestEntry, ReconcilerConfig};
-use crate::sync::{FsApplyResultKind, FsApplyWork, ReadSyncManager};
+use crate::sync::{FsApplyContent, FsApplyResultKind, FsApplyWork, ReadSyncManager};
 use crate::ticket_policy::TicketStatus;
 use crate::ticket_store::StoredIssuedTicket;
 
@@ -472,8 +471,23 @@ pub async fn sync_read_mirror_once(
         .await;
     emit_sync_progress_updated_if_needed(state, &share_id, 0, Some(total_items)).await;
 
-    let mut apply_batch = Vec::with_capacity(plan.actions.len());
     let mut fetch_failures: Vec<(String, String)> = Vec::new();
+    let mut apply_outcome = crate::sync::ApplyOutcome::default();
+    let name_rows = state
+        .mirror_state
+        .list_name_map(&share_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to load name map: {e}")))?;
+    let mut name_index = crate::sync::NameMapIndex::from_rows(name_rows);
+
+    // The batch is bounded by staged bytes as well as by item count: a plan of
+    // large files must not accumulate on disk (or in the apply phase's working
+    // set) past the configured budget, so it is applied in several passes.
+    let byte_budget = state.config.apply_batch_byte_budget;
+    let mut apply_batch: Vec<FsApplyWork> = Vec::new();
+    let mut batch_bytes: u64 = 0;
+    let mut staged: Vec<crate::sync::StagedBlob> = Vec::new();
+
     for action in plan.actions {
         let action_rel: Option<&str> = match &action {
             crate::reconciler::ReconciliationAction::Create { relative_path, .. } => {
@@ -488,7 +502,7 @@ pub async fn sync_read_mirror_once(
             crate::reconciler::ReconciliationAction::Delete { .. } => None,
         };
 
-        let bytes = match &action {
+        let content = match &action {
             crate::reconciler::ReconciliationAction::Create { content_hash, .. }
             | crate::reconciler::ReconciliationAction::Update {
                 new_content_hash: content_hash,
@@ -496,16 +510,21 @@ pub async fn sync_read_mirror_once(
             }
             | crate::reconciler::ReconciliationAction::Rename { content_hash, .. } => {
                 if action_rel.and_then(|r| meta_sizes.get(r)).copied() == Some(0) {
-                    Some(Bytes::new())
+                    Some(FsApplyContent::Empty)
                 } else {
-                    match crate::sync::multi_source_download::get_bytes_multi_source(
+                    match crate::sync::multi_source_download::stage_blob_multi_source(
                         state,
                         &share_id,
                         content_hash,
                     )
                     .await
                     {
-                        Ok((bytes, _)) => Some(bytes),
+                        Ok((blob, _)) => {
+                            batch_bytes = batch_bytes.saturating_add(blob.size());
+                            let content = FsApplyContent::Staged(blob.path().to_path_buf());
+                            staged.push(blob);
+                            Some(content)
+                        }
                         Err(err) => {
                             // One un-fetchable blob must not abandon the rest of
                             // the plan: record it against its path and continue,
@@ -529,23 +548,41 @@ pub async fn sync_read_mirror_once(
             }
             crate::reconciler::ReconciliationAction::Delete { .. } => None,
         };
-        if bytes.is_some() || action_rel.is_none() {
-            apply_batch.push(FsApplyWork { action, bytes });
+
+        match content {
+            Some(content) => apply_batch.push(FsApplyWork { action, content }),
+            None if action_rel.is_none() => apply_batch.push(FsApplyWork {
+                action,
+                content: FsApplyContent::None,
+            }),
+            None => {}
+        }
+
+        if batch_bytes >= byte_budget && !apply_batch.is_empty() {
+            let outcome = flush_apply_batch(
+                &root_path,
+                std::mem::take(&mut apply_batch),
+                &mut name_index,
+            )
+            .await?;
+            apply_outcome.compat_entries.extend(outcome.compat_entries);
+            apply_outcome.results.extend(outcome.results);
+            batch_bytes = 0;
+            staged.clear();
         }
     }
 
-    let name_rows = state
-        .mirror_state
-        .list_name_map(&share_id)
-        .await
-        .map_err(|e| AppError::internal(format!("failed to load name map: {e}")))?;
-    let mut name_index = crate::sync::NameMapIndex::from_rows(name_rows);
-
-    let apply_outcome = tokio::task::spawn_blocking({
-        let root_path = root_path.clone();
-        move || crate::sync::apply_batch_with_names(&root_path, apply_batch, &mut name_index)
-    })
-    .await?;
+    if !apply_batch.is_empty() {
+        let outcome = flush_apply_batch(
+            &root_path,
+            std::mem::take(&mut apply_batch),
+            &mut name_index,
+        )
+        .await?;
+        apply_outcome.compat_entries.extend(outcome.compat_entries);
+        apply_outcome.results.extend(outcome.results);
+    }
+    drop(staged);
 
     for entry in &apply_outcome.compat_entries {
         state
@@ -684,6 +721,27 @@ pub async fn sync_read_mirror_once(
     emit_sync_progress_updated_if_needed(state, &share_id, processed, Some(total_items)).await;
 
     Ok(())
+}
+
+/// Apply one batch on the blocking pool.
+///
+/// The name index is threaded through every pass of a cycle so an alias
+/// created in one batch is visible to the next.
+async fn flush_apply_batch(
+    root_path: &std::path::Path,
+    batch: Vec<FsApplyWork>,
+    name_index: &mut crate::sync::NameMapIndex,
+) -> anyhow::Result<crate::sync::ApplyOutcome> {
+    let root_path = root_path.to_path_buf();
+    let index = std::mem::take(name_index);
+    let (outcome, index) = tokio::task::spawn_blocking(move || {
+        let mut index = index;
+        let outcome = crate::sync::apply_batch_with_names(&root_path, batch, &mut index);
+        (outcome, index)
+    })
+    .await?;
+    *name_index = index;
+    Ok(outcome)
 }
 
 async fn emit_sync_progress_updated_if_needed(
@@ -1980,7 +2038,7 @@ async fn apply_remote_content(
             ))
         })?;
 
-    let (content, _) = crate::sync::multi_source_download::get_bytes_multi_source(
+    let (staged, _) = crate::sync::multi_source_download::stage_blob_multi_source(
         state,
         share_id,
         &entry.content_hash().to_string(),
@@ -1994,7 +2052,7 @@ async fn apply_remote_content(
             .map_err(|e| AppError::internal(format!("failed to create parent dirs: {e}")))?;
     }
 
-    root.write_atomic(local, content.as_ref(), crate::sync::WriteMode::Replace)
+    root.write_atomic_from_path(local, staged.path(), crate::sync::WriteMode::Replace)
         .map_err(|e| AppError::internal(format!("failed to write file: {e}")))?;
 
     Ok(())

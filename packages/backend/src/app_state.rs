@@ -39,6 +39,12 @@ pub struct AppState {
     pub download_stats: DownloadStatsTracker,
     pub content_fetcher: crate::sync::multi_source_download::ContentFetcher,
     pub blob_share_index: blob_auth::BlobShareIndex,
+    /// Where fetched blobs are staged on disk before the apply phase writes
+    /// them to their destination.
+    pub blob_staging: crate::sync::staging::BlobStaging,
+    /// Consecutive-failure bookkeeping that parks a provider which keeps
+    /// failing, so an unreachable peer stops being redialled every cycle.
+    pub retry_ledger: crate::sync::retry_ledger::PeerRetryLedger,
     /// Notifies the enforcement task when a new entitlement with an expiry is created.
     pub expiry_notify: Arc<tokio::sync::Notify>,
     /// Idle-detection state for the event-stream compaction loop.

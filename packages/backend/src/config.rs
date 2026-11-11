@@ -33,6 +33,8 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
 /// | `MAX_CONCURRENT_DOWNLOADS` | 3 | count | Max concurrent provider download attempts |
 /// | `PROVIDER_CONNECT_TIMEOUT_MS` | 30000 | milliseconds | Time allowed to connect to one blob provider before failing over |
 /// | `CONTENT_FETCH_TIMEOUT_SECS` | 600 | seconds | Upper bound on one blob fetch across all its providers |
+/// | `APPLY_BATCH_BYTE_BUDGET_MB` | 256 | MiB | Max staged content one apply batch holds |
+/// | `PROVIDER_FAILURE_THRESHOLD` | 3 | count | Consecutive provider failures before it is parked |
 /// | `COMPACTION_EVENT_THRESHOLD` | 5000 | count | New events since the last compaction that force an early pass |
 /// | `INVITE_LINK_RETENTION_DAYS` | 30 | days | Retention of an expired pending invite link, measured from its redeem deadline |
 /// | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | 3600 | seconds | Interval between expired invite-link prune passes |
@@ -78,6 +80,13 @@ pub struct AppConfig {
     pub provider_connect_timeout: Duration,
     /// Upper bound on one blob fetch across all of its providers.
     pub content_fetch_timeout: Duration,
+    /// Max bytes of staged content one apply batch may hold.
+    ///
+    /// The batch is also bounded by the plan's item count; this bound is the
+    /// one that keeps peak disk and memory flat when the files are large.
+    pub apply_batch_byte_budget: u64,
+    /// Consecutive provider failures after which the provider is parked.
+    pub provider_failure_threshold: u32,
 
     // ── Event stream compaction ───────────────────────────────────────────
     /// Min age before events are eligible for deletion during compaction.
@@ -119,6 +128,10 @@ impl AppConfig {
             env_parse::<u64>("PROVIDER_CONNECT_TIMEOUT_MS").unwrap_or(30_000);
         let content_fetch_timeout_secs =
             env_parse::<u64>("CONTENT_FETCH_TIMEOUT_SECS").unwrap_or(600);
+        let apply_batch_byte_budget_mb =
+            env_parse::<u64>("APPLY_BATCH_BYTE_BUDGET_MB").unwrap_or(256);
+        let provider_failure_threshold =
+            env_parse::<u32>("PROVIDER_FAILURE_THRESHOLD").unwrap_or(3);
         let event_stream_retention_days =
             env_parse::<i64>("EVENT_STREAM_RETENTION_DAYS").unwrap_or(90);
         let compaction_idle_threshold_secs =
@@ -144,6 +157,8 @@ impl AppConfig {
             max_concurrent_downloads: max_concurrent_downloads.max(1),
             provider_connect_timeout: Duration::from_millis(provider_connect_timeout_ms.max(100)),
             content_fetch_timeout: Duration::from_secs(content_fetch_timeout_secs.max(1)),
+            apply_batch_byte_budget: apply_batch_byte_budget_mb.max(1) * 1024 * 1024,
+            provider_failure_threshold: provider_failure_threshold.max(1),
             event_stream_retention_days: event_stream_retention_days.max(1),
             compaction_idle_threshold_secs: compaction_idle_threshold_secs.max(1),
             compaction_interval_days: compaction_interval_days.max(1),
@@ -168,6 +183,8 @@ impl AppConfig {
             max_concurrent_downloads = self.max_concurrent_downloads,
             provider_connect_timeout_ms = self.provider_connect_timeout.as_millis() as u64,
             content_fetch_timeout_secs = self.content_fetch_timeout.as_secs(),
+            apply_batch_byte_budget = self.apply_batch_byte_budget,
+            provider_failure_threshold = self.provider_failure_threshold,
             event_stream_retention_days = self.event_stream_retention_days,
             compaction_idle_threshold_secs = self.compaction_idle_threshold_secs,
             compaction_interval_days = self.compaction_interval_days,
@@ -194,6 +211,8 @@ impl Default for AppConfig {
             max_concurrent_downloads: 3,
             provider_connect_timeout: Duration::from_secs(30),
             content_fetch_timeout: Duration::from_secs(600),
+            apply_batch_byte_budget: 256 * 1024 * 1024,
+            provider_failure_threshold: 3,
             event_stream_retention_days: 90,
             compaction_idle_threshold_secs: 120,
             compaction_interval_days: 30,
@@ -250,6 +269,8 @@ mod tests {
         assert_eq!(cfg.max_concurrent_downloads, 3);
         assert_eq!(cfg.provider_connect_timeout, Duration::from_secs(30));
         assert_eq!(cfg.content_fetch_timeout, Duration::from_secs(600));
+        assert_eq!(cfg.apply_batch_byte_budget, 256 * 1024 * 1024);
+        assert_eq!(cfg.provider_failure_threshold, 3);
         assert_eq!(cfg.event_stream_retention_days, 90);
         assert_eq!(cfg.compaction_idle_threshold_secs, 120);
         assert_eq!(cfg.compaction_interval_days, 30);
@@ -274,6 +295,8 @@ mod tests {
                 ("MAX_CONCURRENT_DOWNLOADS", "5"),
                 ("PROVIDER_CONNECT_TIMEOUT_MS", "45000"),
                 ("CONTENT_FETCH_TIMEOUT_SECS", "120"),
+                ("APPLY_BATCH_BYTE_BUDGET_MB", "64"),
+                ("PROVIDER_FAILURE_THRESHOLD", "5"),
                 ("EVENT_STREAM_RETENTION_DAYS", "45"),
                 ("COMPACTION_IDLE_THRESHOLD_SECS", "300"),
                 ("COMPACTION_INTERVAL_DAYS", "7"),
@@ -295,6 +318,8 @@ mod tests {
                 assert_eq!(cfg.max_concurrent_downloads, 5);
                 assert_eq!(cfg.provider_connect_timeout, Duration::from_secs(45));
                 assert_eq!(cfg.content_fetch_timeout, Duration::from_secs(120));
+                assert_eq!(cfg.apply_batch_byte_budget, 64 * 1024 * 1024);
+                assert_eq!(cfg.provider_failure_threshold, 5);
                 assert_eq!(cfg.event_stream_retention_days, 45);
                 assert_eq!(cfg.compaction_idle_threshold_secs, 300);
                 assert_eq!(cfg.compaction_interval_days, 7);
@@ -338,6 +363,8 @@ mod tests {
                 ("MAX_CONCURRENT_DOWNLOADS", "0"),
                 ("PROVIDER_CONNECT_TIMEOUT_MS", "0"),
                 ("CONTENT_FETCH_TIMEOUT_SECS", "0"),
+                ("APPLY_BATCH_BYTE_BUDGET_MB", "0"),
+                ("PROVIDER_FAILURE_THRESHOLD", "0"),
                 ("EVENT_STREAM_RETENTION_DAYS", "0"),
                 ("COMPACTION_IDLE_THRESHOLD_SECS", "0"),
                 ("COMPACTION_INTERVAL_DAYS", "0"),
@@ -359,6 +386,8 @@ mod tests {
                 assert_eq!(cfg.max_concurrent_downloads, 1);
                 assert_eq!(cfg.provider_connect_timeout, Duration::from_millis(100));
                 assert_eq!(cfg.content_fetch_timeout, Duration::from_secs(1));
+                assert_eq!(cfg.apply_batch_byte_budget, 1024 * 1024);
+                assert_eq!(cfg.provider_failure_threshold, 1);
                 assert_eq!(cfg.event_stream_retention_days, 1);
                 assert_eq!(cfg.compaction_idle_threshold_secs, 1);
                 assert_eq!(cfg.compaction_interval_days, 1);
