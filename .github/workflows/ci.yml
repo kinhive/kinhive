@@ -431,8 +431,12 @@ jobs:
     # rebuilds instead of restoring artifacts built with the other setting.
     env:
       CARGO_INCREMENTAL: 0
-      # Line tables only: full debug info pushes the linked test binaries past
-      # the runner's free disk; backtraces keep file/line information.
+      # Cargo's `1` is the "limited" level, not `line-tables-only`: it keeps
+      # module and function names on top of line info, so it is WIDER than the
+      # `line-tables-only` the root `Cargo.toml` already pins for this profile.
+      # It is kept because it is hashed into the artifact cache key, so dropping
+      # it would rebuild every leg for no measurable size win; the runner disk
+      # was actually freed by the cleanup step below.
       CARGO_PROFILE_DEV_DEBUG: 1
     strategy:
       fail-fast: true

@@ -48,17 +48,25 @@ through nextest: `test:backend`, `test:backend:fast`, `test:backend:integ`,
 
 ### 3. `Swatinem/rust-cache` — shipped
 
-Both Rust jobs restore and save the cache with `workspaces: .` (`ci.yml:116`,
-`ci.yml:203`). The repository is one Cargo workspace whose `target/` sits at the
-root (`Cargo.toml:1`), so `.` is the only workspace path that caches anything.
-Neither job passes `shared-key`, so each keeps its own entry, keyed by the action
-on the toolchain and `Cargo.lock`. Both jobs set `CARGO_INCREMENTAL: 0`
-(`ci.yml:81`, `ci.yml:156`): incremental state is not cached or restored.
+Four jobs restore and save the cache with `workspaces: .` (`ci.yml:135`,
+`ci.yml:257`, `ci.yml:318`, `ci.yml:498`). The repository is one Cargo workspace
+whose `target/` sits at the root (`Cargo.toml:1`), so `.` is the only workspace
+path that caches anything. Only `heavy-suite` passes `key:` (`ci.yml:499`), which
+the matrix legs share one job id for; the other three keep their own entry keyed
+by the action on the toolchain and `Cargo.lock`. All three Rust jobs set
+`CARGO_INCREMENTAL: 0` (`ci.yml:99`, `ci.yml:272`, `ci.yml:433`): incremental
+state is not cached or restored.
 
 The integration leg budgets its runner disk: it removes unused preinstalled
-toolchains and prints `df -h /` around the cleanup (`ci.yml:162`), builds with
-`CARGO_PROFILE_DEV_DEBUG: 1` so artifacts carry line tables only (`ci.yml:159`),
-and deletes `target/debug` before the release-based suite (`ci.yml:231`).
+toolchains and prints `df -h /` around the cleanup (`ci.yml:443-451`), and builds
+with `CARGO_PROFILE_DEV_DEBUG: 1` (`ci.yml:436`). That variable is Cargo's
+"limited" level, not `line-tables-only` — it keeps module and function names on
+top of line info, so it is WIDER than the `line-tables-only` the root
+`Cargo.toml` already pins. Measured on a two-crate probe, the difference between
+the manifest pin and this override is under 1% of binary size, so the override is
+not what frees the runner disk; the cleanup step is. It stays because it is
+hashed into the artifact cache key, and dropping it would rebuild every leg.
+`Quality And Unit Tests` carries the same cleanup step (`ci.yml:275-282`).
 
 ### 4. Development profile — shipped at `opt-level = 0`
 
@@ -83,15 +91,22 @@ container rebuilds.
 
 ### 6. Fuse clippy and test compilation — not adopted
 
-`Quality And Unit Tests` runs `cargo clippy -- -D warnings` (`ci.yml:332`) in
+`Quality And Unit Tests` runs `cargo clippy -- -D warnings` (`ci.yml:339`) in
 parallel with `pnpm lint`, `pnpm format:check` and `cargo fmt --check`
-(`ci.yml:324-334`), then `cargo nextest ... --lib` (`ci.yml:344`) against the same
+(`ci.yml:331-341`), then `cargo nextest ... --lib` (`ci.yml:348`) against the same
 `target/`, so dependency compilation happens once per job. Passing `--tests` to
 clippy in that job would compile all 45 integration test binaries in a job that
 only executes `--lib` unit tests. Test-target compilation on `main` is covered
 separately by `.github/workflows/compile-check.yml:91` (`cargo check --tests`), and
 the `integration` matrix leg builds the integration binaries against its own cache
-entry (`ci.yml:483-488`, `ci.yml:520`).
+entry (`ci.yml:496-499`, `ci.yml:530`).
+
+The memory-budget step (`ci.yml:354-355`) is the exception that has to compile a
+test target, and it now names the one binary it runs: `--test memory_budget`
+instead of an `-E 'binary(memory_budget)'` filter. nextest applies `-E` after
+building, so the filter form compiled all 46 test targets before running one;
+`--test` scopes the build itself. Measured on a probe crate with three sibling
+test targets: the filter form built all four binaries, `--test` built one.
 
 ### 7. Playwright browser cache — shipped
 
