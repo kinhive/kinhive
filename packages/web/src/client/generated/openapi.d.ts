@@ -665,6 +665,16 @@ export interface components {
             linkExpiresAt: string;
         };
         InviteListItem: {
+            /**
+             * @description Whether the invite has been redeemed. A bound invite that still allows
+             *     more uses reads `pending`, so callers need this to tell it from an
+             *     unclaimed one.
+             */
+            bound: boolean;
+            /**
+             * @description When this invite's entitlement was created (its own event time), not the
+             *     ticket's.
+             */
             createdAt: string;
             entitlementId: string;
             /** @description Expiry of the access this invite granted. */

@@ -47,11 +47,12 @@ describe("invite lifetime", () => {
 		expect(linkOutlivesAccess(now, 30 * 24 * 60 * 60, null)).toBe(false);
 	});
 
-	it("names the revoke action by invite status", () => {
-		expect(revokeActionKey("pending")).toBe("details.revokeInvite");
-		expect(revokeActionKey("claimed")).toBe("details.revokeAccess");
-		expect(revokeActionKey("expired")).toBeNull();
-		expect(revokeActionKey("revoked")).toBeNull();
+	it("names the revoke action by invite status and bind state", () => {
+		expect(revokeActionKey("pending", false)).toBe("details.revokeInvite");
+		expect(revokeActionKey("pending", true)).toBe("details.revokeAccess");
+		expect(revokeActionKey("claimed", true)).toBe("details.revokeAccess");
+		expect(revokeActionKey("expired", false)).toBeNull();
+		expect(revokeActionKey("revoked", true)).toBeNull();
 	});
 
 	it("maps invite statuses onto the fixed invite vocabulary", () => {

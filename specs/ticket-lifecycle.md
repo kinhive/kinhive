@@ -73,7 +73,19 @@ unchanged (absent ⇒ no link limit):
 The projected ticket carries the deadline of the invitation issued with it as the fallback for
 entitlement rows that have none; a lapsed link never expires the ticket itself, because one
 `Pending` ticket can carry several links with different deadlines. `GET /api/invites/list`
-reports `linkExpiresAt` next to `expiresAt`, so a client can tell which clock ran out.
+reports `linkExpiresAt` next to `expiresAt`, so a client can tell which clock ran out, plus two
+per-row facts:
+
+- `createdAt` is the envelope time of that entitlement's own `EntitlementCreated` event, not the
+  ticket's creation time. Every invite on a shared ticket therefore reports its own creation, and
+  a client can relate a row's link deadline to the invite that carries it.
+- `bound` is true once the entitlement has a grantee. A partly used multi-use entitlement stays
+  `Pending`, so `bound` is what separates a live grant from an unredeemed link; the share panel
+  words the row's action by it — unbound `Revoke invite`, bound `Revoke access` — so revoking a
+  bound row is never presented as discarding an unused invite. Bound tests:
+  `projection_cache_tests::two_invites_on_one_ticket_project_their_own_event_times`,
+  `api_invites::invite_list_reports_whether_each_invite_was_redeemed`.
+
 Revoking an unclaimed link is `POST /api/entitlements/revoke` on its entitlement: it writes
 `EntitlementRevoked` and touches no grant. Bound test:
 `api_entitlements::revoking_a_pending_invite_leaves_other_grants_intact`.

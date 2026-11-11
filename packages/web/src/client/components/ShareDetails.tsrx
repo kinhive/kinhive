@@ -131,8 +131,8 @@ export component ShareDetails(&{
     return parts.join(" · ");
   }
 
-  function revokeActionLabel(status: TicketStatus): string {
-    const key = revokeActionKey(status);
+  function revokeActionLabel(invite: InviteListItem): string {
+    const key = revokeActionKey(invite.status, invite.bound);
     return key ? t(key) : "";
   }
 
@@ -789,18 +789,23 @@ export component ShareDetails(&{
                           >
                             {t(inviteStatusKey(invite.status))}
                           </span>
+                          <span class="text-xs text-(--color-text-muted)">
+                            {tf("details.inviteCreated", {
+                              date: new Date(invite.createdAt).toLocaleString(),
+                            })}
+                          </span>
                         </p>
                         <p class="text-xs text-(--color-text-muted) mt-1">
                           {inviteDetailLine(invite)}
                         </p>
                       </div>
-                      if (revokeActionKey(invite.status)) {
+                      if (revokeActionKey(invite.status, invite.bound)) {
                         <button
                           class="action-danger disabled:opacity-50"
                           onClick={() => revokeInvite(invite.entitlementId)}
                           disabled={revokingInviteId === invite.entitlementId}
                         >
-                          {revokeActionLabel(invite.status)}
+                          {revokeActionLabel(invite)}
                         </button>
                       }
                     </li>
