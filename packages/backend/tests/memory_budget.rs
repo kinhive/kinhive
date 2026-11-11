@@ -537,7 +537,15 @@ const C4_FLAT_GROWTH_ALLOWANCE_KB: u64 = 32_000; // 32 MB
 const C5_UNREACHABLE_PEERS: usize = 50;
 
 /// Fetch cycles the C5 test runs against the unreachable peers.
-const C5_FETCH_CYCLES: usize = 4;
+const C5_FETCH_CYCLES: usize = 6;
+
+/// Growth the later cycles may add over the first one (KB).
+///
+/// Every peer is parked after its first failure, so cycles two onward dial
+/// nobody and must add nothing. A fetcher that redialled them would grow with
+/// the cycle count; this is the assertion that distinguishes a bound from a
+/// slower leak.
+const C5_FLAT_GROWTH_ALLOWANCE_KB: u64 = 8_000; // 8 MB
 
 /// A provider that cannot be reached fails fast, so the scenario of 50 dead
 /// peers finishes inside the test's own budget.
@@ -564,6 +572,20 @@ async fn measure_blob_fetch_growth(size: usize) -> u64 {
         .ingest_blob_for(1, 0, space, payload.clone())
         .await
         .expect("ingest blob");
+    // `ingest_blob_for` registers the provider and grants the reader's blob
+    // access; the directional trust the fetcher filters on is separate.
+    cluster
+        .grant_trust(
+            1,
+            0,
+            space,
+            kinhive_backend::domain::trust_reducer::TrustCaps {
+                can_discover: true,
+                can_sync_from: true,
+            },
+        )
+        .await
+        .expect("grant trust");
 
     let mut sampler = RssSampler::new();
     let (staged, was_remote) =
@@ -662,32 +684,48 @@ async fn memory_budget_c5_unreachable_peers_stay_bounded() {
     }
 
     let mut sampler = RssSampler::new();
+    let mut first_cycle_growth = 0u64;
 
     for cycle in 0..C5_FETCH_CYCLES {
         let _ = stage_blob_multi_source(consumer, space, &missing).await;
         sampler.sample(&format!("cycle_{}", cycle + 1));
+        if cycle == 0 {
+            first_cycle_growth = sampler.growth();
+        }
     }
 
     let tracked = consumer.retry_ledger.tracked();
     let parked = consumer.retry_ledger.parked();
+    let later_growth = sampler.growth().saturating_sub(first_cycle_growth);
     eprintln!(
-        "C5 unreachable peers: {} peers, {} cycles -> {} KB growth, {} tracked, {} parked",
+        "C5 unreachable peers: {} peers, {} cycles -> {} KB total growth \
+         (first cycle {} KB, later cycles {} KB), {} tracked, {} parked",
         C5_UNREACHABLE_PEERS,
         C5_FETCH_CYCLES,
         sampler.growth(),
+        first_cycle_growth,
+        later_growth,
         tracked,
         parked
     );
 
-    assert_eq!(
-        tracked,
-        kinhive_backend::sync::retry_ledger::MAX_TRACKED_PEERS,
-        "the retry ledger must cap its tracked providers"
+    assert!(
+        tracked <= kinhive_backend::sync::retry_ledger::MAX_TRACKED_PEERS,
+        "the retry ledger must cap its tracked providers: {tracked} tracked, cap {}",
+        kinhive_backend::sync::retry_ledger::MAX_TRACKED_PEERS
     );
     assert_eq!(
         parked,
         C5_UNREACHABLE_PEERS.min(kinhive_backend::sync::retry_ledger::MAX_TRACKED_PEERS),
         "every unreachable peer must be parked instead of redialled"
+    );
+    assert!(
+        later_growth <= C5_FLAT_GROWTH_ALLOWANCE_KB,
+        "RSS must not grow with the cycle count once every peer is parked: \
+         {} later cycles added {} KB (allowance {} KB) — the fetcher is redialling dead peers",
+        C5_FETCH_CYCLES - 1,
+        later_growth,
+        C5_FLAT_GROWTH_ALLOWANCE_KB
     );
 
     sampler.assert_peak_under(C5_UNREACHABLE_PEERS_BUDGET_KB);
