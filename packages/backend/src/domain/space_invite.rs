@@ -41,6 +41,12 @@ pub struct SpaceInvite {
     /// app-level permission the joiner exercises over the write-forward channel.
     #[serde(default)]
     pub edge_capability: crate::domain::edge_reducer::EdgeCapability,
+    /// RFC 3339 UTC deadline for redeeming this invite, with second precision.
+    ///
+    /// Display-only: it lets the joiner see the deadline before redeeming. The
+    /// issuer's stored `link_expires_at` is the only one the claim gate reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_expires_at: Option<String>,
 }
 
 /// Prefix for invite strings to distinguish from raw DocTickets.
@@ -80,6 +86,7 @@ mod tests {
             space_id: "abc123def456".to_string(),
             entitlement_id: "ent-789".to_string(),
             edge_capability: crate::domain::edge_reducer::EdgeCapability::Write,
+            link_expires_at: None,
             source_nodes: vec![
                 InviteSource {
                     node_id: "node_aaa".to_string(),
@@ -143,6 +150,7 @@ mod tests {
             space_id: "ns1".to_string(),
             entitlement_id: "e1".to_string(),
             edge_capability: crate::domain::edge_reducer::EdgeCapability::Read,
+            link_expires_at: None,
             source_nodes: vec![InviteSource {
                 node_id: "n1".to_string(),
                 relay_url: None,
@@ -152,5 +160,55 @@ mod tests {
         let encoded = invite.to_string_repr();
         let decoded = SpaceInvite::from_string_repr(&encoded).unwrap();
         assert_eq!(decoded, invite);
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite String Format"
+    #[test]
+    fn round_trip_carries_the_link_deadline() {
+        let invite = SpaceInvite {
+            link_expires_at: Some("2026-11-11T14:30:00Z".to_string()),
+            ..sample_invite()
+        };
+        let encoded = invite.to_string_repr();
+
+        let json = serde_json::to_value(&invite).expect("invite serializes to JSON");
+        assert_eq!(
+            json.get("link_expires_at").and_then(|v| v.as_str()),
+            Some("2026-11-11T14:30:00Z"),
+            "the deadline travels under the link_expires_at key"
+        );
+
+        let decoded = SpaceInvite::from_string_repr(&encoded).unwrap();
+        assert_eq!(
+            decoded.link_expires_at.as_deref(),
+            Some("2026-11-11T14:30:00Z")
+        );
+        assert_eq!(decoded, invite);
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite String Format"
+    #[test]
+    fn string_without_the_link_deadline_parses() {
+        // A payload written before the field existed: no link_expires_at key.
+        let legacy = br#"{"space_id":"ns1","entitlement_id":"ent-1","source_nodes":[],"edge_capability":"Read"}"#;
+        let encoded = data_encoding::BASE32_NOPAD.encode(legacy);
+        let invite_str = format!("kinhive1_{}", encoded.to_lowercase());
+
+        let decoded = SpaceInvite::from_string_repr(&invite_str).unwrap();
+        assert_eq!(decoded.link_expires_at, None);
+        assert_eq!(decoded.space_id, "ns1");
+        assert_eq!(decoded.entitlement_id, "ent-1");
+    }
+
+    /// Spec: specs/ticket-lifecycle.md § "Invite String Format"
+    #[test]
+    fn string_with_an_unknown_field_parses() {
+        let with_extra = br#"{"space_id":"ns1","entitlement_id":"ent-1","source_nodes":[],"edge_capability":"Read","future_hint":"ignored"}"#;
+        let encoded = data_encoding::BASE32_NOPAD.encode(with_extra);
+        let invite_str = format!("kinhive1_{}", encoded.to_lowercase());
+
+        let decoded = SpaceInvite::from_string_repr(&invite_str).unwrap();
+        assert_eq!(decoded.space_id, "ns1");
+        assert_eq!(decoded.link_expires_at, None);
     }
 }
