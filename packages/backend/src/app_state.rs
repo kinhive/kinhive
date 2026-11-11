@@ -54,6 +54,7 @@ pub struct ServerHandles {
     pub(crate) auth_enforce_handle: tokio::task::JoinHandle<()>,
     pub(crate) blob_auth_handle: tokio::task::JoinHandle<()>,
     pub(crate) compaction_handle: tokio::task::JoinHandle<()>,
+    pub(crate) invite_retention_handle: tokio::task::JoinHandle<()>,
 }
 
 impl AppState {
@@ -82,6 +83,7 @@ impl ServerHandles {
         self.auth_enforce_handle.abort();
         self.blob_auth_handle.abort();
         self.compaction_handle.abort();
+        self.invite_retention_handle.abort();
         self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
         let _ = self.iroh_router.shutdown().await;

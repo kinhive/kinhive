@@ -2,7 +2,7 @@
 // Do not edit by hand; run `pnpm generate:openapi`.
 import * as z from "zod";
 
-export const ActivityEventKind = z.enum(["share_created", "ticket_issued", "ticket_revoked", "share_joined", "share_removed", "peer_revoked", "entitlement_expired", "conflict_resolved", "materialized_with_alias", "name_not_materialized"]);
+export const ActivityEventKind = z.enum(["share_created", "ticket_issued", "ticket_revoked", "share_joined", "share_removed", "peer_revoked", "entitlement_expired", "conflict_resolved", "materialized_with_alias", "name_not_materialized", "invite_links_pruned"]);
 
 export const ActivityEvent = z.object({
 	createdAt: z.string(),
@@ -124,6 +124,11 @@ export const InviteListItem = z.object({
 	expiresAt: z.string().nullable().optional(),
 	linkExpiresAt: z.string().nullable().optional(),
 	status: TicketStatus,
+});
+
+export const InvitePruneStats = z.object({
+	events_deleted: z.number().int(),
+	tickets_pruned: z.number().int().min(0),
 });
 
 export const InviteRedeemInput = z.object({
@@ -362,6 +367,7 @@ export const schemas = {
 	InviteCreateInput,
 	InviteCreateResponse,
 	InviteListItem,
+	InvitePruneStats,
 	InviteRedeemInput,
 	ShareCapability,
 	IssuedTicketRecord,

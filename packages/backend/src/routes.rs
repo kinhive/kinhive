@@ -71,7 +71,8 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         handlers::trust::trust_revoke,
         handlers::trust::trust_grants_list,
         handlers::trust::trust_discoverable,
-        handlers::admin::compact_now
+        handlers::admin::compact_now,
+        handlers::admin::prune_invites_now
     ),
     components(schemas(
         NodeAddrResponse,
@@ -124,7 +125,8 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         services::trust_service::OutgoingTrustGrant,
         services::trust_service::DiscoverableEntry,
         domain::trust_reducer::TrustCaps,
-        store::event_store::CompactionStats
+        store::event_store::CompactionStats,
+        store::event_store::InvitePruneStats
     )),
     tags(
         (name = "api", description = "Kinhive backend HTTP API")
@@ -188,6 +190,10 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/trust/grants", get(trust_grants_list))
         .route("/api/trust/discoverable", get(trust_discoverable))
         .route("/api/admin/compact", post(handlers::admin::compact_now))
+        .route(
+            "/api/admin/prune-invites",
+            post(handlers::admin::prune_invites_now),
+        )
         .layer(axum::middleware::from_fn(
             move |request: axum::extract::Request, next: axum::middleware::Next| {
                 let state = middleware_state.clone();

@@ -64,6 +64,37 @@
         }
       }
     },
+    "/api/admin/prune-invites": {
+      "post": {
+        "tags": [
+          "handlers::admin"
+        ],
+        "summary": "Trigger an immediate expired-invite-link prune pass.",
+        "operationId": "prune_invites_now",
+        "responses": {
+          "200": {
+            "description": "Invite prune stats",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitePruneStats"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prune failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/conflicts/resolve": {
       "post": {
         "tags": [
@@ -1259,7 +1290,8 @@
           "entitlement_expired",
           "conflict_resolved",
           "materialized_with_alias",
-          "name_not_materialized"
+          "name_not_materialized",
+          "invite_links_pruned"
         ]
       },
       "BulkConflictResolveInput": {
@@ -1646,6 +1678,26 @@
           },
           "status": {
             "$ref": "#/components/schemas/TicketStatus"
+          }
+        }
+      },
+      "InvitePruneStats": {
+        "type": "object",
+        "description": "Aggregate result of one invite-link prune pass.",
+        "required": [
+          "tickets_pruned",
+          "events_deleted"
+        ],
+        "properties": {
+          "events_deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total number of event rows deleted across those tickets."
+          },
+          "tickets_pruned": {
+            "type": "integer",
+            "description": "Number of expired pending tickets whose history was removed.",
+            "minimum": 0
           }
         }
       },

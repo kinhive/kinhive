@@ -386,6 +386,10 @@ pub async fn create_app_from_endpoint(
     // Start periodic event-stream compaction (idle detector).
     let compaction_handle = compaction::start_compaction_loop(state.clone());
 
+    // Start periodic retention of expired pending invite links.
+    let invite_retention_handle =
+        services::invite_retention::start_invite_retention_loop(state.clone());
+
     let app = routes::build_router(state.clone());
 
     let admin_token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(&data_dir)?);
@@ -401,6 +405,7 @@ pub async fn create_app_from_endpoint(
             auth_enforce_handle,
             blob_auth_handle,
             compaction_handle,
+            invite_retention_handle,
         },
         state,
     ))

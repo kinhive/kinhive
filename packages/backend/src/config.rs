@@ -31,6 +31,9 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
 /// | `STORE_SNAPSHOT_THRESHOLD` | 100 | count | Events before projection snapshot |
 /// | `MIRROR_CURSOR_BATCH_SIZE` | 2048 | count | Mirror cursor page size |
 /// | `MAX_CONCURRENT_DOWNLOADS` | 3 | count | Max concurrent provider download attempts |
+/// | `COMPACTION_EVENT_THRESHOLD` | 5000 | count | New events since the last compaction that force an early pass |
+/// | `INVITE_LINK_RETENTION_DAYS` | 30 | days | Retention of an expired pending invite link, measured from its redeem deadline |
+/// | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | 3600 | seconds | Interval between expired invite-link prune passes |
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     // ── Sync timing ──────────────────────────────────────────────────────
@@ -74,6 +77,12 @@ pub struct AppConfig {
     pub compaction_interval_days: u64,
     /// New events since the last compaction that force an early compaction.
     pub compaction_event_threshold: u64,
+
+    // ── Expired invite-link retention ─────────────────────────────────────
+    /// Days an expired pending invite link is kept before its history is pruned.
+    pub invite_link_retention_days: i64,
+    /// Seconds between expired invite-link prune passes.
+    pub invite_retention_sweep_interval_secs: u64,
 }
 
 impl AppConfig {
@@ -102,6 +111,10 @@ impl AppConfig {
         let compaction_interval_days = env_parse::<u64>("COMPACTION_INTERVAL_DAYS").unwrap_or(30);
         let compaction_event_threshold =
             env_parse::<u64>("COMPACTION_EVENT_THRESHOLD").unwrap_or(5000);
+        let invite_link_retention_days =
+            env_parse::<i64>("INVITE_LINK_RETENTION_DAYS").unwrap_or(30);
+        let invite_retention_sweep_interval_secs =
+            env_parse::<u64>("INVITE_RETENTION_SWEEP_INTERVAL_SECS").unwrap_or(3600);
 
         Self {
             sync_loop_interval: Duration::from_secs(sync_loop_interval_secs.max(1)),
@@ -118,6 +131,8 @@ impl AppConfig {
             compaction_idle_threshold_secs: compaction_idle_threshold_secs.max(1),
             compaction_interval_days: compaction_interval_days.max(1),
             compaction_event_threshold: compaction_event_threshold.max(1),
+            invite_link_retention_days: invite_link_retention_days.max(1),
+            invite_retention_sweep_interval_secs: invite_retention_sweep_interval_secs.max(1),
         }
     }
 
@@ -138,6 +153,8 @@ impl AppConfig {
             compaction_idle_threshold_secs = self.compaction_idle_threshold_secs,
             compaction_interval_days = self.compaction_interval_days,
             compaction_event_threshold = self.compaction_event_threshold,
+            invite_link_retention_days = self.invite_link_retention_days,
+            invite_retention_sweep_interval_secs = self.invite_retention_sweep_interval_secs,
             "effective configuration"
         );
     }
@@ -160,6 +177,8 @@ impl Default for AppConfig {
             compaction_idle_threshold_secs: 120,
             compaction_interval_days: 30,
             compaction_event_threshold: 5000,
+            invite_link_retention_days: 30,
+            invite_retention_sweep_interval_secs: 3600,
         }
     }
 }
@@ -211,6 +230,8 @@ mod tests {
         assert_eq!(cfg.compaction_idle_threshold_secs, 120);
         assert_eq!(cfg.compaction_interval_days, 30);
         assert_eq!(cfg.compaction_event_threshold, 5000);
+        assert_eq!(cfg.invite_link_retention_days, 30);
+        assert_eq!(cfg.invite_retention_sweep_interval_secs, 3600);
     }
 
     #[test]
@@ -230,6 +251,8 @@ mod tests {
                 ("COMPACTION_IDLE_THRESHOLD_SECS", "300"),
                 ("COMPACTION_INTERVAL_DAYS", "7"),
                 ("COMPACTION_EVENT_THRESHOLD", "1000"),
+                ("INVITE_LINK_RETENTION_DAYS", "7"),
+                ("INVITE_RETENTION_SWEEP_INTERVAL_SECS", "600"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -246,6 +269,8 @@ mod tests {
                 assert_eq!(cfg.compaction_idle_threshold_secs, 300);
                 assert_eq!(cfg.compaction_interval_days, 7);
                 assert_eq!(cfg.compaction_event_threshold, 1000);
+                assert_eq!(cfg.invite_link_retention_days, 7);
+                assert_eq!(cfg.invite_retention_sweep_interval_secs, 600);
             },
         );
     }
@@ -284,6 +309,8 @@ mod tests {
                 ("COMPACTION_IDLE_THRESHOLD_SECS", "0"),
                 ("COMPACTION_INTERVAL_DAYS", "0"),
                 ("COMPACTION_EVENT_THRESHOLD", "0"),
+                ("INVITE_LINK_RETENTION_DAYS", "0"),
+                ("INVITE_RETENTION_SWEEP_INTERVAL_SECS", "0"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -300,6 +327,8 @@ mod tests {
                 assert_eq!(cfg.compaction_idle_threshold_secs, 1);
                 assert_eq!(cfg.compaction_interval_days, 1);
                 assert_eq!(cfg.compaction_event_threshold, 1);
+                assert_eq!(cfg.invite_link_retention_days, 1);
+                assert_eq!(cfg.invite_retention_sweep_interval_secs, 1);
             },
         );
     }
