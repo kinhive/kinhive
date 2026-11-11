@@ -39,6 +39,7 @@ export const pl: Dictionary = {
 	"join.invitePlaceholder": "Wklej link zaproszenia",
 	"join.pathPlaceholder": "/data/sync/incoming",
 	"join.linkValidUntil": "Link ważny do {date}",
+	"join.linkExpired": "Ten link wygasł {date}",
 
 	"field.name": "Nazwa",
 	"field.localPath": "Folder na tym urządzeniu",

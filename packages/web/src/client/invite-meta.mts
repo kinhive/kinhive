@@ -99,3 +99,20 @@ export function formatInviteDeadline(
 		timeZone,
 	}).format(deadline);
 }
+
+/**
+ * True when the invite string carries a deadline that has already passed.
+ *
+ * A hint for the joiner only: the redeem button stays enabled and the issuer
+ * decides whether the claim is allowed.
+ */
+export function inviteDeadlinePassed(
+	invite: string,
+	nowMs = Date.now(),
+): boolean {
+	const meta = decodeInviteMeta(invite);
+	if (!meta?.linkExpiresAt) return false;
+
+	const deadline = new Date(meta.linkExpiresAt).getTime();
+	return !Number.isNaN(deadline) && deadline <= nowMs;
+}

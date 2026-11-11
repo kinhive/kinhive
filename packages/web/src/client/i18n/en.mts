@@ -39,6 +39,7 @@ export const en = {
 	"join.invitePlaceholder": "Paste invite link",
 	"join.pathPlaceholder": "/data/sync/incoming",
 	"join.linkValidUntil": "Link valid until {date}",
+	"join.linkExpired": "This link expired on {date}",
 
 	"field.name": "Name",
 	"field.localPath": "Folder on this device",

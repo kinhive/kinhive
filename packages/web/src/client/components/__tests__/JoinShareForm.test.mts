@@ -10,6 +10,8 @@ const INVITE_WITH_DEADLINE =
 	"kinhive1_pmrhg4dbmnsv62leei5ce3ttgercyitfnz2gs5dmmvwwk3tul5uwiir2ejsw45bngercyittn52xey3fl5xg6zdfomrduw25fqrgkzdhmvpwgylqmfrgs3djor4seorckjswczbcfqrgy2lonnpwk6dqnfzgk427mf2ceorcgiydgmbngays2mjvkqyteorqga5damc2ej6q";
 const INVITE_WITHOUT_DEADLINE =
 	"kinhive1_pmrhg4dbmnsv62leei5ce3ttgercyitfnz2gs5dmmvwwk3tul5uwiir2ejsw45bngercyittn52xey3fl5xg6zdfomrduw25fqrgkzdhmvpwgylqmfrgs3djor4seorckjswczbcpu";
+const INVITE_PAST_DEADLINE =
+	"kinhive1_pmrhg4dbmnsv62leei5ce3ttgercyitfnz2gs5dmmvwwk3tul5uwiir2ejsw45bngercyittn52xey3fl5xg6zdfomrduw25fqrgkzdhmvpwgylqmfrgs3djor4seorckjswczbcfqrgy2lonnpwk6dqnfzgk427mf2ceorcgiydembngays2mjvkqyteorqga5damc2ej6q";
 
 function mountForm() {
 	const target = document.createElement("div");
@@ -63,5 +65,19 @@ describe("JoinShareForm", () => {
 		typeInvite(target, "totally-not-an-invite");
 
 		expect(target.textContent).not.toContain(deadlinePrefix);
+	});
+
+	it("hints that a past deadline has expired and keeps the button enabled", () => {
+		const target = mountForm();
+		typeInvite(target, INVITE_PAST_DEADLINE);
+
+		const expiredPrefix = t("join.linkExpired").split("{date}")[0];
+		expect(target.textContent).toContain(expiredPrefix);
+		expect(target.textContent).not.toContain(deadlinePrefix);
+
+		const submit = Array.from(target.querySelectorAll("button")).find(
+			(button) => button.textContent?.trim() === t("join.submit"),
+		) as HTMLButtonElement;
+		expect(submit.disabled).toBe(false);
 	});
 });
