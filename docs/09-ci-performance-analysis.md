@@ -69,26 +69,29 @@ codegen of `iroh` and `cedar-policy-core` at `opt-level = 1` exceeds the 2.5 GiB
 cgroup limit of the small containers the backend is built in (`Cargo.toml:13`).
 Line tables keep panic backtraces with file and line numbers.
 
-### 5. `sccache` in CI — deferred
+### 5. `sccache` in CI — not adopted
 
 `ci.yml` has no `sccache` step and no `RUSTC_WRAPPER`. A local cache directory does
-not survive a hosted runner, and `SCCACHE_GHA_ENABLED` would store the same
-dependency artifacts `rust-cache` already restores, so the item stays deferred
-pending an owner decision.
+not survive a hosted runner, and `SCCACHE_GHA_ENABLED` would duplicate the same
+dependency artifacts `Swatinem/rust-cache@v2` already restores while competing for
+the repository's GitHub Actions cache quota.
 
-`sccache` is wired for local work: `.devcontainer/post-create.sh:47` installs it,
-and `RUSTC_WRAPPER=sccache` with `SCCACHE_DIR` on a named volume
-(`.devcontainer/devcontainer.json:58-59`) shares compiled dependencies across
+`sccache` remains wired for local container work: `.devcontainer/post-create.sh:47`
+installs it, and `RUSTC_WRAPPER=sccache` with `SCCACHE_DIR` on a named volume
+(`.devcontainer/devcontainer.json:43-44`) shares compiled dependencies across
 container rebuilds.
 
-### 6. Fuse clippy and test compilation — deferred
+### 6. Fuse clippy and test compilation — not adopted
 
-`Quality And Unit Tests` runs `cargo clippy -- -D warnings` (`ci.yml:133`) in
+`Quality And Unit Tests` runs `cargo clippy -- -D warnings` (`ci.yml:332`) in
 parallel with `pnpm lint`, `pnpm format:check` and `cargo fmt --check`
-(`ci.yml:125-135`), then `cargo nextest ... --lib` (`ci.yml:145`) against the same
-`target/`, so dependency compilation happens once per job. Clippy runs without
-`--tests`, so nextest builds the lib test target and the integration job builds the
-integration targets against its own cache entry.
+(`ci.yml:324-334`), then `cargo nextest ... --lib` (`ci.yml:344`) against the same
+`target/`, so dependency compilation happens once per job. Passing `--tests` to
+clippy in that job would compile all 45 integration test binaries in a job that
+only executes `--lib` unit tests. Test-target compilation on `main` is covered
+separately by `.github/workflows/compile-check.yml:91` (`cargo check --tests`), and
+the `integration` matrix leg builds the integration binaries against its own cache
+entry (`ci.yml:483-488`, `ci.yml:520`).
 
 ### 7. Playwright browser cache — shipped
 
@@ -98,15 +101,17 @@ restore key, in both jobs that drive a browser (`ci.yml:211`, `ci.yml:275`). A
 cache hit runs `playwright install-deps chromium`; a miss runs
 `playwright install --with-deps chromium`.
 
-### 8. `cargo-chef` — not used; the dependency layer is cached by hand
+### 8. `cargo-chef` — not adopted; the dependency layer is cached by hand
 
 `packages/backend/Dockerfile` splits the build itself: it copies the workspace
-manifests, writes dummy `main.rs`/`lib.rs` sources, builds the dependency tree once,
-then copies the real sources and rebuilds only the workspace crates
-(`Dockerfile:7-25`). The CI docker job adds BuildKit's GHA cache for the same layers
-(`cache-from`/`cache-to: type=gha,scope=backend`, `ci.yml:303-304`; `scope=web`,
-`ci.yml:315-316`). `cargo-chef` would re-derive that split with an extra tool build in
-every image build.
+manifests, writes dummy `main.rs`/`lib.rs`/`health-probe.rs` sources, builds the
+dependency tree once, then copies the real sources and rebuilds only the workspace
+crates (`Dockerfile:7-26`). The CI docker leg adds BuildKit's GHA cache for the
+same layers (`cache-from`/`cache-to: type=gha,scope=backend`, `ci.yml:561-562`;
+`scope=web`, `ci.yml:574-575`), and local container iteration uses hot-patching.
+`cargo-chef` would re-derive that split at the cost of an extra tool build or third-party
+builder image. When a new Cargo workspace member is added, its `Cargo.toml` and a
+dummy `src/lib.rs` must be added to the cached stage in `packages/backend/Dockerfile`.
 
 ### 9. Release profile — shipped
 
@@ -114,12 +119,13 @@ Root `Cargo.toml` sets `[profile.release] lto = "thin"` and `strip = true`
 (`Cargo.toml:22`). `codegen-units` stays at Cargo's default of 16;
 `codegen-units = 1` is not set.
 
-### 10. `rust-analyzer` check-only — deferred
+### 10. `rust-analyzer` check-only — shipped
 
-`.vscode/settings.json` gives rust-analyzer the `[rust]` formatter
-(`.vscode/settings.json:17`) and sets nothing else for the extension, so its check
-on save uses the default command. Pointing it at `check` for the backend manifest is
-the remaining change.
+`.vscode/settings.json` sets `"rust-analyzer.check.command": "check"`
+(`.vscode/settings.json:20`) alongside the `[rust]` formatter. Workspace discovery
+flows through root `Cargo.toml` rather than a hardcoded `linkedProjects` list so
+additional workspace crates inherit the same save-time `cargo check` behavior while
+`lefthook.yml` enforces `cargo clippy --tests -- -D warnings` at commit time.
 
 ## Measurements
 
