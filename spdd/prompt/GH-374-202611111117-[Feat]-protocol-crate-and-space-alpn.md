@@ -7,6 +7,10 @@
 - Predecessor: `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md` (R5, candidate D; this Canvas covers R5 Phase 2)
 - Dependency: Story 70 (#185) — the three-peer test harness used by the rung 3 shadow-mode tests
 
+Path convention: every `file:line` reference is on `origin/main` at `3440e71`, relative to
+`packages/backend/src/` unless it starts with another top-level directory. Files under
+`packages/protocol/` do not exist yet — they are created by rung 2.
+
 ## Requirements
 
 1. Give a Space a typed identity (`SpaceId`) independent of `iroh_docs::NamespaceId`, without any wire change.
