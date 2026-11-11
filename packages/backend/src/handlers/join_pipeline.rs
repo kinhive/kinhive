@@ -328,7 +328,7 @@ pub async fn import_and_start_sync(
         AppError::bad_request("failed to import ticket")
     })?;
 
-    spawn_sync_supervisor(doc.clone(), ticket_nodes);
+    spawn_sync_supervisor(doc.clone(), ticket_nodes, state.auth.clone());
 
     Ok(ImportedDoc {
         doc,
@@ -371,7 +371,7 @@ pub async fn resume_joined_doc_syncs(state: &AppState, removed_share_ids: &BTree
         .await
         {
             Ok(Ok(doc)) => {
-                spawn_sync_supervisor(doc, nodes);
+                spawn_sync_supervisor(doc, nodes, state.auth.clone());
             }
             Ok(Err(err)) => {
                 tracing::error!(share_id = %row.share_id, error = %err, "failed to re-import doc for sync resume");
@@ -396,6 +396,24 @@ const SESSION_REBUILD_MAX: std::time::Duration = std::time::Duration::from_secs(
 /// Period of the supervisor's housekeeping tick.
 const SUPERVISOR_TICK: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// Whether any ticket peer currently holds a live gossip connection to us.
+///
+/// This is the supervisor's liveness input, and it is a *state* reading rather
+/// than an event: the docs engine emits `NeighborUp`/`NeighborDown` as edges
+/// that are never replayed, so a subscriber that attaches after the join's own
+/// edge never learns the space is connected and re-dials a healthy peer
+/// forever. A gossip connection, by contrast, is held for as long as the two
+/// nodes are neighbours and is torn down within a tick of one of them leaving,
+/// so polling it answers "is this space connected right now" without depending
+/// on when the supervisor started listening.
+fn has_live_gossip_peer(auth: &crate::auth::AuthHook, peers: &[iroh::EndpointAddr]) -> bool {
+    peers.iter().any(|peer| {
+        auth.live_connections(&peer.id)
+            .iter()
+            .any(|conn| conn.alpn() == iroh_gossip::ALPN)
+    })
+}
+
 /// Keep a joined space connected to the peers its ticket names.
 ///
 /// The joiner's live connection drops whenever the owner process restarts, and
@@ -412,7 +430,11 @@ const SUPERVISOR_TICK: std::time::Duration = std::time::Duration::from_secs(1);
 /// per-peer state for the space and `start_sync` registers it again, which is
 /// what a process restart does for the whole node. The task ends with the
 /// doc's event stream (docs engine shutdown).
-pub fn spawn_sync_supervisor(doc: iroh_docs::api::Doc, peers: Vec<iroh::EndpointAddr>) {
+pub fn spawn_sync_supervisor(
+    doc: iroh_docs::api::Doc,
+    peers: Vec<iroh::EndpointAddr>,
+    auth: crate::auth::AuthHook,
+) {
     if peers.is_empty() {
         return;
     }
@@ -428,9 +450,6 @@ pub fn spawn_sync_supervisor(doc: iroh_docs::api::Doc, peers: Vec<iroh::Endpoint
                 return;
             }
         };
-        let mut neighbors = std::collections::HashSet::new();
-        // Start of the round the engine has not reported a result for.
-        let mut round: Option<Instant> = None;
         let mut redial = NEIGHBOR_REDIAL_INITIAL;
         let mut next_redial = Instant::now() + redial;
         let mut rebuild = SESSION_REBUILD_INITIAL;
@@ -438,20 +457,20 @@ pub fn spawn_sync_supervisor(doc: iroh_docs::api::Doc, peers: Vec<iroh::Endpoint
         let mut ticker = interval(SUPERVISOR_TICK);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
+        // Both call sites start live sync before spawning this task, so the
+        // first round is already in flight; dialing again here would race it.
+        // A round the supervisor did not start is simply not tracked for the
+        // stall check, which matches what a `NeighborUp`-driven round did.
+        let mut round: Option<Instant> = None;
+        // Whether the space was connected on the previous tick, so a transition
+        // to connected resets the backoff exactly once.
+        let mut was_live = false;
+
         loop {
             tokio::select! {
                 event = events.next() => match event {
-                    Some(Ok(LiveEvent::NeighborUp(peer))) => {
-                        neighbors.insert(peer);
-                        round.get_or_insert_with(Instant::now);
-                    }
-                    Some(Ok(LiveEvent::NeighborDown(peer))) => {
-                        neighbors.remove(&peer);
-                    }
                     Some(Ok(LiveEvent::SyncFinished(_))) => {
                         round = None;
-                        redial = NEIGHBOR_REDIAL_INITIAL;
-                        next_redial = Instant::now() + redial;
                         rebuild = SESSION_REBUILD_INITIAL;
                     }
                     Some(_) => {}
@@ -459,6 +478,17 @@ pub fn spawn_sync_supervisor(doc: iroh_docs::api::Doc, peers: Vec<iroh::Endpoint
                 },
                 _ = ticker.tick() => {
                     let now = Instant::now();
+                    let live = has_live_gossip_peer(&auth, &peers);
+                    if live && !was_live {
+                        // A live neighbor is the only thing that resets the
+                        // re-dial backoff; a round that merely finished leaves
+                        // it growing, so a space that keeps failing to reach
+                        // its peer does not dial every few seconds forever.
+                        redial = NEIGHBOR_REDIAL_INITIAL;
+                        next_redial = now + redial;
+                    }
+                    was_live = live;
+
                     let stalled = round
                         .is_some_and(|started| now.duration_since(started) >= SYNC_ROUND_TIMEOUT);
                     if stalled {
@@ -475,7 +505,7 @@ pub fn spawn_sync_supervisor(doc: iroh_docs::api::Doc, peers: Vec<iroh::Endpoint
                             next_rebuild = now + rebuild;
                             rebuild = (rebuild * 2).min(SESSION_REBUILD_MAX);
                         }
-                    } else if round.is_none() && neighbors.is_empty() && now >= next_redial {
+                    } else if round.is_none() && !live && now >= next_redial {
                         tracing::info!(share_id = %doc.id(), "re-dialing ticket peers of a joined space without live neighbors");
                         if let Err(err) = doc.start_sync(peers.clone()).await {
                             tracing::warn!(share_id = %doc.id(), error = %err, "failed to re-dial doc sync");
