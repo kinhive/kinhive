@@ -44,3 +44,7 @@ http = "1"
 http-body-util = "0.1"
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
+# `iroh::test_utils::run_relay_server` backs the relay-only fetch test: the
+# defect only reproduces when the blob path crosses a relay instead of a direct
+# dial.
+iroh = { version = "1.4.1", features = ["test-utils"] }

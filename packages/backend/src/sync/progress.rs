@@ -90,6 +90,43 @@ impl ReadSyncManager {
         );
     }
 
+    /// Update progress for a share unless the last cycle failed.
+    ///
+    /// The sync loop retries every interval, so a failed cycle would otherwise
+    /// be overwritten by the next cycle's first phase before anyone sampled it:
+    /// the share reads as `applying-plan` with no progress forever. A failure
+    /// stays visible until a cycle gets far enough to report real progress —
+    /// [`Self::set_progress`] from the per-file loop or [`Self::set_error`]
+    /// again — which is what a successful retry does.
+    pub async fn set_progress_unless_error(
+        &self,
+        share_id: &str,
+        phase: SyncPhase,
+        processed_items: u64,
+        total_items: Option<u64>,
+        message: String,
+    ) {
+        let mut progress = self.progress.lock().await;
+        if progress
+            .get(share_id)
+            .is_some_and(|current| current.is_error)
+        {
+            return;
+        }
+        progress.insert(
+            share_id.to_string(),
+            SyncProgress {
+                share_id: share_id.to_string(),
+                phase,
+                processed_items,
+                total_items,
+                updated_at: std::time::SystemTime::now(),
+                message,
+                is_error: false,
+            },
+        );
+    }
+
     /// Mark a share's sync as failed with the given error message.
     pub async fn set_error(&self, share_id: &str, message: String) {
         let mut progress = self.progress.lock().await;

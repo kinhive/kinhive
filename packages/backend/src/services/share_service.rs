@@ -248,7 +248,7 @@ pub async fn sync_read_mirror_once(
     // incoming shared paths can detect collisions correctly.
     state
         .read_sync
-        .set_progress(
+        .set_progress_unless_error(
             &share_id,
             SyncPhase::DiscoveringLocalState,
             0,
@@ -299,7 +299,7 @@ pub async fn sync_read_mirror_once(
     let mut index_hashes: Vec<iroh_blobs::Hash> = Vec::new();
     state
         .read_sync
-        .set_progress(
+        .set_progress_unless_error(
             &share_id,
             SyncPhase::FetchingManifest,
             0,
@@ -457,9 +457,12 @@ pub async fn sync_read_mirror_once(
     // Build a map of true file sizes from meta:file: entries.
     let meta_sizes = fetch_meta_sizes(&doc, &state.blobs).await;
 
+    // A cycle that failed keeps its error visible while the next one retries:
+    // resetting the phase to `applying-plan` before any work is done would hide
+    // the failure behind a cycle that never advances.
     state
         .read_sync
-        .set_progress(
+        .set_progress_unless_error(
             &share_id,
             SyncPhase::ApplyingPlan,
             0,
@@ -470,6 +473,7 @@ pub async fn sync_read_mirror_once(
     emit_sync_progress_updated_if_needed(state, &share_id, 0, Some(total_items)).await;
 
     let mut apply_batch = Vec::with_capacity(plan.actions.len());
+    let mut fetch_failures: Vec<(String, String)> = Vec::new();
     for action in plan.actions {
         let action_rel: Option<&str> = match &action {
             crate::reconciler::ReconciliationAction::Create { relative_path, .. } => {
@@ -494,18 +498,40 @@ pub async fn sync_read_mirror_once(
                 if action_rel.and_then(|r| meta_sizes.get(r)).copied() == Some(0) {
                     Some(Bytes::new())
                 } else {
-                    let (bytes, _) = crate::sync::multi_source_download::get_bytes_multi_source(
+                    match crate::sync::multi_source_download::get_bytes_multi_source(
                         state,
                         &share_id,
                         content_hash,
                     )
-                    .await?;
-                    Some(bytes)
+                    .await
+                    {
+                        Ok((bytes, _)) => Some(bytes),
+                        Err(err) => {
+                            // One un-fetchable blob must not abandon the rest of
+                            // the plan: record it against its path and continue,
+                            // so the other files still materialize.
+                            let path = action_rel.unwrap_or_default().to_string();
+                            let cause = format!("{err:#}");
+                            state
+                                .mirror_state
+                                .record_conflict(
+                                    &share_id,
+                                    &path,
+                                    crate::mirror_state::ConflictKind::ContentFetchFailed,
+                                    &cause,
+                                )
+                                .await?;
+                            fetch_failures.push((path, cause));
+                            None
+                        }
+                    }
                 }
             }
             crate::reconciler::ReconciliationAction::Delete { .. } => None,
         };
-        apply_batch.push(FsApplyWork { action, bytes });
+        if bytes.is_some() || action_rel.is_none() {
+            apply_batch.push(FsApplyWork { action, bytes });
+        }
     }
 
     let name_rows = state
@@ -623,6 +649,26 @@ pub async fn sync_read_mirror_once(
                 &conflict.details,
             )
             .await?;
+    }
+
+    // A cycle that could not fetch every blob is an error the operator has to
+    // see: the files it did apply stay applied, and the phase says why the rest
+    // are missing instead of reporting a completed mirror.
+    if !fetch_failures.is_empty() {
+        let missing = fetch_failures.len();
+        let first = &fetch_failures[0];
+        state
+            .read_sync
+            .set_error(
+                &share_id,
+                format!(
+                    "{missing} of {total_items} shared file(s) could not be fetched; \
+                     first is '{}': {}",
+                    first.0, first.1
+                ),
+            )
+            .await;
+        return Ok(());
     }
 
     state

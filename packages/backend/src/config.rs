@@ -31,6 +31,8 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
 /// | `STORE_SNAPSHOT_THRESHOLD` | 100 | count | Events before projection snapshot |
 /// | `MIRROR_CURSOR_BATCH_SIZE` | 2048 | count | Mirror cursor page size |
 /// | `MAX_CONCURRENT_DOWNLOADS` | 3 | count | Max concurrent provider download attempts |
+/// | `PROVIDER_CONNECT_TIMEOUT_MS` | 30000 | milliseconds | Time allowed to connect to one blob provider before failing over |
+/// | `CONTENT_FETCH_TIMEOUT_SECS` | 600 | seconds | Upper bound on one blob fetch across all its providers |
 /// | `COMPACTION_EVENT_THRESHOLD` | 5000 | count | New events since the last compaction that force an early pass |
 /// | `INVITE_LINK_RETENTION_DAYS` | 30 | days | Retention of an expired pending invite link, measured from its redeem deadline |
 /// | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | 3600 | seconds | Interval between expired invite-link prune passes |
@@ -67,6 +69,15 @@ pub struct AppConfig {
     // ── Multi-source download ────────────────────────────────────────────
     /// Max concurrent provider download attempts when racing providers.
     pub max_concurrent_downloads: usize,
+    /// Time allowed to connect to one provider before failing over to the next.
+    ///
+    /// A provider reached over a relay completes its QUIC handshake through the
+    /// relay server, which routinely takes longer than a direct dial on the
+    /// local network; a timeout shorter than that path fails every relay-only
+    /// provider before it can answer.
+    pub provider_connect_timeout: Duration,
+    /// Upper bound on one blob fetch across all of its providers.
+    pub content_fetch_timeout: Duration,
 
     // ── Event stream compaction ───────────────────────────────────────────
     /// Min age before events are eligible for deletion during compaction.
@@ -104,6 +115,10 @@ impl AppConfig {
         let mirror_cursor_batch_size =
             env_parse::<usize>("MIRROR_CURSOR_BATCH_SIZE").unwrap_or(2048);
         let max_concurrent_downloads = env_parse::<usize>("MAX_CONCURRENT_DOWNLOADS").unwrap_or(3);
+        let provider_connect_timeout_ms =
+            env_parse::<u64>("PROVIDER_CONNECT_TIMEOUT_MS").unwrap_or(30_000);
+        let content_fetch_timeout_secs =
+            env_parse::<u64>("CONTENT_FETCH_TIMEOUT_SECS").unwrap_or(600);
         let event_stream_retention_days =
             env_parse::<i64>("EVENT_STREAM_RETENTION_DAYS").unwrap_or(90);
         let compaction_idle_threshold_secs =
@@ -127,6 +142,8 @@ impl AppConfig {
             store_snapshot_threshold: store_snapshot_threshold.max(1),
             mirror_cursor_batch_size: mirror_cursor_batch_size.max(1),
             max_concurrent_downloads: max_concurrent_downloads.max(1),
+            provider_connect_timeout: Duration::from_millis(provider_connect_timeout_ms.max(100)),
+            content_fetch_timeout: Duration::from_secs(content_fetch_timeout_secs.max(1)),
             event_stream_retention_days: event_stream_retention_days.max(1),
             compaction_idle_threshold_secs: compaction_idle_threshold_secs.max(1),
             compaction_interval_days: compaction_interval_days.max(1),
@@ -149,6 +166,8 @@ impl AppConfig {
             store_snapshot_threshold = self.store_snapshot_threshold,
             mirror_cursor_batch_size = self.mirror_cursor_batch_size,
             max_concurrent_downloads = self.max_concurrent_downloads,
+            provider_connect_timeout_ms = self.provider_connect_timeout.as_millis() as u64,
+            content_fetch_timeout_secs = self.content_fetch_timeout.as_secs(),
             event_stream_retention_days = self.event_stream_retention_days,
             compaction_idle_threshold_secs = self.compaction_idle_threshold_secs,
             compaction_interval_days = self.compaction_interval_days,
@@ -173,6 +192,8 @@ impl Default for AppConfig {
             store_snapshot_threshold: 100,
             mirror_cursor_batch_size: 2048,
             max_concurrent_downloads: 3,
+            provider_connect_timeout: Duration::from_secs(30),
+            content_fetch_timeout: Duration::from_secs(600),
             event_stream_retention_days: 90,
             compaction_idle_threshold_secs: 120,
             compaction_interval_days: 30,
@@ -226,6 +247,9 @@ mod tests {
         assert_eq!(cfg.store_max_activity_events, 200);
         assert_eq!(cfg.store_snapshot_threshold, 100);
         assert_eq!(cfg.mirror_cursor_batch_size, 2048);
+        assert_eq!(cfg.max_concurrent_downloads, 3);
+        assert_eq!(cfg.provider_connect_timeout, Duration::from_secs(30));
+        assert_eq!(cfg.content_fetch_timeout, Duration::from_secs(600));
         assert_eq!(cfg.event_stream_retention_days, 90);
         assert_eq!(cfg.compaction_idle_threshold_secs, 120);
         assert_eq!(cfg.compaction_interval_days, 30);
@@ -247,6 +271,9 @@ mod tests {
                 ("STORE_MAX_ACTIVITY_EVENTS", "500"),
                 ("STORE_SNAPSHOT_THRESHOLD", "250"),
                 ("MIRROR_CURSOR_BATCH_SIZE", "4096"),
+                ("MAX_CONCURRENT_DOWNLOADS", "5"),
+                ("PROVIDER_CONNECT_TIMEOUT_MS", "45000"),
+                ("CONTENT_FETCH_TIMEOUT_SECS", "120"),
                 ("EVENT_STREAM_RETENTION_DAYS", "45"),
                 ("COMPACTION_IDLE_THRESHOLD_SECS", "300"),
                 ("COMPACTION_INTERVAL_DAYS", "7"),
@@ -265,6 +292,9 @@ mod tests {
                 assert_eq!(cfg.store_max_activity_events, 500);
                 assert_eq!(cfg.store_snapshot_threshold, 250);
                 assert_eq!(cfg.mirror_cursor_batch_size, 4096);
+                assert_eq!(cfg.max_concurrent_downloads, 5);
+                assert_eq!(cfg.provider_connect_timeout, Duration::from_secs(45));
+                assert_eq!(cfg.content_fetch_timeout, Duration::from_secs(120));
                 assert_eq!(cfg.event_stream_retention_days, 45);
                 assert_eq!(cfg.compaction_idle_threshold_secs, 300);
                 assert_eq!(cfg.compaction_interval_days, 7);
@@ -305,6 +335,9 @@ mod tests {
                 ("STORE_MAX_ACTIVITY_EVENTS", "0"),
                 ("STORE_SNAPSHOT_THRESHOLD", "0"),
                 ("MIRROR_CURSOR_BATCH_SIZE", "0"),
+                ("MAX_CONCURRENT_DOWNLOADS", "0"),
+                ("PROVIDER_CONNECT_TIMEOUT_MS", "0"),
+                ("CONTENT_FETCH_TIMEOUT_SECS", "0"),
                 ("EVENT_STREAM_RETENTION_DAYS", "0"),
                 ("COMPACTION_IDLE_THRESHOLD_SECS", "0"),
                 ("COMPACTION_INTERVAL_DAYS", "0"),
@@ -323,6 +356,9 @@ mod tests {
                 assert_eq!(cfg.store_max_activity_events, 1);
                 assert_eq!(cfg.store_snapshot_threshold, 1);
                 assert_eq!(cfg.mirror_cursor_batch_size, 1);
+                assert_eq!(cfg.max_concurrent_downloads, 1);
+                assert_eq!(cfg.provider_connect_timeout, Duration::from_millis(100));
+                assert_eq!(cfg.content_fetch_timeout, Duration::from_secs(1));
                 assert_eq!(cfg.event_stream_retention_days, 1);
                 assert_eq!(cfg.compaction_idle_threshold_secs, 1);
                 assert_eq!(cfg.compaction_interval_days, 1);

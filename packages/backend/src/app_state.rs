@@ -37,7 +37,7 @@ pub struct AppState {
     pub ticket_seq: Arc<AtomicU64>,
     pub content_providers: ContentProviderRegistry,
     pub download_stats: DownloadStatsTracker,
-    pub content_downloader: iroh_blobs::api::downloader::Downloader,
+    pub content_fetcher: crate::sync::multi_source_download::ContentFetcher,
     pub blob_share_index: blob_auth::BlobShareIndex,
     /// Notifies the enforcement task when a new entitlement with an expiry is created.
     pub expiry_notify: Arc<tokio::sync::Notify>,

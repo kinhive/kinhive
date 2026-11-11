@@ -49,6 +49,8 @@ impl PathKind {
 pub enum ConflictKind {
     IncomingSharedPathBlocked,
     FileSystemApplyError,
+    /// The blob of an incoming file could not be fetched from any provider.
+    ContentFetchFailed,
     /// Unknown conflict kind from a newer protocol version.
     Unknown,
 }
@@ -58,6 +60,7 @@ impl ConflictKind {
         match self {
             ConflictKind::IncomingSharedPathBlocked => "incoming_shared_path_blocked",
             ConflictKind::FileSystemApplyError => "filesystem_apply_error",
+            ConflictKind::ContentFetchFailed => "content_fetch_failed",
             ConflictKind::Unknown => "unknown",
         }
     }
@@ -66,6 +69,7 @@ impl ConflictKind {
         match value {
             "incoming_shared_path_blocked" => Ok(ConflictKind::IncomingSharedPathBlocked),
             "filesystem_apply_error" => Ok(ConflictKind::FileSystemApplyError),
+            "content_fetch_failed" => Ok(ConflictKind::ContentFetchFailed),
             other => {
                 tracing::warn!(kind = other, "unknown conflict kind, treating as Unknown");
                 Ok(ConflictKind::Unknown)

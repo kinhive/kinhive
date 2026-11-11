@@ -70,6 +70,18 @@ impl ClusterNode {
     }
 }
 
+/// How a cluster node reaches its peers.
+///
+/// [`NodeTransport::Direct`] binds loopback sockets and dials them directly;
+/// [`NodeTransport::RelayOnly`] clears every IP transport so the only path to a
+/// peer is the relay server, which is the shape a joiner on a different network
+/// gets when hole punching fails.
+#[derive(Clone)]
+pub enum NodeTransport {
+    Direct,
+    RelayOnly { relay_map: iroh::RelayMap },
+}
+
 /// In-process multi-peer cluster for exercising real Iroh blob transfer
 /// between backends on loopback.
 pub struct TestDownloadCluster {
@@ -80,23 +92,38 @@ impl TestDownloadCluster {
     /// Spin up `n` backends sharing a single in-memory address lookup so
     /// every node can dial every other node by `EndpointId` alone.
     pub async fn start(n: usize) -> Result<Self> {
+        Self::start_with(n, NodeTransport::Direct).await
+    }
+
+    /// Spin up `n` backends, all of them on `transport`.
+    pub async fn start_with(n: usize, transport: NodeTransport) -> Result<Self> {
         assert!(n >= 1, "TestDownloadCluster requires at least one node");
+        let relay_only = matches!(transport, NodeTransport::RelayOnly { .. });
         let address_lookup = MemoryLookup::new();
         let mut nodes = Vec::with_capacity(n);
         for _ in 0..n {
-            nodes.push(spawn_cluster_node(address_lookup.clone()).await?);
+            nodes.push(spawn_cluster_node(address_lookup.clone(), transport.clone()).await?);
         }
-        // Wait for every endpoint to bind real sockets so its EndpointAddr
-        // contains direct addresses we can publish into the shared lookup.
-        // `Endpoint::online()` waits for relay status, which we have disabled,
-        // so poll `watch_addr()` until at least one IP transport appears.
+        // Wait until every endpoint has a usable address to publish. A direct
+        // node needs its bound UDP socket (`Endpoint::online()` waits for relay
+        // status, which a relay-disabled endpoint never reports); a relay-only
+        // node has no IP transport at all and needs its relay registration.
         for node in &nodes {
-            tokio::time::timeout(
-                std::time::Duration::from_secs(5),
-                wait_for_direct_addrs(&node.state.endpoint),
-            )
-            .await
-            .context("endpoint never produced direct addresses")?;
+            if relay_only {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(30),
+                    node.state.endpoint.online(),
+                )
+                .await
+                .context("relay-only endpoint never registered with the relay")?;
+            } else {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    wait_for_direct_addrs(&node.state.endpoint),
+                )
+                .await
+                .context("endpoint never produced direct addresses")?;
+            }
         }
         // Publish each node's addressing info into the shared lookup so peers
         // can resolve EndpointId → EndpointAddr without DNS or relay.
@@ -157,6 +184,53 @@ impl TestDownloadCluster {
                 .context("emit trust grant on grantee")?;
         }
         Ok(())
+    }
+
+    /// Grant `can_sync_from` for `space_id` from a provider id that has no
+    /// endpoint in this cluster, recorded on the consumer alone.
+    ///
+    /// Trust is read from the grantee's own view of the granter's grants, so a
+    /// single event is enough to make the registry offer the provider.
+    pub async fn grant_trust_from_absent(&self, provider_id: &str, space_id: &str) -> Result<()> {
+        let consumer_id = self.nodes[0].state.our_node_id.clone();
+        let event = trust_event(
+            format!("{provider_id}:{consumer_id}"),
+            TrustEvent::SpaceTrustGranted {
+                granter_node_id: provider_id.to_string(),
+                grantee_node_id: consumer_id,
+                space_id: space_id.to_string(),
+                capabilities: TrustCaps {
+                    can_discover: true,
+                    can_sync_from: true,
+                },
+            },
+        );
+        emit_strict(&self.nodes[0].state.ticket_store, &[event])
+            .await
+            .context("emit trust grant from an absent provider")?;
+        Ok(())
+    }
+
+    /// Ingest `data` into `provider_idx`'s local blob store without registering
+    /// any consumer for it. Returns the blob hash.
+    pub async fn ingest_blob(&self, provider_idx: usize, data: Bytes) -> Result<Hash> {
+        let provider = &self.nodes[provider_idx];
+        let tag = provider
+            .state
+            .blobs
+            .add_bytes(data)
+            .temp_tag()
+            .await
+            .context("add bytes")?;
+        let hash = tag.hash();
+        provider
+            .state
+            .blobs
+            .tags()
+            .set(hash.to_string(), hash)
+            .await
+            .context("persist blob tag")?;
+        Ok(hash)
     }
 
     /// Ingest `data` into `provider_idx`'s local blob store and register it
@@ -233,7 +307,10 @@ impl TestDownloadCluster {
     }
 }
 
-async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode> {
+async fn spawn_cluster_node(
+    address_lookup: MemoryLookup,
+    transport: NodeTransport,
+) -> Result<ClusterNode> {
     let data_dir = tempfile::tempdir()?;
     let path = data_dir.path();
     std::fs::create_dir_all(path.join("blobs"))?;
@@ -241,14 +318,19 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
 
     let auth_hook = AuthHook::new();
 
-    // Loopback only: relay disabled, address lookup via shared MemoryLookup.
-    let endpoint = Endpoint::builder(iroh::endpoint::presets::Minimal)
-        .relay_mode(RelayMode::Disabled)
+    // Direct nodes dial loopback sockets; relay-only nodes have no IP transport
+    // at all, so the relay server is their only path to a peer.
+    let mut builder = Endpoint::builder(iroh::endpoint::presets::Minimal)
         .address_lookup(address_lookup.clone())
-        .hooks(auth_hook.clone())
-        .bind()
-        .await
-        .context("bind endpoint")?;
+        .hooks(auth_hook.clone());
+    builder = match transport {
+        NodeTransport::Direct => builder.relay_mode(RelayMode::Disabled),
+        NodeTransport::RelayOnly { relay_map, .. } => builder
+            .relay_mode(RelayMode::Custom(relay_map))
+            .ca_tls_config(iroh::tls::CaTlsConfig::insecure_skip_verify())
+            .clear_ip_transports(),
+    };
+    let endpoint = builder.bind().await.context("bind endpoint")?;
 
     let fs_store = FsStore::load(path.join("blobs"))
         .await
@@ -310,8 +392,7 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
 
     let our_node_id = endpoint.id().to_string();
 
-    let content_downloader = kinhive_backend::sync::multi_source_download::build_content_downloader(
-        &blobs_store,
+    let content_fetcher = kinhive_backend::sync::multi_source_download::ContentFetcher::new(
         &endpoint,
         &AppConfig::default(),
     );
@@ -331,7 +412,7 @@ async fn spawn_cluster_node(address_lookup: MemoryLookup) -> Result<ClusterNode>
         ticket_seq: Arc::new(AtomicU64::new(1)),
         content_providers,
         download_stats: DownloadStatsTracker::new(),
-        content_downloader,
+        content_fetcher,
         blob_share_index,
         expiry_notify: Arc::new(Notify::new()),
         compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
