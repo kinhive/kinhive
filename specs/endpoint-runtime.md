@@ -90,3 +90,21 @@ commonly open at once (e.g. after hole punching completes), so address-only infe
 name the path that actually carries application data. iroh 1.4's path selection can: the
 connection's selected path is the real transport. When only addresses are known, an open
 direct path is preferred because path selection transmits over direct in preference to relay.
+
+## § Custom ALPN Stream Timeouts
+
+`/kinhive/entitlement-claim/1` (`packages/backend/src/protocol/entitlement_claim.rs`) and
+`/kinhive/reshare-write/1` (`packages/backend/src/protocol/reshare_write.rs`) are single
+request/response sub-protocols accepted outside the `AuthHook` whitelist so foreign joiners
+and downstream writers can present application-level credentials.
+
+- **IROH-005 (MUST).** Server-side `accept` handlers on `/kinhive/entitlement-claim/1` and
+  `/kinhive/reshare-write/1` MUST bound stream opening (`accept_bi`), request reading
+  (`read_to_end`) and response writing (`write_all`) by a stream I/O timeout (`10 s`, closing
+  stalled connections with code `408`) and MUST bound post-reply close waiting by a short
+  close-grace window (`2 s`, closing connections a peer keeps open afterwards), so idle or
+  stalled peers cannot hold spawned router tasks and QUIC connection state alive indefinitely.
+  Bound tests: `packages/backend/tests/alpn_timeouts.rs`
+  (`entitlement_claim_closes_after_grace_when_peer_holds_connection_open`,
+  `entitlement_claim_aborts_connection_that_never_opens_a_stream`,
+  `reshare_write_aborts_stalled_incomplete_request_stream`).

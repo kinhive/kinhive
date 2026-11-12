@@ -14,7 +14,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use iroh::{
     Endpoint, EndpointAddr,
-    endpoint::Connection,
+    endpoint::{Connection, VarInt},
     protocol::{AcceptError, ProtocolHandler},
 };
 use iroh_docs::api::DocsApi;
@@ -33,6 +33,9 @@ pub const RESHARE_WRITE_ALPN: &[u8] = b"/kinhive/reshare-write/1";
 
 /// Maximum request/response payload size (bytes).
 const MAX_PAYLOAD_BYTES: usize = 256 * 1024;
+
+/// Upper bound on stream setup, request read and response write per connection.
+const STREAM_IO_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long the handler keeps the connection open after replying, so the close
 /// frame does not race the sender's read.
@@ -211,15 +214,30 @@ impl ProtocolHandler for ReshareWriteHandler {
     async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
         let remote_id = conn.remote_id().to_string();
 
-        let (mut send, mut recv) = conn
-            .accept_bi()
+        let (mut send, mut recv) = match tokio::time::timeout(STREAM_IO_TIMEOUT, conn.accept_bi())
             .await
-            .map_err(|e| io::Error::other(format!("accept_bi failed: {e}")))?;
+        {
+            Ok(Ok(streams)) => streams,
+            Ok(Err(e)) => return Err(io::Error::other(format!("accept_bi failed: {e}")).into()),
+            Err(_) => {
+                conn.close(VarInt::from_u32(408), b"request timeout");
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "accept_bi timed out").into());
+            }
+        };
 
-        let payload = recv
-            .read_to_end(MAX_PAYLOAD_BYTES)
-            .await
-            .map_err(|e| io::Error::other(format!("read failed: {e}")))?;
+        let payload = match tokio::time::timeout(
+            STREAM_IO_TIMEOUT,
+            recv.read_to_end(MAX_PAYLOAD_BYTES),
+        )
+        .await
+        {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(e)) => return Err(io::Error::other(format!("read failed: {e}")).into()),
+            Err(_) => {
+                conn.close(VarInt::from_u32(408), b"request timeout");
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "read timed out").into());
+            }
+        };
 
         let response = match serde_json::from_slice::<ReshareWriteRequest>(&payload) {
             Ok(request) => self.process(remote_id, request).await,
@@ -231,13 +249,23 @@ impl ProtocolHandler for ReshareWriteHandler {
 
         let bytes = serde_json::to_vec(&response)
             .map_err(|e| io::Error::other(format!("serialize response failed: {e}")))?;
-        send.write_all(&bytes)
-            .await
-            .map_err(|e| io::Error::other(format!("write failed: {e}")))?;
+        match tokio::time::timeout(STREAM_IO_TIMEOUT, send.write_all(&bytes)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => return Err(io::Error::other(format!("write failed: {e}")).into()),
+            Err(_) => {
+                conn.close(VarInt::from_u32(408), b"request timeout");
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "write timed out").into());
+            }
+        }
         send.finish()
             .map_err(|e| io::Error::other(format!("finish failed: {e}")))?;
 
-        let _ = tokio::time::timeout(CLOSE_GRACE, conn.closed()).await;
+        if tokio::time::timeout(CLOSE_GRACE, conn.closed())
+            .await
+            .is_err()
+        {
+            conn.close(VarInt::from_u32(0), b"done");
+        }
         Ok(())
     }
 }
