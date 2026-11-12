@@ -337,7 +337,7 @@ jobs:
           PID_FMT=$!
           cargo fmt --manifest-path packages/backend/Cargo.toml --all --check &
           PID_RFMT=$!
-          cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings &
+          cargo clippy --workspace -- -D warnings &
           PID_CLIP=$!
           wait $PID_LINT $PID_FMT $PID_RFMT $PID_CLIP
 
@@ -349,7 +349,7 @@ jobs:
         uses: taiki-e/install-action@nextest
 
       - name: Rust Unit Tests
-        run: cargo nextest run --manifest-path packages/backend/Cargo.toml --lib
+        run: cargo nextest run --workspace --lib
 
       - name: Rust Memory Budget Tests
         run: pnpm test:backend:memory
@@ -529,7 +529,7 @@ jobs:
       # last step, so the artifacts must still be on disk when the job closes.
       - name: Backend Integration Tests
         if: matrix.suite == 'integration'
-        run: cargo nextest run --manifest-path packages/backend/Cargo.toml --profile ci --test '*'
+        run: cargo nextest run --workspace --profile ci --test '*'
 
       # --- Release and browser suite ---
       - name: Run CI Test Suite

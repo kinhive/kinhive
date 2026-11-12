@@ -88,7 +88,7 @@ jobs:
       # Every test target, not just the library: the crate-rename break lived in
       # a test file, and `--tests` is what compiles those.
       - name: Compile Backend Test Targets
-        run: cargo check --manifest-path packages/backend/Cargo.toml --tests
+        run: cargo check --workspace --tests
 
       # The type-check lives in the web build; running it here keeps a generated
       # OpenAPI or type break off the default branch too.
