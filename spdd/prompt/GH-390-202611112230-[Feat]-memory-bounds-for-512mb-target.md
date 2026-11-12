@@ -36,9 +36,9 @@ Story: GH-390, child of initiative GH-391. This branch stacks on `fix/389-fetch-
 
 7. **`packages/backend/tests/memory_budget.rs`** — two tests:
    - `memory_budget_c4_blob_fetch_growth_is_flat_in_blob_size` — fetch a 32 MiB and a 256 MiB blob
-     into a joined replica and assert growth is comparable, within `C4_BLOB_FETCH_BUDGET_KB`.
+     into a joined replica and assert growth is comparable, within `C4_BLOB_FETCH_BUDGET_KIB`.
    - `memory_budget_c5_unreachable_peers_stay_bounded` — 50 unreachable peers, several fetch
-     cycles, assert peak within `C5_UNREACHABLE_PEERS_BUDGET_KB` and that the ledger stayed capped.
+     cycles, assert peak within `C5_UNREACHABLE_PEERS_BUDGET_KIB` and that the ledger stayed capped.
 
 ## Constraints
 

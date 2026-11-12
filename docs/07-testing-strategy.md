@@ -116,7 +116,7 @@ Components covered:
 
 Budget thresholds include 15% tolerance. Budgets are defined as constants in the test file.
 
-**Regression threshold policy:** If peak RSS exceeds the budget constant by any amount, the test fails with a detailed sample report showing RSS at each measurement point. To update budgets after intentional changes, run the tests, capture the new baseline, and update the `*_BUDGET_KB` / `*_GROWTH_KB` constants with 15% headroom.
+**Regression threshold policy:** If peak RSS exceeds the budget constant by any amount, the test fails with a detailed sample report showing RSS at each measurement point. To update budgets after intentional changes, run the tests, capture the new baseline, and update the `*_BUDGET_KIB` / `*_GROWTH_KIB` constants with 15% headroom.
 
 ## Running Tests Locally
 

@@ -36,14 +36,14 @@ use test_download_cluster::TestDownloadCluster;
 // These are initial conservative budgets. After baseline measurements,
 // tighten them. 15% tolerance is built into the values.
 
-/// Max peak RSS for reconciler with 10k rename-heavy files (KB).
-const RECONCILER_10K_RENAME_BUDGET_KB: u64 = 150 * 1024; // 150 MiB
+/// Max peak RSS for reconciler with 10k rename-heavy files (KiB).
+const RECONCILER_10K_RENAME_BUDGET_KIB: u64 = 150 * 1024; // 150 MiB
 
-/// Max RSS growth for mirror_state cursor pagination over 100k entries (KB).
-const MIRROR_CURSOR_100K_GROWTH_KB: u64 = 20 * 1024; // 20 MiB growth
+/// Max RSS growth for mirror_state cursor pagination over 100k entries (KiB).
+const MIRROR_CURSOR_100K_GROWTH_KIB: u64 = 20 * 1024; // 20 MiB growth
 
-/// Max RSS growth for reconciler from-cursor with 10k entries (KB).
-const RECONCILER_CURSOR_10K_GROWTH_KB: u64 = 30 * 1024; // 30 MiB growth
+/// Max RSS growth for reconciler from-cursor with 10k entries (KiB).
+const RECONCILER_CURSOR_10K_GROWTH_KIB: u64 = 30 * 1024; // 30 MiB growth
 
 // ── Test isolation ──────────────────────────────────────────────────────────
 
@@ -146,7 +146,7 @@ async fn memory_budget_reconciler_rename_heavy() {
         "reconciliation should produce actions"
     );
 
-    sampler.assert_peak_under(RECONCILER_10K_RENAME_BUDGET_KB);
+    sampler.assert_peak_under(RECONCILER_10K_RENAME_BUDGET_KIB);
 }
 
 /// Reconciler with low_memory config: rename buffer is bounded.
@@ -180,7 +180,7 @@ async fn memory_budget_reconciler_low_memory_bounded() {
     );
 
     // Low-memory config should use less than the full budget
-    sampler.assert_peak_under(RECONCILER_10K_RENAME_BUDGET_KB);
+    sampler.assert_peak_under(RECONCILER_10K_RENAME_BUDGET_KIB);
 }
 
 /// Mirror state cursor pagination over 100k entries: growth must stay flat.
@@ -221,7 +221,7 @@ async fn memory_budget_mirror_cursor_flat() {
     sampler.sample("after_full_iteration");
     assert_eq!(entry_count, 100_000);
 
-    sampler.assert_growth_under(MIRROR_CURSOR_100K_GROWTH_KB);
+    sampler.assert_growth_under(MIRROR_CURSOR_100K_GROWTH_KIB);
 }
 
 /// Reconciler via cursor (plan_reconciliation_from_cursor): growth bounded.
@@ -273,16 +273,16 @@ async fn memory_budget_reconciler_cursor_growth() {
     // Should produce update actions for the 20% changed entries
     assert!(!plan.actions.is_empty(), "should have update actions");
 
-    sampler.assert_growth_under(RECONCILER_CURSOR_10K_GROWTH_KB);
+    sampler.assert_growth_under(RECONCILER_CURSOR_10K_GROWTH_KIB);
 }
 
 // ── BlobShareIndex Memory Budget ─────────────────────────────────────────────
 
-/// Max RSS growth for BlobShareIndex with 100k entries (KB).
+/// Max RSS growth for BlobShareIndex with 100k entries (KiB).
 /// At ~100 bytes per entry (Tier 2 compact representation), 100k entries ≈ 10 MiB.
 /// Budget includes HashMap overhead, SmallVec per-entry cost, and the Vec<Hash>
 /// used to hold 100k hashes during registration.
-const BLOB_SHARE_INDEX_100K_GROWTH_KB: u64 = 40 * 1024; // 40 MiB growth
+const BLOB_SHARE_INDEX_100K_GROWTH_KIB: u64 = 40 * 1024; // 40 MiB growth
 
 /// BlobShareIndex with 100k single-share entries: memory stays within budget.
 ///
@@ -324,7 +324,7 @@ async fn memory_budget_blob_share_index_100k() {
     let result = index.shares_for_hash(&hashes[0]).await;
     assert!(!result.is_empty(), "should find share for registered hash");
 
-    sampler.assert_growth_under(BLOB_SHARE_INDEX_100K_GROWTH_KB);
+    sampler.assert_growth_under(BLOB_SHARE_INDEX_100K_GROWTH_KIB);
 }
 
 /// BlobShareIndex replace_share with 100k entries: stale eviction works.
@@ -426,13 +426,13 @@ async fn memory_budget_blob_share_index_multi_share() {
 /// grows with file count, unlike identity names which are never recorded).
 const NAME_MAP_TINY_FILES: u64 = 100_000;
 
-/// Max RSS growth for a `NameMapIndex` over 100k tiny aliased names (KB).
+/// Max RSS growth for a `NameMapIndex` over 100k tiny aliased names (KiB).
 /// Measured: ~25 MiB (~256 bytes/file); budget adds ~20% for allocator variance.
-const NAME_MAP_INDEX_100K_GROWTH_KB: u64 = 30 * 1024; // 30 MiB growth
+const NAME_MAP_INDEX_100K_GROWTH_KIB: u64 = 30 * 1024; // 30 MiB growth
 
 /// Max RSS growth for the `MirrorStateStore` name-map cache primed with 100k
-/// tiny aliased names (KB). Measured: ~27 MiB (~275 bytes/file, rows included).
-const NAME_MAP_CACHE_100K_GROWTH_KB: u64 = 32 * 1024; // 32 MiB growth
+/// tiny aliased names (KiB). Measured: ~27 MiB (~275 bytes/file, rows included).
+const NAME_MAP_CACHE_100K_GROWTH_KIB: u64 = 32 * 1024; // 32 MiB growth
 
 /// Batch-scoped `NameMapIndex` (Story 71) over 100k tiny aliased files: RAM
 /// stays within budget.
@@ -462,15 +462,15 @@ async fn memory_budget_name_map_index_many_tiny_files() {
         Some(probe_local.as_bytes())
     );
 
-    let growth_kb = sampler.growth();
+    let growth_kib = sampler.growth();
     eprintln!(
-        "name_map index: {} tiny aliased files -> {} KB RSS growth ({} bytes/file)",
+        "name_map index: {} tiny aliased files -> {} KiB RSS growth ({} bytes/file)",
         NAME_MAP_TINY_FILES,
-        growth_kb,
-        growth_kb * 1024 / NAME_MAP_TINY_FILES
+        growth_kib,
+        growth_kib * 1024 / NAME_MAP_TINY_FILES
     );
 
-    sampler.assert_growth_under(NAME_MAP_INDEX_100K_GROWTH_KB);
+    sampler.assert_growth_under(NAME_MAP_INDEX_100K_GROWTH_KIB);
 }
 
 /// `MirrorStateStore` reverse name-map cache (Story 71) primed with 100k tiny
@@ -498,15 +498,15 @@ async fn memory_budget_name_map_cache_prime_many_tiny_files() {
         Some(name_map_wire_path(3).into_bytes())
     );
 
-    let growth_kb = sampler.growth();
+    let growth_kib = sampler.growth();
     eprintln!(
-        "name_map cache: {} tiny aliased files -> {} KB RSS growth ({} bytes/file)",
+        "name_map cache: {} tiny aliased files -> {} KiB RSS growth ({} bytes/file)",
         NAME_MAP_TINY_FILES,
-        growth_kb,
-        growth_kb * 1024 / NAME_MAP_TINY_FILES
+        growth_kib,
+        growth_kib * 1024 / NAME_MAP_TINY_FILES
     );
 
-    sampler.assert_growth_under(NAME_MAP_CACHE_100K_GROWTH_KB);
+    sampler.assert_growth_under(NAME_MAP_CACHE_100K_GROWTH_KIB);
 }
 
 // ── C4 / C5 configurations (initiative #391) ─────────────────────────────────
@@ -516,22 +516,22 @@ async fn memory_budget_name_map_cache_prime_many_tiny_files() {
 // landed (567 MiB for a 600 MiB blob, 795 MiB for 11 dead peers), so a regression
 // that reinstates either vector fails here rather than on a live host.
 
-/// Peak RSS for a node fetching and applying one blob of S ≤ 2 GB (KB).
-const C4_BLOB_FETCH_BUDGET_KB: u64 = 256 * 1024; // 256 MiB
+/// Peak RSS for a node fetching and applying one blob of S ≤ 2 GB (KiB).
+const C4_BLOB_FETCH_BUDGET_KIB: u64 = 256 * 1024; // 256 MiB
 
-/// Peak RSS for a node with K ≤ 50 unreachable peers retrying (KB).
-const C5_UNREACHABLE_PEERS_BUDGET_KB: u64 = 256 * 1024; // 256 MiB
+/// Peak RSS for a node with K ≤ 50 unreachable peers retrying (KiB).
+const C5_UNREACHABLE_PEERS_BUDGET_KIB: u64 = 256 * 1024; // 256 MiB
 
 /// Blob sizes the C4 test measures. The larger one is 8× the smaller, so a
 /// fetch that materialises the blob shows up as an 8× difference in growth.
 const C4_SMALL_BLOB_BYTES: usize = 32 * 1024 * 1024;
 const C4_LARGE_BLOB_BYTES: usize = 256 * 1024 * 1024;
 
-/// Growth the larger blob may add over the smaller one (KB).
+/// Growth the larger blob may add over the smaller one (KiB).
 ///
 /// Streaming costs the same buffer at both sizes; the allowance covers
 /// allocator and store bookkeeping, not the blob itself.
-const C4_FLAT_GROWTH_ALLOWANCE_KB: u64 = 32 * 1024; // 32 MiB
+const C4_FLAT_GROWTH_ALLOWANCE_KIB: u64 = 32 * 1024; // 32 MiB
 
 /// Unreachable peers the C5 test drives. The configuration bounds K at 50.
 const C5_UNREACHABLE_PEERS: usize = 50;
@@ -539,13 +539,13 @@ const C5_UNREACHABLE_PEERS: usize = 50;
 /// Fetch cycles the C5 test runs against the unreachable peers.
 const C5_FETCH_CYCLES: usize = 6;
 
-/// Growth the later cycles may add over the first one (KB).
+/// Growth the later cycles may add over the first one (KiB).
 ///
 /// Every peer is parked after its first failure, so cycles two onward dial
 /// nobody and must add nothing. A fetcher that redialled them would grow with
 /// the cycle count; this is the assertion that distinguishes a bound from a
 /// slower leak.
-const C5_FLAT_GROWTH_ALLOWANCE_KB: u64 = 8 * 1024; // 8 MiB
+const C5_FLAT_GROWTH_ALLOWANCE_KIB: u64 = 8 * 1024; // 8 MiB
 
 /// A provider that cannot be reached fails fast, so the scenario of 50 dead
 /// peers finishes inside the test's own budget.
@@ -652,29 +652,29 @@ async fn memory_budget_c4_blob_fetch_growth_is_flat_in_blob_size() {
     let extra = large_growth.saturating_sub(small_growth);
 
     eprintln!(
-        "C4 blob fetch: {} MiB -> {} KB growth; {} MiB -> {} KB growth (extra {} KB, allowance {} KB)",
+        "C4 blob fetch: {} MiB -> {} KiB growth; {} MiB -> {} KiB growth (extra {} KiB, allowance {} KiB)",
         C4_SMALL_BLOB_BYTES / (1024 * 1024),
         small_growth,
         C4_LARGE_BLOB_BYTES / (1024 * 1024),
         large_growth,
         extra,
-        C4_FLAT_GROWTH_ALLOWANCE_KB
+        C4_FLAT_GROWTH_ALLOWANCE_KIB
     );
 
     assert!(
-        extra <= C4_FLAT_GROWTH_ALLOWANCE_KB,
-        "RSS growth must be flat in blob size: {} MiB added {} KB over {} MiB \
-         (allowance {} KB) — the fetch is materialising the blob",
+        extra <= C4_FLAT_GROWTH_ALLOWANCE_KIB,
+        "RSS growth must be flat in blob size: {} MiB added {} KiB over {} MiB \
+         (allowance {} KiB) — the fetch is materialising the blob",
         C4_LARGE_BLOB_BYTES / (1024 * 1024),
         extra,
         C4_SMALL_BLOB_BYTES / (1024 * 1024),
-        C4_FLAT_GROWTH_ALLOWANCE_KB
+        C4_FLAT_GROWTH_ALLOWANCE_KIB
     );
     assert!(
-        large_growth <= C4_BLOB_FETCH_BUDGET_KB,
-        "C4 budget exceeded: {} KB growth (budget {} KB)",
+        large_growth <= C4_BLOB_FETCH_BUDGET_KIB,
+        "C4 budget exceeded: {} KiB growth (budget {} KiB)",
         large_growth,
-        C4_BLOB_FETCH_BUDGET_KB
+        C4_BLOB_FETCH_BUDGET_KIB
     );
 }
 
@@ -742,8 +742,8 @@ async fn memory_budget_c5_unreachable_peers_stay_bounded() {
     let parked = consumer.retry_ledger.parked();
     let later_growth = sampler.growth().saturating_sub(first_cycle_growth);
     eprintln!(
-        "C5 unreachable peers: {} peers, {} cycles -> {} KB total growth \
-         (first cycle {} KB, later cycles {} KB), {} tracked, {} parked, \
+        "C5 unreachable peers: {} peers, {} cycles -> {} KiB total growth \
+         (first cycle {} KiB, later cycles {} KiB), {} tracked, {} parked, \
          {} provider attempts recorded in total",
         C5_UNREACHABLE_PEERS,
         C5_FETCH_CYCLES,
@@ -771,14 +771,14 @@ async fn memory_budget_c5_unreachable_peers_stay_bounded() {
         "every unreachable peer must be parked instead of redialled"
     );
     assert!(
-        later_growth <= C5_FLAT_GROWTH_ALLOWANCE_KB,
+        later_growth <= C5_FLAT_GROWTH_ALLOWANCE_KIB,
         "RSS must not grow with the cycle count once every peer is parked: \
-         {} later cycles added {} KB (allowance {} KB) — the fetcher is redialling dead peers",
+         {} later cycles added {} KiB (allowance {} KiB) — the fetcher is redialling dead peers",
         C5_FETCH_CYCLES - 1,
         later_growth,
-        C5_FLAT_GROWTH_ALLOWANCE_KB
+        C5_FLAT_GROWTH_ALLOWANCE_KIB
     );
 
-    sampler.assert_peak_under(C5_UNREACHABLE_PEERS_BUDGET_KB);
+    sampler.assert_peak_under(C5_UNREACHABLE_PEERS_BUDGET_KIB);
     cluster.close().await;
 }
