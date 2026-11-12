@@ -51,6 +51,20 @@ async fn removed_space_does_not_resume_after_restart() -> anyhow::Result<()> {
     .await
     .map_err(|_| anyhow::anyhow!("watcher/read-sync not observable while the Space is alive"))?;
 
+    // Captured while the document still exists: after removal nothing can read
+    // the entry back, and the index assertion below needs the hash.
+    let probe_hash =
+        {
+            let doc =
+                node.state.docs.open(doc_id).await?.ok_or_else(|| {
+                    anyhow::anyhow!("the Space's document must exist before removal")
+                })?;
+            doc.get_one(Query::single_latest_per_key().key_exact("file:probe.txt"))
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("probe.txt entry must exist before removal"))?
+                .content_hash()
+        };
+
     let remove_resp = node
         .app
         .clone()
@@ -60,6 +74,11 @@ async fn removed_space_does_not_resume_after_restart() -> anyhow::Result<()> {
         )?)
         .await?;
     assert_eq!(remove_resp.status(), StatusCode::OK);
+
+    assert!(
+        !matches!(node.state.docs.open(doc_id).await, Ok(Some(_))),
+        "removal must drop the Space's document"
+    );
 
     let dir = node.close_returning_dir().await;
     let node = TestNode::start_in(dir).await?;
@@ -77,13 +96,9 @@ async fn removed_space_does_not_resume_after_restart() -> anyhow::Result<()> {
         "a removed Space must stay absent from sharesList after a restart; listed: {listed_ids:?}"
     );
 
-    let doc =
-        node.state.docs.open(doc_id).await?.ok_or_else(|| {
-            anyhow::anyhow!("the iroh doc must be kept across removal and restart")
-        })?;
     assert!(
-        !doc.status().await?.sync,
-        "a removed Space must not re-register live doc sync after a restart"
+        !matches!(node.state.docs.open(doc_id).await, Ok(Some(_))),
+        "a removed Space's document must not reappear after a restart"
     );
     assert!(
         !node.state.watchers.has_watcher(&doc_id).await,
@@ -94,11 +109,6 @@ async fn removed_space_does_not_resume_after_restart() -> anyhow::Result<()> {
         "a removed Space must not restart read-sync after a restart"
     );
 
-    let probe_hash = doc
-        .get_one(Query::single_latest_per_key().key_exact("file:probe.txt"))
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("probe.txt entry must stay in the kept doc"))?
-        .content_hash();
     let share_key = kinhive_backend::blob_auth::ShareId::from_share_id(&share_id);
     assert!(
         !node
@@ -176,12 +186,9 @@ async fn removed_joined_space_does_not_resume_after_restart() -> anyhow::Result<
         "a removed joined Space must stay absent from sharesList after a restart; listed: {listed_ids:?}"
     );
 
-    let doc = node_b.state.docs.open(doc_id).await?.ok_or_else(|| {
-        anyhow::anyhow!("the joined iroh doc must be kept across removal and restart")
-    })?;
     assert!(
-        !doc.status().await?.sync,
-        "a removed joined Space must not re-register live doc sync after a restart"
+        !matches!(node_b.state.docs.open(doc_id).await, Ok(Some(_))),
+        "a removed joined Space's document must not reappear after a restart"
     );
     assert!(
         !node_b.state.watchers.has_watcher(&doc_id).await,
@@ -190,6 +197,10 @@ async fn removed_joined_space_does_not_resume_after_restart() -> anyhow::Result<
     assert!(
         !node_b.state.read_sync.is_running(&doc_id).await,
         "a removed joined Space must not restart read-sync after a restart"
+    );
+    assert!(
+        root_b.path().join("before.txt").exists(),
+        "removal without purge must leave the joiner's materialized files in place"
     );
 
     node_a.close().await;

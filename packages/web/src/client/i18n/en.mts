@@ -154,7 +154,7 @@ export const en = {
 	"details.removeFolder": "Remove folder",
 	"details.removeConfirmTitle": "Remove folder?",
 	"details.removeConfirmBody":
-		"This will disable all active links for this folder. Files on disk will not be deleted.",
+		"This disables all active links for this folder and deletes this device's copy of its data. Files on disk will not be deleted.",
 	"details.removeConfirmWarn": "This action cannot be undone.",
 	"details.removing": "Removing...",
 	"details.remove": "Remove",

@@ -1,34 +1,35 @@
-//! Blob reclamation for a purged Space.
+//! Blob reclamation for a removed Space.
 //!
-//! A purge drops the Space's document, which releases its references: the bytes
-//! stay in the blob store. Reclamation deletes exactly the hashes the purged
-//! Space referenced and no surviving Space references — see
-//! `specs/space-identity.md` § "Space Purge" (SPACE-009, SPACE-010).
+//! Removing a Space drops its document and local state, which releases its
+//! references: the bytes stay in the blob store. Reclamation deletes exactly the
+//! hashes the removed Space referenced and no surviving Space references — see
+//! `specs/space-identity.md` § "Space Removal" (SPACE-009, SPACE-010).
 //!
 //! ## Execution
 //!
 //! iroh-blobs deletes blobs only through its garbage collector, configured when
 //! the store is loaded and executed on an interval: the crate exposes no
-//! one-shot mark-and-sweep call. A purge therefore stages its candidate hashes
+//! one-shot mark-and-sweep call. A removal therefore stages its candidate hashes
 //! in `pending_blob_reclaims`, and the collector's protect callback turns them
 //! into one run's live set — every stored hash except those candidates. With
 //! nothing staged the callback aborts the run, so no blob is deleted without a
-//! purge behind it, and no reclamation work happens on the request path.
+//! removal behind it, and no reclamation work happens on the request path.
 //!
 //! A later run confirms the sweep: the candidates are gone from the store, or
 //! the ones left are protected, and the staged plan is cleared.
 //!
 //! ## Protection
 //!
-//! Candidates are staged before the document is dropped, so an interrupted
-//! reclamation resumes at the next startup. The live set is recomputed for every
-//! run from the store as it is at that moment: a candidate that a surviving
-//! document references, or that a tag holds (an in-flight transfer's temporary
-//! tag included), is not removed. A run is never executed when those references
-//! cannot be enumerated — the reclamation aborts and the bytes stay.
+//! Candidates are staged before the Space's local state is deleted, so an
+//! interrupted reclamation resumes at the next startup. The live set is
+//! recomputed for every run from the store as it is at that moment: a candidate
+//! that a surviving document references, or that a tag holds (an in-flight
+//! transfer's temporary tag included), is not removed. A run is never executed
+//! when those references cannot be enumerated — the reclamation aborts and the
+//! bytes stay.
 //!
 //! What reclamation does not do: sweep blobs orphaned by any other path. A blob
-//! with no purge behind it is never touched.
+//! with no removal behind it is never touched.
 
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
@@ -46,7 +47,7 @@ use crate::AppState;
 
 /// Interval of the garbage collector that runs staged reclamations.
 ///
-/// A purge reaches the store through the collector, so this bounds reclamation
+/// A removal reaches the store through the collector, so this bounds reclamation
 /// latency: one run sweeps, the next one confirms and clears the plan.
 pub const SWEEP_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -54,7 +55,7 @@ pub const SWEEP_INTERVAL: Duration = Duration::from_secs(2);
 /// remove; the reclamation gives up rather than sweep forever.
 const MAX_RUNS_PER_SHARE: u32 = 3;
 
-/// Turns staged purge candidates into garbage-collector live sets.
+/// Turns staged removal candidates into garbage-collector live sets.
 pub struct BlobReclaim {
     /// Set once the application state exists; the collector callback runs on the
     /// blob store's own runtime from the moment the store is loaded.
@@ -193,7 +194,7 @@ impl BlobReclaim {
             share_id = %share_id,
             blobs = deletable.len(),
             bytes,
-            "blob reclamation: sweeping purged space content"
+            "blob reclamation: sweeping removed space content"
         );
         let mut protect = stored;
         for hash in &deletable {
@@ -218,11 +219,12 @@ impl BlobReclaim {
     }
 }
 
-/// Collects every blob hash the Space references: its document entries plus the
-/// content hashes its mirror projection recorded.
+/// Collects every blob hash the Space references: the content entries its
+/// manifest of record holds plus the content hashes its mirror projection
+/// recorded.
 ///
-/// Runs before the document is dropped; the result is staged by [`stage`] so an
-/// interrupted reclamation resumes after a restart.
+/// Runs before the Space's local state is deleted; the result is staged by
+/// [`stage`] so an interrupted reclamation resumes after a restart.
 pub async fn capture_space_hashes(state: &AppState, share_id: &str) -> Result<Vec<Hash>> {
     let doc_id = share_id
         .parse::<iroh_docs::NamespaceId>()
@@ -255,8 +257,8 @@ pub async fn capture_space_hashes(state: &AppState, share_id: &str) -> Result<Ve
     Ok(hashes)
 }
 
-/// Persists a purge's candidates, so the reclamation can run after the document
-/// is gone — and after a restart.
+/// Persists a removal's candidates, so the reclamation can run after the Space's
+/// local state is gone — and after a restart.
 pub async fn stage(state: &AppState, share_id: &str, hashes: &[Hash]) -> Result<()> {
     let raw: Vec<String> = hashes.iter().map(|hash| hash.to_string()).collect();
     state
@@ -266,7 +268,7 @@ pub async fn stage(state: &AppState, share_id: &str, hashes: &[Hash]) -> Result<
     tracing::info!(
         share_id,
         hashes = raw.len(),
-        "staged blob reclamation for a purged space"
+        "staged blob reclamation for a removed space"
     );
     Ok(())
 }
@@ -279,7 +281,7 @@ async fn document_hashes(state: &AppState) -> Result<HashSet<Hash>> {
     while let Some(item) = docs.next().await {
         let (doc_id, _capability) = item?;
         let Some(doc) = state.docs.open(doc_id).await? else {
-            // A namespace in the store without a replica (the purged Space) has
+            // A namespace in the store without a replica (the removed Space) has
             // no readable manifest and therefore nothing left to reference.
             tracing::warn!(%doc_id, "blob reclamation: listed namespace has no replica");
             continue;

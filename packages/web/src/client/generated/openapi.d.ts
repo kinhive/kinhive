@@ -861,8 +861,9 @@ export interface components {
         };
         ShareRemoveInput: {
             /**
-             * @description Irreversibly drop the share's document, local state and (for joined
-             *     shares) its mirrored files. Omitted or `false` only disables the share.
+             * @description Also delete the files a joined Space materialized. The Space's own
+             *     storage is released either way; an owned Space's source directory is
+             *     never touched.
              */
             purge?: boolean;
             shareId: string;

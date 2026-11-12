@@ -1,6 +1,7 @@
-//! Share purge contract: `POST /api/shareRemove` with `purge: true` drops the
-//! share's document, local state and (joiner side) materialized files, and the
-//! share stays gone across a backend restart.
+//! Share removal contract: `POST /api/shareRemove` releases the Space's own
+//! storage — document, rows, blobs — whether or not it is asked to delete the
+//! user's files, and the Space stays gone across a backend restart. `purge:
+//! true` adds only the deletion of what a joined Space materialized.
 
 mod common;
 

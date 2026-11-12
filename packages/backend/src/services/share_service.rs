@@ -1053,9 +1053,14 @@ pub async fn start_bidirectional_sync(
 
 // ── Share removal ────────────────────────────────────────────────────────────
 
-/// Remove a share: revoke all tickets/entitlements, stop watcher, record
-/// activity. With `purge`, additionally delete the share's local state: the
-/// joiner's mirrored files, SQL rows, and the iroh document itself.
+/// Remove a Space: revoke all tickets/entitlements, stop the watcher, release
+/// the node's own storage for the Space, and record activity.
+///
+/// The storage release is unconditional: the document is dropped, the
+/// `mirror_state` rows and the joined ticket are deleted, and the Space's blob
+/// hashes are staged for reclamation. `purge` adds the one step that touches
+/// the user's files — deleting what a joined Space materialized. An owned
+/// Space's source directory is never touched either way (SPACE-006).
 pub async fn remove_share(
     state: &Arc<AppState>,
     share_id_str: &str,
@@ -1064,8 +1069,10 @@ pub async fn remove_share(
     let share_id = iroh_docs::NamespaceId::from_str(share_id_str)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
 
-    // Verify the share exists
-    let _doc = state
+    // Verify the share exists. `Doc` has no `Drop` impl, so this open registers
+    // a handle that only `close_all_doc_handles` releases — the storage release
+    // below closes every handle but the one `drop_doc` itself takes.
+    state
         .docs
         .open(share_id)
         .await
@@ -1076,16 +1083,22 @@ pub async fn remove_share(
         .ok_or_else(|| AppError::not_found("share not found"))?;
 
     // The document is the only complete list of what the Space references, so
-    // its hashes are captured before the purge drops it. Staging keeps them
-    // across a restart, and stops the purge when the manifest is unreadable:
-    // the bytes stay rather than being reclaimed blind.
-    if purge {
-        let hashes = crate::services::blob_reclaim::capture_space_hashes(state, share_id_str)
-            .await
-            .map_err(|e| AppError::internal(format!("failed to read share content hashes: {e}")))?;
-        crate::services::blob_reclaim::stage(state, share_id_str, &hashes)
-            .await
-            .map_err(|e| AppError::internal(format!("failed to stage blob reclamation: {e}")))?;
+    // its hashes are captured before the document is dropped. A Space whose
+    // manifest cannot be read is still removable — the bytes then stay, and the
+    // log names them rather than letting a blind sweep run.
+    match crate::services::blob_reclaim::capture_space_hashes(state, share_id_str).await {
+        Ok(hashes) => {
+            crate::services::blob_reclaim::stage(state, share_id_str, &hashes)
+                .await
+                .map_err(|e| {
+                    AppError::internal(format!("failed to stage blob reclamation: {e}"))
+                })?;
+        }
+        Err(err) => tracing::error!(
+            share_id = %share_id_str,
+            error = %err,
+            "removal cannot enumerate the Space's content; its bytes stay in the store"
+        ),
     }
 
     let revoked_ticket_ids: Vec<String> = state
@@ -1178,8 +1191,9 @@ pub async fn remove_share(
     state.content_providers.remove_space(share_id_str).await;
 
     if purge {
-        purge_share_state(state, share_id, share_id_str).await?;
+        remove_materialized_mirror(state, share_id_str).await?;
     }
+    release_share_storage(state, share_id, share_id_str).await?;
 
     // Record activity event
     state
@@ -1198,17 +1212,13 @@ pub async fn remove_share(
     Ok(())
 }
 
-/// Deletes a removed share's local state. The removal marker written by
-/// [`remove_share`] keeps the namespace dead across restarts even if a step
-/// here fails; a retry is idempotent.
+/// Deletes the files a joined Space materialized. Only `purge` reaches this:
+/// an owned Space's source directory is never touched (SPACE-006), and a
+/// removal without `purge` leaves the user's files alone (SPACE-005).
 ///
-/// Owned shares keep their source directory: only a joined share (one with a
-/// stored joined ticket) owns its materialized target.
-async fn purge_share_state(
-    state: &AppState,
-    share_id: iroh_docs::NamespaceId,
-    share_id_str: &str,
-) -> Result<(), AppError> {
+/// Runs before [`release_share_storage`], which deletes the rows naming the
+/// files and the mirror root.
+async fn remove_materialized_mirror(state: &AppState, share_id_str: &str) -> Result<(), AppError> {
     let internal = |what: &str, e: &dyn std::fmt::Display| {
         AppError::internal(format!("failed to purge share: {what}: {e}"))
     };
@@ -1222,24 +1232,43 @@ async fn purge_share_state(
         .filter(|row| row.share_id == share_id_str)
         .collect::<Vec<_>>();
 
-    if !joined.is_empty() {
-        let root = match state.mirror_state.get_read_mirror_root(share_id_str).await {
-            Ok(Some(root)) => Some(root),
-            _ => joined.iter().find_map(|row| row.root_path.clone()),
-        };
-        if let Some(root) = root {
-            let mirrored = state
-                .mirror_state
-                .list_mirrored_entries_sorted(share_id_str)
-                .await
-                .map_err(|e| internal("list mirrored entries", &e))?;
-            let relative_paths: Vec<String> =
-                mirrored.into_iter().map(|e| e.relative_path).collect();
-            remove_materialized_files(PathBuf::from(root), relative_paths)
-                .await
-                .map_err(|e| internal("remove materialized directory", &e))?;
-        }
+    if joined.is_empty() {
+        return Ok(());
     }
+
+    let root = match state.mirror_state.get_read_mirror_root(share_id_str).await {
+        Ok(Some(root)) => Some(root),
+        _ => joined.iter().find_map(|row| row.root_path.clone()),
+    };
+    let Some(root) = root else {
+        return Ok(());
+    };
+    let mirrored = state
+        .mirror_state
+        .list_mirrored_entries_sorted(share_id_str)
+        .await
+        .map_err(|e| internal("list mirrored entries", &e))?;
+    let relative_paths: Vec<String> = mirrored.into_iter().map(|e| e.relative_path).collect();
+    remove_materialized_files(PathBuf::from(root), relative_paths)
+        .await
+        .map_err(|e| internal("remove materialized directory", &e))?;
+    Ok(())
+}
+
+/// Releases the node's own storage for a removed Space: its SQL rows, its
+/// joined ticket and the document itself. The blob bytes go through the staged
+/// reclamation [`remove_share`] set up, not here.
+///
+/// The removal marker written by [`remove_share`] keeps the namespace dead
+/// across restarts even if a step here fails; a retry is idempotent.
+async fn release_share_storage(
+    state: &AppState,
+    share_id: iroh_docs::NamespaceId,
+    share_id_str: &str,
+) -> Result<(), AppError> {
+    let internal = |what: &str, e: &dyn std::fmt::Display| {
+        AppError::internal(format!("failed to release share storage: {what}: {e}"))
+    };
 
     state
         .mirror_state

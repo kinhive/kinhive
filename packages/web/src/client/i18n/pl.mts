@@ -155,7 +155,7 @@ export const pl: Dictionary = {
 	"details.removeFolder": "Usuń folder",
 	"details.removeConfirmTitle": "Usunąć folder?",
 	"details.removeConfirmBody":
-		"Spowoduje to wyłączenie wszystkich aktywnych linków do tego folderu. Pliki na dysku nie zostaną usunięte.",
+		"Spowoduje to wyłączenie wszystkich aktywnych linków do tego folderu i usunięcie kopii jego danych z tego urządzenia. Pliki na dysku nie zostaną usunięte.",
 	"details.removeConfirmWarn": "Tej operacji nie można cofnąć.",
 	"details.removing": "Usuwanie…",
 	"details.remove": "Usuń",
