@@ -266,6 +266,25 @@ that moves the card forward.
   `implemented`; close-out is a separate, independent check whose evidence lands on the issue
   (comment + `## Status`), not in a commit.
 
+#### `In Progress` is a lease, not a bookmark
+
+`In Progress` exists so two people (or two agents) do not start the same story at once. It is
+therefore held by EVIDENCE, never by memory:
+
+- **Taken** when a card is created for the story — the queue drainer flips `Defined` →
+  `In Progress` in the same turn it creates the card, and a human picking a story up by hand sets
+  the label before the first edit.
+- **Held** while a live card (any status but `done`/`archived`) or an open PR claims the issue.
+- **Released** back to `Defined` when that evidence disappears — the card finished without
+  shipping anything, or was archived — and after 48 hours when there is no card and no PR at all,
+  which is the window a hand-set claim gets before the queue takes the issue back.
+- **Never** on a `type:initiative`: a standing goal is `In Progress` for its whole life, so it is
+  exempt from the lease.
+
+The reconciliation runs in the queue drainer (`LEASE`), so a forgotten label cannot hide a story
+forever and a missing one cannot let a second worker start it. Manual label edits still work —
+they just have to happen before the first edit, not after the PR.
+
 #### Verifying a card (Implemented → Done)
 
 Every card declares its verification contract before implementation starts:
