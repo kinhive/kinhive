@@ -437,7 +437,8 @@ canSyncFrom}` creates the grant for (grantee, space) or updates its
   answers `200` with `revoked:false`. Enforcing tests: `packages/backend/tests/api_trust.rs`
   (`trust_revoke_removes_grant`, `trust_revoke_nonexistent_returns_false`).
 - **TRUST-003 (MUST).** `GET /api/trust/grants` answers `200` with exactly this node's
-  outgoing grants — one row per (grantee, space) carrying the three capability flags.
+  outgoing grants — one row per (grantee, space) carrying the two capability flags
+  (`canDiscover`, `canSyncFrom`).
   Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
   `trust_multiple_spaces_per_peer`).
 - **TRUST-004 (MUST).** `GET /api/trust/discoverable` answers `200` with the grants other
@@ -448,9 +449,7 @@ canSyncFrom}` creates the grant for (grantee, space) or updates its
   identifier, and a wildcard (`"*"`) is not a grant. A capability check resolves the grant for
   the Space the operation names and never unions in a grant made for another Space. **Not met:**
   `POST /api/trust/grant` accepts `spaceId: "*"` and § "Wildcard Trust" resolves it across every
-  Space the granter holds or will hold; announcements already exclude it
-  (`specs/sync-reconciliation.md` FETCH-003), and retiring wildcards from the remaining trust and
-  sync paths is #306.
+  Space the granter holds or will hold; retiring wildcards from the trust and sync paths is #306.
 
 ## § Event Compaction
 
