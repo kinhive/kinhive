@@ -31,7 +31,9 @@ use crate::store::mirror_state::{MirrorStateStore, PathKind};
 use crate::store::ticket_store::SqliteTicketStore;
 use crate::sync::blob_stream::BlobSource;
 use crate::sync::safe_path::SafeRelativePath;
-use crate::sync::{ContainmentError, LocalRelPath, NameMapIndex, SafeRoot, WriteMode};
+use crate::sync::{
+    ContainmentError, LocalRelPath, NameMapIndex, SafeRoot, WriteMode, resolve_wire_path,
+};
 
 /// Bound on a single content fetch driven by a write op.
 const CONTENT_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -276,9 +278,22 @@ pub async fn apply_downstream_write(
         .list_name_map(&edge.space_id)
         .await
         .map_err(|err| ReshareError::Store(err.to_string()))?;
-    let local: LocalRelPath = NameMapIndex::from_rows(rows).local_path_for(&safe);
+    let mut name_index = NameMapIndex::from_rows(rows);
     let safe_root = SafeRoot::new(&root)
         .map_err(|err| ReshareError::Io(format!("failed to resolve mirror root: {err}")))?;
+    let policy = runtime
+        .mirror_state
+        .local_name_policy_for_root(&edge.space_id, safe_root.canonical());
+    let resolved = resolve_wire_path(&policy, &mut name_index, &safe, |parent| {
+        safe_root.list_dir(parent)
+    })
+    .map_err(|err| match err {
+        ContainmentError::EscapesRoot(_) | ContainmentError::SymlinkRefused(_) => {
+            ReshareError::UnsafePath(format!("{}: containment refused", op.relative_path))
+        }
+        other => ReshareError::Io(format!("failed to resolve {relative}: {other}")),
+    })?;
+    let local: LocalRelPath = resolved.local;
 
     let applied = match op.kind {
         ReshareWriteKind::Delete => {
@@ -341,6 +356,9 @@ pub async fn apply_downstream_write(
             let local_for_put = local.clone();
             let write_res = tokio::task::spawn_blocking(move || {
                 let root = SafeRoot::new(&canonical_root).map_err(ContainmentError::Io)?;
+                if let Some(parent) = local_for_put.parent() {
+                    root.ensure_dir_all(&parent)?;
+                }
                 root.write_atomic_from_chunks(&local_for_put, &mut blob_source, WriteMode::Replace)
             })
             .await
@@ -358,6 +376,14 @@ pub async fn apply_downstream_write(
                         "failed to write {relative}: {err}"
                     )));
                 }
+            }
+
+            for entry in &resolved.entries {
+                runtime
+                    .mirror_state
+                    .upsert_name_map(&edge.space_id, entry)
+                    .await
+                    .map_err(|err| ReshareError::Store(err.to_string()))?;
             }
 
             // The content is served from this node too, so a downstream reader

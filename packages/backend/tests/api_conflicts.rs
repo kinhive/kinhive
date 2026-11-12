@@ -420,3 +420,81 @@ async fn resolve_all_conflicts_reports_failed_count() -> anyhow::Result<()> {
     })
     .await
 }
+
+/// `POST /api/conflicts/resolve` with `KeepRemote` must resolve wire paths
+/// through `resolve_wire_path` so a child of a collision-aliased directory
+/// lands inside the aliased directory without creating a plain wire directory
+/// (#426).
+///
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-010]
+#[tokio::test]
+async fn resolve_conflict_keep_remote_writes_into_aliased_parent_directory() -> anyhow::Result<()> {
+    use kinhive_backend::sync::name_map::CompatEntry;
+    use kinhive_backend::sync::{FsCapabilities, LocalNamePolicy, NameMappingReason, NameTarget};
+
+    with_app_state(|app, state, dir| async move {
+        let share_id =
+            seed_share_with_remote_file(&state, "docs/readme.md", b"remote aliased").await?;
+        let mirror = configure_mirror_root(&state, &dir, &share_id).await?;
+
+        state.mirror_state.set_local_name_policy(
+            &share_id,
+            LocalNamePolicy::for_target(
+                NameTarget::Posix,
+                FsCapabilities {
+                    case_insensitive: true,
+                    normalization_insensitive: false,
+                },
+            ),
+        );
+        let aliased_dir = "docs\u{F000} (case conflict 1)";
+        tokio::fs::create_dir_all(mirror.join("DOCS")).await?;
+        tokio::fs::create_dir_all(mirror.join(aliased_dir)).await?;
+        state
+            .mirror_state
+            .upsert_name_map(
+                &share_id,
+                &CompatEntry {
+                    wire_path: b"docs".to_vec(),
+                    local_path: Some(aliased_dir.as_bytes().to_vec()),
+                    reason: NameMappingReason::CaseCollision,
+                },
+            )
+            .await?;
+
+        state
+            .mirror_state
+            .record_conflict(
+                &share_id,
+                "docs/readme.md",
+                ConflictKind::FileSystemApplyError,
+                "apply failed",
+            )
+            .await?;
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/conflicts/resolve",
+                serde_json::json!({
+                    "shareId": &share_id,
+                    "relativePath": "docs/readme.md",
+                    "kind": "file_system_apply_error",
+                    "strategy": "keep_remote"
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let written = tokio::fs::read_to_string(mirror.join(aliased_dir).join("readme.md")).await?;
+        assert_eq!(written, "remote aliased");
+        assert!(
+            !mirror.join("docs").exists(),
+            "KeepRemote must not create a plain `docs/` directory beside the collision alias"
+        );
+
+        Ok(())
+    })
+    .await
+}

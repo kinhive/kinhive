@@ -32,7 +32,7 @@ pub mod wire_path;
 
 pub use apply::{
     ApplyOutcome, FsApplyContent, FsApplyResultKind, FsApplyWork, apply_batch,
-    apply_batch_with_names,
+    apply_batch_with_names, apply_batch_with_policy,
 };
 pub use blob_demotion::BlobDemotionSet;
 pub use blob_stream::BlobSource;

@@ -126,6 +126,9 @@ pub struct MirrorStateStore {
     /// Reverse name-map lookups for the watcher (Story 71): share → local
     /// name → wire name, seeded per share and updated on every row write.
     name_map_reverse: RwLock<HashMap<String, NameMapIndex>>,
+    /// Cached per-share local name policies (#426): probed once per share root
+    /// (and overridable in tests for simulated case-insensitive roots).
+    local_name_policies: RwLock<HashMap<String, crate::sync::LocalNamePolicy>>,
 }
 
 pub struct MirrorEntryCursor {
@@ -241,6 +244,7 @@ impl MirrorStateStore {
             db_path: path,
             connection: Arc::new(Mutex::new(connection)),
             name_map_reverse: RwLock::new(HashMap::new()),
+            local_name_policies: RwLock::new(HashMap::new()),
         };
         store.init_schema().await?;
         Ok(store)
@@ -312,7 +316,41 @@ impl MirrorStateStore {
             ",
             params![share_id, root_path],
         )?;
+        drop(connection);
+        if let Ok(mut cache) = self.local_name_policies.write() {
+            cache.remove(share_id);
+        }
         Ok(())
+    }
+
+    /// Return the cached [`crate::sync::LocalNamePolicy`] for `share_id`,
+    /// probing `root_path` once on a cache miss and storing the result.
+    pub fn local_name_policy_for_root(
+        &self,
+        share_id: &str,
+        root_path: &Path,
+    ) -> crate::sync::LocalNamePolicy {
+        if let Some(hit) = self
+            .local_name_policies
+            .read()
+            .ok()
+            .and_then(|cache| cache.get(share_id).copied())
+        {
+            return hit;
+        }
+        let policy = crate::sync::LocalNamePolicy::detect(root_path);
+        if let Ok(mut cache) = self.local_name_policies.write() {
+            cache.insert(share_id.to_string(), policy);
+        }
+        policy
+    }
+
+    /// Override the cached [`crate::sync::LocalNamePolicy`] for `share_id`
+    /// (used by tests to simulate case- or normalization-insensitive roots).
+    pub fn set_local_name_policy(&self, share_id: &str, policy: crate::sync::LocalNamePolicy) {
+        if let Ok(mut cache) = self.local_name_policies.write() {
+            cache.insert(share_id.to_string(), policy);
+        }
     }
 
     pub async fn get_read_mirror_root(&self, share_id: &str) -> Result<Option<String>> {
@@ -370,6 +408,13 @@ impl MirrorStateStore {
             )?;
         }
         tx.commit()?;
+        drop(connection);
+        if let Ok(mut cache) = self.name_map_reverse.write() {
+            cache.remove(share_id);
+        }
+        if let Ok(mut cache) = self.local_name_policies.write() {
+            cache.remove(share_id);
+        }
         Ok(())
     }
 

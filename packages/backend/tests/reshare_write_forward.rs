@@ -1118,3 +1118,102 @@ async fn downstream_put_of_an_empty_file_truncates_the_existing_one() -> anyhow:
     node_c.close().await;
     Ok(())
 }
+
+/// A downstream `put` and `delete` under a directory materialized as a
+/// collision alias must resolve through `resolve_wire_path` into the aliased
+/// directory without creating a second plain wire directory (#426).
+///
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-010]
+#[tokio::test(flavor = "multi_thread")]
+async fn downstream_put_and_delete_resolve_through_aliased_parent_directory() -> anyhow::Result<()>
+{
+    use kinhive_backend::sync::name_map::CompatEntry;
+    use kinhive_backend::sync::{FsCapabilities, LocalNamePolicy, NameMappingReason, NameTarget};
+
+    let node_a = TestNode::start().await?;
+    let root_a = tempfile::tempdir()?;
+    let space_id = share_on(&node_a, "reshare-aliased-dir", root_a.path()).await?;
+
+    let invite_b = create_invite(&node_a, &space_id, None).await?.1;
+    let node_b = TestNode::start().await?;
+    cross_whitelist(&node_a, &node_b);
+    let root_b = tempfile::tempdir()?;
+    redeem(&node_b, &invite_b, root_b.path()).await?;
+
+    node_b.state.mirror_state.set_local_name_policy(
+        &space_id,
+        LocalNamePolicy::for_target(
+            NameTarget::Posix,
+            FsCapabilities {
+                case_insensitive: true,
+                normalization_insensitive: false,
+            },
+        ),
+    );
+    let aliased_dir = "docs\u{F000} (case conflict 1)";
+    std::fs::create_dir_all(root_b.path().join("DOCS"))?;
+    std::fs::create_dir_all(root_b.path().join(aliased_dir))?;
+    node_b
+        .state
+        .mirror_state
+        .upsert_name_map(
+            &space_id,
+            &CompatEntry {
+                wire_path: b"docs".to_vec(),
+                local_path: Some(aliased_dir.as_bytes().to_vec()),
+                reason: NameMappingReason::CaseCollision,
+            },
+        )
+        .await?;
+
+    let invite_c = create_invite(&node_b, &space_id, Some("Write")).await?.1;
+    let node_c = TestNode::start().await?;
+    cross_whitelist(&node_b, &node_c);
+    let root_c = tempfile::tempdir()?;
+    redeem(&node_c, &invite_c, root_c.path()).await?;
+
+    let put_res = publish_and_put(&node_c, &node_b, &space_id, "docs/new.txt", b"aliased").await?;
+    assert!(put_res.ok, "put into aliased dir must succeed: {put_res:?}");
+    assert_eq!(
+        std::fs::read(root_b.path().join(aliased_dir).join("new.txt"))?,
+        b"aliased"
+    );
+    assert!(
+        !root_b.path().join("docs").exists(),
+        "no plain `docs/` directory may be created beside the collision alias"
+    );
+
+    let fold_res = publish_and_put(&node_c, &node_b, &space_id, "docs/NEW.txt", b"upper").await?;
+    assert!(fold_res.ok, "colliding leaf put must succeed: {fold_res:?}");
+    let leaf_alias = "NEW\u{F000} (case conflict 1).txt";
+    assert_eq!(
+        std::fs::read(root_b.path().join(aliased_dir).join(leaf_alias))?,
+        b"upper"
+    );
+    let rows = node_b.state.mirror_state.list_name_map(&space_id).await?;
+    assert!(
+        rows.iter().any(|r| r.wire_path == b"docs/NEW.txt"
+            && r.local_path.as_deref() == Some(format!("{aliased_dir}/{leaf_alias}").as_bytes())),
+        "new leaf alias must be persisted in name_map: {rows:?}"
+    );
+
+    let del_res = send_op(
+        &node_c,
+        &node_b,
+        &ReshareWriteOp::delete(&space_id, "docs/new.txt"),
+    )
+    .await?;
+    assert!(
+        del_res.ok,
+        "delete inside aliased dir must succeed: {del_res:?}"
+    );
+    assert!(
+        !root_b.path().join(aliased_dir).join("new.txt").exists(),
+        "delete must remove the file from the aliased directory"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    node_c.close().await;
+    Ok(())
+}

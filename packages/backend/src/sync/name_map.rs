@@ -74,7 +74,14 @@ impl NameMapIndex {
         self.by_local.get(local).map(|v| v.as_slice())
     }
 
-    /// The recorded local path for a wire path, or its byte-exact identity.
+    /// Exact-row lookup: returns the recorded local path for `wire` as a whole,
+    /// or its byte-exact identity when `wire` has no row of its own.
+    ///
+    /// **Note:** This primitive does **not** expand recorded aliases on parent
+    /// directory prefixes and does **not** consult [`LocalNamePolicy`] against
+    /// on-disk siblings. Callers materializing or removing paths under a mirror
+    /// root MUST use [`resolve_wire_path`] instead so children of aliased
+    /// directories resolve into the aliased directory.
     pub fn local_path_for(&self, wire: &SafeRelativePath) -> LocalRelPath {
         match self.local_for_wire(wire.as_bytes()) {
             Some(local) => LocalRelPath::parse(split_segments(local))
@@ -429,6 +436,31 @@ mod tests {
         assert!(
             resolved.entries.is_empty(),
             "no new rows for a recorded path"
+        );
+    }
+
+    /// A child under a directory materialized as a collision alias resolves
+    /// into that aliased directory (`docs/new.txt` -> `docs\u{F000} (case conflict 1)/new.txt`).
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-010)
+    #[test]
+    fn child_under_recorded_directory_alias_resolves_into_aliased_directory() {
+        let policy = case_insensitive();
+        let mut index = NameMapIndex::default();
+        index.insert(&CompatEntry {
+            wire_path: b"docs".to_vec(),
+            local_path: Some(DOCS_ALIAS.as_bytes().to_vec()),
+            reason: NameMappingReason::CaseCollision,
+        });
+
+        let resolved = resolve_wire_path(&policy, &mut index, &wire("docs/new.txt"), |_| {
+            Ok(Vec::new())
+        })
+        .expect("resolve");
+        assert_eq!(
+            resolved.local.as_bytes(),
+            format!("{DOCS_ALIAS}/new.txt").into_bytes(),
+            "child must resolve inside the recorded aliased parent directory"
         );
     }
 }
