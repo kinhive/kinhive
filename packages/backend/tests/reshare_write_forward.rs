@@ -1071,3 +1071,50 @@ async fn downstream_put_never_writes_through_outside_hardlink() -> anyhow::Resul
     node_c.close().await;
     Ok(())
 }
+
+/// A zero-byte `put` over an existing non-empty file must truncate it, and the
+/// declared-size check must not silently skip.
+///
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-038]
+#[tokio::test(flavor = "multi_thread")]
+async fn downstream_put_of_an_empty_file_truncates_the_existing_one() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let root_a = tempfile::tempdir()?;
+    let space_id = share_on(&node_a, "reshare-empty-put", root_a.path()).await?;
+
+    let invite_b = create_invite(&node_a, &space_id, None).await?.1;
+    let node_b = TestNode::start().await?;
+    cross_whitelist(&node_a, &node_b);
+    let root_b = tempfile::tempdir()?;
+    redeem(&node_b, &invite_b, root_b.path()).await?;
+
+    let invite_c = create_invite(&node_b, &space_id, Some("Write")).await?.1;
+    let node_c = TestNode::start().await?;
+    cross_whitelist(&node_b, &node_c);
+    let root_c = tempfile::tempdir()?;
+    redeem(&node_c, &invite_c, root_c.path()).await?;
+
+    let first =
+        publish_and_put(&node_c, &node_b, &space_id, "shrinks.txt", b"full content").await?;
+    assert!(first.ok, "the non-empty put must land: {first:?}");
+    wait_for_file(&root_b.path().join("shrinks.txt"), b"full content").await?;
+
+    let empty = publish_and_put(&node_c, &node_b, &space_id, "shrinks.txt", b"").await?;
+    assert!(empty.ok, "the empty put must land: {empty:?}");
+    wait_until(
+        std::time::Duration::from_secs(10),
+        std::time::Duration::from_millis(100),
+        || async {
+            let len = std::fs::metadata(root_b.path().join("shrinks.txt"))
+                .map(|m| m.len())
+                .unwrap_or(u64::MAX);
+            Ok(len == 0)
+        },
+    )
+    .await?;
+
+    node_a.close().await;
+    node_b.close().await;
+    node_c.close().await;
+    Ok(())
+}
