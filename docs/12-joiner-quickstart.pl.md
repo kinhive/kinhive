@@ -17,6 +17,7 @@ Strona właściciela jest poza zakresem. Wdrożenia właściciela opisują `10-d
 - [Plik compose dla dołączającego](#plik-compose-dla-dołączającego)
 - [Pierwsze uruchomienie i token administratora](#pierwsze-uruchomienie-i-token-administratora)
 - [Dołączenie do Space](#dołączenie-do-space)
+- [Synchronizacja selektywna](#synchronizacja-selektywna)
 - [Weryfikacja synchronizacji](#weryfikacja-synchronizacji)
 - [Pomiar synchronizacji](#pomiar-synchronizacji)
 - [Raport](#raport)
@@ -29,7 +30,9 @@ Strona właściciela jest poza zakresem. Wdrożenia właściciela opisują `10-d
   laptopa albo desktopu.
 - Wolnego miejsca na **dwie** kopie synchronizowanej zawartości: pliki zmirrorowane oraz własny
   store blobów backendu, który trzyma pobraną treść. Zakładaj mniej więcej dwa razy tyle, ile
-  zajmuje Space. Oba obrazy kontenerów zajmują razem około 0,7 GB.
+  zajmuje Space — albo dwa razy tyle, ile zajmuje **wybrany podzbiór**, jeśli filtrujesz pobieranie
+  (patrz [Synchronizacja selektywna](#synchronizacja-selektywna)). Oba obrazy kontenerów zajmują
+  razem około 0,7 GB.
 - Stringa zaproszenia od właściciela. Zaczyna się od `kinhive1_` i jest jedną długą linią.
 - Dostępu do obrazów kontenerów — patrz następna sekcja. Konto GitHub i klon repozytorium to
   **nie** to samo co dostęp do obrazów.
@@ -272,6 +275,145 @@ Formularz powie Ci jeszcze dwie rzeczy, jeśli będą miały zastosowanie:
   odrzucany przez właściciela i żadne lokalne ustawienie go nie ożywi — poproś o nowy.
 - Dołączenie bez ścieżki docelowej kończy się sukcesem i zapisuje Space, ale nic nie jest
   pobierane i nie ma postępu synchronizacji do obserwowania. Zawsze podawaj cel.
+
+## Synchronizacja selektywna
+
+Gdy opublikowany Space ma setki gigabajtów, a potrzebujesz tylko jego części, umieść plik
+`.kinhive-select` w **katalogu głównym** folderu docelowego (`./sync/from-owner/.kinhive-select` na
+hoście, gdy dołączasz do `/sync/from-owner`). **Nie** nazywaj go `.kinhiveignore` —
+`.kinhiveignore` oznacza „nie publikuj” w folderze źródłowym, natomiast `.kinhive-select` oznacza
+„nie pobieraj” w mirrorze.
+
+### Szacowanie miejsca na dysku przed dołączeniem
+
+Zapisz `.kinhive-select` **zanim** wyślesz formularz **Dodaj z linku**, aby już pierwszy cykl
+synchronizacji zaplanował wyłącznie wybrany podzbiór:
+
+```bash
+mkdir -p ./sync/from-owner
+cat > ./sync/from-owner/.kinhive-select <<'EOF'
+# Pomiń surowe zrzuty z kamery i obrazy płyt
+*.iso
+raw/
+EOF
+```
+
+Ścieżki wykluczone przez selekcję wnoszą **0 bajtów** do wstępnej kontroli miejsca na dysku i nigdy
+nie trafiają do `./data/blobs`. Miejsce szacuj na podstawie **wybranych** plików, nie całego Space:
+
+- Gdy `./data` i `./sync` leżą na **tym samym systemie plików** (domyślny układ z plikiem compose
+  powyżej), zarezerwuj mniej więcej **2× rozmiar wybranego podzbioru** — jedną kopię w
+  `./data/blobs` oraz jedną kopię zmirrorowaną pod `./sync/from-owner` (plus jednorazowo ~0,7 GB na
+  oba obrazy kontenerów).
+- Gdy `./data` i `./sync` leżą na **osobnych systemach plików** (np. `./data` na wewnętrznym SSD, a
+  `./sync` na dysku zewnętrznym), każdy z nich potrzebuje mniej więcej **1× rozmiar wybranego
+  podzbioru**.
+
+Jeśli wybrany podzbiór nadal przekracza wolne miejsce na którymś z systemów plików, cykl zatrzymuje
+się przed pobraniem pierwszego bloba i raportuje w `shareSyncProgress` zarówno wymaganą, jak i
+dostępną liczbę bajtów.
+
+### Składnia i obsługiwane wzorce
+
+`.kinhive-select` używa składni wykluczeń gitignore: **każda ścieżka, która nie pasuje do żadnej
+reguły, jest pobierana**. Brak pliku, pusty plik lub plik niebędący poprawnym UTF-8 oznacza
+pobranie całego Space.
+
+- Puste linie i komentarze zaczynające się od `#` są pomijane (`\#` oraz `\!` dopasowują dosłowne
+  początkowe `#` i `!`; końcowe spacje są obcinane, chyba że poprzedzono je odwrotnym ukośnikiem
+  `\ `).
+- Wzorce są dopasowywane do ścieżek względnych Space rozdzielanych znakami `/`:
+  - Wzorzec **bez** `/` (np. `*.iso` lub `thumbs.db`) dopasowuje nazwę na dowolnej głębokości
+    katalogów.
+  - Początkowy lub wewnętrzny `/` (np. `/archive` albo `2024/*.tar`) zakotwicza wzorzec w katalogu
+    głównym Space.
+  - `*` dopasowuje w obrębie jednego segmentu ścieżki, `?` dopasowuje pojedynczy znak, `[abc]` /
+    `[a-z]` / `[!0-9]` / `[^0-9]` dopasowują klasy znaków, a `**` obejmuje zero lub więcej poziomów
+    katalogów (`docs/**/*.tmp`).
+  - Końcowy `/` (np. `raw/`) ogranicza wzorzec do katalogów, a **wykluczenie katalogu wyklucza całe
+    jego poddrzewo**.
+  - `!wzorzec` neguje wcześniejsze wykluczenie (wygrywa ostatnia pasująca reguła). Tak jak w
+    `.gitignore`, negacja **nie może** ponownie włączyć pliku znajdującego się wewnątrz wcześniej
+    wykluczonego katalogu nadrzędnego (`raw/` a po nim `!raw/keep.mov` nadal wyklucza
+    `raw/keep.mov`).
+
+Aby pobrać **tylko** jeden podfolder (np. `projects/2026/`) z ogromnego Space, wyklucz wszystko w
+katalogu głównym i odblokuj kolejno każdy katalog na ścieżce przed odblokowaniem jego zawartości:
+
+```gitignore
+# Wyklucz domyślnie wszystko, a następnie włącz projects/2026/
+*
+!projects/
+!projects/2026/
+!projects/2026/**
+```
+
+### Co dzieje się ze ścieżkami wykluczonymi
+
+Wykluczenie ścieżki ukrywa jej **bajty**, a nie jej **obecność**:
+
+- Żaden blob nie jest pobierany do `./data/blobs` i żaden plik nie powstaje pod `./sync/from-owner`.
+- Węzeł nadal synchronizuje dokument Space i zapisuje metadane każdej wykluczonej ścieżki
+  (`relativePath`, `contentHash`, `lastSeenRevision`) ze statusem `available`. Jeśli widzisz ścieżkę
+  na liście dostępnych, a pod `./sync/from-owner/<ścieżka>` nie ma pliku na dysku, jest to
+  oczekiwany efekt działania `.kinhive-select`, a nie uszkodzone pobieranie.
+
+Wszystkie ścieżki trzymane obecnie wyłącznie jako metadane wypiszesz poleceniem:
+
+```bash
+curl -s -H "Authorization: Bearer $(cat ./admin.token)" \
+  "http://127.0.0.1:3000/api/shares/<space-id>/available"
+```
+
+### Zmiana selekcji później bez ponownego dołączania
+
+Edytuj lub usuń `./sync/from-owner/.kinhive-select` bezpośrednio na hoście — **nie dołączaj ponownie
+i nie restartuj kontenerów**. Katalog `./sync/from-owner` należy do Twojego użytkownika, więc plik
+`.kinhive-select` utworzysz, zmienisz lub usuniesz bez `sudo`.
+
+Pętla mirrora odczytu wykonuje cykl domyślnie co `3` sekundy (`SYNC_LOOP_INTERVAL_SECS`) i na
+początku każdego cyklu wczytuje `.kinhive-select` na nowo po skrócie treści:
+
+- **Poszerzenie selekcji** (usunięcie reguły, dodanie negacji `!` lub usunięcie `.kinhive-select`)
+  planuje wcześniej `available` ścieżki z lokalnego dokumentu przy następnym cyklu i pobiera je
+  automatycznie — bez cofania kursorów i bez ponownego dołączania. (Jeśli w tym momencie żaden
+  provider nie jest osiągalny, `shareSyncProgress` zgłasza `phase: error` i ponawia próbę w
+  kolejnych cyklach po powrocie połączenia.)
+- **Zawężenie selekcji** (dodanie nowej reguły wykluczającej) zatrzymuje przyszłe pobieranie i
+  aktualizacje pasujących ścieżek, ale **pozostawia pliki już wcześniej zmirrorowane na dysku** bez
+  zmian.
+
+### Potwierdzenie efektu na dysku
+
+Po utworzeniu lub edycji `.kinhive-select` wykonaj trzy sprawdzenia:
+
+```bash
+# 1. Cykl dotarł do fazy 'completed'
+curl -s -H "Authorization: Bearer $(cat ./admin.token)" \
+  "http://127.0.0.1:3000/api/shareSyncProgress?shareId=<space-id>"
+
+# 2. Wykluczone ścieżki widnieją w /available (i znikają stamtąd po włączeniu do selekcji)
+curl -s -H "Authorization: Bearer $(cat ./admin.token)" \
+  "http://127.0.0.1:3000/api/shares/<space-id>/available"
+
+# 3. Na dysku leżą wyłącznie wybrane pliki, a ./data/blobs odpowiada rozmiarowi selekcji
+ls -la ./sync/from-owner
+du -sh ./sync/from-owner ./data/blobs
+```
+
+### Reguła nazwy zastrzeżonej
+
+Wyłącznie `.kinhive-select` w **katalogu głównym** folderu Space jest traktowany jako lokalna
+polityka selekcji:
+
+- Nigdy nie jest wybierany do pobrania od peera, więc zdalny Space nie może nadpisać Twojego
+  lokalnego `.kinhive-select`.
+- Jest pomijany przy wykrywaniu plików lokalnych (`LocalExtra`), więc trzymanie `.kinhive-select` w
+  `./sync/from-owner` nigdy nie wywołuje konfliktu.
+- Jest zastrzeżony również w Space z prawem zapisu, więc nigdy nie jest publikowany do innych
+  peerów.
+- Plik o tej samej nazwie w podkatalogu (np. `sub/.kinhive-select`) jest zwykłym plikiem i
+  synchronizuje się normalnie.
 
 ## Weryfikacja synchronizacji
 
