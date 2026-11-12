@@ -109,10 +109,10 @@ Files: `packages/backend/tests/memory_budget.rs`
 
 Components covered:
 
-- Reconciler rename buffer (10k files, 20% renames) — peak RSS ≤ 150 MB
+- Reconciler rename buffer (10k files, 20% renames) — peak RSS ≤ 150 MiB
 - Reconciler low-memory config — bounded rename buffer
-- Mirror state cursor pagination (100k entries) — RSS growth ≤ 20 MB
-- Reconciler from-cursor (10k entries) — RSS growth ≤ 30 MB
+- Mirror state cursor pagination (100k entries) — RSS growth ≤ 20 MiB
+- Reconciler from-cursor (10k entries) — RSS growth ≤ 30 MiB
 
 Budget thresholds include 15% tolerance. Budgets are defined as constants in the test file.
 
