@@ -33,11 +33,13 @@ async fn mirror_root(state: &AppState, share_id: &str) -> Result<std::path::Path
     }
 }
 
-/// Read the selection file, treating a missing file as an empty one.
-async fn read_selection_text(root: &std::path::Path) -> Result<String, AppError> {
+/// Read the selection file. Absence is distinct from an empty file: a missing
+/// file selects every path, while a present-but-empty one is an empty inclusion
+/// list and selects nothing.
+async fn read_selection_text(root: &std::path::Path) -> Result<Option<String>, AppError> {
     match tokio::fs::read_to_string(root.join(SELECT_FILE_NAME)).await {
-        Ok(text) => Ok(text),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Ok(text) => Ok(Some(text)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(AppError::internal(format!(
             "failed to read the selection file: {err}"
         ))),
@@ -65,8 +67,22 @@ async fn manifest_paths(state: &AppState, share_id: &str) -> Result<Vec<String>,
     Ok(paths.into_iter().collect())
 }
 
-/// Build the API view of a selection text against the current manifest.
-fn describe(share_id: &str, text: &str, paths: &[String]) -> ShareSelectionResponse {
+/// Build the API view of a stored selection against the current manifest.
+///
+/// A missing file selects every path, so the counts have to say so: reporting
+/// zero selected paths for it would contradict what the sync cycle does.
+fn describe(share_id: &str, text: Option<&str>, paths: &[String]) -> ShareSelectionResponse {
+    let Some(text) = text else {
+        return ShareSelectionResponse {
+            share_id: share_id.to_string(),
+            text: String::new(),
+            rules: Vec::new(),
+            excluded_paths: 0,
+            selected_paths: paths.len(),
+            error: None,
+        };
+    };
+
     let parsed = SelectionRules::parse(text);
     let (rules, error) = match &parsed {
         Ok(rules) => {
@@ -123,7 +139,7 @@ pub async fn share_selection(
     let root = mirror_root(&state, &id).await?;
     let text = read_selection_text(&root).await?;
     let paths = manifest_paths(&state, &id).await?;
-    Ok(Json(describe(&id, &text, &paths)))
+    Ok(Json(describe(&id, text.as_deref(), &paths)))
 }
 
 #[utoipa::path(
@@ -146,7 +162,10 @@ pub async fn share_selection_update(
     let root = mirror_root(&state, &id).await?;
     let paths = manifest_paths(&state, &id).await?;
 
-    let before = SelectionRules::parse(&read_selection_text(&root).await?).ok();
+    let before_text = read_selection_text(&root).await?;
+    let before = before_text
+        .as_deref()
+        .and_then(|text| SelectionRules::parse(text).ok());
 
     // Validate before writing: a rejected text must leave the file untouched.
     let after = SelectionRules::parse(&input.text)
@@ -175,7 +194,7 @@ pub async fn share_selection_update(
     }
 
     Ok(Json(ShareSelectionUpdateResponse {
-        selection: describe(&id, &input.text, &paths),
+        selection: describe(&id, Some(&input.text), &paths),
         newly_selected,
         newly_deselected,
     }))

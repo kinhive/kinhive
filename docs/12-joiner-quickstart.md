@@ -283,9 +283,10 @@ only the subset you chose:
 ```bash
 mkdir -p ./sync/from-owner
 cat > ./sync/from-owner/.kinhive-select <<'EOF'
-# Skip raw camera dumps and disk images
-*.iso
-raw/
+# Mirror everything except raw camera dumps and disk images
++ *
+- *.iso
+- raw/
 EOF
 ```
 
@@ -318,35 +319,30 @@ not.
 - A `+` naming a **file** is exact: a file published beside it is _not_ downloaded. This is what
   you want for a hand-picked set.
 - The **most specific** matching rule wins — more path segments beats fewer, and on a tie the later
-  rule wins. So `- photos/raw/` carves one subfolder out of `+ photos/`, and a later `+` restores a
-  subtree.
+  rule wins. No directory prunes its subtree, so `- photos/raw/` carves one subfolder out of
+  `+ photos/`, and a later `+` restores a subtree.
 - A path no rule names is **not** downloaded.
 - A file that does not parse downloads **nothing** (it never falls back to the whole Space), and
   the error names the offending line. A missing file mirrors the whole Space; an empty one mirrors
   nothing.
 
-Patterns use gitignore syntax for the path itself: a pattern without `/` matches at any depth, a
-leading or interior `/` anchors it to the Space root, `*` matches within one segment, `?` one
-character, `[a-z]` a character class, and `**` spans directories.
+Blank lines and `#` comments are skipped (`\#` matches a literal leading `#`; unescaped trailing
+spaces are stripped unless escaped as `\ `).
+
+Paths are matched against `/`-separated Space-relative paths, and a rule's path uses gitignore
+globbing:
+
+- A pattern **without** `/` (such as `*.iso`) matches at any directory depth.
+- A leading or interior `/` (such as `/archive` or `2024/*.tar`) anchors the pattern to the Space
+  root.
+- `*` matches within one path segment, `?` matches any single character, `[abc]` / `[a-z]` /
+  `[!0-9]` / `[^0-9]` match character classes, and `**` spans zero or more directory levels
+  (`docs/**/*.tmp`).
+- A trailing `/` (such as `photos/`) names a directory, so the rule covers its whole subtree.
 
 The web UI reads and writes this file through `GET`/`PUT /api/shares/<space-id>/selection`.
 
-- Blank lines and `#` comments are skipped (`\#` and `\!` match literal leading `#` and `!`;
-  unescaped trailing spaces are stripped unless escaped as `\ `).
-- Paths are matched against `/`-separated Space-relative paths:
-  - A pattern **without** `/` (such as `*.iso` or `thumbs.db`) matches at any directory depth.
-  - A leading or interior `/` (such as `/archive` or `2024/*.tar`) anchors the pattern to the
-    Space root.
-  - `*` matches within one path segment, `?` matches any single character, `[abc]` / `[a-z]` /
-    `[!0-9]` / `[^0-9]` match character classes, and `**` spans zero or more directory levels
-    (`docs/**/*.tmp`).
-  - A trailing `/` (such as `raw/`) matches directories only, and **excluding a directory excludes
-    its entire subtree**.
-  - `!pattern` negates an earlier exclusion (the last matching rule wins). Just like `.gitignore`,
-    a negation **cannot** re-include a file underneath an already-excluded parent directory
-    (`raw/` followed by `!raw/keep.mov` still excludes `raw/keep.mov`).
-
-To download **only** one folder out of a huge Space, one line is enough:
+To download **only** one folder out of a huge Space, one rule is enough:
 
 ```gitignore
 + projects/2026/
@@ -378,13 +374,13 @@ delete `.kinhive-select` without `sudo`.
 The read-mirror loop ticks every `3` seconds by default (`SYNC_LOOP_INTERVAL_SECS`) and re-reads
 `.kinhive-select` by content hash at the start of every cycle:
 
-- **Widening the selection** (removing a rule, adding a `!` negation, or deleting
+- **Widening the selection** (adding a `+` rule, removing a `-` exception, or deleting
   `.kinhive-select`) re-plans the previously `available` paths from the local document on the next
   tick and downloads them automatically — no cursor rewind and no re-join. (If no provider is
   reachable at that moment, `shareSyncProgress` reports `phase: error` and retries on subsequent
   cycles once a provider reconnects.)
-- **Narrowing the selection** (adding a new exclusion rule) stops future downloads and updates for
-  matching paths, while **keeping any files already mirrored on disk** untouched.
+- **Narrowing the selection** (adding a `-` rule) stops future downloads and updates for matching
+  paths, while **keeping any files already mirrored on disk** untouched.
 
 ### Confirming the effect
 

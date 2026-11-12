@@ -168,9 +168,9 @@ rewind and no watermark to store.
   (`a_selected_out_path_is_never_fetched`, `selection_metadata_stays_visible`,
   `removing_a_pattern_materializes_the_path`, `ignoring_a_synced_path_keeps_the_file`,
   `a_selected_out_path_produces_no_tombstone`, `a_shared_blob_is_fetched_once`,
-  `the_selection_file_is_never_published`), `fs::ignore_patterns::tests`
-  (`selection_selects_everything_it_does_not_match`,
-  `selection_never_selects_its_own_file_and_tracks_changes`), `reconciler::plan::tests`
+  `the_selection_file_is_never_published`), `fs::selection::tests`
+  (`an_empty_file_selects_nothing_but_a_missing_file_selects_all`,
+  `the_selection_file_is_never_selected`), `reconciler::plan::tests`
   (`a_selected_out_manifest_path_is_marked_available`,
   `an_available_path_is_fetched_once_the_selection_includes_it`,
   `an_available_path_tracks_the_owner_version_without_fetching`,
@@ -215,12 +215,16 @@ rewind and no watermark to store.
   `the_selection_file_is_never_selected`,
   `an_unparseable_file_selects_nothing_and_keeps_the_error`, `refresh_tracks_rule_changes`).
 - **SYNC-016 (MUST).** The selection is readable and writable through the API, and the file stays
-  the source of truth: `GET /api/shares/{id}/selection` answers the stored text and one row per
-  rule with the number of manifest paths it matches and whether a later rule overrides it; `PUT /api/shares/{id}/selection` validates the submitted text before writing, writes it
+  the source of truth: `GET /api/shares/{id}/selection` answers the stored text, one row per
+  rule with the number of manifest paths it matches and whether a later rule overrides it, and the
+  selected/excluded path counts of the effective selection — with no file present, every manifest
+  path counts as selected, because that is what the cycle downloads. `PUT /api/shares/{id}/selection` validates the submitted text before writing, writes it
   atomically inside the mirror root through the containment-checked root handle, and answers the
   same shape plus the paths the change starts and stops downloading. A rejected text writes
   nothing. Enforcing tests: `packages/backend/tests/selection_api.rs`
-  (`selection_round_trips_through_the_api`, `an_invalid_selection_is_rejected_without_writing`,
+  (`selection_round_trips_through_the_api`,
+  `an_empty_selection_file_selects_nothing_but_a_missing_one_selects_all`,
+  `an_invalid_selection_is_rejected_without_writing`,
   `a_share_without_a_mirror_root_answers_404`).
 
 ## § Zero-Byte File Handling

@@ -292,9 +292,10 @@ synchronizacji zaplanował wyłącznie wybrany podzbiór:
 ```bash
 mkdir -p ./sync/from-owner
 cat > ./sync/from-owner/.kinhive-select <<'EOF'
-# Pomiń surowe zrzuty z kamery i obrazy płyt
-*.iso
-raw/
+# Mirroruj wszystko poza surowymi zrzutami z kamery i obrazami płyt
++ *
+- *.iso
+- raw/
 EOF
 ```
 
@@ -329,49 +330,33 @@ pobiera.
 - `+` wskazujące **plik** jest dokładne: plik opublikowany obok niego _nie_ zostanie pobrany. To jest
   to, czego chcesz dla ręcznie wybranego zestawu.
 - Wygrywa reguła **najbardziej szczegółowa** — więcej segmentów ścieżki bije mniej, a przy remisie
-  wygrywa reguła późniejsza. Dzięki temu `- photos/raw/` wycina jeden podkatalog z `+ photos/`,
-  a późniejsze `+` przywraca poddrzewo.
+  wygrywa reguła późniejsza. Żaden katalog nie przycina poddrzewa, więc `- photos/raw/` wycina jeden
+  podkatalog z `+ photos/`, a późniejsze `+` przywraca poddrzewo.
 - Ścieżka, której nie nazywa żadna reguła, **nie** jest pobierana.
 - Plik, którego nie da się sparsować, nie pobiera **nic** (nigdy nie cofa się do całego Space),
   a komunikat wskazuje numer błędnej linii. Brak pliku oznacza mirror całego Space, a plik pusty —
   brak pobierania.
 
-Same ścieżki używają składni gitignore: wzorzec bez `/` dopasowuje na dowolnej głębokości,
-początkowy lub wewnętrzny `/` kotwiczy go w katalogu głównym Space, `*` dopasowuje w obrębie
-jednego segmentu, `?` pojedynczy znak, `[a-z]` klasę znaków, a `**` przeskakuje katalogi.
+Puste linie i komentarze zaczynające się od `#` są pomijane (`\#` dopasowuje dosłowny początkowy
+`#`; końcowe spacje są obcinane, chyba że poprzedzono je odwrotnym ukośnikiem `\ `).
+
+Ścieżki są dopasowywane do ścieżek względnych Space rozdzielanych znakami `/`, a ścieżka reguły
+używa globów gitignore:
+
+- Wzorzec **bez** `/` (np. `*.iso`) dopasowuje nazwę na dowolnej głębokości katalogów.
+- Początkowy lub wewnętrzny `/` (np. `/archive` albo `2024/*.tar`) zakotwicza wzorzec w katalogu
+  głównym Space.
+- `*` dopasowuje w obrębie jednego segmentu ścieżki, `?` dopasowuje pojedynczy znak, `[abc]` /
+  `[a-z]` / `[!0-9]` / `[^0-9]` dopasowują klasy znaków, a `**` obejmuje zero lub więcej poziomów
+  katalogów (`docs/**/*.tmp`).
+- Końcowy `/` (np. `photos/`) nazywa katalog, więc reguła obejmuje całe jego poddrzewo.
 
 Webowe UI czyta i zapisuje ten plik przez `GET`/`PUT /api/shares/<space-id>/selection`.
 
-- Puste linie i komentarze zaczynające się od `#` są pomijane (`\#` oraz `\!` dopasowują dosłowne
-  początkowe `#` i `!`; końcowe spacje są obcinane, chyba że poprzedzono je odwrotnym ukośnikiem
-  `\ `).
-- Wzorce są dopasowywane do ścieżek względnych Space rozdzielanych znakami `/`:
-  - Wzorzec **bez** `/` (np. `*.iso` lub `thumbs.db`) dopasowuje nazwę na dowolnej głębokości
-    katalogów.
-  - Początkowy lub wewnętrzny `/` (np. `/archive` albo `2024/*.tar`) zakotwicza wzorzec w katalogu
-    głównym Space.
-  - `*` dopasowuje w obrębie jednego segmentu ścieżki, `?` dopasowuje pojedynczy znak, `[abc]` /
-    `[a-z]` / `[!0-9]` / `[^0-9]` dopasowują klasy znaków, a `**` obejmuje zero lub więcej poziomów
-    katalogów (`docs/**/*.tmp`).
-  - Końcowy `/` (np. `raw/`) ogranicza wzorzec do katalogów, a **wykluczenie katalogu wyklucza całe
-    jego poddrzewo**.
-  - `!wzorzec` neguje wcześniejsze wykluczenie (wygrywa ostatnia pasująca reguła). Tak jak w
-    `.gitignore`, negacja **nie może** ponownie włączyć pliku znajdującego się wewnątrz wcześniej
-    wykluczonego katalogu nadrzędnego (`raw/` a po nim `!raw/keep.mov` nadal wyklucza
-    `raw/keep.mov`).
-
-Aby pobrać **tylko** jeden podfolder z ogromnego Space, wystarczy jedna linia:
+Aby pobrać **tylko** jeden podfolder z ogromnego Space, wystarczy jedna reguła:
 
 ```gitignore
 + projects/2026/
-```
-
-```gitignore
-# Wyklucz domyślnie wszystko, a następnie włącz projects/2026/
-*
-!projects/
-!projects/2026/
-!projects/2026/**
 ```
 
 ### Co dzieje się ze ścieżkami wykluczonymi
@@ -400,14 +385,13 @@ i nie restartuj kontenerów**. Katalog `./sync/from-owner` należy do Twojego u�
 Pętla mirrora odczytu wykonuje cykl domyślnie co `3` sekundy (`SYNC_LOOP_INTERVAL_SECS`) i na
 początku każdego cyklu wczytuje `.kinhive-select` na nowo po skrócie treści:
 
-- **Poszerzenie selekcji** (usunięcie reguły, dodanie negacji `!` lub usunięcie `.kinhive-select`)
-  planuje wcześniej `available` ścieżki z lokalnego dokumentu przy następnym cyklu i pobiera je
-  automatycznie — bez cofania kursorów i bez ponownego dołączania. (Jeśli w tym momencie żaden
-  provider nie jest osiągalny, `shareSyncProgress` zgłasza `phase: error` i ponawia próbę w
-  kolejnych cyklach po powrocie połączenia.)
-- **Zawężenie selekcji** (dodanie nowej reguły wykluczającej) zatrzymuje przyszłe pobieranie i
-  aktualizacje pasujących ścieżek, ale **pozostawia pliki już wcześniej zmirrorowane na dysku** bez
-  zmian.
+- **Poszerzenie selekcji** (dodanie reguły `+`, usunięcie wyjątku `-` lub usunięcie
+  `.kinhive-select`) planuje wcześniej `available` ścieżki z lokalnego dokumentu przy następnym
+  cyklu i pobiera je automatycznie — bez cofania kursorów i bez ponownego dołączania. (Jeśli w tym
+  momencie żaden provider nie jest osiągalny, `shareSyncProgress` zgłasza `phase: error` i ponawia
+  próbę w kolejnych cyklach po powrocie połączenia.)
+- **Zawężenie selekcji** (dodanie reguły `-`) zatrzymuje przyszłe pobieranie i aktualizacje
+  pasujących ścieżek, ale **pozostawia pliki już wcześniej zmirrorowane na dysku** bez zmian.
 
 ### Potwierdzenie efektu na dysku
 
