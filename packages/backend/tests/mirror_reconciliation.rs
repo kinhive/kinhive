@@ -11,6 +11,8 @@ use kinhive_backend::reconciler::{
     IncomingManifestEntry, ReconciliationAction, ReconciliationInput, plan_reconciliation,
 };
 
+mod common;
+
 // ── Mirror Reconciliation Integration Tests ───────────────────────────────────
 /// Spec: specs/sync-reconciliation.md § "Reconciliation (LWW Conflict Resolution)"
 #[test]
@@ -386,4 +388,188 @@ fn reconciler_multiple_collisions() {
         .collect();
     assert!(conflicted_paths.contains(&"config.json"));
     assert!(conflicted_paths.contains(&"settings.toml"));
+}
+
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-007]
+#[tokio::test(flavor = "multi_thread")]
+async fn rename_cycle_deletes_old_mirror_state_row_in_same_cycle() -> anyhow::Result<()> {
+    use std::time::Duration;
+
+    use bytes::Bytes;
+    use common::support::wait_until;
+    use common::test_download_cluster::TestDownloadCluster;
+    use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
+    use iroh_docs::store::Query;
+    use kinhive_backend::domain::trust_reducer::TrustCaps;
+    use kinhive_backend::handlers::join_pipeline::joined_space_policy;
+    use kinhive_backend::services::share_service::sync_read_mirror_once;
+
+    let cluster = TestDownloadCluster::start(2).await?;
+    let owner = cluster.node(1);
+    let joiner = cluster.node(0);
+
+    let doc = owner.state.docs.create().await?;
+    let space = doc.id().to_string();
+    let author = owner.state.docs.author_default().await?;
+    cluster
+        .grant_trust(
+            1,
+            0,
+            &space,
+            TrustCaps {
+                can_discover: true,
+                can_sync_from: true,
+            },
+        )
+        .await?;
+
+    let payload = Bytes::from_static(b"rename-convergence-payload");
+    cluster
+        .ingest_blob_for(1, 0, &space, payload.clone())
+        .await?;
+    doc.set_bytes(
+        author,
+        "meta:file:old.txt",
+        Bytes::from(format!("{{\"size\":{}}}", payload.len())),
+    )
+    .await?;
+    doc.set_bytes(author, "file:old.txt", payload.clone())
+        .await?;
+
+    let ticket = doc
+        .share(ShareMode::Read, AddrInfoOptions::RelayAndAddresses)
+        .await?;
+    let replica = joiner
+        .state
+        .docs
+        .import_namespace(ticket.capability)
+        .await?;
+    replica.set_download_policy(joined_space_policy()).await?;
+    replica.start_sync(ticket.nodes).await?;
+
+    wait_until(Duration::from_secs(30), Duration::from_millis(50), || {
+        let replica = replica.clone();
+        async move {
+            Ok(replica
+                .get_one(Query::single_latest_per_key().key_exact("file:old.txt"))
+                .await?
+                .is_some())
+        }
+    })
+    .await?;
+
+    let root = tempfile::tempdir()?;
+    sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf()).await?;
+    assert!(
+        joiner
+            .state
+            .mirror_state
+            .get_entry(&space, "old.txt")
+            .await?
+            .is_some()
+    );
+
+    // Owner renames old.txt -> new.txt (same content hash).
+    doc.del(author, "file:old.txt").await?;
+    doc.del(author, "meta:file:old.txt").await?;
+    doc.set_bytes(
+        author,
+        "meta:file:new.txt",
+        Bytes::from(format!("{{\"size\":{}}}", payload.len())),
+    )
+    .await?;
+    doc.set_bytes(author, "file:new.txt", payload.clone())
+        .await?;
+
+    wait_until(Duration::from_secs(30), Duration::from_millis(50), || {
+        let replica = replica.clone();
+        async move {
+            let old_gone = replica
+                .get_one(Query::single_latest_per_key().key_exact("file:old.txt"))
+                .await?
+                .is_none();
+            let new_present = replica
+                .get_one(Query::single_latest_per_key().key_exact("file:new.txt"))
+                .await?
+                .is_some();
+            Ok(old_gone && new_present)
+        }
+    })
+    .await?;
+
+    // One single mirror cycle must move the file AND drop the old mirror_entries row.
+    sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf()).await?;
+    assert!(!root.path().join("old.txt").exists());
+    assert_eq!(
+        std::fs::read(root.path().join("new.txt"))?,
+        payload.as_ref()
+    );
+    assert!(
+        joiner
+            .state
+            .mirror_state
+            .get_entry(&space, "old.txt")
+            .await?
+            .is_none(),
+        "renamed-from mirror_entries row must be deleted in the same sync cycle"
+    );
+    assert!(
+        joiner
+            .state
+            .mirror_state
+            .get_entry(&space, "new.txt")
+            .await?
+            .is_some()
+    );
+    assert!(
+        joiner
+            .state
+            .mirror_state
+            .list_active_conflicts(&space)
+            .await?
+            .is_empty()
+    );
+
+    // Owner then creates a second file with the identical content hash (copy.txt);
+    // no ghost old.txt row remains to falsely trigger a second Rename from old.txt.
+    doc.set_bytes(
+        author,
+        "meta:file:copy.txt",
+        Bytes::from(format!("{{\"size\":{}}}", payload.len())),
+    )
+    .await?;
+    doc.set_bytes(author, "file:copy.txt", payload.clone())
+        .await?;
+
+    wait_until(Duration::from_secs(30), Duration::from_millis(50), || {
+        let replica = replica.clone();
+        async move {
+            Ok(replica
+                .get_one(Query::single_latest_per_key().key_exact("file:copy.txt"))
+                .await?
+                .is_some())
+        }
+    })
+    .await?;
+
+    sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf()).await?;
+    assert_eq!(
+        std::fs::read(root.path().join("new.txt"))?,
+        payload.as_ref()
+    );
+    assert_eq!(
+        std::fs::read(root.path().join("copy.txt"))?,
+        payload.as_ref()
+    );
+    assert!(
+        joiner
+            .state
+            .mirror_state
+            .list_active_conflicts(&space)
+            .await?
+            .is_empty()
+    );
+
+    cluster.close().await;
+    Ok(())
 }

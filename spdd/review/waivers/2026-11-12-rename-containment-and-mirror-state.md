@@ -1,0 +1,9 @@
+## 2026-11-12 — fix(backend): enforce rename source containment and drop old mirror_state row
+
+- **Author:** autonomous-maintenance-agent
+- **Scope:** `packages/backend/src/sync/apply.rs`, `packages/backend/src/services/share_service.rs`, `packages/backend/tests/mirror_reconciliation.rs`, `specs/sync-reconciliation.md` (`DOC-KEY-006`, `DOC-KEY-007`).
+- **Why lightweight:** Contained bugfix closing three defects in `ReconciliationAction::Rename` execution and projection persistence under `DOC-KEY-006` and `DOC-KEY-007`:
+  1. `apply_action` used `if root.rename(&from_local, &to_local).is_err()`, swallowing `ContainmentError::SymlinkRefused` / `EscapesRoot` on `from_local`, writing/overwriting `to_local` via the fallback `write_content(..., WriteMode::Replace)`, and only then failing on `root.remove_file(&from_local)?` — reporting `NotMaterialized` while leaving `to_local` clobbered on disk.
+  2. When `from_local` (or its parent directory) was already absent on disk (`ErrorKind::NotFound`), the write-then-delete fallback wrote `to_local` and then failed on `root.remove_file(&from_local)?` with `ErrorKind::NotFound` instead of converging as `Success` like `ReconciliationAction::Delete`.
+  3. `FsApplyResultKind::Success` did not carry `renamed_from`, so `share_service.rs` upserted `to_path` into `mirror_entries` without calling `delete_entry` on `from_path`, leaving a stale `Mirrored` row for `from_path` that inflated projection state and caused false `Rename` plans when another file later shared the same `content_hash`.
+- **Verification:** `cargo fmt --manifest-path packages/backend/Cargo.toml --all -- --check`, `cargo clippy --manifest-path packages/backend/Cargo.toml --tests -- -D warnings`, `pnpm test:backend:fast`, `cargo nextest run --manifest-path packages/backend/Cargo.toml --test mirror_reconciliation --test selective_sync`, `pnpm format:check`, and `pnpm check:spec-links`.
