@@ -13,6 +13,9 @@
 mod rss;
 #[path = "common/sqlite_seed.rs"]
 mod sqlite_seed;
+#[path = "common/support.rs"]
+#[allow(dead_code)]
+mod support;
 #[path = "common/test_download_cluster.rs"]
 mod test_download_cluster;
 
@@ -27,8 +30,11 @@ use kinhive_backend::sync::{CompatEntry, NameMapIndex, NameMappingReason};
 
 use rss::RssSampler;
 use sqlite_seed::{
-    batch_insert_mirror_entries, batch_insert_name_map, name_map_local_path, name_map_wire_path,
+    batch_append_events, batch_insert_mirror_entries, batch_insert_mirror_entries_with,
+    batch_insert_name_map, batch_insert_trust_state_cache, name_map_local_path, name_map_wire_path,
+    trust_granter_id,
 };
+use support::with_app_state;
 use tempfile::TempDir;
 use test_download_cluster::TestDownloadCluster;
 
@@ -781,4 +787,687 @@ async fn memory_budget_c5_unreachable_peers_stay_bounded() {
 
     sampler.assert_peak_under(C5_UNREACHABLE_PEERS_BUDGET_KIB);
     cluster.close().await;
+}
+
+// ── C3 configuration (initiative #391) ───────────────────────────────────────
+//
+// C3 is a node joined to a space with M ≤ 100k files, metadata only. The whole
+// remote manifest is resident as a `Vec<IncomingManifestEntry>` for the duration
+// of one reconcile (`share_service::sync_read_mirror_once`), and the existing
+// reconciler tests stop at 10k entries — the 100k test that exists covers the
+// mirror-state cursor, not the manifest vector.
+
+/// Peak RSS for a node joined to a space with M ≤ 100k files (KiB).
+const C3_MANIFEST_BUDGET_KIB: u64 = 256 * 1024; // 256 MiB
+
+/// Files in the C3 manifest. The configuration bounds M at 100k.
+const C3_MANIFEST_ENTRIES: usize = 100_000;
+
+/// Growth the C3 reconcile may add over the baseline (KiB).
+///
+/// Measured: 20,764 KiB for a 100k-entry manifest reconciled against matching
+/// tracked state (~0.21 KiB/entry). The ceiling is ~4.7× the measurement so an
+/// allocator or fixture shift does not fail the guard, while a manifest vector
+/// that started retaining per-entry side tables would.
+const C3_MANIFEST_GROWTH_KIB: u64 = 96 * 1024; // 96 MiB growth
+
+/// Seed `entries` file entries into a fresh doc and return it.
+///
+/// The doc is written through `set_hash` with one shared blob, so the seed costs
+/// one blob store write and no content transfer: C3 is the metadata-only
+/// configuration, and the manifest is what the cycle reads. No `meta:file:`
+/// rows are written because the matching tracked state means the cycle fetches
+/// no content at all.
+async fn seed_manifest_doc(
+    state: &std::sync::Arc<kinhive_backend::AppState>,
+    entries: usize,
+) -> anyhow::Result<iroh_docs::api::Doc> {
+    let doc = state.docs.create().await?;
+    let author = state.docs.author_default().await?;
+    let tag = state
+        .blobs
+        .add_bytes(Bytes::from_static(b"x"))
+        .temp_tag()
+        .await?;
+    let hash = tag.hash();
+    drop(tag);
+
+    for i in 0..entries {
+        doc.set_hash(author, format!("file:c3_{i:06}.txt"), hash, 1)
+            .await?;
+    }
+    Ok(doc)
+}
+
+/// C3: a 100k-entry manifest must stay inside the configuration's budget.
+///
+/// The cycle reads the manifest through `doc.get_many` into a
+/// `Vec<IncomingManifestEntry>` and hands the whole vector to the reconciler, so
+/// the doc is opened by id — the vector under test is the same whether the
+/// entries arrived over replication or were written locally, and replication is
+/// a network property rather than a memory one. The mirror state is seeded to
+/// match the manifest exactly, so the reconcile plans no actions: what is
+/// measured is the resident manifest plus the merge that walks it, not the cost
+/// of writing 100k files (a filesystem benchmark, not a memory one).
+///
+/// Spec: specs/sync-reconciliation.md § "Read-Only Mirror Sync Lifecycle"
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn memory_budget_c3_manifest_reconcile_100k_entries() {
+    let _measurement = measure_lock().await;
+
+    // The cycle bounds one manifest read by `share_manifest_timeout` (2 s by
+    // default) and retries; a 100k-entry manifest over a local doc needs longer
+    // than that, and a truncated read would measure a fraction of the vector.
+    // The harness reads config from the environment at startup.
+    // SAFETY: the test holds `MEASUREMENT_LOCK`, so no sibling memory test runs
+    // concurrently in this binary.
+    unsafe {
+        std::env::set_var("SHARE_MANIFEST_TIMEOUT_SECS", "120");
+        std::env::set_var("SHARE_MANIFEST_MAX_ATTEMPTS", "1");
+    }
+
+    with_app_state(|_app, state, dir| async move {
+        // The data directory must outlive the cycle: the app's stores live in it.
+        let _data_dir = dir;
+        let doc = seed_manifest_doc(&state, C3_MANIFEST_ENTRIES).await?;
+        let space = doc.id().to_string();
+
+        // Tracked state that matches the manifest: the reconcile plans nothing,
+        // so the measured cost is the manifest vector and the merge over it. The
+        // manifest's content hash is the shared blob's, so every row carries it.
+        let manifest_hash = doc
+            .get_one(
+                iroh_docs::store::Query::single_latest_per_key().key_exact("file:c3_000000.txt"),
+            )
+            .await?
+            .expect("the seeded manifest must hold its first entry")
+            .content_hash()
+            .to_string();
+        batch_insert_mirror_entries_with(
+            &state.mirror_state.db_path(),
+            &space,
+            C3_MANIFEST_ENTRIES as u64,
+            |i| format!("c3_{i:06}.txt"),
+            |_| manifest_hash.clone(),
+        );
+
+        let mirror_root = tempfile::tempdir()?;
+
+        let mut sampler = RssSampler::new();
+        kinhive_backend::services::share_service::sync_read_mirror_once(
+            &state,
+            doc.id(),
+            mirror_root.path().to_path_buf(),
+        )
+        .await?;
+        sampler.sample("after_reconcile");
+
+        let progress = state
+            .read_sync
+            .get_progress(&space)
+            .await
+            .expect("the cycle must report progress for the share");
+
+        eprintln!(
+            "C3 manifest reconcile: {} manifest entries reconciled against matching tracked \
+             state -> {} planned, peak {} KiB (budget {} KiB), growth {} KiB (budget {} KiB)",
+            C3_MANIFEST_ENTRIES,
+            progress.total_items.unwrap_or(0),
+            sampler.peak(),
+            C3_MANIFEST_BUDGET_KIB,
+            sampler.growth(),
+            C3_MANIFEST_GROWTH_KIB
+        );
+
+        // A manifest that never reached the reconciler would pass the budget for
+        // the wrong reason. The cycle reports the plan size, so a plan of zero
+        // is the honest statement that every entry was matched — and the mirror
+        // state holds exactly that many rows.
+        assert_eq!(
+            progress.total_items,
+            Some(0),
+            "matching tracked state must plan no actions"
+        );
+        assert!(
+            state
+                .mirror_state
+                .get_entry(&space, "c3_099999.txt")
+                .await
+                .expect("read mirror entry")
+                .is_some(),
+            "the seeded tracked state must cover the last manifest entry"
+        );
+
+        sampler.assert_peak_under(C3_MANIFEST_BUDGET_KIB);
+        sampler.assert_growth_under(C3_MANIFEST_GROWTH_KIB);
+        Ok(())
+    })
+    .await
+    .expect("C3 manifest reconcile");
+}
+
+// ── Component growth tests (initiative #391) ─────────────────────────────────
+//
+// The four structures below grow with an input the configurations do not bound:
+// shares ever started, streams accumulated, stream length, and the size of the
+// trust corpus. A configuration snapshot cannot see any of them, which is why
+// each gets its own growth test.
+
+/// Shares the sync-progress test starts and stops. The C2 configuration bounds
+/// the number of spaces at 50.
+const SYNC_PROGRESS_SHARES: u64 = 50;
+
+/// Residual growth after every share's sync task is stopped (KiB).
+///
+/// Measured: 5,596 KiB for 50 shares started and stopped, with both per-share
+/// maps still holding 50 entries each — the residual is the unpruned state, and
+/// the ceiling leaves room for a share's progress payload to grow before the
+/// leak itself becomes the failure.
+const SYNC_PROGRESS_RESIDUAL_GROWTH_KIB: u64 = 8 * 1024; // 8 MiB growth
+
+/// `ReadSyncManager` must keep the per-share state it holds bounded.
+///
+/// `stop_doc` removes the task handle, so the maps that hold per-share progress
+/// and the event throttle are the state under test: they are keyed by share id
+/// and nothing removes an entry, so a node that joins and leaves spaces keeps
+/// one entry per share it ever synced. The residual growth is what this test
+/// bounds; the map sizes are printed as evidence for the follow-up issue that
+/// owns pruning them (the test PR does not carry the production change).
+///
+/// Spec: specs/sync-reconciliation.md § "Sync Progress Reporting"
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn memory_budget_read_sync_progress_released_on_stop() {
+    let _measurement = measure_lock().await;
+
+    let manager = kinhive_backend::sync::ReadSyncManager::new();
+    let mut sampler = RssSampler::new();
+
+    // A namespace id is an ed25519 public key, so the ids are derived from
+    // distinct secrets rather than formatted from a counter.
+    let doc_ids: Vec<iroh_docs::NamespaceId> = (1..=SYNC_PROGRESS_SHARES as u8)
+        .map(|seed| {
+            iroh_docs::NamespaceSecret::from_bytes(&[seed; 32])
+                .public_key()
+                .into()
+        })
+        .collect();
+
+    // Every share gets a distinct namespace id, a progress snapshot and an
+    // event-throttle entry, then its task is stopped.
+    for (i, doc_id) in doc_ids.iter().enumerate() {
+        let share_id = doc_id.to_string();
+        let index = i as u64;
+
+        manager
+            .start_or_replace(*doc_id, std::future::pending::<()>())
+            .await;
+        manager
+            .set_progress(
+                &share_id,
+                kinhive_backend::api_types::SyncPhase::ApplyingPlan,
+                index,
+                Some(SYNC_PROGRESS_SHARES),
+                format!("share {index}"),
+            )
+            .await;
+        // A throttle entry is created lazily by the emission gate, which is the
+        // only writer of `event_progress`.
+        manager
+            .should_emit_progress_event(&share_id, index + 1, Some(SYNC_PROGRESS_SHARES))
+            .await;
+        assert!(
+            manager.stop_doc(doc_id).await,
+            "the sync task for share {index} must have been running"
+        );
+    }
+    sampler.sample("after_stop");
+
+    // The task handles are gone; the progress maps are what remains.
+    let mut still_running = 0u64;
+    for doc_id in &doc_ids {
+        if manager.is_running(doc_id).await {
+            still_running += 1;
+        }
+    }
+    let (progress_entries, throttle_entries) = manager.tracked_share_state().await;
+
+    eprintln!(
+        "sync progress: {} shares started and stopped -> {} still running, \
+         progress map {} entries, event throttle map {} entries, \
+         growth {} KiB (budget {} KiB)",
+        SYNC_PROGRESS_SHARES,
+        still_running,
+        progress_entries,
+        throttle_entries,
+        sampler.growth(),
+        SYNC_PROGRESS_RESIDUAL_GROWTH_KIB
+    );
+
+    // The scenario must have exercised both maps, or the measurement is vacuous.
+    assert_eq!(
+        progress_entries, SYNC_PROGRESS_SHARES as usize,
+        "the scenario must populate one progress entry per share"
+    );
+    assert_eq!(
+        throttle_entries, SYNC_PROGRESS_SHARES as usize,
+        "the scenario must populate one event-throttle entry per share"
+    );
+    assert_eq!(
+        still_running, 0,
+        "every stopped share must release its task"
+    );
+
+    sampler.assert_growth_under(SYNC_PROGRESS_RESIDUAL_GROWTH_KIB);
+}
+
+/// Streams the projection-rebuild test seeds, per stream kind.
+const PROJECTION_REBUILD_STREAMS: u64 = 2_000;
+
+/// Events per seeded stream in the projection-rebuild test.
+const PROJECTION_REBUILD_EVENTS_PER_STREAM: u64 = 4;
+
+/// Growth the boot-time projection rebuild may add (KiB).
+///
+/// Measured: 6,088 KiB for 2,000 ticket + 2,000 peer + 2,000 trust streams of
+/// four events each (~1 KiB/stream). The stream-id list is the structure that
+/// grows with accumulated history, so the ceiling is set an order of magnitude
+/// above the measurement rather than at it.
+const PROJECTION_REBUILD_GROWTH_KIB: u64 = 64 * 1024; // 64 MiB growth
+
+/// The boot-time projection rebuild must stay bounded in the number of streams.
+///
+/// `rebuild_projection_caches` runs on every boot and materialises every
+/// matching stream id before replaying the streams one at a time. The stream-id
+/// list is the structure that grows with the node's accumulated history, so the
+/// test seeds many short streams rather than a few long ones.
+///
+/// Spec: specs/ticket-lifecycle.md § "Ticket State Machine"
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn memory_budget_projection_cache_rebuild_many_streams() {
+    let _measurement = measure_lock().await;
+
+    let dir = TempDir::new().expect("temp dir");
+    let db_path = dir.path().join("tickets.sqlite3");
+    // Open once so the schema exists, then seed through the transaction helper.
+    kinhive_backend::ticket_store::SqliteTicketStore::load(db_path.clone())
+        .await
+        .expect("init schema");
+
+    for i in 0..PROJECTION_REBUILD_STREAMS {
+        let ticket_id = format!("ticket-{i:05}");
+        batch_append_events(
+            &db_path,
+            &format!("ticket:{ticket_id}"),
+            PROJECTION_REBUILD_EVENTS_PER_STREAM,
+            "TicketIssued",
+            |_| {
+                serde_json::json!({
+                    "Issued": {
+                        "ticket_id": ticket_id,
+                        "share_id": format!("space-{i:05}"),
+                        "mode": "Read",
+                        "ticket": format!("ticket-string-{ticket_id}"),
+                        "created_at": "2026-01-01T00:00:00Z",
+                        "expires_at": null,
+                        "link_expires_at": null,
+                        "constraints": [],
+                        "cedar_policy": null,
+                        "entitlement_count": 1,
+                        "max_uses_per_entitlement": 1
+                    }
+                })
+                .to_string()
+            },
+        );
+
+        let peer_id = format!("peer-{i:05}");
+        batch_append_events(
+            &db_path,
+            &format!("peer:{peer_id}"),
+            PROJECTION_REBUILD_EVENTS_PER_STREAM,
+            "GrantCreated",
+            |_| {
+                serde_json::json!({
+                    "GrantCreated": {
+                        "node_id": peer_id,
+                        "share_id": format!("space-{i:05}"),
+                        "capability": "Read",
+                        "entitlement_id": null
+                    }
+                })
+                .to_string()
+            },
+        );
+
+        let granter = trust_granter_id(i);
+        batch_append_events(
+            &db_path,
+            &format!("trust:{granter}:peer-{i:05}"),
+            PROJECTION_REBUILD_EVENTS_PER_STREAM,
+            "SpaceTrustGranted",
+            |_| {
+                serde_json::json!({
+                    "SpaceTrustGranted": {
+                        "granter_node_id": granter,
+                        "grantee_node_id": format!("peer-{i:05}"),
+                        "space_id": format!("space-{i:05}"),
+                        "capabilities": { "can_discover": true, "can_sync_from": true }
+                    }
+                })
+                .to_string()
+            },
+        );
+    }
+
+    let store = kinhive_backend::ticket_store::SqliteTicketStore::load(db_path)
+        .await
+        .expect("load seeded store");
+
+    let mut sampler = RssSampler::new();
+    let stats = store
+        .rebuild_projection_caches()
+        .await
+        .expect("rebuild projection caches");
+    sampler.sample("after_rebuild");
+
+    eprintln!(
+        "projection rebuild: {} ticket + {} peer + {} trust streams \
+         ({} events each) -> growth {} KiB (budget {} KiB)",
+        stats.ticket_streams,
+        stats.peer_streams,
+        stats.trust_streams,
+        PROJECTION_REBUILD_EVENTS_PER_STREAM,
+        sampler.growth(),
+        PROJECTION_REBUILD_GROWTH_KIB
+    );
+
+    assert_eq!(
+        stats.ticket_streams, PROJECTION_REBUILD_STREAMS as usize,
+        "every seeded ticket stream must be rebuilt"
+    );
+    assert_eq!(
+        stats.peer_streams, PROJECTION_REBUILD_STREAMS as usize,
+        "every seeded peer stream must be rebuilt"
+    );
+    assert_eq!(
+        stats.trust_streams, PROJECTION_REBUILD_STREAMS as usize,
+        "every seeded trust stream must be rebuilt"
+    );
+
+    sampler.assert_growth_under(PROJECTION_REBUILD_GROWTH_KIB);
+}
+
+/// Events in the long non-terminal stream. `STORE_SNAPSHOT_THRESHOLD` defaults
+/// to 100, so this is well beyond it and no snapshot exists to shortcut the
+/// replay.
+const EVENT_REPLAY_STREAM_EVENTS: u64 = 20_000;
+
+/// Events in the `edge:*` log the replay test folds.
+const EVENT_REPLAY_EDGE_EVENTS: u64 = 5_000;
+
+/// Growth one whole-stream replay may add (KiB).
+///
+/// Measured: 11,032 KiB for a 20k-event ticket stream, a 20k-event peer stream
+/// and a 5k-stream `edge:*` fold (~0.28 KiB per event). The whole stream is
+/// resident on each replay, so the ceiling sits well above the measurement but
+/// far below what a stream an order of magnitude longer would need.
+const EVENT_REPLAY_GROWTH_KIB: u64 = 64 * 1024; // 64 MiB growth
+
+/// Query-time replay must stay bounded on a long non-terminal stream.
+///
+/// `materialize_ticket_projection` and `materialize_peer_grants_for_stream` load
+/// the whole stream (`load_stream(.., None)`), and `edge_state()` folds the whole
+/// `edge:*` log on demand. Compaction bounds age, not size, so a stream that
+/// appends faster than the retention window accumulates is bounded only by its
+/// event rate. This measures one replay of each.
+///
+/// Spec: specs/authorization.md § "Event Compaction"
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn memory_budget_event_replay_long_non_terminal_stream() {
+    let _measurement = measure_lock().await;
+
+    let dir = TempDir::new().expect("temp dir");
+    let db_path = dir.path().join("tickets.sqlite3");
+    kinhive_backend::ticket_store::SqliteTicketStore::load(db_path.clone())
+        .await
+        .expect("init schema");
+
+    // A non-terminal ticket stream: one `Issued` then constraint updates, which
+    // keep the ticket in `Pending` so compaction never folds it.
+    let ticket_id = "ticket-long";
+    batch_append_events(
+        &db_path,
+        &format!("ticket:{ticket_id}"),
+        1,
+        "TicketIssued",
+        |_| {
+            serde_json::json!({
+                "Issued": {
+                    "ticket_id": ticket_id,
+                    "share_id": "space-long",
+                    "mode": "Read",
+                    "ticket": "ticket-string-long",
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "expires_at": null,
+                    "link_expires_at": null,
+                    "constraints": [],
+                    "cedar_policy": null,
+                    "entitlement_count": 1,
+                    "max_uses_per_entitlement": 1
+                }
+            })
+            .to_string()
+        },
+    );
+    // `append_events` numbers from 1, so the follow-up events start at 2.
+    let mut connection = rusqlite::Connection::open(&db_path).expect("open for continuation");
+    {
+        let transaction = connection.transaction().expect("continuation transaction");
+        let mut statement = transaction
+            .prepare(
+                "INSERT INTO events (stream_id, event_type, payload, metadata, sequence) \
+                 VALUES (?1, ?2, ?3, NULL, ?4)",
+            )
+            .expect("prepare continuation insert");
+        for i in 1..EVENT_REPLAY_STREAM_EVENTS {
+            statement
+                .execute(rusqlite::params![
+                    format!("ticket:{ticket_id}"),
+                    "ConstraintsUpdated",
+                    serde_json::json!({ "ConstraintsUpdated": { "new_max_uses": 1 + i } })
+                        .to_string(),
+                    i as i64 + 1
+                ])
+                .expect("insert continuation event");
+        }
+        drop(statement);
+        transaction.commit().expect("commit continuation");
+    }
+    drop(connection);
+
+    // A non-terminal peer stream: one grant, then nothing that revokes it.
+    let peer_id = "peer-long";
+    batch_append_events(
+        &db_path,
+        &format!("peer:{peer_id}"),
+        1,
+        "GrantCreated",
+        |_| {
+            serde_json::json!({
+                "GrantCreated": {
+                    "node_id": peer_id,
+                    "share_id": "space-long",
+                    "capability": "Read",
+                    "entitlement_id": null
+                }
+            })
+            .to_string()
+        },
+    );
+    let mut connection = rusqlite::Connection::open(&db_path).expect("open for peer continuation");
+    {
+        let transaction = connection
+            .transaction()
+            .expect("peer continuation transaction");
+        let mut statement = transaction
+            .prepare(
+                "INSERT INTO events (stream_id, event_type, payload, metadata, sequence) \
+                 VALUES (?1, ?2, ?3, NULL, ?4)",
+            )
+            .expect("prepare peer continuation insert");
+        for i in 1..EVENT_REPLAY_STREAM_EVENTS {
+            statement
+                .execute(rusqlite::params![
+                    format!("peer:{peer_id}"),
+                    "Whitelisted",
+                    serde_json::json!({ "Whitelisted": { "node_id": peer_id } }).to_string(),
+                    i as i64 + 1
+                ])
+                .expect("insert peer continuation event");
+        }
+        drop(statement);
+        transaction.commit().expect("commit peer continuation");
+    }
+    drop(connection);
+
+    // The `edge:*` log `edge_state()` folds on demand.
+    for i in 0..EVENT_REPLAY_EDGE_EVENTS {
+        let edge_id = format!("edge-{i:05}");
+        batch_append_events(
+            &db_path,
+            &format!("edge:{edge_id}"),
+            1,
+            "EdgeOffered",
+            |_| {
+                serde_json::json!({
+                    "EdgeOffered": {
+                        "edge_id": edge_id,
+                        "space_id": format!("space-{i:05}"),
+                        "capability": "Read",
+                        "provenance_author": "author-long",
+                        "entitlement_id": null
+                    }
+                })
+                .to_string()
+            },
+        );
+    }
+
+    let store = kinhive_backend::ticket_store::SqliteTicketStore::load(db_path)
+        .await
+        .expect("load seeded store");
+
+    let mut sampler = RssSampler::new();
+
+    let ticket = store
+        .get_projected_issued_ticket(ticket_id)
+        .await
+        .expect("materialize ticket projection")
+        .expect("the ticket stream must project");
+    sampler.sample("after_ticket_replay");
+
+    let grants = store
+        .projected_peer_grants_for_node(peer_id)
+        .await
+        .expect("materialize peer grants");
+    sampler.sample("after_peer_replay");
+
+    let edges = store.edge_state().await.expect("fold edge state");
+    sampler.sample("after_edge_fold");
+
+    eprintln!(
+        "event replay: {} events on a non-terminal ticket stream, {} on a peer stream, \
+         {} edge streams -> growth {} KiB (budget {} KiB)",
+        EVENT_REPLAY_STREAM_EVENTS,
+        EVENT_REPLAY_STREAM_EVENTS,
+        EVENT_REPLAY_EDGE_EVENTS,
+        sampler.growth(),
+        EVENT_REPLAY_GROWTH_KIB
+    );
+
+    assert_eq!(
+        ticket.id, ticket_id,
+        "the ticket projection must be the seeded one"
+    );
+    assert_eq!(
+        grants.len(),
+        1,
+        "the peer stream must project its single live grant"
+    );
+    assert!(
+        !edges.edges.is_empty(),
+        "the edge fold must see the seeded edges"
+    );
+
+    sampler.assert_growth_under(EVENT_REPLAY_GROWTH_KIB);
+}
+
+/// Spaces the trust-discoverable test seeds. The C2 configuration bounds the
+/// number of spaces at 50.
+const TRUST_DISCOVERABLE_SPACES: u64 = 50;
+
+/// Grants per seeded trust row.
+const TRUST_DISCOVERABLE_GRANTS_PER_ROW: u64 = 200;
+
+/// Growth one `list_discoverable` call may add (KiB).
+///
+/// Measured: 1,608 KiB for 50 rows × 200 grants (10,000 decoded grants,
+/// ~0.16 KiB per grant). The whole corpus is decoded on every request, so the
+/// ceiling is set an order of magnitude above the measurement.
+const TRUST_DISCOVERABLE_GROWTH_KIB: u64 = 32 * 1024; // 32 MiB growth
+
+/// `GET /api/trust/discoverable` must stay bounded in the size of the corpus.
+///
+/// `list_discoverable` selects every row of `trust_state_cache` and decodes each
+/// into a full `TrustState`, so the whole corpus is resident on every request.
+/// The rows are seeded for one grantee — the node that queries — so each is a
+/// candidate the endpoint must decode.
+///
+/// Spec: specs/authorization.md § "Trust API Contract"
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn memory_budget_trust_discoverable_many_grants() {
+    let _measurement = measure_lock().await;
+
+    with_app_state(|_app, state, dir| async move {
+        let db_path = dir.path().join("tickets.sqlite3");
+        let our_node_id = state.our_node_id.clone();
+        batch_insert_trust_state_cache(
+            &db_path,
+            &our_node_id,
+            TRUST_DISCOVERABLE_SPACES,
+            TRUST_DISCOVERABLE_GRANTS_PER_ROW,
+        );
+
+        let mut sampler = RssSampler::new();
+        let entries = kinhive_backend::services::trust_service::list_discoverable(&state)
+            .await
+            .expect("list discoverable");
+        sampler.sample("after_list_discoverable");
+
+        eprintln!(
+            "trust discoverable: {} rows x {} grants -> {} entries, growth {} KiB \
+             (budget {} KiB)",
+            TRUST_DISCOVERABLE_SPACES,
+            TRUST_DISCOVERABLE_GRANTS_PER_ROW,
+            entries.len(),
+            sampler.growth(),
+            TRUST_DISCOVERABLE_GROWTH_KIB
+        );
+
+        assert_eq!(
+            entries.len() as u64,
+            TRUST_DISCOVERABLE_SPACES * TRUST_DISCOVERABLE_GRANTS_PER_ROW,
+            "every seeded grant must be discoverable"
+        );
+
+        sampler.assert_growth_under(TRUST_DISCOVERABLE_GROWTH_KIB);
+        Ok(())
+    })
+    .await
+    .expect("trust discoverable");
 }

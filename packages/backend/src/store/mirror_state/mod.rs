@@ -252,6 +252,14 @@ impl MirrorStateStore {
         MirrorEntryCursor::new(&self.db_path, share_id.to_string(), batch_size)
     }
 
+    /// Path of the SQLite database backing this store.
+    ///
+    /// Bulk fixture seeding opens its own connection, so a test needs the path
+    /// rather than the store.
+    pub fn db_path(&self) -> std::path::PathBuf {
+        self.db_path.clone()
+    }
+
     pub async fn upsert_entry(
         &self,
         share_id: &str,
