@@ -609,16 +609,23 @@ async fn measure_blob_fetch_growth(size: usize) -> u64 {
 
     // The apply phase is what turns the stored blob into the mirror's copy; it
     // must stream out of the store, not read the blob back into one buffer.
-    let root = kinhive_backend::sync::SafeRoot::new(mirror_root.path()).expect("safe root");
+    // Reading a chunk blocks, so the write runs on the blocking pool exactly as
+    // the apply batch runs it in production.
+    let mirror = mirror_root.path().to_path_buf();
     let local = kinhive_backend::sync::LocalRelPath::from_wire(
         &kinhive_backend::sync::SafeRelativePath::parse(b"payload.bin").expect("wire path"),
     );
-    let mut blob = blob;
-    root.write_atomic_from_chunks(
-        &local,
-        &mut blob,
-        kinhive_backend::sync::WriteMode::CreateNew,
-    )
+    tokio::task::spawn_blocking(move || {
+        let root = kinhive_backend::sync::SafeRoot::new(&mirror).expect("safe root");
+        let mut blob = blob;
+        root.write_atomic_from_chunks(
+            &local,
+            &mut blob,
+            kinhive_backend::sync::WriteMode::CreateNew,
+        )
+    })
+    .await
+    .expect("join apply")
     .expect("apply blob");
     sampler.sample("after_apply");
 
