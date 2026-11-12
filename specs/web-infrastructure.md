@@ -49,11 +49,16 @@ The web server serves static assets and proxies API requests to the backend.
   `{"error":"payload too large"}` before buffering unbounded bytes in memory. Bound tests:
   `packages/web/src/server.test.mts` § `preserves arbitrary non-UTF-8 bytes in proxied request bodies`
   - § `rejects oversized /api request bodies with 413 Payload Too Large`.
-- **WEBPROXY-004 (MUST).** When the upstream backend is unreachable or the proxy fetch throws,
-  the server logs the diagnostic server-side and answers HTTP `502` with
-  `{"error":"bad gateway"}` — never exposing internal upstream hostnames, ports or raw error
-  objects in the client response body. Bound test: `packages/web/src/server.test.mts`
-  § `returns generic 502 JSON without leaking upstream host/port when backend is unreachable`.
+- **WEBPROXY-004 (MUST).** When the upstream backend is unreachable or the proxy fetch throws
+  before response headers are sent, the server logs the diagnostic server-side and answers HTTP
+  `502` with `{"error":"bad gateway"}` — never exposing internal upstream hostnames, ports or raw
+  error objects in the client response body. If the upstream stream fails after response headers
+  have already been committed (`res.headersSent`), the proxy MUST destroy the downstream response
+  socket (`res.destroy()`) rather than calling `res.writeHead(502, ...)` (which would throw an
+  unhandled `ERR_HTTP_HEADERS_SENT` rejection and leave the downstream client socket hanging).
+  Bound tests: `packages/web/src/server.test.mts`
+  § `returns generic 502 JSON without leaking upstream host/port when backend is unreachable` +
+  § `destroys downstream response without unhandledRejection when upstream aborts mid-stream`.
 
 ### Unknown Routes
 

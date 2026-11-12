@@ -1,0 +1,6 @@
+## 2026-11-12 — fix(web): destroy downstream response on mid-stream upstream proxy abort
+
+- **Author:** autonomous-maintenance-agent
+- **Scope:** `packages/web/src/server.mts`, `packages/web/src/server.test.mts`, `specs/web-infrastructure.md` (`WEBPROXY-004`).
+- **Why lightweight:** Contained follow-up bugfix to `WEBPROXY-004` (`#414`). In `createWebServer`, when an upstream backend sends response headers (`Content-Length`) and then aborts mid-body while `reader.read()` is streaming chunks into `res.write(value)`, the `catch` block executes after `res.writeHead(response.status, headers)` has already committed headers (`res.headersSent === true`). Calling `res.writeHead(502, ...)` threw `ERR_HTTP_HEADERS_SENT` inside the unawaited `async` `http.createServer` listener — emitting an `unhandledRejection` (fatal under `--unhandled-rejections=strict`) and leaving the downstream client socket hanging open waiting for the remaining `Content-Length` bytes. Guarding `catch` with `if (res.headersSent) { res.destroy(); }` cleanly aborts the truncated downstream response without an unhandled rejection.
+- **Verification:** `pnpm --filter @kinhive/web test:integration`, `pnpm test:frontend:unit`, `pnpm lint`, `pnpm format:check`, `pnpm build:web`, and `pnpm check:spec-links`.

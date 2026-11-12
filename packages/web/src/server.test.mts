@@ -99,6 +99,18 @@ beforeEach(async () => {
 			return;
 		}
 
+		if (req.url === "/api/midstream-abort") {
+			res.writeHead(200, {
+				"content-type": "application/json",
+				"content-length": "1024",
+			});
+			res.write('{"partial":');
+			setTimeout(() => {
+				req.socket.destroy();
+			}, 10);
+			return;
+		}
+
 		res.writeHead(200, { "content-type": "application/json" });
 		res.end(JSON.stringify({ ok: true, path: req.url }));
 	});
@@ -215,6 +227,25 @@ describe("web server", () => {
 			expect(JSON.parse(text)).toEqual({ error: "bad gateway" });
 		} finally {
 			await stopServer(deadProxy);
+		}
+	});
+
+	// Spec: specs/web-infrastructure.md § "API Proxy" (WEBPROXY-004)
+	it("destroys downstream response without unhandledRejection when upstream aborts mid-stream", async () => {
+		const rejections: unknown[] = [];
+		const onRejection = (reason: unknown) => {
+			rejections.push(reason);
+		};
+		process.on("unhandledRejection", onRejection);
+
+		try {
+			const res = await fetch(`${webBaseUrl}/api/midstream-abort`);
+			await expect(res.text()).rejects.toThrow();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+
+			expect(rejections).toEqual([]);
+		} finally {
+			process.off("unhandledRejection", onRejection);
 		}
 	});
 
