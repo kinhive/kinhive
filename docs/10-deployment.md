@@ -127,7 +127,7 @@ or make both packages public (package settings → Change visibility) and skip a
 
 ## Host requirements
 
-- 1 vCPU / 1 GB RAM runs the stack comfortably (backend + web ≈ 300–500 MB total).
+- 1 vCPU / 1 GB RAM runs the stack comfortably (backend + web ≈ 300–500 MiB total).
 - Disk: images ≈ 1 GB; the rest is sync data (blobs + shared files) in the `backend-data`
   volume. Size it to the data you actually sync.
 - Linux with Docker (any distro the host offers).

@@ -160,8 +160,8 @@ Background polling with visibility awareness.
 Utility for human-readable byte size formatting.
 
 - Formats `0` as "0 Bytes".
-- Formats values under 1 KB as bytes.
-- Formats KB, MB, and GB boundaries correctly.
+- Formats values under 1 KiB as bytes.
+- Formats KiB, MiB, and GiB boundaries correctly.
 - Rounds values to two decimal places.
 
 ---

@@ -7,18 +7,18 @@ describe("formatBytes", () => {
 		expect(formatBytes(0)).toBe("0 B");
 	});
 
-	it("formats bytes under 1KB", () => {
+	it("formats bytes under 1 KiB", () => {
 		expect(formatBytes(512)).toBe("512.00 B");
 	});
 
-	it("formats KB/MB/GB boundaries", () => {
-		expect(formatBytes(1024)).toBe("1.00 KB");
-		expect(formatBytes(1024 * 1024)).toBe("1.00 MB");
-		expect(formatBytes(1024 * 1024 * 1024)).toBe("1.00 GB");
+	it("formats KiB/MiB/GiB boundaries", () => {
+		expect(formatBytes(1024)).toBe("1.00 KiB");
+		expect(formatBytes(1024 * 1024)).toBe("1.00 MiB");
+		expect(formatBytes(1024 * 1024 * 1024)).toBe("1.00 GiB");
 	});
 
 	it("rounds to two decimal places", () => {
-		expect(formatBytes(1536)).toBe("1.50 KB");
-		expect(formatBytes(1_572_864)).toBe("1.50 MB");
+		expect(formatBytes(1536)).toBe("1.50 KiB");
+		expect(formatBytes(1_572_864)).toBe("1.50 MiB");
 	});
 });
