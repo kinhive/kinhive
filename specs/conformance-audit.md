@@ -21,7 +21,7 @@
   change; nothing else writes it. With no cursor, step 0 falls back to the last
   90 days and records that fallback in `§ Findings Log`.
 
-Audited through: c3c95fa8d37375b33ac25f62d03620242e14dc46 (2026-11-08)
+Audited through: eba657b838e2aea6ec10b8015de845ad14262158 (2026-11-12)
 
 ## § The Checklist
 
