@@ -272,6 +272,8 @@ Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`)
 - `docs/07-testing-strategy.md` — aktualne poziomy testów, porty i workflow compose.
 - `docs/09-ci-performance-analysis.md` — analiza wydajności CI i buildów lokalnych.
 - `docs/10-deployment.md` — wdrożenie produkcyjne na małych, self-hosted VPS.
+- `docs/11-synology-deployment.md` — węzeł na Synology NAS z folderem źródłowym tylko do odczytu.
+- `docs/12-joiner-quickstart.md` — szybki start dla dołączającego: instalacja, dołączenie do Space, weryfikacja i pomiar synchronizacji (dokument angielski, z polskim tłumaczeniem `docs/12-joiner-quickstart.pl.md`).
 - `docs/e2e-sync-flow-diagram.md` — prześledzony przepływ synchronizacji owner → joiner przez Space Invite.
 - `specs/` — żywe specyfikacje tożsamości Space, synchronizacji, autoryzacji, ticketów, zachowania watchera, UI, infrastruktury web i bezpieczeństwa wdrożenia, a także conformance audit.
 - [GitHub issues](https://github.com/kinhive/kinhive/issues) — karty stories (`type:story`) i board Projects, który je odzwierciedla.
