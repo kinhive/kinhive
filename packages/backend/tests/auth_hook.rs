@@ -348,3 +348,91 @@ async fn strict_mode_revocation_closes_the_live_connection() -> anyhow::Result<(
     client.close().await;
     server.shutdown().await
 }
+
+/// Departed ephemeral peers in Open mode must not remain in the connection
+/// registry map once a subsequent connection arrives or their entry is polled.
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-022]
+#[tokio::test]
+async fn departed_peers_are_pruned_from_the_connection_registry() -> anyhow::Result<()> {
+    let auth = AuthHook::with_mode_and_managed_alpns(AuthMode::Open, &[TEST_ALPN]);
+    let server = TestServer::start(auth).await?;
+
+    // Connect and completely tear down several ephemeral peers that never
+    // reconnect and are never queried via `live_connections`.
+    for _ in 0..4 {
+        let ephemeral = make_client().await?;
+        let ephemeral_id = ephemeral.id();
+        let conn = tokio::time::timeout(
+            Duration::from_secs(5),
+            ephemeral.connect(server.addr(), TEST_ALPN),
+        )
+        .await??;
+        let tracked =
+            wait_for_tracked_connection(&server.auth, ephemeral_id, Duration::from_secs(5)).await;
+        conn.close(VarInt::from_u32(0), b"ephemeral done");
+        drop(conn);
+        ephemeral.close().await;
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while tracked.close_reason().is_none() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "server did not observe ephemeral close"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        drop(tracked);
+    }
+
+    // Wait briefly so the endpoint driver drops its strong `Connection` Arcs
+    // for the 4 departed ephemeral peers, then connect one long-lived peer:
+    // its `after_handshake` -> `track_connection` must sweep the 4 dead entries.
+    tokio::time::sleep(Duration::from_millis(250)).await;
+
+    let active = make_client().await?;
+    let active_id = active.id();
+    let active_conn = tokio::time::timeout(
+        Duration::from_secs(5),
+        active.connect(server.addr(), TEST_ALPN),
+    )
+    .await??;
+    let active_tracked =
+        wait_for_tracked_connection(&server.auth, active_id, Duration::from_secs(5)).await;
+
+    assert_eq!(
+        server.auth.tracked_connection_peers(),
+        1,
+        "departed ephemeral peers must be swept from the connection registry instead of accumulating"
+    );
+
+    active_conn.close(VarInt::from_u32(0), b"active done");
+    drop(active_conn);
+    active.close().await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while active_tracked.close_reason().is_none() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "server did not observe active close"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    drop(active_tracked);
+
+    // Wait for `live_connections(&active_id)` to observe the dead weak handle
+    // and remove the empty map entry as well.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !server.auth.live_connections(&active_id).is_empty() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "active connection handle did not drop"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        server.auth.tracked_connection_peers(),
+        0,
+        "polling live_connections on a peer with no remaining handles must drop its map entry"
+    );
+
+    server.shutdown().await
+}
