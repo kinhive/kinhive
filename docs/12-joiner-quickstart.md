@@ -16,6 +16,7 @@ The owner side is out of scope. Owner deployments are covered by `10-deployment.
 - [A compose file for a joiner](#a-compose-file-for-a-joiner)
 - [First boot and the admin token](#first-boot-and-the-admin-token)
 - [Join a Space](#join-a-space)
+- [Selective sync](#selective-sync)
 - [Verify the sync](#verify-the-sync)
 - [Measure the sync](#measure-the-sync)
 - [Report back](#report-back)
@@ -26,8 +27,9 @@ The owner side is out of scope. Owner deployments are covered by `10-deployment.
 - Docker Engine with the Compose plugin (`docker compose version`), on Linux, macOS or Windows.
   This guide is written for a machine you own and use directly — a laptop or a desktop.
 - Free disk for **two** copies of the synced content: the mirrored files, plus the backend's own
-  blob store, which keeps the content it fetched. Budget roughly twice the Space's size. The two
-  container images take about 0.7 GB together.
+  blob store, which keeps the content it fetched. Budget roughly twice the Space's size — or twice
+  the **selected subset** if you filter what you download (see [Selective sync](#selective-sync)).
+  The two container images take about 0.7 GB together.
 - The invite string from the owner. It starts with `kinhive1_` and is a single long line.
 - Access to the container images — see the next section. A GitHub account and a repository
   checkout are **not** the same thing as access to the images.
@@ -264,6 +266,136 @@ Two more things the form will tell you, if they apply:
   owner, and no local setting can revive it — ask for a fresh one.
 - A join without a target path succeeds and records the Space, but nothing is downloaded, and
   there is no sync progress to watch. Always give a target.
+
+## Selective sync
+
+When a published Space is hundreds of gigabytes and you only want part of it, put a
+`.kinhive-select` file in the **root** of your target folder (`./sync/from-owner/.kinhive-select`
+on the host when joining `/sync/from-owner`). Do **not** name it `.kinhiveignore` —
+`.kinhiveignore` means "do not publish" on a source folder, whereas `.kinhive-select` means "do not
+download" on a mirror.
+
+### Disk budget before you join
+
+Write `.kinhive-select` **before** submitting **Add from link** so the very first sync cycle plans
+only the subset you chose:
+
+```bash
+mkdir -p ./sync/from-owner
+cat > ./sync/from-owner/.kinhive-select <<'EOF'
+# Skip raw camera dumps and disk images
+*.iso
+raw/
+EOF
+```
+
+Selected-out paths contribute **0 bytes** to the disk-space preflight and are never fetched into
+`./data/blobs`. Predict disk usage from the **selected** files, not the whole Space:
+
+- When `./data` and `./sync` sit on the **same filesystem** (the default with the compose file
+  above), budget roughly **2× the selected subset** — one copy in `./data/blobs` plus one mirrored
+  copy under `./sync/from-owner` (plus ~0.7 GB once for the two container images).
+- When `./data` and `./sync` sit on **separate filesystems** (for example `./data` on internal SSD
+  and `./sync` on an external drive), each filesystem needs roughly **1× the selected subset**.
+
+If the selected subset still exceeds free space on either filesystem, the sync cycle stops before
+fetching the first blob and reports both the required and available byte counts in
+`shareSyncProgress`.
+
+### Syntax and supported patterns
+
+`.kinhive-select` uses gitignore exclusion syntax: **every path that does not match a rule is
+downloaded**. A missing, empty, or non-UTF-8 file selects the entire Space.
+
+- Blank lines and `#` comments are skipped (`\#` and `\!` match literal leading `#` and `!`;
+  unescaped trailing spaces are stripped unless escaped as `\ `).
+- Paths are matched against `/`-separated Space-relative paths:
+  - A pattern **without** `/` (such as `*.iso` or `thumbs.db`) matches at any directory depth.
+  - A leading or interior `/` (such as `/archive` or `2024/*.tar`) anchors the pattern to the
+    Space root.
+  - `*` matches within one path segment, `?` matches any single character, `[abc]` / `[a-z]` /
+    `[!0-9]` / `[^0-9]` match character classes, and `**` spans zero or more directory levels
+    (`docs/**/*.tmp`).
+  - A trailing `/` (such as `raw/`) matches directories only, and **excluding a directory excludes
+    its entire subtree**.
+  - `!pattern` negates an earlier exclusion (the last matching rule wins). Just like `.gitignore`,
+    a negation **cannot** re-include a file underneath an already-excluded parent directory
+    (`raw/` followed by `!raw/keep.mov` still excludes `raw/keep.mov`).
+
+To download **only** one folder (for example `projects/2026/`) out of a huge Space, exclude all
+entries at the root and un-ignore each directory along the path before un-ignoring its contents:
+
+```gitignore
+# Exclude everything by default, then opt in to projects/2026/
+*
+!projects/
+!projects/2026/
+!projects/2026/**
+```
+
+### What happens to selected-out paths
+
+Selecting a path out hides its **bytes**, not its **existence**:
+
+- No blob is fetched into `./data/blobs` and no file is created under `./sync/from-owner`.
+- The node still syncs the Space document and records each excluded path's metadata
+  (`relativePath`, `contentHash`, `lastSeenRevision`) as `available`. If you see a path in the
+  available list while nothing sits at `./sync/from-owner/<path>`, that is the expected result of
+  `.kinhive-select`, not a broken download.
+
+List every path currently held as metadata-only with:
+
+```bash
+curl -s -H "Authorization: Bearer $(cat ./admin.token)" \
+  "http://127.0.0.1:3000/api/shares/<space-id>/available"
+```
+
+### Changing the selection later without re-joining
+
+Edit or remove `./sync/from-owner/.kinhive-select` directly on the host — **do not re-join and do
+not restart the containers**. Your own user owns `./sync/from-owner`, so you can create, edit, or
+delete `.kinhive-select` without `sudo`.
+
+The read-mirror loop ticks every `3` seconds by default (`SYNC_LOOP_INTERVAL_SECS`) and re-reads
+`.kinhive-select` by content hash at the start of every cycle:
+
+- **Widening the selection** (removing a rule, adding a `!` negation, or deleting
+  `.kinhive-select`) re-plans the previously `available` paths from the local document on the next
+  tick and downloads them automatically — no cursor rewind and no re-join. (If no provider is
+  reachable at that moment, `shareSyncProgress` reports `phase: error` and retries on subsequent
+  cycles once a provider reconnects.)
+- **Narrowing the selection** (adding a new exclusion rule) stops future downloads and updates for
+  matching paths, while **keeping any files already mirrored on disk** untouched.
+
+### Confirming the effect
+
+Run three checks after creating or editing `.kinhive-select`:
+
+```bash
+# 1. Cycle reached 'completed'
+curl -s -H "Authorization: Bearer $(cat ./admin.token)" \
+  "http://127.0.0.1:3000/api/shareSyncProgress?shareId=<space-id>"
+
+# 2. Selected-out paths appear in /available (and disappear from it once re-selected)
+curl -s -H "Authorization: Bearer $(cat ./admin.token)" \
+  "http://127.0.0.1:3000/api/shares/<space-id>/available"
+
+# 3. Only selected files exist on disk, and ./data/blobs matches the selected size
+ls -la ./sync/from-owner
+du -sh ./sync/from-owner ./data/blobs
+```
+
+### Reserved-name rule
+
+Only `.kinhive-select` at the **root** of a Space folder is treated as local selection policy:
+
+- It is never selected for download from a peer, so an upstream Space cannot overwrite your local
+  `.kinhive-select`.
+- It is skipped during local-extra discovery, so keeping `.kinhive-select` in `./sync/from-owner`
+  never triggers a conflict.
+- It is reserved on write-capable Spaces as well, so it is never published to other peers.
+- A file with the same name inside a subdirectory (such as `sub/.kinhive-select`) is an ordinary
+  file and syncs normally.
 
 ## Verify the sync
 
