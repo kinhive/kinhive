@@ -58,8 +58,8 @@ Every incoming iroh-blobs `get`, `get_many` and `observe` request is intercepted
 - **AUTH-008 (MUST).** A hash no share references is denied unless it sits on the explicit `InternalBlobAllowList` (empty in production).
 - **AUTH-009 (MUST).** Store errors during grant lookup deny the request (fail closed); sync retries.
 - **AUTH-010 (MUST).** The hash → share index is rebuilt from the persisted doc manifests at startup, before the router accepts connections, and kept current on every doc entry publication and sync cycle.
-- **AUTH-020 (MUST).** Authorization covers whole raw blobs only. iroh-blobs serves the range at offset 0 as the requested blob and every range at offset >= 1 as the child of a `HashSeq` root, which it reads and sends without a second authorization check — so a `get` whose selection does not address exactly its own root blob at offset 0 is refused with the permission abort instead of partially served, and a `get_many` batch is refused when a selection falls outside its own hashes (`ranges[i]` selects `hashes[i]` there) or repeats past the batch. A collection request (`GetRequest::all`) is denied with them: when collections are introduced, the denial is relaxed deliberately, with per-child authorization. Bound tests: `get_with_child_offsets_is_denied` (packages/backend/tests/blob_auth_security.rs), `get_must_select_the_root_blob_only` and `get_many_ranges_must_stay_inside_the_batch` (packages/backend/src/blob_auth.rs).
-- **AUTH-021 (MUST).** A refusal MUST NOT be attributable from the work it costs. An untracked hash and a tracked hash the peer holds no grant for run the same share-index read and the same peer grant projection before the decision is taken, and a `get_many` batch examines every hash before it is answered instead of stopping at the first refusal. Every refusal leaves as the same permission abort, so neither latency nor batch position tells a peer whether a hash is tracked or which entry failed. Allowed requests keep one share-index read and one grant projection. Bound tests: `deny_paths_do_equal_work`, `get_many_examines_every_hash_before_denying` (packages/backend/tests/blob_auth_security.rs).
+- **AUTH-020 (MUST).** Authorization covers whole raw blobs only. iroh-blobs serves the range at offset 0 as the requested blob and every range at offset >= 1 as the child of a `HashSeq` root, which it reads and sends without a second authorization check — so a `get` whose selection does not address exactly its own root blob at offset 0 is refused with the permission abort instead of partially served, and a `get_many` batch is refused when a selection falls outside its own hashes (`ranges[i]` selects `hashes[i]` there) or repeats past the batch. A collection request (`GetRequest::all`) is denied with them: when collections are introduced, the denial is relaxed deliberately, with per-child authorization. Bound tests: `get_with_child_offsets_is_denied` (`packages/backend/tests/blob_auth_security.rs`), `get_must_select_the_root_blob_only` and `get_many_ranges_must_stay_inside_the_batch` (`packages/backend/src/blob_auth.rs`).
+- **AUTH-021 (MUST).** A refusal MUST NOT be attributable from the work it costs. An untracked hash and a tracked hash the peer holds no grant for run the same share-index read and the same peer grant projection before the decision is taken, and a `get_many` batch examines every hash before it is answered instead of stopping at the first refusal. Every refusal leaves as the same permission abort, so neither latency nor batch position tells a peer whether a hash is tracked or which entry failed. Allowed requests keep one share-index read and one grant projection. Bound tests: `deny_paths_do_equal_work`, `get_many_examines_every_hash_before_denying` (`packages/backend/tests/blob_auth_security.rs`).
 
 ## § Whitelist and Trust Persistence
 
@@ -139,7 +139,7 @@ When a share owner issues a ticket, one or more entitlement events are created:
 asks for more. Each successful claim binds its own entitlement to the claiming node
 (`grantee_node_id`), so a multi-use entitlement never leaves two peers sharing one grant.
 The ticket's own `max_uses` is the number of claimable links it carries: each issuance
-raises it by the links it mints (specs/ticket-lifecycle.md § "Ticket Issuance").
+raises it by the links it mints (`specs/ticket-lifecycle.md` § "Ticket Issuance").
 
 Entitlement state is materialized from the event log into ticket projections.
 
@@ -149,10 +149,10 @@ Entitlement state is materialized from the event log into ticket projections.
 
 When a joiner calls `shareJoin` with an `entitlementId`:
 
-1. **AUTH-001.** The entitlement MUST exist in the projection and not be expired or revoked (claimability per state is settled by the Entitlement Lifecycle matrix below). An unbound pending entitlement past its link deadline counts as expired and the claim is denied with `invite link expired`; a bound entitlement keeps the link it redeemed (specs/ticket-lifecycle.md § "Invite Link Lifetime")
+1. **AUTH-001.** The entitlement MUST exist in the projection and not be expired or revoked (claimability per state is settled by the Entitlement Lifecycle matrix below). An unbound pending entitlement past its link deadline counts as expired and the claim is denied with `invite link expired`; a bound entitlement keeps the link it redeemed (`specs/ticket-lifecycle.md` § "Invite Link Lifetime")
 2. If `grantee_node_id` is NULL, an `EntitlementClaimed` event binds it to the joiner's nodeId
 3. **AUTH-002.** If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
-4. **AUTH-019.** The issued ticket's own Cedar policy MUST be evaluated before every claim, identically on the local join path and on the remote entitlement-claim ALPN, with `useCount` set to the ticket's projected consumer count (`projected_consumer_count`, never the record's stale `use_count`); a consumer already bound to the ticket is judged with `useCount = 0`, so its re-claim stays idempotent and consumes no further slot. A ticket with no stored policy denies on both paths, and a failed consumer-count lookup denies too — absence is never a licence (AUTH-009 is the same rule for blob requests). Constraints tightened after issue reach both paths through this gate because the ticket policy is regenerated from the current constraint set (specs/ticket-lifecycle.md § "Ticket Constraint Updates"). Bound tests: `ticket_consumed_by_a_join_denies_a_remote_claim_on_a_reissued_entitlement`, `remote_claim_follows_constraints_tightened_after_issue`, `reclaim_by_the_bound_node_stays_idempotent`, `ticket_without_policy_denies_remote_claim`, `step1_rejects_ticket_without_policy`
+4. **AUTH-019.** The issued ticket's own Cedar policy MUST be evaluated before every claim, identically on the local join path and on the remote entitlement-claim ALPN, with `useCount` set to the ticket's projected consumer count (`projected_consumer_count`, never the record's stale `use_count`); a consumer already bound to the ticket is judged with `useCount = 0`, so its re-claim stays idempotent and consumes no further slot. A ticket with no stored policy denies on both paths, and a failed consumer-count lookup denies too — absence is never a licence (AUTH-009 is the same rule for blob requests). Constraints tightened after issue reach both paths through this gate because the ticket policy is regenerated from the current constraint set (`specs/ticket-lifecycle.md` § "Ticket Constraint Updates"). Bound tests: `ticket_consumed_by_a_join_denies_a_remote_claim_on_a_reissued_entitlement`, `remote_claim_follows_constraints_tightened_after_issue`, `reclaim_by_the_bound_node_stays_idempotent`, `ticket_without_policy_denies_remote_claim`, `step1_rejects_ticket_without_policy`
 5. **AUTH-003.** The entitlement's Cedar policy MUST be evaluated on every claim, identically on the local join path and on the remote entitlement-claim ALPN
 6. **AUTH-004.** On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — use-count exhaustion gates new claims only and MUST NOT cascade into grant revocation, so the grant of an already-claimed join stays valid (expiry is different: it additionally cascades into grant revocation at the enforcement sweep — § Periodic Authorization Enforcement)
 7. **AUTH-005.** Claims sharing an issued ticket MUST be serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner. The per-ticket lock registry MUST hold an entry for a ticket only while a claim holds that ticket's lock, so a node that has served many tickets carries no lock for the ones it finished. Bound tests: `concurrent_claims_grant_exactly_one_node`, `racing_claims_on_one_handler_bind_exactly_one_node`, `claim_locks_are_reclaimed_after_claims_complete`, `entries_disappear_after_each_claim_completes`, `contention_never_yields_two_locks_for_one_ticket`
@@ -209,9 +209,9 @@ this ticket`, any ticket record whose space differs from the invite's `spaceId` 
   any ticket-status, Cedar or self-join check. Bound tests:
   `share_join_rejects_entitlement_from_different_ticket`,
   `share_join_rejects_entitlement_from_different_space_when_ticket_string_differs`
-  (packages/backend/tests/api_authorization.rs),
+  (`packages/backend/tests/api_authorization.rs`),
   `step1_rejects_entitlement_fallback_for_another_space`
-  (packages/backend/tests/join_pipeline_tests.rs).
+  (`packages/backend/tests/join_pipeline_tests.rs`).
 
 ## § Peer Revocation
 
@@ -281,18 +281,18 @@ On each enforcement cycle:
   work. Bound tests: `expiry_cascade_runs_once_per_entitlement`,
   `claimed_entitlement_past_access_window_cascades_once` and
   `bound_pending_entitlement_past_access_window_cascades_once`
-  (packages/backend/tests/api_grants.rs).
+  (`packages/backend/tests/api_grants.rs`).
 - **AUTH-012.** The terminal marker MUST be derived from the event log, so it survives a
   projection rebuild: a sweep after `rebuild_projection_caches()` stays quiet and the
   projected entitlement keeps `Expired` with its expiry processed. Bound test:
-  `expiry_terminal_marker_survives_projection_rebuild` (packages/backend/tests/api_grants.rs).
+  `expiry_terminal_marker_survives_projection_rebuild` (`packages/backend/tests/api_grants.rs`).
 - **AUTH-013.** The deadline-aware wake schedule MUST only consider deadlines in the
   future (`next_entitlement_expiry`); a spent redemption deadline MUST NOT wake the loop —
   only a claimed entitlement can still carry one (a pending one projects as `expired`) and
   the fallback sweep covers it. This keeps the loop from busy-spinning on a deadline no
   sweep can clear. Bound tests: `next_entitlement_expiry_skips_spent_claimed_deadlines`
   and `next_entitlement_expiry_tracks_pending_deadline`
-  (packages/backend/tests/projection_cache_tests.rs).
+  (`packages/backend/tests/projection_cache_tests.rs`).
 - **AUTH-022 (MUST NOT).** Revoking a peer — directly, for one share, or through a
   ticket/entitlement cascade — MUST NOT close its live transport connections in Open mode.
   Grant removal is the enforcement boundary there: every new blob request is refused

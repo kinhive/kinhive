@@ -22,7 +22,7 @@ reuse the ticket string (§ "Ticket Determinism and Conflict Handling") and appe
 ticket instead of issuing a new one. Each call still owns its own link: the ticket's
 `max_uses` is raised in the same event batch (`TicketEvent::ConstraintsUpdated {
 new_max_uses }`) to one claim per claimable entitlement, because the claim gate judges the
-ticket policy against the number of consumer bindings (specs/authorization.md § "Entitlement Claim Flow").
+ticket policy against the number of consumer bindings (`specs/authorization.md` § "Entitlement Claim Flow").
 Entitlements keep `max_uses: 1` so one link stays single-use,
 and they inherit the ticket's window — the projection rebuilds an entitlement's expiry
 from its ticket, so a link never outlives the ticket it belongs to. Reading existing links
@@ -191,7 +191,7 @@ This enables the owner to invite new peers without revoking existing peers' acce
 Use-count exhaustion is not a status and not expiry — it gates new claims only
 and never cascades into grant revocation, while expiry additionally cascades
 into grant revocation at the enforcement sweep (AUTH-004 in
-specs/authorization.md § "Entitlement Claim Flow").
+`specs/authorization.md` § "Entitlement Claim Flow").
 
 ## § Ticket State Machine
 
@@ -267,7 +267,7 @@ replay a newer event log. Bound tests (`packages/backend/src/domain/ticket_reduc
 - Revocation is valid from both `Pending` and `Claimed` states (e.g., share removal revokes all active tickets regardless of claim status), and both drive the same cascade — revoking a fully-claimed ticket is not a no-op. Bound tests: `api_tickets::revoke_ticket_marks_ticket_revoked` (pending), `api_tickets::revoke_claimed_ticket_transitions_to_revoked` (claimed, the claim driven through `/api/invites/redeem`). `Expired` and `Revoked` tickets answer with their current state
 - Pending entitlements of the revoked ticket project as `Revoked` with it; an entitlement that was already claimed keeps its `Claimed` status and loses access through its grant. `EntitlementRevoked` stays the single-entitlement owner event (§ "Entitlement Revocation")
 - Peer grants created through those entitlements are revoked through `PeerEvent::GrantRevoked`
-- The affected shares' read-sync tasks are stopped on this node only, and whitelists drop peers left without grants (specs/authorization.md § "Ticket Revocation Cascade")
+- The affected shares' read-sync tasks are stopped on this node only, and whitelists drop peers left without grants (`specs/authorization.md` § "Ticket Revocation Cascade")
 - Revocation is terminal: `/api/invites/create` for the space answers `409` from any prior state (§ "Ticket Determinism and Conflict Handling"). Bound test: `api_tickets::share_ticket_returns_conflict_for_revoked_ticket`
 - Peers who joined via this ticket's entitlements retain access until separately revoked if no grant-revocation event applies to them
 
@@ -322,7 +322,7 @@ Each ticket can have multiple entitlements (via `entitlementCount`):
 Expired tickets are represented by events and projections:
 
 - Expiry enforcement emits expiry/revocation events for tickets and entitlements whose constraints are no longer satisfied
-- The enforcement sweep appends `TicketEvent::EntitlementExpired` for each entitlement it cascade-revokes; the projection then marks that entitlement `Expired` with its expiry processed, so the cascade cannot repeat (AUTH-011 in specs/authorization.md § "Periodic Authorization Enforcement"). `EntitlementRevoked` remains the owner-driven revocation event
+- The enforcement sweep appends `TicketEvent::EntitlementExpired` for each entitlement it cascade-revokes; the projection then marks that entitlement `Expired` with its expiry processed, so the cascade cannot repeat (AUTH-011 in `specs/authorization.md` § "Periodic Authorization Enforcement"). `EntitlementRevoked` remains the owner-driven revocation event
 - Projection caches expose the current status used by list and join paths
 - Historical events remain in the append-only log for audit and replay
 
