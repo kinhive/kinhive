@@ -181,25 +181,26 @@ Tickets and peer trust are event-sourced. Issued tickets, entitlements, peer gra
 
 ## HTTP API
 
-The backend serves REST endpoints on `BACKEND_STATS_PORT` (bound to `127.0.0.1` by
-default) and exposes OpenAPI at `/api/openapi.json`. The web server proxies every `/api/*`
-request to the backend. Every route — including the OpenAPI document — requires the node's
-admin token as `Authorization: Bearer <token>` (`specs/operator-auth.md`); the token lives
-in `<IROH_DATA_DIR>/admin.token` (or `BACKEND_ADMIN_TOKEN`) and the web UI prompts for it.
+The backend serves REST endpoints on `BACKEND_STATS_PORT` (bound to dual-stack loopback
+`127.0.0.1` and `::1` by default) and exposes OpenAPI at `/api/openapi.json`. The web server
+proxies every `/api/*` request to the backend. Every route — including the OpenAPI document —
+requires the node's admin token as `Authorization: Bearer <token>` (`specs/operator-auth.md`);
+the token lives in `<IROH_DATA_DIR>/admin.token` (or `BACKEND_ADMIN_TOKEN`) and the web UI
+prompts for it.
 
 Main endpoint groups:
 
-| Area         | Endpoints                                                                                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| System       | `GET /api/openapi.json`, `GET /api/nodeInfo`, `GET /api/mounts`, `GET /api/contentProviders`, `GET /api/activity`                                              |
-| Spaces       | `GET /api/sharesList`, `POST /api/shareCreate`, `POST /api/shareRemove`, `GET /api/shareSyncProgress`, `GET /api/shares/{id}/compat`, `POST /api/validatePath` |
-| Conflicts    | `GET /api/shareConflicts`, `POST /api/conflicts/resolve`, `POST /api/conflicts/resolve-all`                                                                    |
-| Invites      | `POST /api/invites/create`, `GET /api/invites/list`, `POST /api/invites/redeem`                                                                                |
-| Tickets      | `GET /api/tickets/issued`, `GET /api/tickets/joined`, `POST /api/tickets/revoke`, `POST /api/tickets/constraints`                                              |
-| Entitlements | `GET /api/entitlements`, `POST /api/entitlements/revoke`                                                                                                       |
-| Peers        | `GET /api/peers`, `POST /api/peers/grant`, `POST /api/peers/revoke`, `POST /api/peers/revokeShare`, `GET /api/sharePeers`                                      |
-| Trust        | `GET /api/trust/grants`, `POST /api/trust/grant`, `DELETE /api/trust/grant`, `GET /api/trust/discoverable`                                                     |
-| Admin        | `POST /api/admin/compact`, `POST /api/admin/prune-invites`                                                                                                     |
+| Area         | Endpoints                                                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| System       | `GET /api/openapi.json`, `GET /api/nodeInfo`, `GET /api/mounts`, `GET /api/contentProviders`, `GET /api/activity`                                                                                |
+| Spaces       | `GET /api/sharesList`, `POST /api/shareCreate`, `POST /api/shareRemove`, `GET /api/shareSyncProgress`, `GET /api/shares/{id}/available`, `GET /api/shares/{id}/compat`, `POST /api/validatePath` |
+| Conflicts    | `GET /api/shareConflicts`, `POST /api/conflicts/resolve`, `POST /api/conflicts/resolve-all`                                                                                                      |
+| Invites      | `POST /api/invites/create`, `GET /api/invites/list`, `POST /api/invites/redeem`                                                                                                                  |
+| Tickets      | `GET /api/tickets/issued`, `GET /api/tickets/joined`, `POST /api/tickets/revoke`, `POST /api/tickets/constraints`                                                                                |
+| Entitlements | `GET /api/entitlements`, `POST /api/entitlements/revoke`                                                                                                                                         |
+| Peers        | `GET /api/peers`, `POST /api/peers/grant`, `POST /api/peers/revoke`, `POST /api/peers/revokeShare`, `GET /api/sharePeers`                                                                        |
+| Trust        | `GET /api/trust/grants`, `POST /api/trust/grant`, `DELETE /api/trust/grant`, `GET /api/trust/discoverable`                                                                                       |
+| Admin        | `POST /api/admin/compact`, `POST /api/admin/prune-invites`                                                                                                                                       |
 
 Legacy share-ticket and share-join routes are kept only for targeted tests via `with_legacy_share_routes`; the public invite flow uses `/api/invites/*`.
 
@@ -210,7 +211,7 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 | Variable                               | Default           | Purpose                                                                  |
 | -------------------------------------- | ----------------- | ------------------------------------------------------------------------ |
 | `BACKEND_STATS_PORT`                   | `46815`           | HTTP API port for `kinhive-backend`                                      |
-| `BACKEND_STATS_HOST`                   | `127.0.0.1`       | Interface the HTTP API binds to (set `0.0.0.0` in container networks)    |
+| `BACKEND_STATS_HOST`                   | `127.0.0.1,::1`   | Comma-separated bind addresses for the HTTP API (`::` in containers)     |
 | `BACKEND_ADMIN_TOKEN`                  | generated         | Admin bearer token override (default: `<IROH_DATA_DIR>/admin.token`)     |
 | `IROH_DATA_DIR`                        | `.data/iroh`      | Backend state directory for Iroh and SQLite data                         |
 | `IROH_BIND_PORT`                       | unset (ephemeral) | Pin the Iroh QUIC/UDP socket port (for static port forwards)             |
@@ -225,6 +226,8 @@ Legacy share-ticket and share-join routes are kept only for targeted tests via `
 | `MAX_CONCURRENT_DOWNLOADS`             | `3`               | Max concurrent provider download attempts per blob                       |
 | `PROVIDER_CONNECT_TIMEOUT_MS`          | `30000`           | Time allowed to connect to one blob provider before failing over         |
 | `CONTENT_FETCH_TIMEOUT_SECS`           | `600`             | Upper bound on one blob fetch across all of its providers                |
+| `APPLY_BATCH_BYTE_BUDGET_MIB`          | `256`             | Max MiB of staged content one apply batch holds                          |
+| `PROVIDER_FAILURE_THRESHOLD`           | `3`               | Consecutive provider failures before the provider is parked              |
 | `STORE_MAX_ACTIVITY_EVENTS`            | `200`             | In-memory activity event cap                                             |
 | `STORE_SNAPSHOT_THRESHOLD`             | `100`             | Events before projection snapshot                                        |
 | `MIRROR_CURSOR_BATCH_SIZE`             | `2048`            | Mirror cursor page size                                                  |
