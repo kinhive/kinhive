@@ -525,6 +525,23 @@ mod tests {
         )
     }
 
+    /// The read-mirror selection file is a reserved local-only name at the
+    /// share root only: a write share that carries one does not publish it,
+    /// while a nested file with the same name is an ordinary file.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-012)
+    #[test]
+    fn the_selection_file_is_reserved_at_the_root_only() {
+        assert!(is_local_only_root_path(".kinhive-select"));
+        assert!(!is_local_only_root_path("sub/.kinhive-select"));
+        assert!(!is_local_only_root_path(".kinhive-select.bak"));
+        assert!(!is_local_only_root_path("notes.txt"));
+        assert!(
+            !is_local_only_name(b".kinhive-select"),
+            "the exact-name reservation is separate from the transient prefixes"
+        );
+    }
+
     /// POSIX mapping is the identity on every legitimate name; only the
     /// reserved marker escapes.
     ///

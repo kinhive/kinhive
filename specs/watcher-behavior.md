@@ -84,7 +84,8 @@ names are distinct so one word never carries two meanings depending on capabilit
   file. Enforcing tests: `fs::ignore_patterns::tests`
   (`selection_selects_everything_it_does_not_match`,
   `selection_never_selects_its_own_file_and_tracks_changes`),
-  `packages/backend/tests/selective_sync.rs` (`the_selection_file_is_never_published`).
+  `packages/backend/tests/selective_sync.rs` (`the_selection_file_is_never_published`),
+  `fs::watcher::tests` (`the_selection_file_is_never_published_from_a_share_root`).
 - The reserved local-only names of DOC-KEY-012 (`specs/sync-reconciliation.md`) are skipped
   independently of the ignore rules.
 
