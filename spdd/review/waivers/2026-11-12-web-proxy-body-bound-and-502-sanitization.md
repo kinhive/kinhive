@@ -1,4 +1,4 @@
-## 2026-11-12 — fix(web): bound proxied /api request bodies, preserve raw bytes, and sanitize 502 errors
+## 2026-11-12 — fix(web): bound proxied /api bodies, preserve raw bytes, and sanitize 502s
 
 - Scope: `packages/web/src/server.mts`, `packages/web/src/server.test.mts`, `specs/web-infrastructure.md`
 - Why lightweight: targeted root-cause security, framing, and memory-bound bugfix in `packages/web/src/server.mts` (unbounded `body += chunk` UTF-8 string concatenation + hop-by-hop `Content-Length` desync hang on non-UTF-8 bytes + internal error leakage in `502` responses)
