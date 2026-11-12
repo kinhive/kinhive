@@ -102,21 +102,52 @@ Use for:
 Validate that key backend operations stay within defined memory budgets at scale. These are `#[ignore]`-d and skipped by normal `cargo test`.
 
 ```bash
-cargo test --manifest-path packages/backend/Cargo.toml --test memory_budget -- --ignored
+pnpm test:backend:memory
 ```
 
 Files: `packages/backend/tests/memory_budget.rs`
 
-Components covered:
+Each test holds a process-wide lock, because `RssSampler` reads `VmRSS` from `/proc/self/status` and a sibling test running in the same binary would land in its numbers.
 
-- Reconciler rename buffer (10k files, 20% renames) — peak RSS ≤ 150 MiB
-- Reconciler low-memory config — bounded rename buffer
-- Mirror state cursor pagination (100k entries) — RSS growth ≤ 20 MiB
-- Reconciler from-cursor (10k entries) — RSS growth ≤ 30 MiB
+**Configuration tests** — one per row of the 512 MB initiative's budget table that has a test:
 
-Budget thresholds include 15% tolerance. Budgets are defined as constants in the test file.
+| Configuration                                    | Test                                                      | Workload                                          | Budget                                   |
+| ------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------- |
+| C3 — joined space, M ≤ 100k files, metadata only | `memory_budget_c3_manifest_reconcile_100k_entries`        | 100k-entry manifest through the read-mirror cycle | peak ≤ 256 MiB                           |
+| C4 — one blob of S ≤ 2 GB                        | `memory_budget_c4_blob_fetch_growth_is_flat_in_blob_size` | 32 MiB and 256 MiB blobs, fetch + apply           | growth flat in blob size, peak ≤ 256 MiB |
+| C5 — K ≤ 50 unreachable peers                    | `memory_budget_c5_unreachable_peers_stay_bounded`         | 50 parked peers, 6 fetch cycles                   | peak ≤ 256 MiB, later cycles dial nobody |
 
-**Regression threshold policy:** If peak RSS exceeds the budget constant by any amount, the test fails with a detailed sample report showing RSS at each measurement point. To update budgets after intentional changes, run the tests, capture the new baseline, and update the `*_BUDGET_KIB` / `*_GROWTH_KIB` constants with 15% headroom.
+C2 (idle node, N ≤ 50 spaces from distinct peers) is **not** in this file: its shape is 50 peer processes plus the node under test, so it is measured on a node process rather than in the test process. It runs through the process harness, on demand:
+
+```bash
+scripts/e2e-peers.sh run c2 --peers 51
+```
+
+That scenario prints the node's baseline, peak and per-space growth. It needs ~3.4 GB of peer memory, so it is periodic rather than part of CI.
+
+**Component growth tests** — one per structure that grows with an input the configurations do not bound:
+
+| Component                    | Test                                                  | Workload                               | Budget          |
+| ---------------------------- | ----------------------------------------------------- | -------------------------------------- | --------------- |
+| Reconciler rename buffer     | `memory_budget_reconciler_rename_heavy`               | 10k files, 20% renames                 | peak ≤ 150 MiB  |
+| Reconciler low-memory config | `memory_budget_reconciler_low_memory_bounded`         | bounded rename buffer                  | peak ≤ 150 MiB  |
+| Mirror-state cursor          | `memory_budget_mirror_cursor_flat`                    | 100k entries                           | growth ≤ 20 MiB |
+| Reconciler from-cursor       | `memory_budget_reconciler_cursor_growth`              | 10k entries                            | growth ≤ 30 MiB |
+| `BlobShareIndex`             | `memory_budget_blob_share_index_100k`                 | 100k hashes                            | growth ≤ 40 MiB |
+| `BlobShareIndex` replacement | `memory_budget_blob_share_index_replace_no_leak`      | 50k → 50k replace                      | growth ≤ 15 MiB |
+| `BlobShareIndex` multi-share | `memory_budget_blob_share_index_multi_share`          | 10k hashes × 5 shares                  | growth ≤ 25 MiB |
+| Name-map index               | `memory_budget_name_map_index_many_tiny_files`        | 100k aliased names                     | growth ≤ 30 MiB |
+| Name-map cache               | `memory_budget_name_map_cache_prime_many_tiny_files`  | 100k aliased names                     | growth ≤ 32 MiB |
+| Sync-session progress maps   | `memory_budget_read_sync_progress_released_on_stop`   | 50 shares started and stopped          | growth ≤ 8 MiB  |
+| Projection-cache rebuild     | `memory_budget_projection_cache_rebuild_many_streams` | 2k streams per kind                    | growth ≤ 64 MiB |
+| Whole-stream event replay    | `memory_budget_event_replay_long_non_terminal_stream` | 20k events per stream, 5k edge streams | growth ≤ 64 MiB |
+| Trust discoverable corpus    | `memory_budget_trust_discoverable_many_grants`        | 50 rows × 200 grants                   | growth ≤ 32 MiB |
+
+Every budget is a round MiB ceiling above a measured value, and the measured value is recorded in the constant's comment. There is no fixed tolerance factor: a constant is set from its own measurement, and a measurement that sits well under its ceiling is a guard against a future regression rather than slack to spend.
+
+**Regression threshold policy:** If peak RSS or growth exceeds the budget constant by any amount, the test fails with a detailed sample report showing RSS at each measurement point, and every test prints its measured value beside its budget. To update a budget after an intentional change, run the test, capture the new measurement, and set the constant to a round ceiling above it with the measurement in the comment.
+
+**Where the suite runs:** the `Rust Memory Budget Tests` step of the `quality-and-unit` job runs `pnpm test:backend:memory` on the default branch only — the job is gated `if: github.event_name != 'pull_request'`, so a pull request touching a memory path gets no memory signal before merge. Actions minutes are scarce in this repository; changing that gate is a separate decision.
 
 ## Running Tests Locally
 
