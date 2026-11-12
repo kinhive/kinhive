@@ -463,4 +463,32 @@ mod tests {
             "child must resolve inside the recorded aliased parent directory"
         );
     }
+
+    /// On a case-sensitive root with an empty name map every segment maps onto
+    /// itself: the resolved path is the wire path byte for byte and no row is
+    /// recorded. This is the common case, and the aliased-parent resolution
+    /// must leave it unchanged.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-010)
+    #[test]
+    fn an_empty_name_map_on_a_case_sensitive_root_is_the_identity() {
+        let policy = LocalNamePolicy::for_target(
+            NameTarget::Posix,
+            FsCapabilities {
+                case_insensitive: false,
+                normalization_insensitive: false,
+            },
+        );
+        let mut index = NameMapIndex::default();
+
+        let resolved = resolve_wire_path(&policy, &mut index, &wire("docs/new.txt"), |_| {
+            Ok(vec![b"docs".to_vec(), b"other.txt".to_vec()])
+        })
+        .expect("resolve");
+        assert_eq!(resolved.local.as_bytes(), b"docs/new.txt".to_vec());
+        assert!(
+            resolved.entries.is_empty(),
+            "an identity mapping records no rows"
+        );
+    }
 }
