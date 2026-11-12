@@ -169,7 +169,7 @@ async fn purged_joined_share_is_gone_and_stays_gone_after_restart() -> anyhow::R
         !root_b.exists(),
         "the target directory must not be recreated at startup"
     );
-    let doomed_doc_id = doomed_id.parse::<iroh_docs::NamespaceId>()?;
+    let doomed_doc_id = doomed_id.parse::<kinhive_backend::SpaceId>()?;
     assert!(!node_b.state.watchers.has_watcher(&doomed_doc_id).await);
     assert!(!node_b.state.read_sync.is_running(&doomed_doc_id).await);
     assert!(listed_ids(&node_b).await?.contains(&kept_id));
@@ -266,7 +266,7 @@ async fn purged_owned_share_is_dropped_but_source_files_survive() -> anyhow::Res
     let node = TestNode::start_in(dir).await?;
     assert!(!listed_ids(&node).await?.contains(&share_id));
     assert!(!doc_is_known(&node, &share_id).await?);
-    let doc_id = share_id.parse::<iroh_docs::NamespaceId>()?;
+    let doc_id = share_id.parse::<kinhive_backend::SpaceId>()?;
     assert!(!node.state.watchers.has_watcher(&doc_id).await);
     assert!(!node.state.read_sync.is_running(&doc_id).await);
 

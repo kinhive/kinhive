@@ -12,12 +12,12 @@ use iroh_docs::store::{DownloadPolicy, FilterKind};
 use crate::AppState;
 use crate::activity::ActivityEventKind;
 use crate::api_types::Share;
-use crate::domain::event_emitter::{emit_one_strict, emit_strict, ticket_event};
 use crate::domain::ticket_reducer::TicketEvent;
 use crate::entitlement_store::StoredEntitlement;
 use crate::error::AppError;
 use crate::fs::RootPathPurpose;
 use crate::handlers::peer_api::ShareCapability;
+use crate::store::event_emitter::{emit_one_strict, emit_strict, ticket_event};
 use crate::ticket_policy::{JoinContext, TicketStatus};
 use crate::ticket_store::{StoredIssuedTicket, StoredJoinedTicket};
 
@@ -309,7 +309,7 @@ pub async fn import_and_start_sync(
         .iter()
         .map(|node| {
             let node_id = node.id.to_string();
-            crate::domain::event_emitter::peer_event(
+            crate::store::event_emitter::peer_event(
                 node_id.clone(),
                 crate::domain::peer_reducer::PeerEvent::Whitelisted {
                     node_id: node_id.clone(),
@@ -317,7 +317,7 @@ pub async fn import_and_start_sync(
             )
         })
         .collect();
-    crate::domain::event_emitter::emit_strict(&state.ticket_store, &events)
+    crate::store::event_emitter::emit_strict(&state.ticket_store, &events)
         .await
         .map_err(|e| AppError::internal(format!("failed to persist peer trust events: {e}")))?;
 
@@ -559,7 +559,7 @@ pub async fn record_peer_grants(
             continue;
         }
 
-        events.push(crate::domain::event_emitter::peer_event(
+        events.push(crate::store::event_emitter::peer_event(
             peer_id,
             crate::domain::peer_reducer::PeerEvent::GrantCreated {
                 node_id: peer_id.clone(),
@@ -574,7 +574,7 @@ pub async fn record_peer_grants(
 
         // Per-space directional trust: the provider (peer_id) grants us trust
         // to discover and sync this space.
-        events.push(crate::domain::event_emitter::trust_event(
+        events.push(crate::store::event_emitter::trust_event(
             format!("{peer_id}:{our_node_id}"),
             crate::domain::trust_reducer::TrustEvent::SpaceTrustGranted {
                 granter_node_id: peer_id.clone(),
@@ -601,7 +601,7 @@ pub async fn record_peer_grants(
 
 pub async fn setup_root_path(
     state: Arc<AppState>,
-    doc_id: iroh_docs::NamespaceId,
+    doc_id: crate::domain::space::SpaceId,
     capability: ShareCapability,
     input_root_path: Option<String>,
 ) -> Result<Option<String>, AppError> {
@@ -695,7 +695,7 @@ pub async fn consume_local_ticket(
 
 pub async fn finalize_join(
     state: &AppState,
-    doc_id: iroh_docs::NamespaceId,
+    doc_id: crate::domain::space::SpaceId,
     raw_ticket: String,
     root_path: Option<String>,
     capability: ShareCapability,

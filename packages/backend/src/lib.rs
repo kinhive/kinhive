@@ -39,10 +39,11 @@ pub use protocol::entitlement_claim;
 pub use protocol::reshare_write;
 
 pub use app_state::{AppState, ServerHandles};
-pub use domain::event_emitter;
+pub use doc_keys::{namespace_from_space_id, space_id_from_namespace};
 pub use domain::events;
 pub use domain::peer_reducer;
 pub use domain::reducer;
+pub use domain::space::{SpaceCapability, SpaceId};
 pub use domain::space_invite;
 pub use domain::sync_reducer;
 pub use domain::ticket_policy;
@@ -53,6 +54,7 @@ pub(crate) use routes::ApiDoc;
 pub use startup::{
     create_app, create_app_from_endpoint, create_app_with_state, load_or_create_secret_key,
 };
+pub use store::event_emitter;
 
 pub use handlers::meta::{openapi_json_pretty, openapi_json_value};
 

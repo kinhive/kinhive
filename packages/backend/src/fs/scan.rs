@@ -20,7 +20,7 @@ use std::time::SystemTime;
 
 use anyhow::Result;
 use futures_util::stream::{self, StreamExt};
-use iroh_docs::{NamespaceId, api::DocsApi};
+use iroh_docs::api::DocsApi;
 
 use super::ignore_patterns::IgnoreMatcher;
 use super::watcher::{
@@ -28,6 +28,7 @@ use super::watcher::{
     remove_from_doc, resolve_author,
 };
 use super::watcher_config::WatcherRuntimeConfig;
+use crate::domain::space::SpaceId;
 use crate::mirror_state::MirrorStateStore;
 
 /// State cached for one directory between polling iterations.
@@ -106,7 +107,7 @@ fn apply_direct_file_cache_limits(
 /// yet and a full baseline scan is needed before event-driven updates begin.
 pub(super) async fn full_scan(
     docs: &DocsApi,
-    doc_id: NamespaceId,
+    doc_id: SpaceId,
     root_path: &Path,
     file_states: &mut HashMap<String, FileState>,
     mirror_state: &MirrorStateStore,
@@ -202,7 +203,7 @@ pub(super) async fn full_scan(
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn incremental_scan(
     docs: &DocsApi,
-    doc_id: NamespaceId,
+    doc_id: SpaceId,
     root_path: &Path,
     file_states: &mut HashMap<String, FileState>,
     dir_cache: &mut HashMap<PathBuf, CachedDir>,

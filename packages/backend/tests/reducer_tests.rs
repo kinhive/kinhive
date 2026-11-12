@@ -939,11 +939,11 @@ mod sync_reducer_tests {
 // between the call sites and the event store.
 
 mod event_emission_coverage_tests {
-    use kinhive_backend::domain::event_emitter::{peer_event, sync_event, ticket_event};
     use kinhive_backend::domain::events::DomainEvent;
     use kinhive_backend::domain::peer_reducer::PeerEvent;
     use kinhive_backend::domain::sync_reducer::SyncEvent;
     use kinhive_backend::domain::ticket_reducer::TicketEvent;
+    use kinhive_backend::event_emitter::{peer_event, sync_event, ticket_event};
 
     /// Spec: specs/authorization.md § "Whitelist Enforcement"
     #[test]

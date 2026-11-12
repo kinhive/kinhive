@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use anyhow::Result;
 use bytes::Bytes;
-use iroh_docs::{NamespaceId, api::DocsApi};
+use iroh_docs::api::DocsApi;
 use tokio::sync::Mutex;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -15,6 +15,7 @@ use super::ignore_patterns::{IGNORE_FILE_NAME, IgnoreMatcher};
 use super::notify_adapter;
 use super::scan::{CachedDir, full_scan, incremental_scan};
 use super::watcher_config::WatcherRuntimeConfig;
+use crate::domain::space::SpaceId;
 use crate::mirror_state::{MirrorStateStore, PathKind};
 use iroh_docs::store::Query;
 
@@ -74,7 +75,7 @@ fn next_poll_delay(current: Duration, cfg: &WatcherRuntimeConfig) -> Duration {
     scaled.min(cfg.poll_max_interval)
 }
 
-fn set_low_priority_for_polling(doc_id: NamespaceId, nice_level: i32) {
+fn set_low_priority_for_polling(doc_id: SpaceId, nice_level: i32) {
     #[cfg(target_os = "linux")]
     {
         // Best-effort process niceness reduction for background polling work.
@@ -148,8 +149,8 @@ pub(super) fn normalize_relative_path_with_names(
     }
 }
 
-pub(super) async fn open_doc(docs: &DocsApi, doc_id: NamespaceId) -> Result<iroh_docs::api::Doc> {
-    docs.open(doc_id)
+pub(super) async fn open_doc(docs: &DocsApi, doc_id: SpaceId) -> Result<iroh_docs::api::Doc> {
+    docs.open(crate::doc_keys::namespace_from_space_id(doc_id))
         .await?
         .ok_or_else(|| anyhow::anyhow!("Doc {} not found", doc_id))
 }
@@ -373,7 +374,7 @@ pub struct WatcherManager {
     docs: Arc<DocsApi>,
     mirror_state: Arc<MirrorStateStore>,
     blob_share_index: crate::blob_auth::BlobShareIndex,
-    watchers: Arc<Mutex<HashMap<NamespaceId, Vec<JoinHandle<()>>>>>,
+    watchers: Arc<Mutex<HashMap<SpaceId, Vec<JoinHandle<()>>>>>,
 }
 
 pub struct WatcherStartup {
@@ -413,8 +414,8 @@ impl WatcherManager {
         }
     }
 
-    /// Returns `true` if a watcher is currently running for the given document.
-    pub async fn has_watcher(&self, doc_id: &NamespaceId) -> bool {
+    /// Returns `true` if a watcher is currently running for the given Space.
+    pub async fn has_watcher(&self, doc_id: &SpaceId) -> bool {
         let mut watchers = self.watchers.lock().await;
         Self::prune_finished(&mut watchers, doc_id);
         watchers.contains_key(doc_id)
@@ -422,10 +423,7 @@ impl WatcherManager {
 
     /// Drop an entry whose tasks have all exited (an ingest task can return early),
     /// so a dead watcher does not block a restart.
-    fn prune_finished(
-        watchers: &mut HashMap<NamespaceId, Vec<JoinHandle<()>>>,
-        doc_id: &NamespaceId,
-    ) {
+    fn prune_finished(watchers: &mut HashMap<SpaceId, Vec<JoinHandle<()>>>, doc_id: &SpaceId) {
         if watchers
             .get(doc_id)
             .is_some_and(|handles| handles.iter().all(JoinHandle::is_finished))
@@ -440,7 +438,7 @@ impl WatcherManager {
     /// setup fails.  No-ops if a watcher for `doc_id` is already running.
     pub async fn start_watcher(
         &self,
-        doc_id: NamespaceId,
+        doc_id: SpaceId,
         root_path: PathBuf,
     ) -> Result<WatcherStartup> {
         let mut watchers = self.watchers.lock().await;
@@ -649,7 +647,7 @@ impl WatcherManager {
     }
 
     /// Abort the watcher for `doc_id`.
-    pub async fn stop_watcher(&self, doc_id: &NamespaceId) {
+    pub async fn stop_watcher(&self, doc_id: &SpaceId) {
         let mut watchers = self.watchers.lock().await;
         if let Some(handles) = watchers.remove(doc_id) {
             for handle in handles {
@@ -661,7 +659,7 @@ impl WatcherManager {
 
     /// Abort all active watchers.
     pub async fn stop_all(&self) {
-        let drained: Vec<(NamespaceId, Vec<JoinHandle<()>>)> = {
+        let drained: Vec<(SpaceId, Vec<JoinHandle<()>>)> = {
             let mut watchers = self.watchers.lock().await;
             watchers.drain().collect()
         };

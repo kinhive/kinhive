@@ -22,12 +22,12 @@ use crate::activity::ActivityEventKind;
 use crate::api_types::{
     BulkConflictResolveResponse, ConflictResolveResponse, ConflictResolveStrategy, SyncPhase,
 };
-use crate::domain::event_emitter::{emit_one, emit_strict, peer_event, sync_event, ticket_event};
 use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
 use crate::fs::watcher_config::WatcherRuntimeConfig;
 use crate::mirror_state::{ConflictKind, PathKind};
 use crate::reconciler::{IncomingManifestEntry, ReconcilerConfig};
+use crate::store::event_emitter::{emit_one, emit_strict, peer_event, sync_event, ticket_event};
 use crate::sync::{FsApplyContent, FsApplyResultKind, FsApplyWork, ReadSyncManager};
 use crate::ticket_policy::TicketStatus;
 use crate::ticket_store::StoredIssuedTicket;
@@ -42,10 +42,13 @@ use crate::ticket_store::StoredIssuedTicket;
 pub async fn read_meta(
     docs: &DocsApi,
     blobs: &BlobsStore,
-    doc_id: &iroh_docs::NamespaceId,
+    doc_id: &crate::domain::space::SpaceId,
     key: &str,
 ) -> Option<String> {
-    let doc = docs.open(*doc_id).await.ok()??;
+    let doc = docs
+        .open(crate::doc_keys::namespace_from_space_id(*doc_id))
+        .await
+        .ok()??;
     let entry = doc
         .get_one(Query::single_latest_per_key().key_exact(key))
         .await
@@ -56,7 +59,7 @@ pub async fn read_meta(
 
 pub async fn read_doc_string_key(
     state: &AppState,
-    doc_id: &iroh_docs::NamespaceId,
+    doc_id: &crate::domain::space::SpaceId,
     key: &str,
 ) -> Option<String> {
     read_meta(&state.docs, &state.blobs, doc_id, key).await
@@ -222,7 +225,7 @@ async fn record_unsafe_path_conflict(
 /// reconcile with local state, and apply filesystem operations.
 pub async fn sync_read_mirror_once(
     state: &AppState,
-    doc_id: iroh_docs::NamespaceId,
+    doc_id: crate::domain::space::SpaceId,
     root_path: PathBuf,
 ) -> anyhow::Result<()> {
     let share_id = doc_id.to_string();
@@ -295,7 +298,7 @@ pub async fn sync_read_mirror_once(
 
     let doc = state
         .docs
-        .open(doc_id)
+        .open(crate::doc_keys::namespace_from_space_id(doc_id))
         .await?
         .ok_or_else(|| anyhow::anyhow!("doc not found: {}", doc_id))?;
 
@@ -861,7 +864,7 @@ async fn is_share_still_authorized(
 
 async fn evaluate_share_authorization(state: &AppState, share_id: &str) -> bool {
     // Owner's own shares always pass: if a watcher is running, this node owns the doc.
-    if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id)
+    if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id)
         && state.watchers.has_watcher(&doc_id).await
     {
         return true;
@@ -921,7 +924,7 @@ async fn evaluate_share_authorization(state: &AppState, share_id: &str) -> bool 
 /// changes to the local filesystem.
 pub async fn start_read_sync_background(
     state: Arc<AppState>,
-    doc_id: iroh_docs::NamespaceId,
+    doc_id: crate::domain::space::SpaceId,
     root_path: PathBuf,
 ) {
     let share_id = doc_id.to_string();
@@ -990,7 +993,7 @@ pub async fn start_read_sync_background(
 /// (doc→local). Used by both `share_create` and write-capable `share_join`.
 pub async fn start_bidirectional_sync(
     state: Arc<AppState>,
-    doc_id: iroh_docs::NamespaceId,
+    doc_id: crate::domain::space::SpaceId,
     root_path: PathBuf,
     label: &str,
 ) {
@@ -1084,7 +1087,7 @@ pub async fn remove_share(
     share_id_str: &str,
     purge: bool,
 ) -> Result<(), AppError> {
-    let share_id = iroh_docs::NamespaceId::from_str(share_id_str)
+    let share_id = crate::domain::space::SpaceId::from_str(share_id_str)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
 
     // Verify the share exists. `Doc` has no `Drop` impl, so this open registers
@@ -1092,7 +1095,7 @@ pub async fn remove_share(
     // below closes every handle but the one `drop_doc` itself takes.
     state
         .docs
-        .open(share_id)
+        .open(crate::doc_keys::namespace_from_space_id(share_id))
         .await
         .map_err(|e| {
             tracing::error!(error = %e, "failed to open doc for removal");
@@ -1281,7 +1284,7 @@ async fn remove_materialized_mirror(state: &AppState, share_id_str: &str) -> Res
 /// across restarts even if a step here fails; a retry is idempotent.
 async fn release_share_storage(
     state: &AppState,
-    share_id: iroh_docs::NamespaceId,
+    share_id: crate::domain::space::SpaceId,
     share_id_str: &str,
 ) -> Result<(), AppError> {
     let internal = |what: &str, e: &dyn std::fmt::Display| {
@@ -1299,12 +1302,13 @@ async fn release_share_storage(
         .await
         .map_err(|e| internal("delete joined ticket", &e))?;
 
-    close_all_doc_handles(&state.docs, share_id)
+    let namespace_id = crate::doc_keys::namespace_from_space_id(share_id);
+    close_all_doc_handles(&state.docs, namespace_id)
         .await
         .map_err(|e| internal("close document handles", &e))?;
     state
         .docs
-        .drop_doc(share_id)
+        .drop_doc(namespace_id)
         .await
         .map_err(|e| internal("drop document", &e))?;
     Ok(())
@@ -1425,25 +1429,26 @@ pub async fn list_spaces(state: &AppState) -> Vec<crate::domain::space::Space> {
 
     if let Ok(mut stream) = state.docs.list().await {
         while let Some(Ok((doc_id, capability))) = stream.next().await {
-            let share_id_str = doc_id.to_string();
+            let space_id = crate::doc_keys::space_id_from_namespace(doc_id);
+            let share_id_str = space_id.to_string();
             if removed_share_ids.contains(&share_id_str) {
                 continue;
             }
-            let name = read_doc_string_key(state, &doc_id, crate::doc_keys::META_NAME).await;
+            let name = read_doc_string_key(state, &space_id, crate::doc_keys::META_NAME).await;
             let created_at =
-                read_doc_string_key(state, &doc_id, crate::doc_keys::META_CREATED_AT).await;
+                read_doc_string_key(state, &space_id, crate::doc_keys::META_CREATED_AT).await;
 
             let root_path = match state.mirror_state.get_read_mirror_root(&share_id_str).await {
                 Ok(Some(local_root)) => Some(local_root),
-                _ => read_doc_string_key(state, &doc_id, crate::doc_keys::META_ROOT_PATH).await,
+                _ => read_doc_string_key(state, &space_id, crate::doc_keys::META_ROOT_PATH).await,
             };
 
             spaces.push(Space {
-                id: doc_id,
+                id: space_id,
                 name,
                 created_at,
                 root_path: root_path.map(std::path::PathBuf::from),
-                capability,
+                capability: crate::doc_keys::space_capability_from_kind(capability),
             });
         }
     }
@@ -1455,7 +1460,7 @@ pub async fn list_spaces(state: &AppState) -> Vec<crate::domain::space::Space> {
 
 /// Result of creating a new share (space).
 pub struct CreatedShare {
-    pub id: iroh_docs::NamespaceId,
+    pub id: crate::domain::space::SpaceId,
     pub name: String,
     pub created_at: String,
     pub root_path: Option<String>,
@@ -1521,24 +1526,24 @@ pub async fn create_share(
         .register_batch(&[name_hash, created_at_hash], &share_id_str)
         .await;
 
-    if let Some(ref path) = root_path {
-        start_bidirectional_sync(state.clone(), doc.id(), PathBuf::from(path), "shareCreate").await;
-    }
+    let space_id = crate::doc_keys::space_id_from_namespace(doc.id());
 
-    let doc_id = doc.id();
+    if let Some(ref path) = root_path {
+        start_bidirectional_sync(state.clone(), space_id, PathBuf::from(path), "shareCreate").await;
+    }
 
     state
         .record_activity(
             ActivityEventKind::ShareCreated,
-            format!("Created share {doc_id}"),
-            Some(doc_id.to_string()),
+            format!("Created share {space_id}"),
+            Some(space_id.to_string()),
             None,
             None,
         )
         .await;
 
     Ok(CreatedShare {
-        id: doc_id,
+        id: space_id,
         name,
         created_at,
         root_path,
@@ -1645,12 +1650,12 @@ pub async fn issue_ticket(
         ),
     )?;
 
-    let doc_id = iroh_docs::NamespaceId::from_str(share_id)
+    let space_id = crate::domain::space::SpaceId::from_str(share_id)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
 
     let doc = state
         .docs
-        .open(doc_id)
+        .open(crate::doc_keys::namespace_from_space_id(space_id))
         .await
         .map_err(|e| {
             tracing::error!(error = %e, "failed to open doc for ticket generation");
@@ -2119,12 +2124,12 @@ async fn apply_remote_content(
     root: &crate::sync::SafeRoot,
     local: &crate::sync::LocalRelPath,
 ) -> Result<(), AppError> {
-    let doc_id = iroh_docs::NamespaceId::from_str(share_id)
+    let space_id = crate::domain::space::SpaceId::from_str(share_id)
         .map_err(|e| AppError::internal(format!("invalid share_id: {e}")))?;
 
     let doc = state
         .docs
-        .open(doc_id)
+        .open(crate::doc_keys::namespace_from_space_id(space_id))
         .await
         .map_err(|e| AppError::internal(format!("failed to open doc: {e}")))?
         .ok_or_else(|| AppError::internal("document not found".to_string()))?;

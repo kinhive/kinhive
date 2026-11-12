@@ -16,7 +16,7 @@ The actual sync work (fetching, planning, applying) happens in `lib.rs::sync_rea
 
 ```
 ReadSyncManager
-├── tasks: HashMap<NamespaceId, JoinHandle>
+├── tasks: HashMap<SpaceId, JoinHandle>
 │   └── One long-lived Tokio task per document
 │       └── Loop: call sync_read_mirror_once() every 3s
 └── progress: HashMap<share_id, SyncProgress>

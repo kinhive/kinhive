@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicU64;
 use tempfile::{TempDir, tempdir};
 
 use kinhive_backend::auth::AuthHook;
-use kinhive_backend::domain::event_emitter::{emit, ticket_event};
+use kinhive_backend::event_emitter::{emit, ticket_event};
 use kinhive_backend::handlers::join_pipeline::{
     ValidatedLocalTicket, consume_local_ticket, finalize_join, validate_entitlement,
     validate_local_ticket,
@@ -462,7 +462,7 @@ async fn step8_records_joined_ticket_and_activity() {
 
     // Create a doc to get a valid namespace ID
     let doc = ctx.state.docs.create().await.unwrap();
-    let doc_id = doc.id();
+    let doc_id = kinhive_backend::space_id_from_namespace(doc.id());
 
     let share = finalize_join(
         &ctx.state,

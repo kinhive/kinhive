@@ -15,8 +15,8 @@ use std::sync::atomic::AtomicU64;
 use tempfile::{TempDir, tempdir};
 
 use kinhive_backend::auth::AuthHook;
-use kinhive_backend::domain::event_emitter::emit_strict;
 use kinhive_backend::domain::trust_reducer::TrustEvent;
+use kinhive_backend::event_emitter::emit_strict;
 use kinhive_backend::mirror_state::MirrorStateStore;
 use kinhive_backend::store::content_provider_registry::{
     ContentProviderRegistry, DownloadStatsTracker,
@@ -139,7 +139,7 @@ impl TestDownloadState {
     /// Grant trust from a remote provider to us: can_sync_from for a space.
     async fn grant_trust_from(&self, provider_id: &str, space_id: &str) {
         let grantee = &self.state.our_node_id;
-        let event = kinhive_backend::domain::event_emitter::trust_event(
+        let event = kinhive_backend::event_emitter::trust_event(
             format!("{provider_id}:{grantee}"),
             TrustEvent::SpaceTrustGranted {
                 granter_node_id: provider_id.to_string(),
@@ -159,7 +159,7 @@ impl TestDownloadState {
     /// Grant trust from a provider WITHOUT can_sync_from (has other caps only).
     async fn grant_trust_no_sync_from(&self, provider_id: &str, space_id: &str) {
         let grantee = &self.state.our_node_id;
-        let event = kinhive_backend::domain::event_emitter::trust_event(
+        let event = kinhive_backend::event_emitter::trust_event(
             format!("{provider_id}:{grantee}"),
             TrustEvent::SpaceTrustGranted {
                 granter_node_id: provider_id.to_string(),

@@ -36,7 +36,7 @@ pub use share_service::start_read_sync_background;
 )]
 pub async fn shares_list(State(state): State<Arc<AppState>>) -> Json<Vec<Share>> {
     let spaces = share_service::list_spaces(&state).await;
-    Json(spaces.into_iter().map(|s| s.to_api_share()).collect())
+    Json(spaces.into_iter().map(Share::from).collect())
 }
 
 #[utoipa::path(

@@ -15,7 +15,7 @@ This module provides:
 ```
 WatcherManager
 ├── docs: Arc<DocsApi>
-└── watchers: HashMap<NamespaceId, JoinHandle>
+└── watchers: HashMap<SpaceId, JoinHandle>
     └── One polling task per watched document
         └── Every 2s:
             1. Scan root_path with walkdir
@@ -41,10 +41,10 @@ watcher.start_watcher(doc_id, PathBuf::from("/path/to/files")).await?;
 ```rust
 /// Start watching root_path for this doc_id.
 /// No-op if already watching this doc_id.
-pub async fn start_watcher(&self, doc_id: NamespaceId, root_path: PathBuf) -> Result<()>
+pub async fn start_watcher(&self, doc_id: SpaceId, root_path: PathBuf) -> Result<()>
 
 /// Stop watching a specific doc_id.
-pub async fn stop_watcher(&self, doc_id: &NamespaceId)
+pub async fn stop_watcher(&self, doc_id: &SpaceId)
 
 /// Stop all watchers (called during shutdown).
 pub async fn stop_all()

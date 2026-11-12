@@ -62,10 +62,10 @@ pub async fn ticket_revoke(
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     if matches!(ticket.status, TicketStatus::Pending | TicketStatus::Claimed) {
-        use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
         use crate::domain::peer_reducer::PeerEvent;
         use crate::domain::sync_reducer::SyncEvent;
         use crate::domain::ticket_reducer::TicketEvent;
+        use crate::store::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
 
         let entitlements = state
             .ticket_store
@@ -132,7 +132,7 @@ pub async fn ticket_revoke(
             .map_err(|e| AppError::internal(format!("failed to revoke ticket: {e}")))?;
 
         for share_id in &sync_stopped_shares {
-            if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id) {
+            if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
                 let _ = state.read_sync.stop_doc(&doc_id).await;
             }
         }
@@ -190,8 +190,8 @@ pub async fn ticket_update_constraints(
 
     // ── Dual-write: emit constraints updated event ───────────────────────
     {
-        use crate::domain::event_emitter::{emit_one_strict, ticket_event};
         use crate::domain::ticket_reducer::TicketEvent;
+        use crate::store::event_emitter::{emit_one_strict, ticket_event};
 
         emit_one_strict(
             &state.ticket_store,

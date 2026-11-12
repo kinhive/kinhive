@@ -150,9 +150,13 @@ async fn a_cycle_whose_plan_cannot_fit_fails_before_fetching() -> Result<()> {
     wait_for_meta_size(&cluster, 0, &replica, "huge.bin", UNFITTABLE_SIZE).await?;
 
     let root = tempfile::tempdir()?;
-    let error = sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf())
-        .await
-        .expect_err("a plan of one petabyte cannot fit on any volume this test runs on");
+    let error = sync_read_mirror_once(
+        &joiner.state,
+        kinhive_backend::space_id_from_namespace(replica.id()),
+        root.path().to_path_buf(),
+    )
+    .await
+    .expect_err("a plan of one petabyte cannot fit on any volume this test runs on");
 
     let message = format!("{error:#}");
     assert!(
@@ -222,9 +226,13 @@ async fn a_cycle_with_an_unknown_size_still_mirrors() -> Result<()> {
     let replica = join_replica(&cluster, 1, 0, &space, &["file:unsized.bin"]).await?;
 
     let root = tempfile::tempdir()?;
-    sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf())
-        .await
-        .expect("an unknown size must not fail the cycle");
+    sync_read_mirror_once(
+        &joiner.state,
+        kinhive_backend::space_id_from_namespace(replica.id()),
+        root.path().to_path_buf(),
+    )
+    .await
+    .expect("an unknown size must not fail the cycle");
 
     let applied = std::fs::read(root.path().join("unsized.bin"))?;
     assert_eq!(

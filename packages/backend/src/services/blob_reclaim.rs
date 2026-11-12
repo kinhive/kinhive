@@ -226,12 +226,12 @@ impl BlobReclaim {
 /// Runs before the Space's local state is deleted; the result is staged by
 /// [`stage`] so an interrupted reclamation resumes after a restart.
 pub async fn capture_space_hashes(state: &AppState, share_id: &str) -> Result<Vec<Hash>> {
-    let doc_id = share_id
-        .parse::<iroh_docs::NamespaceId>()
+    let space_id = share_id
+        .parse::<crate::domain::space::SpaceId>()
         .with_context(|| format!("invalid share id {share_id}"))?;
     let doc = state
         .docs
-        .open(doc_id)
+        .open(crate::doc_keys::namespace_from_space_id(space_id))
         .await?
         .ok_or_else(|| anyhow::anyhow!("share {share_id} has no local document"))?;
 

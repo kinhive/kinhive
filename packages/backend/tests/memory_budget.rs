@@ -909,7 +909,7 @@ async fn memory_budget_c3_manifest_reconcile_100k_entries() {
         let mut sampler = RssSampler::new();
         kinhive_backend::services::share_service::sync_read_mirror_once(
             &state,
-            doc.id(),
+            kinhive_backend::space_id_from_namespace(doc.id()),
             mirror_root.path().to_path_buf(),
         )
         .await?;
@@ -995,22 +995,14 @@ async fn memory_budget_read_sync_progress_released_on_stop() {
 
     let manager = kinhive_backend::sync::ReadSyncManager::new();
 
-    // A namespace id is an ed25519 public key, so the ids are derived from
-    // distinct secrets rather than formatted from a counter.
-    let doc_ids: Vec<iroh_docs::NamespaceId> = (1..=SYNC_PROGRESS_SHARES as u8)
-        .map(|seed| {
-            iroh_docs::NamespaceSecret::from_bytes(&[seed; 32])
-                .public_key()
-                .into()
-        })
+    let doc_ids: Vec<kinhive_backend::SpaceId> = (1..=SYNC_PROGRESS_SHARES as u8)
+        .map(|seed| kinhive_backend::SpaceId::from_bytes([seed; 32]))
         .collect();
 
     // The first spawned task grows the allocator's arenas by megabytes, which
     // would otherwise land in the residual and hide the per-share state this
     // test bounds. Warm that path before the baseline is taken.
-    let warmup = iroh_docs::NamespaceSecret::from_bytes(&[0; 32])
-        .public_key()
-        .into();
+    let warmup = kinhive_backend::SpaceId::from_bytes([0; 32]);
     manager
         .start_or_replace(warmup, std::future::pending::<()>())
         .await;

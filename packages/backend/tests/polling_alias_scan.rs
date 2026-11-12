@@ -75,6 +75,7 @@ async fn polling_scan_detects_in_place_edits_of_collision_aliased_files() -> any
     assert_eq!(resp.status(), StatusCode::OK);
     let share = json_body(resp).await?;
     let share_id = share["id"].as_str().expect("share id").to_owned();
+    let space_id: kinhive_backend::SpaceId = share_id.parse()?;
     let doc_id: iroh_docs::NamespaceId = share_id.parse()?;
 
     let alias_file = "a\u{F000} (case conflict 1).txt";
@@ -110,7 +111,7 @@ async fn polling_scan_detects_in_place_edits_of_collision_aliased_files() -> any
     let startup = node
         .state
         .watchers
-        .start_watcher(doc_id, root.path().to_path_buf())
+        .start_watcher(space_id, root.path().to_path_buf())
         .await?;
     startup.wait_initial_scan(Duration::from_secs(10)).await?;
 
