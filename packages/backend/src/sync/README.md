@@ -151,7 +151,7 @@ Each sync cycle goes through well-defined phases:
 Currently:
 
 - ✅ This module: progress tracking + task management
-- ✅ `sync/apply.rs`: handle-bound filesystem apply through `SafeRoot` (temp + rename, symlink refusal)
+- ✅ `sync/apply.rs` + `sync/apply/{outcome,dispatch,write,tests}.rs`: handle-bound filesystem apply through `SafeRoot` (temp + rename, symlink refusal, outcome classification)
 - ✅ `sync/name_policy.rs` + `sync/name_map.rs`: cross-OS local name policy, collision aliases, name map
 - ✅ `sync/safe_path.rs` + `sync/safe_root.rs` + `sync/wire_path.rs`: wire grammar and root containment
 - ❌ `sync/runner.rs` (planned): `sync_read_mirror_once`, `start_read_sync_background`
