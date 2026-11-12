@@ -107,6 +107,7 @@ impl TestPipelineState {
                 kinhive_backend::store::content_provider_registry::DownloadStatsTracker::new(),
             content_fetcher,
             blob_share_index,
+            data_dir: data_dir.path().to_path_buf(),
             retry_ledger: kinhive_backend::sync::PeerRetryLedger::new(
                 kinhive_backend::config::AppConfig::default().provider_failure_threshold,
             ),

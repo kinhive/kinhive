@@ -429,6 +429,7 @@ async fn spawn_cluster_node(
         download_stats: DownloadStatsTracker::new(),
         content_fetcher,
         blob_share_index,
+        data_dir: data_dir.path().to_path_buf(),
         retry_ledger,
         expiry_notify: Arc::new(Notify::new()),
         compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),

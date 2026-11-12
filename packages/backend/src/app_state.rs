@@ -1,5 +1,6 @@
 //! Shared application state and the handles returned from app construction.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
@@ -39,6 +40,10 @@ pub struct AppState {
     pub download_stats: DownloadStatsTracker,
     pub content_fetcher: crate::sync::multi_source_download::ContentFetcher,
     pub blob_share_index: blob_auth::BlobShareIndex,
+    /// Root of this node's on-disk state: the blob store, the doc store and the
+    /// SQLite files. The disk preflight measures the store's copy of a cycle's
+    /// plan against the free space here.
+    pub data_dir: PathBuf,
     /// Consecutive-failure bookkeeping that parks a provider which keeps
     /// failing, so an unreachable peer stops being redialled every cycle.
     pub retry_ledger: crate::sync::retry_ledger::PeerRetryLedger,

@@ -13,10 +13,12 @@
 //! - [`safe_root`] / [`safe_path`] / [`wire_path`]: containment and wire grammar.
 //! - [`name_policy`] / [`name_map`]: reversible local-name mapping.
 //! - [`content_discovery`]: provider lookup for missing blobs.
+//! - [`disk_space`]: the cycle's disk preflight.
 
 pub mod apply;
 pub mod blob_stream;
 pub mod content_discovery;
+pub mod disk_space;
 pub mod multi_source_download;
 pub mod name_map;
 pub mod name_policy;
