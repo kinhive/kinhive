@@ -480,13 +480,12 @@ pub async fn sync_read_mirror_once(
         .map_err(|e| AppError::internal(format!("failed to load name map: {e}")))?;
     let mut name_index = crate::sync::NameMapIndex::from_rows(name_rows);
 
-    // The batch is bounded by staged bytes as well as by item count: a plan of
-    // large files must not accumulate on disk (or in the apply phase's working
-    // set) past the configured budget, so it is applied in several passes.
+    // The batch is bounded by destination bytes as well as by item count: a
+    // plan of large files must not accumulate past the configured budget, so it
+    // is applied in several passes.
     let byte_budget = state.config.apply_batch_byte_budget;
     let mut apply_batch: Vec<FsApplyWork> = Vec::new();
     let mut batch_bytes: u64 = 0;
-    let mut staged: Vec<crate::sync::StagedBlob> = Vec::new();
 
     for action in plan.actions {
         let action_rel: Option<&str> = match &action {
@@ -512,7 +511,7 @@ pub async fn sync_read_mirror_once(
                 if action_rel.and_then(|r| meta_sizes.get(r)).copied() == Some(0) {
                     Some(FsApplyContent::Empty)
                 } else {
-                    match crate::sync::multi_source_download::stage_blob_multi_source(
+                    match crate::sync::multi_source_download::fetch_blob_multi_source(
                         state,
                         &share_id,
                         content_hash,
@@ -521,9 +520,7 @@ pub async fn sync_read_mirror_once(
                     {
                         Ok((blob, _)) => {
                             batch_bytes = batch_bytes.saturating_add(blob.size());
-                            let content = FsApplyContent::Staged(blob.path().to_path_buf());
-                            staged.push(blob);
-                            Some(content)
+                            Some(FsApplyContent::Blob(Box::new(blob)))
                         }
                         Err(err) => {
                             // One un-fetchable blob must not abandon the rest of
@@ -568,7 +565,6 @@ pub async fn sync_read_mirror_once(
             apply_outcome.compat_entries.extend(outcome.compat_entries);
             apply_outcome.results.extend(outcome.results);
             batch_bytes = 0;
-            staged.clear();
         }
     }
 
@@ -582,7 +578,6 @@ pub async fn sync_read_mirror_once(
         apply_outcome.compat_entries.extend(outcome.compat_entries);
         apply_outcome.results.extend(outcome.results);
     }
-    drop(staged);
 
     for entry in &apply_outcome.compat_entries {
         state
@@ -2038,7 +2033,7 @@ async fn apply_remote_content(
             ))
         })?;
 
-    let (staged, _) = crate::sync::multi_source_download::stage_blob_multi_source(
+    let (mut blob, _) = crate::sync::multi_source_download::fetch_blob_multi_source(
         state,
         share_id,
         &entry.content_hash().to_string(),
@@ -2052,8 +2047,20 @@ async fn apply_remote_content(
             .map_err(|e| AppError::internal(format!("failed to create parent dirs: {e}")))?;
     }
 
-    root.write_atomic_from_path(local, staged.path(), crate::sync::WriteMode::Replace)
-        .map_err(|e| AppError::internal(format!("failed to write file: {e}")))?;
+    // The write streams the blob out of the store, and reading a chunk blocks
+    // the calling thread, so it runs on the blocking pool rather than on a
+    // runtime worker. The root is re-anchored there: its directory handle is
+    // not shared across threads.
+    let canonical_root = root.canonical().to_path_buf();
+    let local = local.clone();
+    tokio::task::spawn_blocking(move || {
+        let root = crate::sync::SafeRoot::new(&canonical_root)
+            .map_err(crate::sync::ContainmentError::Io)?;
+        root.write_atomic_from_chunks(&local, &mut blob, crate::sync::WriteMode::Replace)
+    })
+    .await
+    .map_err(|e| AppError::internal(format!("failed to join the file write: {e}")))?
+    .map_err(|e| AppError::internal(format!("failed to write file: {e}")))?;
 
     Ok(())
 }

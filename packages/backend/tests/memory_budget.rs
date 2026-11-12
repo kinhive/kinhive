@@ -22,7 +22,7 @@ use bytes::Bytes;
 use kinhive_backend::config::AppConfig;
 use kinhive_backend::mirror_state::{MirrorEntry, MirrorStateStore, PathKind};
 use kinhive_backend::reconciler::{IncomingManifestEntry, ReconcilerConfig, ReconciliationInput};
-use kinhive_backend::sync::multi_source_download::stage_blob_multi_source;
+use kinhive_backend::sync::multi_source_download::fetch_blob_multi_source;
 use kinhive_backend::sync::{CompatEntry, NameMapIndex, NameMappingReason};
 
 use rss::RssSampler;
@@ -562,8 +562,8 @@ fn c5_config() -> AppConfig {
 /// return the RSS growth of the whole read-mirror path.
 ///
 /// Measuring the fetch alone would miss the apply phase, which is the other
-/// half of C4: a fetch that stages to disk and an apply that reads it back into
-/// one buffer would still peak with the blob.
+/// half of C4: an apply that reads the blob back into one buffer would still
+/// peak with the blob.
 async fn measure_blob_fetch_growth(size: usize) -> u64 {
     let cluster = TestDownloadCluster::start(2).await.expect("cluster");
     let space = "space-c4-blob-fetch";
@@ -596,29 +596,30 @@ async fn measure_blob_fetch_growth(size: usize) -> u64 {
     let mirror_root = tempfile::tempdir().expect("mirror root");
 
     let mut sampler = RssSampler::new();
-    let (staged, was_remote) = stage_blob_multi_source(consumer, space, &hash.to_string())
+    let (blob, was_remote) = fetch_blob_multi_source(consumer, space, &hash.to_string())
         .await
         .expect("fetch blob");
     sampler.sample("after_fetch");
     assert!(was_remote, "the blob must cross the network");
     assert_eq!(
-        staged.size(),
+        blob.size(),
         size as u64,
-        "the staged file must be complete"
+        "the source must be the whole blob"
     );
 
-    // The apply phase is what turns the staged file into the mirror's copy; it
-    // must stream, not read the file back into one buffer.
+    // The apply phase is what turns the stored blob into the mirror's copy; it
+    // must stream out of the store, not read the blob back into one buffer.
     let root = kinhive_backend::sync::SafeRoot::new(mirror_root.path()).expect("safe root");
     let local = kinhive_backend::sync::LocalRelPath::from_wire(
         &kinhive_backend::sync::SafeRelativePath::parse(b"payload.bin").expect("wire path"),
     );
-    root.write_atomic_from_path(
+    let mut blob = blob;
+    root.write_atomic_from_chunks(
         &local,
-        staged.path(),
+        &mut blob,
         kinhive_backend::sync::WriteMode::CreateNew,
     )
-    .expect("apply staged blob");
+    .expect("apply blob");
     sampler.sample("after_apply");
 
     assert_eq!(
@@ -720,7 +721,7 @@ async fn memory_budget_c5_unreachable_peers_stay_bounded() {
     let mut failures_after_first_cycle = 0u64;
 
     for cycle in 0..C5_FETCH_CYCLES {
-        let _ = stage_blob_multi_source(consumer, space, &missing).await;
+        let _ = fetch_blob_multi_source(consumer, space, &missing).await;
         sampler.sample(&format!("cycle_{}", cycle + 1));
         if cycle == 0 {
             first_cycle_growth = sampler.growth();

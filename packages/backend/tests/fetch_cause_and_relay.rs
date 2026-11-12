@@ -1,7 +1,7 @@
 //! The share-path fetcher reports why a provider failed, and a fetch that
 //! crosses a relay succeeds.
 //!
-//! A joined Space fetches file content through `stage_blob_multi_source`, which
+//! A joined Space fetches file content through `fetch_blob_multi_source`, which
 //! used to hand the blob to iroh-blobs' `Downloader`. That downloader collapses
 //! every per-provider cause into its own terminal `Unable to download <hash>`,
 //! so a joiner whose only path to the owner was a relay could report nothing
@@ -21,7 +21,7 @@ use bytes::Bytes;
 use common::test_download_cluster::{NodeTransport, TestDownloadCluster};
 
 use kinhive_backend::domain::trust_reducer::TrustCaps;
-use kinhive_backend::sync::multi_source_download::{ContentFetcher, stage_blob_multi_source};
+use kinhive_backend::sync::multi_source_download::{ContentFetcher, fetch_blob_multi_source};
 
 const SPACE: &str = "space-fetch-cause";
 
@@ -66,7 +66,7 @@ async fn a_denied_fetch_names_the_provider_and_the_failure_class() -> Result<()>
         .replace_share(SPACE, &[])
         .await;
 
-    let err = stage_blob_multi_source(&cluster.node(0).state, SPACE, &hash.to_string())
+    let err = fetch_blob_multi_source(&cluster.node(0).state, SPACE, &hash.to_string())
         .await
         .expect_err("a provider that refuses the request must not serve the blob");
     let message = format!("{err:#}");
@@ -105,7 +105,7 @@ async fn an_unreachable_provider_is_reported_as_a_connect_failure() -> Result<()
         .await;
     cluster.grant_trust_from_absent(&absent, SPACE).await?;
 
-    let err = stage_blob_multi_source(&cluster.node(0).state, SPACE, &hash.to_string())
+    let err = fetch_blob_multi_source(&cluster.node(0).state, SPACE, &hash.to_string())
         .await
         .expect_err("a provider with no reachable endpoint cannot serve the blob");
     let message = format!("{err:#}");
@@ -136,9 +136,9 @@ async fn a_blob_crosses_a_relay_only_path() -> Result<()> {
     cluster.grant_trust(1, 0, SPACE, sync_only_caps()).await?;
 
     let (staged, was_remote) =
-        stage_blob_multi_source(&cluster.node(0).state, SPACE, &hash.to_string()).await?;
+        fetch_blob_multi_source(&cluster.node(0).state, SPACE, &hash.to_string()).await?;
     assert_eq!(
-        std::fs::read(staged.path()).expect("read staged"),
+        common::support::blob_content(staged).await,
         payload,
         "the relay path must deliver the blob"
     );

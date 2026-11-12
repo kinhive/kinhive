@@ -12,10 +12,11 @@
 //! instead of being collapsed into iroh-blobs' terminal `Unable to download
 //! <hash>`, which discards the per-provider cause.
 //!
-//! The fetched blob is handed back as a [`StagedBlob`] — a file on disk — never
-//! as its bytes: resident memory stays flat in blob size, and the apply phase
-//! streams the file into its destination. A provider that keeps failing is
-//! parked by [`PeerRetryLedger`] instead of being redialled on every cycle.
+//! The fetched blob is handed back as a [`BlobSource`] — a handle that reads the
+//! blob out of the local store on demand — never as its bytes: resident memory
+//! stays flat in blob size, and the apply phase streams the store into the
+//! destination. A provider that keeps failing is parked by [`PeerRetryLedger`]
+//! instead of being redialled on every cycle.
 
 use std::fmt;
 use std::str::FromStr;
@@ -24,6 +25,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use iroh::{Endpoint, EndpointId};
 use iroh_blobs::api::Store;
+use iroh_blobs::api::proto::BlobStatus;
 use iroh_blobs::get::GetError;
 use iroh_blobs::protocol::{ERR_INTERNAL, ERR_LIMIT, ERR_PERMISSION};
 use iroh_blobs::util::connection_pool::{ConnectionPool, Options, PoolConnectError};
@@ -33,8 +35,8 @@ use tracing::{debug, warn};
 use crate::AppState;
 use crate::config::AppConfig;
 use crate::store::content_provider_registry::DownloadStatsTracker;
+use crate::sync::blob_stream::BlobSource;
 use crate::sync::content_discovery::RegistryDiscovery;
-use crate::sync::staging::StagedBlob;
 
 /// Why one provider attempt ended without the blob.
 ///
@@ -168,26 +170,23 @@ impl ContentFetcher {
 }
 
 /// Fetch `hash` into the local store, trying the local store first and then
-/// trusted providers, and stage it on disk for the apply phase.
+/// trusted providers, and hand back a source the apply phase streams into the
+/// destination.
 ///
-/// Returns the staged file and whether at least one provider was contacted. A
+/// Returns the source and whether at least one provider was contacted. A
 /// failure names the blob, the space and every provider that was tried
 /// together with the class of its failure. Providers the retry ledger has
 /// parked are skipped; a fetch that finds every trusted provider parked fails
 /// without dialling anyone.
-pub async fn stage_blob_multi_source(
+pub async fn fetch_blob_multi_source(
     state: &AppState,
     share_id: &str,
     content_hash: &str,
-) -> Result<(StagedBlob, bool)> {
+) -> Result<(BlobSource, bool)> {
     let hash = Hash::from_str(content_hash)?;
 
-    if state.blobs.has(hash).await.unwrap_or(false) {
-        let staged = state
-            .blob_staging
-            .stage_from_store(&state.blobs, hash)
-            .await?;
-        return Ok((staged, false));
+    if let Some(source) = stored_blob_source(state, hash).await? {
+        return Ok((source, false));
     }
 
     let known = state
@@ -230,17 +229,13 @@ pub async fn stage_blob_multi_source(
 
     match outcome {
         Ok(Ok(())) => {
-            if !state.blobs.has(hash).await.unwrap_or(false) {
+            let Some(source) = stored_blob_source(state, hash).await? else {
                 anyhow::bail!(
                     "blob {content_hash} in space {share_id}: the fetch reported success \
                      but the local store holds no copy"
                 );
-            }
-            let staged = state
-                .blob_staging
-                .stage_from_store(&state.blobs, hash)
-                .await?;
-            Ok((staged, true))
+            };
+            Ok((source, true))
         }
         Ok(Err(failures)) => Err(anyhow::anyhow!(
             "blob {content_hash} in space {share_id}: no provider served it ({})",
@@ -253,6 +248,18 @@ pub async fn stage_blob_multi_source(
             eligible.len()
         )),
     }
+}
+
+/// A source for `hash` when the store holds it complete, `None` otherwise.
+///
+/// The blob's size comes from the store rather than from the manifest, so a
+/// source can never under- or over-read what the store actually holds.
+async fn stored_blob_source(state: &AppState, hash: Hash) -> Result<Option<BlobSource>> {
+    let size = match state.blobs.status(hash).await? {
+        BlobStatus::Complete { size } => size,
+        BlobStatus::Partial { .. } | BlobStatus::NotFound => return Ok(None),
+    };
+    Ok(Some(BlobSource::new(state.blobs.clone(), hash, size)?))
 }
 
 /// Try each provider in turn, recording every attempt. Returns the failures

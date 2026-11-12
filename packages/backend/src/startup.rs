@@ -267,11 +267,6 @@ pub async fn create_app_from_endpoint(
 
     let content_fetcher =
         crate::sync::multi_source_download::ContentFetcher::new(&endpoint, &config);
-    let blob_staging = crate::sync::staging::BlobStaging::new(data_dir.join("staging"));
-    // A crashed cycle leaves staged blobs behind; nothing references them.
-    if let Err(err) = blob_staging.clear() {
-        tracing::warn!(error = %err, "failed to clear the blob staging directory");
-    }
     let retry_ledger =
         crate::sync::retry_ledger::PeerRetryLedger::new(config.provider_failure_threshold);
     let state = Arc::new(AppState {
@@ -294,7 +289,6 @@ pub async fn create_app_from_endpoint(
         download_stats: DownloadStatsTracker::new(),
         content_fetcher,
         blob_share_index,
-        blob_staging,
         retry_ledger,
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
         compaction_tracker: Arc::new(IdleTracker::new()),

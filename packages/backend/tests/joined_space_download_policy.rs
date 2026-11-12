@@ -21,7 +21,7 @@ use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
 
 use kinhive_backend::domain::trust_reducer::TrustCaps;
 use kinhive_backend::handlers::join_pipeline::joined_space_policy;
-use kinhive_backend::sync::multi_source_download::stage_blob_multi_source;
+use kinhive_backend::sync::multi_source_download::fetch_blob_multi_source;
 
 async fn staged(node: &common::test_download_cluster::ClusterNode, hash: iroh_blobs::Hash) -> bool {
     node.state.blobs.get_bytes(hash).await.is_ok()
@@ -85,8 +85,8 @@ async fn joined_space_policy_stages_metadata_but_not_file_content() -> Result<()
     );
 
     let (staged, was_remote) =
-        stage_blob_multi_source(&joiner.state, &space, &file_hash.to_string()).await?;
-    assert_eq!(std::fs::read(staged.path()).expect("read staged"), payload);
+        fetch_blob_multi_source(&joiner.state, &space, &file_hash.to_string()).await?;
+    assert_eq!(common::support::blob_content(staged).await, payload);
     assert!(was_remote, "the file content must cross the network");
     let stats = joiner
         .state
