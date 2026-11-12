@@ -113,7 +113,7 @@ Normative rules:
 - **DOC-KEY-009 (MUST).** Local names are produced by `LocalNamePolicy`, never by naive decoding. On POSIX targets name bytes materialize verbatim except for the DOC-KEY-008 marker escape. On Windows-style targets the reversible PUA mapping table applies: forbidden characters (`< > : " \ | ? *`, control characters) map to `U+F000 + <char>`, trailing dots and spaces map to `U+F02E`/`U+F020`, reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `CLOCK$`, `CONIN$`, `CONOUT$`, `COM1`–`COM9`, `LPT1`–`LPT9`) map their first character to `U+F000 + <char>`, and non-UTF-8 bytes map to `U+F000 + <byte>`. Every non-identity mapping is recorded in the name map with its reason and warned about; nothing is ever blocked for its name alone. Enforcing tests: `sync::name_policy::tests` (`posix_mapping_is_verbatim_except_reserved_marker`, `windows_mapping_is_reversible_and_injective`).
 - **DOC-KEY-010 (MUST).** On a root that is case- or normalization-insensitive (probed per root; tests inject the probe result), a name that would collide with an existing sibling is materialized under the alias `<stem> (case conflict N)<ext>` with the smallest free `N`, and the first name keeps its plain form. The alias is recorded as a name-map row with reason `CaseCollision` or `NormalizationCollision` and warned about; recorded mappings win on later syncs so a wire path keeps its local name. Enforcing tests: `sync::name_map::tests` (`fold_collision_aliases_the_newcomer_and_records_the_reason`, `recorded_mappings_are_stable_across_syncs`), `sync::apply::tests` (`case_collisions_alias_the_newcomer_and_list_a_compat_row`), `sync::name_policy::tests` (`collision_detection_respects_root_capabilities`).
 - **DOC-KEY-011 (MUST).** A real source name whose display form equals an existing alias's display form materializes under its own distinct local name (the marker makes collision impossible by construction) while the alias keeps its mapping and target; both a name-map row and an `AliasNameCollision` compatibility warning are recorded. The per-share compatibility list is exposed at `GET /api/shares/{id}/compat` with the story's reason codes and includes every not-materialized entry. Enforcing tests: `sync::apply::tests` (`real_names_never_claim_an_alias_name`), `packages/backend/tests/api_compat.rs` (`share_compat_lists_aliases_and_not_materialized_entries`).
-- **DOC-KEY-012 (MUST).** Reverse mapping is table-driven only: the watcher maps a local path back to its wire form through recorded name-map rows (exact match, then the longest claiming directory prefix), so a local edit of an alias is emitted under its original key and aliases never echo back as new keys. Unrecorded names map to themselves, and reserved local-only names (write temporaries `.bl-tmp-*`, name-policy probes `.bl71-probe-*`) are never published. Enforcing tests: `fs::watcher::tests` (`aliased_names_reverse_map_to_their_original_keys`), `store::mirror_state::tests` (`name_map_round_trips_and_reverses_aliases`), `sync::name_map::tests` (`reverse_mapping_uses_rows_only`), `sync::apply::tests` (`deletes_resolve_through_the_name_map`).
+- **DOC-KEY-012 (MUST).** Reverse mapping is table-driven only: the watcher maps a local path back to its wire form through recorded name-map rows (exact match, then the longest claiming directory prefix), so a local edit of an alias is emitted under its original key and aliases never echo back as new keys. Unrecorded names map to themselves, and reserved local-only names (write temporaries `.bl-tmp-*`, name-policy probes `.bl71-probe-*`, and the root read-mirror selection file `.kinhive-select`) are never published. Enforcing tests: `fs::watcher::tests` (`aliased_names_reverse_map_to_their_original_keys`), `store::mirror_state::tests` (`name_map_round_trips_and_reverses_aliases`), `sync::name_map::tests` (`reverse_mapping_uses_rows_only`), `sync::apply::tests` (`deletes_resolve_through_the_name_map`), `sync::name_policy::tests` (`the_selection_file_is_reserved_at_the_root_only`), `fs::watcher::tests` (`the_selection_file_is_never_published_from_a_share_root`).
 
 Flow: every manifest key is parsed into a validated relative path at ingestion (`packages/backend/src/services/share_service.rs`); rejected and not-yet-mirrorable keys are skipped and recorded as `incoming_shared_path_blocked` conflicts. The apply step (`packages/backend/src/sync/apply.rs`) parses every action path again, resolves its local name through the name map and the local name policy (DOC-KEY-008..010), and materializes it through the root's directory handles (DOC-KEY-006/007): missing parent directories are created inside the root, a symlink anywhere at or inside the target refuses the operation and records the entry as not materialized with a containment reason, and a rename validates both ends and falls back to a write-then-delete only when the rename itself fails. Every alias and every not-materialized entry produces an activity event and a row in the per-share compatibility list (`GET /api/shares/{id}/compat`); the data itself stays in the doc and blob store. On startup `rebuild_blob_share_index` logs the number of `file:` keys the grammar rejects per share; nothing is deleted and previously replicated files stay in place.
 
@@ -138,6 +138,60 @@ each contribute their content size, and a `Delete` contributes nothing.
   `separate_filesystems_are_compared_individually`, `a_plan_with_no_size_entry_is_a_lower_bound`,
   `a_cycle_whose_plan_cannot_fit_fails_before_fetching`,
   `a_cycle_with_an_unknown_size_still_mirrors`.
+
+## § Selective Sync
+
+<!-- Informed by: https://github.com/kinhive/kinhive/issues/309 -->
+
+A read-mirror root may carry a `.kinhive-select` file in gitignore syntax. It is **local
+policy, not a right**: it decides which paths of a joined Space this node downloads, and it
+changes nothing about what the node is authorized to read. The name is deliberately not
+`.kinhiveignore`, which already means "do not publish" on a write-capable share; one word must
+not carry two meanings depending on capability.
+
+The file is re-read at the start of every cycle, so inclusion is decided from the current file
+each time — turning the selection off re-plans the paths from the document, with no cursor to
+rewind and no watermark to store.
+
+- **SYNC-012 (MUST).** A manifest path the selection excludes is never fetched and never
+  materialized, and its metadata still syncs: `mirror_entries` holds a row with the content
+  hash and revision under `PathKind::Available`, so "available, not on disk" is
+  distinguishable from "never selected" (`GET /api/shares/{id}/available`). Removing the
+  pattern materializes the path on the next cycle. A path already mirrored when the selection
+  starts excluding it keeps its file and its row — nothing is deleted and no tombstone is
+  written — and a path that is absent because of the selection never produces a delete or a
+  tombstone, on a read share or a write share: a row with no local file behind it is dropped
+  (`ReconciliationAction::Forget`) rather than deleted. A blob shared by an included and a
+  selected-out path is fetched once. The selection file is never published and never mirrored:
+  it is a reserved local-only name at the share root (DOC-KEY-012) and appears in no document
+  key. Enforcing tests: `packages/backend/tests/selective_sync.rs`
+  (`a_selected_out_path_is_never_fetched`, `selection_metadata_stays_visible`,
+  `removing_a_pattern_materializes_the_path`, `ignoring_a_synced_path_keeps_the_file`,
+  `a_selected_out_path_produces_no_tombstone`, `a_shared_blob_is_fetched_once`,
+  `the_selection_file_is_never_published`), `fs::ignore_patterns::tests`
+  (`selection_selects_everything_it_does_not_match`,
+  `selection_never_selects_its_own_file_and_tracks_changes`), `reconciler::plan::tests`
+  (`a_selected_out_manifest_path_is_marked_available`,
+  `an_available_path_is_fetched_once_the_selection_includes_it`,
+  `an_available_path_tracks_the_owner_version_without_fetching`,
+  `a_newly_excluded_mirrored_path_is_left_alone`,
+  `an_available_path_that_disappears_is_forgotten`,
+  `a_selected_out_path_is_never_renamed_into_place`).
+- **SYNC-013 (MUST).** A provider that answers "I do not have this blob" is demoted for that
+  hash only, in a bounded `(provider, hash)` set with a TTL — never in the retry ledger, whose
+  SYNC-009 contract means "peer unreachable". The wire cannot say it directly: a missing entry
+  makes `export_bao_impl` answer `NotFound` and `HandleGetError::code()` maps every
+  non-`ClientError` to `ERR_INTERNAL`, so the signal is `ProviderError(3)`. The demoted pair is
+  skipped for the TTL and does not trigger repeated fetch attempts; a success on any hash
+  clears nothing for other hashes; the set holds at most 256 pairs, evicting the least recently
+  demoted at the cap. Because a granted peer holds the manifest without necessarily holding
+  every blob in it, provider registration is a candidate set: the first fetch for a hash falls
+  back to trying every trusted provider of the space once, and the demotion set narrows it.
+  Enforcing tests: `packages/backend/tests/selective_sync.rs`
+  (`a_missing_blob_demotes_one_hash_not_the_provider`, `the_demotion_set_is_bounded`,
+  `the_retry_ledger_still_means_unreachable`), `sync::blob_demotion::tests`
+  (`a_demoted_pair_expires_after_the_ttl`, `demotion_is_per_hash`,
+  `the_set_is_bounded_and_evicts_the_least_recent`).
 
 ## § Zero-Byte File Handling
 

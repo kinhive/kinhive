@@ -6,10 +6,10 @@ use axum::{Json, extract::State};
 
 use crate::AppState;
 use crate::api_types::{
-    BulkConflictResolveInput, BulkConflictResolveResponse, CompatEntryRecord, ConflictResolveInput,
-    ConflictResolveResponse, PathPurpose, Share, ShareConflictsQuery, ShareCreateInput,
-    ShareRemoveInput, ShareSyncProgressQuery, ShareSyncProgressResponse, SyncConflictRecord,
-    ValidatePathInput, ValidatePathResponse,
+    AvailableEntryRecord, BulkConflictResolveInput, BulkConflictResolveResponse, CompatEntryRecord,
+    ConflictResolveInput, ConflictResolveResponse, PathPurpose, Share, ShareConflictsQuery,
+    ShareCreateInput, ShareRemoveInput, ShareSyncProgressQuery, ShareSyncProgressResponse,
+    SyncConflictRecord, ValidatePathInput, ValidatePathResponse,
 };
 use crate::error::AppError;
 use crate::fs::{RootPathPurpose, validate_root_path};
@@ -181,6 +181,37 @@ fn sqlite_timestamp_to_rfc3339(raw: &str) -> String {
                 .to_rfc3339()
         })
         .unwrap_or_else(|_| raw.to_string())
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/shares/{id}/available",
+    params(("id" = String, Path, description = "Share id to list available paths for")),
+    responses(
+        (status = 200, description = "Shared paths held as metadata only, not downloaded", body = [AvailableEntryRecord]),
+        (status = 500, description = "Failed to list entries", body = ErrorResponse)
+    )
+)]
+pub async fn share_available(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<Vec<AvailableEntryRecord>>, AppError> {
+    let rows = state
+        .mirror_state
+        .list_available_entries(&id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to list available entries: {e}")))?;
+
+    Ok(Json(
+        rows.into_iter()
+            .map(|entry| AvailableEntryRecord {
+                share_id: entry.share_id,
+                relative_path: entry.relative_path,
+                content_hash: entry.content_hash,
+                last_seen_revision: entry.last_seen_revision,
+            })
+            .collect(),
+    ))
 }
 
 #[utoipa::path(

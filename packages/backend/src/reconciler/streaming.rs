@@ -7,6 +7,7 @@
 
 use super::ReconcilerConfig;
 use super::engine::{IncomingManifestEntry, ReconciliationEvent, SortMergeReconciler};
+use crate::fs::ignore_patterns::SelectionMatcher;
 use crate::mirror_state::MirrorEntry;
 use std::collections::HashSet;
 
@@ -20,10 +21,11 @@ pub fn reconcile_sorted<T, M>(
     tracked: T,
     manifest: M,
     local_extras: HashSet<String>,
+    selection: SelectionMatcher,
 ) -> impl Iterator<Item = ReconciliationEvent>
 where
     T: Iterator<Item = MirrorEntry>,
     M: Iterator<Item = IncomingManifestEntry>,
 {
-    SortMergeReconciler::new(share_id, tracked, manifest, local_extras, config)
+    SortMergeReconciler::new(share_id, tracked, manifest, local_extras, selection, config)
 }

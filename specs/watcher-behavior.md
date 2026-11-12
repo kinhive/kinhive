@@ -55,7 +55,9 @@ Per-Space policy: a share root may carry a `.kinhiveignore` file in gitignore sy
 everything a node publishes from that root is checked against its rules first. Nothing is excluded
 by default — system files (`.DS_Store`, `Thumbs.db`) and hidden files sync unless a pattern
 excludes them. Ignore rules govern publication only; a read-mirror root does not publish and does
-not consult them.
+not consult them. The read mirror has its own file, `.kinhive-select`, which governs download
+selection instead of publication (`specs/sync-reconciliation.md` § "Selective Sync"): the two
+names are distinct so one word never carries two meanings depending on capability.
 
 - **WATCH-001 (MUST).** `.kinhiveignore` follows gitignore syntax: blank lines and `#` comment
   lines are skipped, trailing spaces are stripped (a `\` escapes one), `!` negates and the last
@@ -75,6 +77,15 @@ not consult them.
 - **WATCH-003 (MUST).** The root `.kinhiveignore` is local policy and never published; nested
   files with the same name are ordinary files. Enforcing tests: `fs::ignore_patterns::tests`
   (`ignore_file_itself_is_never_published`).
+- **WATCH-010 (MUST).** `.kinhive-select` follows the same gitignore syntax and is local policy at
+  the read-mirror root: it selects what the node downloads and is never published or mirrored. A
+  write-capable share that carries one does not publish it either — it is a reserved local-only
+  name at the share root (DOC-KEY-012) — while a nested file with the same name is an ordinary
+  file. Enforcing tests: `fs::ignore_patterns::tests`
+  (`selection_selects_everything_it_does_not_match`,
+  `selection_never_selects_its_own_file_and_tracks_changes`),
+  `packages/backend/tests/selective_sync.rs` (`the_selection_file_is_never_published`),
+  `fs::watcher::tests` (`the_selection_file_is_never_published_from_a_share_root`).
 - The reserved local-only names of DOC-KEY-012 (`specs/sync-reconciliation.md`) are skipped
   independently of the ignore rules.
 

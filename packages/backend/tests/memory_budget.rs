@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use kinhive_backend::config::AppConfig;
+use kinhive_backend::fs::ignore_patterns::SelectionMatcher;
 use kinhive_backend::mirror_state::{MirrorEntry, MirrorStateStore, PathKind};
 use kinhive_backend::reconciler::{IncomingManifestEntry, ReconcilerConfig, ReconciliationInput};
 use kinhive_backend::sync::multi_source_download::fetch_blob_multi_source;
@@ -134,6 +135,7 @@ async fn memory_budget_reconciler_rename_heavy() {
         current_tracked_entries: tracked,
         incoming_manifest: incoming,
         known_local_extras: vec![],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = kinhive_backend::reconciler::plan_reconciliation_with_config(
@@ -171,6 +173,7 @@ async fn memory_budget_reconciler_low_memory_bounded() {
         current_tracked_entries: tracked,
         incoming_manifest: incoming,
         known_local_extras: vec![],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = kinhive_backend::reconciler::plan_reconciliation_with_config(
@@ -271,6 +274,7 @@ async fn memory_budget_reconciler_cursor_growth() {
         cursor,
         incoming.into_iter(),
         std::collections::HashSet::new(),
+        SelectionMatcher::empty(),
     )
     .unwrap();
 

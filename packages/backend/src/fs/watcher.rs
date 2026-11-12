@@ -193,6 +193,11 @@ fn normalize_relative_path_with_names(
     if crate::sync::name_policy::is_local_only_name(name) {
         return None;
     }
+    if crate::sync::name_policy::is_local_only_root_path(
+        std::str::from_utf8(wire.as_bytes()).unwrap_or_default(),
+    ) {
+        return None;
+    }
     if ignore.excludes_wire(wire.as_bytes(), false) {
         return None;
     }
@@ -1230,5 +1235,45 @@ mod tests {
         assert!(!is_truncated);
         assert_eq!(direct_files, original);
         assert_eq!(direct_files_bytes, original_bytes);
+    }
+
+    /// A write share that carries a read-mirror selection file does not publish
+    /// it; a nested file with the same name is an ordinary file.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-012)
+    #[tokio::test]
+    async fn the_selection_file_is_never_published_from_a_share_root() {
+        use crate::mirror_state::MirrorStateStore;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = MirrorStateStore::load(dir.path().join("mirror_state.sqlite3"))
+            .await
+            .expect("store");
+        let root = std::path::Path::new("/share");
+        let key = |path: &str| {
+            super::normalize_relative_path_with_names(
+                std::path::Path::new(path),
+                root,
+                Some(&store),
+                "share-1",
+                &IgnoreMatcher::empty(),
+            )
+        };
+
+        assert_eq!(
+            key("/share/.kinhive-select"),
+            None,
+            "the selection file is local policy and is never published"
+        );
+        assert_eq!(
+            key("/share/sub/.kinhive-select"),
+            Some("sub/.kinhive-select".to_string()),
+            "a nested file with the same name is an ordinary file"
+        );
+        assert_eq!(
+            key("/share/.kinhive-select.bak"),
+            Some(".kinhive-select.bak".to_string()),
+            "only the exact root name is reserved"
+        );
     }
 }

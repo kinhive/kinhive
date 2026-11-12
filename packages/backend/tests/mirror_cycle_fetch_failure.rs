@@ -53,10 +53,11 @@ async fn a_cycle_that_cannot_fetch_a_blob_records_it_and_keeps_the_rest() -> Res
     let good = Bytes::from_static(b"this file is reachable");
     cluster.ingest_blob_for(1, 0, &space, good.clone()).await?;
 
-    // The unfetchable file: the owner stores the blob but registers no provider
-    // for it, so the joiner's fetch has no provider to ask.
+    // The unfetchable file: the entry names a hash no peer holds, so every
+    // provider that is asked answers "I do not have this blob" and no fetch can
+    // succeed.
     let orphan = Bytes::from_static(b"this file has no provider");
-    let orphan_hash = cluster.ingest_blob(1, orphan.clone()).await?;
+    let orphan_hash = iroh_blobs::Hash::new(orphan.clone());
     owner
         .state
         .blob_share_index
@@ -78,7 +79,8 @@ async fn a_cycle_that_cannot_fetch_a_blob_records_it_and_keeps_the_rest() -> Res
         Bytes::from_static(b"{\"size\":26}"),
     )
     .await?;
-    doc.set_bytes(author, "file:orphan.txt", orphan).await?;
+    doc.set_hash(author, "file:orphan.txt", orphan_hash, orphan.len() as u64)
+        .await?;
 
     // Import the replica with the joined-space policy, exactly as a join does.
     let ticket = doc

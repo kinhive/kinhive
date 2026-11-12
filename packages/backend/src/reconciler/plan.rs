@@ -2,6 +2,7 @@ use super::ReconcilerConfig;
 use super::engine::{
     IncomingManifestEntry, ReconciliationAction, ReconciliationEvent, SortMergeReconciler,
 };
+use crate::fs::ignore_patterns::SelectionMatcher;
 use crate::mirror_state::{MirrorEntry, MirrorEntryCursor, SyncConflict};
 use std::collections::HashSet;
 
@@ -28,6 +29,9 @@ pub struct ReconciliationInput {
     pub incoming_manifest: Vec<IncomingManifestEntry>,
     /// Relative paths that belong to the reader and must never be overwritten.
     pub known_local_extras: Vec<String>,
+    /// Which manifest paths this node downloads. An empty matcher selects
+    /// everything.
+    pub selection: SelectionMatcher,
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -51,6 +55,7 @@ pub fn plan_reconciliation_with_config(
         mut current_tracked_entries,
         mut incoming_manifest,
         known_local_extras,
+        selection,
     } = input;
 
     // sort_unstable_by is O(n log n) with no extra allocation beyond the existing
@@ -67,6 +72,7 @@ pub fn plan_reconciliation_with_config(
         current_tracked_entries.into_iter(),
         incoming_manifest.into_iter(),
         local_extras,
+        selection,
         config,
     ) {
         match event {
@@ -89,6 +95,7 @@ pub fn plan_reconciliation_from_cursor_with_config<M>(
     mut tracked_cursor: MirrorEntryCursor,
     incoming_manifest: M,
     local_extras: HashSet<String>,
+    selection: SelectionMatcher,
     config: ReconcilerConfig,
 ) -> anyhow::Result<ReconciliationPlan>
 where
@@ -110,6 +117,7 @@ where
         tracked_iter,
         incoming_manifest,
         local_extras,
+        selection,
         config,
     ) {
         match event {
@@ -131,6 +139,7 @@ pub fn plan_reconciliation_from_cursor<M>(
     tracked_cursor: MirrorEntryCursor,
     incoming_manifest: M,
     local_extras: HashSet<String>,
+    selection: SelectionMatcher,
 ) -> anyhow::Result<ReconciliationPlan>
 where
     M: Iterator<Item = IncomingManifestEntry>,
@@ -140,6 +149,7 @@ where
         tracked_cursor,
         incoming_manifest,
         local_extras,
+        selection,
         ReconcilerConfig::default(),
     )
 }
@@ -184,6 +194,7 @@ mod tests {
             current_tracked_entries: vec![],
             incoming_manifest: vec![make_manifest_entry("asd.qwe", "hash_owner_asd", "rev1")],
             known_local_extras: vec!["asd.qwe".to_string()],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation(input);
         assert_eq!(plan.actions.len(), 0);
@@ -202,6 +213,7 @@ mod tests {
             current_tracked_entries: vec![],
             incoming_manifest: vec![make_manifest_entry("file1.txt", "hash_file1", "rev1")],
             known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
         };
         // Use low_memory so the Create is emitted immediately (no rename buffering)
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
@@ -233,6 +245,7 @@ mod tests {
             )],
             incoming_manifest: vec![make_manifest_entry("file1.txt", "hash_new", "rev2")],
             known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation(input);
         assert_eq!(plan.actions.len(), 1);
@@ -264,6 +277,7 @@ mod tests {
             )],
             incoming_manifest: vec![make_manifest_entry("file1.txt", "hash_same", "rev1")],
             known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation(input);
         assert_eq!(plan.actions.len(), 0);
@@ -282,6 +296,7 @@ mod tests {
             )],
             incoming_manifest: vec![],
             known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
         assert_eq!(plan.actions.len(), 1);
@@ -300,6 +315,7 @@ mod tests {
             current_tracked_entries: vec![],
             incoming_manifest: vec![make_manifest_entry("shared.txt", "hash_shared", "rev1")],
             known_local_extras: vec!["bob_local.jpg".to_string()],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
         assert_eq!(plan.actions.len(), 1);
@@ -328,6 +344,7 @@ mod tests {
                 make_manifest_entry("updated.txt", "hash_new", "rev2"),
             ],
             known_local_extras: vec!["blocked.txt".to_string()],
+            selection: SelectionMatcher::empty(),
         };
         // low_memory disables rename detection so counts are exact
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
@@ -362,6 +379,7 @@ mod tests {
             )],
             incoming_manifest: vec![make_manifest_entry("zeta.jpg", "hash_x", "rev2")],
             known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation(input); // default config has detect_renames=true
         assert_eq!(plan.actions.len(), 1, "should collapse to one Rename");
@@ -394,6 +412,7 @@ mod tests {
             )],
             incoming_manifest: vec![make_manifest_entry("alpha.jpg", "hash_y", "rev4")],
             known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation(input);
         assert_eq!(plan.actions.len(), 1, "should collapse to one Rename");
@@ -421,6 +440,7 @@ mod tests {
             )],
             incoming_manifest: vec![make_manifest_entry("zeta.jpg", "hash_x", "rev2")],
             known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
         assert_eq!(plan.actions.len(), 2);
@@ -451,6 +471,7 @@ mod tests {
                 make_manifest_entry("d1.jpg", "hash_b", "r2"),
             ],
             known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
         };
         let plan = plan_reconciliation_with_config(input, config);
 
@@ -462,7 +483,9 @@ mod tests {
                     from_path, to_path, ..
                 } => vec![from_path.as_str(), to_path.as_str()],
                 ReconciliationAction::Delete { relative_path }
-                | ReconciliationAction::Create { relative_path, .. } => {
+                | ReconciliationAction::Forget { relative_path }
+                | ReconciliationAction::Create { relative_path, .. }
+                | ReconciliationAction::MarkAvailable { relative_path, .. } => {
                     vec![relative_path.as_str()]
                 }
                 ReconciliationAction::Update { relative_path, .. } => vec![relative_path.as_str()],
@@ -474,6 +497,210 @@ mod tests {
         assert!(paths.contains("c1.jpg"));
         assert!(paths.contains("d1.jpg"));
         assert_eq!(plan.new_conflicts.len(), 0);
+    }
+
+    // ── Selection ─────────────────────────────────────────────────────────
+
+    fn selection(patterns: &str) -> SelectionMatcher {
+        SelectionMatcher::from_rules(crate::fs::ignore_patterns::IgnoreRules::parse(patterns))
+    }
+
+    fn available_entry(share_id: &str, path: &str, hash: &str, rev: &str) -> MirrorEntry {
+        MirrorEntry {
+            share_id: share_id.to_string(),
+            relative_path: path.to_string(),
+            path_kind: PathKind::Available,
+            content_hash: Some(hash.to_string()),
+            last_seen_revision: Some(rev.to_string()),
+        }
+    }
+
+    /// A manifest path the selection excludes records metadata instead of
+    /// planning a fetch, and a path it includes plans a `Create`.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-012)
+    #[test]
+    fn a_selected_out_manifest_path_is_marked_available() {
+        let input = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![],
+            incoming_manifest: vec![
+                make_manifest_entry("keep.txt", "hash-keep", "r1"),
+                make_manifest_entry("skip.iso", "hash-skip", "r1"),
+            ],
+            known_local_extras: vec![],
+            selection: selection("*.iso\n"),
+        };
+        let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
+
+        assert_eq!(plan.actions.len(), 2, "{:?}", plan.actions);
+        assert!(plan.actions.iter().any(|a| matches!(
+            a,
+            ReconciliationAction::Create { relative_path, content_hash, .. }
+                if relative_path == "keep.txt" && content_hash == "hash-keep"
+        )));
+        assert!(plan.actions.iter().any(|a| matches!(
+            a,
+            ReconciliationAction::MarkAvailable { relative_path, content_hash, last_seen_revision }
+                if relative_path == "skip.iso"
+                    && content_hash == "hash-skip"
+                    && last_seen_revision == "r1"
+        )));
+        assert!(
+            !plan
+                .actions
+                .iter()
+                .any(|a| matches!(a, ReconciliationAction::Create { relative_path, .. } if relative_path == "skip.iso")),
+            "a selected-out path must never be planned for download"
+        );
+    }
+
+    /// Turning the selection off plans the fetch for a path already recorded as
+    /// available, without any cursor rewind.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-012)
+    #[test]
+    fn an_available_path_is_fetched_once_the_selection_includes_it() {
+        let input = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![available_entry("s1", "skip.iso", "hash-skip", "r1")],
+            incoming_manifest: vec![make_manifest_entry("skip.iso", "hash-skip", "r1")],
+            known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
+        };
+        let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
+
+        assert_eq!(plan.actions.len(), 1, "{:?}", plan.actions);
+        assert!(matches!(
+            &plan.actions[0],
+            ReconciliationAction::Create { relative_path, content_hash, .. }
+                if relative_path == "skip.iso" && content_hash == "hash-skip"
+        ));
+    }
+
+    /// An available path still excluded refreshes its metadata when the owner
+    /// changes the content, and produces nothing when the hash is unchanged.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-012)
+    #[test]
+    fn an_available_path_tracks_the_owner_version_without_fetching() {
+        let unchanged = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![available_entry("s1", "skip.iso", "hash-1", "r1")],
+            incoming_manifest: vec![make_manifest_entry("skip.iso", "hash-1", "r1")],
+            known_local_extras: vec![],
+            selection: selection("*.iso\n"),
+        };
+        let plan = plan_reconciliation_with_config(unchanged, ReconcilerConfig::low_memory());
+        assert!(plan.actions.is_empty(), "{:?}", plan.actions);
+
+        let changed = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![available_entry("s1", "skip.iso", "hash-1", "r1")],
+            incoming_manifest: vec![make_manifest_entry("skip.iso", "hash-2", "r2")],
+            known_local_extras: vec![],
+            selection: selection("*.iso\n"),
+        };
+        let plan = plan_reconciliation_with_config(changed, ReconcilerConfig::low_memory());
+        assert_eq!(plan.actions.len(), 1, "{:?}", plan.actions);
+        assert!(matches!(
+            &plan.actions[0],
+            ReconciliationAction::MarkAvailable { relative_path, content_hash, last_seen_revision }
+                if relative_path == "skip.iso"
+                    && content_hash == "hash-2"
+                    && last_seen_revision == "r2"
+        ));
+    }
+
+    /// A mirrored path the selection now excludes keeps its file and its row:
+    /// no delete, no tombstone, no metadata flip.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-012)
+    #[test]
+    fn a_newly_excluded_mirrored_path_is_left_alone() {
+        let input = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![make_tracked_entry(
+                "s1",
+                "keep.iso",
+                Some("hash-1"),
+                Some("r1"),
+            )],
+            incoming_manifest: vec![make_manifest_entry("keep.iso", "hash-1", "r1")],
+            known_local_extras: vec![],
+            selection: selection("*.iso\n"),
+        };
+        let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
+        assert!(
+            plan.actions.is_empty(),
+            "an already-mirrored path stays as it is: {:?}",
+            plan.actions
+        );
+    }
+
+    /// An available path the owner stops sharing is forgotten, never deleted.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-012)
+    #[test]
+    fn an_available_path_that_disappears_is_forgotten() {
+        let input = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![available_entry("s1", "skip.iso", "hash-1", "r1")],
+            incoming_manifest: vec![],
+            known_local_extras: vec![],
+            selection: selection("*.iso\n"),
+        };
+        let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
+        assert_eq!(plan.actions.len(), 1, "{:?}", plan.actions);
+        assert!(matches!(
+            &plan.actions[0],
+            ReconciliationAction::Forget { relative_path } if relative_path == "skip.iso"
+        ));
+        assert!(
+            !plan
+                .actions
+                .iter()
+                .any(|a| matches!(a, ReconciliationAction::Delete { .. })),
+            "a path with no local file must never produce a delete"
+        );
+    }
+
+    /// A selected-out path is never buffered for rename detection: a rename
+    /// would move a file the selection says not to materialize.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-012)
+    #[test]
+    fn a_selected_out_path_is_never_renamed_into_place() {
+        let input = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![make_tracked_entry(
+                "s1",
+                "old.txt",
+                Some("hash-x"),
+                Some("r1"),
+            )],
+            incoming_manifest: vec![make_manifest_entry("new.iso", "hash-x", "r2")],
+            known_local_extras: vec![],
+            selection: selection("*.iso\n"),
+        };
+        let plan = plan_reconciliation_with_config(input, ReconcilerConfig::default());
+
+        assert!(
+            !plan
+                .actions
+                .iter()
+                .any(|a| matches!(a, ReconciliationAction::Rename { .. })),
+            "a selected-out destination must not become a rename target: {:?}",
+            plan.actions
+        );
+        assert!(plan.actions.iter().any(|a| matches!(
+            a,
+            ReconciliationAction::MarkAvailable { relative_path, .. } if relative_path == "new.iso"
+        )));
+        assert!(plan.actions.iter().any(|a| matches!(
+            a,
+            ReconciliationAction::Delete { relative_path } if relative_path == "old.txt"
+        )));
     }
 
     #[tokio::test]
@@ -538,6 +765,7 @@ mod tests {
             cursor,
             manifest.into_iter(),
             local_extras,
+            SelectionMatcher::empty(),
             ReconcilerConfig::low_memory(),
         )
         .expect("cursor reconciliation");

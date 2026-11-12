@@ -16,8 +16,8 @@ use crate::handlers::entitlements::{entitlement_revoke, entitlements_list};
 use crate::handlers::invites::{invite_create, invite_list, invite_redeem};
 use crate::handlers::meta::{content_providers_list, mounts_list, node_info, openapi_json};
 use crate::handlers::shares::{
-    conflict_resolve, conflict_resolve_all, share_compat, share_conflicts, share_create,
-    share_remove, share_sync_progress, shares_list, validate_path,
+    conflict_resolve, conflict_resolve_all, share_available, share_compat, share_conflicts,
+    share_create, share_remove, share_sync_progress, shares_list, validate_path,
 };
 use crate::handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
@@ -61,6 +61,7 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         handlers::shares::share_remove,
         handlers::shares::share_sync_progress,
         handlers::shares::share_conflicts,
+        handlers::shares::share_available,
         handlers::shares::share_compat,
         handlers::shares::conflict_resolve,
         handlers::shares::conflict_resolve_all,
@@ -103,6 +104,7 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         ShareSyncProgressResponse,
         SyncConflictRecord,
         CompatEntryRecord,
+        AvailableEntryRecord,
         crate::sync::NameMappingReason,
         ConflictResolveInput,
         ConflictResolveResponse,
@@ -179,6 +181,7 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/shareRemove", post(share_remove))
         .route("/api/shareSyncProgress", get(share_sync_progress))
         .route("/api/shareConflicts", get(share_conflicts))
+        .route("/api/shares/{id}/available", get(share_available))
         .route("/api/shares/{id}/compat", get(share_compat))
         .route("/api/conflicts/resolve", post(conflict_resolve))
         .route("/api/conflicts/resolve-all", post(conflict_resolve_all))

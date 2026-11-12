@@ -5,6 +5,7 @@
 //! - Reader local extras that block incoming shared paths
 //! - Proper conflict detection and recording
 
+use kinhive_backend::fs::ignore_patterns::SelectionMatcher;
 use kinhive_backend::mirror_state::{ConflictKind, MirrorEntry, PathKind};
 use kinhive_backend::reconciler::{
     IncomingManifestEntry, ReconciliationAction, ReconciliationInput, plan_reconciliation,
@@ -26,6 +27,7 @@ fn reconciler_handles_owner_adds_new_file() {
             last_seen_revision: "alice_rev_1".to_string(),
         }],
         known_local_extras: vec![],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = plan_reconciliation(input);
@@ -68,6 +70,7 @@ fn reconciler_handles_owner_edits_file() {
             last_seen_revision: "alice_rev_2".to_string(),
         }],
         known_local_extras: vec![],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = plan_reconciliation(input);
@@ -108,6 +111,7 @@ fn reconciler_handles_owner_deletes_file() {
         }],
         incoming_manifest: vec![], // Owner no longer shares this file
         known_local_extras: vec![],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = plan_reconciliation(input);
@@ -139,6 +143,7 @@ fn reconciler_detects_collision_local_extra_blocks_incoming_file() {
             last_seen_revision: "alice_rev_1".to_string(),
         }],
         known_local_extras: vec!["personal_notes.txt".to_string()],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = plan_reconciliation(input);
@@ -179,6 +184,7 @@ fn reconciler_preserves_reader_local_extras() {
             "bob_ideas.txt".to_string(),
             "bob_drafts/sketch.jpg".to_string(),
         ],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = plan_reconciliation(input);
@@ -263,6 +269,7 @@ fn reconciler_handles_complex_multifile_scenario() {
             "myconfig.txt".to_string(),
             "bob_personal_notes.txt".to_string(),
         ],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = plan_reconciliation(input);
@@ -350,6 +357,7 @@ fn reconciler_multiple_collisions() {
             },
         ],
         known_local_extras: vec!["config.json".to_string(), "settings.toml".to_string()],
+        selection: SelectionMatcher::empty(),
     };
 
     let plan = plan_reconciliation(input);

@@ -111,6 +111,7 @@ impl TestPipelineState {
             retry_ledger: kinhive_backend::sync::PeerRetryLedger::new(
                 kinhive_backend::config::AppConfig::default().provider_failure_threshold,
             ),
+            blob_demotions: kinhive_backend::sync::BlobDemotionSet::new(),
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
             compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
         });

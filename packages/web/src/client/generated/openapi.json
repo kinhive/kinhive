@@ -880,6 +880,50 @@
         }
       }
     },
+    "/api/shares/{id}/available": {
+      "get": {
+        "tags": [
+          "handlers::shares"
+        ],
+        "operationId": "share_available",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share id to list available paths for",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shared paths held as metadata only, not downloaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableEntryRecord"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to list entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shares/{id}/compat": {
       "get": {
         "tags": [
@@ -1293,6 +1337,37 @@
           "name_not_materialized",
           "invite_links_pruned"
         ]
+      },
+      "AvailableEntryRecord": {
+        "type": "object",
+        "description": "One shared path this node holds metadata for and has not downloaded,\nbecause the local `.kinhive-select` excludes it.",
+        "required": [
+          "shareId",
+          "relativePath"
+        ],
+        "properties": {
+          "contentHash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Content hash of the version the owner published."
+          },
+          "lastSeenRevision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Document revision of that version."
+          },
+          "relativePath": {
+            "type": "string",
+            "description": "Share-relative path, exactly as published."
+          },
+          "shareId": {
+            "type": "string"
+          }
+        }
       },
       "BulkConflictResolveInput": {
         "type": "object",

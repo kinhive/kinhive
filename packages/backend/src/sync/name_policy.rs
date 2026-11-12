@@ -34,8 +34,17 @@ const PUA_END: u32 = 0xF0FF;
 
 /// Reserved local-only name prefixes: transient files of the materializer
 /// (atomic-write temporaries) and name-policy probes. The watcher never
-/// publishes them and the name map never maps onto them.
+/// publishes them and the name map never maps onto them. A prefix matches a
+/// name at any depth.
 pub const LOCAL_ONLY_PREFIXES: [&str; 2] = [".bl-tmp-", ".bl71-probe-"];
+
+/// Reserved local-only names at a share root, matched exactly.
+///
+/// The read-mirror selection file is local policy at the mirror root, exactly
+/// as `.kinhiveignore` is at a source root: a write-capable share that carries
+/// one must not publish it, while a nested file with the same name is an
+/// ordinary file.
+pub const LOCAL_ONLY_ROOT_NAMES: [&str; 1] = [".kinhive-select"];
 
 /// Why a wire path maps to a non-identity local name, or why it could not be
 /// materialized at all. Serialized as written (`CaseCollision`).
@@ -361,6 +370,12 @@ pub fn is_local_only_name(name: &[u8]) -> bool {
         .any(|prefix| name.starts_with(prefix.as_bytes()))
 }
 
+/// True when a share-relative wire path is a reserved local-only name at the
+/// share root. A nested file with the same name is an ordinary file.
+pub fn is_local_only_root_path(rel_path: &str) -> bool {
+    LOCAL_ONLY_ROOT_NAMES.contains(&rel_path)
+}
+
 /// POSIX targets store name bytes verbatim; only the reserved marker is
 /// escaped (doubled) so alias names stay unclaimable by construction.
 fn map_segment_posix(wire: &[u8]) -> MappedSegment {
@@ -508,6 +523,23 @@ mod tests {
                 normalization_insensitive: false,
             },
         )
+    }
+
+    /// The read-mirror selection file is a reserved local-only name at the
+    /// share root only: a write share that carries one does not publish it,
+    /// while a nested file with the same name is an ordinary file.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-012)
+    #[test]
+    fn the_selection_file_is_reserved_at_the_root_only() {
+        assert!(is_local_only_root_path(".kinhive-select"));
+        assert!(!is_local_only_root_path("sub/.kinhive-select"));
+        assert!(!is_local_only_root_path(".kinhive-select.bak"));
+        assert!(!is_local_only_root_path("notes.txt"));
+        assert!(
+            !is_local_only_name(b".kinhive-select"),
+            "the exact-name reservation is separate from the transient prefixes"
+        );
     }
 
     /// POSIX mapping is the identity on every legitimate name; only the

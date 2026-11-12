@@ -278,6 +278,20 @@ pub struct ShareConflictsQuery {
     pub share_id: String,
 }
 
+/// One shared path this node holds metadata for and has not downloaded,
+/// because the local `.kinhive-select` excludes it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AvailableEntryRecord {
+    pub share_id: String,
+    /// Share-relative path, exactly as published.
+    pub relative_path: String,
+    /// Content hash of the version the owner published.
+    pub content_hash: Option<String>,
+    /// Document revision of that version.
+    pub last_seen_revision: Option<String>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncConflictRecord {

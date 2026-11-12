@@ -64,6 +64,47 @@ impl RegistryDiscovery {
         trusted
     }
 
+    /// Every peer that granted us `can_sync_from` for this space, whether or
+    /// not it is registered for a particular hash.
+    ///
+    /// This is the first-fetch fallback: a peer holds the manifest of a Space
+    /// without necessarily holding every blob in it, so a hash no provider has
+    /// served yet is offered to every trusted peer once. The demotion set then
+    /// narrows the set for that hash.
+    pub async fn trusted_providers_for_space(&self) -> Vec<EndpointId> {
+        let rows = match self.ticket_store.list_all_trust_state_cache_rows().await {
+            Ok(rows) => rows,
+            Err(e) => {
+                warn!(space = %self.space_id, error = %e, "trust cache unreadable — no providers offered");
+                return Vec::new();
+            }
+        };
+        let suffix = format!(":{}", self.our_node_id);
+        let mut trusted = Vec::new();
+        for row in rows {
+            let Some(granter) = row.stream_id.strip_prefix("trust:") else {
+                continue;
+            };
+            let Some(granter) = granter.strip_suffix(&suffix) else {
+                continue;
+            };
+            let granted = row
+                .state
+                .grants
+                .get(&self.space_id)
+                .is_some_and(|caps| caps.can_sync_from);
+            if !granted {
+                continue;
+            }
+            match granter.parse::<EndpointId>() {
+                Ok(id) if id.to_string() != self.our_node_id => trusted.push(id),
+                Ok(_) => {}
+                Err(e) => warn!(provider = %granter, error = %e, "invalid provider id"),
+            }
+        }
+        trusted
+    }
+
     async fn grants_sync_from(&self, provider_id: &str) -> bool {
         let stream_id = format!("trust:{provider_id}:{}", self.our_node_id);
         match self.ticket_store.load_trust_state_cache(&stream_id).await {

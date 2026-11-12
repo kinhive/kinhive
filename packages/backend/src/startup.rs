@@ -291,6 +291,7 @@ pub async fn create_app_from_endpoint(
         blob_share_index,
         data_dir: data_dir.clone(),
         retry_ledger,
+        blob_demotions: crate::sync::blob_demotion::BlobDemotionSet::new(),
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
         compaction_tracker: Arc::new(IdleTracker::new()),
     });

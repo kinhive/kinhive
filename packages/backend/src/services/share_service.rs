@@ -275,6 +275,11 @@ pub async fn sync_read_mirror_once(
         if rel_path.is_empty() {
             continue;
         }
+        // The selection file is local policy at the mirror root: it is never a
+        // mirror entry, so it cannot block an incoming shared path.
+        if rel_path == crate::fs::ignore_patterns::SELECT_FILE_NAME {
+            continue;
+        }
         if state
             .mirror_state
             .get_entry(&share_id, &rel_path)
@@ -409,6 +414,12 @@ pub async fn sync_read_mirror_once(
                 .projected_peer_grants_for_share(&share_id)
                 .await
         {
+            // A granted peer holds the manifest, not necessarily every blob in
+            // it: under selective sync a peer mirrors a subset and answers
+            // "I do not have this blob" for the rest. Registration is therefore
+            // a candidate set the fetch narrows, not an assertion about who
+            // holds what — `fetch_blob_multi_source` falls back to every
+            // trusted provider for a hash no provider has served yet.
             for grant in &grants {
                 state
                     .content_providers
@@ -419,7 +430,7 @@ pub async fn sync_read_mirror_once(
                 space_id = %share_id,
                 hash_count = content_hashes.len(),
                 provider_count = grants.len(),
-                "content_provider_registry: registered providers from manifest"
+                "content_provider_registry: registered candidate providers from manifest"
             );
         }
 
@@ -444,11 +455,17 @@ pub async fn sync_read_mirror_once(
         .into_iter()
         .collect();
 
+    // The selection is local policy at the mirror root and is re-read every
+    // cycle: turning it off re-plans the paths from the document, so no cursor
+    // has to be rewound.
+    let selection = crate::fs::ignore_patterns::SelectionMatcher::load(&root_path).await;
+
     let plan = crate::reconciler::plan_reconciliation_from_cursor_with_config(
         share_id.clone(),
         tracked_cursor,
         incoming_manifest.into_iter(),
         local_extras,
+        selection,
         ReconcilerConfig::default(),
     )?;
     let total_items = plan.actions.len() as u64;
@@ -513,6 +530,9 @@ pub async fn sync_read_mirror_once(
                 Some(to_path.as_str())
             }
             crate::reconciler::ReconciliationAction::Delete { .. } => None,
+            // Metadata-only actions write no content and touch no file.
+            crate::reconciler::ReconciliationAction::MarkAvailable { .. }
+            | crate::reconciler::ReconciliationAction::Forget { .. } => None,
         };
 
         let content = match &action {
@@ -557,7 +577,9 @@ pub async fn sync_read_mirror_once(
                     }
                 }
             }
-            crate::reconciler::ReconciliationAction::Delete { .. } => None,
+            crate::reconciler::ReconciliationAction::Delete { .. }
+            | crate::reconciler::ReconciliationAction::MarkAvailable { .. }
+            | crate::reconciler::ReconciliationAction::Forget { .. } => None,
         };
 
         match content {
@@ -650,6 +672,12 @@ pub async fn sync_read_mirror_once(
                 }
             }
             FsApplyResultKind::DeleteSuccess => {
+                state
+                    .mirror_state
+                    .delete_entry(&share_id, &result.relative_path)
+                    .await?;
+            }
+            FsApplyResultKind::ForgetSuccess => {
                 state
                     .mirror_state
                     .delete_entry(&share_id, &result.relative_path)
