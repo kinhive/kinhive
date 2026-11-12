@@ -29,7 +29,9 @@ use crate::error::AppError;
 use crate::services::share_service;
 use crate::store::mirror_state::{MirrorStateStore, PathKind};
 use crate::store::ticket_store::SqliteTicketStore;
+use crate::sync::blob_stream::BlobSource;
 use crate::sync::safe_path::SafeRelativePath;
+use crate::sync::{ContainmentError, LocalRelPath, NameMapIndex, SafeRoot, WriteMode};
 
 /// Bound on a single content fetch driven by a write op.
 const CONTENT_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -269,20 +271,37 @@ pub async fn apply_downstream_write(
             edge.space_id
         )));
     }
-    let full_path = root.join(
-        safe.to_local_path()
-            .map_err(|err| ReshareError::UnsafePath(format!("{}: {err}", op.relative_path)))?,
-    );
+    let rows = runtime
+        .mirror_state
+        .list_name_map(&edge.space_id)
+        .await
+        .map_err(|err| ReshareError::Store(err.to_string()))?;
+    let local: LocalRelPath = NameMapIndex::from_rows(rows).local_path_for(&safe);
+    let safe_root = SafeRoot::new(&root)
+        .map_err(|err| ReshareError::Io(format!("failed to resolve mirror root: {err}")))?;
 
     let applied = match op.kind {
         ReshareWriteKind::Delete => {
-            match tokio::fs::remove_file(&full_path).await {
+            let canonical_root = safe_root.canonical().to_path_buf();
+            let local_for_delete = local.clone();
+            let del_res = tokio::task::spawn_blocking(move || {
+                let root = SafeRoot::new(&canonical_root).map_err(ContainmentError::Io)?;
+                root.remove_file(&local_for_delete)
+            })
+            .await
+            .map_err(|err| ReshareError::Io(format!("failed to join file removal: {err}")))?;
+            match del_res {
                 Ok(()) => {}
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(ContainmentError::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(ContainmentError::EscapesRoot(_) | ContainmentError::SymlinkRefused(_)) => {
+                    return Err(ReshareError::UnsafePath(format!(
+                        "{}: containment refused",
+                        op.relative_path
+                    )));
+                }
                 Err(err) => {
                     return Err(ReshareError::Io(format!(
-                        "failed to remove {}: {err}",
-                        full_path.display()
+                        "failed to remove {relative}: {err}"
                     )));
                 }
             }
@@ -308,23 +327,38 @@ pub async fn apply_downstream_write(
                 .ok_or_else(|| ReshareError::ContentUnavailable("put without a hash".into()))?;
             let hash = Hash::from_str(raw)
                 .map_err(|_| ReshareError::ContentUnavailable(raw.to_string()))?;
-            let bytes = fetch_content(runtime, edge, hash).await?;
-            if op.size != 0 && op.size != bytes.len() as u64 {
+            let actual_size = stage_content(runtime, edge, hash).await?;
+            if op.size != 0 && op.size != actual_size {
                 return Err(ReshareError::ContentUnavailable(format!(
-                    "{raw} is {} bytes, op declares {}",
-                    bytes.len(),
+                    "{raw} is {actual_size} bytes, op declares {}",
                     op.size
                 )));
             }
 
-            if let Some(parent) = full_path.parent() {
-                tokio::fs::create_dir_all(parent).await.map_err(|err| {
-                    ReshareError::Io(format!("failed to create {}: {err}", parent.display()))
-                })?;
+            let mut blob_source = BlobSource::new(runtime.blobs.clone(), hash, actual_size)
+                .map_err(|err| ReshareError::Io(err.to_string()))?;
+            let canonical_root = safe_root.canonical().to_path_buf();
+            let local_for_put = local.clone();
+            let write_res = tokio::task::spawn_blocking(move || {
+                let root = SafeRoot::new(&canonical_root).map_err(ContainmentError::Io)?;
+                root.write_atomic_from_chunks(&local_for_put, &mut blob_source, WriteMode::Replace)
+            })
+            .await
+            .map_err(|err| ReshareError::Io(format!("failed to join file write: {err}")))?;
+            match write_res {
+                Ok(()) => {}
+                Err(ContainmentError::EscapesRoot(_) | ContainmentError::SymlinkRefused(_)) => {
+                    return Err(ReshareError::UnsafePath(format!(
+                        "{}: containment refused",
+                        op.relative_path
+                    )));
+                }
+                Err(err) => {
+                    return Err(ReshareError::Io(format!(
+                        "failed to write {relative}: {err}"
+                    )));
+                }
             }
-            tokio::fs::write(&full_path, &bytes)
-                .await
-                .map_err(|err| ReshareError::Io(format!("failed to write {relative}: {err}")))?;
 
             // The content is served from this node too, so a downstream reader
             // never has to reach the original writer.
@@ -344,9 +378,15 @@ pub async fn apply_downstream_write(
                 .await
                 .map_err(|err| ReshareError::Store(err.to_string()))?;
 
-            let propagated =
-                propagate_upstream_write(runtime, &edge.space_id, &relative, &bytes, op.mtime_ms)
-                    .await?;
+            let propagated = propagate_upstream_write(
+                runtime,
+                &edge.space_id,
+                &relative,
+                hash,
+                actual_size,
+                op.mtime_ms,
+            )
+            .await?;
 
             AppliedWrite {
                 relative_path: relative.clone(),
@@ -393,7 +433,8 @@ pub async fn propagate_upstream_write(
     runtime: ReshareRuntime<'_>,
     space_id: &str,
     relative_path: &str,
-    bytes: &[u8],
+    content_hash: Hash,
+    content_size: u64,
     mtime_ms: Option<u64>,
 ) -> Result<Option<String>, ReshareError> {
     let Ok(author) = share_service::resolve_space_author_from(runtime.mirror_state, space_id).await
@@ -418,23 +459,27 @@ pub async fn propagate_upstream_write(
     };
 
     // Empty files travel as a one-byte sentinel plus a truthful `size` in the
-    // metadata entry, matching the watcher's publishing convention.
-    let content = if bytes.is_empty() {
-        Bytes::from_static(b"\x00")
+    // metadata entry, matching the watcher's publishing convention; non-empty
+    // files point straight at the already-staged blob hash without loading the
+    // whole file into RAM.
+    let file_key = Bytes::from(crate::doc_keys::file_key_bytes(relative_path.as_bytes()));
+    let file_hash = if content_size == 0 {
+        doc.set_bytes(author, file_key, Bytes::from_static(b"\x00"))
+            .await
+            .map_err(|err| {
+                ReshareError::Store(format!("failed to publish {relative_path}: {err}"))
+            })?
     } else {
-        Bytes::from(bytes.to_vec())
+        doc.set_hash(author, file_key, content_hash, content_size)
+            .await
+            .map_err(|err| {
+                ReshareError::Store(format!("failed to publish {relative_path}: {err}"))
+            })?;
+        content_hash
     };
-    let file_hash = doc
-        .set_bytes(
-            author,
-            Bytes::from(crate::doc_keys::file_key_bytes(relative_path.as_bytes())),
-            content,
-        )
-        .await
-        .map_err(|err| ReshareError::Store(format!("failed to publish {relative_path}: {err}")))?;
 
     let metadata = serde_json::json!({
-        "size": bytes.len(),
+        "size": content_size,
         "mtimeMs": mtime_ms.unwrap_or_else(now_millis),
     })
     .to_string();
@@ -516,14 +561,18 @@ fn now_millis() -> u64 {
         .as_millis() as u64
 }
 
-/// Content for a write op: the local store first, then the sending peer.
-async fn fetch_content(
+/// Stage content for a write op in the local blob store and return its complete
+/// byte size: checks the local store first, then fetches from the sending peer
+/// without materializing the blob into RAM.
+async fn stage_content(
     runtime: ReshareRuntime<'_>,
     edge: &ReshareEdge,
     hash: Hash,
-) -> Result<Bytes, ReshareError> {
-    if let Ok(bytes) = runtime.blobs.get_bytes(hash).await {
-        return Ok(bytes);
+) -> Result<u64, ReshareError> {
+    use iroh_blobs::api::proto::BlobStatus;
+
+    if let Ok(BlobStatus::Complete { size }) = runtime.blobs.status(hash).await {
+        return Ok(size);
     }
 
     let peer_id = edge
@@ -550,11 +599,13 @@ async fn fetch_content(
         Ok::<(), anyhow::Error>(())
     };
     match tokio::time::timeout(CONTENT_FETCH_TIMEOUT, fetch).await {
-        Ok(Ok(_)) => runtime
-            .blobs
-            .get_bytes(hash)
-            .await
-            .map_err(|err| ReshareError::ContentUnavailable(format!("{hash}: {err}"))),
+        Ok(Ok(_)) => match runtime.blobs.status(hash).await {
+            Ok(BlobStatus::Complete { size }) => Ok(size),
+            Ok(other) => Err(ReshareError::ContentUnavailable(format!(
+                "{hash}: incomplete after fetch ({other:?})"
+            ))),
+            Err(err) => Err(ReshareError::ContentUnavailable(format!("{hash}: {err}"))),
+        },
         Ok(Err(err)) => {
             warn!(hash = %hash, peer = %peer_id, error = %err, "write-forward content fetch failed");
             Err(ReshareError::ContentUnavailable(format!("{hash}: {err}")))

@@ -904,3 +904,170 @@ async fn applied_downstream_write_is_whole_and_complete() -> anyhow::Result<()> 
     node_c.close().await;
     Ok(())
 }
+
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-006]
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-035]
+///
+/// Downstream write-forward operations (`put` and `delete`) must materialize
+/// through `SafeRoot` handle-bound containment rather than raw path-based I/O,
+/// so a symlink inside the re-sharer's mirror root can never redirect a
+/// downstream peer's write or delete to a file outside the mirror root.
+#[tokio::test(flavor = "multi_thread")]
+async fn downstream_write_and_delete_refuse_symlink_escape() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let root_a = tempfile::tempdir()?;
+    let space_id = share_on(&node_a, "reshare-symlink-containment", root_a.path()).await?;
+
+    let invite_b = create_invite(&node_a, &space_id, None).await?.1;
+    let node_b = TestNode::start().await?;
+    cross_whitelist(&node_a, &node_b);
+    let root_b = tempfile::tempdir()?;
+    redeem(&node_b, &invite_b, root_b.path()).await?;
+
+    let invite_c = create_invite(&node_b, &space_id, Some("Write")).await?.1;
+    let node_c = TestNode::start().await?;
+    cross_whitelist(&node_b, &node_c);
+    let root_c = tempfile::tempdir()?;
+    redeem(&node_c, &invite_c, root_c.path()).await?;
+
+    // Victim directory outside B's mirror root with a sensitive file.
+    let outside = tempfile::tempdir()?;
+    let victim_put = outside.path().join("escaped.txt");
+    let victim_del = outside.path().join("keep.txt");
+    std::fs::write(&victim_del, b"outside data that must survive")?;
+
+    // Symlinked directory and symlinked file inside B's mirror root pointing outside.
+    std::os::unix::fs::symlink(outside.path(), root_b.path().join("escape_dir"))?;
+    std::os::unix::fs::symlink(&victim_del, root_b.path().join("escape_file.txt"))?;
+
+    let put_through_dir = publish_and_put(
+        &node_c,
+        &node_b,
+        &space_id,
+        "escape_dir/escaped.txt",
+        b"attacker payload",
+    )
+    .await?;
+    assert!(
+        !put_through_dir.ok,
+        "downstream put through a symlinked parent must be refused: {put_through_dir:?}"
+    );
+    assert!(
+        !victim_put.exists(),
+        "nothing outside the mirror root may be created"
+    );
+
+    let put_onto_link = publish_and_put(
+        &node_c,
+        &node_b,
+        &space_id,
+        "escape_file.txt",
+        b"overwrite attempt",
+    )
+    .await?;
+    assert!(
+        !put_onto_link.ok,
+        "downstream put onto a symlink target must be refused: {put_onto_link:?}"
+    );
+    assert_eq!(
+        std::fs::read(&victim_del)?,
+        b"outside data that must survive",
+        "outside target of a symlink must not be modified"
+    );
+
+    let del_through_dir = send_op(
+        &node_c,
+        &node_b,
+        &ReshareWriteOp::delete(&space_id, "escape_dir/keep.txt"),
+    )
+    .await?;
+    assert!(
+        !del_through_dir.ok,
+        "downstream delete through a symlinked parent must be refused: {del_through_dir:?}"
+    );
+    assert_eq!(
+        std::fs::read(&victim_del)?,
+        b"outside data that must survive",
+        "outside file must survive a delete through a symlinked parent"
+    );
+
+    let del_onto_link = send_op(
+        &node_c,
+        &node_b,
+        &ReshareWriteOp::delete(&space_id, "escape_file.txt"),
+    )
+    .await?;
+    assert!(
+        !del_onto_link.ok,
+        "downstream delete of a symlink target must be refused: {del_onto_link:?}"
+    );
+    assert!(
+        root_b
+            .path()
+            .join("escape_file.txt")
+            .symlink_metadata()
+            .is_ok(),
+        "refused delete must not unlink the symlink either"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    node_c.close().await;
+    Ok(())
+}
+
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-007]
+///
+/// Downstream `put` creates a fresh inode via atomic temp+rename rather than
+/// writing through an existing hardlink to a file outside the mirror root.
+#[tokio::test(flavor = "multi_thread")]
+async fn downstream_put_never_writes_through_outside_hardlink() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let root_a = tempfile::tempdir()?;
+    let space_id = share_on(&node_a, "reshare-hardlink-containment", root_a.path()).await?;
+
+    let invite_b = create_invite(&node_a, &space_id, None).await?.1;
+    let node_b = TestNode::start().await?;
+    cross_whitelist(&node_a, &node_b);
+    let root_b = tempfile::tempdir()?;
+    redeem(&node_b, &invite_b, root_b.path()).await?;
+
+    let invite_c = create_invite(&node_b, &space_id, Some("Write")).await?.1;
+    let node_c = TestNode::start().await?;
+    cross_whitelist(&node_b, &node_c);
+    let root_c = tempfile::tempdir()?;
+    redeem(&node_c, &invite_c, root_c.path()).await?;
+
+    let outside = tempfile::tempdir()?;
+    let outside_file = outside.path().join("shared_inode.txt");
+    std::fs::write(&outside_file, b"original outside content")?;
+    std::fs::hard_link(&outside_file, root_b.path().join("linked.txt"))?;
+
+    let put_res = publish_and_put(
+        &node_c,
+        &node_b,
+        &space_id,
+        "linked.txt",
+        b"updated mirror content",
+    )
+    .await?;
+    assert!(
+        put_res.ok,
+        "atomic replace over hardlinked mirror entry must succeed: {put_res:?}"
+    );
+    assert_eq!(
+        std::fs::read(&outside_file)?,
+        b"original outside content",
+        "outside hardlink target must never be modified through"
+    );
+    assert_eq!(
+        std::fs::read(root_b.path().join("linked.txt"))?,
+        b"updated mirror content",
+        "mirror entry holds the new content on a fresh inode"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    node_c.close().await;
+    Ok(())
+}
