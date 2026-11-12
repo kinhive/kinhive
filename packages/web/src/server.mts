@@ -115,6 +115,40 @@ function resolveStaticFile(
 	}
 }
 
+const HOP_BY_HOP_REQUEST_HEADERS = new Set([
+	"connection",
+	"content-length",
+	"host",
+	"keep-alive",
+	"proxy-authenticate",
+	"proxy-authorization",
+	"te",
+	"trailer",
+	"transfer-encoding",
+	"upgrade",
+]);
+
+export const MAX_PROXY_BODY_BYTES = 2 * 1024 * 1024;
+
+export class PayloadTooLargeError extends Error {
+	constructor() {
+		super("payload too large");
+		this.name = "PayloadTooLargeError";
+	}
+}
+
+function forwardRequestHeaders(
+	incoming: http.IncomingHttpHeaders,
+): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const [key, value] of Object.entries(incoming)) {
+		if (value === undefined) continue;
+		if (HOP_BY_HOP_REQUEST_HEADERS.has(key.toLowerCase())) continue;
+		out[key] = Array.isArray(value) ? value.join(", ") : value;
+	}
+	return out;
+}
+
 export function createWebServer(
 	backendStatsUrl: string,
 	publicDir = defaultPublicDir(),
@@ -123,14 +157,28 @@ export function createWebServer(
 		// Proxy API requests to backend
 		if (req.url && /^\/api(?:\/|$)/.test(req.url)) {
 			const backendUrl = `${backendStatsUrl}${req.url}`;
+			let body: Buffer | undefined;
+			if (req.method !== "GET" && req.method !== "HEAD") {
+				try {
+					body = await getRequestBody(req);
+				} catch (error) {
+					if (error instanceof PayloadTooLargeError) {
+						res.writeHead(413, { "Content-Type": "application/json" });
+						res.end(JSON.stringify({ error: "payload too large" }));
+						return;
+					}
+					console.error("[web-proxy] failed to read request body", error);
+					res.writeHead(400, { "Content-Type": "application/json" });
+					res.end(JSON.stringify({ error: "bad request" }));
+					return;
+				}
+			}
+
 			try {
 				const response = await fetch(backendUrl, {
 					method: req.method,
-					headers: req.headers as HeadersInit,
-					body:
-						req.method !== "GET" && req.method !== "HEAD"
-							? await getRequestBody(req)
-							: undefined,
+					headers: forwardRequestHeaders(req.headers),
+					body: body ? new Uint8Array(body) : undefined,
 				});
 				const headers: Record<string, string> = {};
 				response.headers.forEach((value, key) => {
@@ -147,8 +195,9 @@ export function createWebServer(
 				}
 				res.end();
 			} catch (error) {
-				res.writeHead(502);
-				res.end(`Backend error: ${error}`);
+				console.error("[web-proxy] upstream backend request failed", error);
+				res.writeHead(502, { "Content-Type": "application/json" });
+				res.end(JSON.stringify({ error: "bad gateway" }));
 			}
 			return;
 		}
@@ -214,14 +263,46 @@ function isMainModule() {
 	return path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 }
 
-export function getRequestBody(req: http.IncomingMessage): Promise<string> {
+export function getRequestBody(
+	req: http.IncomingMessage,
+	maxBytes = MAX_PROXY_BODY_BYTES,
+): Promise<Buffer> {
+	const declaredLength = req.headers["content-length"];
+	if (declaredLength !== undefined) {
+		const parsed = Number.parseInt(declaredLength, 10);
+		if (!Number.isNaN(parsed) && parsed > maxBytes) {
+			req.resume();
+			return Promise.reject(new PayloadTooLargeError());
+		}
+	}
+
 	return new Promise((resolve, reject) => {
-		let body = "";
-		req.on("data", (chunk) => {
-			body += chunk;
+		const chunks: Buffer[] = [];
+		let total = 0;
+		let settled = false;
+
+		req.on("data", (chunk: Buffer | string) => {
+			if (settled) return;
+			const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+			total += buf.length;
+			if (total > maxBytes) {
+				settled = true;
+				req.resume();
+				reject(new PayloadTooLargeError());
+				return;
+			}
+			chunks.push(buf);
 		});
-		req.on("end", () => resolve(body));
-		req.on("error", reject);
+		req.on("end", () => {
+			if (settled) return;
+			settled = true;
+			resolve(Buffer.concat(chunks, total));
+		});
+		req.on("error", (err) => {
+			if (settled) return;
+			settled = true;
+			reject(err);
+		});
 	});
 }
 
