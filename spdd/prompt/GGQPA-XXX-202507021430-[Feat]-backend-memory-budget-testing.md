@@ -1,6 +1,6 @@
 # Backend Memory Budget Testing
 
-**Status:** Phases 1–2 Implemented | Phase 3 (CI) Deferred
+**Status:** Phases 1–3 Implemented | Superseded by `spdd/analysis/GH-153-202611120104-[Analysis]-memory-budget-coverage.md`
 
 ## Requirements
 
@@ -16,7 +16,8 @@ Scope boundaries:
 - Test code only — no production code changes
 - Four components: reconciler, mirror_state, read-sync, watcher
 - Linux-only RSS measurement (gate with `#[cfg(target_os = "linux")]`)
-- Out of scope: CI integration (Phase 3 deferred), allocator-level profiling (future work)
+- Out of scope at the time: CI integration (Phase 3, since implemented — the suite runs in the
+  `Rust Memory Budget Tests` step on the default branch), allocator-level profiling (future work)
 
 ## Entities
 
@@ -211,7 +212,8 @@ Include from `spdd/template/global-safeguards.md` plus:
 1. **No production changes**: This feature adds test code only — do NOT modify `src/` files
 2. **Linux-only gating**: All procfs-dependent code must be behind `#[cfg(target_os = "linux")]`
 3. **Opt-in execution**: Memory tests must use `#[ignore]` — normal `cargo test` must not run them
-4. **No flaky thresholds**: Budgets must include tolerance (≥15%) to avoid CI flakiness
+4. **No invented thresholds**: Every budget is a round MiB ceiling above a measured value, with
+   the measurement recorded in the constant's comment. There is no fixed tolerance factor.
 5. **No randomness in fixtures**: All test data must be deterministic for reproducibility
 6. **Module boundary respect**: Tests exercise production APIs but do NOT reach into private internals
 7. **No new dependencies**: Use `/proc/self/status` directly — do NOT add procfs crate dependency

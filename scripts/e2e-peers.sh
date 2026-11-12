@@ -9,7 +9,7 @@
 #
 # Usage:
 #   scripts/e2e-peers.sh up   [--peers N]
-#   scripts/e2e-peers.sh run  <transitivity|swarm|all> [--peers N] [--keep]
+#   scripts/e2e-peers.sh run  <transitivity|swarm|c2|all> [--peers N] [--keep]
 #   scripts/e2e-peers.sh down
 #   scripts/e2e-peers.sh status
 #
@@ -61,7 +61,7 @@ die() {
 usage() {
   cat >&2 <<'USAGE'
 scripts/e2e-peers.sh up   [--peers N]
-scripts/e2e-peers.sh run  <transitivity|swarm|all> [--peers N] [--keep]
+scripts/e2e-peers.sh run  <transitivity|swarm|c2|all> [--peers N] [--keep]
 scripts/e2e-peers.sh down
 scripts/e2e-peers.sh status
 
@@ -76,6 +76,16 @@ USAGE
 # ── small helpers ───────────────────────────────────────────────────────────
 
 peer_name() { printf '%s' "$(printf "\\$(printf '%03o' $((97 + $1)))")"; }
+
+# Peer name for a run of any size: a…z for the first 26 peers (the names the
+# scenarios hardcode), then p26, p27, … so a 51-peer run has no collisions.
+peer_label() { # index
+  if [ "$1" -lt 26 ]; then
+    peer_name "$1"
+  else
+    printf 'p%s' "$1"
+  fi
+}
 
 new_token() { node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))'; }
 
@@ -202,7 +212,7 @@ or point E2E_PEERS_BIN at a binary."
   local -a names=()
   local i
   for ((i = 0; i < PEER_COUNT; i++)); do
-    names+=("$(peer_name "$i")")
+    names+=("$(peer_label "$i")")
   done
 
   local -a ports=()
@@ -679,10 +689,133 @@ scenario_swarm() {
   return 0
 }
 
+# ── C2: idle node with N spaces, each owned by a distinct peer ──────────────
+
+# Owner peers in the C2 configuration. The #391 table bounds N at 50, and the
+# shape is one distinct peer per space, so the run needs one owner per space
+# plus the node under test.
+C2_OWNER_PEERS=${C2_OWNER_PEERS:-50}
+
+# Peak RSS the C2 configuration may reach (KiB) — the #391 C2 row.
+C2_PEAK_BUDGET_KIB=${C2_PEAK_BUDGET_KIB:-$((128 * 1024))}
+
+# Growth per joined space the C2 configuration may add (KiB).
+C2_PER_SPACE_BUDGET_KIB=${C2_PER_SPACE_BUDGET_KIB:-1024}
+
+# VmRSS of a live process in KiB; empty when the process is gone.
+proc_rss_kib() { # pid
+  local pid=${1:-}
+  if [ -z "$pid" ] || [ ! -r "/proc/$pid/status" ]; then
+    return 1
+  fi
+  awk '/^VmRSS:/ { print $2; found = 1 } END { exit found ? 0 : 1 }' "/proc/$pid/status"
+}
+
+# VmHWM (peak RSS) of a live process in KiB; empty when the process is gone.
+proc_hwm_kib() { # pid
+  local pid=${1:-}
+  if [ -z "$pid" ] || [ ! -r "/proc/$pid/status" ]; then
+    return 1
+  fi
+  awk '/^VmHWM:/ { print $2; found = 1 } END { exit found ? 0 : 1 }' "/proc/$pid/status"
+}
+
+# C2: the node under test joins one space per owner peer, then idles while its
+# RSS is sampled from /proc/<pid>/status.
+#
+# The node under test is peer a. Every other peer owns exactly one space, so
+# the configuration has N distinct peers rather than N spaces behind one node —
+# the shape the owner settled, and the one that creates a peer, trust and
+# provider record per remote node.
+scenario_c2() {
+  say ""
+  say "scenario c2 (idle node, $C2_OWNER_PEERS spaces from $C2_OWNER_PEERS distinct peers)"
+
+  local under_test=a
+  local under_test_pid
+  under_test_pid=$(peer_col "$under_test" 2)
+  if [ -z "$under_test_pid" ]; then
+    bad "the node under test ($under_test) is not in the run"
+    return 1
+  fi
+
+  local -a owners=()
+  local i name
+  for ((i = 1; i <= C2_OWNER_PEERS; i++)); do
+    name=$(peer_label "$i")
+    if [ -z "$(peer_col "$name" 2)" ]; then
+      bad "owner peer $name is not in the run ($C2_OWNER_PEERS owners requested, run has fewer peers)"
+      return 1
+    fi
+    owners+=("$name")
+  done
+
+  # A space per owner, each over that owner's own mirror root.
+  local -a spaces=()
+  for name in "${owners[@]}"; do
+    create_share "$name" "c2-$name" "$ROOT/peers/$name/mirror" || return 1
+    spaces+=("$SHARE_ID")
+  done
+
+  # The baseline is taken once every peer answers and before any join: startup
+  # allocation is not the configuration's cost.
+  local baseline
+  baseline=$(proc_rss_kib "$under_test_pid") || {
+    bad "could not read the baseline RSS of $under_test (pid $under_test_pid)"
+    return 1
+  }
+  say "  baseline: $under_test pid $under_test_pid at ${baseline} KiB"
+
+  local started=$SECONDS joined=0
+  for i in "${!owners[@]}"; do
+    name=${owners[$i]}
+    SHARE_ID=${spaces[$i]}
+    create_invite "$name" '[{"type":"max_uses","max":2}]' || return 1
+    redeem_invite "$under_test" "$ROOT/peers/$under_test/mirror/$name" || return 1
+    joined=$((joined + 1))
+  done
+  say "  joined $joined space(s) in $((SECONDS - started))s"
+
+  # Idle: let the sync loops settle, then sample the node under test.
+  local settle=${C2_SETTLE_SECS:-10}
+  sleep "$settle"
+
+  local after peak growth per_space
+  after=$(proc_rss_kib "$under_test_pid") || {
+    bad "could not read the RSS of $under_test after the joins"
+    return 1
+  }
+  peak=$(proc_hwm_kib "$under_test_pid") || peak=$after
+  growth=$((after - baseline))
+  if [ "$growth" -lt 0 ]; then
+    growth=0
+  fi
+  per_space=$((growth / (joined > 0 ? joined : 1)))
+
+  say "  after $joined joins: ${after} KiB RSS, ${peak} KiB peak, ${growth} KiB growth, ${per_space} KiB/space"
+  say "  projected at $C2_OWNER_PEERS spaces: $((baseline + per_space * C2_OWNER_PEERS)) KiB"
+
+  expect_eq "C2 joined one space per owner peer" "$C2_OWNER_PEERS" "$joined" || return 1
+  if [ "$peak" -gt "$C2_PEAK_BUDGET_KIB" ]; then
+    bad "C2 peak ${peak} KiB exceeds the ${C2_PEAK_BUDGET_KIB} KiB budget"
+    return 1
+  fi
+  ok "C2 peak ${peak} KiB is inside the ${C2_PEAK_BUDGET_KIB} KiB budget"
+  if [ "$per_space" -gt "$C2_PER_SPACE_BUDGET_KIB" ]; then
+    bad "C2 per-space growth ${per_space} KiB exceeds the ${C2_PER_SPACE_BUDGET_KIB} KiB budget"
+    return 1
+  fi
+  ok "C2 per-space growth ${per_space} KiB is inside the ${C2_PER_SPACE_BUDGET_KIB} KiB budget"
+  return 0
+}
+
 scenario_required_peers() { # scenario -> peer count
   case $1 in
   transitivity) printf '2' ;;
   swarm) printf '3' ;;
+  # C2 is sized by the configuration it measures: 50 owner peers plus the node
+  # under test, which is peer a.
+  c2) printf '%s' "$((C2_OWNER_PEERS + 1))" ;;
   *) printf '3' ;;
   esac
 }
@@ -715,9 +848,9 @@ cmd_run() {
   local scenario=$1
   local -a scenarios=()
   case $scenario in
-  transitivity | swarm) scenarios=("$scenario") ;;
+  transitivity | swarm | c2) scenarios=("$scenario") ;;
   all) scenarios=(transitivity swarm) ;;
-  *) die "unknown scenario '$scenario' (expected transitivity, swarm or all)" ;;
+  *) die "unknown scenario '$scenario' (expected transitivity, swarm, c2 or all)" ;;
   esac
 
   # Size the run to what the scenarios need unless the caller pinned --peers.
@@ -805,7 +938,7 @@ main() {
   down) cmd_down ;;
   status) cmd_status ;;
   run)
-    [ "${#positional[@]}" -eq 1 ] || die "run needs exactly one scenario (transitivity, swarm or all)"
+    [ "${#positional[@]}" -eq 1 ] || die "run needs exactly one scenario (transitivity, swarm, c2 or all)"
     cmd_run "${positional[0]}"
     ;;
   *)

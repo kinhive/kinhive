@@ -149,6 +149,17 @@ impl ReadSyncManager {
         self.progress.lock().await.get(share_id).cloned()
     }
 
+    /// Per-share state entries currently held: `(progress, event_progress)`.
+    ///
+    /// Both maps are keyed by share id and neither is pruned when a share's
+    /// sync stops, so their size is the number of shares this process has ever
+    /// synced rather than the number it is syncing now.
+    pub async fn tracked_share_state(&self) -> (usize, usize) {
+        let progress = self.progress.lock().await.len();
+        let event_progress = self.event_progress.lock().await.len();
+        (progress, event_progress)
+    }
+
     /// Whether a read-sync task is currently running for this document.
     pub async fn is_running(&self, doc_id: &NamespaceId) -> bool {
         self.tasks.lock().await.contains_key(doc_id)
