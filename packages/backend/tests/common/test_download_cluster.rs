@@ -429,7 +429,6 @@ async fn spawn_cluster_node(
         download_stats: DownloadStatsTracker::new(),
         content_fetcher,
         blob_share_index,
-        blob_staging: kinhive_backend::sync::BlobStaging::new(path.join("staging")),
         retry_ledger,
         expiry_notify: Arc::new(Notify::new()),
         compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),

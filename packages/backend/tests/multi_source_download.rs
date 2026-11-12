@@ -1,7 +1,7 @@
 //! Integration tests for multi-source download logic.
 //!
 //! Tests trust filtering, provider registry queries, and the overall
-//! stage_blob_multi_source flow at the integration level using real SQLite
+//! fetch_blob_multi_source flow at the integration level using real SQLite
 //! stores and content provider registry.
 //!
 //! Note: Tests cannot exercise actual network downloads (would need multi-peer
@@ -26,6 +26,23 @@ use kinhive_backend::ticket_store::SqliteTicketStore;
 use kinhive_backend::{AppState, activity::ActivityStore};
 
 // ── Test Infrastructure ──────────────────────────────────────────────────────
+
+/// Read a fetched blob back into memory.
+///
+/// The fetcher hands back a source that streams out of the store rather than the
+/// blob's bytes; reading a chunk blocks, so the drain runs on the blocking pool.
+async fn drain(source: kinhive_backend::sync::BlobSource) -> Vec<u8> {
+    tokio::task::spawn_blocking(move || {
+        let mut source = source;
+        let mut out = Vec::new();
+        while let Some(chunk) = kinhive_backend::sync::ChunkSource::next_chunk(&mut source) {
+            out.extend_from_slice(&chunk.expect("read blob chunk"));
+        }
+        out
+    })
+    .await
+    .expect("drain blob source")
+}
 
 struct TestDownloadState {
     pub state: Arc<AppState>,
@@ -104,7 +121,6 @@ impl TestDownloadState {
             download_stats: DownloadStatsTracker::new(),
             content_fetcher,
             blob_share_index,
-            blob_staging: kinhive_backend::sync::BlobStaging::new(path.join("staging")),
             retry_ledger: kinhive_backend::sync::PeerRetryLedger::new(
                 kinhive_backend::config::AppConfig::default().provider_failure_threshold,
             ),
@@ -169,7 +185,7 @@ async fn no_providers_returns_error() {
 
     // Use a fake hash (valid hex for blake3)
     let fake_hash = "0".repeat(64);
-    let result = kinhive_backend::sync::multi_source_download::stage_blob_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::fetch_blob_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
@@ -199,7 +215,7 @@ async fn untrusted_providers_are_filtered_out() {
     t.grant_trust_no_sync_from("provider-untrusted", "space-1")
         .await;
 
-    let result = kinhive_backend::sync::multi_source_download::stage_blob_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::fetch_blob_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
@@ -225,7 +241,7 @@ async fn providers_without_trust_state_are_excluded() {
         .register("space-1", &fake_hash, "provider-no-trust")
         .await;
 
-    let result = kinhive_backend::sync::multi_source_download::stage_blob_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::fetch_blob_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
@@ -254,7 +270,7 @@ async fn trusted_provider_passes_filter() {
         .await;
     t.grant_trust_from(&unreachable, "space-1").await;
 
-    let result = kinhive_backend::sync::multi_source_download::stage_blob_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::fetch_blob_multi_source(
         &t.state, "space-1", &fake_hash,
     )
     .await;
@@ -321,17 +337,14 @@ async fn local_store_hit_skips_providers() {
     let hash_str = tag.hash().to_string();
 
     // Don't register any providers — local store should suffice.
-    let result = kinhive_backend::sync::multi_source_download::stage_blob_multi_source(
+    let result = kinhive_backend::sync::multi_source_download::fetch_blob_multi_source(
         &t.state, "space-1", &hash_str,
     )
     .await;
 
     assert!(result.is_ok());
-    let (staged, was_remote) = result.unwrap();
-    assert_eq!(
-        std::fs::read(staged.path()).expect("read staged"),
-        b"hello multi-source"
-    );
+    let (blob, was_remote) = result.unwrap();
+    assert_eq!(drain(blob).await, b"hello multi-source");
     assert!(!was_remote, "local hit should not be flagged as remote");
 }
 

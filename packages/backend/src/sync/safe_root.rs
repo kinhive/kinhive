@@ -13,6 +13,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use bytes::Bytes;
+
 use crate::sync::safe_path::SafeRelativePath;
 
 /// A validated local relative path: non-empty name segments with no NUL, no
@@ -149,9 +151,31 @@ impl fmt::Display for ContainmentError {
 
 impl std::error::Error for ContainmentError {}
 
-/// Size of the buffer a staged file is streamed through when it is written to
-/// its destination. Independent of the file's size.
+/// Size of the buffer a file's bytes are streamed through when they are
+/// written to their destination. Independent of the file's size.
 pub const STREAM_CHUNK: usize = 256 * 1024;
+
+/// A source of a file's bytes, consumed by [`SafeRoot::write_atomic_from_chunks`].
+///
+/// The apply phase is synchronous, so a source hands over its bytes
+/// synchronously and does its own async work behind the call: a blob source
+/// reads from the store on the runtime and blocks the caller for the next
+/// chunk. A source that fails mid-file reports the error and the destination
+/// write is abandoned, so a truncated file is never renamed into place.
+pub trait ChunkSource: fmt::Debug + Send {
+    /// The file's complete length, used to detect a short source.
+    fn expected_len(&self) -> u64;
+
+    /// The next chunk, `None` at the end, or an error that aborts the write.
+    fn next_chunk(&mut self) -> Option<std::io::Result<Bytes>>;
+
+    /// Restart from the beginning.
+    ///
+    /// A write can need a second pass: a `CreateNew` whose target is occupied
+    /// by a case-fold collision is retried under an alias. Re-reading the
+    /// source beats buffering the file in memory.
+    fn rewind(&mut self) -> std::io::Result<()>;
+}
 
 /// How a target name may be occupied by the write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +244,24 @@ impl SafeRoot {
         mode: WriteMode,
     ) -> Result<(), ContainmentError> {
         self.write_atomic_with(rel, mode, |temp| write_and_sync_from_path(temp, source))
+    }
+
+    /// Write the bytes of `source` to `rel` through a temporary file plus
+    /// rename, streaming them so resident memory stays flat in file size.
+    ///
+    /// The temp file is created through the parent's directory handle and
+    /// renamed into place exactly as [`Self::write_atomic_from_path`] does, so
+    /// containment, the symlink refusal and `RENAME_NOREPLACE` all hold. The
+    /// source is rewound rather than buffered when the write needs a second
+    /// pass.
+    pub fn write_atomic_from_chunks(
+        &self,
+        rel: &LocalRelPath,
+        source: &mut dyn ChunkSource,
+        mode: WriteMode,
+    ) -> Result<(), ContainmentError> {
+        source.rewind().map_err(ContainmentError::Io)?;
+        self.write_atomic_with(rel, mode, |temp| write_and_sync_from_chunks(temp, source))
     }
 
     fn write_atomic_with(
@@ -524,6 +566,33 @@ mod platform {
         Ok(())
     }
 
+    /// Stream `source` into `fd` chunk by chunk, then flush it to disk.
+    ///
+    /// A source that ends before its declared length is an error, so a
+    /// truncated blob never reaches the rename. The chunk is written straight
+    /// from the source's buffer: nothing larger than one chunk is resident.
+    pub fn write_and_sync_from_chunks(
+        fd: OwnedFd,
+        source: &mut dyn super::ChunkSource,
+    ) -> io::Result<()> {
+        use std::io::Write;
+        let expected = source.expected_len();
+        let mut written: u64 = 0;
+        let mut file = std::fs::File::from(fd);
+        while let Some(chunk) = source.next_chunk() {
+            let chunk = chunk?;
+            written = written.saturating_add(chunk.len() as u64);
+            file.write_all(&chunk)?;
+        }
+        if written != expected {
+            return Err(io::Error::other(format!(
+                "source ended after {written} of {expected} bytes"
+            )));
+        }
+        file.sync_all()?;
+        Ok(())
+    }
+
     pub fn remove_at(parent: &OwnedDirFd, name: &[u8]) -> Result<(), ContainmentError> {
         let c = c_name(name)?;
         if unsafe { libc::unlinkat(parent.0.as_raw_fd(), c.as_ptr(), 0) } < 0 {
@@ -708,6 +777,29 @@ mod platform {
                 break;
             }
             file.write_all(&buf[..read])?;
+        }
+        file.sync_all()?;
+        Ok(())
+    }
+
+    /// Stream `source` into `fd` chunk by chunk, then flush it to disk.
+    pub fn write_and_sync_from_chunks(
+        fd: std::os::fd::OwnedFd,
+        source: &mut dyn super::ChunkSource,
+    ) -> io::Result<()> {
+        use std::io::Write;
+        let expected = source.expected_len();
+        let mut written: u64 = 0;
+        let mut file = std::fs::File::from(fd);
+        while let Some(chunk) = source.next_chunk() {
+            let chunk = chunk?;
+            written = written.saturating_add(chunk.len() as u64);
+            file.write_all(&chunk)?;
+        }
+        if written != expected {
+            return Err(io::Error::other(format!(
+                "source ended after {written} of {expected} bytes"
+            )));
         }
         file.sync_all()?;
         Ok(())

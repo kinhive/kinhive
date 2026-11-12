@@ -25,7 +25,7 @@ use kinhive_backend::blob_auth::{
 use kinhive_backend::domain::event_emitter::{emit_strict, peer_event};
 use kinhive_backend::domain::peer_reducer::PeerEvent;
 use kinhive_backend::domain::trust_reducer::TrustCaps;
-use kinhive_backend::sync::multi_source_download::stage_blob_multi_source;
+use kinhive_backend::sync::multi_source_download::fetch_blob_multi_source;
 use kinhive_backend::ticket_store::SqliteTicketStore;
 
 const SHARE: &str = "1111111111111111111111111111111111111111111111111111111111111111";
@@ -311,7 +311,7 @@ async fn blob_fetches_are_deny_by_default_on_the_wire() -> Result<()> {
         .await;
 
     let result =
-        stage_blob_multi_source(&cluster.nodes[0].state, SPACE, &untracked.to_string()).await;
+        fetch_blob_multi_source(&cluster.nodes[0].state, SPACE, &untracked.to_string()).await;
     assert!(
         result.is_err(),
         "a hash no share references must be denied even for a granted peer"
@@ -324,16 +324,16 @@ async fn blob_fetches_are_deny_by_default_on_the_wire() -> Result<()> {
         .register(SPACE, &tracked.to_string(), &provider_id)
         .await;
     let result =
-        stage_blob_multi_source(&cluster.nodes[2].state, SPACE, &tracked.to_string()).await;
+        fetch_blob_multi_source(&cluster.nodes[2].state, SPACE, &tracked.to_string()).await;
     assert!(
         result.is_err(),
         "a tracked hash must be denied for a peer without a share grant"
     );
 
     let (staged, was_remote) =
-        stage_blob_multi_source(&cluster.nodes[0].state, SPACE, &tracked.to_string()).await?;
+        fetch_blob_multi_source(&cluster.nodes[0].state, SPACE, &tracked.to_string()).await?;
     assert_eq!(
-        std::fs::read(staged.path()).expect("read staged"),
+        common::support::blob_content(staged).await,
         b"payload tracked"
     );
     assert!(
@@ -386,9 +386,9 @@ async fn get_with_child_offsets_is_denied() -> Result<()> {
         .await;
 
     let (staged, was_remote) =
-        stage_blob_multi_source(&cluster.nodes[1].state, SPACE, &root.to_string()).await?;
+        fetch_blob_multi_source(&cluster.nodes[1].state, SPACE, &root.to_string()).await?;
     assert_eq!(
-        std::fs::read(staged.path()).expect("read staged"),
+        common::support::blob_content(staged).await,
         root_bytes,
         "the whole-blob fetch must still succeed"
     );

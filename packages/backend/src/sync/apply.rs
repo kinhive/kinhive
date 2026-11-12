@@ -6,39 +6,29 @@
 //! cannot store are mapped through [`LocalNamePolicy`] and the name map.
 //!
 //! See `specs/sync-reconciliation.md` for the containment and naming contract.
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::mirror_state::PathKind;
 use crate::reconciler::ReconciliationAction;
 use crate::sync::name_map::{CompatEntry, NameMapIndex, resolve_wire_path};
 use crate::sync::name_policy::{LocalNamePolicy, NameMappingReason};
 use crate::sync::safe_path::SafeRelativePath;
-use crate::sync::safe_root::{ContainmentError, LocalRelPath, SafeRoot, WriteMode};
+use crate::sync::safe_root::{ChunkSource, ContainmentError, LocalRelPath, SafeRoot, WriteMode};
 
 /// Where the content of one action comes from.
 ///
 /// A file's content is never held in memory between the fetch and the write:
-/// it is either empty, a staged file on disk, or (for a rename whose content is
-/// already local) nothing at all.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// it is either empty, streamed out of the blob store, or (for a rename whose
+/// content is already local) nothing at all.
+#[derive(Debug)]
 pub enum FsApplyContent {
     /// The action writes no content: a delete, or a rename that moves the
     /// existing file.
     None,
     /// A zero-byte file.
     Empty,
-    /// A file staged on disk by the fetch phase; streamed into the destination.
-    Staged(PathBuf),
-}
-
-impl FsApplyContent {
-    /// The staged path, when the content lives on disk.
-    pub fn staged_path(&self) -> Option<&Path> {
-        match self {
-            Self::Staged(path) => Some(path),
-            Self::None | Self::Empty => None,
-        }
-    }
+    /// A blob in the local store, streamed into the destination.
+    Blob(Box<dyn ChunkSource>),
 }
 
 #[derive(Debug)]
@@ -134,11 +124,11 @@ fn apply_one(
     policy: &LocalNamePolicy,
     index: &mut NameMapIndex,
     action: ReconciliationAction,
-    content: FsApplyContent,
+    mut content: FsApplyContent,
 ) -> (FsApplyResult, Vec<CompatEntry>) {
     let relative_path = action_wire_path(&action);
     let mut entries: Vec<CompatEntry> = Vec::new();
-    match apply_action(root, policy, index, &action, content, &mut entries) {
+    match apply_action(root, policy, index, &action, &mut content, &mut entries) {
         Ok(kind) => (
             FsApplyResult {
                 relative_path,
@@ -234,7 +224,7 @@ fn apply_action(
     policy: &LocalNamePolicy,
     index: &mut NameMapIndex,
     action: &ReconciliationAction,
-    content: FsApplyContent,
+    content: &mut FsApplyContent,
     entries: &mut Vec<CompatEntry>,
 ) -> Result<FsApplyResultKind, Failure> {
     match action {
@@ -249,7 +239,7 @@ fn apply_action(
                 policy,
                 index,
                 relative_path,
-                &content,
+                content,
                 WriteMode::CreateNew,
                 entries,
             )?;
@@ -271,7 +261,7 @@ fn apply_action(
                 policy,
                 index,
                 relative_path,
-                &content,
+                content,
                 WriteMode::Replace,
                 entries,
             )?;
@@ -294,7 +284,7 @@ fn apply_action(
                 if let Some(parent) = to_local.parent() {
                     root.ensure_dir_all(&parent)?;
                 }
-                write_content(root, &to_local, &content, WriteMode::Replace)?;
+                write_content(root, &to_local, content, WriteMode::Replace)?;
                 root.remove_file(&from_local)?;
             }
             Ok(FsApplyResultKind::Success {
@@ -317,10 +307,10 @@ fn apply_action(
     }
 }
 
-fn require_content(
-    content: FsApplyContent,
+fn require_content<'a>(
+    content: &'a mut FsApplyContent,
     relative_path: &str,
-) -> Result<FsApplyContent, Failure> {
+) -> Result<&'a mut FsApplyContent, Failure> {
     match content {
         FsApplyContent::None => Err(Failure::Io(format!(
             "action for '{relative_path}' has no content"
@@ -330,15 +320,18 @@ fn require_content(
 }
 
 /// Write `content` to an already-resolved local path.
+///
+/// A blob source is rewound before each pass, so the caller may retry the write
+/// (a `CreateNew` under a case-fold collision) without buffering the file.
 fn write_content(
     root: &SafeRoot,
     local: &LocalRelPath,
-    content: &FsApplyContent,
+    content: &mut FsApplyContent,
     mode: WriteMode,
 ) -> Result<(), ContainmentError> {
     match content {
         FsApplyContent::Empty => root.write_atomic(local, &[], mode),
-        FsApplyContent::Staged(path) => root.write_atomic_from_path(local, path, mode),
+        FsApplyContent::Blob(source) => root.write_atomic_from_chunks(local, source.as_mut(), mode),
         FsApplyContent::None => Err(ContainmentError::Io(std::io::Error::other(
             "action has no content to write",
         ))),
@@ -350,7 +343,7 @@ fn write_mapped(
     policy: &LocalNamePolicy,
     index: &mut NameMapIndex,
     relative_path: &str,
-    content: &FsApplyContent,
+    content: &mut FsApplyContent,
     mode: WriteMode,
     entries: &mut Vec<CompatEntry>,
 ) -> Result<(), Failure> {
@@ -410,23 +403,52 @@ fn write_mapped(
 mod tests {
     use super::*;
     use crate::sync::name_policy::{FsCapabilities, NameTarget};
+    use crate::sync::safe_root::ChunkSource;
+    use bytes::Bytes;
     use std::path::PathBuf;
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, Ordering};
 
-    /// Directory the test helpers stage blob content in; it lives for the whole
-    /// test binary, so a work item's path stays valid until its batch runs.
-    fn staging_dir() -> &'static Path {
-        static DIR: std::sync::LazyLock<tempfile::TempDir> =
-            std::sync::LazyLock::new(|| tempfile::tempdir().expect("staging dir"));
-        DIR.path()
+    /// Content held in memory, handed out four bytes at a time so a write that
+    /// spans several chunks is exercised.
+    #[derive(Debug)]
+    struct MemorySource {
+        bytes: Bytes,
+        position: usize,
+    }
+
+    impl MemorySource {
+        fn new(bytes: &[u8]) -> Self {
+            Self {
+                bytes: Bytes::copy_from_slice(bytes),
+                position: 0,
+            }
+        }
+    }
+
+    impl ChunkSource for MemorySource {
+        fn expected_len(&self) -> u64 {
+            self.bytes.len() as u64
+        }
+
+        fn next_chunk(&mut self) -> Option<std::io::Result<Bytes>> {
+            if self.position >= self.bytes.len() {
+                return None;
+            }
+            let end = (self.position + 4).min(self.bytes.len());
+            let chunk = self.bytes.slice(self.position..end);
+            self.position = end;
+            Some(Ok(chunk))
+        }
+
+        fn rewind(&mut self) -> std::io::Result<()> {
+            self.position = 0;
+            Ok(())
+        }
     }
 
     fn staged(bytes: &[u8]) -> FsApplyContent {
-        static SEQ: AtomicU64 = AtomicU64::new(0);
-        let path = staging_dir().join(format!("blob-{}", SEQ.fetch_add(1, Ordering::Relaxed)));
-        std::fs::write(&path, bytes).expect("stage blob");
-        FsApplyContent::Staged(path)
+        FsApplyContent::Blob(Box::new(MemorySource::new(bytes)))
     }
 
     fn create(path: &str, content_hash: &str, rev: u64) -> FsApplyWork {

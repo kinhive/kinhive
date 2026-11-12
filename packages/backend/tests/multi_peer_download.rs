@@ -1,6 +1,6 @@
 //! End-to-end multi-peer integration tests for the download flow.
 //!
-//! Exercises the full `stage_blob_multi_source` path between real Iroh
+//! Exercises the full `fetch_blob_multi_source` path between real Iroh
 //! endpoints on loopback.
 //!
 //! Spec: specs/sync-reconciliation.md § "Multi-Source Download"
@@ -14,7 +14,7 @@ use bytes::Bytes;
 use common::test_download_cluster::TestDownloadCluster;
 
 use kinhive_backend::domain::trust_reducer::TrustCaps;
-use kinhive_backend::sync::multi_source_download::stage_blob_multi_source;
+use kinhive_backend::sync::multi_source_download::fetch_blob_multi_source;
 
 const SPACE: &str = "space-multi-peer";
 
@@ -59,9 +59,9 @@ async fn two_providers_one_consumer_downloads_real_bytes() -> Result<()> {
     assert_eq!(hash, hash2, "same payload must hash identically");
 
     let (staged, was_remote) =
-        stage_blob_multi_source(&cluster.nodes[0].state, SPACE, &hash.to_string()).await?;
+        fetch_blob_multi_source(&cluster.nodes[0].state, SPACE, &hash.to_string()).await?;
     assert_eq!(
-        std::fs::read(staged.path()).expect("read staged"),
+        common::support::blob_content(staged).await,
         payload.as_ref()
     );
     assert!(
@@ -107,9 +107,9 @@ async fn failover_when_one_provider_is_down() -> Result<()> {
     tokio::time::sleep(Duration::from_millis(150)).await;
 
     let (staged, was_remote) =
-        stage_blob_multi_source(&cluster.nodes[0].state, SPACE, &hash.to_string()).await?;
+        fetch_blob_multi_source(&cluster.nodes[0].state, SPACE, &hash.to_string()).await?;
     assert_eq!(
-        std::fs::read(staged.path()).expect("read staged"),
+        common::support::blob_content(staged).await,
         payload.as_ref()
     );
     assert!(was_remote);
@@ -144,9 +144,9 @@ async fn untrusted_provider_skipped_trusted_provider_succeeds() -> Result<()> {
     assert_eq!(hash_a, hash_b);
 
     let (staged, was_remote) =
-        stage_blob_multi_source(&cluster.nodes[0].state, SPACE, &hash_a.to_string()).await?;
+        fetch_blob_multi_source(&cluster.nodes[0].state, SPACE, &hash_a.to_string()).await?;
     assert_eq!(
-        std::fs::read(staged.path()).expect("read staged"),
+        common::support::blob_content(staged).await,
         payload.as_ref()
     );
     assert!(was_remote);

@@ -184,10 +184,21 @@ pub fn max_uses_from_constraints(constraints: &[TicketConstraint]) -> u64 {
         .unwrap_or(1)
 }
 
-/// Read the content of a staged blob back into memory.
+/// Read a fetched blob back into memory.
 ///
-/// The share-path fetcher hands back a file on disk rather than the blob's
-/// bytes; a test that asserts on content reads it through this helper.
-pub fn staged_content(staged: &kinhive_backend::sync::StagedBlob) -> Vec<u8> {
-    std::fs::read(staged.path()).expect("read staged blob")
+/// The share-path fetcher hands back a source that streams out of the store
+/// rather than the blob's bytes; a test that asserts on content drains it
+/// through this helper. The drain runs on the blocking pool because reading a
+/// chunk blocks the calling thread.
+pub async fn blob_content(source: kinhive_backend::sync::BlobSource) -> Vec<u8> {
+    tokio::task::spawn_blocking(move || {
+        let mut source = source;
+        let mut out = Vec::new();
+        while let Some(chunk) = kinhive_backend::sync::ChunkSource::next_chunk(&mut source) {
+            out.extend_from_slice(&chunk.expect("read blob chunk"));
+        }
+        out
+    })
+    .await
+    .expect("drain blob source")
 }
