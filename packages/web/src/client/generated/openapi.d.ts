@@ -406,6 +406,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shares/{id}/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_selection"];
+        put: operations["share_selection_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sharesList": {
         parameters: {
             query?: never;
@@ -839,6 +855,17 @@ export interface components {
             total_provider_entries: number;
             unique_providers: number;
         };
+        /** @description One parsed rule of a selection file, with what it currently matches. */
+        SelectionRuleRecord: {
+            /** @description `include` for a `+` rule, `exclude` for a `-` rule. */
+            effect: string;
+            /** @description Manifest paths this rule matches. */
+            matchedPaths: number;
+            /** @description Whether a later rule overrides this one for at least one matched path. */
+            overridden: boolean;
+            /** @description The rule as written, without its `+`/`-` prefix. */
+            pattern: string;
+        };
         Share: {
             capability: components["schemas"]["ShareCapability"];
             createdAt?: string | null;
@@ -867,6 +894,43 @@ export interface components {
              */
             purge?: boolean;
             shareId: string;
+        };
+        /**
+         * @description The effective download selection of one share: the file as stored and what
+         *     each rule currently does.
+         */
+        ShareSelectionResponse: {
+            /**
+             * @description Set when the stored file does not parse; the selection then downloads
+             *     nothing until it is fixed.
+             */
+            error?: string | null;
+            /** @description Manifest paths the selection keeps off disk. */
+            excludedPaths: number;
+            /**
+             * @description Parsed rules. A v1 file reports its exclusion patterns as `exclude`
+             *     rules and never reports `overridden`.
+             */
+            rules: components["schemas"]["SelectionRuleRecord"][];
+            /** @description Manifest paths the selection downloads. */
+            selectedPaths: number;
+            shareId: string;
+            /** @description The file text exactly as stored; empty when there is no file. */
+            text: string;
+        };
+        ShareSelectionUpdateInput: {
+            /** @description The complete selection text, written verbatim after validation. */
+            text: string;
+        };
+        ShareSelectionUpdateResponse: {
+            /**
+             * @description Paths the new selection stops downloading. Nothing is deleted: these
+             *     keep their files and their metadata until a later cycle frees them.
+             */
+            newlyDeselected: string[];
+            /** @description Paths the new selection starts downloading on the next cycle. */
+            newlySelected: string[];
+            selection: components["schemas"]["ShareSelectionResponse"];
         };
         ShareSyncProgressResponse: {
             isError: boolean;
@@ -1765,6 +1829,101 @@ export interface operations {
                 };
             };
             /** @description Failed to list entries */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_selection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id to read the download selection for */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The effective download selection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareSelectionResponse"];
+                };
+            };
+            /** @description No mirror root for this share */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Failed to read the selection */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_selection_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id to write the download selection for */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareSelectionUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description The written selection and its plan effect */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareSelectionUpdateResponse"];
+                };
+            };
+            /** @description The submitted text does not parse */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No mirror root for this share */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Failed to write the selection */
             500: {
                 headers: {
                     [name: string]: unknown;

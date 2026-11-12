@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use kinhive_backend::config::AppConfig;
-use kinhive_backend::fs::ignore_patterns::SelectionMatcher;
+use kinhive_backend::fs::selection::SelectionMatcher;
 use kinhive_backend::mirror_state::{MirrorEntry, MirrorStateStore, PathKind};
 use kinhive_backend::reconciler::{IncomingManifestEntry, ReconcilerConfig, ReconciliationInput};
 use kinhive_backend::sync::multi_source_download::fetch_blob_multi_source;

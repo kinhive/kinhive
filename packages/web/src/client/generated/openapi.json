@@ -968,6 +968,126 @@
         }
       }
     },
+    "/api/shares/{id}/selection": {
+      "get": {
+        "tags": [
+          "handlers::selection"
+        ],
+        "operationId": "share_selection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share id to read the download selection for",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The effective download selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareSelectionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mirror root for this share",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to read the selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "handlers::selection"
+        ],
+        "operationId": "share_selection_update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share id to write the download selection for",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareSelectionUpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The written selection and its plan effect",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareSelectionUpdateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The submitted text does not parse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mirror root for this share",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to write the selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sharesList": {
       "get": {
         "tags": [
@@ -2156,6 +2276,35 @@
           }
         }
       },
+      "SelectionRuleRecord": {
+        "type": "object",
+        "description": "One parsed rule of a selection file, with what it currently matches.",
+        "required": [
+          "effect",
+          "pattern",
+          "matchedPaths",
+          "overridden"
+        ],
+        "properties": {
+          "effect": {
+            "type": "string",
+            "description": "`include` for a `+` rule, `exclude` for a `-` rule."
+          },
+          "matchedPaths": {
+            "type": "integer",
+            "description": "Manifest paths this rule matches.",
+            "minimum": 0
+          },
+          "overridden": {
+            "type": "boolean",
+            "description": "Whether a later rule overrides this one for at least one matched path."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "The rule as written, without its `+`/`-` prefix."
+          }
+        }
+      },
       "Share": {
         "type": "object",
         "required": [
@@ -2252,6 +2401,89 @@
           },
           "shareId": {
             "type": "string"
+          }
+        }
+      },
+      "ShareSelectionResponse": {
+        "type": "object",
+        "description": "The effective download selection of one share: the file as stored and what\neach rule currently does.",
+        "required": [
+          "shareId",
+          "text",
+          "rules",
+          "excludedPaths",
+          "selectedPaths"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the stored file does not parse; the selection then downloads\nnothing until it is fixed."
+          },
+          "excludedPaths": {
+            "type": "integer",
+            "description": "Manifest paths the selection keeps off disk.",
+            "minimum": 0
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectionRuleRecord"
+            },
+            "description": "Parsed rules. A v1 file reports its exclusion patterns as `exclude`\nrules and never reports `overridden`."
+          },
+          "selectedPaths": {
+            "type": "integer",
+            "description": "Manifest paths the selection downloads.",
+            "minimum": 0
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "The file text exactly as stored; empty when there is no file."
+          }
+        }
+      },
+      "ShareSelectionUpdateInput": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The complete selection text, written verbatim after validation."
+          }
+        }
+      },
+      "ShareSelectionUpdateResponse": {
+        "type": "object",
+        "required": [
+          "selection",
+          "newlySelected",
+          "newlyDeselected"
+        ],
+        "properties": {
+          "newlyDeselected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths the new selection stops downloading. Nothing is deleted: these\nkeep their files and their metadata until a later cycle frees them."
+          },
+          "newlySelected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths the new selection starts downloading on the next cycle."
+          },
+          "selection": {
+            "$ref": "#/components/schemas/ShareSelectionResponse"
           }
         }
       },

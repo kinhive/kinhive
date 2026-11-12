@@ -143,21 +143,21 @@ each contribute their content size, and a `Delete` contributes nothing.
 
 <!-- Informed by: https://github.com/kinhive/kinhive/issues/309 -->
 
-A read-mirror root may carry a `.kinhive-select` file in gitignore syntax. It is **local
-policy, not a right**: it decides which paths of a joined Space this node downloads, and it
-changes nothing about what the node is authorized to read. The name is deliberately not
-`.kinhiveignore`, which already means "do not publish" on a write-capable share; one word must
-not carry two meanings depending on capability.
+A read-mirror root may carry a `.kinhive-select` file. It is **local policy, not a right**: it
+decides which paths of a joined Space this node downloads, and it changes nothing about what the
+node is authorized to read. The name is deliberately not `.kinhiveignore`, which already means
+"do not publish" on a write-capable share; one word must not carry two meanings depending on
+capability. The file is an inclusion list (SYNC-015).
 
 The file is re-read at the start of every cycle, so inclusion is decided from the current file
 each time — turning the selection off re-plans the paths from the document, with no cursor to
 rewind and no watermark to store.
 
-- **SYNC-012 (MUST).** A manifest path the selection excludes is never fetched and never
+- **SYNC-012 (MUST).** A manifest path the selection does not include is never fetched and never
   materialized, and its metadata still syncs: `mirror_entries` holds a row with the content
   hash and revision under `PathKind::Available`, so "available, not on disk" is
-  distinguishable from "never selected" (`GET /api/shares/{id}/available`). Removing the
-  pattern materializes the path on the next cycle. A path already mirrored when the selection
+  distinguishable from "never selected" (`GET /api/shares/{id}/available`). Adding the
+  path to the selection materializes it on the next cycle. A path already mirrored when the selection
   starts excluding it keeps its file and its row — nothing is deleted and no tombstone is
   written — and a path that is absent because of the selection never produces a delete or a
   tombstone, on a read share or a write share: a row with no local file behind it is dropped
@@ -192,6 +192,36 @@ rewind and no watermark to store.
   `the_retry_ledger_still_means_unreachable`), `sync::blob_demotion::tests`
   (`a_demoted_pair_expires_after_the_ttl`, `demotion_is_per_hash`,
   `the_set_is_bounded_and_evicts_the_least_recent`).
+- **SYNC-015 (MUST).** `.kinhive-select` is an inclusion list. `+ path` includes, `- path`
+  excludes, and the most specific matching rule wins — more matched path segments beats fewer,
+  and on a tie the later rule wins. No directory prunes its subtree, so a `-` below a `+` carves
+  out an exception and a `+` below a `-` restores one. A `+` naming a directory is recursive and
+  open-ended: it covers every path below it, including paths published after the selection was
+  written. A `+` naming a file is exact: a file published beside it is not selected. A path no
+  rule names is not selected. A rule without `+`/`-` is a parse error reported with the offending
+  line number; a file that does not parse selects nothing — a typo must never fall back to
+  downloading the whole Space — while a missing file still selects everything and an empty file
+  selects nothing. The grammar is deliberately asymmetric with `.kinhiveignore`, which keeps
+  gitignore's subtree pruning: a negation below an excluded directory must not publish what the
+  owner considered hidden, while download selection has to express "this folder minus one
+  subfolder" and "exactly these files". Enforcing tests:
+  `packages/backend/tests/selective_sync.rs` (`a_folder_rule_picks_up_files_published_later`,
+  `a_file_rule_does_not_pick_up_new_siblings`,
+  `a_negation_inside_an_included_folder_carves_out_a_subtree`,
+  `an_unparseable_selection_downloads_nothing`), `fs::selection::tests`
+  (`a_folder_rule_is_recursive_and_a_file_rule_is_exact`,
+  `the_most_specific_rule_wins_without_pruning`, `malformed_files_name_the_offending_line`,
+  `an_empty_file_selects_nothing_but_a_missing_file_selects_all`,
+  `the_selection_file_is_never_selected`,
+  `an_unparseable_file_selects_nothing_and_keeps_the_error`, `refresh_tracks_rule_changes`).
+- **SYNC-016 (MUST).** The selection is readable and writable through the API, and the file stays
+  the source of truth: `GET /api/shares/{id}/selection` answers the stored text and one row per
+  rule with the number of manifest paths it matches and whether a later rule overrides it; `PUT /api/shares/{id}/selection` validates the submitted text before writing, writes it
+  atomically inside the mirror root through the containment-checked root handle, and answers the
+  same shape plus the paths the change starts and stops downloading. A rejected text writes
+  nothing. Enforcing tests: `packages/backend/tests/selection_api.rs`
+  (`selection_round_trips_through_the_api`, `an_invalid_selection_is_rejected_without_writing`,
+  `a_share_without_a_mirror_root_answers_404`).
 
 ## § Zero-Byte File Handling
 

@@ -63,6 +63,8 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         handlers::shares::share_conflicts,
         handlers::shares::share_available,
         handlers::shares::share_compat,
+        handlers::selection::share_selection,
+        handlers::selection::share_selection_update,
         handlers::shares::conflict_resolve,
         handlers::shares::conflict_resolve_all,
         handlers::invites::invite_create,
@@ -105,6 +107,10 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         SyncConflictRecord,
         CompatEntryRecord,
         AvailableEntryRecord,
+        SelectionRuleRecord,
+        ShareSelectionResponse,
+        ShareSelectionUpdateInput,
+        ShareSelectionUpdateResponse,
         crate::sync::NameMappingReason,
         ConflictResolveInput,
         ConflictResolveResponse,
@@ -183,6 +189,11 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/shareConflicts", get(share_conflicts))
         .route("/api/shares/{id}/available", get(share_available))
         .route("/api/shares/{id}/compat", get(share_compat))
+        .route(
+            "/api/shares/{id}/selection",
+            get(handlers::selection::share_selection)
+                .put(handlers::selection::share_selection_update),
+        )
         .route("/api/conflicts/resolve", post(conflict_resolve))
         .route("/api/conflicts/resolve-all", post(conflict_resolve_all))
         .route("/api/invites/create", post(invite_create))

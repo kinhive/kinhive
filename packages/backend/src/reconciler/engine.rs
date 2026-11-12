@@ -1,5 +1,5 @@
 use super::ReconcilerConfig;
-use crate::fs::ignore_patterns::SelectionMatcher;
+use crate::fs::selection::SelectionMatcher;
 use crate::mirror_state::{ConflictKind, MirrorEntry, PathKind, SyncConflict};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;

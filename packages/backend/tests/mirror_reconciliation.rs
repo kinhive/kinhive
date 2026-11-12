@@ -5,7 +5,7 @@
 //! - Reader local extras that block incoming shared paths
 //! - Proper conflict detection and recording
 
-use kinhive_backend::fs::ignore_patterns::SelectionMatcher;
+use kinhive_backend::fs::selection::SelectionMatcher;
 use kinhive_backend::mirror_state::{ConflictKind, MirrorEntry, PathKind};
 use kinhive_backend::reconciler::{
     IncomingManifestEntry, ReconciliationAction, ReconciliationInput, plan_reconciliation,

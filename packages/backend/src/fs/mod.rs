@@ -13,6 +13,7 @@
 
 pub mod ignore_patterns;
 pub mod notify_adapter;
+pub mod selection;
 pub mod validation;
 pub mod watcher;
 pub mod watcher_config;

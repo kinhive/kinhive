@@ -78,14 +78,14 @@ names are distinct so one word never carries two meanings depending on capabilit
 - **WATCH-003 (MUST).** The root `.kinhiveignore` is local policy and never published; nested
   files with the same name are ordinary files. Enforcing tests: `fs::ignore_patterns::tests`
   (`ignore_file_itself_is_never_published`).
-- **WATCH-010 (MUST).** `.kinhive-select` follows the same gitignore syntax and is local policy at
-  the read-mirror root: it selects what the node downloads and is never published or mirrored. A
-  write-capable share that carries one does not publish it either — it is a reserved local-only
-  name at the share root (DOC-KEY-012) — while a nested file with the same name is an ordinary
-  file. Enforcing tests: `fs::ignore_patterns::tests`
-  (`selection_selects_everything_it_does_not_match`,
-  `selection_never_selects_its_own_file_and_tracks_changes`,
-  `selection_refresh_detects_same_size_rewrite_within_single_mtime_tick`),
+- **WATCH-010 (MUST).** `.kinhive-select` is local policy at the read-mirror root: it selects what
+  the node downloads and is never published or mirrored. It is an inclusion list
+  (`specs/sync-reconciliation.md` SYNC-015). A write-capable share that carries one does not
+  publish it either — it is a reserved local-only name at the share root (DOC-KEY-012) — while a
+  nested file with the same name is an ordinary file. Enforcing tests: `fs::selection::tests`
+  (`a_folder_rule_is_recursive_and_a_file_rule_is_exact`,
+  `the_selection_file_is_never_selected`,
+  `refresh_detects_a_same_size_rewrite_within_one_mtime_tick`),
   `packages/backend/tests/selective_sync.rs` (`the_selection_file_is_never_published`),
   `fs::watcher::tests` (`the_selection_file_is_never_published_from_a_share_root`).
 - The reserved local-only names of DOC-KEY-012 (`specs/sync-reconciliation.md`) are skipped

@@ -2,7 +2,7 @@ use super::ReconcilerConfig;
 use super::engine::{
     IncomingManifestEntry, ReconciliationAction, ReconciliationEvent, SortMergeReconciler,
 };
-use crate::fs::ignore_patterns::SelectionMatcher;
+use crate::fs::selection::SelectionMatcher;
 use crate::mirror_state::{MirrorEntry, MirrorEntryCursor, SyncConflict};
 use std::collections::HashSet;
 
@@ -502,7 +502,9 @@ mod tests {
     // ── Selection ─────────────────────────────────────────────────────────
 
     fn selection(patterns: &str) -> SelectionMatcher {
-        SelectionMatcher::from_rules(crate::fs::ignore_patterns::IgnoreRules::parse(patterns))
+        SelectionMatcher::from_rules(
+            crate::fs::selection::SelectionRules::parse(patterns).expect("selection rules"),
+        )
     }
 
     fn available_entry(share_id: &str, path: &str, hash: &str, rev: &str) -> MirrorEntry {
@@ -529,7 +531,7 @@ mod tests {
                 make_manifest_entry("skip.iso", "hash-skip", "r1"),
             ],
             known_local_extras: vec![],
-            selection: selection("*.iso\n"),
+            selection: selection("+ *\n- *.iso\n"),
         };
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
 
@@ -589,7 +591,7 @@ mod tests {
             current_tracked_entries: vec![available_entry("s1", "skip.iso", "hash-1", "r1")],
             incoming_manifest: vec![make_manifest_entry("skip.iso", "hash-1", "r1")],
             known_local_extras: vec![],
-            selection: selection("*.iso\n"),
+            selection: selection("+ *\n- *.iso\n"),
         };
         let plan = plan_reconciliation_with_config(unchanged, ReconcilerConfig::low_memory());
         assert!(plan.actions.is_empty(), "{:?}", plan.actions);
@@ -599,7 +601,7 @@ mod tests {
             current_tracked_entries: vec![available_entry("s1", "skip.iso", "hash-1", "r1")],
             incoming_manifest: vec![make_manifest_entry("skip.iso", "hash-2", "r2")],
             known_local_extras: vec![],
-            selection: selection("*.iso\n"),
+            selection: selection("+ *\n- *.iso\n"),
         };
         let plan = plan_reconciliation_with_config(changed, ReconcilerConfig::low_memory());
         assert_eq!(plan.actions.len(), 1, "{:?}", plan.actions);
@@ -628,7 +630,7 @@ mod tests {
             )],
             incoming_manifest: vec![make_manifest_entry("keep.iso", "hash-1", "r1")],
             known_local_extras: vec![],
-            selection: selection("*.iso\n"),
+            selection: selection("+ *\n- *.iso\n"),
         };
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
         assert!(
@@ -648,7 +650,7 @@ mod tests {
             current_tracked_entries: vec![available_entry("s1", "skip.iso", "hash-1", "r1")],
             incoming_manifest: vec![],
             known_local_extras: vec![],
-            selection: selection("*.iso\n"),
+            selection: selection("+ *\n- *.iso\n"),
         };
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
         assert_eq!(plan.actions.len(), 1, "{:?}", plan.actions);
@@ -681,7 +683,7 @@ mod tests {
             )],
             incoming_manifest: vec![make_manifest_entry("new.iso", "hash-x", "r2")],
             known_local_extras: vec![],
-            selection: selection("*.iso\n"),
+            selection: selection("+ *\n- *.iso\n"),
         };
         let plan = plan_reconciliation_with_config(input, ReconcilerConfig::default());
 
