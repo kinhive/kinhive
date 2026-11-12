@@ -303,13 +303,15 @@ On each enforcement cycle:
   where `AuthHook::disconnect_peer` closes the peer's tracked connections and the same call is
   a no-op in Open mode. The connection registry is diagnostic in both modes —
   `AuthHook::live_connections` reports a peer's selected path, which `/api/sharePeers` exposes
-  — and enforcement-only in Strict mode. Bound tests:
-  `open_mode_revocation_keeps_the_live_connection` (in Open mode the connection is still up
-  1 s after the revocation and `disconnect_peer` closes nothing),
-  `strict_mode_revocation_closes_the_live_connection` (the peer observes the close within
-  5 s) in packages/backend/tests/auth_hook.rs, and
+  — and enforcement-only in Strict mode; departed peers whose weak handles have all dropped are
+  pruned from the registry so ephemeral connections in Open mode cannot grow it without bound.
+  Bound tests: `open_mode_revocation_keeps_the_live_connection` (in Open mode the connection is
+  still up 1 s after the revocation and `disconnect_peer` closes nothing),
+  `strict_mode_revocation_closes_the_live_connection` (the peer observes the close within 5 s),
+  and `departed_peers_are_pruned_from_the_connection_registry` in
+  `packages/backend/tests/auth_hook.rs`, plus
   `revoked_peer_in_open_mode_keeps_its_connection_and_new_fetch_is_denied`
-  (packages/backend/tests/revocation_transport.rs) on real endpoints: a joined peer, revoked,
+  (`packages/backend/tests/revocation_transport.rs`) on real endpoints: a joined peer, revoked,
   keeps its connection while a blob published after the revocation is refused and never
   reaches its store.
 

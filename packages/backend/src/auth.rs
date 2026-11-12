@@ -161,24 +161,49 @@ impl AuthHook {
     /// Live connections to a peer, pruned of dead handles.
     ///
     /// Strong [`Connection`]s are safe to inspect (paths, ALPN) without keeping
-    /// them alive past their natural lifetime.
+    /// them alive past their natural lifetime. When no live handles remain for
+    /// `id`, its entry is dropped so departed peers do not stay in the map.
     pub fn live_connections(&self, id: &EndpointId) -> Vec<Connection> {
         let mut conns = self.connections.write().expect("auth connections poisoned");
-        let handles = match conns.get_mut(id) {
-            Some(h) => h,
-            None => return Vec::new(),
+        let Some(handles) = conns.get_mut(id) else {
+            return Vec::new();
         };
-        handles.retain(|h| h.upgrade().is_some());
-        handles.iter().filter_map(|h| h.upgrade()).collect()
+        let mut live = Vec::with_capacity(handles.len());
+        handles.retain(|h| match h.upgrade() {
+            Some(conn) => {
+                live.push(conn);
+                true
+            }
+            None => false,
+        });
+        if handles.is_empty() {
+            conns.remove(id);
+        }
+        live
     }
 
     /// Record a connection for a peer (called from `after_handshake`).
+    ///
+    /// Sweeps dead weak handles across all tracked peers so ephemeral
+    /// connecting `EndpointId`s in Open mode cannot grow the map without bound.
     fn track_connection(&self, id: EndpointId, handle: WeakConnectionHandle) {
         let mut conns = self.connections.write().expect("auth connections poisoned");
-        let entry = conns.entry(id).or_default();
-        // Prune stale handles while we're here
-        entry.retain(|h| h.upgrade().is_some());
-        entry.push(handle);
+        conns.retain(|_, handles| {
+            handles.retain(|h| h.upgrade().is_some());
+            !handles.is_empty()
+        });
+        conns.entry(id).or_default().push(handle);
+    }
+
+    /// Number of peer entries currently present in the connection registry.
+    ///
+    /// Exposed so tests can assert that departed peers do not accumulate empty
+    /// or dead map entries over the node's lifetime.
+    pub fn tracked_connection_peers(&self) -> usize {
+        self.connections
+            .read()
+            .expect("auth connections poisoned")
+            .len()
     }
 
     /// Return the number of whitelisted peers.
