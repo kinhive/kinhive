@@ -907,10 +907,7 @@ export interface components {
             error?: string | null;
             /** @description Manifest paths the selection keeps off disk. */
             excludedPaths: number;
-            /**
-             * @description Parsed rules. A v1 file reports its exclusion patterns as `exclude`
-             *     rules and never reports `overridden`.
-             */
+            /** @description Parsed rules, one row per `+`/`-` line in file order. */
             rules: components["schemas"]["SelectionRuleRecord"][];
             /** @description Manifest paths the selection downloads. */
             selectedPaths: number;

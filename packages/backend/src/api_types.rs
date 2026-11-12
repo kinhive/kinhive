@@ -339,8 +339,7 @@ pub struct ShareSelectionResponse {
     pub share_id: String,
     /// The file text exactly as stored; empty when there is no file.
     pub text: String,
-    /// Parsed rules. A v1 file reports its exclusion patterns as `exclude`
-    /// rules and never reports `overridden`.
+    /// Parsed rules, one row per `+`/`-` line in file order.
     pub rules: Vec<SelectionRuleRecord>,
     /// Manifest paths the selection keeps off disk.
     pub excluded_paths: usize,

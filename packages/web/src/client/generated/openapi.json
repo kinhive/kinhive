@@ -2432,7 +2432,7 @@
             "items": {
               "$ref": "#/components/schemas/SelectionRuleRecord"
             },
-            "description": "Parsed rules. A v1 file reports its exclusion patterns as `exclude`\nrules and never reports `overridden`."
+            "description": "Parsed rules, one row per `+`/`-` line in file order."
           },
           "selectedPaths": {
             "type": "integer",

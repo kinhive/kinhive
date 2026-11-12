@@ -54,6 +54,10 @@ meanings depending on capability.
 
 ## Decisions taken
 
+> **Superseded in part by #438.** The selection file is an inclusion list parsed by
+> `fs::selection.rs`; `SelectionMatcher` no longer wraps `IgnoreRules`. The projection, cursor and
+> demotion decisions below still hold.
+
 - **Selection is a second matcher, not a flag on `IgnoreMatcher`.** `SelectionMatcher` wraps the
   same `IgnoreRules` and inverts the meaning: `selects_rel` answers "download this", and the root
   selection file is never selected. Sharing the parser keeps one gitignore implementation.
