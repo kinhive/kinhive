@@ -277,7 +277,7 @@ pub async fn sync_read_mirror_once(
         }
         // The selection file is local policy at the mirror root: it is never a
         // mirror entry, so it cannot block an incoming shared path.
-        if rel_path == crate::fs::ignore_patterns::SELECT_FILE_NAME {
+        if rel_path == crate::fs::selection::SELECT_FILE_NAME {
             continue;
         }
         if state
@@ -458,7 +458,7 @@ pub async fn sync_read_mirror_once(
     // The selection is local policy at the mirror root and is re-read every
     // cycle: turning it off re-plans the paths from the document, so no cursor
     // has to be rewound.
-    let selection = crate::fs::ignore_patterns::SelectionMatcher::load(&root_path).await;
+    let selection = crate::fs::selection::SelectionMatcher::load(&root_path).await;
 
     let plan = crate::reconciler::plan_reconciliation_from_cursor_with_config(
         share_id.clone(),

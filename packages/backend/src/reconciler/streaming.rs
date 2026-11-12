@@ -7,7 +7,7 @@
 
 use super::ReconcilerConfig;
 use super::engine::{IncomingManifestEntry, ReconciliationEvent, SortMergeReconciler};
-use crate::fs::ignore_patterns::SelectionMatcher;
+use crate::fs::selection::SelectionMatcher;
 use crate::mirror_state::MirrorEntry;
 use std::collections::HashSet;
 

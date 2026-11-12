@@ -293,6 +293,58 @@ pub struct AvailableEntryRecord {
     pub last_seen_revision: Option<String>,
 }
 
+/// One parsed rule of a selection file, with what it currently matches.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectionRuleRecord {
+    /// `include` for a `+` rule, `exclude` for a `-` rule.
+    pub effect: String,
+    /// The rule as written, without its `+`/`-` prefix.
+    pub pattern: String,
+    /// Manifest paths this rule matches.
+    pub matched_paths: usize,
+    /// Whether a later rule overrides this one for at least one matched path.
+    pub overridden: bool,
+}
+
+/// The effective download selection of one share: the file as stored and what
+/// each rule currently does.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareSelectionResponse {
+    pub share_id: String,
+    /// The file text exactly as stored; empty when there is no file.
+    pub text: String,
+    /// Parsed rules. A v1 file reports its exclusion patterns as `exclude`
+    /// rules and never reports `overridden`.
+    pub rules: Vec<SelectionRuleRecord>,
+    /// Manifest paths the selection keeps off disk.
+    pub excluded_paths: usize,
+    /// Manifest paths the selection downloads.
+    pub selected_paths: usize,
+    /// Set when the stored file does not parse; the selection then downloads
+    /// nothing until it is fixed.
+    pub error: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareSelectionUpdateInput {
+    /// The complete selection text, written verbatim after validation.
+    pub text: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareSelectionUpdateResponse {
+    pub selection: ShareSelectionResponse,
+    /// Paths the new selection starts downloading on the next cycle.
+    pub newly_selected: Vec<String>,
+    /// Paths the new selection stops downloading. Nothing is deleted: these
+    /// keep their files and their metadata until a later cycle frees them.
+    pub newly_deselected: Vec<String>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncConflictRecord {

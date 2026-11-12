@@ -251,6 +251,13 @@ export const ProviderStats = z.object({
 	unique_providers: z.number().int().min(0),
 });
 
+export const SelectionRuleRecord = z.object({
+	effect: z.string(),
+	matchedPaths: z.number().int().min(0),
+	overridden: z.boolean(),
+	pattern: z.string(),
+});
+
 export const Share = z.object({
 	capability: ShareCapability,
 	createdAt: z.string().nullable().optional(),
@@ -275,6 +282,25 @@ export const SharePeerResponse = z.object({
 export const ShareRemoveInput = z.object({
 	purge: z.boolean().optional(),
 	shareId: z.string(),
+});
+
+export const ShareSelectionResponse = z.object({
+	error: z.string().nullable().optional(),
+	excludedPaths: z.number().int().min(0),
+	rules: z.array(SelectionRuleRecord),
+	selectedPaths: z.number().int().min(0),
+	shareId: z.string(),
+	text: z.string(),
+});
+
+export const ShareSelectionUpdateInput = z.object({
+	text: z.string(),
+});
+
+export const ShareSelectionUpdateResponse = z.object({
+	newlyDeselected: z.array(z.string()),
+	newlySelected: z.array(z.string()),
+	selection: ShareSelectionResponse,
 });
 
 export const SyncPhase = z.enum(["queued", "discovering-local-state", "fetching-manifest", "applying-plan", "completed", "error"]);
@@ -396,10 +422,14 @@ export const schemas = {
 	PeerSessionResponse,
 	PeerShareRevokeInput,
 	ProviderStats,
+	SelectionRuleRecord,
 	Share,
 	ShareCreateInput,
 	SharePeerResponse,
 	ShareRemoveInput,
+	ShareSelectionResponse,
+	ShareSelectionUpdateInput,
+	ShareSelectionUpdateResponse,
 	SyncPhase,
 	ShareSyncProgressResponse,
 	SyncConflictRecord,

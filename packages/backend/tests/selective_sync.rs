@@ -24,7 +24,7 @@ use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
 use iroh_docs::store::Query;
 
 use kinhive_backend::domain::trust_reducer::TrustCaps;
-use kinhive_backend::fs::ignore_patterns::SELECT_FILE_NAME;
+use kinhive_backend::fs::selection::SELECT_FILE_NAME;
 use kinhive_backend::handlers::join_pipeline::joined_space_policy;
 use kinhive_backend::mirror_state::{MirrorStateStore, PathKind};
 use kinhive_backend::services::share_service::sync_read_mirror_once;
@@ -41,6 +41,8 @@ struct Joined {
     cluster: TestDownloadCluster,
     space: String,
     replica: iroh_docs::api::Doc,
+    owner_doc: iroh_docs::api::Doc,
+    owner_author: iroh_docs::AuthorId,
     root: tempfile::TempDir,
 }
 
@@ -108,6 +110,8 @@ impl Joined {
             cluster,
             space,
             replica,
+            owner_doc: doc,
+            owner_author: author,
             root: tempfile::tempdir()?,
         })
     }
@@ -123,6 +127,26 @@ impl Joined {
     /// Write the selection file at the mirror root.
     async fn select(&self, patterns: &str) -> Result<()> {
         tokio::fs::write(self.root().join(SELECT_FILE_NAME), patterns).await?;
+        Ok(())
+    }
+
+    /// Publish a file on the owner side after the join, the way a live Space
+    /// gains content.
+    async fn publish(&self, path: &str, content: &[u8]) -> Result<()> {
+        let payload = Bytes::copy_from_slice(content);
+        self.cluster
+            .ingest_blob_for(1, 0, &self.space, payload.clone())
+            .await?;
+        self.owner_doc
+            .set_bytes(
+                self.owner_author,
+                format!("meta:file:{path}"),
+                Bytes::from(format!("{{\"size\":{}}}", content.len())),
+            )
+            .await?;
+        self.owner_doc
+            .set_bytes(self.owner_author, format!("file:{path}"), payload)
+            .await?;
         Ok(())
     }
 
@@ -194,6 +218,119 @@ impl Joined {
     }
 }
 
+/// A `+ folder/` rule keeps the folder open: a file the owner publishes after
+/// the join is materialized without touching the selection.
+///
+/// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-015)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_rule_picks_up_files_published_later() -> Result<()> {
+    let joined = Joined::start(&[("photos/a.jpg", b"a"), ("notes.txt", b"n")]).await?;
+    joined.select("+ photos/\n").await?;
+
+    joined.cycle().await?;
+    assert_eq!(
+        joined.tree()?.keys().cloned().collect::<Vec<_>>(),
+        vec!["photos/a.jpg".to_string()],
+        "only the selected folder is mirrored"
+    );
+
+    joined.publish("photos/late.jpg", b"late").await?;
+    joined.cycle().await?;
+
+    let tree = joined.tree()?;
+    assert_eq!(
+        tree.get("photos/late.jpg").map(Vec::as_slice),
+        Some(b"late".as_slice()),
+        "a file added to a selected folder arrives with no selection change"
+    );
+    assert!(
+        !tree.contains_key("notes.txt"),
+        "a path outside the selection stays off disk"
+    );
+    Ok(())
+}
+
+/// A `+ file` rule is closed: a file published beside it in the same folder
+/// stays available and is never fetched.
+///
+/// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-015)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_rule_does_not_pick_up_new_siblings() -> Result<()> {
+    let joined = Joined::start(&[("docs/a.pdf", b"a"), ("docs/b.pdf", b"b")]).await?;
+    joined.select("+ docs/a.pdf\n").await?;
+
+    joined.cycle().await?;
+    assert_eq!(
+        joined.tree()?.keys().cloned().collect::<Vec<_>>(),
+        vec!["docs/a.pdf".to_string()],
+        "only the named file is materialized"
+    );
+
+    joined.publish("docs/new.pdf", b"new").await?;
+    joined.cycle().await?;
+
+    let tree = joined.tree()?;
+    assert_eq!(
+        tree.keys().cloned().collect::<Vec<_>>(),
+        vec!["docs/a.pdf".to_string()],
+        "a new sibling of a named file stays off disk"
+    );
+    assert!(
+        joined
+            .available()
+            .await?
+            .contains(&"docs/new.pdf".to_string()),
+        "the new sibling is still known as available"
+    );
+    Ok(())
+}
+
+/// A `-` below a `+` carves out a subtree while the rest of the folder keeps
+/// syncing.
+///
+/// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-015)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_negation_inside_an_included_folder_carves_out_a_subtree() -> Result<()> {
+    let joined = Joined::start(&[
+        ("photos/keep.jpg", b"keep"),
+        ("photos/raw/skip.cr3", b"skip"),
+    ])
+    .await?;
+    joined.select("+ photos/\n- photos/raw/\n").await?;
+
+    joined.cycle().await?;
+
+    let tree = joined.tree()?;
+    assert_eq!(
+        tree.keys().cloned().collect::<Vec<_>>(),
+        vec!["photos/keep.jpg".to_string()],
+        "the carved-out subtree is not materialized"
+    );
+    assert!(
+        !joined.holds_blob("photos/raw/skip.cr3").await?,
+        "the carved-out blob is never fetched"
+    );
+    Ok(())
+}
+
+/// An unparseable selection file selects nothing and reports the error, so a
+/// typo cannot trigger a full download.
+///
+/// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-015)
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unparseable_selection_downloads_nothing() -> Result<()> {
+    let joined = Joined::start(&[("keep.txt", b"keep"), ("skip.bin", b"skip")]).await?;
+    joined.select("not-a-rule\n").await?;
+
+    joined.cycle().await?;
+
+    assert!(
+        joined.tree()?.is_empty(),
+        "a broken selection must not fall back to downloading everything"
+    );
+    Ok(())
+}
+
 /// A path matched by `.kinhive-select` is never fetched and never
 /// materialized; the selected path beside it is.
 ///
@@ -201,7 +338,7 @@ impl Joined {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_selected_out_path_is_never_fetched() -> Result<()> {
     let joined = Joined::start(&[("keep.txt", b"keep me"), ("skip.bin", b"skip me")]).await?;
-    joined.select("skip.bin\n").await?;
+    joined.select("+ *\n- skip.bin\n").await?;
 
     joined.cycle().await?;
 
@@ -234,7 +371,7 @@ async fn a_selected_out_path_is_never_fetched() -> Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn selection_metadata_stays_visible() -> Result<()> {
     let joined = Joined::start(&[("keep.txt", b"keep me"), ("skip.bin", b"skip me")]).await?;
-    joined.select("skip.bin\n").await?;
+    joined.select("+ *\n- skip.bin\n").await?;
 
     joined.cycle().await?;
 
@@ -269,20 +406,20 @@ async fn selection_metadata_stays_visible() -> Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn removing_a_pattern_materializes_the_path() -> Result<()> {
     let joined = Joined::start(&[("keep.txt", b"keep me"), ("skip.bin", b"skip me")]).await?;
-    joined.select("skip.bin\n").await?;
+    joined.select("+ *\n- skip.bin\n").await?;
     joined.cycle().await?;
     assert_eq!(joined.available().await?, vec!["skip.bin".to_string()]);
 
-    // Turning the selection off is enough: the next cycle re-plans from the
+    // Widening the selection is enough: the next cycle re-plans from the
     // document, so no cursor is rewound and no watermark is stored.
-    joined.select("").await?;
+    joined.select("+ *\n").await?;
     joined.cycle().await?;
 
     let tree = joined.tree()?;
     assert_eq!(
         tree.get("skip.bin").map(Vec::as_slice),
         Some(b"skip me".as_slice()),
-        "the path must materialize on the cycle after the pattern is removed"
+        "the path must materialize on the cycle after the rule stops excluding it"
     );
     let entry = joined
         .entry("skip.bin")
@@ -311,7 +448,7 @@ async fn ignoring_a_synced_path_keeps_the_file() -> Result<()> {
         Some(b"keep me".as_slice())
     );
 
-    joined.select("keep.txt\n").await?;
+    joined.select("+ keep.txt\n").await?;
     joined.cycle().await?;
 
     let tree = joined.tree()?;
@@ -348,7 +485,7 @@ async fn ignoring_a_synced_path_keeps_the_file() -> Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_selected_out_path_produces_no_tombstone() -> Result<()> {
     let joined = Joined::start(&[("keep.txt", b"keep me"), ("skip.bin", b"skip me")]).await?;
-    joined.select("skip.bin\n").await?;
+    joined.select("+ *\n- skip.bin\n").await?;
     joined.cycle().await?;
     assert_eq!(joined.available().await?, vec!["skip.bin".to_string()]);
 
@@ -409,7 +546,7 @@ async fn a_shared_blob_is_fetched_once() -> Result<()> {
         ("excluded.txt", b"shared payload"),
     ])
     .await?;
-    joined.select("excluded.txt\n").await?;
+    joined.select("+ *\n- excluded.txt\n").await?;
 
     joined.cycle().await?;
 
@@ -443,7 +580,7 @@ async fn a_shared_blob_is_fetched_once() -> Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_selection_file_is_never_published() -> Result<()> {
     let joined = Joined::start(&[("keep.txt", b"keep me")]).await?;
-    joined.select("keep.txt\n").await?;
+    joined.select("+ keep.txt\n").await?;
     joined.cycle().await?;
 
     // The mirror root still carries the local policy file...

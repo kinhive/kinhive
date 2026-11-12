@@ -315,9 +315,32 @@ dostępną liczbę bajtów.
 
 ### Składnia i obsługiwane wzorce
 
-`.kinhive-select` używa składni wykluczeń gitignore: **każda ścieżka, która nie pasuje do żadnej
-reguły, jest pobierana**. Brak pliku, pusty plik lub plik niebędący poprawnym UTF-8 oznacza
-pobranie całego Space.
+`.kinhive-select` to lista wyboru: jedna reguła na linię, `+ ścieżka` pobiera, `- ścieżka` nie
+pobiera.
+
+```gitignore
++ photos/
++ docs/a.pdf
+- photos/raw/
+```
+
+- `+` wskazujące **katalog** działa rekurencyjnie i otwarcie: obejmuje wszystko poniżej, także pliki
+  opublikowane później. To jest to, czego chcesz dla folderu, który wciąż rośnie.
+- `+` wskazujące **plik** jest dokładne: plik opublikowany obok niego _nie_ zostanie pobrany. To jest
+  to, czego chcesz dla ręcznie wybranego zestawu.
+- Wygrywa reguła **najbardziej szczegółowa** — więcej segmentów ścieżki bije mniej, a przy remisie
+  wygrywa reguła późniejsza. Dzięki temu `- photos/raw/` wycina jeden podkatalog z `+ photos/`,
+  a późniejsze `+` przywraca poddrzewo.
+- Ścieżka, której nie nazywa żadna reguła, **nie** jest pobierana.
+- Plik, którego nie da się sparsować, nie pobiera **nic** (nigdy nie cofa się do całego Space),
+  a komunikat wskazuje numer błędnej linii. Brak pliku oznacza mirror całego Space, a plik pusty —
+  brak pobierania.
+
+Same ścieżki używają składni gitignore: wzorzec bez `/` dopasowuje na dowolnej głębokości,
+początkowy lub wewnętrzny `/` kotwiczy go w katalogu głównym Space, `*` dopasowuje w obrębie
+jednego segmentu, `?` pojedynczy znak, `[a-z]` klasę znaków, a `**` przeskakuje katalogi.
+
+Webowe UI czyta i zapisuje ten plik przez `GET`/`PUT /api/shares/<space-id>/selection`.
 
 - Puste linie i komentarze zaczynające się od `#` są pomijane (`\#` oraz `\!` dopasowują dosłowne
   początkowe `#` i `!`; końcowe spacje są obcinane, chyba że poprzedzono je odwrotnym ukośnikiem
@@ -337,8 +360,11 @@ pobranie całego Space.
     wykluczonego katalogu nadrzędnego (`raw/` a po nim `!raw/keep.mov` nadal wyklucza
     `raw/keep.mov`).
 
-Aby pobrać **tylko** jeden podfolder (np. `projects/2026/`) z ogromnego Space, wyklucz wszystko w
-katalogu głównym i odblokuj kolejno każdy katalog na ścieżce przed odblokowaniem jego zawartości:
+Aby pobrać **tylko** jeden podfolder z ogromnego Space, wystarczy jedna linia:
+
+```gitignore
++ projects/2026/
+```
 
 ```gitignore
 # Wyklucz domyślnie wszystko, a następnie włącz projects/2026/

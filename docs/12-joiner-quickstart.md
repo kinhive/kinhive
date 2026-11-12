@@ -304,8 +304,32 @@ fetching the first blob and reports both the required and available byte counts 
 
 ### Syntax and supported patterns
 
-`.kinhive-select` uses gitignore exclusion syntax: **every path that does not match a rule is
-downloaded**. A missing, empty, or non-UTF-8 file selects the entire Space.
+`.kinhive-select` is an inclusion list: one rule per line, `+ path` downloads and `- path` does
+not.
+
+```gitignore
++ photos/
++ docs/a.pdf
+- photos/raw/
+```
+
+- A `+` naming a **folder** is recursive and open-ended: it covers everything below it, including
+  files the owner publishes later. This is what you want for a folder that keeps growing.
+- A `+` naming a **file** is exact: a file published beside it is _not_ downloaded. This is what
+  you want for a hand-picked set.
+- The **most specific** matching rule wins — more path segments beats fewer, and on a tie the later
+  rule wins. So `- photos/raw/` carves one subfolder out of `+ photos/`, and a later `+` restores a
+  subtree.
+- A path no rule names is **not** downloaded.
+- A file that does not parse downloads **nothing** (it never falls back to the whole Space), and
+  the error names the offending line. A missing file mirrors the whole Space; an empty one mirrors
+  nothing.
+
+Patterns use gitignore syntax for the path itself: a pattern without `/` matches at any depth, a
+leading or interior `/` anchors it to the Space root, `*` matches within one segment, `?` one
+character, `[a-z]` a character class, and `**` spans directories.
+
+The web UI reads and writes this file through `GET`/`PUT /api/shares/<space-id>/selection`.
 
 - Blank lines and `#` comments are skipped (`\#` and `\!` match literal leading `#` and `!`;
   unescaped trailing spaces are stripped unless escaped as `\ `).
@@ -322,15 +346,10 @@ downloaded**. A missing, empty, or non-UTF-8 file selects the entire Space.
     a negation **cannot** re-include a file underneath an already-excluded parent directory
     (`raw/` followed by `!raw/keep.mov` still excludes `raw/keep.mov`).
 
-To download **only** one folder (for example `projects/2026/`) out of a huge Space, exclude all
-entries at the root and un-ignore each directory along the path before un-ignoring its contents:
+To download **only** one folder out of a huge Space, one line is enough:
 
 ```gitignore
-# Exclude everything by default, then opt in to projects/2026/
-*
-!projects/
-!projects/2026/
-!projects/2026/**
++ projects/2026/
 ```
 
 ### What happens to selected-out paths

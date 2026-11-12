@@ -18,16 +18,8 @@ use std::path::Path;
 /// copy is configuration; nested files with this name are ordinary files.
 pub const IGNORE_FILE_NAME: &str = ".kinhiveignore";
 
-/// File name of the read-mirror selection file at the mirror root.
-///
-/// A separate name from [`IGNORE_FILE_NAME`] because that file means "do not
-/// publish" on a write-capable share; this one means "do not download" on a
-/// read mirror, and one word must not carry two meanings depending on
-/// capability.
-pub const SELECT_FILE_NAME: &str = ".kinhive-select";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Atom {
+pub(crate) enum Atom {
     Literal(char),
     AnyChar,
     Star,
@@ -38,7 +30,7 @@ enum Atom {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Segment {
+pub(crate) enum Segment {
     DoubleStar,
     Glob(Vec<Atom>),
 }
@@ -103,7 +95,7 @@ impl Rule {
     }
 }
 
-fn segments_match(pattern: &[Segment], path: &[&str]) -> bool {
+pub(crate) fn segments_match(pattern: &[Segment], path: &[&str]) -> bool {
     match pattern.split_first() {
         None => path.is_empty(),
         Some((Segment::DoubleStar, rest)) => {
@@ -190,7 +182,7 @@ fn parse_line(line: &str) -> Option<Rule> {
     })
 }
 
-fn strip_trailing_spaces(s: &str) -> &str {
+pub(crate) fn strip_trailing_spaces(s: &str) -> &str {
     let bytes = s.as_bytes();
     let mut end = bytes.len();
     while end > 0 && bytes[end - 1] == b' ' {
@@ -208,7 +200,7 @@ fn strip_trailing_spaces(s: &str) -> &str {
     &s[..end]
 }
 
-fn compile_segments(pattern: &str) -> Vec<Segment> {
+pub(crate) fn compile_segments(pattern: &str) -> Vec<Segment> {
     pattern
         .split('/')
         .filter(|seg| !seg.is_empty())
@@ -381,82 +373,6 @@ impl IgnoreMatcher {
     }
 }
 
-/// File-backed read-mirror selection: which paths of a joined Space this node
-/// downloads.
-///
-/// The selection is local policy at the mirror root and never travels: it
-/// decides what is fetched and materialized here, not what the node is
-/// authorized to read. The file is parsed with the same gitignore-syntax rules
-/// as `.kinhiveignore`, and it is itself never mirrored.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SelectionMatcher {
-    rules: IgnoreRules,
-    digest: Option<iroh_blobs::Hash>,
-}
-
-impl SelectionMatcher {
-    /// Matcher with no rules: every path is selected.
-    pub fn empty() -> Self {
-        Self::default()
-    }
-
-    pub fn from_rules(rules: IgnoreRules) -> Self {
-        Self {
-            rules,
-            digest: None,
-        }
-    }
-
-    /// Load `<root>/.kinhive-select`. A missing or unreadable file selects
-    /// everything.
-    pub async fn load(root: &Path) -> Self {
-        let mut matcher = Self::empty();
-        matcher.refresh(root).await;
-        matcher
-    }
-
-    /// Re-read the selection file and return `true` when the parsed rules
-    /// changed. Content-addressed via BLAKE3 (`iroh_blobs::Hash::new`) for the
-    /// same reason as `IgnoreMatcher::refresh`: a same-size rewrite inside one
-    /// filesystem `mtime` tick must not be missed.
-    pub async fn refresh(&mut self, root: &Path) -> bool {
-        let path = root.join(SELECT_FILE_NAME);
-        let bytes = match tokio::fs::metadata(&path).await {
-            Ok(meta) if meta.is_file() => tokio::fs::read(&path).await.ok(),
-            _ => None,
-        };
-        let digest = bytes.as_deref().map(iroh_blobs::Hash::new);
-        if digest == self.digest {
-            return false;
-        }
-        let rules = match bytes
-            .as_deref()
-            .and_then(|raw| std::str::from_utf8(raw).ok())
-        {
-            Some(text) => IgnoreRules::parse(text),
-            None => IgnoreRules::default(),
-        };
-        self.digest = digest;
-        if rules != self.rules {
-            self.rules = rules;
-            return true;
-        }
-        false
-    }
-
-    /// Whether `rel_path` (share-relative, `/`-separated) is selected for
-    /// download. The root selection file is never selected — it is local
-    /// policy and is never mirrored.
-    pub fn selects_rel(&self, rel_path: &str, is_dir: bool) -> bool {
-        rel_path != SELECT_FILE_NAME && !self.rules.is_excluded(rel_path, is_dir)
-    }
-
-    /// Whether a wire-form (UTF-8) path is selected for download.
-    pub fn selects_wire(&self, wire: &[u8], is_dir: bool) -> bool {
-        std::str::from_utf8(wire).is_ok_and(|rel| self.selects_rel(rel, is_dir))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -604,133 +520,5 @@ mod tests {
         tokio::fs::remove_file(&path).await.expect("remove");
         assert!(matcher.refresh(dir.path()).await, "file removed");
         assert!(!matcher.excludes_rel("x.txt", false));
-    }
-
-    /// The selection file uses gitignore syntax and selects everything it does
-    /// not match; a missing file selects every path.
-    ///
-    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" (WATCH-010)
-    #[tokio::test]
-    async fn selection_selects_everything_it_does_not_match() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let matcher = SelectionMatcher::load(dir.path()).await;
-        assert!(
-            matcher.selects_rel("anything.bin", false),
-            "no selection file selects every path"
-        );
-
-        tokio::fs::write(
-            dir.path().join(SELECT_FILE_NAME),
-            "*.iso\nmedia/\n!media/keep.mkv\n",
-        )
-        .await
-        .expect("write");
-        let matcher = SelectionMatcher::load(dir.path()).await;
-        assert!(!matcher.selects_rel("big.iso", false));
-        assert!(!matcher.selects_rel("deep/nested/big.iso", false));
-        assert!(!matcher.selects_rel("media/film.mkv", false));
-        assert!(
-            !matcher.selects_rel("media/keep.mkv", false),
-            "an excluded directory still wins over a negation below it"
-        );
-        assert!(matcher.selects_rel("notes.txt", false));
-    }
-
-    /// The selection file itself is never selected, and a changed file is
-    /// re-read as a rules change.
-    ///
-    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" (WATCH-010)
-    #[tokio::test]
-    async fn selection_never_selects_its_own_file_and_tracks_changes() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(SELECT_FILE_NAME);
-        tokio::fs::write(&path, "!*\n").await.expect("write");
-        let mut matcher = SelectionMatcher::load(dir.path()).await;
-
-        assert!(
-            !matcher.selects_rel(SELECT_FILE_NAME, false),
-            "the selection file is local policy and is never mirrored"
-        );
-        assert!(matcher.selects_rel("x.txt", false));
-        assert!(!matcher.refresh(dir.path()).await, "unchanged file");
-
-        tokio::fs::write(&path, "*.bin\n").await.expect("rewrite");
-        assert!(matcher.refresh(dir.path()).await, "rules changed");
-        assert!(!matcher.selects_rel("x.bin", false));
-        assert!(matcher.selects_rel("x.txt", false));
-
-        tokio::fs::remove_file(&path).await.expect("remove");
-        assert!(matcher.refresh(dir.path()).await, "file removed");
-        assert!(matcher.selects_rel("x.bin", false));
-    }
-
-    /// A same-size rewrite that shares the exact same filesystem `mtime` tick
-    /// (simulated explicitly by restoring `mtime`, as happens on coarse-tick
-    /// filesystems) must still be picked up on `refresh`.
-    ///
-    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" [WATCH-002]
-    #[tokio::test]
-    async fn refresh_detects_same_size_rewrite_within_single_mtime_tick() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(IGNORE_FILE_NAME);
-        std::fs::write(&path, "*.log\n").expect("write");
-        let initial_mtime = std::fs::metadata(&path)
-            .expect("meta")
-            .modified()
-            .expect("mtime");
-
-        let mut matcher = IgnoreMatcher::load(dir.path()).await;
-        assert!(matcher.excludes_rel("x.log", false));
-
-        std::fs::write(&path, "*.txt\n").expect("rewrite same size");
-        let file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .expect("open");
-        file.set_times(std::fs::FileTimes::new().set_modified(initial_mtime))
-            .expect("pin mtime to initial tick");
-        drop(file);
-
-        assert!(
-            matcher.refresh(dir.path()).await,
-            "same-size rewrite with identical mtime must still refresh rules"
-        );
-        assert!(!matcher.excludes_rel("x.log", false));
-        assert!(matcher.excludes_rel("x.txt", false));
-    }
-
-    /// The selection file carries the same content-addressed freshness rule as
-    /// `.kinhiveignore`: a same-size rewrite inside one `mtime` tick must still
-    /// be picked up, or a selection change silently fails to re-plan.
-    ///
-    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" [WATCH-010]
-    #[tokio::test]
-    async fn selection_refresh_detects_same_size_rewrite_within_single_mtime_tick() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(SELECT_FILE_NAME);
-        std::fs::write(&path, "*.log\n").expect("write");
-        let initial_mtime = std::fs::metadata(&path)
-            .expect("meta")
-            .modified()
-            .expect("mtime");
-
-        let mut matcher = SelectionMatcher::load(dir.path()).await;
-        assert!(!matcher.selects_rel("x.log", false));
-
-        std::fs::write(&path, "*.txt\n").expect("rewrite same size");
-        let file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .expect("open");
-        file.set_times(std::fs::FileTimes::new().set_modified(initial_mtime))
-            .expect("pin mtime to initial tick");
-        drop(file);
-
-        assert!(
-            matcher.refresh(dir.path()).await,
-            "same-size rewrite with identical mtime must still refresh the selection"
-        );
-        assert!(matcher.selects_rel("x.log", false));
-        assert!(!matcher.selects_rel("x.txt", false));
     }
 }
