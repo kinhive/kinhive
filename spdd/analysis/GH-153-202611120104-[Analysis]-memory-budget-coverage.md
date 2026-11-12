@@ -303,8 +303,16 @@ The two configuration tests do not share a harness. C3 stays in `memory_budget.r
 `RssSampler`, the existing shape). C2 cannot: 50 distinct peers means 50 processes, so it extends
 the process harness (`scripts/e2e-peers.sh` already allocates per-peer ports, data dirs and tokens)
 and samples the node under test from `/proc/<pid>/status`. That is a second, heavier harness in the
-same card, and the measured costs above are why it is sized as an occasional run rather than a
-per-PR gate.
+same card.
+
+**Cadence, decided by the owner: C2 runs periodically for now, not in CI.** The measured costs
+above are the reason — ~3.4 GB of peer memory is affordable on a runner but does not belong in a
+per-batch job while the repository is private and Actions minutes are the binding constraint. The
+revisit is tied to a named trigger rather than a date: **once the repository is public** (#190) the
+cadence question reopens, together with the heavy-suite cadence that #262 already parks on the same
+event — a nightly or weekly `schedule:` run is the likely shape, and C2 would join it. Until then
+C2 is an occasional run recorded in #391's verification log, and the Canvas must state the command
+that runs it rather than assuming CI.
 
 **Recommendation: (c).** A configuration test answers whether the budget holds for the
 configuration as defined; a component test answers whether a structure scales with an input the
@@ -333,9 +341,13 @@ comment next to the constant.
       Measured baseline for the assertion: 0.53 MB per space from a distinct peer, ~93 MB projected
       at 50, so the budget holds today and the test is a guard. Evidence: the test, the measured
       peak and per-space growth, and the peer count actually started.
-      **Sizing note for the Canvas:** 51 processes at ~65 MB each need ~3.4 GB of RAM, so this test
-      cannot run in a 5 GiB container that is also serving other work. It is an occasional run, not
-      a per-PR gate, and the Canvas must state where it runs before the test is written.
+      **Cadence, decided by the owner:** periodic for now, **not** in CI. 51 processes at ~65 MB each
+      need ~3.4 GB of RAM, which does not fit a 5 GiB container already serving other work and does
+      not belong in a per-batch job while the repo is private and Actions minutes are the binding
+      constraint. It rejoins the CI question **once the repository is public** (#190), alongside the
+      heavy-suite cadence #262 parks on the same event (nightly or weekly `schedule:` run). Until
+      then it is an occasional run recorded in #391's verification log, and the Canvas must name the
+      command that runs it rather than assuming CI.
 - [ ] **B — sync session state.** `memory_budget_read_sync_progress_released_on_stop` starts and
       stops sync for up to 50 shares through `ReadSyncManager` and measures residual growth after
       all are stopped. Budget: to be measured. Evidence: the measured residual growth and the
@@ -380,7 +392,9 @@ in #391's log, the way C1 was (34 MB).
 **Default-branch-only suite.** `ci.yml:270` keeps the memory suite off pull requests, so a
 regression in any area above is caught only after merge. Changing that is a separate decision for
 the owner — Actions minutes are scarce in this repository and CI workflows are not modified
-unasked. This card documents the gate; it does not change it.
+unasked. This card documents the gate; it does not change it. C2 is outside CI entirely for now
+(see the cadence decision above), so the two questions — should the in-process suite run on PRs, and
+should C2 join a scheduled run — are separate and neither is answered here.
 
 **Serial execution.** `MEASUREMENT_LOCK` serialises every memory test because RSS is process-wide.
 Six more tests lengthen the suite's wall time linearly; seeding at 100k must stay
@@ -411,5 +425,7 @@ the analysis, but it means the final constants are only known once the tests exi
 - [x] Approach chosen (hybrid) with rejected alternatives recorded.
 - [x] Acceptance criteria are per-area, named and checkable.
 - [x] CI gap recorded as a finding with the owner as decision-maker; no workflow change proposed.
+- [x] C2 cadence decided (periodic, outside CI) with the revisit trigger named: the repository
+      going public (#190), where it joins #262's heavy-suite cadence question.
 - [ ] Component budgets for B–E — open by design: set from the first measurement when the card is
       taken.
