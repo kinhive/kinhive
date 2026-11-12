@@ -337,8 +337,9 @@ pobiera.
   a komunikat wskazuje numer błędnej linii. Brak pliku oznacza mirror całego Space, a plik pusty —
   brak pobierania.
 
-Puste linie i komentarze zaczynające się od `#` są pomijane (`\#` dopasowuje dosłowny początkowy
-`#`; końcowe spacje są obcinane, chyba że poprzedzono je odwrotnym ukośnikiem `\ `).
+Puste linie i komentarze zaczynające się od `#` są pomijane. Linia reguły musi zaczynać się od `+`
+lub `-`; wszystko inne jest błędem parsowania. Nieescapowane końcowe spacje są obcinane, `\ `
+zachowuje jedną, a `\` wewnątrz ścieżki reguły escapuje następny znak.
 
 Ścieżki są dopasowywane do ścieżek względnych Space rozdzielanych znakami `/`, a ścieżka reguły
 używa globów gitignore:
@@ -351,7 +352,9 @@ używa globów gitignore:
   katalogów (`docs/**/*.tmp`).
 - Końcowy `/` (np. `photos/`) nazywa katalog, więc reguła obejmuje całe jego poddrzewo.
 
-Webowe UI czyta i zapisuje ten plik przez `GET`/`PUT /api/shares/<space-id>/selection`.
+Węzeł udostępnia ten plik przez `GET`/`PUT /api/shares/<space-id>/selection`, które raportuje każdą
+regułę wraz z tym, co obecnie dopasowuje, oraz efekt zmiany; przeglądarkowe UI jest wciąż otwarte
+(#436).
 
 Aby pobrać **tylko** jeden podfolder z ogromnego Space, wystarczy jedna reguła:
 
