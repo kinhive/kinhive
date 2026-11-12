@@ -592,10 +592,14 @@ pub async fn sync_read_mirror_once(
         }
 
         if batch_bytes >= byte_budget && !apply_batch.is_empty() {
+            let policy = state
+                .mirror_state
+                .local_name_policy_for_root(&share_id, &root_path);
             let outcome = flush_apply_batch(
                 &root_path,
                 std::mem::take(&mut apply_batch),
                 &mut name_index,
+                policy,
             )
             .await?;
             apply_outcome.compat_entries.extend(outcome.compat_entries);
@@ -605,10 +609,14 @@ pub async fn sync_read_mirror_once(
     }
 
     if !apply_batch.is_empty() {
+        let policy = state
+            .mirror_state
+            .local_name_policy_for_root(&share_id, &root_path);
         let outcome = flush_apply_batch(
             &root_path,
             std::mem::take(&mut apply_batch),
             &mut name_index,
+            policy,
         )
         .await?;
         apply_outcome.compat_entries.extend(outcome.compat_entries);
@@ -777,12 +785,13 @@ async fn flush_apply_batch(
     root_path: &std::path::Path,
     batch: Vec<FsApplyWork>,
     name_index: &mut crate::sync::NameMapIndex,
+    policy: crate::sync::LocalNamePolicy,
 ) -> anyhow::Result<crate::sync::ApplyOutcome> {
     let root_path = root_path.to_path_buf();
     let index = std::mem::take(name_index);
     let (outcome, index) = tokio::task::spawn_blocking(move || {
         let mut index = index;
-        let outcome = crate::sync::apply_batch_with_names(&root_path, batch, &mut index);
+        let outcome = crate::sync::apply_batch_with_policy(&root_path, batch, &mut index, policy);
         (outcome, index)
     })
     .await?;
@@ -2043,7 +2052,16 @@ pub async fn resolve_conflict(
                 .list_name_map(share_id)
                 .await
                 .map_err(|e| AppError::internal(format!("failed to load name map: {e}")))?;
-            let local = crate::sync::NameMapIndex::from_rows(rows).local_path_for(&rel);
+            let mut name_index = crate::sync::NameMapIndex::from_rows(rows);
+            let policy = state
+                .mirror_state
+                .local_name_policy_for_root(share_id, root.canonical());
+            let resolved =
+                crate::sync::resolve_wire_path(&policy, &mut name_index, &rel, |parent| {
+                    root.list_dir(parent)
+                })
+                .map_err(|e| AppError::internal(format!("failed to resolve local path: {e}")))?;
+            let local = resolved.local;
 
             if strategy == ConflictResolveStrategy::KeepBoth
                 && std::fs::symlink_metadata(root.canonical().join(local.to_path())).is_ok()
@@ -2053,6 +2071,15 @@ pub async fn resolve_conflict(
                     .map_err(|e| AppError::internal(format!("failed to rename local file: {e}")))?;
             }
             apply_remote_content(state, share_id, relative_path, &root, &local).await?;
+            for entry in &resolved.entries {
+                state
+                    .mirror_state
+                    .upsert_name_map(share_id, entry)
+                    .await
+                    .map_err(|e| {
+                        AppError::internal(format!("failed to record name map row: {e}"))
+                    })?;
+            }
         }
     }
 
