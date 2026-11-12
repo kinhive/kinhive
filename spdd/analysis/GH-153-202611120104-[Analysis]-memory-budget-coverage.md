@@ -117,17 +117,49 @@ that exists (`memory_budget_mirror_cursor_flat`) covers the mirror-state cursor,
 vector. Nothing exercises 100k manifest entries, which is C3's bound — and C3 is precisely the
 metadata-only path: manifest plus mirror state, no blob transfer.
 
-### B. Concurrent sync sessions (card bullet 2) — not covered; C2 is not
+### B. C2 — idle node, 50 spaces, 50 distinct peers (card bullet 2) — not covered
 
+C2 is the configuration with no test at all, and the owner settled its shape: **"all peers
+reachable" means 50 distinct peer nodes**, not 50 spaces behind one peer. That reading rules out an
+in-process test, because 50 app instances inside the test process would measure the harness rather
+than the node under test. C2 therefore needs a **process-level** test: one node under test plus 50
+peer processes, each with its own data directory, HTTP port, iroh UDP port and admin token, with
+the node under test sampled from `/proc/<pid>/status`.
+
+**Measured** on the debug binary with the existing process harness (`scripts/e2e-peers.sh`, which
+already allocates per-peer ports, data dirs and tokens and drives the API over HTTP):
+
+| Shape                                | Baseline | After   | Growth | Per space |
+| ------------------------------------ | -------- | ------- | ------ | --------- |
+| 50 spaces from **one** peer          | 66.8 MB  | 76.3 MB | 9.5 MB | 0.19 MB   |
+| 10 spaces from **10 distinct** peers | 66.3 MB  | 71.7 MB | 5.3 MB | 0.53 MB   |
+
+The distinct-peer shape costs **~2.8× more per space** than the single-peer shape (more
+provider, trust and peer state per remote node), which is exactly why the owner's reading matters:
+measuring C2 the cheap way would have reported a number that is not the configuration's cost.
+Extrapolating the distinct-peer figure to the full bound: 50 × 0.53 MB ≈ **26.5 MB of growth, so
+~93 MB peak — inside the 128 MB budget.** C2 passes today; the test is a guard, not a hunt for a
+defect, and that is worth knowing before someone treats a passing C2 as evidence of new work.
+
+Costs measured alongside the memory, because they decide where the test can run:
+
+- An idle peer is **63–66 MB RSS** (mean 65.7 MB over 11 processes), so the full scenario needs
+  **~3.4 GB of peer memory** on top of the node under test. That does not fit a container with a
+  5 GiB limit that is already running other work, and it does fit a standard 16 GB CI runner.
+- Startup is cheap: 3 peers in 0.7 s, 11 peers in 2.3 s, so 51 processes are roughly 10 s.
+- Joining is cheap: `shareCreate` mean 0.098 s, `invite/redeem` mean 0.116–0.135 s, so 50 joins
+  take **under 7 s** end to end.
+
+The separate finding on the same path stands and is not fixed by any of the above:
 `ReadSyncManager` (`packages/backend/src/sync/progress.rs:49`) holds three
-`Arc<Mutex<HashMap<..>>>`: `tasks` keyed by `NamespaceId`, and `progress` and `event_progress`
+`Arc<Mutex<HashMap<..>>>` — `tasks` keyed by `NamespaceId`, and `progress` and `event_progress`
 keyed by share id. `start_or_replace` (`progress.rs:188`) inserts into `tasks`; `stop_doc`
-(`progress.rs:230`) removes from `tasks` only. The only `.remove(` / `.retain(` / `.clear(` calls
-in the file are the two `tasks` removals, so per-share progress state outlives its share for the
-lifetime of the process — its size is bounded by the number of shares ever started, not by the
-number currently syncing. `MAX_CONCURRENT_DOWNLOADS` (default 3, `config.rs:117`) bounds provider
-concurrency inside one fetch, not the number of shares syncing. C2 (N ≤ 50 spaces, all peers
-reachable, idle) has no test at all.
+(`progress.rs:230`) removes from `tasks` only. The only `.remove(` / `.retain(` / `.clear(` calls in
+the file are those two `tasks` removals, so per-share progress state outlives its share for the
+lifetime of the process — bounded by the number of shares ever started, not by the number currently
+syncing. `MAX_CONCURRENT_DOWNLOADS` (default 3, `config.rs:117`) bounds provider concurrency inside
+one fetch, not the number of shares syncing. A C2 snapshot of an idle node cannot see this: it
+never starts and stops a share. That is why C2 needs a component test beside it, not instead of it.
 
 ### C. Projection cache rebuild (card bullet 3) — not covered
 
@@ -240,8 +272,8 @@ Names follow the `memory_budget_c<N>_…` prefix PR #393 introduced for configur
 | Area                              | Configuration                | Existing test                                                                                   | Gap                                                                                                                                | Proposed test                                         | Budget source                                                                     |
 | --------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
 | A. Large manifest reconciliation  | C3 (M ≤ 100k, metadata only) | `memory_budget_reconciler_rename_heavy`, `memory_budget_reconciler_cursor_growth` (10k entries) | Nothing at 100k; whole manifest resident as a `Vec` (`share_service.rs:298`–`:451`)                                                | `memory_budget_c3_manifest_reconcile_100k_entries`    | Peak ≤ 256 MB from #391 C3; growth constant to be measured                        |
-| C2 idle node, many spaces         | C2 (N ≤ 50, peers reachable) | none                                                                                            | No configuration test at all                                                                                                       | `memory_budget_c2_idle_fifty_spaces`                  | Peak ≤ 128 MB from #391 C2                                                        |
-| B. Concurrent sync sessions       | C2                           | none                                                                                            | `progress` / `event_progress` never pruned (`progress.rs:49`, `:230`)                                                              | `memory_budget_read_sync_progress_released_on_stop`   | To be measured: residual growth after start/stop of N ≤ 50 shares                 |
+| C2 idle node, 50 distinct peers   | C2 (N ≤ 50, peers reachable) | none                                                                                            | No configuration test; needs a process-level harness (50 peer processes), not an in-process one                                    | `memory_budget_c2_idle_fifty_distinct_peers`          | Peak ≤ 128 MB from #391 C2; measured ~93 MB, so the row is readable directly      |
+| B. Sync session state growth      | C2                           | none                                                                                            | `progress` / `event_progress` never pruned (`progress.rs:49`, `:230`)                                                              | `memory_budget_read_sync_progress_released_on_stop`   | To be measured: residual growth after start/stop of N ≤ 50 shares                 |
 | C. Projection cache rebuild       | Boot path of every config    | none                                                                                            | `list_stream_ids` materialises every id (`projection_cache.rs:1130`); per-stream `load_stream` (`event_store.rs:115`)              | `memory_budget_projection_cache_rebuild_many_streams` | To be measured: boot rebuild growth over a seeded stream count; ≤ C2 headroom     |
 | D. Event replay for large streams | C2 / C3 (long-lived node)    | none                                                                                            | `load_stream(.., None)` on query paths (`:558`, `:1007`) and `edge_state()` full fold; compaction is age-bounded, not size-bounded | `memory_budget_event_replay_long_non_terminal_stream` | To be measured: growth for one stream well beyond `STORE_SNAPSHOT_THRESHOLD`      |
 | E. Trust state cache, many pairs  | C2                           | none                                                                                            | Whole `trust_state_cache` decoded per `GET /api/trust/discoverable` (`projection_cache.rs:908`)                                    | `memory_budget_trust_discoverable_many_grants`        | To be measured: growth per request over 50 spaces × a Canvas-chosen grantee count |
@@ -267,6 +299,13 @@ tests for the four structures that are unbounded or request-scoped: B's progress
 stream-id list and rebuild, D's whole-stream replay and `edge_state()` fold, and E's whole-corpus
 decode. A needs no separate component test because the manifest vector is the C3 path.
 
+The two configuration tests do not share a harness. C3 stays in `memory_budget.rs` (in-process,
+`RssSampler`, the existing shape). C2 cannot: 50 distinct peers means 50 processes, so it extends
+the process harness (`scripts/e2e-peers.sh` already allocates per-peer ports, data dirs and tokens)
+and samples the node under test from `/proc/<pid>/status`. That is a second, heavier harness in the
+same card, and the measured costs above are why it is sized as an occasional run rather than a
+per-PR gate.
+
 **Recommendation: (c).** A configuration test answers whether the budget holds for the
 configuration as defined; a component test answers whether a structure scales with an input the
 configuration does not exercise (shares ever started, stream length, request count, grantee
@@ -287,12 +326,16 @@ comment next to the constant.
       the `share_service` path. Asserts peak ≤ 256 MB (#391 C3) and a growth constant set from the
       measurement. Evidence: the test, the measured peak and growth in the PR description and the
       constant's comment.
-- [ ] **C2 — idle node, many spaces.** `memory_budget_c2_idle_fifty_spaces` imports 50 spaces on one
-      node and idles. Asserts peak ≤ 128 MB (#391 C2). "All peers reachable" is represented by a
-      small set of loopback `TestNode`s cross-whitelisted to the node under test, not by 50 full
-      nodes: 50 app instances in one test process would measure the harness, and the per-space
-      state the budget bounds does not depend on the peer count. Evidence: the test, the measured
-      peak, and a sentence in the PR naming how many loopback peers stood in for the bound.
+- [ ] **C2 — idle node, 50 distinct peers.** `memory_budget_c2_idle_fifty_distinct_peers` starts 50
+      peer processes plus the node under test through the process harness, has each peer own one
+      space and the node under test join all 50, then idles and samples the node under test from
+      `/proc/<pid>/status`. Asserts peak ≤ 128 MB (#391 C2) and per-space growth ≤ 1 MB.
+      Measured baseline for the assertion: 0.53 MB per space from a distinct peer, ~93 MB projected
+      at 50, so the budget holds today and the test is a guard. Evidence: the test, the measured
+      peak and per-space growth, and the peer count actually started.
+      **Sizing note for the Canvas:** 51 processes at ~65 MB each need ~3.4 GB of RAM, so this test
+      cannot run in a 5 GiB container that is also serving other work. It is an occasional run, not
+      a per-PR gate, and the Canvas must state where it runs before the test is written.
 - [ ] **B — sync session state.** `memory_budget_read_sync_progress_released_on_stop` starts and
       stops sync for up to 50 shares through `ReadSyncManager` and measures residual growth after
       all are stopped. Budget: to be measured. Evidence: the measured residual growth and the
@@ -349,8 +392,11 @@ and D must decide whether a rewrite (streaming or paging) pays for itself; a tes
 change that costs more complexity than the memory it saves.
 
 **Process baseline.** Configuration tests measure a test process, not the shipped binary; the
-harness and seeded fixtures contribute to the baseline. The C2/C3 assertions are against peak, so
-the Canvas should state how the baseline is taken and whether fixtures are built before sampling.
+harness and seeded fixtures contribute to the baseline. The C2 test measures a real binary in its
+own process (so its number is the same kind as C1's live 34 MB), but the 50 peer processes around
+it cost ~3.4 GB, which is the constraint that decides where it runs. The C3 assertion is against
+peak in an in-process test, so the Canvas must state how that baseline is taken and whether
+fixtures are built before sampling.
 
 **Unknown component budgets.** B–E have no budget until measured. That is the method, not a gap in
 the analysis, but it means the final constants are only known once the tests exist.
