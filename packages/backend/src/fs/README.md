@@ -83,7 +83,7 @@ Both keys are created/updated together atomically (as far as Iroh's sequential u
 
 ### Current implementation
 
-**File**: `src/fs/watcher.rs::WatcherManager`
+**Files**: `src/fs/watcher.rs::WatcherManager`, `src/fs/scan.rs::{full_scan, incremental_scan}`
 
 ```rust
 // Every 2 seconds:

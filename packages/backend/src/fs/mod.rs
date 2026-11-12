@@ -17,6 +17,8 @@ pub mod validation;
 pub mod watcher;
 pub mod watcher_config;
 
+mod scan;
+
 pub use validation::{
     MountDescriptor, RootPathPurpose, is_writable_root, load_mount_descriptors, validate_root_path,
 };

@@ -404,7 +404,8 @@ packages/backend/src/
 │   └── progress.rs              # SyncProgress, ReadSyncManager, ProgressThrottle
 ├── fs/
 │   ├── mod.rs                   # Filesystem operations module
-│   └── watcher.rs               # WatcherManager, polling loop
+│   ├── scan.rs                  # Baseline full_scan and cached incremental_scan
+│   └── watcher.rs               # WatcherManager and document write helpers
 ├── reconciler.rs                # Sort-merge reconciliation engine
 ├── auth.rs                      # Endpoint auth hooks
 ├── store/
