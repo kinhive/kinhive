@@ -43,6 +43,7 @@ pub enum FsApplyResultKind {
         path_kind: PathKind,
         content_hash: Option<String>,
         last_seen_revision: Option<String>,
+        renamed_from: Option<String>,
     },
     DeleteSuccess,
     /// The projection row was dropped without touching the filesystem: the
@@ -252,6 +253,7 @@ fn apply_action(
                 path_kind: PathKind::Mirrored,
                 content_hash: Some(content_hash.clone()),
                 last_seen_revision: Some(last_seen_revision.clone()),
+                renamed_from: None,
             })
         }
         ReconciliationAction::Update {
@@ -274,6 +276,7 @@ fn apply_action(
                 path_kind: PathKind::Mirrored,
                 content_hash: Some(new_content_hash.clone()),
                 last_seen_revision: Some(last_seen_revision.clone()),
+                renamed_from: None,
             })
         }
         ReconciliationAction::Rename {
@@ -285,17 +288,31 @@ fn apply_action(
             let content = require_content(content, to_path)?;
             let from_local = resolve(root, policy, index, from_path, entries)?;
             let to_local = resolve(root, policy, index, to_path, entries)?;
-            if root.rename(&from_local, &to_local).is_err() {
-                if let Some(parent) = to_local.parent() {
-                    root.ensure_dir_all(&parent)?;
+            match root.rename(&from_local, &to_local) {
+                Ok(()) => {}
+                Err(
+                    err @ (ContainmentError::SymlinkRefused(_) | ContainmentError::EscapesRoot(_)),
+                ) => return Err(err.into()),
+                Err(_) => {
+                    if let Some(parent) = to_local.parent() {
+                        root.ensure_dir_all(&parent)?;
+                    }
+                    write_content(root, &to_local, content, WriteMode::Replace)?;
+                    match root.remove_file(&from_local) {
+                        Ok(()) => {}
+                        // Nothing left to delete: the old entry or its parent
+                        // directory was already gone before the rename.
+                        Err(ContainmentError::Io(err))
+                            if err.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(err) => return Err(err.into()),
+                    }
                 }
-                write_content(root, &to_local, content, WriteMode::Replace)?;
-                root.remove_file(&from_local)?;
             }
             Ok(FsApplyResultKind::Success {
                 path_kind: PathKind::Mirrored,
                 content_hash: Some(content_hash.clone()),
                 last_seen_revision: Some(last_seen_revision.clone()),
+                renamed_from: Some(from_path.clone()),
             })
         }
         ReconciliationAction::Delete { relative_path } => {
@@ -317,6 +334,7 @@ fn apply_action(
             path_kind: PathKind::Available,
             content_hash: Some(content_hash.clone()),
             last_seen_revision: Some(last_seen_revision.clone()),
+            renamed_from: None,
         }),
         ReconciliationAction::Forget { .. } => Ok(FsApplyResultKind::ForgetSuccess),
     }
@@ -774,6 +792,87 @@ mod tests {
             results[0].kind
         );
         assert_eq!(read(outside.path(), "moved.txt"), None);
+    }
+
+    /// A rename whose source is a symlink is refused immediately without
+    /// falling back to writing or overwriting the destination (DOC-KEY-006).
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-006)
+    #[test]
+    fn rename_from_symlink_is_refused_without_materializing_destination() {
+        let outside = tempfile::tempdir().expect("outside");
+        let victim = outside.path().join("victim.txt");
+        std::fs::write(&victim, b"outside").expect("victim");
+
+        let root = tempfile::tempdir().expect("root");
+        std::os::unix::fs::symlink(&victim, root.path().join("link.txt")).expect("symlink");
+        std::fs::write(root.path().join("existing.txt"), b"keep").expect("existing");
+
+        let results = apply(
+            root.path(),
+            vec![
+                rename("link.txt", "existing.txt"),
+                rename("link.txt", "dir2/new.txt"),
+            ],
+        );
+        for r in &results {
+            assert!(
+                matches!(
+                    &r.kind,
+                    FsApplyResultKind::NotMaterialized {
+                        reason: NameMappingReason::ContainmentRefused,
+                        ..
+                    }
+                ),
+                "got {:?} for {}",
+                r.kind,
+                r.relative_path
+            );
+        }
+        assert_eq!(
+            read(root.path(), "existing.txt"),
+            Some(b"keep".to_vec()),
+            "existing destination must not be overwritten when rename source is a symlink"
+        );
+        assert_eq!(
+            read(root.path(), "dir2/new.txt"),
+            None,
+            "new destination must not be created when rename source is a symlink"
+        );
+        assert!(
+            !root.path().join("dir2").exists(),
+            "destination parent must not be created when rename source is refused"
+        );
+        assert_eq!(
+            read(outside.path(), "victim.txt"),
+            Some(b"outside".to_vec())
+        );
+    }
+
+    /// A rename whose source entry is already gone on disk falls back to
+    /// writing the destination and converges as success (DOC-KEY-007).
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-007)
+    #[test]
+    fn rename_when_source_already_missing_converges_as_success() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let results = apply(
+            dir.path(),
+            vec![
+                rename("missing.txt", "moved.txt"),
+                rename("missing_dir/old.txt", "moved2.txt"),
+            ],
+        );
+        for r in &results {
+            assert!(
+                matches!(r.kind, FsApplyResultKind::Success { .. }),
+                "expected Success for {}, got {:?}",
+                r.relative_path,
+                r.kind
+            );
+        }
+        assert_eq!(read(dir.path(), "moved.txt"), Some(b"moved".to_vec()));
+        assert_eq!(read(dir.path(), "moved2.txt"), Some(b"moved".to_vec()));
     }
 
     /// A write through a symlinked parent is refused and recorded as not

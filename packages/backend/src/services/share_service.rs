@@ -655,7 +655,16 @@ pub async fn sync_read_mirror_once(
                 path_kind,
                 content_hash,
                 last_seen_revision,
+                renamed_from,
             } => {
+                if let Some(old_path) = renamed_from
+                    && old_path != result.relative_path
+                {
+                    state
+                        .mirror_state
+                        .delete_entry(&share_id, &old_path)
+                        .await?;
+                }
                 if let Some(hash) = content_hash
                     && let Some(rev) = last_seen_revision
                 {
