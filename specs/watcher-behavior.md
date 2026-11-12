@@ -73,7 +73,8 @@ names are distinct so one word never carries two meanings depending on capabilit
   (event ingest, full scans and polling scans alike). A change to `.kinhiveignore`
   re-baselines the document — newly excluded files are tombstoned, newly included files are
   ingested. Enforcing tests: `fs::watcher::tests` (`excluded_paths_yield_no_publish_key`),
-  `fs::ignore_patterns::tests` (`refresh_picks_up_rule_changes`).
+  `fs::ignore_patterns::tests` (`refresh_picks_up_rule_changes`,
+  `refresh_detects_same_size_rewrite_within_single_mtime_tick`).
 - **WATCH-003 (MUST).** The root `.kinhiveignore` is local policy and never published; nested
   files with the same name are ordinary files. Enforcing tests: `fs::ignore_patterns::tests`
   (`ignore_file_itself_is_never_published`).
