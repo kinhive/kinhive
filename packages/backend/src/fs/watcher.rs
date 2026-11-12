@@ -41,6 +41,7 @@ async fn resolve_author(
 struct FileState {
     size: u64,
     mtime: SystemTime,
+    full_path: PathBuf,
 }
 
 // ── per-directory cache (polling path only) ───────────────────────────────────
@@ -317,7 +318,14 @@ async fn ingest_file(
         .register_batch(&[file_hash, meta_hash], ctx.share_id)
         .await;
 
-    file_states.insert(rel_path.to_string(), FileState { size, mtime });
+    file_states.insert(
+        rel_path.to_string(),
+        FileState {
+            size,
+            mtime,
+            full_path: full_path.to_path_buf(),
+        },
+    );
 
     // Update mirror_state so read-sync recognises this as already-applied.
     let file_key = crate::doc_keys::file_key(rel_path);
@@ -820,6 +828,8 @@ async fn full_scan(
 
         if needs_sync {
             ingest_file(&ctx, &rel_path, full_path, size, mtime, file_states).await?;
+        } else if let Some(state) = file_states.get_mut(&rel_path) {
+            state.full_path = full_path.to_path_buf();
         }
     }
 
@@ -962,6 +972,8 @@ async fn incremental_scan(
                 if needs_sync {
                     ingest_file(&ctx, &rel_path, &child_path, size, mtime, file_states).await?;
                     changed_entries += 1;
+                } else if let Some(s) = file_states.get_mut(&rel_path) {
+                    s.full_path.clone_from(&child_path);
                 }
             }
         }
@@ -994,11 +1006,21 @@ async fn incremental_scan(
 
     // ── Phase 2: modification check ──────────────────────────────────────────
     // Directory mtime is unchanged when only a file's *content* changes.  Stat
-    // every file still believed to exist to catch content-only modifications.
-    let phase2_paths: Vec<String> = current_files.iter().cloned().collect();
-    let phase2_meta = stream::iter(phase2_paths.into_iter().map(|rel_path| {
-        let full_path = root_path.join(&rel_path);
-        async move {
+    // every file still believed to exist using its tracked on-disk `full_path`
+    // (never `root_path.join(rel_path)`, which misses collision-aliased files
+    // and directories under DOC-KEY-012) to catch content-only modifications.
+    let phase2_paths: Vec<(String, PathBuf)> = current_files
+        .iter()
+        .map(|rel_path| {
+            let full_path = file_states
+                .get(rel_path.as_str())
+                .map(|s| s.full_path.clone())
+                .unwrap_or_else(|| root_path.join(rel_path));
+            (rel_path.clone(), full_path)
+        })
+        .collect();
+    let phase2_meta = stream::iter(phase2_paths.into_iter().map(
+        |(rel_path, full_path)| async move {
             let meta = tokio::fs::metadata(&full_path).await.ok()?;
             Some((
                 rel_path,
@@ -1006,8 +1028,8 @@ async fn incremental_scan(
                 meta.len(),
                 meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
             ))
-        }
-    }))
+        },
+    ))
     .buffer_unordered(cfg.phase2_parallelism)
     .filter_map(async move |item| item)
     .collect::<Vec<_>>()
