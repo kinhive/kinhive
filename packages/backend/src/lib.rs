@@ -59,7 +59,7 @@ pub use handlers::meta::{openapi_json_pretty, openapi_json_value};
 use std::path::PathBuf;
 
 use crate::auth::{AuthHook, AuthMode};
-use crate::startup::{shutdown_signal, stats_bind_hosts};
+use crate::startup::{parse_stats_port, shutdown_signal, stats_bind_hosts};
 
 /// Run the production server (reads config from environment).
 pub async fn run() -> anyhow::Result<()> {
@@ -112,10 +112,7 @@ pub async fn run() -> anyhow::Result<()> {
     }
     let (app, handles) = create_app(data_dir, auth_hook).await?;
 
-    let port = std::env::var("BACKEND_STATS_PORT")
-        .unwrap_or_else(|_| "46815".to_string())
-        .parse::<u16>()
-        .unwrap();
+    let port = parse_stats_port(std::env::var("BACKEND_STATS_PORT").ok())?;
     let hosts = stats_bind_hosts(std::env::var("BACKEND_STATS_HOST").ok());
     let mut serve_tasks = Vec::with_capacity(hosts.len());
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);

@@ -74,7 +74,7 @@ missing header, or an empty credential is rejected. Enforcing tests:
   shape: `::` inside a container network serves both families from one socket (Linux
   dual-stack), or `0.0.0.0,::` where the platform separates the stacks
   (`net.ipv6.bindv6only=1`). IPv4-only values keep working but are discouraged.
-- `BACKEND_STATS_PORT` (default `46815`) is unchanged.
+- `BACKEND_STATS_PORT` defaults to `46815` when unset or blank; an invalid or `0` value fails startup with an error naming `BACKEND_STATS_PORT` rather than panicking (`packages/backend/src/startup.rs::tests::parse_stats_port_defaults_and_rejects_invalid_values`).
 
 ## Deployment Firewall
 

@@ -433,6 +433,23 @@ pub(crate) fn stats_bind_hosts(raw: Option<String>) -> Vec<String> {
     }
 }
 
+/// Port the HTTP control-plane listener binds to (`BACKEND_STATS_PORT`).
+///
+/// Defaults to `46815` when unset or blank; returns a contextual error instead
+/// of panicking when set to an invalid or zero port.
+pub(crate) fn parse_stats_port(raw: Option<String>) -> anyhow::Result<u16> {
+    let Some(value) = raw.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) else {
+        return Ok(46815);
+    };
+    let port = value
+        .parse::<u16>()
+        .map_err(|err| anyhow::anyhow!("invalid BACKEND_STATS_PORT {value:?}: {err}"))?;
+    if port == 0 {
+        anyhow::bail!("invalid BACKEND_STATS_PORT {value:?}: port must be in 1..=65535");
+    }
+    Ok(port)
+}
+
 /// Wait for a shutdown request: CTRL+C, or SIGTERM where the platform has it
 /// (a container stop sends SIGTERM, never CTRL+C).
 pub(crate) async fn shutdown_signal() -> std::io::Result<()> {
@@ -453,7 +470,7 @@ pub(crate) async fn shutdown_signal() -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{load_or_create_secret_key, parse_bind_port, stats_bind_hosts};
+    use super::{load_or_create_secret_key, parse_bind_port, parse_stats_port, stats_bind_hosts};
 
     /// The control-plane listeners default to dual-stack loopback.
     /// Spec: specs/operator-auth.md § "Network Binding" [OPAUTH-007]
@@ -486,6 +503,25 @@ mod tests {
             stats_bind_hosts(Some("0.0.0.0, ::".to_string())),
             ["0.0.0.0", "::"]
         );
+    }
+
+    /// `BACKEND_STATS_PORT` defaults to `46815` when unset or blank and returns
+    /// a descriptive error instead of panicking on invalid or zero values.
+    /// Spec: specs/operator-auth.md § "Network Binding" [OPAUTH-007]
+    #[test]
+    fn parse_stats_port_defaults_and_rejects_invalid_values() {
+        assert_eq!(parse_stats_port(None).unwrap(), 46815);
+        assert_eq!(parse_stats_port(Some(String::new())).unwrap(), 46815);
+        assert_eq!(parse_stats_port(Some("   ".to_string())).unwrap(), 46815);
+        assert_eq!(parse_stats_port(Some("8080".to_string())).unwrap(), 8080);
+
+        for invalid in ["abc", "-1", "70000", "0"] {
+            let err = parse_stats_port(Some(invalid.to_string())).unwrap_err();
+            assert!(
+                err.to_string().contains("BACKEND_STATS_PORT"),
+                "error should name BACKEND_STATS_PORT for {invalid:?}, got: {err}"
+            );
+        }
     }
 
     /// A configured port parses through.
