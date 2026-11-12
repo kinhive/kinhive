@@ -201,7 +201,7 @@ iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel 
 
 ## § Sync Progress Reporting
 
-<!-- Informed by: [User-story-12] -->
+<!-- Informed by: [User-story-12], [User-story-401] -->
 
 `GET /api/shareSyncProgress?shareId=X` reports:
 
@@ -212,6 +212,17 @@ iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel 
 - `isError`: whether the sync is in an error state
 
 Returns 404 if no sync progress exists for the given share.
+
+- **SYNC-012 (MUST).** A share's progress snapshot and event-throttle state are
+  released when its sync stops, so the in-memory progress state is bounded by the
+  shares syncing now rather than by every share the process has ever synced.
+  Stopping a share's sync — including removing the share, and including a
+  read-only source root that never ran a sync task and only published a static
+  `Completed` snapshot — leaves no snapshot for it: `GET /api/shareSyncProgress`
+  answers 404 and both `/api/peers` and `/api/sharePeers` report `SyncState::Idle`
+  for that share. A share that starts syncing again repopulates its snapshot.
+  Enforcing test:
+  `packages/backend/tests/memory_budget.rs::memory_budget_read_sync_progress_released_on_stop`.
 
 ## § Watcher Restoration on Startup
 

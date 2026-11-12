@@ -972,29 +972,28 @@ const SYNC_PROGRESS_SHARES: u64 = 50;
 
 /// Residual growth after every share's sync task is stopped (KiB).
 ///
-/// Measured: 5,596 KiB for 50 shares started and stopped, with both per-share
-/// maps still holding 50 entries each — the residual is the unpruned state, and
-/// the ceiling leaves room for a share's progress payload to grow before the
-/// leak itself becomes the failure.
-const SYNC_PROGRESS_RESIDUAL_GROWTH_KIB: u64 = 8 * 1024; // 8 MiB growth
+/// Measured on a debug build over 50 shares started and stopped, with the
+/// task-spawn path warmed before the baseline: 1,480–1,728 KiB once the
+/// snapshots are released, against 2,208–2,656 KiB while both maps still held
+/// 50 entries each. The difference is the per-share state; the rest is the
+/// sync loop's own churn. The ceiling leaves ~2.4× headroom over the measured
+/// peak.
+const SYNC_PROGRESS_RESIDUAL_GROWTH_KIB: u64 = 4 * 1024; // 4 MiB growth
 
 /// `ReadSyncManager` must keep the per-share state it holds bounded.
 ///
-/// `stop_doc` removes the task handle, so the maps that hold per-share progress
-/// and the event throttle are the state under test: they are keyed by share id
-/// and nothing removes an entry, so a node that joins and leaves spaces keeps
-/// one entry per share it ever synced. The residual growth is what this test
-/// bounds; the map sizes are printed as evidence for the follow-up issue that
-/// owns pruning them (the test PR does not carry the production change).
+/// The maps that hold per-share progress and the event throttle are keyed by
+/// share id and released when the share's sync stops, so a node that joins and
+/// leaves spaces holds state for the shares it is syncing now rather than for
+/// every share it ever synced.
 ///
-/// Spec: specs/sync-reconciliation.md § "Sync Progress Reporting"
+/// Spec: specs/sync-reconciliation.md § "Sync Progress Reporting" [SYNC-012]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
 async fn memory_budget_read_sync_progress_released_on_stop() {
     let _measurement = measure_lock().await;
 
     let manager = kinhive_backend::sync::ReadSyncManager::new();
-    let mut sampler = RssSampler::new();
 
     // A namespace id is an ed25519 public key, so the ids are derived from
     // distinct secrets rather than formatted from a counter.
@@ -1006,6 +1005,18 @@ async fn memory_budget_read_sync_progress_released_on_stop() {
         })
         .collect();
 
+    // The first spawned task grows the allocator's arenas by megabytes, which
+    // would otherwise land in the residual and hide the per-share state this
+    // test bounds. Warm that path before the baseline is taken.
+    let warmup = iroh_docs::NamespaceSecret::from_bytes(&[0; 32])
+        .public_key()
+        .into();
+    manager
+        .start_or_replace(warmup, std::future::pending::<()>())
+        .await;
+    assert!(manager.stop_doc(&warmup).await);
+    let mut sampler = RssSampler::new();
+
     // Every share gets a distinct namespace id, a progress snapshot and an
     // event-throttle entry, then its task is stopped.
     for (i, doc_id) in doc_ids.iter().enumerate() {
@@ -1015,6 +1026,8 @@ async fn memory_budget_read_sync_progress_released_on_stop() {
         manager
             .start_or_replace(*doc_id, std::future::pending::<()>())
             .await;
+        // The scenario must populate both maps, or the bound below is vacuous.
+        let before = manager.tracked_share_state().await;
         manager
             .set_progress(
                 &share_id,
@@ -1029,14 +1042,24 @@ async fn memory_budget_read_sync_progress_released_on_stop() {
         manager
             .should_emit_progress_event(&share_id, index + 1, Some(SYNC_PROGRESS_SHARES))
             .await;
+        let populated = manager.tracked_share_state().await;
+        assert_eq!(
+            (populated.0, populated.1),
+            (before.0 + 1, before.1 + 1),
+            "share {index} must add one progress and one event-throttle entry"
+        );
         assert!(
             manager.stop_doc(doc_id).await,
             "the sync task for share {index} must have been running"
         );
+        assert_eq!(
+            manager.tracked_share_state().await,
+            (0, 0),
+            "stopping share {index} must release its per-share state"
+        );
     }
     sampler.sample("after_stop");
 
-    // The task handles are gone; the progress maps are what remains.
     let mut still_running = 0u64;
     for doc_id in &doc_ids {
         if manager.is_running(doc_id).await {
@@ -1057,18 +1080,17 @@ async fn memory_budget_read_sync_progress_released_on_stop() {
         SYNC_PROGRESS_RESIDUAL_GROWTH_KIB
     );
 
-    // The scenario must have exercised both maps, or the measurement is vacuous.
-    assert_eq!(
-        progress_entries, SYNC_PROGRESS_SHARES as usize,
-        "the scenario must populate one progress entry per share"
-    );
-    assert_eq!(
-        throttle_entries, SYNC_PROGRESS_SHARES as usize,
-        "the scenario must populate one event-throttle entry per share"
-    );
     assert_eq!(
         still_running, 0,
         "every stopped share must release its task"
+    );
+    assert_eq!(
+        progress_entries, 0,
+        "a stopped share must hold no progress entry"
+    );
+    assert_eq!(
+        throttle_entries, 0,
+        "a stopped share must hold no event-throttle entry"
     );
 
     sampler.assert_growth_under(SYNC_PROGRESS_RESIDUAL_GROWTH_KIB);
