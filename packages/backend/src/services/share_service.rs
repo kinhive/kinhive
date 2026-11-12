@@ -456,6 +456,20 @@ pub async fn sync_read_mirror_once(
     // Build a map of true file sizes from meta:file: entries.
     let meta_sizes = fetch_meta_sizes(&doc, &state.blobs).await;
 
+    // A plan that cannot fit on disk fails here, before the first blob is
+    // fetched: one error naming required and available bytes beats one
+    // ContentFetchFailed conflict per file with the rest of the plan still
+    // attempted. The per-file ENOSPC path stays the backstop for a plan whose
+    // sizes are a lower bound.
+    crate::sync::disk_space::preflight(
+        &plan.actions,
+        &meta_sizes,
+        &state.data_dir,
+        &root_path,
+        crate::sync::disk_space::available_bytes,
+    )
+    .map_err(anyhow::Error::new)?;
+
     // A cycle that failed keeps its error visible while the next one retries:
     // resetting the phase to `applying-plan` before any work is done would hide
     // the failure behind a cycle that never advances.

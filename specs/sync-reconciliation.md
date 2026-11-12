@@ -117,6 +117,28 @@ Normative rules:
 
 Flow: every manifest key is parsed into a validated relative path at ingestion (`packages/backend/src/services/share_service.rs`); rejected and not-yet-mirrorable keys are skipped and recorded as `incoming_shared_path_blocked` conflicts. The apply step (`packages/backend/src/sync/apply.rs`) parses every action path again, resolves its local name through the name map and the local name policy (DOC-KEY-008..010), and materializes it through the root's directory handles (DOC-KEY-006/007): missing parent directories are created inside the root, a symlink anywhere at or inside the target refuses the operation and records the entry as not materialized with a containment reason, and a rename validates both ends and falls back to a write-then-delete only when the rename itself fails. Every alias and every not-materialized entry produces an activity event and a row in the per-share compatibility list (`GET /api/shares/{id}/compat`); the data itself stays in the doc and blob store. On startup `rebuild_blob_share_index` logs the number of `file:` keys the grammar rejects per share; nothing is deleted and previously replicated files stay in place.
 
+## § Disk Preflight
+
+<!-- Informed by: [User-story-18] -->
+
+A read-mirror cycle compares its plan's byte total with the free space on the
+filesystems it writes to before it fetches anything. The total comes from the
+`meta:file:` size entries of the planned paths; `Create`, `Update` and `Rename`
+each contribute their content size, and a `Delete` contributes nothing.
+
+- **SYNC-011 (MUST).** A cycle whose plan cannot fit fails before the first blob
+  is fetched, with one error naming the required and the available bytes per
+  filesystem. The data dir (the blob store's copy) and the mirror root (each
+  destination's temporary file) are both measured; when they resolve to one
+  filesystem the requirement is twice the plan total, because both copies persist
+  after the cycle. A planned path with no `meta:file:` size entry is left out of
+  the total, so the total is a lower bound and an unknown size never fails a
+  cycle. The preflight reserves no blocks and the per-file `ENOSPC` path stays the
+  backstop. Bound tests: `a_plan_larger_than_the_shared_filesystem_fails_naming_both_numbers`,
+  `separate_filesystems_are_compared_individually`, `a_plan_with_no_size_entry_is_a_lower_bound`,
+  `a_cycle_whose_plan_cannot_fit_fails_before_fetching`,
+  `a_cycle_with_an_unknown_size_still_mirrors`.
+
 ## § Zero-Byte File Handling
 
 <!-- Informed by: spdd/analysis/01-content-sharing-design.md, [User-story-8] -->
