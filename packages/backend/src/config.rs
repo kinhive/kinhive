@@ -35,6 +35,9 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
 /// | `CONTENT_FETCH_TIMEOUT_SECS` | 600 | seconds | Upper bound on one blob fetch across all its providers |
 /// | `APPLY_BATCH_BYTE_BUDGET_MIB` | 256 | MiB | Max staged content one apply batch holds |
 /// | `PROVIDER_FAILURE_THRESHOLD` | 3 | count | Consecutive provider failures before it is parked |
+/// | `EVENT_STREAM_RETENTION_DAYS` | 90 | days | Min age before events are eligible for compaction |
+/// | `COMPACTION_IDLE_THRESHOLD_SECS` | 120 | seconds | Seconds of silence before the node counts as idle for compaction |
+/// | `COMPACTION_INTERVAL_DAYS` | 30 | days | Min days between automatic compactions |
 /// | `COMPACTION_EVENT_THRESHOLD` | 5000 | count | New events since the last compaction that force an early pass |
 /// | `INVITE_LINK_RETENTION_DAYS` | 30 | days | Retention of an expired pending invite link, measured from its redeem deadline |
 /// | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | 3600 | seconds | Interval between expired invite-link prune passes |
