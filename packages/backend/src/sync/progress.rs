@@ -151,9 +151,8 @@ impl ReadSyncManager {
 
     /// Per-share state entries currently held: `(progress, event_progress)`.
     ///
-    /// Both maps are keyed by share id and neither is pruned when a share's
-    /// sync stops, so their size is the number of shares this process has ever
-    /// synced rather than the number it is syncing now.
+    /// Both maps are keyed by share id and pruned when the share's sync stops,
+    /// so their size is the number of shares this process is syncing now.
     pub async fn tracked_share_state(&self) -> (usize, usize) {
         let progress = self.progress.lock().await.len();
         let event_progress = self.event_progress.lock().await.len();
@@ -219,7 +218,8 @@ impl ReadSyncManager {
         );
     }
 
-    /// Abort all running sync tasks (called during graceful shutdown).
+    /// Abort all running sync tasks and drop every per-share snapshot
+    /// (called during graceful shutdown).
     pub async fn stop_all(&self) {
         let drained: Vec<JoinHandle<()>> = {
             let mut tasks = self.tasks.lock().await;
@@ -233,19 +233,44 @@ impl ReadSyncManager {
                 tracing::warn!("read sync task did not stop within 5s of abort");
             }
         }
+        self.progress.lock().await.clear();
+        self.event_progress.lock().await.clear();
     }
 
-    /// Abort the sync task for a specific document, if running.
+    /// Abort the sync task for a specific document, if running, and drop its
+    /// per-share snapshots.
+    ///
+    /// The snapshots are removed whether or not a task was running: a
+    /// read-only source root publishes a static `Completed` snapshot without
+    /// ever spawning a task, and removing the share must clear it too.
+    ///
+    /// The aborted task is awaited before the snapshots are dropped, because
+    /// `abort` is cooperative: a task in the middle of a cycle reaches its next
+    /// await point only after finishing the current poll, and that poll can
+    /// still write a snapshot.
     ///
     /// Returns `true` if a task was found and aborted.
     pub async fn stop_doc(&self, doc_id: &NamespaceId) -> bool {
-        let mut tasks = self.tasks.lock().await;
-        if let Some(handle) = tasks.remove(doc_id) {
+        let handle = {
+            let mut tasks = self.tasks.lock().await;
+            tasks.remove(doc_id)
+        };
+        let stopped = handle.is_some();
+        if let Some(handle) = handle {
             handle.abort();
-            true
-        } else {
-            false
+            if timeout(Duration::from_secs(5), handle).await.is_err() {
+                tracing::warn!("read sync task did not stop within 5s of abort");
+            }
         }
+        self.clear_share_state(doc_id).await;
+        stopped
+    }
+
+    /// Drop the progress and event-throttle entries for a share.
+    async fn clear_share_state(&self, doc_id: &NamespaceId) {
+        let share_id = doc_id.to_string();
+        self.progress.lock().await.remove(&share_id);
+        self.event_progress.lock().await.remove(&share_id);
     }
 
     /// Factory method: return a throttle configured for sync progress updates.
@@ -396,5 +421,79 @@ mod tests {
                 .should_emit_progress_event("share-1", 1, Some(0))
                 .await
         );
+    }
+
+    fn doc_id(seed: u8) -> iroh_docs::NamespaceId {
+        iroh_docs::NamespaceSecret::from_bytes(&[seed; 32])
+            .public_key()
+            .into()
+    }
+
+    /// A read-only source root publishes a static `Completed` snapshot without
+    /// ever spawning a sync task, so stopping it has no handle to abort and
+    /// must still release the snapshot.
+    #[tokio::test]
+    async fn stop_doc_releases_snapshots_of_a_share_without_a_task() {
+        let manager = ReadSyncManager::new();
+        let doc_id = doc_id(7);
+        let share_id = doc_id.to_string();
+
+        manager
+            .set_progress(
+                &share_id,
+                crate::api_types::SyncPhase::Completed,
+                0,
+                None,
+                "publishing local changes only".to_string(),
+            )
+            .await;
+        assert!(
+            manager
+                .should_emit_progress_event(&share_id, 1, Some(2))
+                .await
+        );
+        assert_eq!(manager.tracked_share_state().await, (1, 1));
+
+        assert!(
+            !manager.stop_doc(&doc_id).await,
+            "no task was running for a publishing-only share"
+        );
+        assert_eq!(manager.tracked_share_state().await, (0, 0));
+        assert!(manager.get_progress(&share_id).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn stop_all_releases_every_share_snapshot() {
+        let manager = ReadSyncManager::new();
+        let doc_ids: Vec<iroh_docs::NamespaceId> = (1..=3).map(doc_id).collect();
+
+        for doc_id in &doc_ids {
+            let share_id = doc_id.to_string();
+            manager
+                .start_or_replace(*doc_id, std::future::pending::<()>())
+                .await;
+            manager
+                .set_progress(
+                    &share_id,
+                    crate::api_types::SyncPhase::ApplyingPlan,
+                    1,
+                    Some(2),
+                    "applying".to_string(),
+                )
+                .await;
+            assert!(
+                manager
+                    .should_emit_progress_event(&share_id, 1, Some(2))
+                    .await
+            );
+        }
+        assert_eq!(manager.tracked_share_state().await, (3, 3));
+
+        manager.stop_all().await;
+
+        assert_eq!(manager.tracked_share_state().await, (0, 0));
+        for doc_id in &doc_ids {
+            assert!(!manager.is_running(doc_id).await);
+        }
     }
 }
