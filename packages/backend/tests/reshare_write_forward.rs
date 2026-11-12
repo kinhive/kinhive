@@ -113,10 +113,10 @@ async fn join_with_write_access(
     // invite redemption path does.
     let owner_id = owner.state.our_node_id.clone();
     let our_id = joiner.state.our_node_id.clone();
-    kinhive_backend::domain::event_emitter::emit_strict(
+    kinhive_backend::event_emitter::emit_strict(
         &joiner.state.ticket_store,
         &[
-            kinhive_backend::domain::event_emitter::peer_event(
+            kinhive_backend::event_emitter::peer_event(
                 &owner_id,
                 kinhive_backend::domain::peer_reducer::PeerEvent::GrantCreated {
                     node_id: owner_id.clone(),
@@ -125,7 +125,7 @@ async fn join_with_write_access(
                     entitlement_id: None,
                 },
             ),
-            kinhive_backend::domain::event_emitter::trust_event(
+            kinhive_backend::event_emitter::trust_event(
                 format!("{owner_id}:{our_id}"),
                 kinhive_backend::domain::trust_reducer::TrustEvent::SpaceTrustGranted {
                     granter_node_id: owner_id,
@@ -144,7 +144,7 @@ async fn join_with_write_access(
     tokio::fs::create_dir_all(root).await?;
     share_service::start_bidirectional_sync(
         joiner.state.clone(),
-        namespace,
+        kinhive_backend::space_id_from_namespace(namespace),
         root.to_path_buf(),
         "reshareWriteForwardTest",
     )

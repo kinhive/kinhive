@@ -199,6 +199,30 @@ pub struct Share {
     pub capability: ShareCapability,
 }
 
+impl From<&crate::domain::space::Space> for Share {
+    fn from(space: &crate::domain::space::Space) -> Self {
+        Self {
+            id: space.id.to_string(),
+            name: space.name.clone(),
+            created_at: space.created_at.clone(),
+            root_path: space
+                .root_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            capability: match space.capability {
+                crate::domain::space::SpaceCapability::Write => ShareCapability::Write,
+                crate::domain::space::SpaceCapability::Read => ShareCapability::Read,
+            },
+        }
+    }
+}
+
+impl From<crate::domain::space::Space> for Share {
+    fn from(space: crate::domain::space::Space) -> Self {
+        Self::from(&space)
+    }
+}
+
 // ── Request/input types ──────────────────────────────────────────────────────
 
 #[derive(Deserialize, ToSchema)]

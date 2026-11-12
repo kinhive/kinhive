@@ -28,6 +28,7 @@ async fn removed_space_does_not_resume_after_restart() -> anyhow::Result<()> {
     )
     .await?;
     let share_id = share["id"].as_str().unwrap().to_owned();
+    let space_id = share_id.parse::<kinhive_backend::SpaceId>()?;
     let doc_id = share_id.parse::<iroh_docs::NamespaceId>()?;
 
     tokio::fs::write(root.path().join("probe.txt"), b"probe").await?;
@@ -44,8 +45,8 @@ async fn removed_space_does_not_resume_after_restart() -> anyhow::Result<()> {
     wait_until(Duration::from_secs(10), Duration::from_millis(500), || {
         let node = &node;
         async move {
-            Ok(node.state.watchers.has_watcher(&doc_id).await
-                && node.state.read_sync.is_running(&doc_id).await)
+            Ok(node.state.watchers.has_watcher(&space_id).await
+                && node.state.read_sync.is_running(&space_id).await)
         }
     })
     .await
@@ -101,11 +102,11 @@ async fn removed_space_does_not_resume_after_restart() -> anyhow::Result<()> {
         "a removed Space's document must not reappear after a restart"
     );
     assert!(
-        !node.state.watchers.has_watcher(&doc_id).await,
+        !node.state.watchers.has_watcher(&space_id).await,
         "a removed Space must not restart its watcher after a restart"
     );
     assert!(
-        !node.state.read_sync.is_running(&doc_id).await,
+        !node.state.read_sync.is_running(&space_id).await,
         "a removed Space must not restart read-sync after a restart"
     );
 
@@ -173,6 +174,7 @@ async fn removed_joined_space_does_not_resume_after_restart() -> anyhow::Result<
     let node_b = TestNode::start_in(dir_b).await?;
     tokio::time::sleep(Duration::from_secs(2)).await;
 
+    let space_id = share_id.parse::<kinhive_backend::SpaceId>()?;
     let doc_id = share_id.parse::<iroh_docs::NamespaceId>()?;
     let listed = list_shares(&node_b).await?;
     let listed_ids: Vec<&str> = listed
@@ -191,11 +193,11 @@ async fn removed_joined_space_does_not_resume_after_restart() -> anyhow::Result<
         "a removed joined Space's document must not reappear after a restart"
     );
     assert!(
-        !node_b.state.watchers.has_watcher(&doc_id).await,
+        !node_b.state.watchers.has_watcher(&space_id).await,
         "a removed joined Space must not start a watcher after a restart"
     );
     assert!(
-        !node_b.state.read_sync.is_running(&doc_id).await,
+        !node_b.state.read_sync.is_running(&space_id).await,
         "a removed joined Space must not restart read-sync after a restart"
     );
     assert!(

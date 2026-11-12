@@ -24,9 +24,9 @@ use tracing::{debug, warn};
 use crate::AppState;
 use crate::blob_auth::BlobShareIndex;
 use crate::domain::edge_reducer::{EdgeCapability, EdgeEvent, ReshareEdge};
-use crate::domain::event_emitter::{edge_event, emit_one_strict, emit_strict};
 use crate::error::AppError;
 use crate::services::share_service;
+use crate::store::event_emitter::{edge_event, emit_one_strict, emit_strict};
 use crate::store::mirror_state::{MirrorStateStore, PathKind};
 use crate::store::ticket_store::SqliteTicketStore;
 use crate::sync::blob_stream::BlobSource;
@@ -473,11 +473,11 @@ pub async fn propagate_upstream_write(
         return Ok(None);
     };
 
-    let namespace = iroh_docs::NamespaceId::from_str(space_id)
+    let parsed_space_id = crate::domain::space::SpaceId::from_str(space_id)
         .map_err(|_| ReshareError::UnknownSpaceRoot(space_id.to_string()))?;
     let Some(doc) = runtime
         .docs
-        .open(namespace)
+        .open(crate::doc_keys::namespace_from_space_id(parsed_space_id))
         .await
         .map_err(|err| ReshareError::Store(err.to_string()))?
     else {
@@ -547,11 +547,11 @@ pub async fn propagate_upstream_delete(
         return Ok(false);
     };
 
-    let namespace = iroh_docs::NamespaceId::from_str(space_id)
+    let parsed_space_id = crate::domain::space::SpaceId::from_str(space_id)
         .map_err(|_| ReshareError::UnknownSpaceRoot(space_id.to_string()))?;
     let Some(doc) = runtime
         .docs
-        .open(namespace)
+        .open(crate::doc_keys::namespace_from_space_id(parsed_space_id))
         .await
         .map_err(|err| ReshareError::Store(err.to_string()))?
     else {

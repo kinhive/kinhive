@@ -108,7 +108,12 @@ async fn a_cycle_that_cannot_fetch_a_blob_records_it_and_keeps_the_rest() -> Res
     .await?;
 
     let root = tempfile::tempdir()?;
-    sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf()).await?;
+    sync_read_mirror_once(
+        &joiner.state,
+        kinhive_backend::space_id_from_namespace(replica.id()),
+        root.path().to_path_buf(),
+    )
+    .await?;
 
     let progress = joiner
         .state

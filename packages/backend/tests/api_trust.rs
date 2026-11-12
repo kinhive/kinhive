@@ -352,7 +352,7 @@ async fn discoverable_lists_inbound_can_discover_grants() -> anyhow::Result<()> 
         let granter = "peer-granter";
         let grantee = state.our_node_id.clone();
         for (space, can_discover) in [("space-in", true), ("space-out", false)] {
-            let event = kinhive_backend::domain::event_emitter::trust_event(
+            let event = kinhive_backend::event_emitter::trust_event(
                 format!("{granter}:{grantee}"),
                 kinhive_backend::domain::trust_reducer::TrustEvent::SpaceTrustGranted {
                     granter_node_id: granter.to_string(),
@@ -364,7 +364,7 @@ async fn discoverable_lists_inbound_can_discover_grants() -> anyhow::Result<()> 
                     },
                 },
             );
-            kinhive_backend::domain::event_emitter::emit_strict(&state.ticket_store, &[event])
+            kinhive_backend::event_emitter::emit_strict(&state.ticket_store, &[event])
                 .await
                 .expect("emit trust event");
         }

@@ -459,7 +459,12 @@ async fn rename_cycle_deletes_old_mirror_state_row_in_same_cycle() -> anyhow::Re
     .await?;
 
     let root = tempfile::tempdir()?;
-    sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf()).await?;
+    sync_read_mirror_once(
+        &joiner.state,
+        kinhive_backend::space_id_from_namespace(replica.id()),
+        root.path().to_path_buf(),
+    )
+    .await?;
     assert!(
         joiner
             .state
@@ -498,7 +503,12 @@ async fn rename_cycle_deletes_old_mirror_state_row_in_same_cycle() -> anyhow::Re
     .await?;
 
     // One single mirror cycle must move the file AND drop the old mirror_entries row.
-    sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf()).await?;
+    sync_read_mirror_once(
+        &joiner.state,
+        kinhive_backend::space_id_from_namespace(replica.id()),
+        root.path().to_path_buf(),
+    )
+    .await?;
     assert!(!root.path().join("old.txt").exists());
     assert_eq!(
         std::fs::read(root.path().join("new.txt"))?,
@@ -552,7 +562,12 @@ async fn rename_cycle_deletes_old_mirror_state_row_in_same_cycle() -> anyhow::Re
     })
     .await?;
 
-    sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf()).await?;
+    sync_read_mirror_once(
+        &joiner.state,
+        kinhive_backend::space_id_from_namespace(replica.id()),
+        root.path().to_path_buf(),
+    )
+    .await?;
     assert_eq!(
         std::fs::read(root.path().join("new.txt"))?,
         payload.as_ref()

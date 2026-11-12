@@ -154,7 +154,7 @@ impl Joined {
     async fn cycle(&self) -> Result<()> {
         sync_read_mirror_once(
             &self.joiner().state,
-            self.replica.id(),
+            kinhive_backend::space_id_from_namespace(self.replica.id()),
             self.root().to_path_buf(),
         )
         .await

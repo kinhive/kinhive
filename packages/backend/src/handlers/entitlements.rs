@@ -31,10 +31,10 @@ pub async fn entitlement_revoke(
         .map_err(|e| AppError::internal(format!("projection error: {e}")))?
         .ok_or_else(|| AppError::not_found("entitlement not found"))?;
 
-    use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
     use crate::domain::peer_reducer::PeerEvent;
     use crate::domain::sync_reducer::SyncEvent;
     use crate::domain::ticket_reducer::TicketEvent;
+    use crate::store::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
 
     let affected_grants = state
         .ticket_store
@@ -108,7 +108,7 @@ pub async fn entitlement_revoke(
         .map_err(|e| AppError::internal(format!("failed to revoke entitlement: {e}")))?;
 
     for share_id in &sync_stopped_shares {
-        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id) {
+        if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
             let _ = state.read_sync.stop_doc(&doc_id).await;
         }
     }

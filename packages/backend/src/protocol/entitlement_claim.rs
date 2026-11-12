@@ -339,7 +339,7 @@ impl EntitlementClaimHandler {
             && edge.active
             && edge.grantee_node_id.is_none()
         {
-            events.push(crate::domain::event_emitter::edge_event(
+            events.push(crate::store::event_emitter::edge_event(
                 edge.edge_id.clone(),
                 crate::domain::edge_reducer::EdgeEvent::EdgeBound {
                     edge_id: edge.edge_id.clone(),
@@ -348,14 +348,14 @@ impl EntitlementClaimHandler {
             ));
         }
         if !already_bound {
-            events.push(crate::domain::event_emitter::ticket_event(
+            events.push(crate::store::event_emitter::ticket_event(
                 &ent.issued_ticket_id,
                 crate::domain::ticket_reducer::TicketEvent::EntitlementClaimed {
                     entitlement_id: req.entitlement_id.clone(),
                     claimer_node_id: remote_node_id.clone(),
                 },
             ));
-            events.push(crate::domain::event_emitter::ticket_event(
+            events.push(crate::store::event_emitter::ticket_event(
                 &ent.issued_ticket_id,
                 crate::domain::ticket_reducer::TicketEvent::ConsumerBound {
                     consumer_peer_id: remote_node_id.clone(),
@@ -366,7 +366,7 @@ impl EntitlementClaimHandler {
         // serialized and losers are denied above, and a re-claim by the bound
         // node creates the grant only if it does not exist yet.
         if existing_grant.is_none() {
-            events.push(crate::domain::event_emitter::peer_event(
+            events.push(crate::store::event_emitter::peer_event(
                 &remote_node_id,
                 crate::domain::peer_reducer::PeerEvent::GrantCreated {
                     node_id: remote_node_id.clone(),
@@ -377,7 +377,7 @@ impl EntitlementClaimHandler {
             ));
         }
         if !already_whitelisted {
-            events.push(crate::domain::event_emitter::peer_event(
+            events.push(crate::store::event_emitter::peer_event(
                 &remote_node_id,
                 crate::domain::peer_reducer::PeerEvent::Whitelisted {
                     node_id: remote_node_id.clone(),
@@ -385,7 +385,7 @@ impl EntitlementClaimHandler {
             ));
         }
 
-        if let Err(e) = crate::domain::event_emitter::emit_strict(&self.ticket_store, &events).await
+        if let Err(e) = crate::store::event_emitter::emit_strict(&self.ticket_store, &events).await
         {
             tracing::error!(error = %e, "failed to persist claim events");
             return EntitlementClaimResponse::deny("claim persistence failed");
@@ -515,8 +515,8 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::domain::event_emitter::{emit_strict, ticket_event};
     use crate::domain::ticket_reducer::TicketEvent;
+    use crate::store::event_emitter::{emit_strict, ticket_event};
     use crate::store::event_store::EventRecord;
     use crate::ticket_policy::{TicketPolicyEngine, default_constraints};
 

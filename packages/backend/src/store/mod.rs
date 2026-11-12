@@ -2,6 +2,7 @@ pub mod activity;
 pub mod content_provider_registry;
 pub mod edge_projection;
 pub mod entitlement_store;
+pub mod event_emitter;
 pub mod event_store;
 pub mod mirror_state;
 pub mod peer_grant_store;

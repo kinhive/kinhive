@@ -210,9 +210,10 @@ pub async fn redeem_invite(
     }
 
     // 3. Build a DocTicket with Read capability
-    let namespace_id = iroh_docs::NamespaceId::from_str(&invite.space_id)
+    let space_id = crate::domain::space::SpaceId::from_str(&invite.space_id)
         .map_err(|_| AppError::bad_request("invalid space_id in invite"))?;
-    let capability = iroh_docs::Capability::Read(namespace_id);
+    let capability =
+        iroh_docs::Capability::Read(crate::doc_keys::namespace_from_space_id(space_id));
     let ticket = iroh_docs::DocTicket::new(capability, nodes);
     let ticket_str = ticket.to_string();
 
@@ -253,10 +254,12 @@ pub async fn redeem_invite(
     // 6. Record peer grants
     record_peer_grants(state, &imported, local_entitlement.as_ref()).await?;
 
+    let imported_space_id = crate::doc_keys::space_id_from_namespace(imported.doc.id());
+
     // 7. Setup root path + watcher/read-sync
     let root_path = setup_root_path(
         state.clone(),
-        imported.doc.id(),
+        imported_space_id,
         imported.capability,
         root_path,
     )
@@ -272,7 +275,7 @@ pub async fn redeem_invite(
     // 9. Finalize — record joined ticket, activity
     let share = finalize_join(
         state,
-        imported.doc.id(),
+        imported_space_id,
         ticket_str,
         root_path,
         imported.capability,

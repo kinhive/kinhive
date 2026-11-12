@@ -11,7 +11,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use iroh_docs::NamespaceId;
 use tokio::{
     sync::Mutex,
     task::JoinHandle,
@@ -19,6 +18,7 @@ use tokio::{
 };
 
 use crate::api_types::SyncPhase;
+use crate::domain::space::SpaceId;
 
 /// Snapshot of a single share's sync progress at a point in time.
 ///
@@ -47,8 +47,8 @@ pub struct SyncProgress {
 /// `sync_read_mirror_once()` every 3 seconds.
 #[derive(Debug)]
 pub struct ReadSyncManager {
-    /// Keyed by doc NamespaceId: running sync task handles
-    tasks: Arc<Mutex<HashMap<NamespaceId, JoinHandle<()>>>>,
+    /// Keyed by SpaceId: running sync task handles
+    tasks: Arc<Mutex<HashMap<SpaceId, JoinHandle<()>>>>,
     /// Keyed by share ID (namespace as string): latest progress snapshots
     progress: Arc<Mutex<HashMap<String, SyncProgress>>>,
     /// Keyed by share ID: throttle state for event-log progress emission.
@@ -159,8 +159,8 @@ impl ReadSyncManager {
         (progress, event_progress)
     }
 
-    /// Whether a read-sync task is currently running for this document.
-    pub async fn is_running(&self, doc_id: &NamespaceId) -> bool {
+    /// Whether a read-sync task is currently running for this Space.
+    pub async fn is_running(&self, doc_id: &SpaceId) -> bool {
         self.tasks.lock().await.contains_key(doc_id)
     }
 
@@ -197,7 +197,7 @@ impl ReadSyncManager {
     /// on a 3-second interval).
     pub async fn start_or_replace(
         &self,
-        doc_id: NamespaceId,
+        doc_id: SpaceId,
         task: impl std::future::Future<Output = ()> + Send + 'static,
     ) {
         let mut tasks = self.tasks.lock().await;
@@ -250,7 +250,7 @@ impl ReadSyncManager {
     /// still write a snapshot.
     ///
     /// Returns `true` if a task was found and aborted.
-    pub async fn stop_doc(&self, doc_id: &NamespaceId) -> bool {
+    pub async fn stop_doc(&self, doc_id: &SpaceId) -> bool {
         let handle = {
             let mut tasks = self.tasks.lock().await;
             tasks.remove(doc_id)
@@ -267,7 +267,7 @@ impl ReadSyncManager {
     }
 
     /// Drop the progress and event-throttle entries for a share.
-    async fn clear_share_state(&self, doc_id: &NamespaceId) {
+    async fn clear_share_state(&self, doc_id: &SpaceId) {
         let share_id = doc_id.to_string();
         self.progress.lock().await.remove(&share_id);
         self.event_progress.lock().await.remove(&share_id);
@@ -379,7 +379,7 @@ impl SyncEventProgressThrottle {
 
 #[cfg(test)]
 mod tests {
-    use super::{ReadSyncManager, SyncEventProgressThrottle};
+    use super::{ReadSyncManager, SpaceId, SyncEventProgressThrottle};
     use std::time::{Duration, Instant};
 
     #[test]
@@ -423,10 +423,8 @@ mod tests {
         );
     }
 
-    fn doc_id(seed: u8) -> iroh_docs::NamespaceId {
-        iroh_docs::NamespaceSecret::from_bytes(&[seed; 32])
-            .public_key()
-            .into()
+    fn doc_id(seed: u8) -> SpaceId {
+        SpaceId::from_bytes([seed; 32])
     }
 
     /// A read-only source root publishes a static `Completed` snapshot without
@@ -465,7 +463,7 @@ mod tests {
     #[tokio::test]
     async fn stop_all_releases_every_share_snapshot() {
         let manager = ReadSyncManager::new();
-        let doc_ids: Vec<iroh_docs::NamespaceId> = (1..=3).map(doc_id).collect();
+        let doc_ids: Vec<SpaceId> = (1..=3).map(doc_id).collect();
 
         for doc_id in &doc_ids {
             let share_id = doc_id.to_string();

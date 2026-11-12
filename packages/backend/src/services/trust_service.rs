@@ -4,9 +4,9 @@
 //! No HTTP types — accepts `&AppState` and returns domain `Result<T, AppError>`.
 
 use crate::AppState;
-use crate::domain::event_emitter;
 use crate::domain::trust_reducer::{TrustCaps, TrustEvent};
 use crate::error::AppError;
+use crate::store::event_emitter;
 use utoipa::ToSchema;
 
 /// Create or update a trust grant for a specific peer + space.

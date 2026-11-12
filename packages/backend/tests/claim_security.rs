@@ -16,8 +16,8 @@ use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::{TestNode, get_request, json_body, max_uses_from_constraints, post_json};
 use http::StatusCode;
 use kinhive_backend::auth::AuthHook;
-use kinhive_backend::domain::event_emitter::{emit, ticket_event};
 use kinhive_backend::entitlement_claim::{EntitlementClaimHandler, EntitlementClaimRequest};
+use kinhive_backend::event_emitter::{emit, ticket_event};
 use kinhive_backend::handlers::join_pipeline::{consume_local_ticket, validate_local_ticket};
 use kinhive_backend::services::share_service;
 use kinhive_backend::ticket_policy::{

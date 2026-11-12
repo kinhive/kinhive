@@ -367,7 +367,7 @@ async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
         .await;
 
         // Start a read-sync background task for this share
-        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        let doc_id = kinhive_backend::SpaceId::from_str(&share_id)?;
         state
             .read_sync
             .start_or_replace(doc_id, async {
@@ -481,7 +481,7 @@ async fn ticket_revoke_cascades_to_projected_peer_access() -> anyhow::Result<()>
         state.auth.allow(peer_endpoint_id);
 
         // Start a sync task
-        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        let doc_id = kinhive_backend::SpaceId::from_str(&share_id)?;
         state
             .read_sync
             .start_or_replace(doc_id, async {
@@ -1095,7 +1095,7 @@ async fn entitlement_revoke_cascades_to_grant_and_sync() -> anyhow::Result<()> {
 
         let peer_id = iroh::SecretKey::from_bytes(&[43; 32]).public();
         state.auth.allow(peer_id);
-        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        let doc_id = kinhive_backend::SpaceId::from_str(&share_id)?;
         state
             .read_sync
             .start_or_replace(doc_id, async {
@@ -1153,7 +1153,7 @@ async fn entitlement_revoke_leaves_sibling_grants_untouched() -> anyhow::Result<
         grant_for(&state, "peer-a", &share_id, &ent_a).await;
         grant_for(&state, "peer-b", &share_id, &ent_b).await;
 
-        let doc_id = iroh_docs::NamespaceId::from_str(&share_id)?;
+        let doc_id = kinhive_backend::SpaceId::from_str(&share_id)?;
         state
             .read_sync
             .start_or_replace(doc_id, async {

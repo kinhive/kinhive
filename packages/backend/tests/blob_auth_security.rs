@@ -22,9 +22,9 @@ use kinhive_backend::blob_auth::{
     BlobAccessDecision, BlobShareIndex, InternalBlobAllowList, ShareId, authorize_blob_access,
     authorize_blob_batch,
 };
-use kinhive_backend::domain::event_emitter::{emit_strict, peer_event};
 use kinhive_backend::domain::peer_reducer::PeerEvent;
 use kinhive_backend::domain::trust_reducer::TrustCaps;
+use kinhive_backend::event_emitter::{emit_strict, peer_event};
 use kinhive_backend::sync::multi_source_download::fetch_blob_multi_source;
 use kinhive_backend::ticket_store::SqliteTicketStore;
 

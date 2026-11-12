@@ -63,10 +63,10 @@ pub async fn revoke_peer(
     let revoked = grants_removed > 0 || whitelist_removed;
 
     if revoked {
-        use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, trust_event};
         use crate::domain::peer_reducer::PeerEvent;
         use crate::domain::sync_reducer::SyncEvent;
         use crate::domain::trust_reducer::TrustEvent;
+        use crate::store::event_emitter::{emit_strict, peer_event, sync_event, trust_event};
 
         let our_node_id = state.our_node_id.clone();
 
@@ -123,7 +123,7 @@ pub async fn revoke_peer(
             .map_err(|e| AppError::internal(format!("failed to revoke peer events: {e}")))?;
 
         for share_id in &affected_shares {
-            if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id) {
+            if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
                 let _ = state.read_sync.stop_doc(&doc_id).await;
             }
         }
@@ -183,9 +183,9 @@ pub async fn revoke_peer_share(
                 .flatten()
                 .is_some_and(|peer_state| peer_state.whitelisted);
 
-        use crate::domain::event_emitter::{emit_strict, peer_event, sync_event};
         use crate::domain::peer_reducer::PeerEvent;
         use crate::domain::sync_reducer::SyncEvent;
+        use crate::store::event_emitter::{emit_strict, peer_event, sync_event};
 
         let mut events = vec![peer_event(
             peer_id_str,
@@ -212,7 +212,7 @@ pub async fn revoke_peer_share(
             .await
             .map_err(|e| AppError::internal(format!("failed to revoke peer-share events: {e}")))?;
 
-        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id) {
+        if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
             let _ = state.read_sync.stop_doc(&doc_id).await;
         }
         if whitelist_revoked && let Ok(id) = iroh::EndpointId::from_str(peer_id_str) {
@@ -239,9 +239,9 @@ pub async fn update_peer_grant(
         .map_err(|e| AppError::internal(format!("grant lookup failed: {e}")))?
         .ok_or_else(|| AppError::not_found("no grant found for this peer and share"))?;
 
-    crate::domain::event_emitter::emit_one_strict(
+    crate::store::event_emitter::emit_one_strict(
         &state.ticket_store,
-        crate::domain::event_emitter::peer_event(
+        crate::store::event_emitter::peer_event(
             peer_id,
             crate::domain::peer_reducer::PeerEvent::GrantCreated {
                 node_id: peer_id.to_owned(),
@@ -443,10 +443,10 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         }
     }
 
-    use crate::domain::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
     use crate::domain::peer_reducer::PeerEvent;
     use crate::domain::sync_reducer::SyncEvent;
     use crate::domain::ticket_reducer::TicketEvent;
+    use crate::store::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
 
     let mut events: Vec<_> = affected_grants
         .iter()
@@ -509,7 +509,7 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
     }
 
     for share_id in &sync_stopped_shares {
-        if let Ok(doc_id) = iroh_docs::NamespaceId::from_str(share_id) {
+        if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
             let _ = state.read_sync.stop_doc(&doc_id).await;
         }
     }

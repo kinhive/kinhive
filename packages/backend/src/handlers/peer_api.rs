@@ -314,7 +314,7 @@ pub async fn share_peers(
     axum::extract::Query(query): axum::extract::Query<SharePeersQuery>,
 ) -> Result<Json<Vec<SharePeerResponse>>, AppError> {
     // Validate share_id format.
-    let _share_id = iroh_docs::NamespaceId::from_str(&query.share_id)
+    let _share_id = crate::domain::space::SpaceId::from_str(&query.share_id)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
 
     let share_progress = state.read_sync.get_progress(&query.share_id).await;

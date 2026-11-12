@@ -339,11 +339,11 @@ pub async fn create_app_from_endpoint(
 
     // Restore background sync workers. Write-capable spaces go through
     // start_bidirectional_sync so read-sync waits for the watcher baseline scan.
-    let mut write_doc_ids = std::collections::HashSet::new();
+    let mut write_space_ids = std::collections::HashSet::new();
     if let Ok(mut list) = state.docs.list().await {
         while let Some(Ok((doc_id, capability))) = list.next().await {
             if matches!(capability, iroh_docs::CapabilityKind::Write) {
-                write_doc_ids.insert(doc_id);
+                write_space_ids.insert(crate::doc_keys::space_id_from_namespace(doc_id));
             }
         }
     }
@@ -352,12 +352,12 @@ pub async fn create_app_from_endpoint(
             if removed_share_ids.contains(&cfg.share_id) {
                 continue;
             }
-            match iroh_docs::NamespaceId::from_str(&cfg.share_id) {
-                Ok(doc_id) => {
-                    if write_doc_ids.contains(&doc_id) {
+            match crate::domain::space::SpaceId::from_str(&cfg.share_id) {
+                Ok(space_id) => {
+                    if write_space_ids.contains(&space_id) {
                         start_bidirectional_sync(
                             state.clone(),
-                            doc_id,
+                            space_id,
                             PathBuf::from(cfg.root_path),
                             "startup",
                         )
@@ -365,7 +365,7 @@ pub async fn create_app_from_endpoint(
                     } else {
                         start_read_sync_background(
                             state.clone(),
-                            doc_id,
+                            space_id,
                             PathBuf::from(cfg.root_path),
                         )
                         .await;

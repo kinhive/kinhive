@@ -29,9 +29,9 @@ use kinhive_backend::activity::ActivityStore;
 use kinhive_backend::auth::AuthHook;
 use kinhive_backend::blob_auth::BlobShareIndex;
 use kinhive_backend::config::AppConfig;
-use kinhive_backend::domain::event_emitter::{emit_strict, peer_event, trust_event};
 use kinhive_backend::domain::peer_reducer::PeerEvent;
 use kinhive_backend::domain::trust_reducer::{TrustCaps, TrustEvent};
+use kinhive_backend::event_emitter::{emit_strict, peer_event, trust_event};
 use kinhive_backend::mirror_state::MirrorStateStore;
 use kinhive_backend::store::content_provider_registry::{
     ContentProviderRegistry, DownloadStatsTracker,
