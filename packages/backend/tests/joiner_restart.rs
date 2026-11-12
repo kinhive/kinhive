@@ -138,14 +138,14 @@ async fn joiner_restart_resumes_doc_sync() -> anyhow::Result<()> {
         "the owner must authorize the restarted joiner's fetch of an already-shared file: {decision:?}"
     );
 
-    let (bytes, _) = kinhive_backend::sync::multi_source_download::get_bytes_multi_source(
+    let (staged, _) = kinhive_backend::sync::multi_source_download::stage_blob_multi_source(
         &node_b.state,
         &share_id,
         &before_hash.to_string(),
     )
     .await?;
     assert_eq!(
-        bytes.as_ref(),
+        std::fs::read(staged.path()).expect("read staged"),
         b"before",
         "post-restart blob fetch of the already-shared file must return its content"
     );

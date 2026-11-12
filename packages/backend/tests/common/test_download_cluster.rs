@@ -95,14 +95,28 @@ impl TestDownloadCluster {
         Self::start_with(n, NodeTransport::Direct).await
     }
 
+    /// Spin up `n` backends on `transport`, each with `config` as its runtime
+    /// configuration. A memory measurement needs short provider timeouts so a
+    /// scenario of unreachable peers finishes inside the test's own budget.
+    pub async fn start_with_config(n: usize, config: AppConfig) -> Result<Self> {
+        Self::start_inner(n, NodeTransport::Direct, config).await
+    }
+
     /// Spin up `n` backends, all of them on `transport`.
     pub async fn start_with(n: usize, transport: NodeTransport) -> Result<Self> {
+        Self::start_inner(n, transport, AppConfig::default()).await
+    }
+
+    async fn start_inner(n: usize, transport: NodeTransport, config: AppConfig) -> Result<Self> {
         assert!(n >= 1, "TestDownloadCluster requires at least one node");
         let relay_only = matches!(transport, NodeTransport::RelayOnly { .. });
         let address_lookup = MemoryLookup::new();
         let mut nodes = Vec::with_capacity(n);
         for _ in 0..n {
-            nodes.push(spawn_cluster_node(address_lookup.clone(), transport.clone()).await?);
+            nodes.push(
+                spawn_cluster_node(address_lookup.clone(), transport.clone(), config.clone())
+                    .await?,
+            );
         }
         // Wait until every endpoint has a usable address to publish. A direct
         // node needs its bound UDP socket (`Endpoint::online()` waits for relay
@@ -310,6 +324,7 @@ impl TestDownloadCluster {
 async fn spawn_cluster_node(
     address_lookup: MemoryLookup,
     transport: NodeTransport,
+    config: AppConfig,
 ) -> Result<ClusterNode> {
     let data_dir = tempfile::tempdir()?;
     let path = data_dir.path();
@@ -392,12 +407,12 @@ async fn spawn_cluster_node(
 
     let our_node_id = endpoint.id().to_string();
 
-    let content_fetcher = kinhive_backend::sync::multi_source_download::ContentFetcher::new(
-        &endpoint,
-        &AppConfig::default(),
-    );
+    let content_fetcher =
+        kinhive_backend::sync::multi_source_download::ContentFetcher::new(&endpoint, &config);
+    let retry_ledger =
+        kinhive_backend::sync::PeerRetryLedger::new(config.provider_failure_threshold);
     let state = Arc::new(AppState {
-        config: AppConfig::default(),
+        config,
         our_node_id,
         endpoint,
         docs: docs_api,
@@ -414,6 +429,8 @@ async fn spawn_cluster_node(
         download_stats: DownloadStatsTracker::new(),
         content_fetcher,
         blob_share_index,
+        blob_staging: kinhive_backend::sync::BlobStaging::new(path.join("staging")),
+        retry_ledger,
         expiry_notify: Arc::new(Notify::new()),
         compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
     });

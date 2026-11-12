@@ -11,13 +11,17 @@
 //! configured connect timeout. The failure class is carried out of the attempt
 //! instead of being collapsed into iroh-blobs' terminal `Unable to download
 //! <hash>`, which discards the per-provider cause.
+//!
+//! The fetched blob is handed back as a [`StagedBlob`] — a file on disk — never
+//! as its bytes: resident memory stays flat in blob size, and the apply phase
+//! streams the file into its destination. A provider that keeps failing is
+//! parked by [`PeerRetryLedger`] instead of being redialled on every cycle.
 
 use std::fmt;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use bytes::Bytes;
 use iroh::{Endpoint, EndpointId};
 use iroh_blobs::api::Store;
 use iroh_blobs::get::GetError;
@@ -30,6 +34,7 @@ use crate::AppState;
 use crate::config::AppConfig;
 use crate::store::content_provider_registry::DownloadStatsTracker;
 use crate::sync::content_discovery::RegistryDiscovery;
+use crate::sync::staging::StagedBlob;
 
 /// Why one provider attempt ended without the blob.
 ///
@@ -162,20 +167,27 @@ impl ContentFetcher {
     }
 }
 
-/// Fetch blob bytes, trying the local store first and then trusted providers.
+/// Fetch `hash` into the local store, trying the local store first and then
+/// trusted providers, and stage it on disk for the apply phase.
 ///
-/// Returns `(bytes, was_remote)`; `was_remote` is `true` when at least one
-/// provider was contacted. A failure names the blob, the space and every
-/// provider that was tried together with the class of its failure.
-pub async fn get_bytes_multi_source(
+/// Returns the staged file and whether at least one provider was contacted. A
+/// failure names the blob, the space and every provider that was tried
+/// together with the class of its failure. Providers the retry ledger has
+/// parked are skipped; a fetch that finds every trusted provider parked fails
+/// without dialling anyone.
+pub async fn stage_blob_multi_source(
     state: &AppState,
     share_id: &str,
     content_hash: &str,
-) -> Result<(Bytes, bool)> {
+) -> Result<(StagedBlob, bool)> {
     let hash = Hash::from_str(content_hash)?;
 
-    if let Ok(bytes) = state.blobs.get_bytes(hash).await {
-        return Ok((bytes, false));
+    if state.blobs.has(hash).await.unwrap_or(false) {
+        let staged = state
+            .blob_staging
+            .stage_from_store(&state.blobs, hash)
+            .await?;
+        return Ok((staged, false));
     }
 
     let known = state
@@ -197,20 +209,39 @@ pub async fn get_bytes_multi_source(
         );
     }
 
+    let eligible: Vec<EndpointId> = providers
+        .iter()
+        .copied()
+        .filter(|provider| !state.retry_ledger.is_parked(&provider.to_string()))
+        .collect();
+    if eligible.is_empty() {
+        anyhow::bail!(
+            "blob {content_hash} in space {share_id}: every trusted provider is parked after \
+             repeated failures ({} provider(s) tried recently, retry cooldown in effect)",
+            providers.len()
+        );
+    }
+
     let outcome = tokio::time::timeout(
         state.config.content_fetch_timeout,
-        fetch(state, hash, &providers),
+        fetch(state, hash, &eligible),
     )
     .await;
 
     match outcome {
-        Ok(Ok(())) => match state.blobs.get_bytes(hash).await {
-            Ok(bytes) => Ok((bytes, true)),
-            Err(error) => Err(anyhow::anyhow!(error).context(format!(
-                "blob {content_hash} in space {share_id}: the fetch reported success \
-                 but the local store holds no copy"
-            ))),
-        },
+        Ok(Ok(())) => {
+            if !state.blobs.has(hash).await.unwrap_or(false) {
+                anyhow::bail!(
+                    "blob {content_hash} in space {share_id}: the fetch reported success \
+                     but the local store holds no copy"
+                );
+            }
+            let staged = state
+                .blob_staging
+                .stage_from_store(&state.blobs, hash)
+                .await?;
+            Ok((staged, true))
+        }
         Ok(Err(failures)) => Err(anyhow::anyhow!(
             "blob {content_hash} in space {share_id}: no provider served it ({})",
             describe_failures(&failures)
@@ -219,7 +250,7 @@ pub async fn get_bytes_multi_source(
             "blob {content_hash} in space {share_id}: fetch timed out after {} \
              with {} provider(s) tried",
             human_duration(state.config.content_fetch_timeout),
-            providers.len()
+            eligible.len()
         )),
     }
 }
@@ -238,7 +269,10 @@ async fn fetch(
             .fetch_from(&state.blobs, &state.download_stats, *provider, hash)
             .await
         {
-            Ok(()) => return Ok(()),
+            Ok(()) => {
+                state.retry_ledger.record_success(&provider.to_string());
+                return Ok(());
+            }
             Err(failure) => {
                 warn!(
                     hash = %hash,
@@ -251,6 +285,7 @@ async fn fetch(
                     .download_stats
                     .record_failure(&provider.to_string())
                     .await;
+                state.retry_ledger.record_failure(&provider.to_string());
                 failures.push((*provider, failure));
             }
         }

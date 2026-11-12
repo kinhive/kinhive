@@ -6,9 +6,7 @@
 //! cannot store are mapped through [`LocalNamePolicy`] and the name map.
 //!
 //! See `specs/sync-reconciliation.md` for the containment and naming contract.
-use std::path::Path;
-
-use bytes::Bytes;
+use std::path::{Path, PathBuf};
 
 use crate::mirror_state::PathKind;
 use crate::reconciler::ReconciliationAction;
@@ -17,10 +15,36 @@ use crate::sync::name_policy::{LocalNamePolicy, NameMappingReason};
 use crate::sync::safe_path::SafeRelativePath;
 use crate::sync::safe_root::{ContainmentError, LocalRelPath, SafeRoot, WriteMode};
 
+/// Where the content of one action comes from.
+///
+/// A file's content is never held in memory between the fetch and the write:
+/// it is either empty, a staged file on disk, or (for a rename whose content is
+/// already local) nothing at all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FsApplyContent {
+    /// The action writes no content: a delete, or a rename that moves the
+    /// existing file.
+    None,
+    /// A zero-byte file.
+    Empty,
+    /// A file staged on disk by the fetch phase; streamed into the destination.
+    Staged(PathBuf),
+}
+
+impl FsApplyContent {
+    /// The staged path, when the content lives on disk.
+    pub fn staged_path(&self) -> Option<&Path> {
+        match self {
+            Self::Staged(path) => Some(path),
+            Self::None | Self::Empty => None,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct FsApplyWork {
     pub action: ReconciliationAction,
-    pub bytes: Option<Bytes>,
+    pub content: FsApplyContent,
 }
 
 #[derive(Debug)]
@@ -97,8 +121,8 @@ pub fn apply_batch_with_policy(
     };
 
     for work in batch {
-        let FsApplyWork { action, bytes } = work;
-        let (result, entries) = apply_one(&root, &policy, index, action, bytes);
+        let FsApplyWork { action, content } = work;
+        let (result, entries) = apply_one(&root, &policy, index, action, content);
         outcome.compat_entries.extend(entries);
         outcome.results.push(result);
     }
@@ -110,11 +134,11 @@ fn apply_one(
     policy: &LocalNamePolicy,
     index: &mut NameMapIndex,
     action: ReconciliationAction,
-    bytes: Option<Bytes>,
+    content: FsApplyContent,
 ) -> (FsApplyResult, Vec<CompatEntry>) {
     let relative_path = action_wire_path(&action);
     let mut entries: Vec<CompatEntry> = Vec::new();
-    match apply_action(root, policy, index, &action, bytes, &mut entries) {
+    match apply_action(root, policy, index, &action, content, &mut entries) {
         Ok(kind) => (
             FsApplyResult {
                 relative_path,
@@ -210,7 +234,7 @@ fn apply_action(
     policy: &LocalNamePolicy,
     index: &mut NameMapIndex,
     action: &ReconciliationAction,
-    bytes: Option<Bytes>,
+    content: FsApplyContent,
     entries: &mut Vec<CompatEntry>,
 ) -> Result<FsApplyResultKind, Failure> {
     match action {
@@ -219,15 +243,13 @@ fn apply_action(
             content_hash,
             last_seen_revision,
         } => {
-            let bytes = bytes.ok_or_else(|| {
-                Failure::Io(format!("create without content for '{relative_path}'"))
-            })?;
+            let content = require_content(content, relative_path)?;
             write_mapped(
                 root,
                 policy,
                 index,
                 relative_path,
-                &bytes,
+                &content,
                 WriteMode::CreateNew,
                 entries,
             )?;
@@ -243,15 +265,13 @@ fn apply_action(
             last_seen_revision,
             ..
         } => {
-            let bytes = bytes.ok_or_else(|| {
-                Failure::Io(format!("update without content for '{relative_path}'"))
-            })?;
+            let content = require_content(content, relative_path)?;
             write_mapped(
                 root,
                 policy,
                 index,
                 relative_path,
-                &bytes,
+                &content,
                 WriteMode::Replace,
                 entries,
             )?;
@@ -267,15 +287,14 @@ fn apply_action(
             content_hash,
             last_seen_revision,
         } => {
-            let bytes = bytes
-                .ok_or_else(|| Failure::Io(format!("rename without content for '{to_path}'")))?;
+            let content = require_content(content, to_path)?;
             let from_local = resolve(root, policy, index, from_path, entries)?;
             let to_local = resolve(root, policy, index, to_path, entries)?;
             if root.rename(&from_local, &to_local).is_err() {
                 if let Some(parent) = to_local.parent() {
                     root.ensure_dir_all(&parent)?;
                 }
-                root.write_atomic(&to_local, &bytes, WriteMode::Replace)?;
+                write_content(root, &to_local, &content, WriteMode::Replace)?;
                 root.remove_file(&from_local)?;
             }
             Ok(FsApplyResultKind::Success {
@@ -298,12 +317,40 @@ fn apply_action(
     }
 }
 
+fn require_content(
+    content: FsApplyContent,
+    relative_path: &str,
+) -> Result<FsApplyContent, Failure> {
+    match content {
+        FsApplyContent::None => Err(Failure::Io(format!(
+            "action for '{relative_path}' has no content"
+        ))),
+        other => Ok(other),
+    }
+}
+
+/// Write `content` to an already-resolved local path.
+fn write_content(
+    root: &SafeRoot,
+    local: &LocalRelPath,
+    content: &FsApplyContent,
+    mode: WriteMode,
+) -> Result<(), ContainmentError> {
+    match content {
+        FsApplyContent::Empty => root.write_atomic(local, &[], mode),
+        FsApplyContent::Staged(path) => root.write_atomic_from_path(local, path, mode),
+        FsApplyContent::None => Err(ContainmentError::Io(std::io::Error::other(
+            "action has no content to write",
+        ))),
+    }
+}
+
 fn write_mapped(
     root: &SafeRoot,
     policy: &LocalNamePolicy,
     index: &mut NameMapIndex,
     relative_path: &str,
-    bytes: &[u8],
+    content: &FsApplyContent,
     mode: WriteMode,
     entries: &mut Vec<CompatEntry>,
 ) -> Result<(), Failure> {
@@ -311,7 +358,7 @@ fn write_mapped(
     if let Some(parent) = local.parent() {
         root.ensure_dir_all(&parent)?;
     }
-    match root.write_atomic(&local, bytes, mode) {
+    match write_content(root, &local, content, mode) {
         Ok(()) => Ok(()),
         Err(ContainmentError::AlreadyExists(_)) if mode == WriteMode::CreateNew => {
             // A fold-collision slipped past the sibling listing (raced local
@@ -325,8 +372,7 @@ fn write_mapped(
                 .iter()
                 .find(|other| **other != name && policy.fold(other) == policy.fold(&name));
             let Some(blocking) = blocking else {
-                return root
-                    .write_atomic(&local, bytes, WriteMode::Replace)
+                return write_content(root, &local, content, WriteMode::Replace)
                     .map_err(Failure::from);
             };
             let reason = policy
@@ -346,8 +392,7 @@ fn write_mapped(
                 }
             };
             let aliased = parent.join_segment(&alias).map_err(Failure::from)?;
-            root.write_atomic(&aliased, bytes, WriteMode::CreateNew)
-                .map_err(Failure::from)?;
+            write_content(root, &aliased, content, WriteMode::CreateNew).map_err(Failure::from)?;
             let entry = CompatEntry {
                 wire_path: relative_path.as_bytes().to_vec(),
                 local_path: Some(aliased.as_bytes()),
@@ -367,7 +412,22 @@ mod tests {
     use crate::sync::name_policy::{FsCapabilities, NameTarget};
     use std::path::PathBuf;
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+    /// Directory the test helpers stage blob content in; it lives for the whole
+    /// test binary, so a work item's path stays valid until its batch runs.
+    fn staging_dir() -> &'static Path {
+        static DIR: std::sync::LazyLock<tempfile::TempDir> =
+            std::sync::LazyLock::new(|| tempfile::tempdir().expect("staging dir"));
+        DIR.path()
+    }
+
+    fn staged(bytes: &[u8]) -> FsApplyContent {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let path = staging_dir().join(format!("blob-{}", SEQ.fetch_add(1, Ordering::Relaxed)));
+        std::fs::write(&path, bytes).expect("stage blob");
+        FsApplyContent::Staged(path)
+    }
 
     fn create(path: &str, content_hash: &str, rev: u64) -> FsApplyWork {
         FsApplyWork {
@@ -376,7 +436,7 @@ mod tests {
                 content_hash: content_hash.to_string(),
                 last_seen_revision: rev.to_string(),
             },
-            bytes: Some(Bytes::from_static(b"payload")),
+            content: staged(b"payload"),
         }
     }
 
@@ -388,7 +448,7 @@ mod tests {
                 new_content_hash: content_hash.to_string(),
                 last_seen_revision: rev.to_string(),
             },
-            bytes: Some(Bytes::from_static(b"updated")),
+            content: staged(b"updated"),
         }
     }
 
@@ -397,7 +457,7 @@ mod tests {
             action: ReconciliationAction::Delete {
                 relative_path: path.to_string(),
             },
-            bytes: None,
+            content: FsApplyContent::None,
         }
     }
 
@@ -409,7 +469,7 @@ mod tests {
                 content_hash: "h".to_string(),
                 last_seen_revision: 2.to_string(),
             },
-            bytes: Some(Bytes::from_static(b"moved")),
+            content: staged(b"moved"),
         }
     }
 
@@ -966,7 +1026,7 @@ mod tests {
                 content_hash: "h".to_string(),
                 last_seen_revision: 1.to_string(),
             },
-            bytes: Some(Bytes::from_static(b"\x00")),
+            content: staged(b"\x00"),
         };
         let results = apply(dir.path(), vec![work]);
         assert!(matches!(results[0].kind, FsApplyResultKind::Success { .. }));

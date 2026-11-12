@@ -183,3 +183,11 @@ pub fn max_uses_from_constraints(constraints: &[TicketConstraint]) -> u64 {
         })
         .unwrap_or(1)
 }
+
+/// Read the content of a staged blob back into memory.
+///
+/// The share-path fetcher hands back a file on disk rather than the blob's
+/// bytes; a test that asserts on content reads it through this helper.
+pub fn staged_content(staged: &kinhive_backend::sync::StagedBlob) -> Vec<u8> {
+    std::fs::read(staged.path()).expect("read staged blob")
+}

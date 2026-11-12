@@ -149,6 +149,10 @@ impl fmt::Display for ContainmentError {
 
 impl std::error::Error for ContainmentError {}
 
+/// Size of the buffer a staged file is streamed through when it is written to
+/// its destination. Independent of the file's size.
+pub const STREAM_CHUNK: usize = 256 * 1024;
+
 /// How a target name may be occupied by the write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteMode {
@@ -203,13 +207,34 @@ impl SafeRoot {
         bytes: &[u8],
         mode: WriteMode,
     ) -> Result<(), ContainmentError> {
+        self.write_atomic_with(rel, mode, |temp| write_and_sync(temp, bytes))
+    }
+
+    /// Write the file at `source` to `rel` through a temporary file plus
+    /// rename, streaming it in fixed-size chunks so resident memory stays flat
+    /// in file size.
+    pub fn write_atomic_from_path(
+        &self,
+        rel: &LocalRelPath,
+        source: &Path,
+        mode: WriteMode,
+    ) -> Result<(), ContainmentError> {
+        self.write_atomic_with(rel, mode, |temp| write_and_sync_from_path(temp, source))
+    }
+
+    fn write_atomic_with(
+        &self,
+        rel: &LocalRelPath,
+        mode: WriteMode,
+        fill: impl FnOnce(std::os::fd::OwnedFd) -> std::io::Result<()>,
+    ) -> Result<(), ContainmentError> {
         let name = rel.file_name();
         let parent = self.open_dir(&rel.parent().unwrap_or_default(), true)?;
         self.refuse_symlink_at(&parent, name)?;
 
         let temp_name = next_temp_name();
         let temp = create_temp(&parent, &temp_name)?;
-        if let Err(err) = write_and_sync(temp, bytes) {
+        if let Err(err) = fill(temp) {
             let _ = remove_at(&parent, &temp_name);
             return Err(ContainmentError::Io(err));
         }
@@ -479,6 +504,26 @@ mod platform {
         Ok(())
     }
 
+    /// Stream `source` into `fd` in fixed-size chunks, then flush it to disk.
+    ///
+    /// The buffer is one [`STREAM_CHUNK`] regardless of the file's size, which
+    /// is what keeps the write's resident cost flat.
+    pub fn write_and_sync_from_path(fd: OwnedFd, source: &std::path::Path) -> io::Result<()> {
+        use std::io::{Read, Write};
+        let mut input = std::fs::File::open(source)?;
+        let mut file = std::fs::File::from(fd);
+        let mut buf = vec![0u8; super::STREAM_CHUNK];
+        loop {
+            let read = input.read(&mut buf)?;
+            if read == 0 {
+                break;
+            }
+            file.write_all(&buf[..read])?;
+        }
+        file.sync_all()?;
+        Ok(())
+    }
+
     pub fn remove_at(parent: &OwnedDirFd, name: &[u8]) -> Result<(), ContainmentError> {
         let c = c_name(name)?;
         if unsafe { libc::unlinkat(parent.0.as_raw_fd(), c.as_ptr(), 0) } < 0 {
@@ -647,6 +692,23 @@ mod platform {
         use std::io::Write;
         let mut file = std::fs::File::from(fd);
         file.write_all(bytes)?;
+        file.sync_all()?;
+        Ok(())
+    }
+
+    /// Stream `source` into `fd` in fixed-size chunks, then flush it to disk.
+    pub fn write_and_sync_from_path(fd: std::os::fd::OwnedFd, source: &Path) -> io::Result<()> {
+        use std::io::{Read, Write};
+        let mut input = std::fs::File::open(source)?;
+        let mut file = std::fs::File::from(fd);
+        let mut buf = vec![0u8; super::STREAM_CHUNK];
+        loop {
+            let read = input.read(&mut buf)?;
+            if read == 0 {
+                break;
+            }
+            file.write_all(&buf[..read])?;
+        }
         file.sync_all()?;
         Ok(())
     }

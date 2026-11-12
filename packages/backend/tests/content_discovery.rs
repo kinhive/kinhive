@@ -15,7 +15,7 @@ use iroh_blobs::api::downloader::ContentDiscovery;
 
 use kinhive_backend::domain::trust_reducer::TrustCaps;
 use kinhive_backend::sync::content_discovery::RegistryDiscovery;
-use kinhive_backend::sync::multi_source_download::get_bytes_multi_source;
+use kinhive_backend::sync::multi_source_download::stage_blob_multi_source;
 
 const SPACE: &str = "space-content-discovery";
 
@@ -73,7 +73,7 @@ async fn discovery_yields_nothing_when_no_provider_is_trusted() -> Result<()> {
     let discovery = RegistryDiscovery::new(&cluster.node(0).state, SPACE);
     assert!(discovered(&discovery, hash).await.is_empty());
 
-    let err = get_bytes_multi_source(&cluster.node(0).state, SPACE, &hash.to_string())
+    let err = stage_blob_multi_source(&cluster.node(0).state, SPACE, &hash.to_string())
         .await
         .expect_err("an untrusted-only registry must not fetch");
     assert!(
@@ -106,8 +106,8 @@ async fn fetch_attributes_success_to_the_serving_provider() -> Result<()> {
         .await?;
 
     let consumer = &cluster.node(0).state;
-    let (bytes, was_remote) = get_bytes_multi_source(consumer, SPACE, &hash.to_string()).await?;
-    assert_eq!(bytes, payload);
+    let (staged, was_remote) = stage_blob_multi_source(consumer, SPACE, &hash.to_string()).await?;
+    assert_eq!(std::fs::read(staged.path()).expect("read staged"), payload);
     assert!(was_remote);
 
     let served = consumer

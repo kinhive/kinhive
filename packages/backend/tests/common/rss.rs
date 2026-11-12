@@ -10,7 +10,7 @@ use std::time::Instant;
 #[cfg(target_os = "linux")]
 #[derive(Debug, Clone)]
 pub struct RssSample {
-    pub rss_kb: u64,
+    pub rss_kib: u64,
     pub timestamp: Instant,
     pub label: String,
 }
@@ -35,50 +35,50 @@ impl RssSampler {
 
     /// Read current VmRSS from /proc/self/status and record it.
     pub fn sample(&mut self, label: &str) -> &RssSample {
-        let rss_kb = read_vm_rss_kb().expect("failed to read VmRSS from /proc/self/status");
+        let rss_kib = read_vm_rss_kib().expect("failed to read VmRSS from /proc/self/status");
         self.samples.push(RssSample {
-            rss_kb,
+            rss_kib,
             timestamp: Instant::now(),
             label: label.to_string(),
         });
         self.samples.last().unwrap()
     }
 
-    /// Return peak RSS (in KB) across all samples.
+    /// Return peak RSS (in KiB) across all samples.
     pub fn peak(&self) -> u64 {
-        self.samples.iter().map(|s| s.rss_kb).max().unwrap_or(0)
+        self.samples.iter().map(|s| s.rss_kib).max().unwrap_or(0)
     }
 
-    /// Return baseline RSS (first sample, in KB).
+    /// Return baseline RSS (first sample, in KiB).
     pub fn baseline(&self) -> u64 {
-        self.samples.first().map(|s| s.rss_kb).unwrap_or(0)
+        self.samples.first().map(|s| s.rss_kib).unwrap_or(0)
     }
 
-    /// Return growth over baseline (peak - baseline, in KB).
+    /// Return growth over baseline (peak - baseline, in KiB).
     pub fn growth(&self) -> u64 {
         self.peak().saturating_sub(self.baseline())
     }
 
-    /// Panic if peak RSS exceeds the given budget (in KB).
-    pub fn assert_peak_under(&self, budget_kb: u64) {
+    /// Panic if peak RSS exceeds the given budget (in KiB).
+    pub fn assert_peak_under(&self, budget_kib: u64) {
         let peak = self.peak();
         assert!(
-            peak <= budget_kb,
-            "Memory budget exceeded: peak RSS = {} KB (budget = {} KB)\nSamples:\n{}",
+            peak <= budget_kib,
+            "Memory budget exceeded: peak RSS = {} KiB (budget = {} KiB)\nSamples:\n{}",
             peak,
-            budget_kb,
+            budget_kib,
             self.format_samples()
         );
     }
 
-    /// Panic if RSS growth over baseline exceeds the given limit (in KB).
-    pub fn assert_growth_under(&self, growth_limit_kb: u64) {
+    /// Panic if RSS growth over baseline exceeds the given limit (in KiB).
+    pub fn assert_growth_under(&self, growth_limit_kib: u64) {
         let growth = self.growth();
         assert!(
-            growth <= growth_limit_kb,
-            "Memory growth exceeded: growth = {} KB (limit = {} KB, baseline = {} KB, peak = {} KB)\nSamples:\n{}",
+            growth <= growth_limit_kib,
+            "Memory growth exceeded: growth = {} KiB (limit = {} KiB, baseline = {} KiB, peak = {} KiB)\nSamples:\n{}",
             growth,
-            growth_limit_kb,
+            growth_limit_kib,
             self.baseline(),
             self.peak(),
             self.format_samples()
@@ -93,16 +93,16 @@ impl RssSampler {
                 let elapsed_ms = baseline_time
                     .map(|t| s.timestamp.duration_since(t).as_millis())
                     .unwrap_or(0);
-                format!("  [+{}ms] [{}] {} KB", elapsed_ms, s.label, s.rss_kb)
+                format!("  [+{}ms] [{}] {} KiB", elapsed_ms, s.label, s.rss_kib)
             })
             .collect::<Vec<_>>()
             .join("\n")
     }
 }
 
-/// Read VmRSS (in KB) from /proc/self/status.
+/// Read VmRSS (in KiB) from /proc/self/status.
 #[cfg(target_os = "linux")]
-fn read_vm_rss_kb() -> std::io::Result<u64> {
+fn read_vm_rss_kib() -> std::io::Result<u64> {
     let status = std::fs::read_to_string("/proc/self/status")?;
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
