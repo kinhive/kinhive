@@ -213,7 +213,7 @@ iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel 
 
 Returns 404 if no sync progress exists for the given share.
 
-- **SYNC-012 (MUST).** A share's progress snapshot and event-throttle state are
+- **SYNC-014 (MUST).** A share's progress snapshot and event-throttle state are
   released when its sync stops, so the in-memory progress state is bounded by the
   shares syncing now rather than by every share the process has ever synced.
   Stopping a share's sync — including removing the share, and including a

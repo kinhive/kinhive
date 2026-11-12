@@ -987,7 +987,7 @@ const SYNC_PROGRESS_RESIDUAL_GROWTH_KIB: u64 = 4 * 1024; // 4 MiB growth
 /// leaves spaces holds state for the shares it is syncing now rather than for
 /// every share it ever synced.
 ///
-/// Spec: specs/sync-reconciliation.md § "Sync Progress Reporting" [SYNC-012]
+/// Spec: specs/sync-reconciliation.md § "Sync Progress Reporting" [SYNC-014]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
 async fn memory_budget_read_sync_progress_released_on_stop() {
