@@ -84,7 +84,8 @@ names are distinct so one word never carries two meanings depending on capabilit
   name at the share root (DOC-KEY-012) — while a nested file with the same name is an ordinary
   file. Enforcing tests: `fs::ignore_patterns::tests`
   (`selection_selects_everything_it_does_not_match`,
-  `selection_never_selects_its_own_file_and_tracks_changes`),
+  `selection_never_selects_its_own_file_and_tracks_changes`,
+  `selection_refresh_detects_same_size_rewrite_within_single_mtime_tick`),
   `packages/backend/tests/selective_sync.rs` (`the_selection_file_is_never_published`),
   `fs::watcher::tests` (`the_selection_file_is_never_published_from_a_share_root`).
 - The reserved local-only names of DOC-KEY-012 (`specs/sync-reconciliation.md`) are skipped
