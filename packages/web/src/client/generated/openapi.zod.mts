@@ -14,6 +14,13 @@ export const ActivityEvent = z.object({
 	ticketId: z.string().nullable().optional(),
 });
 
+export const AvailableEntryRecord = z.object({
+	contentHash: z.string().nullable().optional(),
+	lastSeenRevision: z.string().nullable().optional(),
+	relativePath: z.string(),
+	shareId: z.string(),
+});
+
 export const ConflictResolveStrategy = z.enum(["keep_local", "keep_remote", "keep_both"]);
 
 export const BulkConflictResolveInput = z.object({
@@ -347,6 +354,7 @@ export const ValidatePathResponse = z.object({
 export const schemas = {
 	ActivityEventKind,
 	ActivityEvent,
+	AvailableEntryRecord,
 	ConflictResolveStrategy,
 	BulkConflictResolveInput,
 	BulkConflictResolveResponse,

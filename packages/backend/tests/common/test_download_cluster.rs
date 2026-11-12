@@ -431,6 +431,7 @@ async fn spawn_cluster_node(
         blob_share_index,
         data_dir: data_dir.path().to_path_buf(),
         retry_ledger,
+        blob_demotions: kinhive_backend::sync::BlobDemotionSet::new(),
         expiry_notify: Arc::new(Notify::new()),
         compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
     });

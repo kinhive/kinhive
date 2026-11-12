@@ -8,6 +8,7 @@
 //! - [`progress`]: task lifecycle, phase and progress throttling.
 //! - [`apply`]: filesystem application of a reconciliation plan.
 //! - [`multi_source_download`]: blob fetch across providers.
+//! - [`blob_demotion`]: bounded per-`(provider, hash)` demotion.
 //! - [`blob_stream`]: streaming a stored blob into its destination.
 //! - [`retry_ledger`]: bounded per-provider failure bookkeeping.
 //! - [`safe_root`] / [`safe_path`] / [`wire_path`]: containment and wire grammar.
@@ -16,6 +17,7 @@
 //! - [`disk_space`]: the cycle's disk preflight.
 
 pub mod apply;
+pub mod blob_demotion;
 pub mod blob_stream;
 pub mod content_discovery;
 pub mod disk_space;
@@ -32,6 +34,7 @@ pub use apply::{
     ApplyOutcome, FsApplyContent, FsApplyResultKind, FsApplyWork, apply_batch,
     apply_batch_with_names,
 };
+pub use blob_demotion::BlobDemotionSet;
 pub use blob_stream::BlobSource;
 pub use name_map::{CompatEntry, NameMapIndex, resolve_wire_path};
 pub use name_policy::{FsCapabilities, LocalNamePolicy, NameMappingReason, NameTarget};

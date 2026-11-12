@@ -193,6 +193,11 @@ fn normalize_relative_path_with_names(
     if crate::sync::name_policy::is_local_only_name(name) {
         return None;
     }
+    if crate::sync::name_policy::is_local_only_root_path(
+        std::str::from_utf8(wire.as_bytes()).unwrap_or_default(),
+    ) {
+        return None;
+    }
     if ignore.excludes_wire(wire.as_bytes(), false) {
         return None;
     }

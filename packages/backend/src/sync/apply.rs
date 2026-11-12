@@ -45,6 +45,9 @@ pub enum FsApplyResultKind {
         last_seen_revision: Option<String>,
     },
     DeleteSuccess,
+    /// The projection row was dropped without touching the filesystem: the
+    /// path had no local file behind it.
+    ForgetSuccess,
     /// The entry could not be materialized (symlink refusal, unrepresentable
     /// name). Recorded in the per-share compatibility list.
     NotMaterialized {
@@ -195,6 +198,8 @@ fn action_wire_path(action: &ReconciliationAction) -> String {
     match action {
         ReconciliationAction::Create { relative_path, .. }
         | ReconciliationAction::Update { relative_path, .. }
+        | ReconciliationAction::MarkAvailable { relative_path, .. }
+        | ReconciliationAction::Forget { relative_path }
         | ReconciliationAction::Delete { relative_path } => relative_path.clone(),
         ReconciliationAction::Rename { to_path, .. } => to_path.clone(),
     }
@@ -304,6 +309,16 @@ fn apply_action(
                 Err(err) => Err(err.into()),
             }
         }
+        ReconciliationAction::MarkAvailable {
+            content_hash,
+            last_seen_revision,
+            ..
+        } => Ok(FsApplyResultKind::Success {
+            path_kind: PathKind::Available,
+            content_hash: Some(content_hash.clone()),
+            last_seen_revision: Some(last_seen_revision.clone()),
+        }),
+        ReconciliationAction::Forget { .. } => Ok(FsApplyResultKind::ForgetSuccess),
     }
 }
 

@@ -178,6 +178,11 @@ impl ContentFetcher {
 /// together with the class of its failure. Providers the retry ledger has
 /// parked are skipped; a fetch that finds every trusted provider parked fails
 /// without dialling anyone.
+///
+/// A provider that answers "I do not have this blob" is demoted for this hash
+/// only, in [`BlobDemotionSet`](crate::sync::blob_demotion::BlobDemotionSet):
+/// selective sync makes that answer normal, and it says nothing about the
+/// peer's reachability, so it never reaches the retry ledger.
 pub async fn fetch_blob_multi_source(
     state: &AppState,
     share_id: &str,
@@ -194,36 +199,45 @@ pub async fn fetch_blob_multi_source(
         .providers_for(share_id, content_hash)
         .await
         .len();
-    if known == 0 {
-        anyhow::bail!("no providers known for blob {content_hash} in space {share_id}");
-    }
 
-    let providers = RegistryDiscovery::new(state, share_id)
-        .trusted_providers(content_hash)
-        .await;
+    let discovery = RegistryDiscovery::new(state, share_id);
+    let mut providers = discovery.trusted_providers(content_hash).await;
     if providers.is_empty() {
-        anyhow::bail!(
-            "no trusted providers for blob {content_hash} in space {share_id} \
-             ({known} providers known but none trusted)"
-        );
+        // No peer has served or answered for this hash yet, so the registry has
+        // no candidate: every trusted peer of the space is offered once. The
+        // demotion set narrows the set for this hash from the answers.
+        providers = discovery.trusted_providers_for_space().await;
+        if providers.is_empty() {
+            if known == 0 {
+                anyhow::bail!("no providers known for blob {content_hash} in space {share_id}");
+            }
+            anyhow::bail!(
+                "no trusted providers for blob {content_hash} in space {share_id} \
+                 ({known} providers known but none trusted)"
+            );
+        }
     }
 
     let eligible: Vec<EndpointId> = providers
         .iter()
         .copied()
-        .filter(|provider| !state.retry_ledger.is_parked(&provider.to_string()))
+        .filter(|provider| {
+            let provider = provider.to_string();
+            !state.retry_ledger.is_parked(&provider)
+                && !state.blob_demotions.is_demoted(&provider, content_hash)
+        })
         .collect();
     if eligible.is_empty() {
         anyhow::bail!(
-            "blob {content_hash} in space {share_id}: every trusted provider is parked after \
-             repeated failures ({} provider(s) tried recently, retry cooldown in effect)",
+            "blob {content_hash} in space {share_id}: every trusted provider is parked or \
+             demoted for this blob ({} provider(s) tried recently, retry cooldown in effect)",
             providers.len()
         );
     }
 
     let outcome = tokio::time::timeout(
         state.config.content_fetch_timeout,
-        fetch(state, hash, &eligible),
+        fetch(state, hash, content_hash, &eligible),
     )
     .await;
 
@@ -264,20 +278,28 @@ async fn stored_blob_source(state: &AppState, hash: Hash) -> Result<Option<BlobS
 
 /// Try each provider in turn, recording every attempt. Returns the failures
 /// when none of them served the blob.
+///
+/// A provider that accepted the request and answered that it cannot serve the
+/// blob is demoted for this hash only; a provider that could not be reached is
+/// recorded in the retry ledger instead. A success clears the demotion of the
+/// pair it served and leaves every other pair alone.
 async fn fetch(
     state: &AppState,
     hash: Hash,
+    content_hash: &str,
     providers: &[EndpointId],
 ) -> std::result::Result<(), Vec<(EndpointId, ProviderFailure)>> {
     let mut failures = Vec::new();
     for provider in providers {
+        let provider_id = provider.to_string();
         match state
             .content_fetcher
             .fetch_from(&state.blobs, &state.download_stats, *provider, hash)
             .await
         {
             Ok(()) => {
-                state.retry_ledger.record_success(&provider.to_string());
+                state.retry_ledger.record_success(&provider_id);
+                state.blob_demotions.clear(&provider_id, content_hash);
                 return Ok(());
             }
             Err(failure) => {
@@ -288,11 +310,15 @@ async fn fetch(
                     error = %failure,
                     "provider download failed"
                 );
-                state
-                    .download_stats
-                    .record_failure(&provider.to_string())
-                    .await;
-                state.retry_ledger.record_failure(&provider.to_string());
+                state.download_stats.record_failure(&provider_id).await;
+                match &failure {
+                    // The provider answered and does not hold this blob. That
+                    // is a statement about one hash, not about the peer.
+                    ProviderFailure::ProviderError(_) => {
+                        state.blob_demotions.demote(&provider_id, content_hash);
+                    }
+                    _ => state.retry_ledger.record_failure(&provider_id),
+                }
                 failures.push((*provider, failure));
             }
         }

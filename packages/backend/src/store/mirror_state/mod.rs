@@ -19,6 +19,10 @@ use crate::sync::name_policy::NameMappingReason;
 pub enum PathKind {
     Mirrored,
     LocalExtra,
+    /// A shared path this node has metadata for but does not download: the
+    /// path is selected out by the local `.kinhive-select`, so the row carries
+    /// the content hash and revision without a local file behind it.
+    Available,
     /// Unknown path kind from a newer protocol version.
     Unknown,
 }
@@ -28,6 +32,7 @@ impl PathKind {
         match self {
             PathKind::Mirrored => "mirrored",
             PathKind::LocalExtra => "local_extra",
+            PathKind::Available => "available",
             PathKind::Unknown => "unknown",
         }
     }
@@ -36,6 +41,7 @@ impl PathKind {
         match value {
             "mirrored" => Ok(PathKind::Mirrored),
             "local_extra" => Ok(PathKind::LocalExtra),
+            "available" => Ok(PathKind::Available),
             other => {
                 tracing::warn!(kind = other, "unknown path kind, treating as Unknown");
                 Ok(PathKind::Unknown)
@@ -157,7 +163,7 @@ impl MirrorEntryCursor {
                 SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
                 FROM mirror_entries
                 WHERE share_id = ?1
-                  AND path_kind = 'mirrored'
+                  AND path_kind IN ('mirrored', 'available')
                   AND relative_path > ?2
                 ORDER BY relative_path ASC
                 LIMIT ?3
@@ -185,7 +191,7 @@ impl MirrorEntryCursor {
                 SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
                 FROM mirror_entries
                 WHERE share_id = ?1
-                  AND path_kind = 'mirrored'
+                  AND path_kind IN ('mirrored', 'available')
                 ORDER BY relative_path ASC
                 LIMIT ?2
                 ",
@@ -240,10 +246,13 @@ impl MirrorStateStore {
         Ok(store)
     }
 
-    /// Opens a streaming cursor over mirrored entries ordered by `relative_path`.
+    /// Opens a streaming cursor over mirrored and available entries ordered by
+    /// `relative_path`.
     ///
     /// This avoids loading all rows into memory and is intended for very large
     /// shares. Each call to `next_entry()` fetches rows in fixed-size batches.
+    /// Available rows carry metadata for a path this node does not download, so
+    /// the reconciler can tell "available, not on disk" from "never selected".
     pub fn mirrored_entries_cursor(
         &self,
         share_id: &str,
@@ -611,6 +620,28 @@ impl MirrorStateStore {
              ORDER BY relative_path ASC",
         )?;
         let rows = stmt.query_map(params![share_id], |row| row.get(0))?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// Every `Available` entry of a share: a shared path this node holds
+    /// metadata for and has not downloaded.
+    pub async fn list_available_entries(&self, share_id: &str) -> Result<Vec<MirrorEntry>> {
+        let connection = self.connection.lock().await;
+        let mut stmt = connection.prepare(
+            "SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
+             FROM mirror_entries
+             WHERE share_id = ?1 AND path_kind = 'available'
+             ORDER BY relative_path ASC",
+        )?;
+        let rows = stmt.query_map(params![share_id], |row| {
+            Ok(MirrorEntry {
+                share_id: row.get(0)?,
+                relative_path: row.get(1)?,
+                path_kind: PathKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
+                content_hash: row.get(3)?,
+                last_seen_revision: row.get(4)?,
+            })
+        })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 

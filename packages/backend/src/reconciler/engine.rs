@@ -1,5 +1,6 @@
 use super::ReconcilerConfig;
-use crate::mirror_state::{ConflictKind, MirrorEntry, SyncConflict};
+use crate::fs::ignore_patterns::SelectionMatcher;
+use crate::mirror_state::{ConflictKind, MirrorEntry, PathKind, SyncConflict};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -42,6 +43,18 @@ pub enum ReconciliationAction {
         content_hash: String,
         last_seen_revision: String,
     },
+    /// Record a shared path's metadata without materializing it: the path is
+    /// selected out by the local selection file, so the row keeps the content
+    /// hash and revision and no file is written.
+    MarkAvailable {
+        relative_path: String,
+        content_hash: String,
+        last_seen_revision: String,
+    },
+    /// Drop the projection row of a path that is no longer shared. Emitted
+    /// instead of [`Self::Delete`] for a path with no local file behind it,
+    /// so a selected-out path never produces a delete.
+    Forget { relative_path: String },
 }
 
 /// An event yielded one-at-a-time by the streaming reconciler.
@@ -58,6 +71,11 @@ pub enum ReconciliationEvent {
 /// Yields [`ReconciliationEvent`]s lazily with O(1) per-step memory overhead.
 /// See the [`crate::reconciler`] module docs for the sorted-input precondition.
 ///
+/// The selection decides which manifest paths are materialized: a path the
+/// local selection excludes produces [`ReconciliationAction::MarkAvailable`]
+/// instead of a fetch, and a projection row with no local file produces
+/// [`ReconciliationAction::Forget`] instead of a delete.
+///
 /// Construct via [`crate::reconciler::reconcile_sorted`].
 pub struct SortMergeReconciler<
     T: Iterator<Item = MirrorEntry>,
@@ -66,6 +84,7 @@ pub struct SortMergeReconciler<
     tracked: std::iter::Peekable<T>,
     manifest: std::iter::Peekable<M>,
     local_extras: HashSet<String>,
+    selection: SelectionMatcher,
     share_id: String,
     config: ReconcilerConfig,
     // Rename detection buffers: hash → list of pending paths/revisions.
@@ -87,12 +106,14 @@ where
         tracked: T,
         manifest: M,
         local_extras: HashSet<String>,
+        selection: SelectionMatcher,
         config: ReconcilerConfig,
     ) -> Self {
         Self {
             tracked: tracked.peekable(),
             manifest: manifest.peekable(),
             local_extras,
+            selection,
             share_id,
             config,
             pending_deletes: HashMap::new(),
@@ -102,9 +123,26 @@ where
         }
     }
 
+    /// Whether the local selection downloads `path`.
+    fn selected(&self, path: &str) -> bool {
+        self.selection.selects_rel(path, false)
+    }
+
     /// Called when a tracked path is missing from the incoming manifest
     /// (owner removed or renamed the file).
-    fn push_delete(&mut self, path: String, content_hash: Option<String>) {
+    ///
+    /// A row with no local file behind it is forgotten rather than deleted, so
+    /// a path that was only ever available never produces a delete.
+    fn push_delete(&mut self, entry: MirrorEntry) {
+        if entry.path_kind == PathKind::Available {
+            self.deferred
+                .push_back(ReconciliationEvent::Action(ReconciliationAction::Forget {
+                    relative_path: entry.relative_path,
+                }));
+            return;
+        }
+        let path = entry.relative_path;
+        let content_hash = entry.content_hash;
         if !self.config.detect_renames {
             self.deferred
                 .push_back(ReconciliationEvent::Action(ReconciliationAction::Delete {
@@ -151,6 +189,10 @@ where
 
     /// Called when a manifest path has no matching tracked entry
     /// (owner added or renamed a file).
+    ///
+    /// A path the selection excludes records its metadata and nothing else; it
+    /// is never buffered for rename detection, because a rename would move a
+    /// file the selection says not to materialize.
     fn push_create(&mut self, path: String, hash: String, revision: String) {
         // Local-extra conflicts are never buffered for rename detection —
         // they must surface as errors immediately.
@@ -162,6 +204,17 @@ where
                     kind: ConflictKind::IncomingSharedPathBlocked,
                     details: format!("Local-only file blocks incoming shared path: {}", path),
                 }));
+            return;
+        }
+
+        if !self.selected(&path) {
+            self.deferred.push_back(ReconciliationEvent::Action(
+                ReconciliationAction::MarkAvailable {
+                    relative_path: path,
+                    content_hash: hash,
+                    last_seen_revision: revision,
+                },
+            ));
             return;
         }
 
@@ -213,6 +266,67 @@ where
             }));
     }
 
+    /// Reconcile one path present on both sides.
+    ///
+    /// The selection decides between materializing and merely recording:
+    /// a mirrored path the selection now excludes keeps its file and its row
+    /// untouched, and an available path the selection now includes is fetched.
+    fn reconcile_both(
+        &mut self,
+        tracked: MirrorEntry,
+        incoming: IncomingManifestEntry,
+    ) -> Option<ReconciliationEvent> {
+        let selected = self.selected(&incoming.relative_path);
+        let same_hash = tracked.content_hash.as_deref() == Some(incoming.content_hash.as_str());
+        match (tracked.path_kind, selected) {
+            // Already on disk and still selected: only a changed hash is work.
+            (PathKind::Mirrored, true) if same_hash => None,
+            (PathKind::Mirrored, true) => {
+                Some(ReconciliationEvent::Action(ReconciliationAction::Update {
+                    relative_path: incoming.relative_path,
+                    old_content_hash: tracked.content_hash.unwrap_or_default(),
+                    new_content_hash: incoming.content_hash,
+                    last_seen_revision: incoming.last_seen_revision,
+                }))
+            }
+            // Already on disk and now excluded: the file stays, the row stays.
+            (PathKind::Mirrored, false) => None,
+            // Not on disk and now selected: materialize it.
+            (PathKind::Available, true) => {
+                Some(ReconciliationEvent::Action(ReconciliationAction::Create {
+                    relative_path: incoming.relative_path,
+                    content_hash: incoming.content_hash,
+                    last_seen_revision: incoming.last_seen_revision,
+                }))
+            }
+            // Not on disk and still excluded: refresh the metadata only.
+            (PathKind::Available, false) if same_hash => None,
+            (PathKind::Available, false) => Some(ReconciliationEvent::Action(
+                ReconciliationAction::MarkAvailable {
+                    relative_path: incoming.relative_path,
+                    content_hash: incoming.content_hash,
+                    last_seen_revision: incoming.last_seen_revision,
+                },
+            )),
+            // A row of an unknown kind carries no content to trust: treat it as
+            // absent and let the selection decide.
+            (PathKind::LocalExtra | PathKind::Unknown, true) => {
+                Some(ReconciliationEvent::Action(ReconciliationAction::Create {
+                    relative_path: incoming.relative_path,
+                    content_hash: incoming.content_hash,
+                    last_seen_revision: incoming.last_seen_revision,
+                }))
+            }
+            (PathKind::LocalExtra | PathKind::Unknown, false) => Some(ReconciliationEvent::Action(
+                ReconciliationAction::MarkAvailable {
+                    relative_path: incoming.relative_path,
+                    content_hash: incoming.content_hash,
+                    last_seen_revision: incoming.last_seen_revision,
+                },
+            )),
+        }
+    }
+
     /// Drains rename buffers after both iterators are exhausted.
     /// Unmatched entries are emitted as plain Delete / Create.
     fn flush_pending(&mut self) {
@@ -262,22 +376,15 @@ where
                     Ordering::Equal => {
                         let t = self.tracked.next().unwrap();
                         let m = self.manifest.next().unwrap();
-                        if t.content_hash.as_deref() != Some(m.content_hash.as_str()) {
-                            return Some(ReconciliationEvent::Action(
-                                ReconciliationAction::Update {
-                                    relative_path: tp,
-                                    old_content_hash: t.content_hash.unwrap_or_default(),
-                                    new_content_hash: m.content_hash,
-                                    last_seen_revision: m.last_seen_revision,
-                                },
-                            ));
+                        if let Some(event) = self.reconcile_both(t, m) {
+                            return Some(event);
                         }
-                        // Same path and same hash: no action needed; continue loop.
+                        // Nothing to do for this path; continue loop.
                     }
                     Ordering::Less => {
                         // Tracked path sorts before the next manifest path → removed by owner.
                         let t = self.tracked.next().unwrap();
-                        self.push_delete(t.relative_path, t.content_hash);
+                        self.push_delete(t);
                     }
                     Ordering::Greater => {
                         // Manifest path sorts before the next tracked path → new from owner.
@@ -288,7 +395,7 @@ where
                 (Some(_), None) => {
                     // Manifest exhausted; drain remaining tracked as deletes.
                     let t = self.tracked.next().unwrap();
-                    self.push_delete(t.relative_path, t.content_hash);
+                    self.push_delete(t);
                 }
                 (None, Some(_)) => {
                     // Tracked exhausted; drain remaining manifest as creates.

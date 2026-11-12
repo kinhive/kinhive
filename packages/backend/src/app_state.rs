@@ -47,6 +47,9 @@ pub struct AppState {
     /// Consecutive-failure bookkeeping that parks a provider which keeps
     /// failing, so an unreachable peer stops being redialled every cycle.
     pub retry_ledger: crate::sync::retry_ledger::PeerRetryLedger,
+    /// `(provider, hash)` pairs a provider answered "I do not have this blob"
+    /// for. Separate from the retry ledger, which means "peer unreachable".
+    pub blob_demotions: crate::sync::blob_demotion::BlobDemotionSet,
     /// Notifies the enforcement task when a new entitlement with an expiry is created.
     pub expiry_notify: Arc<tokio::sync::Notify>,
     /// Idle-detection state for the event-stream compaction loop.

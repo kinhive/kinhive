@@ -374,6 +374,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shares/{id}/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_available"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shares/{id}/compat": {
         parameters: {
             query?: never;
@@ -553,6 +569,19 @@ export interface components {
         };
         /** @enum {string} */
         ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved" | "materialized_with_alias" | "name_not_materialized" | "invite_links_pruned";
+        /**
+         * @description One shared path this node holds metadata for and has not downloaded,
+         *     because the local `.kinhive-select` excludes it.
+         */
+        AvailableEntryRecord: {
+            /** @description Content hash of the version the owner published. */
+            contentHash?: string | null;
+            /** @description Document revision of that version. */
+            lastSeenRevision?: string | null;
+            /** @description Share-relative path, exactly as published. */
+            relativePath: string;
+            shareId: string;
+        };
         BulkConflictResolveInput: {
             shareId: string;
             strategy: components["schemas"]["ConflictResolveStrategy"];
@@ -1672,6 +1701,38 @@ export interface operations {
             };
             /** @description No sync progress found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_available: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id to list available paths for */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shared paths held as metadata only, not downloaded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableEntryRecord"][];
+                };
+            };
+            /** @description Failed to list entries */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

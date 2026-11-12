@@ -89,7 +89,10 @@ fn planned_path(action: &ReconciliationAction) -> Option<&str> {
         ReconciliationAction::Create { relative_path, .. }
         | ReconciliationAction::Update { relative_path, .. } => Some(relative_path),
         ReconciliationAction::Rename { to_path, .. } => Some(to_path),
-        ReconciliationAction::Delete { .. } => None,
+        // Metadata-only actions write nothing.
+        ReconciliationAction::Delete { .. }
+        | ReconciliationAction::MarkAvailable { .. }
+        | ReconciliationAction::Forget { .. } => None,
     }
 }
 
