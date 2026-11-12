@@ -271,16 +271,12 @@ async fn full_flow_create_ticket_remove_share_verifies_revocation() -> anyhow::R
                     format!(r#"{{"spaceId":"{}","linkTtlSecs":3600}}"#, share_id),
                 )?)
                 .await?;
-            // The iroh doc still exists after share removal, so invite generation
-            // may succeed or fail depending on whether iroh returns the same
-            // ticket string as before (same doc + same node = deterministic token).
-            // With the UNIQUE constraint restored, a collision yields 409 CONFLICT.
-            let new_status = new_ticket_resp.status();
-            assert!(
-                new_status == StatusCode::OK
-                    || new_status == StatusCode::CONFLICT
-                    || new_status == StatusCode::BAD_REQUEST,
-                "expected OK (new token), CONFLICT (same token), or BAD_REQUEST (share unavailable); got {new_status}",
+            // The document is gone after removal, so issuing a new invite has
+            // nothing to build a ticket from.
+            assert_eq!(
+                new_ticket_resp.status(),
+                StatusCode::BAD_REQUEST,
+                "an invite for a removed Space must be refused",
             );
 
             // Step 7: Verify joiner still has the joined share
