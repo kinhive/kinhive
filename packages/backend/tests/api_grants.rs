@@ -585,11 +585,20 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
             kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
         assert_eq!(removed, 0, "no grants should be removed before expiry");
 
-        // Poll until the enforcement loop removes the grant (deadline-aware).
+        // Poll until the enforcement loop removes the grant.
+        //
+        // This fixture never binds the entitlement, so the row projects as
+        // `expired` off its link clock and the wake schedule skips it — AUTH-013
+        // leaves an unclaimed row to the fallback sweep. The wait therefore has
+        // to cover that interval, not the 1 s access window: a fixed 5 s window
+        // was shorter than the sweep it depends on and only passed when the loop
+        // happened to recompute its schedule inside the link's first second.
         let poll_state = state.clone();
         let poll_peer = fake_peer.to_string();
+        let sweep_window =
+            state.config.auth_enforcement_interval + std::time::Duration::from_secs(5);
         wait_until(
-            std::time::Duration::from_secs(5),
+            sweep_window,
             std::time::Duration::from_millis(100),
             move || {
                 let s = poll_state.clone();
