@@ -25,6 +25,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
 BACKEND_TESTS="packages/backend/tests"
+PROTOCOL_TESTS="packages/protocol/tests"
 WEB_TESTS="packages/web/src"
 STRICT="${1:-}"
 EXIT_CODE=0
@@ -50,6 +51,28 @@ for f in "$BACKEND_TESTS"/*.rs; do
         EXIT_CODE=1
     fi
 done
+
+# ── Protocol tests ────────────────────────────────────────────────────────────
+
+if [ -d "$PROTOCOL_TESTS" ]; then
+    echo ""
+    echo "Protocol test files:"
+    for f in "$PROTOCOL_TESTS"/*.rs; do
+        [ -e "$f" ] || continue
+        base=$(basename "$f")
+        if [[ "$base" == "support.rs" ]]; then
+            continue
+        fi
+
+        if grep -q 'Spec:' "$f" 2>/dev/null; then
+            count=$(grep -c 'Spec:' "$f")
+            echo "  ✓ $f ($count links)"
+        else
+            echo "  ✗ $f (MISSING spec link)"
+            EXIT_CODE=1
+        fi
+    done
+fi
 
 # ── Frontend tests (advisory unless --strict) ────────────────────────────────
 

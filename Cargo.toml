@@ -1,6 +1,7 @@
 [workspace]
 members = [
-    "packages/backend"
+    "packages/backend",
+    "packages/protocol",
 ]
 resolver = "2"
 
