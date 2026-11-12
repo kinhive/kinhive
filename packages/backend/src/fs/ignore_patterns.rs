@@ -307,7 +307,7 @@ fn compile_class(chars: &[char]) -> Option<(Atom, usize)> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IgnoreMatcher {
     rules: IgnoreRules,
-    stamp: Option<(SystemTime, u64)>,
+    digest: Option<iroh_blobs::Hash>,
 }
 
 impl IgnoreMatcher {
@@ -317,7 +317,10 @@ impl IgnoreMatcher {
     }
 
     pub fn from_rules(rules: IgnoreRules) -> Self {
-        Self { rules, stamp: None }
+        Self {
+            rules,
+            digest: None,
+        }
     }
 
     /// Load `<root>/.kinhiveignore`. A missing or unreadable file yields
@@ -328,29 +331,29 @@ impl IgnoreMatcher {
         matcher
     }
 
-    /// Re-read the ignore file when its stamp changed; returns `true` when the
-    /// parsed rules changed. Callers holding derived state (scan caches) must
-    /// drop it when this returns `true`.
+    /// Re-read the ignore file and return `true` when the parsed rules changed.
+    /// Content-addressed via BLAKE3 (`iroh_blobs::Hash::new`) so same-size
+    /// rewrites inside a single filesystem `mtime` tick are never missed.
+    /// Callers holding derived state (scan caches) must drop it when this
+    /// returns `true`.
     pub async fn refresh(&mut self, root: &Path) -> bool {
         let path = root.join(IGNORE_FILE_NAME);
-        let stamp = match tokio::fs::metadata(&path).await {
-            Ok(meta) if meta.is_file() => Some((
-                meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-                meta.len(),
-            )),
+        let bytes = match tokio::fs::metadata(&path).await {
+            Ok(meta) if meta.is_file() => tokio::fs::read(&path).await.ok(),
             _ => None,
         };
-        if stamp == self.stamp {
+        let digest = bytes.as_deref().map(iroh_blobs::Hash::new);
+        if digest == self.digest {
             return false;
         }
-        let rules = match &stamp {
-            Some(_) => match tokio::fs::read_to_string(&path).await {
-                Ok(text) => IgnoreRules::parse(&text),
-                Err(_) => IgnoreRules::default(),
-            },
+        let rules = match bytes
+            .as_deref()
+            .and_then(|raw| std::str::from_utf8(raw).ok())
+        {
+            Some(text) => IgnoreRules::parse(text),
             None => IgnoreRules::default(),
         };
-        self.stamp = stamp;
+        self.digest = digest;
         if rules != self.rules {
             self.rules = rules;
             return true;
@@ -657,5 +660,40 @@ mod tests {
         tokio::fs::remove_file(&path).await.expect("remove");
         assert!(matcher.refresh(dir.path()).await, "file removed");
         assert!(matcher.selects_rel("x.bin", false));
+    }
+
+    /// A same-size rewrite that shares the exact same filesystem `mtime` tick
+    /// (simulated explicitly by restoring `mtime`, as happens on coarse-tick
+    /// filesystems) must still be picked up on `refresh`.
+    ///
+    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" [WATCH-002]
+    #[tokio::test]
+    async fn refresh_detects_same_size_rewrite_within_single_mtime_tick() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(IGNORE_FILE_NAME);
+        std::fs::write(&path, "*.log\n").expect("write");
+        let initial_mtime = std::fs::metadata(&path)
+            .expect("meta")
+            .modified()
+            .expect("mtime");
+
+        let mut matcher = IgnoreMatcher::load(dir.path()).await;
+        assert!(matcher.excludes_rel("x.log", false));
+
+        std::fs::write(&path, "*.txt\n").expect("rewrite same size");
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .expect("open");
+        file.set_times(std::fs::FileTimes::new().set_modified(initial_mtime))
+            .expect("pin mtime to initial tick");
+        drop(file);
+
+        assert!(
+            matcher.refresh(dir.path()).await,
+            "same-size rewrite with identical mtime must still refresh rules"
+        );
+        assert!(!matcher.excludes_rel("x.log", false));
+        assert!(matcher.excludes_rel("x.txt", false));
     }
 }
