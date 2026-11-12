@@ -84,6 +84,33 @@ async fn join_replica(
     Ok(replica)
 }
 
+/// Wait until the replica resolves `path`'s declared size.
+///
+/// A doc entry replicates before its `meta:file:` blob is fetched, and the cycle
+/// reads the size from the blob. Waiting for the entry alone runs the plan
+/// against an empty size map, which measures nothing and passes for the wrong
+/// reason under load.
+async fn wait_for_meta_size(
+    cluster: &TestDownloadCluster,
+    joiner_idx: usize,
+    replica: &iroh_docs::api::Doc,
+    path: &str,
+    size: u64,
+) -> Result<()> {
+    let blobs = cluster.node(joiner_idx).state.blobs.clone();
+    let path = path.to_string();
+    wait_until(
+        Duration::from_secs(30),
+        Duration::from_millis(50),
+        || async {
+            let sizes =
+                kinhive_backend::services::share_service::fetch_meta_sizes(replica, &blobs).await;
+            Ok(sizes.get(&path).copied() == Some(size))
+        },
+    )
+    .await
+}
+
 /// A plan that cannot fit fails before the first fetch: the store gains no
 /// blob, the mirror root gains no file and no temporary file, and no per-file
 /// conflict is recorded.
@@ -120,6 +147,7 @@ async fn a_cycle_whose_plan_cannot_fit_fails_before_fetching() -> Result<()> {
         &["meta:file:huge.bin", "file:huge.bin"],
     )
     .await?;
+    wait_for_meta_size(&cluster, 0, &replica, "huge.bin", UNFITTABLE_SIZE).await?;
 
     let root = tempfile::tempdir()?;
     let error = sync_read_mirror_once(&joiner.state, replica.id(), root.path().to_path_buf())
