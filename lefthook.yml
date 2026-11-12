@@ -34,22 +34,26 @@ pre-commit:
     # Fast unit-test gate (~1s) for Rust changes. Read-only — safe to
     # parallelize with everything.
     - name: backend-unit-tests
-      glob: "packages/backend/**/*.rs"
+      glob:
+        - "packages/backend/**/*.rs"
+        - "packages/protocol/**/*.rs"
       run: pnpm test:backend:fast
       fail_text: "Backend unit tests failed. Fix before committing."
 
     # rust-fmt rewrites .rs files; rust-clippy must read the formatted
     # output to give consistent diagnostics. Pipe them.
     - name: rust-checks
-      glob: "packages/backend/**/*.rs"
+      glob:
+        - "packages/backend/**/*.rs"
+        - "packages/protocol/**/*.rs"
       group:
         piped: true
         jobs:
           - name: rust-fmt
-            run: cargo fmt --manifest-path packages/backend/Cargo.toml --all
+            run: cargo fmt --all
             stage_fixed: true
           - name: rust-clippy
-            run: cargo clippy --manifest-path packages/backend/Cargo.toml --tests -- -D warnings
+            run: cargo clippy --workspace --tests -- -D warnings
             fail_text: "Fix clippy lints before committing."
 
 prepare-commit-msg:

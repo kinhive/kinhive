@@ -7,21 +7,24 @@ WORKDIR /app
 # Copy workspace manifests for dependency caching
 COPY Cargo.toml Cargo.lock ./
 COPY packages/backend/Cargo.toml packages/backend/Cargo.toml
+COPY packages/protocol/Cargo.toml packages/protocol/Cargo.toml
 
-# Create a dummy source file so cargo can cache dependencies
-RUN mkdir -p packages/backend/src/bin \
+# Create dummy source files so cargo can cache dependencies
+RUN mkdir -p packages/backend/src/bin packages/protocol/src \
     && echo 'fn main() {}' > packages/backend/src/main.rs \
     && echo 'pub fn dummy() {}' > packages/backend/src/lib.rs \
-    && echo 'fn main() {}' > packages/backend/src/bin/health-probe.rs
+    && echo 'fn main() {}' > packages/backend/src/bin/health-probe.rs \
+    && echo 'pub fn dummy() {}' > packages/protocol/src/lib.rs
 
 RUN cargo build --release --manifest-path packages/backend/Cargo.toml \
-    && rm -rf packages/backend/src
+    && rm -rf packages/backend/src packages/protocol/src
 
 # Copy real source and rebuild (only application code, deps are cached)
+COPY packages/protocol/src packages/protocol/src
 COPY packages/backend/src packages/backend/src
 COPY packages/backend/cedar packages/backend/cedar
 
-RUN touch packages/backend/src/main.rs packages/backend/src/lib.rs \
+RUN touch packages/protocol/src/lib.rs packages/backend/src/main.rs packages/backend/src/lib.rs \
     && cargo build --release --manifest-path packages/backend/Cargo.toml
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────

@@ -37,7 +37,7 @@ touches_runtime() {
 # Source trees and lockfiles the Rust workspace compiles.
 touches_backend() {
     case "$1" in
-        packages/backend/* | Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/*) return 0 ;;
+        packages/backend/* | packages/protocol/* | Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/*) return 0 ;;
     esac
     return 1
 }

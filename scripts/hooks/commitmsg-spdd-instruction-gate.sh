@@ -35,7 +35,7 @@ fi
 # artifacts, or by a lightweight waiver entry.
 
 touches_code=0
-if printf '%s\n' "$staged_files" | grep -qE '^(packages/(backend|web)/src/|packages/backend/tests/|tests/e2e/)'; then
+if printf '%s\n' "$staged_files" | grep -qE '^(packages/(backend|protocol|web)/src/|packages/(backend|protocol)/tests/|tests/e2e/)'; then
   touches_code=1
 fi
 
@@ -112,7 +112,7 @@ checks=""
 # packages/*/src/ and *.cedar — docs and tooling changes never fire.
 if ! printf '%s\n' "$staged_files" | grep -qE '^specs/'; then
   behavior_signals=0
-  source_diff="$(git diff --cached -U0 -- 'packages/backend/src/' 'packages/web/src/')"
+  source_diff="$(git diff --cached -U0 -- 'packages/backend/src/' 'packages/protocol/src/' 'packages/web/src/')"
   if printf '%s\n' "$source_diff" | grep -qE '^\+.*(\.route\(|\.get\(|\.post\(|\.put\(|\.delete\()'; then
     behavior_signals=$((behavior_signals + 1))
   fi

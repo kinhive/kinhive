@@ -33,6 +33,7 @@ tooling=$(commit scripts/tooling.sh)
 openapi_shaper=$(commit scripts/generate-openapi-zod.mjs)
 openapi_checker=$(commit scripts/check-openapi-generated.sh)
 backend_change=$(commit packages/backend/src/lib.rs)
+protocol_change=$(commit packages/protocol/src/lib.rs)
 web_change=$(commit packages/web/src/app.mts)
 compose=$(commit docker-compose.yml)
 dockerfile=$(commit packages/web/Dockerfile)
@@ -77,7 +78,8 @@ check "scripts only" "$no_suite" BASE="$workflow" HEAD="$tooling"
 check "openapi shaper only" "$artifact_only" BASE="$tooling" HEAD="$openapi_shaper"
 check "openapi checker only" "$artifact_only" BASE="$openapi_shaper" HEAD="$openapi_checker"
 check "backend change" "$code_legs" BASE="$openapi_checker" HEAD="$backend_change"
-check "web change" "$web_legs" BASE="$backend_change" HEAD="$web_change"
+check "protocol change" "$code_legs" BASE="$backend_change" HEAD="$protocol_change"
+check "web change" "$web_legs" BASE="$protocol_change" HEAD="$web_change"
 check "backend plus web" "$code_and_web" BASE="$openapi_checker" HEAD="$web_change"
 check "whole batch" "$everything" BASE="$root" HEAD="$rust_pin"
 check "compose only" "$docker_only" BASE="$web_change" HEAD="$compose"

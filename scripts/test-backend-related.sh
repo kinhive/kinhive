@@ -10,7 +10,6 @@
 
 set -euo pipefail
 
-MANIFEST="packages/backend/Cargo.toml"
 FILE="${1:-}"
 
 if [ -z "$FILE" ]; then
@@ -29,7 +28,7 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 # 1. Always run unit tests (<1s)
 # ---------------------------------------------------------------------------
 step "Unit tests"
-cargo nextest run --manifest-path "$MANIFEST" --lib || fail "Unit tests failed"
+cargo nextest run --workspace --lib || fail "Unit tests failed"
 
 # ---------------------------------------------------------------------------
 # 2. If the file is itself a test, run it directly
@@ -37,7 +36,13 @@ cargo nextest run --manifest-path "$MANIFEST" --lib || fail "Unit tests failed"
 if [[ "$FILE" == packages/backend/tests/*.rs ]]; then
   test_name="$(basename "$FILE" .rs)"
   step "Integration test: $test_name"
-  exec cargo nextest run --manifest-path "$MANIFEST" --test "$test_name"
+  exec cargo nextest run --workspace -p kinhive-backend --test "$test_name"
+fi
+
+if [[ "$FILE" == packages/protocol/tests/*.rs ]]; then
+  test_name="$(basename "$FILE" .rs)"
+  step "Protocol integration test: $test_name"
+  exec cargo nextest run --workspace -p kinhive-protocol --test "$test_name"
 fi
 
 # ---------------------------------------------------------------------------
@@ -86,13 +91,13 @@ done < <(for k in "${!MAP[@]}"; do echo "$k"; done | sort -r)
 if [ -z "$tests" ]; then
   # Unmapped source file — run all integration tests
   step "All integration tests (unmapped source: $relative)"
-  exec cargo nextest run --manifest-path "$MANIFEST" --tests
+  exec cargo nextest run --workspace --tests
 fi
 
 # Empty value set means "all"
 if [ -z "$tests" ]; then
   step "All integration tests"
-  exec cargo nextest run --manifest-path "$MANIFEST" --tests
+  exec cargo nextest run --workspace --tests
 fi
 
 # Build a nextest filter expression: binary(=A) + binary(=B) + ...
@@ -106,4 +111,4 @@ for t in $tests; do
 done
 
 step "Related integration tests: $tests"
-exec cargo nextest run --manifest-path "$MANIFEST" -E "$filter"
+exec cargo nextest run --workspace -p kinhive-backend -E "$filter"
