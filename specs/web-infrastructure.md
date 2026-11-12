@@ -41,6 +41,19 @@ The web server serves static assets and proxies API requests to the backend.
   "Verify the web /api proxy reaches the backend" + `docker-compose.prod.yml` web healthcheck;
   the probe's mechanics (upstream status passes through) are covered by
   `packages/web/src/server.test.mts` § `passes through upstream status and body`.
+- **WEBPROXY-003 (MUST).** Non-`GET`/`HEAD` `/api/*` request bodies are buffered as raw bytes
+  (never UTF-8-decoded) up to `MAX_PROXY_BODY_BYTES` (2 MiB, matching axum's default JSON
+  limit) while stripping hop-by-hop request headers (`content-length`, `transfer-encoding`,
+  `connection`, `host`, etc.) so non-UTF-8 bytes never corrupt `Content-Length` framing. A
+  request body exceeding `MAX_PROXY_BODY_BYTES` MUST be rejected with HTTP `413`
+  `{"error":"payload too large"}` before buffering unbounded bytes in memory. Bound tests:
+  `packages/web/src/server.test.mts` § `preserves arbitrary non-UTF-8 bytes in proxied request bodies`
+  - § `rejects oversized /api request bodies with 413 Payload Too Large`.
+- **WEBPROXY-004 (MUST).** When the upstream backend is unreachable or the proxy fetch throws,
+  the server logs the diagnostic server-side and answers HTTP `502` with
+  `{"error":"bad gateway"}` — never exposing internal upstream hostnames, ports or raw error
+  objects in the client response body. Bound test: `packages/web/src/server.test.mts`
+  § `returns generic 502 JSON without leaking upstream host/port when backend is unreachable`.
 
 ### Unknown Routes
 

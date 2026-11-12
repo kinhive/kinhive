@@ -66,6 +66,17 @@ beforeEach(async () => {
 	await fs.writeFile(path.join(tempPublicDir, "app.js"), "console.log('ok')");
 
 	backendServer = http.createServer(async (req, res) => {
+		if (req.url === "/api/echo-bytes" && req.method === "POST") {
+			const chunks: Buffer[] = [];
+			for await (const chunk of req) {
+				chunks.push(Buffer.from(chunk));
+			}
+			const raw = Buffer.concat(chunks);
+			res.writeHead(200, { "content-type": "application/octet-stream" });
+			res.end(raw);
+			return;
+		}
+
 		if (req.url === "/api/echo" && req.method === "POST") {
 			const chunks: Buffer[] = [];
 			for await (const chunk of req) {
@@ -159,6 +170,52 @@ describe("web server", () => {
 
 		expect(res.status).toBe(500);
 		expect(text).toContain("upstream failed");
+	});
+
+	// Spec: specs/web-infrastructure.md § "API Proxy" (WEBPROXY-003)
+	it("preserves arbitrary non-UTF-8 bytes in proxied request bodies", async () => {
+		const rawBytes = new Uint8Array([0xff, 0xfe, 0x80, 0x00, 0x41, 0xc3]);
+		const res = await fetch(`${webBaseUrl}/api/echo-bytes`, {
+			method: "POST",
+			headers: { "content-type": "application/octet-stream" },
+			body: rawBytes,
+		});
+		const echoed = new Uint8Array(await res.arrayBuffer());
+
+		expect(res.status).toBe(200);
+		expect(Array.from(echoed)).toEqual(Array.from(rawBytes));
+	});
+
+	// Spec: specs/web-infrastructure.md § "API Proxy" (WEBPROXY-003)
+	it("rejects oversized /api request bodies with 413 Payload Too Large", async () => {
+		const oversized = new Uint8Array(2 * 1024 * 1024 + 16);
+		const res = await fetch(`${webBaseUrl}/api/echo`, {
+			method: "POST",
+			headers: { "content-type": "application/octet-stream" },
+			body: oversized,
+		});
+		const payload = (await res.json()) as { error?: string };
+
+		expect(res.status).toBe(413);
+		expect(payload.error).toBe("payload too large");
+	});
+
+	// Spec: specs/web-infrastructure.md § "API Proxy" (WEBPROXY-004)
+	it("returns generic 502 JSON without leaking upstream host/port when backend is unreachable", async () => {
+		const deadProxy = createWebServer("http://127.0.0.1:1", tempPublicDir);
+		const deadUrl = await startServer(deadProxy);
+		try {
+			const res = await fetch(`${deadUrl}/api/nodeInfo`);
+			const text = await res.text();
+
+			expect(res.status).toBe(502);
+			expect(res.headers.get("content-type")).toContain("application/json");
+			expect(text).not.toContain("127.0.0.1");
+			expect(text).not.toContain("ECONNREFUSED");
+			expect(JSON.parse(text)).toEqual({ error: "bad gateway" });
+		} finally {
+			await stopServer(deadProxy);
+		}
 	});
 
 	// Spec: specs/web-infrastructure.md § "Trust Boundary TB-WEB-PATH" (WEBPATH-001)
