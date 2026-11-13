@@ -102,8 +102,10 @@ impl SelectionRules {
         let mut rules = Vec::new();
         for (idx, line) in text.lines().enumerate() {
             let number = idx + 1;
+            // `strip_trailing_spaces` keeps a trailing space that is escaped
+            // with `\\ `, so only the leading side is trimmed here.
             let trimmed = strip_trailing_spaces(line);
-            let trimmed = trimmed.trim();
+            let trimmed = trimmed.trim_start();
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 continue;
             }
@@ -119,11 +121,12 @@ impl SelectionRules {
                     });
                 }
             };
-            let rule =
-                parse_select_rule(include, rest.trim()).ok_or_else(|| SelectionParseError {
+            let rule = parse_select_rule(include, rest.trim_start()).ok_or_else(|| {
+                SelectionParseError {
                     line: number,
                     message: format!("`{trimmed}` names no path"),
-                })?;
+                }
+            })?;
             rules.push(rule);
         }
         Ok(Self { rules })
@@ -486,5 +489,28 @@ mod tests {
         );
         assert!(!matcher.selects_rel("a.log", false));
         assert!(matcher.selects_rel("a.txt", false));
+    }
+    /// A trailing space survives when escaped with `\\ `, and a `\\` inside a
+    /// rule path escapes the next character.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-015)
+    #[test]
+    fn an_escaped_space_is_part_of_the_path() {
+        let trailing = parse_rules("+ file\\ \n");
+        assert!(
+            trailing.selects("file ", false),
+            "an escaped trailing space belongs to the name"
+        );
+        assert!(!trailing.selects("file", false));
+
+        let inner = parse_rules("+ a\\ b.txt\n");
+        assert!(inner.selects("a b.txt", false));
+        assert!(!inner.selects("ab.txt", false));
+
+        let unescaped = parse_rules("+ file   \n");
+        assert!(
+            unescaped.selects("file", false),
+            "unescaped trailing spaces are stripped"
+        );
     }
 }

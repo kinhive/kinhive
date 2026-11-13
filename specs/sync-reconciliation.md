@@ -199,7 +199,8 @@ rewind and no watermark to store.
   open-ended: it covers every path below it, including paths published after the selection was
   written. A `+` naming a file is exact: a file published beside it is not selected. A path no
   rule names is not selected. A rule without `+`/`-` is a parse error reported with the offending
-  line number; a file that does not parse selects nothing — a typo must never fall back to
+  line number. Blank lines and `#` comments are skipped; unescaped trailing spaces are stripped
+  while `\\ ` keeps one, and a `\\` inside a rule's path escapes the next character; a file that does not parse selects nothing — a typo must never fall back to
   downloading the whole Space — while a missing file still selects everything and an empty file
   selects nothing. The grammar is deliberately asymmetric with `.kinhiveignore`, which keeps
   gitignore's subtree pruning: a negation below an excluded directory must not publish what the
@@ -211,6 +212,7 @@ rewind and no watermark to store.
   `an_unparseable_selection_downloads_nothing`), `fs::selection::tests`
   (`a_folder_rule_is_recursive_and_a_file_rule_is_exact`,
   `the_most_specific_rule_wins_without_pruning`, `malformed_files_name_the_offending_line`,
+  `an_escaped_space_is_part_of_the_path`,
   `an_empty_file_selects_nothing_but_a_missing_file_selects_all`,
   `the_selection_file_is_never_selected`,
   `an_unparseable_file_selects_nothing_and_keeps_the_error`, `refresh_tracks_rule_changes`).

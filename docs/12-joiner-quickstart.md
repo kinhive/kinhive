@@ -326,8 +326,9 @@ not.
   the error names the offending line. A missing file mirrors the whole Space; an empty one mirrors
   nothing.
 
-Blank lines and `#` comments are skipped (`\#` matches a literal leading `#`; unescaped trailing
-spaces are stripped unless escaped as `\ `).
+Blank lines and `#` comments are skipped. A rule line must start with `+` or `-`; anything else is
+a parse error. Unescaped trailing spaces are stripped, `\ ` keeps one, and a `\` inside a rule's
+path escapes the next character.
 
 Paths are matched against `/`-separated Space-relative paths, and a rule's path uses gitignore
 globbing:
@@ -340,7 +341,9 @@ globbing:
   (`docs/**/*.tmp`).
 - A trailing `/` (such as `photos/`) names a directory, so the rule covers its whole subtree.
 
-The web UI reads and writes this file through `GET`/`PUT /api/shares/<space-id>/selection`.
+The node exposes the file through `GET`/`PUT /api/shares/<space-id>/selection`, which reports each
+rule with what it currently matches and the effect of a change; a browser UI for it is still open
+(#436).
 
 To download **only** one folder out of a huge Space, one rule is enough:
 
