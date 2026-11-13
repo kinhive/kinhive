@@ -163,7 +163,8 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 variant. The exhaustion-vs-expiry rule (AUTH-004): exhaustion gates new claims
 only; expiry additionally cascades into grant revocation. The `restart` column
 restores state by event replay (§ "Whitelist and Trust Persistence";
-`rebuild_blob_share_index` in `packages/backend/src/services/share_service.rs`).
+`rebuild_blob_share_index` in
+`packages/backend/src/services/share_service/sync_registration.rs`).
 
 | State       | `claim`                                                                                                                                 | `sweep-tick`                                                                                                                                                                                                            | `restart`                                                                   | `grant-lookup`                                                       |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
