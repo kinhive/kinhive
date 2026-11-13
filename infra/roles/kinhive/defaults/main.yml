@@ -24,6 +24,10 @@ kinhive_rollback: false
 # Pre-deploy archive of the backend-data volume; the deploy aborts before any
 # container is replaced when it cannot be written and verified.
 kinhive_backup_image: alpine:3
+# The most archives to keep. The deploy keeps fewer when the backup filesystem
+# cannot hold that many copies of the data volume — the rule is
+# min(kinhive_backup_keep, free / volume size), never below one, and the deploy
+# prints what it chose (docs/10-deployment.md § Releasing images).
 kinhive_backup_keep: 5
 kinhive_backup_dir: "{{ kinhive_dir }}/backups"
 # Passed through to deploy-gate.sh as --only; empty runs every gate. A

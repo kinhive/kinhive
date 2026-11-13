@@ -13,7 +13,18 @@
 #                        --backend-repo <repo> --web-repo <repo> [--tag <tag>]
 #   release-state.sh backup --dir <deployment dir> [--backup-dir <dir>]
 #                           [--keep <n>] [--image <image>]
+#   release-state.sh retention --free-bytes <n> --volume-bytes <n> [--keep <n>]
 #   release-state.sh show [--state <path>]
+#
+# `backup` pre-flights the space before it stops the backend: the archive needs
+# the volume's own size again on the filesystem that holds the backup directory,
+# so a host that cannot hold it aborts with the numbers instead of halfway
+# through the archive. The same measurement bounds how many archives are kept —
+# min(--keep, free / volume size), never below one — and the run prints what it
+# chose and what it pruned (docs/10-deployment.md § Releasing images).
+#
+# `retention` prints the retention rule's answer for the given numbers; it is the
+# surface the local release test asserts the documented rule against.
 #
 # `pin` resolves the tag (default `latest`) on this host and writes the two
 # digest references into <dir>/.env, which is the release a manual stack records.
@@ -30,7 +41,8 @@
 #   state     the record to write once the deploy passed its gates
 #
 # Exit codes: 0 ok, 2 usage, 3 nothing to roll back to, 4 unusable state file or
-# backup, 5 the tag could not be resolved to a digest.
+# backup (including a backup that does not fit the backup filesystem), 5 the tag
+# could not be resolved to a digest.
 set -euo pipefail
 
 DIR=""
@@ -44,13 +56,20 @@ WEB_REPO=""
 BACKUP_DIR=""
 KEEP=5
 BACKUP_IMAGE="alpine:3"
+FREE_BYTES=""
+VOLUME_BYTES=""
+# Room the pre-flight keeps above the volume's own size. tar headers and gzip's
+# worst-case expansion are well under 1%, and the archive is written while the
+# previous ones are still on disk, so 10% covers the archive's overhead and
+# leaves the host short of its last byte rather than exactly at it.
+SPACE_MARGIN_PCT=10
 COMMAND="${1:-}"
 [ $# -gt 0 ] && shift
 
-die() { printf 'release-state: %s\n' "$*" >&2; exit "${2:-2}"; }
+die() { printf 'release-state: %s\n' "$1" >&2; exit "${2:-2}"; }
 
 usage() {
-    sed -n '2,33p' "$0" >&2
+    sed -n '2,45p' "$0" >&2
     exit 2
 }
 
@@ -67,6 +86,8 @@ while [ $# -gt 0 ]; do
         --backup-dir) BACKUP_DIR="${2:?--backup-dir needs a value}"; shift 2 ;;
         --keep) KEEP="${2:?--keep needs a value}"; shift 2 ;;
         --image) BACKUP_IMAGE="${2:?--image needs a value}"; shift 2 ;;
+        --free-bytes) FREE_BYTES="${2:?--free-bytes needs a value}"; shift 2 ;;
+        --volume-bytes) VOLUME_BYTES="${2:?--volume-bytes needs a value}"; shift 2 ;;
         -h | --help) usage ;;
         *) die "unknown argument: $1" ;;
     esac
@@ -321,6 +342,63 @@ print(json.dumps({"action": action, "mode": mode, "reason": reason,
 PY
 }
 
+# human_size <bytes> — a size a person compares against `df -h`.
+human_size() {
+    python3 -c '
+import sys
+
+size = float(sys.argv[1])
+unit = "B"
+for unit in ("B", "KB", "MB", "GB", "TB"):
+    if size < 1024 or unit == "TB":
+        break
+    size /= 1024
+print(f"{int(size)} B" if unit == "B" else f"{size:.1f} {unit}")
+' "$1"
+}
+
+# required_bytes <volume bytes> — what the archive step needs free: the volume's
+# size again, plus the margin.
+required_bytes() { printf '%s' "$(($1 + $1 * SPACE_MARGIN_PCT / 100))"; }
+
+# backup_retention <free bytes> <volume bytes> <keep> — how many archives the
+# backup filesystem can hold. The steady-state footprint is bounded by the space
+# there is, not by a fixed count: a host that fits one archive keeps one, however
+# high `kinhive_backup_keep` is. Never fewer than one — the pre-flight has
+# already established that one fits.
+backup_retention() {
+    local retain
+    retain=$(($1 / $2))
+    [ "$retain" -ge 1 ] || retain=1
+    [ "$retain" -le "$3" ] || retain=$3
+    printf '%s' "$retain"
+}
+
+# volume_bytes <volume> <image> — the disk the volume's contents occupy, in
+# bytes: what the archive of it costs in the worst case (gzip never expands
+# incompressible data by more than a fraction of a percent, and a hole costs
+# nothing in either). Empty when it cannot be measured.
+volume_bytes() {
+    local volume="$1" image="$2" kib
+    kib=$(docker run --rm --network none --log-driver none -v "$volume":/data:ro "$image" \
+        du -sk /data 2>/dev/null) || return 0
+    kib="${kib%%[!0-9]*}"
+    case "$kib" in "" | 0) return 0 ;; esac
+    printf '%s' "$((kib * 1024))"
+}
+
+# free_bytes <path> — "<source>\t<mount point>\t<available bytes>" for the
+# filesystem that holds <path>, or its nearest existing ancestor when the
+# directory has not been created yet.
+free_bytes() {
+    local path="$1" line source mount avail
+    while [ ! -d "$path" ]; do path=$(dirname "$path"); done
+    line=$(df -Pk "$path" | awk 'NR == 2 { mount = $6; for (i = 7; i <= NF; i++) mount = mount " " $i; printf "%s\t%s\t%s", $1, mount, $4 }')
+    [ -n "$line" ] || return 0
+    IFS=$'\t' read -r source mount avail <<<"$line"
+    printf '%s\t%s\t%s' "$source" "$mount" "$((avail * 1024))"
+}
+
 backup() {
     [ -n "$DIR" ] || die "backup needs --dir"
     [ -d "$DIR" ] || die "deployment directory not found: $DIR"
@@ -340,6 +418,70 @@ print((volumes.get("backend-data") or {}).get("name") or "")
         printf 'release-state: volume %s does not exist yet — nothing to back up\n' "$volume"
         return 0
     fi
+
+    # Pre-flight, before the backend is stopped: the archive needs room for the
+    # volume's own size again on the filesystem that holds the backup directory,
+    # so a host that cannot hold it aborts here with the numbers instead of
+    # halfway through the archive. The same measurement bounds how many archives
+    # are kept (docs/10-deployment.md § Releasing images).
+    local size_bytes free_info free_source free_mount free_avail required retain
+    local existing excess freed available note pruned old old_bytes
+    size_bytes=$(volume_bytes "$volume" "$BACKUP_IMAGE")
+    retain=$KEEP
+    existing=0
+    excess=0
+    freed=0
+    note=""
+    if [ -z "$size_bytes" ]; then
+        printf 'release-state: cannot measure the %s volume — skipping the backup pre-flight\n' "$volume" >&2
+    else
+        free_info=$(free_bytes "$BACKUP_DIR")
+        if [ -z "$free_info" ]; then
+            printf 'release-state: cannot read the free space under %s — skipping the backup pre-flight\n' "$BACKUP_DIR" >&2
+        else
+            IFS=$'\t' read -r free_source free_mount free_avail <<<"$free_info"
+            retain=$(backup_retention "$free_avail" "$size_bytes" "$KEEP")
+            # The archives beyond the retention bound go before the new one is
+            # written, so their space counts toward what this backup needs: a
+            # host that fits one archive keeps deploying (each deploy replaces
+            # it), a host that fits none aborts. The volume itself is untouched
+            # either way.
+            existing=$(ls -1 "$BACKUP_DIR"/backend-data-*.tar.gz 2>/dev/null | wc -l | tr -d ' ' || true)
+            existing="${existing:-0}"
+            excess=$((existing - (retain - 1)))
+            [ "$excess" -gt 0 ] || excess=0
+            if [ "$excess" -gt 0 ]; then
+                while IFS= read -r old; do
+                    [ -n "$old" ] || continue
+                    old_bytes=$(wc -c <"$old" 2>/dev/null) || old_bytes=0
+                    freed=$((freed + old_bytes))
+                done <<<"$(ls -1 "$BACKUP_DIR"/backend-data-*.tar.gz 2>/dev/null | sort | head -n "$excess" || true)"
+                note=" after pruning $excess older archive(s)"
+            fi
+            available=$((free_avail + freed))
+            required=$(required_bytes "$size_bytes")
+            if [ "$available" -lt "$required" ]; then
+                die "not enough space for the pre-deploy backup: need $(human_size "$required") ($(human_size "$size_bytes") volume plus a ${SPACE_MARGIN_PCT}% margin), have $(human_size "$available") free on $free_source ($free_mount)$note. The backend was not stopped and nothing was replaced; free $(human_size $((required - available))) on that filesystem, or point kinhive_backup_dir at one with room (docs/10-deployment.md § Releasing images)" 4
+            fi
+            printf 'release-state: backup retention: keeping the newest %s of at most %s archives (%s volume, %s free on %s)\n' \
+                "$retain" "$KEEP" "$(human_size "$size_bytes")" "$(human_size "$free_avail")" "$free_source"
+        fi
+    fi
+
+    # Keep the newest archives only; the names sort by their UTC timestamp. The
+    # count is the adaptive one from the pre-flight, so a host that can hold a
+    # single archive does not fill up over a few deploys. This runs before the
+    # archive is written: the space the pruned ones held is what the pre-flight
+    # counted toward the new archive.
+    mkdir -p "$BACKUP_DIR"
+    chmod 700 "$BACKUP_DIR"
+    pruned=0
+    while IFS= read -r old; do
+        [ -n "$old" ] || continue
+        rm -f "$old"
+        pruned=$((pruned + 1))
+        printf 'release-state: pruned %s\n' "${old##*/}"
+    done <<<"$(ls -1 "$BACKUP_DIR"/backend-data-*.tar.gz 2>/dev/null | sort -r | tail -n "+$retain" || true)"
 
     cid=$(container_of backend)
     if [ -n "$cid" ]; then
@@ -379,12 +521,20 @@ print((volumes.get("backend-data") or {}).get("name") or "")
     printf '%s\n' "$listing" | grep -qE '(^|/)secret\.key$' ||
         die "the archive $archive does not hold secret.key (the node identity) — refusing to deploy" 4
 
-    # Keep the newest archives only; the names sort by their UTC timestamp.
-    ls -1 "$BACKUP_DIR"/backend-data-*.tar.gz 2>/dev/null | sort -r | tail -n "+$((KEEP + 1))" |
-        while IFS= read -r old; do rm -f "$old"; done
-
     printf 'release-state: backed up %s to %s (%s files, %s)\n' \
         "$volume" "$archive" "$files" "$(du -h "$archive" | cut -f1)"
+    printf 'release-state: %s archive(s) kept in %s (limit %s, %s pruned)\n' \
+        "$(ls -1 "$BACKUP_DIR"/backend-data-*.tar.gz 2>/dev/null | wc -l | tr -d ' ' || true)" \
+        "$BACKUP_DIR" "$retain" "$pruned"
+}
+
+retention() {
+    case "$FREE_BYTES" in '' | *[!0-9]*) die "retention needs --free-bytes <number>" ;; esac
+    case "$VOLUME_BYTES" in '' | *[!0-9]*) die "retention needs --volume-bytes <number>" ;; esac
+    [ "$VOLUME_BYTES" -gt 0 ] || die "retention needs a positive --volume-bytes"
+    case "$KEEP" in '' | *[!0-9]*) die "--keep expects a number" ;; esac
+    [ "$KEEP" -ge 1 ] || die "--keep expects at least 1"
+    printf '%s\n' "$(backup_retention "$FREE_BYTES" "$VOLUME_BYTES" "$KEEP")"
 }
 
 show() {
@@ -402,6 +552,7 @@ case "$COMMAND" in
     plan) plan ;;
     pin) pin ;;
     backup) backup ;;
+    retention) retention ;;
     show) show ;;
     *) usage ;;
 esac
