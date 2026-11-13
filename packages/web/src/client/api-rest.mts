@@ -26,6 +26,9 @@ import type {
 	ShareCreateInput,
 	SharePeer,
 	ShareRemoveInput,
+	ShareSelection,
+	ShareSelectionUpdateInput,
+	ShareSelectionUpdateResponse,
 	SyncConflictRecord,
 	SyncProgress,
 	TicketConstraintUpdateInput,
@@ -140,6 +143,11 @@ export interface ApiRestClient {
 	revokeSharePeer(input: PeerShareRevokeInput): Promise<PeerRevokeResult>;
 	listSharePeers(shareId: string): Promise<SharePeer[]>;
 	listShareConflicts(shareId: string): Promise<SyncConflictRecord[]>;
+	getShareSelection(shareId: string): Promise<ShareSelection>;
+	putShareSelection(
+		shareId: string,
+		input: ShareSelectionUpdateInput,
+	): Promise<ShareSelectionUpdateResponse>;
 	resolveConflict(
 		input: ConflictResolveInput,
 	): Promise<ConflictResolveResponse>;
@@ -246,6 +254,18 @@ export const apiRestClient: ApiRestClient = {
 			`shareConflicts?shareId=${encodeURIComponent(shareId)}`,
 			z.array(schemas.SyncConflictRecord),
 			{ method: "GET" },
+		),
+	getShareSelection: (shareId) =>
+		request(
+			`shares/${encodeURIComponent(shareId)}/selection`,
+			schemas.ShareSelectionResponse,
+			{ method: "GET" },
+		),
+	putShareSelection: (shareId, input) =>
+		request(
+			`shares/${encodeURIComponent(shareId)}/selection`,
+			schemas.ShareSelectionUpdateResponse,
+			{ method: "PUT", body: JSON.stringify(input) },
 		),
 	resolveConflict: (input) =>
 		request("conflicts/resolve", schemas.ConflictResolveResponse, {

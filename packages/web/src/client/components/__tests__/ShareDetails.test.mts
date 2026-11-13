@@ -30,6 +30,8 @@ const mockApiDataClient = vi.hoisted(() => ({
 	listTrustGrants: vi.fn(),
 	revokeTrust: vi.fn(),
 	grantTrust: vi.fn(),
+	getShareSelection: vi.fn(),
+	putShareSelection: vi.fn(),
 }));
 
 vi.mock("../../api-data.mts", () => ({
@@ -93,6 +95,22 @@ describe("ShareDetails", () => {
 			message: "done",
 		});
 		mockApiDataClient.listTrustGrants.mockResolvedValue([]);
+		mockApiDataClient.getShareSelection.mockRejectedValue(
+			new Error("API Error: Not Found"),
+		);
+		mockApiDataClient.putShareSelection.mockResolvedValue({
+			selection: {
+				shareId: "share-1",
+				text: "",
+				rules: [],
+				excludedPaths: 0,
+				selectedPaths: 0,
+				manifest: [],
+				error: null,
+			},
+			newlySelected: [],
+			newlyDeselected: [],
+		});
 		mockApiDataClient.createInvite.mockResolvedValue({
 			invite: "kinhive1_generated_invite",
 			entitlementId: "entitlement-1",
@@ -398,6 +416,96 @@ describe("ShareDetails", () => {
 
 		expect(mockApiDataClient.revokeEntitlement).toHaveBeenCalledWith(
 			"ent-bound",
+		);
+	});
+
+	// Spec: specs/ui-components.md § "Download Selection" [SELTREE-004, SELTREE-005]
+	it("saves the selection and states the plan effect the response reports", async () => {
+		mockApiDataClient.listShares.mockResolvedValue([
+			{
+				id: "share-1",
+				name: "Project Files",
+				capability: "Read",
+				rootPath: "/home/user/project",
+				createdAt: null,
+			},
+		]);
+		mockApiDataClient.getShareSelection.mockResolvedValue({
+			shareId: "share-1",
+			text: "",
+			rules: [],
+			excludedPaths: 1,
+			selectedPaths: 0,
+			manifest: [
+				{
+					relativePath: "photos/a.jpg",
+					kind: "available",
+					selected: false,
+					state: "none",
+					rule: null,
+					inherited: false,
+					sizeBytes: 2048,
+				},
+			],
+			error: null,
+		});
+		mockApiDataClient.putShareSelection.mockResolvedValue({
+			selection: {
+				shareId: "share-1",
+				text: "+ photos/\n",
+				rules: [],
+				excludedPaths: 0,
+				selectedPaths: 1,
+				manifest: [
+					{
+						relativePath: "photos/a.jpg",
+						kind: "available",
+						selected: true,
+						state: "whole",
+						rule: "+photos/",
+						inherited: true,
+						sizeBytes: 2048,
+					},
+				],
+				error: null,
+			},
+			newlySelected: ["photos/a.jpg", "photos/b.jpg"],
+			newlyDeselected: [],
+		});
+
+		const target = mountShareDetails();
+		// loadShare awaits the selection fetch, so the pane appears a tick later
+		// than the rest of the dialog.
+		for (let i = 0; i < 8; i += 1) await flushAsync();
+
+		// Both panes render; the publish side is disabled with its reason.
+		expect(
+			target.querySelector('[data-testid="SelectionDownloadPane"]'),
+		).not.toBeNull();
+		const publish = target.querySelector(
+			'[data-testid="SelectionPublishPane"]',
+		);
+		expect(publish?.getAttribute("aria-disabled")).toBe("true");
+		expect(publish?.textContent).toContain(t("selection.publish.disabled"));
+
+		const save = Array.from(target.querySelectorAll("button")).find(
+			(button) => button.textContent?.trim() === t("selection.save"),
+		) as HTMLButtonElement;
+		save.click();
+		await flushAsync();
+
+		expect(mockApiDataClient.putShareSelection).toHaveBeenCalledWith(
+			"share-1",
+			{ text: "" },
+		);
+		const notice = target.querySelector('[data-testid="SelectionSavedNotice"]');
+		expect(notice?.textContent).toContain(
+			tf("selection.saved", { selected: 2, deselected: 0 }),
+		);
+		expect(notice?.textContent).toContain(
+			tf("selection.savedPaths", {
+				paths: "photos/a.jpg, photos/b.jpg",
+			}),
 		);
 	});
 });

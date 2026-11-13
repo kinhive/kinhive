@@ -383,6 +383,71 @@ Displays a single shared folder with access badge and actions.
 
 Modal for managing a specific shared folder.
 
+### Download Selection
+
+The detail view carries a **Download selection** section for a joined Space: the manifest as a
+tree with one row per path, each stating what the effective selection does with it. The payload is
+`GET /api/shares/{id}/selection`, whose `manifest` array carries one row per path with its
+`kind` (`mirrored` / `available` / `freed`), the effective `state`, the deciding `rule`, whether
+that rule was inherited from an ancestor, and the published `sizeBytes` when the manifest carries
+one.
+
+A folder row states one of four things, because a checkbox has two states and the feature has
+more. The label carries the meaning; a bare tick cannot.
+
+- **SELTREE-001 (MUST).** A folder row states **whole folder** when a `+ folder/` rule covers it,
+  **files only** when every selected child carries its own `+ path` rule and nothing else,
+  **not mirrored** when nothing below it is selected, and **exception** when a `-` rule carves it
+  out of a whole parent. Each state carries the consequence in words: a whole folder says files
+  added later land on disk with no action, files-only says a file published beside them stays off
+  disk, an exception states the bytes it keeps off disk, and not-mirrored says nothing below it
+  downloads. A row whose deciding rule named an ancestor says which rule it inherits. Bound tests:
+  `packages/web/src/client/home/selectionTree.test.mts` § "reports a folder a directory rule
+  covers as whole", § "reports individually ticked files as files only, not whole", § "reports a
+  folder with nothing selected as not mirrored" and § "reports the exception with the bytes it
+  keeps off disk"; `packages/web/src/client/components/__tests__/SelectionTreePanel.test.mts` §
+  "renders a whole folder with what a tick means for later files", § "renders an exception with
+  the bytes it keeps off disk", § "renders a not-mirrored folder so the choice is
+  distinguishable", § "renders a files-only folder with its count and consequence" and § "marks an
+  inherited row with the rule it inherits".
+- **SELTREE-002 (MUST).** Ticking a folder writes one `+ folder/` rule; unticking it removes that
+  rule. Unticking a folder a `+` ancestor covers writes a `- folder/` exception instead of removing
+  the ancestor's rule, because removing it would drop the folder's siblings too. The generated file
+  is shown live beside the tree. Bound tests: `packages/web/src/client/home/selectionTree.test.mts`
+  § "writes one folder rule when a folder is ticked", § "writes an exception when a child of a
+  whole folder is unticked", § "drops the exception rule when an exception is ticked back on" and §
+  "leaves a sibling's rule alone when a folder is unticked";
+  `packages/web/src/client/components/__tests__/SelectionTreePanel.test.mts` § "writes a folder
+  rule when a folder is ticked".
+- **SELTREE-003 (MUST).** Ticking individual files inside an unticked folder writes one `+ path`
+  rule per file, so the folder reads files-only and a file published beside them stays off disk.
+  Unticking a file a whole-folder rule covers writes a `- path` exception. Bound tests:
+  `packages/web/src/client/home/selectionTree.test.mts` § "writes one path rule per file when a
+  file is ticked", § "writes an exception when a file under a whole folder is unticked" and §
+  "removes only that file's rule when it is unticked";
+  `packages/web/src/client/components/__tests__/SelectionTreePanel.test.mts` § "writes one path
+  rule per file when a loose file is ticked".
+- **SELTREE-004 (MUST).** The surface shows both panes side by side and never hides one: the
+  download pane for a joined Space and the publish pane for a write Space. The pane that does not
+  apply renders disabled with a reason string rather than disappearing, and the publish pane
+  carries no rule list — the `.kinhiveignore` endpoint it would need does not exist. Bound test:
+  `packages/web/e2e/ui-smoke.spec.mts` § "a joined folder's details render the download selection
+  tree with both panes".
+- **SELTREE-005 (MUST).** Saving calls `PUT /api/shares/{id}/selection` and states the plan effect
+  the response reports — how many paths start and stop downloading, plus the first few of them — so
+  the user sees the consequence rather than discovering it on the next cycle. A pre-write preview
+  is not offered: the handler writes atomically and then diffs, and with no manifest list on the
+  client there is nothing to diff against before the call.
+- **SELTREE-006 (MUST).** A selection file that does not parse shows the reported line and disables
+  saving, leaving the stored file untouched. Bound test:
+  `packages/web/src/client/components/__tests__/SelectionTreePanel.test.mts` § "shows the parse
+  error and disables saving".
+- **SELTREE-007 (MUST).** A manifest path with no published size renders without one instead of
+  showing a placeholder number. Bound tests:
+  `packages/web/src/client/home/selectionTree.test.mts` § "renders a path with no size without
+  inventing one"; `packages/web/src/client/components/__tests__/SelectionTreePanel.test.mts` §
+  "renders a path with no size without inventing one".
+
 ### Sync Conflicts
 
 - Loads sync conflicts for the share from `GET /api/shareConflicts?shareId=X`.

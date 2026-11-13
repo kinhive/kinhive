@@ -840,6 +840,40 @@ export interface components {
             shareId: string;
             ticket: string;
         };
+        /**
+         * @description One path of a Space's manifest, with the local copy this node holds and
+         *     whether the effective download selection includes it.
+         */
+        ManifestPathRecord: {
+            /**
+             * @description Whether `rule` named an ancestor directory rather than this path, so the
+             *     path carries no rule of its own.
+             */
+            inherited: boolean;
+            /**
+             * @description `mirrored` (a local file), `available` (metadata only) or `freed`
+             *     (removed from disk while staying selected).
+             */
+            kind: string;
+            /** @description Share-relative path, exactly as published. */
+            relativePath: string;
+            /** @description The rule that decided the state, written with its `+`/`-` prefix. */
+            rule?: string | null;
+            /** @description Whether the effective selection downloads this path. */
+            selected: boolean;
+            /**
+             * Format: int64
+             * @description Size the owner published, when the manifest carries one.
+             */
+            sizeBytes?: number | null;
+            /**
+             * @description How the effective selection treats the path: `whole` (a directory rule
+             *     covers it, so later files land too), `file` (a rule names it exactly),
+             *     `excluded` (a `-` rule carves it out), `none` (no rule matches) or
+             *     `unfiltered` (no selection file at all, so everything downloads).
+             */
+            state: string;
+        };
         MountInfoResponse: {
             fsType: string;
             isDirectory: boolean;
@@ -1005,6 +1039,8 @@ export interface components {
             error?: string | null;
             /** @description Manifest paths the selection keeps off disk. */
             excludedPaths: number;
+            /** @description One row per manifest path, for the selection tree. */
+            manifest: components["schemas"]["ManifestPathRecord"][];
             /** @description Parsed rules, one row per `+`/`-` line in file order. */
             rules: components["schemas"]["SelectionRuleRecord"][];
             /** @description Manifest paths the selection downloads. */

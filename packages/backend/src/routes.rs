@@ -113,6 +113,7 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         AvailableEntryRecord,
         SelectionRuleRecord,
         ShareSelectionResponse,
+        ManifestPathRecord,
         ShareSelectionUpdateInput,
         ShareSelectionUpdateResponse,
         FreedEntryRecord,

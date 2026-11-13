@@ -385,6 +385,32 @@ pub struct SelectionRuleRecord {
     pub overridden: bool,
 }
 
+/// One path of a Space's manifest, with the local copy this node holds and
+/// whether the effective download selection includes it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestPathRecord {
+    /// Share-relative path, exactly as published.
+    pub relative_path: String,
+    /// `mirrored` (a local file), `available` (metadata only) or `freed`
+    /// (removed from disk while staying selected).
+    pub kind: String,
+    /// Whether the effective selection downloads this path.
+    pub selected: bool,
+    /// How the effective selection treats the path: `whole` (a directory rule
+    /// covers it, so later files land too), `file` (a rule names it exactly),
+    /// `excluded` (a `-` rule carves it out), `none` (no rule matches) or
+    /// `unfiltered` (no selection file at all, so everything downloads).
+    pub state: String,
+    /// The rule that decided the state, written with its `+`/`-` prefix.
+    pub rule: Option<String>,
+    /// Whether `rule` named an ancestor directory rather than this path, so the
+    /// path carries no rule of its own.
+    pub inherited: bool,
+    /// Size the owner published, when the manifest carries one.
+    pub size_bytes: Option<u64>,
+}
+
 /// The effective download selection of one share: the file as stored and what
 /// each rule currently does.
 #[derive(Serialize, ToSchema)]
@@ -399,6 +425,8 @@ pub struct ShareSelectionResponse {
     pub excluded_paths: usize,
     /// Manifest paths the selection downloads.
     pub selected_paths: usize,
+    /// One row per manifest path, for the selection tree.
+    pub manifest: Vec<ManifestPathRecord>,
     /// Set when the stored file does not parse; the selection then downloads
     /// nothing until it is fixed.
     pub error: Option<String>,

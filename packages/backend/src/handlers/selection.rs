@@ -6,18 +6,20 @@
 //! hold. The file stays the source of truth: the response is derived from the
 //! text that was written, never from state kept here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, HashMap};
+use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::{Json, extract::State};
 
 use crate::AppState;
 use crate::api_types::{
-    ErrorResponse, SelectionRuleRecord, ShareSelectionResponse, ShareSelectionUpdateInput,
-    ShareSelectionUpdateResponse,
+    ErrorResponse, ManifestPathRecord, SelectionRuleRecord, ShareSelectionResponse,
+    ShareSelectionUpdateInput, ShareSelectionUpdateResponse,
 };
 use crate::error::AppError;
 use crate::fs::selection::{SELECT_FILE_NAME, SelectionRules};
+use crate::mirror_state::PathKind;
 use crate::sync::safe_root::{LocalRelPath, SafeRoot, WriteMode};
 
 /// Resolve the mirror root of a joined share, if it has one.
@@ -46,12 +48,16 @@ async fn read_selection_text(root: &std::path::Path) -> Result<Option<String>, A
     }
 }
 
-/// Manifest paths of the share, used to report what each rule matches.
+/// Manifest paths of the share, with the projection kind this node holds for
+/// each.
 ///
 /// A freed path is part of the manifest: it is still selected, it just has no
 /// local file, so the selection tree can tell it apart from a path the
 /// selection never included.
-async fn manifest_paths(state: &AppState, share_id: &str) -> Result<Vec<String>, AppError> {
+async fn manifest_rows(
+    state: &AppState,
+    share_id: &str,
+) -> Result<Vec<(String, PathKind)>, AppError> {
     let entries = state
         .mirror_state
         .list_mirrored_entries_sorted(share_id)
@@ -68,20 +74,106 @@ async fn manifest_paths(state: &AppState, share_id: &str) -> Result<Vec<String>,
         .await
         .map_err(|e| AppError::internal(format!("failed to list freed entries: {e}")))?;
 
-    let mut paths: BTreeSet<String> = entries
+    let mut rows: BTreeMap<String, PathKind> = entries
         .into_iter()
-        .map(|entry| entry.relative_path)
+        .map(|entry| (entry.relative_path, PathKind::Mirrored))
         .collect();
-    paths.extend(available.into_iter().map(|entry| entry.relative_path));
-    paths.extend(freed.into_iter().map(|entry| entry.relative_path));
-    Ok(paths.into_iter().collect())
+    rows.extend(
+        available
+            .into_iter()
+            .map(|entry| (entry.relative_path, PathKind::Available)),
+    );
+    rows.extend(
+        freed
+            .into_iter()
+            .map(|entry| (entry.relative_path, PathKind::Freed)),
+    );
+    Ok(rows.into_iter().collect())
+}
+
+/// True sizes of the manifest paths, from the `meta:file:` entries the owner
+/// publishes beside each file.
+///
+/// `mirror_entries` carries no size column, and the meta document is the only
+/// place the published size exists — including for a path this node never
+/// downloaded. A Space with no readable document yields no sizes, and the tree
+/// renders without them.
+async fn manifest_sizes(state: &AppState, share_id: &str) -> HashMap<String, u64> {
+    let Ok(space_id) = crate::domain::space::SpaceId::from_str(share_id) else {
+        return HashMap::new();
+    };
+    let Ok(Some(doc)) = state
+        .docs
+        .open(crate::doc_keys::namespace_from_space_id(space_id))
+        .await
+    else {
+        return HashMap::new();
+    };
+    crate::services::share_service::fetch_meta_sizes(&doc, &state.blobs).await
+}
+
+/// One manifest row per path with the state the effective selection puts it in.
+///
+/// The four states are the ones the selection grammar can produce for a path:
+/// `whole` (a directory rule covers it, so files published there later land
+/// too), `file` (a rule names the path itself), `excluded` (a `-` rule carves
+/// it out) and `none` (no rule matches). `unfiltered` is the fifth: no
+/// selection file at all, which downloads everything and is what a whole-folder
+/// tick means.
+fn manifest_records(
+    rows: Vec<(String, PathKind)>,
+    sizes: &HashMap<String, u64>,
+    text: Option<&str>,
+) -> Vec<ManifestPathRecord> {
+    let parsed = text.map(SelectionRules::parse);
+    let rules = match &parsed {
+        Some(Ok(rules)) => Some(rules),
+        _ => None,
+    };
+    let absent = text.is_none();
+
+    rows.into_iter()
+        .map(|(relative_path, kind)| {
+            let decision = rules.and_then(|rules| rules.decide(&relative_path, false));
+            let (state, rule) = match (&decision, absent) {
+                (Some(decision), _) if decision.include && decision.via_ancestor => {
+                    ("whole", Some(format!("+{}", decision.pattern)))
+                }
+                (Some(decision), _) if decision.include => {
+                    ("file", Some(format!("+{}", decision.pattern)))
+                }
+                (Some(decision), _) => ("excluded", Some(format!("-{}", decision.pattern))),
+                (None, true) => ("unfiltered", None),
+                (None, false) => ("none", None),
+            };
+            let selected = decision.as_ref().is_some_and(|d| d.include) || absent;
+            let inherited = decision.as_ref().is_some_and(|d| d.via_ancestor);
+            ManifestPathRecord {
+                relative_path: relative_path.clone(),
+                kind: kind.as_str().to_string(),
+                selected,
+                state: state.to_string(),
+                rule,
+                inherited,
+                size_bytes: sizes.get(&relative_path).copied(),
+            }
+        })
+        .collect()
 }
 
 /// Build the API view of a stored selection against the current manifest.
 ///
 /// A missing file selects every path, so the counts have to say so: reporting
 /// zero selected paths for it would contradict what the sync cycle does.
-fn describe(share_id: &str, text: Option<&str>, paths: &[String]) -> ShareSelectionResponse {
+fn describe(
+    share_id: &str,
+    text: Option<&str>,
+    rows: Vec<(String, PathKind)>,
+    sizes: &HashMap<String, u64>,
+) -> ShareSelectionResponse {
+    let paths: Vec<String> = rows.iter().map(|(path, _)| path.clone()).collect();
+    let manifest = manifest_records(rows, sizes, text);
+
     let Some(text) = text else {
         return ShareSelectionResponse {
             share_id: share_id.to_string(),
@@ -89,6 +181,7 @@ fn describe(share_id: &str, text: Option<&str>, paths: &[String]) -> ShareSelect
             rules: Vec::new(),
             excluded_paths: 0,
             selected_paths: paths.len(),
+            manifest,
             error: None,
         };
     };
@@ -97,7 +190,7 @@ fn describe(share_id: &str, text: Option<&str>, paths: &[String]) -> ShareSelect
     let (rules, error) = match &parsed {
         Ok(rules) => {
             let records = rules
-                .rule_spans(paths)
+                .rule_spans(&paths)
                 .into_iter()
                 .map(
                     |(effect, pattern, matched_paths, overridden)| SelectionRuleRecord {
@@ -128,6 +221,7 @@ fn describe(share_id: &str, text: Option<&str>, paths: &[String]) -> ShareSelect
         rules,
         excluded_paths: paths.len().saturating_sub(selected_paths),
         selected_paths,
+        manifest,
         error,
     }
 }
@@ -148,8 +242,9 @@ pub async fn share_selection(
 ) -> Result<Json<ShareSelectionResponse>, AppError> {
     let root = mirror_root(&state, &id).await?;
     let text = read_selection_text(&root).await?;
-    let paths = manifest_paths(&state, &id).await?;
-    Ok(Json(describe(&id, text.as_deref(), &paths)))
+    let rows = manifest_rows(&state, &id).await?;
+    let sizes = manifest_sizes(&state, &id).await;
+    Ok(Json(describe(&id, text.as_deref(), rows, &sizes)))
 }
 
 #[utoipa::path(
@@ -170,7 +265,8 @@ pub async fn share_selection_update(
     Json(input): Json<ShareSelectionUpdateInput>,
 ) -> Result<Json<ShareSelectionUpdateResponse>, AppError> {
     let root = mirror_root(&state, &id).await?;
-    let paths = manifest_paths(&state, &id).await?;
+    let rows = manifest_rows(&state, &id).await?;
+    let sizes = manifest_sizes(&state, &id).await;
 
     let before_text = read_selection_text(&root).await?;
     let before = before_text
@@ -191,7 +287,7 @@ pub async fn share_selection_update(
 
     let mut newly_selected = Vec::new();
     let mut newly_deselected = Vec::new();
-    for path in &paths {
+    for (path, _kind) in &rows {
         let was = before
             .as_ref()
             .is_none_or(|rules| rules.selects(path, false));
@@ -204,7 +300,7 @@ pub async fn share_selection_update(
     }
 
     Ok(Json(ShareSelectionUpdateResponse {
-        selection: describe(&id, Some(&input.text), &paths),
+        selection: describe(&id, Some(&input.text), rows, &sizes),
         newly_selected,
         newly_deselected,
     }))

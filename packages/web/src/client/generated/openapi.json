@@ -2225,6 +2225,55 @@
           }
         }
       },
+      "ManifestPathRecord": {
+        "type": "object",
+        "description": "One path of a Space's manifest, with the local copy this node holds and\nwhether the effective download selection includes it.",
+        "required": [
+          "relativePath",
+          "kind",
+          "selected",
+          "state",
+          "inherited"
+        ],
+        "properties": {
+          "inherited": {
+            "type": "boolean",
+            "description": "Whether `rule` named an ancestor directory rather than this path, so the\npath carries no rule of its own."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`mirrored` (a local file), `available` (metadata only) or `freed`\n(removed from disk while staying selected)."
+          },
+          "relativePath": {
+            "type": "string",
+            "description": "Share-relative path, exactly as published."
+          },
+          "rule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The rule that decided the state, written with its `+`/`-` prefix."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "Whether the effective selection downloads this path."
+          },
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Size the owner published, when the manifest carries one.",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "description": "How the effective selection treats the path: `whole` (a directory rule\ncovers it, so later files land too), `file` (a rule names it exactly),\n`excluded` (a `-` rule carves it out), `none` (no rule matches) or\n`unfiltered` (no selection file at all, so everything downloads)."
+          }
+        }
+      },
       "MountInfoResponse": {
         "type": "object",
         "required": [
@@ -2717,7 +2766,8 @@
           "text",
           "rules",
           "excludedPaths",
-          "selectedPaths"
+          "selectedPaths",
+          "manifest"
         ],
         "properties": {
           "error": {
@@ -2731,6 +2781,13 @@
             "type": "integer",
             "description": "Manifest paths the selection keeps off disk.",
             "minimum": 0
+          },
+          "manifest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManifestPathRecord"
+            },
+            "description": "One row per manifest path, for the selection tree."
           },
           "rules": {
             "type": "array",

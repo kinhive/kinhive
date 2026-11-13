@@ -169,6 +169,42 @@ export const pl: Dictionary = {
 	"details.purging": "Usuwanie…",
 	"details.purge": "Usuń dane",
 
+	"selection.title": "Wybór do pobrania",
+	"selection.counts": "{selected} na dysku · {excluded} pominięte",
+	"selection.empty": "Ten folder nie ma jeszcze zawartości.",
+	"selection.fileLabel": "Plik wyboru",
+	"selection.fileHint":
+		"Jedna reguła w linii. Zaznaczenie zapisuje regułę za Ciebie; ręczna zmiana robi to samo.",
+	"selection.save": "Zapisz wybór",
+	"selection.saving": "Zapisywanie…",
+	"selection.parseError": "Ten plik się nie parsuje, więc nic się nie pobiera",
+	"selection.parseErrorHint":
+		"Popraw linię poniżej albo zapisz poprawny plik. Do tego czasu zapisany plik zostaje bez zmian.",
+	"selection.inherited": "przez {rule}",
+	"selection.toggleFolder": "Przełącz {name}",
+	"selection.toggleFile": "Przełącz {name}",
+	"selection.folder.whole": "Cały folder",
+	"selection.folder.wholeHint":
+		"Pliki dodane tu później trafią na dysk bez żadnej akcji.",
+	"selection.folder.files": "Tylko {count} plików",
+	"selection.folder.filesHint":
+		"Dokładnie te pliki. Plik opublikowany obok nich zostaje poza dyskiem.",
+	"selection.folder.exception": "{count} pominięte",
+	"selection.folder.exceptionHint": "{size} zostaje poza dyskiem",
+	"selection.folder.none": "Nie jest kopiowany",
+	"selection.folder.noneHint": "Nic z tego folderu się nie pobiera.",
+	"selection.kind.mirrored": "Na dysku",
+	"selection.kind.available": "Dostępny",
+	"selection.kind.freed": "Zwolniony",
+	"selection.saved":
+		"Zapisano. {selected} ścieżek zacznie się pobierać, {deselected} przestanie.",
+	"selection.savedPaths": "Pierwsze ścieżki: {paths}",
+	"selection.publish.title": "Wybór do publikacji",
+	"selection.publish.disabled":
+		"Jeszcze niedostępne dla tego folderu: reguły publikacji nie mają API.",
+	"selection.download.disabled":
+		"Ten folder nie jest tu kopiowany, więc nie ma wyboru do pobrania.",
+
 	"conflict.one": "konflikt synchronizacji",
 	"conflict.many": "konflikty synchronizacji",
 

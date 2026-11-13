@@ -7,6 +7,8 @@ export const queryKeys = {
 		["shares", "sync-progress", shareId] as const,
 	shareConflicts: (shareId: string) =>
 		["shares", "conflicts", shareId] as const,
+	shareSelection: (shareId: string) =>
+		["shares", "selection", shareId] as const,
 	mounts: () => ["mounts", "list"] as const,
 	activity: () => ["activity", "list"] as const,
 	ticketsIssued: () => ["tickets", "issued"] as const,

@@ -12,6 +12,7 @@ const MOCK_SCHEMAS = {
 	sharePeers: z.array(schemas.SharePeerResponse),
 	shareConflicts: z.array(schemas.SyncConflictRecord),
 	shareSyncProgress: schemas.ShareSyncProgressResponse,
+	shareSelection: schemas.ShareSelectionResponse,
 	"tickets/issued": z.array(schemas.IssuedTicketRecord),
 	"tickets/joined": z.array(schemas.JoinedTicketRecord),
 	activity: z.array(schemas.ActivityEvent),
