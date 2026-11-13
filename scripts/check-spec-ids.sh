@@ -30,15 +30,19 @@ cd "$REPO_ROOT" || exit 1
 
 STRICT=0
 SPECS=specs
+SELF_TEST=0
 for arg in "$@"; do
     case "$arg" in
         --strict) STRICT=1 ;;
+        --self-test) SELF_TEST=1 ;;
         *) SPECS="$arg" ;;
     esac
 done
 # An ID token is PREFIX-NNN where PREFIX may contain hyphens (DOC-KEY-001);
-# matched whole so a token is never split at an inner hyphen.
+# matched whole so a token is never split at an inner hyphen. ID_BODY is the
+# same pattern without the word boundaries, for awk (mawk has no \b).
 ID_RE='\b[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9]{2,4}\b'
+ID_BODY='[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9]{2,4}'
 KEYWORD_RE='\b(MUST NOT|SHOULD NOT|MUST|SHOULD)\b'
 
 # Emit one statement block per line as "<file>\t<block>": consecutive
@@ -79,9 +83,97 @@ defs="$(printf '%s' "$blocks" | awk '
     }')"
 
 # Test citations, one per line: "<ID>\t<file:line>".
-refs="$(git grep -n -E 'Spec:' -- packages tests 2>/dev/null | grep -oE "^[^:]+:[0-9]+:|$ID_RE" | awk '
-    /:$/ { loc = substr($0, 1, length($0) - 1); next }
-    { print $0 "\t" loc }')"
+#
+# One deterministic awk pass over `git grep -n` output: the location is parsed
+# off the front of each `file:line:content` record and the IDs are scanned in
+# the remainder, so an ID can never be paired with another line's location.
+# `loc` is per-record state, reset by construction, so a `Spec:` citation that
+# carries no ID contributes nothing instead of poisoning the next record.
+#
+# The ID scan reproduces `grep -oE '\b...\b'` (mawk has no \b): leftmost match,
+# then the longest end position that still closes on a non-word character.
+emit_refs() {
+    awk -v body="$ID_BODY" '
+        function wordchar(c) { return c ~ /^[A-Za-z0-9_]$/ }
+        {
+            if (!match($0, /^[^:]+:[0-9]+:/)) next
+            loc = substr($0, 1, RLENGTH - 1)
+            text = substr($0, RLENGTH + 1)
+            n = length(text); pos = 1
+            while (pos <= n) {
+                tail = substr(text, pos)
+                if (!match(tail, body)) break
+                start = pos + RSTART - 1
+                prev = (start > 1) ? substr(text, start - 1, 1) : ""
+                if (prev != "" && wordchar(prev)) { pos = start + 1; continue }
+                for (len = RLENGTH; len >= 1; len--) {
+                    cand = substr(text, start, len)
+                    if (cand !~ ("^" body "$")) continue
+                    nextc = substr(text, start + len, 1)
+                    if (nextc != "" && wordchar(nextc)) continue
+                    print cand "\t" loc
+                    pos = start + len
+                    break
+                }
+                if (len < 1) pos = start + 1
+            }
+        }'
+}
+refs="$(git grep -n -E 'Spec:' -- packages tests 2>/dev/null | emit_refs)"
+
+# Fixture coverage for the citation index. The gate's own failure mode was a
+# ref paired with the wrong location and an ID matched mid-token, so the cases
+# pin the pairing and the token boundaries, not just the ID set: two IDs on one
+# citation, a citation with no ID ahead of one with an ID (the stale-loc
+# poison), a path containing digits, and tokens that only a word-boundary-exact
+# scan rejects.
+#
+# The spec paths are assembled from fragments: check-spec-links.sh scans every
+# file under scripts/ for `specs/<f>.md § "<h>"` and would resolve a literal
+# fixture path against the repo.
+run_self_test() {
+    local fixture expected got spec_a spec_b spec_c
+    spec_a="specs/$(printf 'x').md"
+    spec_b="specs/$(printf 'operator').md"
+    spec_c="specs/$(printf 'ui-components').md"
+    fixture="$(printf '%s\n' \
+        "packages/web/src/client/__tests__/Layer2.test.mts:66:    /// Spec: $spec_a § \"H\" [NETVIEW-001] [AUTH-009]" \
+        "packages/backend/src/a.rs:6://! Spec: $spec_b § \"Trust Boundary\"" \
+        "packages/backend/src/a.rs:146:    /// Spec: $spec_b § \"Admin Token\" [OPAUTH-002]" \
+        "packages/web/src/v2/__tests__/ui2.test.mts:31:    /// Spec: $spec_c § \"Cards\" [CARD-004]" \
+        "packages/backend/src/b.rs:9:    /// Spec: $spec_b § \"Boundaries\" [AUTH-00199] [ABC-001-DEF-002_X]" \
+        "no location prefix, so this record must contribute nothing [STRAY-001]")"
+    expected="$(printf '%s\n' \
+        $'NETVIEW-001	packages/web/src/client/__tests__/Layer2.test.mts:66' \
+        $'AUTH-009	packages/web/src/client/__tests__/Layer2.test.mts:66' \
+        $'OPAUTH-002	packages/backend/src/a.rs:146' \
+        $'CARD-004	packages/web/src/v2/__tests__/ui2.test.mts:31' \
+        $'ABC-001	packages/backend/src/b.rs:9')"
+    got="$(printf '%s\n' "$fixture" | emit_refs)"
+
+    echo "=== Citation Index Self-Test ==="
+    if [ "$got" = "$expected" ]; then
+        echo "  ✓ two IDs on one citation both keep its location"
+        echo "  ✓ a citation with no ID does not poison the next citation's location"
+        echo "  ✓ a path containing digits is parsed as the location, not as content"
+        echo "  ✓ AUTH-00199 yields no ID and ABC-001-DEF-002_X yields ABC-001"
+        echo "  ✓ a record with no file:line prefix contributes no ref"
+        echo "✓ self-test passed: the citation index pairs every ID with its own file:line"
+        return 0
+    fi
+    echo "  ✗ citation index does not match the expected pairing"
+    echo "--- expected"
+    printf '%s\n' "$expected"
+    echo "--- got"
+    printf '%s\n' "$got"
+    printf '1 self-test case failed\n' >&2
+    return 1
+}
+
+if [ "$SELF_TEST" = 1 ]; then
+    run_self_test
+    exit $?
+fi
 
 total=0
 identified=0
@@ -133,10 +225,22 @@ done < <(printf '%s\n' "$defs" | awk -F'\t' 'NF { sub(/-[0-9]+$/, "", $1); print
 
 cited=0
 notmet=0
+# Cited-ID and defined-ID sets, built once. Membership is an associative-array
+# lookup rather than `... | grep -qx`: under `set -o pipefail` a `grep -q` that
+# exits on its first match SIGPIPEs the upstream stage, so the pipeline reports
+# 141 and a cited ID reads as uncited. That is the gate's nondeterminism.
+declare -A CITED=() DEFINED=()
+while IFS= read -r id; do
+    [ -n "$id" ] && CITED["$id"]=1
+done < <(printf '%s\n' "$refs" | cut -f1)
+while IFS= read -r id; do
+    [ -n "$id" ] && DEFINED["$id"]=1
+done < <(ids)
+
 section "IDs no test cites (**Not met:** statements excluded):"
 while IFS=$'\t' read -r id file nm; do
     [ -n "$id" ] || continue
-    if printf '%s\n' "$refs" | cut -f1 | grep -qx "$id"; then
+    if [ -n "${CITED[$id]:-}" ]; then
         cited=$((cited + 1))
     elif [ "$nm" = 1 ]; then
         notmet=$((notmet + 1))
@@ -148,7 +252,7 @@ done < <(printf '%s\n' "$defs" | awk '!seen[$0]++')
 section "Test citations of IDs no spec defines:"
 while IFS=$'\t' read -r id loc; do
     [ -n "$id" ] || continue
-    ids | grep -qx "$id" || gate_item "$id ($loc)"
+    [ -n "${DEFINED[$id]:-}" ] || gate_item "$id ($loc)"
 done <<<"$refs"
 
 echo ""
