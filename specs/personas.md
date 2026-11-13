@@ -37,6 +37,41 @@ that **a power feature never changes a Basic surface silently**. When an operato
 re-sharing, the affected folder carries a visible chip in Basic. When a grant widens access,
 Basic says so.
 
+## § Feature Tiering
+
+Where each feature lives by default. A feature belongs to exactly one tier; the "surface"
+column names the place a user finds it, and the last column names what goes wrong when the
+tier is wrong.
+
+| Feature                          | Tier                                                                        | Surface                                                          | Failure mode if wrong                                                      |
+| -------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Create a folder from a directory | Basic                                                                       | Primary `+ Dodaj` action                                         | Hidden from P1: dead product. Offering files as destinations: P2 confusion |
+| Invite by link                   | Basic                                                                       | `Udostępnij` on every owned folder                               | Shown to a joiner: implies they can invite, which re-share may not allow   |
+| View vs edit                     | Basic                                                                       | Two options in the share dialog                                  | Hidden: everyone gets the default; accidental edit access                  |
+| Revoke a device / stop sharing   | Basic                                                                       | `⋯` on the device row; `Przestań udostępniać` in the danger zone | Hidden: P1 feels trapped. Too prominent: accidental revokes                |
+| Sync progress                    | Basic                                                                       | Chip plus the status line; numbers on hover or detail            | Hidden: "is it working?" stays unanswered                                  |
+| Conflicts                        | Basic, only when present                                                    | `Wymaga uwagi` plus a folder banner                              | Hidden: silent divergence, the worst trust failure                         |
+| Activity feed                    | Basic in human sentences; raw refs Operator                                 | `Ostatnie zmiany`                                                | Raw refs shown to P1: noise. Missing for P4: no audit                      |
+| Pending invites and their status | Basic                                                                       | `Zaproszenia` block in the folder detail                         | Hidden from P1: cannot handle "lost link" or "did they join?"              |
+| Use limit and expiry             | Basic, controls folded under `Opcje linku`                                  | Share dialog                                                     | Shown unfolded: decision fatigue. Missing: links that live forever         |
+| Per-folder device list           | Basic for name, access and online state; Network for path, direction, state | `Kto ma dostęp`                                                  | Raw fields in Basic: today's main failure                                  |
+| Locations                        | Operator to configure; Basic only through the picker                        | `Administracja → Lokalizacje`                                    | Shown to P1: fear. Hidden from P4: cannot model the NAS                    |
+| Trust grants                     | Network per folder; Operator as a matrix                                    | Folder `Szczegóły → Uprawnienia sieciowe`                        | Shown to P1: accidental exposure. Hidden from P4: no control               |
+| Re-share                         | Network, plus a Basic chip when on                                          | Device row `⋯ → Pozwól udostępniać dalej`                        | Silent in Basic: P1 does not know third parties can get in                 |
+| Write-forward                    | Operator                                                                    | Matrix legend and device technical details                       | Shown to P3: unexplainable                                                 |
+| Purge                            | Network, in the danger zone with typed confirmation                         | Folder `Strefa niebezpieczna`                                    | Hidden from P1/P2: cannot reclaim disk. One click away: data loss          |
+| Content providers                | Operator; a Network summary ("Kopie: 3 urządzenia")                         | `Administracja → Źródła`                                         | Shown to P1: jargon. Hidden from P4: cannot diagnose who serves            |
+| Node identity, relay, addresses  | Operator                                                                    | `Administracja → Węzeł`                                          | Shown in `Przegląd`: scares P1                                             |
+| Event compaction                 | Operator                                                                    | `Administracja → Konserwacja`                                    | Exposed: destructive maintenance run by a curious user                     |
+| Deployment, upgrades, logs       | Operator, links and version only                                            | `Administracja → Węzeł`                                          | The UI cannot upgrade; it shows the version and links to the docs          |
+
+Two rules follow from the table and are not negotiable:
+
+- **Promotion is a decision, not a default.** Moving a feature up a tier means a Basic
+  surface gains it; that is a product decision, recorded in the PR that does it.
+- **The device list is split, not moved.** Access and online state are Basic; transport
+  detail is Network. A single list serving both tiers shows P1 the raw fields.
+
 ## § Naming Rules
 
 One word per concept, in every level. Operator mode adds the API name in parentheses; it
