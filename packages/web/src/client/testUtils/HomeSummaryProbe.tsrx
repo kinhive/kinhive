@@ -27,12 +27,14 @@ export component HomeSummaryProbe() {
   const &{
     shares,
     orderedShares,
+    sharesError,
     nodeInfo,
     nodeInfoError,
     activity,
     activityError,
     peers,
     peersLoading,
+    peersError,
     issuedTickets,
     joinedTickets,
     ticketsError,
@@ -43,6 +45,7 @@ export component HomeSummaryProbe() {
     lastSyncedAt,
     degraded,
     refresh,
+    refreshPeers,
     setActive,
   } = useHomeSummary();
 
@@ -52,6 +55,9 @@ export component HomeSummaryProbe() {
     },
     get orderedShares() {
       return orderedShares;
+    },
+    get sharesError() {
+      return sharesError;
     },
     get nodeInfo() {
       return nodeInfo;
@@ -70,6 +76,9 @@ export component HomeSummaryProbe() {
     },
     get peersLoading() {
       return peersLoading;
+    },
+    get peersError() {
+      return peersError;
     },
     get issuedTickets() {
       return issuedTickets;
@@ -99,6 +108,7 @@ export component HomeSummaryProbe() {
       return degraded;
     },
     refresh,
+    refreshPeers,
     setActive,
   };
 

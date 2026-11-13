@@ -82,12 +82,14 @@ function isHidden(): boolean {
 export interface HomeSummary {
   shares: Share[];
   orderedShares: Share[];
+  sharesError: string | null;
   nodeInfo: NodeInfo | null;
   nodeInfoError: string | null;
   activity: ActivityEvent[];
   activityError: string | null;
   peers: PeerSession[];
   peersLoading: boolean;
+  peersError: string | null;
   issuedTickets: IssuedTicket[];
   joinedTickets: JoinedTicket[];
   ticketsError: string | null;
@@ -100,17 +102,25 @@ export interface HomeSummary {
   /** True while the node itself is unreachable. */
   degraded: boolean;
   refresh: () => Promise<void>;
+  /**
+ * Re-read the peer list without waiting for the next fast tick. A peer
+ * mutation changes the list the tab renders, and the fast poll is paused
+ * while the People tab is open, so the mutation has to ask for the re-read.
+ */
+  refreshPeers: () => Promise<void>;
   setActive: (active: boolean) => void;
 }
 
 export function useHomeSummary(): HomeSummary {
   const shares = track<Share[]>([]);
+  const sharesError = track<string | null>(null);
   const nodeInfo = track<NodeInfo | null>(null);
   const nodeInfoError = track<string | null>(null);
   const activity = track<ActivityEvent[]>([]);
   const activityError = track<string | null>(null);
   const peers = track<PeerSession[]>([]);
   const peersLoading = track(true);
+  const peersError = track<string | null>(null);
   const issuedTickets = track<IssuedTicket[]>([]);
   const joinedTickets = track<JoinedTicket[]>([]);
   const ticketsError = track<string | null>(null);
@@ -121,6 +131,38 @@ export function useHomeSummary(): HomeSummary {
   const active = track(true);
 
   let sweepCursor = 0;
+
+  /**
+ * Apply one settled peer read to the tracks the People tab renders. Shared
+ * by the fast tick and the post-mutation re-read so both report the same
+ * loading and error state.
+ */
+  function applyPeers(result: PromiseSettledResult<PeerSession[]>): void {
+    if (result.status === "fulfilled") {
+      peers.value = result.value;
+      peersError.value = null;
+    } else {
+      peersError.value = (result.reason as Error).message;
+    }
+    peersLoading.value = false;
+  }
+
+  /**
+ * Re-read the peer list on demand. A revoke changes the list the People tab
+ * renders, and the fast poll is paused while that tab is open, so the
+ * mutation has to ask for the re-read instead of waiting for a tick that
+ * will not come.
+ */
+  async function refreshPeers(): Promise<void> {
+    try {
+      applyPeers({
+        status: "fulfilled",
+        value: await apiDataClient.listPeers(),
+      });
+    } catch (error) {
+      applyPeers({ status: "rejected", reason: error });
+    }
+  }
 
   /**
  * Fast tier. Returns `true` when the set of folders changed, which is the
@@ -142,15 +184,19 @@ export function useHomeSummary(): HomeSummary {
     } else {
       nodeInfoError.value = (info.reason as Error).message;
     }
-    if (peerList.status === "fulfilled") peers.value = peerList.value;
-    peersLoading.value = false;
+    applyPeers(peerList);
     if (events.status === "fulfilled") {
       activity.value = events.value;
       activityError.value = null;
     } else {
       activityError.value = (events.reason as Error).message;
     }
-    if (shareList.status === "fulfilled") shares.value = shareList.value;
+    if (shareList.status === "fulfilled") {
+      shares.value = shareList.value;
+      sharesError.value = null;
+    } else {
+      sharesError.value = (shareList.reason as Error).message;
+    }
 
     if (info.status === "fulfilled" || shareList.status === "fulfilled") {
       lastSyncedAt.value = Date.now();
@@ -279,6 +325,9 @@ export function useHomeSummary(): HomeSummary {
     get orderedShares() {
       return orderSharesByActivity(shares.value, activity.value);
     },
+    get sharesError() {
+      return sharesError.value;
+    },
     get nodeInfo() {
       return nodeInfo.value;
     },
@@ -296,6 +345,9 @@ export function useHomeSummary(): HomeSummary {
     },
     get peersLoading() {
       return peersLoading.value;
+    },
+    get peersError() {
+      return peersError.value;
     },
     get issuedTickets() {
       return issuedTickets.value;
@@ -331,6 +383,7 @@ export function useHomeSummary(): HomeSummary {
       return nodeInfoError.value !== null;
     },
     refresh,
+    refreshPeers,
     setActive,
   };
 }

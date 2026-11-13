@@ -47,6 +47,9 @@ const calls = {
 const state = {
 	shares: [] as { id: string; name: string; capability: "Read" | "Write" }[],
 	peersByShare: {} as Record<string, { syncState: string }[]>,
+	sharesFailure: null as string | null,
+	peersFailure: null as string | null,
+	peers: [] as { peerId: string; shareCount: number }[],
 };
 
 vi.mock("../api-data.mts", () => ({
@@ -62,7 +65,8 @@ vi.mock("../api-data.mts", () => ({
 		},
 		listPeers: async () => {
 			calls.listPeers += 1;
-			return [];
+			if (state.peersFailure) throw new Error(state.peersFailure);
+			return state.peers;
 		},
 		listActivity: async () => {
 			calls.listActivity += 1;
@@ -70,6 +74,7 @@ vi.mock("../api-data.mts", () => ({
 		},
 		listShares: async () => {
 			calls.listShares += 1;
+			if (state.sharesFailure) throw new Error(state.sharesFailure);
 			return state.shares;
 		},
 		listIssuedTickets: async () => {
@@ -155,6 +160,9 @@ beforeEach(() => {
 	currentVisibility = "visible";
 	state.shares = twentyFolders();
 	state.peersByShare = {};
+	state.sharesFailure = null;
+	state.peersFailure = null;
+	state.peers = [];
 });
 
 afterEach(() => {
@@ -265,6 +273,70 @@ describe("useHomeSummary request budget", () => {
 
 		await fastTick().task();
 		expect(calls.getNodeInfo).toBe(2);
+	});
+});
+
+// Spec: specs/ui-components.md § "Page-Level Error Surface" [ERRSURF-001]
+// Spec: specs/ui-components.md § "Peer Entries" [PEERTAB-001]
+describe("useHomeSummary failure and re-read surface", () => {
+	it("reports a failed folder read instead of an empty list", async () => {
+		state.sharesFailure =
+			"API Error: Internal Server Error forced shares list failure";
+		const store = mountStore();
+		await store.refresh();
+
+		expect(store.sharesError).toBe(
+			"API Error: Internal Server Error forced shares list failure",
+		);
+		// The list is empty because the read failed, so the error is the only
+		// thing that keeps the page from claiming the node owns no folders.
+		expect(store.shares).toEqual([]);
+	});
+
+	it("clears the folder error on the next successful read", async () => {
+		state.sharesFailure = "API Error: Internal Server Error";
+		const store = mountStore();
+		await store.refresh();
+		expect(store.sharesError).not.toBeNull();
+
+		state.sharesFailure = null;
+		await store.refresh();
+		expect(store.sharesError).toBeNull();
+	});
+
+	it("reports a failed peer read instead of an empty list", async () => {
+		state.peersFailure = "API Error: Internal Server Error";
+		const store = mountStore();
+		await store.refresh();
+
+		expect(store.peersError).toBe("API Error: Internal Server Error");
+		expect(store.peers).toEqual([]);
+		expect(store.peersLoading).toBe(false);
+	});
+
+	it("re-reads the peer list on demand", async () => {
+		state.peers = [{ peerId: "peer-1", shareCount: 1 }];
+		const store = mountStore();
+		await store.refresh();
+		expect(store.peers).toHaveLength(1);
+
+		// The revoke removed the peer on the backend; the re-read is what makes
+		// the tab's list agree without a tab round trip.
+		state.peers = [];
+		await store.refreshPeers();
+		expect(store.peers).toEqual([]);
+		expect(store.peersError).toBeNull();
+	});
+
+	it("reports a failed on-demand peer re-read without emptying the list", async () => {
+		state.peers = [{ peerId: "peer-1", shareCount: 1 }];
+		const store = mountStore();
+		await store.refresh();
+
+		state.peersFailure = "API Error: Internal Server Error";
+		await store.refreshPeers();
+		expect(store.peersError).toBe("API Error: Internal Server Error");
+		expect(store.peers).toHaveLength(1);
 	});
 });
 
