@@ -18,6 +18,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 	{ id: "links", label: t("nav.links"), group: t("nav.group.access") },
 	{ id: "shared", label: t("nav.shared"), group: t("nav.group.folders") },
 	{ id: "people", label: t("nav.people"), group: t("nav.group.access") },
+	{ id: "network", label: t("nav.network"), group: t("nav.group.access") },
 	{
 		id: "storage",
 		label: t("nav.settings"),

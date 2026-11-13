@@ -14,6 +14,7 @@ const ALL_TABS: Record<WorkspaceTab, true> = {
 	shared: true,
 	links: true,
 	people: true,
+	network: true,
 	storage: true,
 };
 

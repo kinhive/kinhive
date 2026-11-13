@@ -3,7 +3,9 @@ import type { ActivityEvent } from "../api-contracts.mts";
 import { apiDataClient } from "../api-data.mts";
 import { startPolling } from "../utils/polling.mts";
 
-export function useActivity() {
+/** Activity feed plus, unless `poll: false`, the 5 s activity poll. */
+export function useActivity(options: { poll?: boolean } = {}) {
+  const poll = options.poll ?? true;
   const activity = track<ActivityEvent[]>([]);
   const activityError = track<string | null>(null);
 
@@ -18,6 +20,7 @@ export function useActivity() {
   }
 
   effect(() => {
+    if (!poll) return;
     return startPolling(refreshActivity, 5000);
   });
 

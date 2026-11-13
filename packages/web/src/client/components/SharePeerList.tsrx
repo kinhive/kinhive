@@ -76,7 +76,8 @@ export component SharePeerList(&{
   trustBusyPeerId,
 }: {
   peers: SharePeer[];
-  onRevoke: (peerId: string) => void;
+  /** Omitted by read-only hosts (the network view), which render no revoke control. */
+  onRevoke?: (peerId: string) => void;
   onCapabilityChange?: (peerId: string, capability: "Read" | "Write") => void;
   /** Outgoing trust caps that *we* have granted each peer for this space. */
   trustCapsByPeer?: Record<string, SpaceTrustValues>;
@@ -165,12 +166,14 @@ export component SharePeerList(&{
                   <option value="Write">{t("access.edit")}</option>
                 </select>
               }
-              <button
-                class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 text-xs font-semibold transition"
-                onClick={() => onRevoke(peer.peerId)}
-              >
-                {t("people.revoke")}
-              </button>
+              if (onRevoke) {
+                <button
+                  class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 text-xs font-semibold transition"
+                  onClick={() => onRevoke(peer.peerId)}
+                >
+                  {t("people.revoke")}
+                </button>
+              }
             </div>
           </div>
         }

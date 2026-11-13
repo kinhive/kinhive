@@ -1,10 +1,9 @@
 import { effect, track } from "ripple";
 import { useShares } from "./hooks/useShares.tsrx";
-import { useNodeInfo } from "./hooks/useNodeInfo.tsrx";
 import { useMounts } from "./hooks/useMounts.tsrx";
 import { useTickets } from "./hooks/useTickets.tsrx";
 import { usePeers } from "./hooks/usePeers.tsrx";
-import { useActivity } from "./hooks/useActivity.tsrx";
+import { useHomeSummary } from "./home/homeSummaryStore.tsrx";
 import { AppHeader } from "./components/AppHeader.tsrx";
 import { PrimaryActionFab } from "./components/PrimaryActionFab.tsrx";
 import { ErrorDisplay } from "./components/ErrorDisplay.tsrx";
@@ -17,6 +16,7 @@ import { TicketsTab } from "./components/TicketsTab.tsrx";
 import { SharedWithMeTab } from "./components/SharedWithMeTab.tsrx";
 import { PeersTab } from "./components/PeersTab.tsrx";
 import { SettingsTab } from "./components/SettingsTab.tsrx";
+import { NetworkView } from "./components/NetworkView.tsrx";
 import { AppNav } from "./components/AppNav.tsrx";
 import { CommandPalette } from "./components/CommandPalette.tsrx";
 import { ActivityStream } from "./components/ActivityStream.tsrx";
@@ -30,19 +30,34 @@ import "./tailwind.css";
 import type { WorkspaceTab } from "./types.mts";
 
 export component App() {
-  const &{ lastError, shares, createShare, joinShare, refreshShares } =
-    useShares();
-  const &{ nodeInfo, nodeInfoError } = useNodeInfo();
-  const &{ mounts, mountsLoading, mountsError } = useMounts();
+  // `useHomeSummary` owns every home-page poll (folder list, node, peers,
+  // activity, invites and the per-folder sweep), so the per-domain hooks run
+  // with `poll: false` and keep only their mutations.
   const &{
+    shares,
+    orderedShares,
+    nodeInfo,
+    nodeInfoError,
+    activity,
+    activityError,
+    peers,
+    peersLoading,
     issuedTickets,
     joinedTickets,
     ticketsError,
-    refreshTickets,
-    revokeIssuedTicket,
-  } = useTickets();
-  const &{ peers, peersLoading, peersError, revokePeer } = usePeers();
-  const &{ activity, activityError } = useActivity();
+    peersByShare,
+    progressByShare,
+    queue,
+    lastSyncedAt,
+    refresh: refreshSummary,
+    setActive: setSummaryActive,
+  } = useHomeSummary();
+  const &{ lastError, createShare, joinShare } = useShares({
+    poll: false,
+  });
+  const &{ mounts, mountsLoading, mountsError } = useMounts();
+  const &{ refreshTickets, revokeIssuedTicket } = useTickets({ poll: false });
+  const &{ peersError, revokePeer } = usePeers({ poll: false });
 
   let &[activeTab] = track<WorkspaceTab>("status");
   let &[selectedShareId] = track<string | null>(null);
@@ -63,6 +78,12 @@ export component App() {
 
   effect(() => {
     mainEl?.toggleAttribute("inert", isNavOpen);
+  });
+
+  // Only the two tabs that read the summary keep its polls running; a user
+  // sitting on Settings should not pay for a folder sweep.
+  effect(() => {
+    setSummaryActive(activeTab === "status" || activeTab === "network");
   });
 
   effect(() => {
@@ -86,6 +107,7 @@ export component App() {
     await apiQueryClient.invalidateQueries({
       queryKey: [...queryKeys.mounts()],
     });
+    await refreshSummary();
     createModalOpen = false;
     activeTab = "folders";
   }
@@ -96,6 +118,7 @@ export component App() {
       queryKey: [...queryKeys.mounts()],
     });
     await refreshTickets();
+    await refreshSummary();
     activeTab = "shared";
   }
 
@@ -149,12 +172,30 @@ export component App() {
 
           if (activeTab === "status") {
             <OverviewTab
-              {shares}
+              shares={orderedShares}
               {nodeInfo}
               {nodeInfoError}
               {issuedTickets}
+              {queue}
+              {peersByShare}
+              {lastSyncedAt}
               onShowAllFolders={() => {
                 activeTab = "folders";
+              }}
+              onOpenFolder={(shareId) => {
+                selectedShareId = shareId;
+              }}
+              onShowInvites={() => {
+                activeTab = "links";
+              }}
+              onShowNetwork={() => {
+                activeTab = "network";
+              }}
+              onShareFolder={() => {
+                createModalOpen = true;
+              }}
+              onAddFromLink={() => {
+                joinModalOpen = true;
               }}
             />
             <div data-testid="ActivityCard" class="xl:hidden">
@@ -191,6 +232,19 @@ export component App() {
               {peersLoading}
               {peersError}
               onRevokePeer={revokePeer}
+            />
+          }
+
+          if (activeTab === "network") {
+            <NetworkView
+              shares={orderedShares}
+              {joinedTickets}
+              {activity}
+              {peersByShare}
+              {progressByShare}
+              onOpenFolder={(shareId) => {
+                selectedShareId = shareId;
+              }}
             />
           }
 
@@ -250,7 +304,7 @@ export component App() {
         onTicketIssued={refreshTickets}
         onShareRemoved={() => {
           selectedShareId = null;
-          refreshShares();
+          refreshSummary();
         }}
       />
     }

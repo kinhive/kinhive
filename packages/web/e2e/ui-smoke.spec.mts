@@ -39,6 +39,10 @@ const TABS: Tab[] = [
 			p.getByRole("heading", { name: t("nav.people"), exact: true }),
 	},
 	{
+		label: t("nav.network"),
+		landmark: (p) => p.getByTestId("NetworkView"),
+	},
+	{
 		label: t("nav.settings"),
 		landmark: (p) =>
 			p.getByRole("heading", { name: t("settings.locations"), exact: true }),
@@ -140,6 +144,8 @@ const THEME_TO_DARK = t("theme.toDark");
 const THEME_TO_LIGHT = t("theme.toLight");
 const MIN_TOUCH_TARGET_PX = 44;
 const MIN_FINE_POINTER_TARGET_PX = 40;
+const SHARE_ID =
+	"c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2";
 const LONG_SHARE_ID =
 	"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 const LONG_ROOT_PATH =
@@ -184,13 +190,48 @@ const test = base.extend<{ slowEdge: void; consoleErrors: string[] }>({
 				}
 			});
 			await use(errors);
-			expect(errors, "no console/page/API errors during the scenario").toEqual(
-				[],
-			);
+			// A scenario that deliberately makes the API unreachable expects the
+			// browser's own resource error; it opts in before navigating
+			// (allowApiTransportErrors). Everything else still fails the run.
+			const allowTransport = await page
+				.evaluate(
+					() =>
+						(window as unknown as { __allowApiTransportErrors?: boolean })
+							.__allowApiTransportErrors === true,
+				)
+				.catch(() => false);
+			const unexpected = allowTransport
+				? errors.filter(
+						(error) => !error.startsWith("console: Failed to load resource"),
+					)
+				: errors;
+			expect(
+				unexpected,
+				"no console/page/API errors during the scenario",
+			).toEqual([]);
 		},
 		{ auto: true },
 	],
 });
+
+/**
+ * Opt a scenario in to the browser's own "Failed to load resource" console
+ * error, for the one case where an unreachable API is the behaviour under test.
+ */
+async function allowApiTransportErrors(page: Page) {
+	await page.addInitScript(() => {
+		(
+			window as unknown as { __allowApiTransportErrors?: boolean }
+		).__allowApiTransportErrors = true;
+	});
+}
+
+/** Wait until the home page has rendered its first data-backed state. */
+async function expectHomeData(page: Page) {
+	await expect(
+		page.getByTestId("HomeFolderList").or(page.getByTestId("FreshNode")),
+	).toBeVisible({ timeout: 15_000 });
+}
 
 function navItem(page: Page, label: string): Locator {
 	return page
@@ -258,7 +299,11 @@ function dialogPanel(page: Page, title: string): Locator {
 // the header carries them inline
 // (specs/ui-components.md § "Primary Action Entry Point" [PRIMACT-001]).
 async function clickPrimaryAction(page: Page, name: string) {
-	const headerTrigger = page.getByRole("button", { name, exact: true });
+	// Scoped to the header: the Overview's fresh-node block carries the same two
+	// labels, so an unscoped lookup matches two buttons.
+	const headerTrigger = page
+		.locator("header")
+		.getByRole("button", { name, exact: true });
 	if (await headerTrigger.isVisible().catch(() => false)) {
 		await headerTrigger.click();
 		return;
@@ -266,11 +311,18 @@ async function clickPrimaryAction(page: Page, name: string) {
 	await page
 		.getByRole("button", { name: PRIMARY_ADD_ACTION, exact: true })
 		.click();
-	await page.getByRole("button", { name, exact: true }).click();
+	// The sheet is the only surface carrying these two labels while it is open;
+	// the Overview's fresh-node block sits behind it in `main`.
+	await page
+		.locator("#primary-actions-sheet")
+		.getByRole("button", { name, exact: true })
+		.click();
 }
 
 async function expectPrimaryActionFocused(page: Page, name: string) {
-	const headerTrigger = page.getByRole("button", { name, exact: true });
+	const headerTrigger = page
+		.locator("header")
+		.getByRole("button", { name, exact: true });
 	if (await headerTrigger.isVisible().catch(() => false)) {
 		await expect(headerTrigger).toBeFocused();
 		return;
@@ -372,7 +424,7 @@ test.describe("Kinhive UI smoke", () => {
 		await expectActive(navItem(page, TABS[0].label));
 	});
 
-	test("navigates all six tabs", async ({ page }) => {
+	test("navigates every tab", async ({ page }) => {
 		for (const tab of TABS) {
 			const item = await goToTab(page, tab.label);
 			await expectActive(item);
@@ -567,7 +619,7 @@ test.describe("Kinhive UI smoke", () => {
 			await expect(item, `${tab.label} clickable`).toBeEnabled();
 		}
 		await navItem(page, LOCATIONS_TAB_LABEL).click();
-		await expect(TABS[5].landmark(page)).toBeVisible();
+		await expect(TABS[6].landmark(page)).toBeVisible();
 	});
 
 	test("invite meta shows honest single-use state and status (finding 11)", async ({
@@ -577,7 +629,7 @@ test.describe("Kinhive UI smoke", () => {
 			route.fulfill({
 				json: mockedPayload("sharesList", [
 					{
-						id: "share1",
+						id: SHARE_ID,
 						name: "My Folder",
 						capability: "Write",
 						createdAt: null,
@@ -586,12 +638,20 @@ test.describe("Kinhive UI smoke", () => {
 				]),
 			}),
 		);
+		// The home page sweeps every folder for peers and conflicts, and the
+		// backend rejects a share id that is not a full space id.
+		await page.route("**/api/sharePeers**", (route) =>
+			route.fulfill({ json: mockedPayload("sharePeers", []) }),
+		);
+		await page.route("**/api/shareConflicts**", (route) =>
+			route.fulfill({ json: mockedPayload("shareConflicts", []) }),
+		);
 		await page.route("**/api/tickets/issued", (route) =>
 			route.fulfill({
 				json: mockedPayload("tickets/issued", [
 					{
 						id: "t-single",
-						shareId: "share1",
+						shareId: SHARE_ID,
 						mode: "Read",
 						ticket: "docsingle00000000",
 						status: "claimed",
@@ -603,7 +663,7 @@ test.describe("Kinhive UI smoke", () => {
 					},
 					{
 						id: "t-limited",
-						shareId: "share1",
+						shareId: SHARE_ID,
 						mode: "Write",
 						ticket: "doclimited0000000",
 						status: "pending",
@@ -1105,5 +1165,385 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 
 		await goToTab(page, TABS[1].label);
 		await expect(card).toBeHidden();
+	});
+});
+
+// The home page's phase-1 surface: the attention queue, the per-row swarm chip
+// and the empty/degraded states. Every scenario stubs the endpoints the home
+// page polls so the assertions describe the UI, not the seeded node.
+// Spec: specs/ui-components.md § "Attention Queue" [ATTN-001, ATTN-002, ATTN-003, ATTN-005]
+test.describe("Home page attention queue and swarm chip", () => {
+	const ATTENTION = t("attention.title");
+	const NETWORK_LABEL = t("overview.network");
+	const FRESH_TITLE = t("overview.freshTitle");
+	const NO_DEVICES = t("overview.noDevices");
+
+	function share(id: string, name: string) {
+		return {
+			id,
+			name,
+			capability: "Write" as const,
+			createdAt: null,
+			rootPath: null,
+		};
+	}
+
+	async function stubHome(
+		page: Page,
+		options: {
+			shares: ReturnType<typeof share>[];
+			conflicts?: Record<string, unknown[]>;
+			progress?: Record<string, unknown>;
+			peers?: Record<string, unknown[]>;
+			issued?: unknown[];
+		},
+	) {
+		await page.route("**/api/sharesList", (route) =>
+			route.fulfill({ json: mockedPayload("sharesList", options.shares) }),
+		);
+		await page.route("**/api/shareConflicts**", (route) => {
+			const url = new URL(route.request().url());
+			const shareId = url.searchParams.get("shareId") ?? "";
+			return route.fulfill({
+				json: mockedPayload(
+					"shareConflicts",
+					(options.conflicts?.[shareId] ?? []) as never,
+				),
+			});
+		});
+		await page.route("**/api/sharePeers**", (route) => {
+			const url = new URL(route.request().url());
+			const shareId = url.searchParams.get("shareId") ?? "";
+			return route.fulfill({
+				json: mockedPayload(
+					"sharePeers",
+					(options.peers?.[shareId] ?? []) as never,
+				),
+			});
+		});
+		await page.route("**/api/shareSyncProgress**", (route) => {
+			const url = new URL(route.request().url());
+			const shareId = url.searchParams.get("shareId") ?? "";
+			const progress = options.progress?.[shareId];
+			if (!progress) {
+				return route.fulfill({ status: 404, body: "no progress" });
+			}
+			return route.fulfill({
+				json: mockedPayload("shareSyncProgress", progress as never),
+			});
+		});
+		await page.route("**/api/tickets/issued", (route) =>
+			route.fulfill({
+				json: mockedPayload("tickets/issued", (options.issued ?? []) as never),
+			}),
+		);
+		await page.route("**/api/tickets/joined", (route) =>
+			route.fulfill({ json: mockedPayload("tickets/joined", []) }),
+		);
+		await page.route("**/api/activity", (route) =>
+			route.fulfill({ json: mockedPayload("activity", []) }),
+		);
+		await page.route("**/api/peers", (route) =>
+			route.fulfill({ json: mockedPayload("peers", []) }),
+		);
+	}
+
+	test("the attention queue reports a conflict on a folder that is not in the top three", async ({
+		page,
+	}) => {
+		const shares = [
+			share("s1", "Alpha"),
+			share("s2", "Beta"),
+			share("s3", "Gamma"),
+			share("s4", "Delta"),
+			share("s5", "Epsilon"),
+		];
+		await stubHome(page, {
+			shares,
+			conflicts: {
+				s5: [
+					{
+						shareId: "s5",
+						relativePath: "blocked.txt",
+						kind: "incoming_shared_path_blocked",
+						details: "path already exists",
+						createdAt: "2026-11-13T09:00:00Z",
+						updatedAt: "2026-11-13T09:00:00Z",
+					},
+				],
+			},
+		});
+		await openApp(page);
+		await expectHomeData(page);
+
+		const queue = page.getByTestId("AttentionQueue");
+		// The queue is populated by the slow tier's folder sweep, so the row is
+		// what to wait for — the container only appears once there is a row.
+		await expect(queue).toBeVisible({ timeout: 20_000 });
+		await expect(queue).toContainText(ATTENTION);
+		await expect(queue).toContainText("Epsilon");
+		await expect(queue).toContainText(`1 ${t("conflict.one")}`);
+		// The folder is not one of the three rendered rows, so the row proves the
+		// queue is not limited to what the list shows.
+		await expect(page.getByTestId("HomeFolderList")).not.toContainText(
+			"Epsilon",
+		);
+	});
+
+	test("the attention queue is absent when nothing needs attention", async ({
+		page,
+	}) => {
+		await stubHome(page, {
+			shares: [share("s1", "Alpha")],
+			peers: {
+				s1: [
+					{
+						peerId: "peer-a",
+						capability: "Read",
+						connectionPath: "direct",
+						syncState: "completed",
+						transferDirection: "upload",
+					},
+				],
+			},
+		});
+		await openApp(page);
+
+		await expectHomeData(page);
+		await expect(page.getByTestId("AttentionQueue")).toHaveCount(0);
+		await expect(page.getByRole("main")).not.toContainText(ATTENTION);
+	});
+
+	test("the swarm chip states the folder's devices without relying on colour", async ({
+		page,
+	}) => {
+		await stubHome(page, {
+			shares: [share("s1", "Alpha")],
+			peers: {
+				s1: [
+					{
+						peerId: "peer-a",
+						capability: "Read",
+						connectionPath: "direct",
+						syncState: "completed",
+						transferDirection: "upload",
+					},
+					{
+						peerId: "peer-b",
+						capability: "Read",
+						connectionPath: "unknown",
+						syncState: "idle",
+						transferDirection: "idle",
+					},
+				],
+			},
+		});
+		await openApp(page);
+
+		await expectHomeData(page);
+		const chip = page.getByTestId("SwarmChip").first();
+		await expect(chip).toBeVisible();
+		await expect(chip).toContainText("●○");
+		const label = await chip.getAttribute("aria-label");
+		expect(label).toContain("Alpha");
+		expect(label).toContain(t("dir.upload"));
+		expect(label).toContain(t("conn.direct"));
+	});
+
+	test("the home page stays under the request budget and stops polling while hidden", async ({
+		page,
+	}) => {
+		const shares = Array.from({ length: 20 }, (_, index) =>
+			share(`s${index}`, `Folder ${index}`),
+		);
+		await stubHome(page, { shares });
+		await openApp(page);
+		await expectHomeData(page);
+
+		// Count every API request over a 6 s window with the tab visible, then
+		// over the same window with the tab hidden.
+		const countRequests = async (ms: number) => {
+			let count = 0;
+			const listener = (request: { url: () => string }) => {
+				if (request.url().includes("/api/")) count += 1;
+			};
+			page.on("request", listener);
+			await page.waitForTimeout(ms);
+			page.off("request", listener);
+			return count;
+		};
+
+		const visible = await countRequests(6_000);
+		expect(visible / 6, `visible request rate ${visible}/6s`).toBeLessThan(3);
+
+		await page.evaluate(() => {
+			Object.defineProperty(document, "visibilityState", {
+				value: "hidden",
+				configurable: true,
+			});
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		const hidden = await countRequests(6_000);
+		expect(hidden, `requests while hidden: ${hidden}`).toBeLessThanOrEqual(1);
+	});
+
+	test("the network view is one click from the health line and shows no throughput column", async ({
+		page,
+	}, info) => {
+		await stubHome(page, {
+			shares: [share("s1", "Alpha")],
+			peers: {
+				s1: [
+					{
+						peerId: "peer-a",
+						capability: "Read",
+						connectionPath: "direct",
+						syncState: "completed",
+						transferDirection: "upload",
+					},
+				],
+			},
+		});
+		await openApp(page);
+
+		await expectHomeData(page);
+		await page
+			.getByRole("button", { name: NETWORK_LABEL, exact: true })
+			.click();
+
+		// The table is the desktop layout; below `md` the same fields render as a
+		// list, so each project asserts the surface it actually shows.
+		const surface =
+			info.project.name === "desktop"
+				? page.getByTestId("NetworkTable")
+				: page.getByTestId("NetworkList");
+		await expect(surface).toBeVisible();
+		await expect(surface).toContainText("Alpha", { timeout: 20_000 });
+		const text =
+			info.project.name === "desktop"
+				? ((await surface.textContent()) ?? "")
+				: ((await surface.textContent()) ?? "");
+		if (info.project.name === "desktop") {
+			expect(text).toContain(t("network.folder"));
+			expect(text).toContain(t("network.lastActivity"));
+		}
+		// Both layouts name the folder, its role and its last activity, and
+		// neither carries a byte or rate column.
+		expect(text).toContain("Alpha");
+		expect(text).toContain(t("network.role.owner"));
+		expect(text).toContain(t("network.noActivity"));
+		for (const banned of ["B/s", "MB/s", "Prędkość", "throughput"]) {
+			expect(text).not.toContain(banned);
+		}
+	});
+
+	test("a fresh node offers the two primary actions instead of an empty list", async ({
+		page,
+	}) => {
+		await stubHome(page, { shares: [] });
+		await openApp(page);
+
+		await expectHomeData(page);
+		await expect(page.getByTestId("FreshNode")).toBeVisible();
+		await expect(page.getByTestId("FreshNode")).toContainText(FRESH_TITLE);
+		await expect(
+			page
+				.getByTestId("FreshNode")
+				.getByRole("button", { name: t("action.shareFolder") }),
+		).toBeVisible();
+		await expect(
+			page
+				.getByTestId("FreshNode")
+				.getByRole("button", { name: t("action.addFromLink") }),
+		).toBeVisible();
+	});
+
+	test("a node with folders and no devices says so", async ({ page }) => {
+		await stubHome(page, { shares: [share("s1", "Alpha")] });
+		await openApp(page);
+
+		await expectHomeData(page);
+		await expect(page.getByTestId("NoDevicesBanner")).toBeVisible();
+		await expect(page.getByTestId("NoDevicesBanner")).toContainText(NO_DEVICES);
+	});
+
+	test("an unreachable node shows the degraded banner with the last known time", async ({
+		page,
+	}) => {
+		await allowApiTransportErrors(page);
+		await stubHome(page, { shares: [share("s1", "Alpha")] });
+		await openApp(page);
+		await expectHomeData(page);
+
+		// Break the node poll after the first successful one; the banner appears on
+		// the next fast tick.
+		await page.route("**/api/nodeInfo", (route) =>
+			route.fulfill({ status: 404, body: "gone" }),
+		);
+
+		const banner = page.getByTestId("DegradedBanner");
+		await expect(banner).toBeVisible({ timeout: 20_000 });
+		// The banner's static prefix, i.e. everything before the timestamp.
+		const prefix = tf("degraded.banner", { time: "\u0000" })
+			.split("\u0000")[0]
+			.trim();
+		await expect(banner).toContainText(prefix);
+	});
+
+	test("mobile: the queue, the chip and the network list fit 390px", async ({
+		page,
+	}, info) => {
+		test.skip(info.project.name !== "mobile", "mobile-only layout check");
+		await stubHome(page, {
+			shares: [
+				share("s1", "Alpha"),
+				share("s2", "Beta"),
+				share("s3", "Gamma"),
+				share("s4", "Delta"),
+			],
+			conflicts: {
+				s4: [
+					{
+						shareId: "s4",
+						relativePath:
+							"a-very-long-relative-path-that-would-overflow-the-row.txt",
+						kind: "file_system_apply_error",
+						details: "write failed on a path with a long name",
+						createdAt: "2026-11-13T09:00:00Z",
+						updatedAt: "2026-11-13T09:00:00Z",
+					},
+				],
+			},
+		});
+		await openApp(page);
+		await expectHomeData(page);
+		await expect(page.getByTestId("AttentionQueue")).toBeVisible({
+			timeout: 20_000,
+		});
+
+		const overflow = await page.evaluate(
+			() =>
+				document.documentElement.scrollWidth -
+				document.documentElement.clientWidth,
+		);
+		expect(
+			overflow,
+			"no horizontal overflow on the home page",
+		).toBeLessThanOrEqual(0);
+
+		await expectHomeData(page);
+		await page
+			.getByRole("button", { name: NETWORK_LABEL, exact: true })
+			.click();
+		await expect(page.getByTestId("NetworkList")).toBeVisible();
+		const networkOverflow = await page.evaluate(
+			() =>
+				document.documentElement.scrollWidth -
+				document.documentElement.clientWidth,
+		);
+		expect(
+			networkOverflow,
+			"no horizontal overflow on the network view",
+		).toBeLessThanOrEqual(0);
 	});
 });

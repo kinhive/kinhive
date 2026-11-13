@@ -3,7 +3,9 @@ import type { PeerSession } from "../api-contracts.mts";
 import { apiDataClient } from "../api-data.mts";
 import { startPolling } from "../utils/polling.mts";
 
-export function usePeers() {
+/** Peers plus, unless `poll: false`, the 8 s peer poll. */
+export function usePeers(options: { poll?: boolean } = {}) {
+  const poll = options.poll ?? true;
   const peers = track<PeerSession[]>([]);
   const peersLoading = track(true);
   const peersError = track<string | null>(null);
@@ -30,6 +32,7 @@ export function usePeers() {
   }
 
   effect(() => {
+    if (!poll) return;
     return startPolling(refreshPeers, 8000);
   });
 

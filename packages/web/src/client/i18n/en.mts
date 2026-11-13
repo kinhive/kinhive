@@ -15,6 +15,7 @@ export const en = {
 	"nav.shared": "Shared with me",
 	"nav.links": "Invites",
 	"nav.people": "People with access",
+	"nav.network": "Network",
 	"nav.settings": "Settings",
 	"nav.group.folders": "Folders",
 	"nav.group.access": "Access",
@@ -181,6 +182,50 @@ export const en = {
 	"overview.addresses": "Known Addresses",
 	"overview.watchers": "Active Watchers",
 	"overview.fetching": "Fetching device status...",
+	"overview.network": "Show network",
+	"overview.freshTitle": "Start here",
+	"overview.freshBody":
+		"Share a folder from this device, or add a folder from someone else's invite link.",
+	"overview.noDevices":
+		"No other device is connected yet. Folders you share stay on this device until someone joins.",
+
+	"attention.title": "Needs attention",
+	"attention.syncError": "Sync failed",
+	"attention.stalled": "Sync stopped making progress",
+	"attention.invite": "An invite expires {date}",
+	"attention.resolve": "Resolve",
+	"attention.inspect": "Check",
+	"attention.show": "Show",
+	"attention.more": "{count} more",
+	"attention.summary": "{count} need attention",
+	"attention.folder": "Folder: {name}",
+
+	"swarm.none": "No devices",
+	"swarm.label":
+		"{folder}: {devices} devices, {connected} connected, {direction}, {path}",
+	"swarm.devices": "{count} devices",
+	"swarm.connected": "{count} connected",
+
+	"network.title": "Network",
+	"network.intro":
+		"Every folder with who it is shared with, which way data moves and when it last changed.",
+	"network.folder": "Folder",
+	"network.role": "Role",
+	"network.role.owner": "Shared by me",
+	"network.role.joined": "Joined",
+	"network.devices": "Devices",
+	"network.direction": "Direction",
+	"network.sync": "Sync",
+	"network.lastActivity": "Last activity",
+	"network.empty": "No folders to show yet.",
+	"network.expand": "Show details",
+	"network.collapse": "Hide details",
+	"network.noActivity": "No activity yet",
+	"network.noDevices": "No devices",
+
+	"degraded.banner":
+		"Cannot reach this device. Showing the last known state from {time}.",
+	"degraded.stale": "state from {time}",
 
 	"peers.empty": "No one connected yet.",
 	"peers.path": "Path:",
