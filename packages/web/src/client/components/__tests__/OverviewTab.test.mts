@@ -59,6 +59,7 @@ describe("OverviewTab", () => {
 		},
 		activeWatchers: 3,
 		whitelistedPeers: 2,
+		build: { version: "0.1.0", commit: "dev" },
 	} satisfies NodeInfo;
 
 	const mockShare = (id: string, name: string): Share => ({
