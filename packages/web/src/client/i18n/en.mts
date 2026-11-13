@@ -167,6 +167,42 @@ export const en = {
 	"details.purging": "Deleting...",
 	"details.purge": "Delete data",
 
+	"selection.title": "Download selection",
+	"selection.counts": "{selected} on disk · {excluded} left off",
+	"selection.empty": "This folder's manifest is empty.",
+	"selection.fileLabel": "Selection file",
+	"selection.fileHint":
+		"One rule per line. A tick writes the rule for you; editing here does the same thing.",
+	"selection.save": "Save selection",
+	"selection.saving": "Saving...",
+	"selection.parseError": "This file does not parse, so nothing downloads",
+	"selection.parseErrorHint":
+		"Fix the line below or save a valid file. Until then the stored file is left untouched.",
+	"selection.inherited": "via {rule}",
+	"selection.toggleFolder": "Toggle {name}",
+	"selection.toggleFile": "Toggle {name}",
+	"selection.folder.whole": "Whole folder",
+	"selection.folder.wholeHint":
+		"Files added here later land on disk with no action.",
+	"selection.folder.files": "{count} files only",
+	"selection.folder.filesHint":
+		"Exactly these files. A file published beside them stays off disk.",
+	"selection.folder.exception": "{count} left off",
+	"selection.folder.exceptionHint": "{size} stays off disk",
+	"selection.folder.none": "Not mirrored",
+	"selection.folder.noneHint": "Nothing below this folder downloads.",
+	"selection.kind.mirrored": "On disk",
+	"selection.kind.available": "Available",
+	"selection.kind.freed": "Freed",
+	"selection.saved":
+		"Saved. {selected} paths start downloading, {deselected} stop.",
+	"selection.savedPaths": "First paths: {paths}",
+	"selection.publish.title": "Publish selection",
+	"selection.publish.disabled":
+		"Not available for this folder yet: the publish-side rules have no API.",
+	"selection.download.disabled":
+		"This folder is not mirrored here, so it has no download selection.",
+
 	"conflict.one": "sync conflict",
 	"conflict.many": "sync conflicts",
 

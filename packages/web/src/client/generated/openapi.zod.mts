@@ -175,6 +175,16 @@ export const JoinedTicketRecord = z.object({
 	ticket: z.string(),
 });
 
+export const ManifestPathRecord = z.object({
+	inherited: z.boolean(),
+	kind: z.string(),
+	relativePath: z.string(),
+	rule: z.string().nullable().optional(),
+	selected: z.boolean(),
+	sizeBytes: z.number().int().min(0).nullable().optional(),
+	state: z.string(),
+});
+
 export const MountInfoResponse = z.object({
 	fsType: z.string(),
 	isDirectory: z.boolean(),
@@ -316,6 +326,7 @@ export const ShareRestorePathResponse = z.object({
 export const ShareSelectionResponse = z.object({
 	error: z.string().nullable().optional(),
 	excludedPaths: z.number().int().min(0),
+	manifest: z.array(ManifestPathRecord),
 	rules: z.array(SelectionRuleRecord),
 	selectedPaths: z.number().int().min(0),
 	shareId: z.string(),
@@ -437,6 +448,7 @@ export const schemas = {
 	ShareCapability,
 	IssuedTicketRecord,
 	JoinedTicketRecord,
+	ManifestPathRecord,
 	MountInfoResponse,
 	NodeAddrResponse,
 	NodeInfoResponse,

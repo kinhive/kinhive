@@ -12,6 +12,7 @@ const MOCK_SCHEMAS = {
 	sharePeers: z.array(schemas.SharePeerResponse),
 	shareConflicts: z.array(schemas.SyncConflictRecord),
 	shareSyncProgress: schemas.ShareSyncProgressResponse,
+	shareSelection: schemas.ShareSelectionResponse,
 	"tickets/issued": z.array(schemas.IssuedTicketRecord),
 } satisfies Record<string, z.ZodType>;
 

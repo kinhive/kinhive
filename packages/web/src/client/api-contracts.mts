@@ -40,6 +40,15 @@ export type BulkConflictResolveInput = Schemas["BulkConflictResolveInput"];
 export type BulkConflictResolveResponse =
 	Schemas["BulkConflictResolveResponse"];
 
+// ── Download selection (Story 436) ────────────────────────────────────────────────
+
+export type ManifestPathRecord = Schemas["ManifestPathRecord"];
+export type SelectionRuleRecord = Schemas["SelectionRuleRecord"];
+export type ShareSelection = Schemas["ShareSelectionResponse"];
+export type ShareSelectionUpdateInput = Schemas["ShareSelectionUpdateInput"];
+export type ShareSelectionUpdateResponse =
+	Schemas["ShareSelectionUpdateResponse"];
+
 // ── Per-space directional trust (Story 18) ─────────────────────────────────────────
 
 export type TrustCaps = Schemas["TrustCaps"];

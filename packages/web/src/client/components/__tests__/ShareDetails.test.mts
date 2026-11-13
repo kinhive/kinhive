@@ -30,6 +30,8 @@ const mockApiDataClient = vi.hoisted(() => ({
 	listTrustGrants: vi.fn(),
 	revokeTrust: vi.fn(),
 	grantTrust: vi.fn(),
+	getShareSelection: vi.fn(),
+	putShareSelection: vi.fn(),
 }));
 
 vi.mock("../../api-data.mts", () => ({
@@ -93,6 +95,22 @@ describe("ShareDetails", () => {
 			message: "done",
 		});
 		mockApiDataClient.listTrustGrants.mockResolvedValue([]);
+		mockApiDataClient.getShareSelection.mockRejectedValue(
+			new Error("API Error: Not Found"),
+		);
+		mockApiDataClient.putShareSelection.mockResolvedValue({
+			selection: {
+				shareId: "share-1",
+				text: "",
+				rules: [],
+				excludedPaths: 0,
+				selectedPaths: 0,
+				manifest: [],
+				error: null,
+			},
+			newlySelected: [],
+			newlyDeselected: [],
+		});
 		mockApiDataClient.createInvite.mockResolvedValue({
 			invite: "kinhive1_generated_invite",
 			entitlementId: "entitlement-1",

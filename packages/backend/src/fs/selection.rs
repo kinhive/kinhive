@@ -163,12 +163,27 @@ impl SelectionRules {
 
     /// Whether `rel_path` is selected for download.
     pub fn selects(&self, rel_path: &str, is_dir: bool) -> bool {
-        let mut best: Option<(usize, usize, bool)> = None;
+        self.decide(rel_path, is_dir)
+            .is_some_and(|decision| decision.include)
+    }
+
+    /// The rule that decides `rel_path`, if any rule matches it or one of its
+    /// ancestors.
+    ///
+    /// [`Self::selects`] is this same walk: one implementation, so the answer a
+    /// caller gets for "is it selected" and the answer for "which rule decided
+    /// it" cannot disagree.
+    pub fn decide(&self, rel_path: &str, is_dir: bool) -> Option<SelectionDecision<'_>> {
+        let mut best: Option<(usize, usize, &SelectRule, bool)> = None;
         for (idx, _) in rel_path.match_indices('/') {
-            self.consider(&rel_path[..idx], true, &mut best);
+            self.consider(&rel_path[..idx], true, true, &mut best);
         }
-        self.consider(rel_path, is_dir, &mut best);
-        best.map(|(_, _, include)| include).unwrap_or(false)
+        self.consider(rel_path, is_dir, false, &mut best);
+        best.map(|(_, _, rule, via_ancestor)| SelectionDecision {
+            include: rule.include,
+            pattern: &rule.pattern,
+            via_ancestor,
+        })
     }
 
     /// Fold every rule matching `path` into the running best decision.
@@ -178,15 +193,21 @@ impl SelectionRules {
     /// leaf and every ancestor are folded through the same comparison, so a
     /// folder rule is not silently undone by a basename catch-all matching the
     /// file inside it.
-    fn consider(&self, path: &str, is_dir: bool, best: &mut Option<(usize, usize, bool)>) {
+    fn consider<'a>(
+        &'a self,
+        path: &str,
+        is_dir: bool,
+        via_ancestor: bool,
+        best: &mut Option<(usize, usize, &'a SelectRule, bool)>,
+    ) {
         let segments: Vec<&str> = path.split('/').collect();
         for (index, rule) in self.rules.iter().enumerate() {
             let Some(specificity) = rule.match_specificity(&segments, is_dir) else {
                 continue;
             };
-            let candidate = (specificity, index, rule.include);
+            let candidate = (specificity, index, rule, via_ancestor);
             let better = match best {
-                Some((current_spec, current_index, _)) => {
+                Some((current_spec, current_index, _, _)) => {
                     (specificity, index) >= (*current_spec, *current_index)
                 }
                 None => true,
@@ -196,6 +217,19 @@ impl SelectionRules {
             }
         }
     }
+}
+
+/// The rule that decided one path, and whether it named the path itself or an
+/// ancestor directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionDecision<'a> {
+    /// `true` for a `+` rule, `false` for a `-` rule.
+    pub include: bool,
+    /// The rule as written, without its `+`/`-` prefix.
+    pub pattern: &'a str,
+    /// The rule matched an ancestor directory, so it covers this path by
+    /// inheritance rather than by naming it.
+    pub via_ancestor: bool,
 }
 
 fn parse_select_rule(include: bool, written: &str) -> Option<SelectRule> {

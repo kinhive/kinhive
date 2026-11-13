@@ -18,6 +18,8 @@ import type {
 	Share,
 	ShareCreateInput,
 	ShareRemoveInput,
+	ShareSelection,
+	ShareSelectionUpdateInput,
 	SyncConflictRecord,
 	SyncProgress,
 	TicketRevokeInput,
@@ -103,6 +105,14 @@ export const apiDataClient = {
 			() => apiRestClient.listShareConflicts(shareId),
 			5_000,
 		),
+	getShareSelection: (shareId: string) =>
+		fetchCached<ShareSelection>(
+			queryKeys.shareSelection(shareId),
+			() => apiRestClient.getShareSelection(shareId),
+			5_000,
+		),
+	putShareSelection: (shareId: string, input: ShareSelectionUpdateInput) =>
+		apiRestClient.putShareSelection(shareId, input),
 	createShare: (input: ShareCreateInput) => createShareWithPolicy(input),
 	redeemInvite: (input: InviteRedeemInput) => redeemInviteWithPolicy(input),
 	removeShare: (input: ShareRemoveInput) => removeShareWithPolicy(input),

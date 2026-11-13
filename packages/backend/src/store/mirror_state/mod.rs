@@ -36,7 +36,7 @@ pub enum PathKind {
 }
 
 impl PathKind {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             PathKind::Mirrored => "mirrored",
             PathKind::LocalExtra => "local_extra",

@@ -12,16 +12,18 @@ import type {
   SyncProgress,
 } from "../api-contracts.mts";
 import { startPolling } from "../utils/polling.mts";
-import { t } from "../i18n/index.mts";
+import { t, tf } from "../i18n/index.mts";
 import { Modal } from "./Modal.tsrx";
 import { ShareSyncStatus } from "./ShareSyncStatus.tsrx";
 import { SharePeerList } from "./SharePeerList.tsrx";
 import { ShareConflictsPanel } from "./ShareConflictsPanel.tsrx";
+import { SelectionTreePanel } from "./SelectionTreePanel.tsrx";
 import {
   ShareTicketsPanel,
   type TicketIssueRequest,
 } from "./ShareTicketsPanel.tsrx";
 import type { SpaceTrustValues } from "./SpaceTrustControls.tsrx";
+import type { ShareSelection } from "../api-contracts.mts";
 
 const TERMINAL_PHASES = new Set(["completed", "error"]);
 
@@ -65,6 +67,10 @@ export component ShareDetails(&{
   let &[removing] = track(false);
   let &[trustCapsByPeer] = track<Record<string, SpaceTrustValues>>({});
   let &[trustBusyPeerId] = track<string | null>(null);
+  let &[selection] = track<ShareSelection | null>(null);
+  let &[selectionDraft] = track<string>("");
+  let &[selectionSaving] = track(false);
+  let &[selectionNotice] = track<string | null>(null);
 
   async function loadPeers() {
     const seq = ++peerLoadSeq;
@@ -139,6 +145,42 @@ export component ShareDetails(&{
       conflicts = await apiDataClient.listShareConflicts(shareId);
     } catch {
       conflicts = [];
+    }
+  }
+
+  async function loadSelection() {
+    try {
+      const next = await apiDataClient.getShareSelection(shareId);
+      selection = next;
+      selectionDraft = next.text;
+    } catch {
+      // Only a joined Space carries a selection; an owned one answers 404 and
+      // the pane states why instead of this component inventing a file.
+      selection = null;
+      selectionDraft = "";
+    }
+  }
+
+  async function saveSelection() {
+    if (selectionSaving) return;
+    selectionSaving = true;
+    selectionNotice = null;
+    error = null;
+    try {
+      const res = await apiDataClient.putShareSelection(shareId, {
+        text: selectionDraft,
+      });
+      selection = res.selection;
+      selectionDraft = res.selection.text;
+      const first = [...res.newlySelected, ...res.newlyDeselected].slice(0, 3);
+      selectionNotice = [tf("selection.saved", {
+          selected: res.newlySelected.length,
+          deselected: res.newlyDeselected.length,
+        }), first.length > 0 ? tf("selection.savedPaths", { paths: first.join(", ") }) : ""].filter((part) => part !== "").join(" ");
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      selectionSaving = false;
     }
   }
 
@@ -327,6 +369,7 @@ export component ShareDetails(&{
     loadTrustCaps();
     pollSyncProgress();
     loadInvites();
+    loadSelection();
 
     const stopFast = startPolling(() => {
       refreshShareSilent();
@@ -417,6 +460,55 @@ export component ShareDetails(&{
           </div>
 
           <ShareSyncStatus progress={syncProgress} />
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div
+              class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
+              data-testid="SelectionDownloadPane"
+            >
+              if (selection) {
+                <SelectionTreePanel
+                  {selection}
+                  draft={selectionDraft}
+                  saving={selectionSaving}
+                  onDraftChange={(text) => {
+                    selectionDraft = text;
+                    selectionNotice = null;
+                  }}
+                  onSave={saveSelection}
+                />
+                if (selectionNotice) {
+                  <p
+                    class="text-xs text-(--color-success) mt-2"
+                    role="status"
+                    data-testid="SelectionSavedNotice"
+                  >
+                    {selectionNotice}
+                  </p>
+                }
+              } else {
+                <h3 class="text-base font-semibold text-(--color-text-heading)">
+                  {t("selection.title")}
+                </h3>
+                <p class="text-sm text-(--color-text-muted) mt-2">
+                  {t("selection.download.disabled")}
+                </p>
+              }
+            </div>
+
+            <div
+              class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4 opacity-60"
+              data-testid="SelectionPublishPane"
+              aria-disabled="true"
+            >
+              <h3 class="text-base font-semibold text-(--color-text-heading)">
+                {t("selection.publish.title")}
+              </h3>
+              <p class="text-sm text-(--color-text-muted) mt-2">
+                {t("selection.publish.disabled")}
+              </p>
+            </div>
+          </div>
 
           if (conflicts.length > 0) {
             <ShareConflictsPanel

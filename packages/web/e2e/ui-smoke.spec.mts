@@ -966,6 +966,128 @@ test.describe("Known UX defects (expected to fail until redesign lands)", () => 
 		expect(overflow, "no horizontal overflow").toBeLessThanOrEqual(0);
 	});
 
+	// Spec: specs/ui-components.md § "Share Details" [SELTREE-004]
+	test("a joined folder's details render the download selection tree with both panes", async ({
+		page,
+	}) => {
+		const joinedId = LONG_SHARE_ID;
+		await page.route("**/api/sharesList", (route) =>
+			route.fulfill({
+				json: mockedPayload("sharesList", [
+					{
+						id: joinedId,
+						name: "Team Archive",
+						capability: "Read",
+						createdAt: null,
+						rootPath: "/home/user/team-archive",
+					},
+				]),
+			}),
+		);
+		await page.route("**/api/sharePeers**", (route) =>
+			route.fulfill({ json: mockedPayload("sharePeers", []) }),
+		);
+		await page.route("**/api/shareConflicts**", (route) =>
+			route.fulfill({ json: mockedPayload("shareConflicts", []) }),
+		);
+		await page.route("**/api/shareSyncProgress**", (route) =>
+			route.fulfill({ status: 404, body: "no progress" }),
+		);
+		await page.route("**/api/tickets/issued**", (route) =>
+			route.fulfill({ json: mockedPayload("tickets/issued", []) }),
+		);
+		await page.route("**/api/invites/list**", (route) =>
+			route.fulfill({ json: [] }),
+		);
+		await page.route(`**/api/shares/${joinedId}/selection`, (route) =>
+			route.fulfill({
+				json: mockedPayload("shareSelection", {
+					shareId: joinedId,
+					text: "+ photos/\n- photos/raw/\n",
+					rules: [
+						{
+							effect: "include",
+							pattern: "photos/",
+							matchedPaths: 2,
+							overridden: false,
+						},
+						{
+							effect: "exclude",
+							pattern: "photos/raw/",
+							matchedPaths: 1,
+							overridden: false,
+						},
+					],
+					excludedPaths: 2,
+					selectedPaths: 2,
+					manifest: [
+						{
+							relativePath: "photos/a.jpg",
+							kind: "mirrored",
+							selected: true,
+							state: "whole",
+							rule: "+photos/",
+							inherited: true,
+							sizeBytes: 2048,
+						},
+						{
+							relativePath: "photos/raw/b.cr3",
+							kind: "available",
+							selected: false,
+							state: "excluded",
+							rule: "-photos/raw/",
+							inherited: false,
+							sizeBytes: 4096,
+						},
+						{
+							relativePath: "notes.txt",
+							kind: "available",
+							selected: false,
+							state: "none",
+							rule: null,
+							inherited: false,
+							sizeBytes: null,
+						},
+					],
+					error: null,
+				}),
+			}),
+		);
+		await reloadApp(page);
+		await goToTab(page, TABS[1].label);
+		await page.getByRole("button", { name: SHOW_DETAILS, exact: true }).click();
+
+		const dialog = page.getByRole("dialog");
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByTestId("SelectionTreePanel")).toBeVisible();
+		await expect(dialog.getByText(t("selection.title"))).toBeVisible();
+
+		// Both panes are on screen: the publish side never disappears, it states
+		// why it cannot be used yet.
+		await expect(dialog.getByTestId("SelectionDownloadPane")).toBeVisible();
+		const publish = dialog.getByTestId("SelectionPublishPane");
+		await expect(publish).toBeVisible();
+		await expect(publish).toHaveAttribute("aria-disabled", "true");
+		await expect(publish).toContainText(t("selection.publish.disabled"));
+
+		// The three folder states are distinguishable by their labels, not by
+		// colour alone.
+		const photos = dialog
+			.getByTestId("SelectionFolderRow")
+			.filter({ hasText: "photos/" })
+			.first();
+		await expect(photos).toHaveAttribute("data-state", "whole");
+		await expect(photos).toContainText(t("selection.folder.whole"));
+		const raw = dialog
+			.getByTestId("SelectionFolderRow")
+			.filter({ hasText: "raw/" })
+			.first();
+		await expect(raw).toHaveAttribute("data-state", "exception");
+		await expect(raw).toContainText(
+			tf("selection.folder.exceptionHint", { size: "4.00 KiB" }),
+		);
+	});
+
 	// Spec: specs/ui-components.md § "Share Card Presentation" [CARD-003]
 	test("the folder details view copies the full folder ID", async ({
 		page,
