@@ -49,6 +49,12 @@ services:
   backend:
     image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/kinhive/kinhive-backend:latest}
     restart: unless-stopped
+    # Bounded container logs: the default json-file driver grows until the disk
+    # fills, which on a small VPS is a slow failure during a trial.
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
     networks:
       - kinhive-net
     ports:
@@ -86,6 +92,10 @@ services:
     image: ${KINHIVE_WEB_IMAGE:-ghcr.io/kinhive/kinhive-web:latest}
     command: ["node", "src/server.mts"]
     restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
     networks:
       - kinhive-net
     ports:
@@ -128,6 +138,10 @@ services:
     # Caddy version edits this line.
     image: caddy:2.11.7-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
     restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
     network_mode: host
     profiles: ["proxy"]
     volumes:

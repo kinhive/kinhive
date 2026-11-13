@@ -79,11 +79,16 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         handlers::trust::trust_grants_list,
         handlers::trust::trust_discoverable,
         handlers::admin::compact_now,
-        handlers::admin::prune_invites_now
+        handlers::admin::prune_invites_now,
+        handlers::diagnostics::diagnostics_bundle,
+        handlers::diagnostics::client_event
     ),
     components(schemas(
         NodeAddrResponse,
         NodeInfoResponse,
+        BuildStampResponse,
+        store::diagnostics::ClientEventInput,
+        store::diagnostics::ClientEventRecord,
         MountInfoResponse,
         ActivityEvent,
         ActivityEventKind,
@@ -222,6 +227,16 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/admin/prune-invites",
             post(handlers::admin::prune_invites_now),
+        )
+        .route(
+            "/api/diagnostics/bundle",
+            get(handlers::diagnostics::diagnostics_bundle),
+        )
+        .route(
+            "/api/diagnostics/client-event",
+            post(handlers::diagnostics::client_event).layer(axum::extract::DefaultBodyLimit::max(
+                handlers::diagnostics::CLIENT_EVENT_MAX_BYTES,
+            )),
         )
         .layer(axum::middleware::from_fn(
             move |request: axum::extract::Request, next: axum::middleware::Next| {

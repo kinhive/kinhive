@@ -1,3 +1,4 @@
+import type { NodeInfo } from "../api-contracts.mts";
 import { t } from "../i18n/index.mts";
 import { ThemeToggle } from "./ThemeToggle.tsrx";
 
@@ -8,7 +9,17 @@ type Props = {
   onJoin: () => void;
   actionsDisabled?: boolean;
   menuButtonRef: (el: HTMLButtonElement | null) => void;
+  nodeInfo?: NodeInfo | null;
 };
+
+/** `version (short-sha)` — the stamp a tester reads off a screenshot. */
+export function formatBuildStamp(nodeInfo: NodeInfo | null): string | null {
+  if (!nodeInfo?.build) {
+    return null;
+  }
+  const { version, commit } = nodeInfo.build;
+  return `${version} (${commit.slice(0, 7)})`;
+}
 
 export component AppHeader(&{
   isNavOpen,
@@ -17,7 +28,10 @@ export component AppHeader(&{
   onJoin,
   actionsDisabled,
   menuButtonRef,
+  nodeInfo,
 }: Props) {
+  const stamp = formatBuildStamp(nodeInfo ?? null);
+
   <header class="app-header px-5 md:px-8">
     <div class="max-w-350 mx-auto flex items-center justify-between gap-4">
       <div class="flex items-center gap-3 min-w-0">
@@ -36,6 +50,14 @@ export component AppHeader(&{
           <h1 class="text-2xl font-semibold text-(--color-text-heading)">
             {t("app.title")}
           </h1>
+          if (stamp) {
+            <p
+              data-testid="build-stamp"
+              class="text-xs text-(--color-text-muted) truncate"
+            >
+              {stamp}
+            </p>
+          }
         </div>
       </div>
       <div class="flex items-center gap-2">

@@ -21,6 +21,11 @@ export const AvailableEntryRecord = z.object({
 	shareId: z.string(),
 });
 
+export const BuildStampResponse = z.object({
+	commit: z.string(),
+	version: z.string(),
+});
+
 export const ConflictResolveStrategy = z.enum(["keep_local", "keep_remote", "keep_both"]);
 
 export const BulkConflictResolveInput = z.object({
@@ -32,6 +37,20 @@ export const BulkConflictResolveResponse = z.object({
 	failedCount: z.number().int().min(0),
 	message: z.string(),
 	resolvedCount: z.number().int().min(0),
+});
+
+export const ClientEventInput = z.object({
+	message: z.string(),
+	route: z.string(),
+	stack: z.string().nullable().optional(),
+});
+
+export const ClientEventRecord = z.object({
+	build: BuildStampResponse,
+	message: z.string(),
+	receivedAt: z.string(),
+	route: z.string(),
+	stack: z.string().nullable().optional(),
 });
 
 export const CompactionStats = z.object({
@@ -201,6 +220,7 @@ export const NodeAddrResponse = z.object({
 
 export const NodeInfoResponse = z.object({
 	activeWatchers: z.number().int().min(0),
+	build: BuildStampResponse,
 	nodeAddr: NodeAddrResponse,
 	nodeId: z.string(),
 	whitelistedPeers: z.number().int().min(0),
@@ -421,9 +441,12 @@ export const schemas = {
 	ActivityEventKind,
 	ActivityEvent,
 	AvailableEntryRecord,
+	BuildStampResponse,
 	ConflictResolveStrategy,
 	BulkConflictResolveInput,
 	BulkConflictResolveResponse,
+	ClientEventInput,
+	ClientEventRecord,
 	CompactionStats,
 	NameMappingReason,
 	CompatEntryRecord,

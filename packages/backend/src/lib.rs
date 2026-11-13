@@ -12,6 +12,7 @@ pub mod api_types;
 mod app_state;
 pub mod auth;
 pub mod blob_auth;
+pub mod build_info;
 pub mod config;
 pub mod doc_keys;
 pub mod domain;

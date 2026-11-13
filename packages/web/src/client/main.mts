@@ -4,6 +4,7 @@ import { AdminTokenGate } from "./components/AdminTokenGate.tsrx";
 import { BootShell } from "./components/BootShell.tsrx";
 import { apiQueryClient } from "./cache/queryClient.mts";
 import { resolveStartupAuth } from "./utils/authProbe.mts";
+import { installErrorCapture } from "./utils/errorCapture.mts";
 
 declare global {
 	interface Window {
@@ -21,6 +22,8 @@ window.__KINHIVE_TEST_TOOLS__ = {
 		apiQueryClient.setQueryDefaults(queryKey, options);
 	},
 };
+
+installErrorCapture();
 
 const target = document.getElementById("app");
 if (target) {

@@ -35,6 +35,8 @@ pub struct AppState {
     pub ticket_store: Arc<SqliteTicketStore>,
     pub policy_engine: Arc<TicketPolicyEngine>,
     pub activity_store: Arc<tokio::sync::Mutex<ActivityStore>>,
+    /// Client error reports, read only by the diagnostics bundle.
+    pub diagnostics_client_events: crate::store::diagnostics::DiagnosticsClientEvents,
     pub ticket_seq: Arc<AtomicU64>,
     pub content_providers: ContentProviderRegistry,
     pub download_stats: DownloadStatsTracker,

@@ -306,6 +306,13 @@ export const pl: Dictionary = {
 
 	"settings.locations": "Lokalizacje",
 
+	"settings.diagnostics": "Diagnostyka",
+	"settings.diagnosticsBody":
+		"Zapisz jeden plik ze stanem tego urządzenia i zapisanymi błędami, żeby problem dało się obejrzeć bez rozmowy.",
+	"settings.exportDiagnostics": "Eksportuj diagnostykę",
+	"settings.exportSaved": "Zapisano. Dołącz plik do zgłoszenia.",
+	"settings.exportFailed": "Nie udało się zapisać pliku. Spróbuj ponownie.",
+
 	"shared.desc":
 		"Foldery, do których dołączyłeś przez cudzy link zaproszenia, pojawiają się tutaj.",
 	"shared.emptyTitle": "Brak folderów przychodzących",

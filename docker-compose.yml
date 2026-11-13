@@ -29,6 +29,10 @@ services:
       context: .
       dockerfile: packages/backend/Dockerfile
     container_name: kinhive-peer-1-backend
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
     environment:
       BACKEND_STATS_PORT: "46815"
       # Bridge network: the published port is the exposure boundary, so the
@@ -64,6 +68,10 @@ services:
       context: .
       dockerfile: packages/backend/Dockerfile
     container_name: kinhive-peer-2-backend
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
     environment:
       BACKEND_STATS_PORT: "46817"
       BACKEND_STATS_HOST: "0.0.0.0"
@@ -97,6 +105,10 @@ services:
       args:
         NODE_VERSION: "26"
     container_name: kinhive-peer-1-web
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
     environment:
       WEB_PORT: "3000"
       BACKEND_STATS_PORT: "46815"
@@ -134,6 +146,10 @@ services:
       args:
         NODE_VERSION: "26"
     container_name: kinhive-peer-2-web
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
     environment:
       WEB_PORT: "3002"
       BACKEND_STATS_PORT: "46817"

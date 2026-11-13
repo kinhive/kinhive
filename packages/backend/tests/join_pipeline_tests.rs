@@ -100,6 +100,8 @@ impl TestPipelineState {
             ticket_store,
             policy_engine,
             activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::new(200))),
+            diagnostics_client_events:
+                kinhive_backend::store::diagnostics::DiagnosticsClientEvents::new(100),
             ticket_seq: Arc::new(AtomicU64::new(1)),
             content_providers:
                 kinhive_backend::store::content_provider_registry::ContentProviderRegistry::new(),
