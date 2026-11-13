@@ -11,7 +11,7 @@
 - **At minimum quarterly.**
 - **After any change to** `specs/`, `packages/backend/src/protocol/`, or the
   sync / authorization code paths (`packages/backend/src/sync/`,
-  `packages/backend/src/services/`, `packages/backend/src/domain/ticket_policy.rs`,
+  `packages/backend/src/services/`, `packages/backend/src/domain/ticket_policy/`,
   `packages/backend/src/auth/`).
 - A change that updates a spec statement SHOULD record its `CONFORM-NNN` or a
   `Spec:` test binding in the same PR (Story 68's traceability goal).
