@@ -191,7 +191,7 @@ export const en = {
 	"peers.emptyTitle": "Only you have access",
 	"peers.emptyBody":
 		"Create a link below and share it with someone you trust. Joined people will appear here with their access level.",
-	"peers.person": "Person",
+	"peers.person": "Device",
 
 	"sync.syncing": "Syncing",
 	"sync.upToDate": "Up to date",
