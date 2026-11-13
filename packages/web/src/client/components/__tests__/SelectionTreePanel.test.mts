@@ -80,7 +80,7 @@ function folderRow(target: HTMLElement, path: string): HTMLElement {
 }
 
 /**
- * Spec: specs/ui-components.md § "Share Details" [SELTREE-001, SELTREE-002]
+ * Spec: specs/ui-components.md § "Download Selection" [SELTREE-001, SELTREE-002, SELTREE-003, SELTREE-006, SELTREE-007]
  */
 describe("SelectionTreePanel", () => {
 	it("renders a whole folder with what a tick means for later files", () => {

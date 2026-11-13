@@ -154,8 +154,8 @@ export component ShareDetails(&{
       selection = next;
       selectionDraft = next.text;
     } catch {
-      // Only a joined Space carries a selection; an owned one answers 404 and
-      // the pane states why instead of this component inventing a file.
+      // A joined Space whose root is not materialized yet has no selection to
+      // read; the pane states that instead of this component inventing a file.
       selection = null;
       selectionDraft = "";
     }
@@ -219,6 +219,15 @@ export component ShareDetails(&{
     try {
       const shares = await apiDataClient.listShares();
       share = shares.find((s) => s.id === shareId) ?? null;
+      // Only a joined (Read) Space mirrors a subset here, so only it carries a
+      // download selection. Fetching one for an owned Space would ask for a
+      // mirror root that cannot exist.
+      if (share?.capability === "Read") {
+        await loadSelection();
+      } else {
+        selection = null;
+        selectionDraft = "";
+      }
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -369,7 +378,6 @@ export component ShareDetails(&{
     loadTrustCaps();
     pollSyncProgress();
     loadInvites();
-    loadSelection();
 
     const stopFast = startPolling(() => {
       refreshShareSilent();

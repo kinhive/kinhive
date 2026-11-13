@@ -41,7 +41,7 @@ const WHOLE_MANIFEST: ManifestPathRecord[] = [
 ];
 
 /**
- * Spec: specs/ui-components.md § "Share Details" [SELTREE-001]
+ * Spec: specs/ui-components.md § "Download Selection" [SELTREE-001, SELTREE-007]
  */
 describe("buildSelectionTree", () => {
 	it("reports a folder a directory rule covers as whole", () => {
@@ -114,7 +114,7 @@ describe("buildSelectionTree", () => {
 });
 
 /**
- * Spec: specs/ui-components.md § "Share Details" [SELTREE-002, SELTREE-003]
+ * Spec: specs/ui-components.md § "Download Selection" [SELTREE-002, SELTREE-003]
  */
 describe("toggleFolderRule", () => {
 	const tree = buildSelectionTree(WHOLE_MANIFEST);
@@ -175,7 +175,7 @@ describe("toggleFolderRule", () => {
 });
 
 /**
- * Spec: specs/ui-components.md § "Share Details" [SELTREE-003]
+ * Spec: specs/ui-components.md § "Download Selection" [SELTREE-003]
  */
 describe("toggleFileRule", () => {
 	const tree = buildSelectionTree(WHOLE_MANIFEST);
