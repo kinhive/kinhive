@@ -39,7 +39,10 @@ that add no behavior beyond the listing itself. The row list is generated from
 | GET    | `/api/sharePeers`            | `specs/endpoint-runtime.md` § "Connection Path Reporting"                                                         |
 | POST   | `/api/shareRemove`           | `specs/space-identity.md` § "Space Removal"                                                                       |
 | GET    | `/api/shareSyncProgress`     | `specs/sync-reconciliation.md` § "Sync Progress Reporting"                                                        |
+| POST   | `/api/shareFreePath`         | `specs/sync-reconciliation.md` § "Freeing a Mirrored Path" (SYNC-017)                                             |
+| POST   | `/api/shareRestorePath`      | `specs/sync-reconciliation.md` § "Freeing a Mirrored Path" (SYNC-018)                                             |
 | GET    | `/api/shares/{id}/compat`    | `specs/sync-reconciliation.md` § "Peer Path Safety"                                                               |
+| GET    | `/api/shares/{id}/freed`     | `specs/sync-reconciliation.md` § "Freeing a Mirrored Path" (SYNC-018)                                             |
 | GET    | `/api/sharesList`            | `specs/space-identity.md` § "Space Listing"                                                                       |
 | POST   | `/api/tickets/constraints`   | `specs/ticket-lifecycle.md` § "Ticket Constraint Updates"                                                         |
 | GET    | `/api/tickets/issued`        | OpenAPI-only (listing)                                                                                            |

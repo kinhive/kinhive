@@ -317,6 +317,60 @@ pub struct AvailableEntryRecord {
     pub last_seen_revision: Option<String>,
 }
 
+/// One mirrored path the user removed from disk while keeping it selected.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FreedEntryRecord {
+    pub share_id: String,
+    /// Share-relative path, exactly as published.
+    pub relative_path: String,
+    /// Content hash of the version the owner published.
+    pub content_hash: Option<String>,
+    /// Document revision of that version.
+    pub last_seen_revision: Option<String>,
+}
+
+/// The path a free or restore call acts on.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareFreePathInput {
+    pub share_id: String,
+    /// Share-relative path, in the Space's `/`-separated wire form.
+    pub relative_path: String,
+}
+
+/// What a free call did: the disk it reclaimed and where the content went.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareFreePathResponse {
+    pub share_id: String,
+    pub relative_path: String,
+    /// Bytes removed from the mirror root by this call; zero when the file was
+    /// already gone or the path was already freed.
+    pub freed_bytes: u64,
+    /// Whether this node's blob store still holds the content in full.
+    pub blob_retained: bool,
+    /// The path's projection kind after the call.
+    pub path_kind: String,
+    /// What the call did, worded as a per-node consequence of serving being off
+    /// by default rather than as a protocol guarantee.
+    pub note: String,
+}
+
+/// What a restore call did: the disk it wrote back and whether it needed a peer.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareRestorePathResponse {
+    pub share_id: String,
+    pub relative_path: String,
+    /// Bytes written into the mirror root by this call.
+    pub restored_bytes: u64,
+    /// Whether a provider had to be contacted for the content.
+    pub fetched_from_network: bool,
+    /// The path's projection kind after the call.
+    pub path_kind: String,
+}
+
 /// One parsed rule of a selection file, with what it currently matches.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

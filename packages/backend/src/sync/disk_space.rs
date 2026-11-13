@@ -92,6 +92,7 @@ fn planned_path(action: &ReconciliationAction) -> Option<&str> {
         // Metadata-only actions write nothing.
         ReconciliationAction::Delete { .. }
         | ReconciliationAction::MarkAvailable { .. }
+        | ReconciliationAction::MarkFreed { .. }
         | ReconciliationAction::Forget { .. } => None,
     }
 }

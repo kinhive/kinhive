@@ -121,6 +121,16 @@ pub(super) fn apply_action(
             last_seen_revision: Some(last_seen_revision.clone()),
             renamed_from: None,
         }),
+        ReconciliationAction::MarkFreed {
+            content_hash,
+            last_seen_revision,
+            ..
+        } => Ok(FsApplyResultKind::Success {
+            path_kind: PathKind::Freed,
+            content_hash: Some(content_hash.clone()),
+            last_seen_revision: Some(last_seen_revision.clone()),
+            renamed_from: None,
+        }),
         ReconciliationAction::Forget { .. } => Ok(FsApplyResultKind::ForgetSuccess),
     }
 }

@@ -3,6 +3,7 @@ pub mod entitlements;
 pub mod invites;
 pub mod join_pipeline;
 pub mod meta;
+pub mod mirror_paths;
 pub mod peer_api;
 pub mod selection;
 pub mod shares;

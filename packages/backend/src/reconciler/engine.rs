@@ -51,6 +51,17 @@ pub enum ReconciliationAction {
         content_hash: String,
         last_seen_revision: String,
     },
+    /// Refresh the metadata of a path the user freed, keeping it freed.
+    ///
+    /// Emitted when the owner publishes a new version of a freed path: the row
+    /// must track the current content hash and revision so a later restore
+    /// fetches the right version, and it must not become
+    /// [`Self::MarkAvailable`], which the selection re-materializes.
+    MarkFreed {
+        relative_path: String,
+        content_hash: String,
+        last_seen_revision: String,
+    },
     /// Drop the projection row of a path that is no longer shared. Emitted
     /// instead of [`Self::Delete`] for a path with no local file behind it,
     /// so a selected-out path never produces a delete.
@@ -132,9 +143,10 @@ where
     /// (owner removed or renamed the file).
     ///
     /// A row with no local file behind it is forgotten rather than deleted, so
-    /// a path that was only ever available never produces a delete.
+    /// a path that was only ever available, or that the user freed, never
+    /// produces a delete.
     fn push_delete(&mut self, entry: MirrorEntry) {
-        if entry.path_kind == PathKind::Available {
+        if matches!(entry.path_kind, PathKind::Available | PathKind::Freed) {
             self.deferred
                 .push_back(ReconciliationEvent::Action(ReconciliationAction::Forget {
                     relative_path: entry.relative_path,
@@ -319,6 +331,17 @@ where
             }
             (PathKind::LocalExtra | PathKind::Unknown, false) => Some(ReconciliationEvent::Action(
                 ReconciliationAction::MarkAvailable {
+                    relative_path: incoming.relative_path,
+                    content_hash: incoming.content_hash,
+                    last_seen_revision: incoming.last_seen_revision,
+                },
+            )),
+            // Freed by the user: the selection does not matter, because freeing
+            // is an explicit per-path action that outranks it. Only the
+            // metadata moves, so a later restore fetches the current version.
+            (PathKind::Freed, _) if same_hash => None,
+            (PathKind::Freed, _) => Some(ReconciliationEvent::Action(
+                ReconciliationAction::MarkFreed {
                     relative_path: incoming.relative_path,
                     content_hash: incoming.content_hash,
                     last_seen_revision: incoming.last_seen_revision,

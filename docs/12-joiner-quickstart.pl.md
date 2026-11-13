@@ -414,6 +414,41 @@ ls -la ./sync/from-owner
 du -sh ./sync/from-owner ./data/blobs
 ```
 
+### Zwalnianie zmirrorowanej ścieżki z dysku
+
+Ścieżkę, którą już zmirrorowałeś, możesz usunąć z dysku bez wyrzucania jej z selekcji. Plik znika z
+`./sync/from-owner`, ścieżka zachowuje swój hash treści i rewizję, a nic nie jest ponownie pobierane,
+dopóki sam o to nie poprosisz:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer *** ./admin.token)" \
+  -H 'Content-Type: application/json' \
+  -d '{"shareId":"<space-id>","relativePath":"photos/raw/big.cr3"}' \
+  "http://127.0.0.1:3000/api/shareFreePath"
+```
+
+Odpowiedź podaje, ile dysku faktycznie zwolniono (`freedBytes`) oraz czy ten węzeł nadal trzyma treść
+(`blobRetained`). Blob zostaje w `./data/blobs` — to lokalny cache pobierania tego węzła, więc
+przywrócenie ścieżki nie kosztuje pobierania, dopóki tam jest. To konsekwencja per-węzeł tego, że
+serwowanie jest domyślnie wyłączone, a nie obietnica, że inni peerzy mogą pobrać treść od ciebie.
+
+Zwalnianie jest dostępne **wyłącznie na read mirror**. Space z prawem zapisu odrzuca wywołanie: jego
+watcher publikuje tombstone dla ścieżki, która zniknęła z katalogu głównego, co usunęłoby plik u
+właściciela i u każdego członka.
+
+Przywróć ścieżkę przez:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer *** ./admin.token)" \
+  -H 'Content-Type: application/json' \
+  -d '{"shareId":"<space-id>","relativePath":"photos/raw/big.cr3"}' \
+  "http://127.0.0.1:3000/api/shareRestorePath"
+```
+
+`fetchedFromNetwork` odpowiada `false`, gdy treść pochodzi z twojego własnego magazynu. `GET
+/api/shares/<space-id>/freed` listuje każdą zwolnioną ścieżkę z jej hashem i rewizją, więc ścieżka
+zwolniona pozostaje rozróżnialna od tej, której selekcja nigdy nie obejmowała.
+
 ### Reguła nazwy zastrzeżonej
 
 Wyłącznie `.kinhive-select` w **katalogu głównym** folderu Space jest traktowany jako lokalna

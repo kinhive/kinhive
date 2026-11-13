@@ -15,6 +15,7 @@ use crate::handlers;
 use crate::handlers::entitlements::{entitlement_revoke, entitlements_list};
 use crate::handlers::invites::{invite_create, invite_list, invite_redeem};
 use crate::handlers::meta::{content_providers_list, mounts_list, node_info, openapi_json};
+use crate::handlers::mirror_paths::{share_free_path, share_freed, share_restore_path};
 use crate::handlers::shares::{
     conflict_resolve, conflict_resolve_all, share_available, share_compat, share_conflicts,
     share_create, share_remove, share_sync_progress, shares_list, validate_path,
@@ -65,6 +66,9 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         handlers::shares::share_compat,
         handlers::selection::share_selection,
         handlers::selection::share_selection_update,
+        handlers::mirror_paths::share_free_path,
+        handlers::mirror_paths::share_restore_path,
+        handlers::mirror_paths::share_freed,
         handlers::shares::conflict_resolve,
         handlers::shares::conflict_resolve_all,
         handlers::invites::invite_create,
@@ -111,6 +115,10 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         ShareSelectionResponse,
         ShareSelectionUpdateInput,
         ShareSelectionUpdateResponse,
+        FreedEntryRecord,
+        ShareFreePathInput,
+        ShareFreePathResponse,
+        ShareRestorePathResponse,
         crate::sync::NameMappingReason,
         ConflictResolveInput,
         ConflictResolveResponse,
@@ -161,8 +169,11 @@ impl utoipa::Modify for SecurityAddon {
     }
 }
 
-/// Build the Axum router for the HTTP API.
-pub(crate) fn build_router(state: Arc<AppState>) -> Router {
+/// Build the Axum router for the HTTP API over an existing state.
+///
+/// The app factory wraps the result in the admin-token layer; a caller that
+/// already holds an [`AppState`] gets the same route table this way.
+pub fn build_router(state: Arc<AppState>) -> Router {
     let middleware_state = state.clone();
     Router::new()
         .route("/api/openapi.json", get(openapi_json))
@@ -188,6 +199,9 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/shareSyncProgress", get(share_sync_progress))
         .route("/api/shareConflicts", get(share_conflicts))
         .route("/api/shares/{id}/available", get(share_available))
+        .route("/api/shares/{id}/freed", get(share_freed))
+        .route("/api/shareFreePath", post(share_free_path))
+        .route("/api/shareRestorePath", post(share_restore_path))
         .route("/api/shares/{id}/compat", get(share_compat))
         .route(
             "/api/shares/{id}/selection",

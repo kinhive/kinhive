@@ -759,6 +759,76 @@
         }
       }
     },
+    "/api/shareFreePath": {
+      "post": {
+        "tags": [
+          "handlers::mirror_paths"
+        ],
+        "operationId": "share_free_path",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareFreePathInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The path was freed from disk and stays in the selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareFreePathResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsafe relative path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mirror root for this Space",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The Space is write-capable on this node",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to free the path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sharePeers": {
       "get": {
         "tags": [
@@ -828,6 +898,76 @@
           },
           "404": {
             "description": "Share not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shareRestorePath": {
+      "post": {
+        "tags": [
+          "handlers::mirror_paths"
+        ],
+        "operationId": "share_restore_path",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareFreePathInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The path was materialized again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareRestorePathResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsafe relative path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mirror root, or the path is not in this Space's manifest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The owner no longer shares the path, or the root is not writable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to restore the path",
             "content": {
               "application/json": {
                 "schema": {
@@ -950,6 +1090,50 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/CompatEntryRecord"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to list entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shares/{id}/freed": {
+      "get": {
+        "tags": [
+          "handlers::mirror_paths"
+        ],
+        "operationId": "share_freed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share id to list freed paths for",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mirrored paths removed from disk that stay in the selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FreedEntryRecord"
                   }
                 }
               }
@@ -1455,7 +1639,9 @@
           "conflict_resolved",
           "materialized_with_alias",
           "name_not_materialized",
-          "invite_links_pruned"
+          "invite_links_pruned",
+          "path_freed",
+          "path_restored"
         ]
       },
       "AvailableEntryRecord": {
@@ -1757,6 +1943,37 @@
         ],
         "properties": {
           "error": {
+            "type": "string"
+          }
+        }
+      },
+      "FreedEntryRecord": {
+        "type": "object",
+        "description": "One mirrored path the user removed from disk while keeping it selected.",
+        "required": [
+          "shareId",
+          "relativePath"
+        ],
+        "properties": {
+          "contentHash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Content hash of the version the owner published."
+          },
+          "lastSeenRevision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Document revision of that version."
+          },
+          "relativePath": {
+            "type": "string",
+            "description": "Share-relative path, exactly as published."
+          },
+          "shareId": {
             "type": "string"
           }
         }
@@ -2362,6 +2579,61 @@
           }
         }
       },
+      "ShareFreePathInput": {
+        "type": "object",
+        "description": "The path a free or restore call acts on.",
+        "required": [
+          "shareId",
+          "relativePath"
+        ],
+        "properties": {
+          "relativePath": {
+            "type": "string",
+            "description": "Share-relative path, in the Space's `/`-separated wire form."
+          },
+          "shareId": {
+            "type": "string"
+          }
+        }
+      },
+      "ShareFreePathResponse": {
+        "type": "object",
+        "description": "What a free call did: the disk it reclaimed and where the content went.",
+        "required": [
+          "shareId",
+          "relativePath",
+          "freedBytes",
+          "blobRetained",
+          "pathKind",
+          "note"
+        ],
+        "properties": {
+          "blobRetained": {
+            "type": "boolean",
+            "description": "Whether this node's blob store still holds the content in full."
+          },
+          "freedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes removed from the mirror root by this call; zero when the file was\nalready gone or the path was already freed.",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string",
+            "description": "What the call did, worded as a per-node consequence of serving being off\nby default rather than as a protocol guarantee."
+          },
+          "pathKind": {
+            "type": "string",
+            "description": "The path's projection kind after the call."
+          },
+          "relativePath": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          }
+        }
+      },
       "SharePeerResponse": {
         "type": "object",
         "required": [
@@ -2398,6 +2670,39 @@
           "purge": {
             "type": "boolean",
             "description": "Also delete the files a joined Space materialized. The Space's own\nstorage is released either way; an owned Space's source directory is\nnever touched."
+          },
+          "shareId": {
+            "type": "string"
+          }
+        }
+      },
+      "ShareRestorePathResponse": {
+        "type": "object",
+        "description": "What a restore call did: the disk it wrote back and whether it needed a peer.",
+        "required": [
+          "shareId",
+          "relativePath",
+          "restoredBytes",
+          "fetchedFromNetwork",
+          "pathKind"
+        ],
+        "properties": {
+          "fetchedFromNetwork": {
+            "type": "boolean",
+            "description": "Whether a provider had to be contacted for the content."
+          },
+          "pathKind": {
+            "type": "string",
+            "description": "The path's projection kind after the call."
+          },
+          "relativePath": {
+            "type": "string"
+          },
+          "restoredBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes written into the mirror root by this call.",
+            "minimum": 0
           },
           "shareId": {
             "type": "string"

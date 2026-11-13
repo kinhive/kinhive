@@ -326,6 +326,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shareFreePath": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_free_path"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sharePeers": {
         parameters: {
             query?: never;
@@ -352,6 +368,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["share_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shareRestorePath": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_restore_path"];
         delete?: never;
         options?: never;
         head?: never;
@@ -398,6 +430,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["share_compat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shares/{id}/freed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_freed"];
         put?: never;
         post?: never;
         delete?: never;
@@ -584,7 +632,7 @@ export interface components {
             ticketId?: string | null;
         };
         /** @enum {string} */
-        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved" | "materialized_with_alias" | "name_not_materialized" | "invite_links_pruned";
+        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved" | "materialized_with_alias" | "name_not_materialized" | "invite_links_pruned" | "path_freed" | "path_restored";
         /**
          * @description One shared path this node holds metadata for and has not downloaded,
          *     because the local `.kinhive-select` excludes it.
@@ -694,6 +742,16 @@ export interface components {
         };
         ErrorResponse: {
             error: string;
+        };
+        /** @description One mirrored path the user removed from disk while keeping it selected. */
+        FreedEntryRecord: {
+            /** @description Content hash of the version the owner published. */
+            contentHash?: string | null;
+            /** @description Document revision of that version. */
+            lastSeenRevision?: string | null;
+            /** @description Share-relative path, exactly as published. */
+            relativePath: string;
+            shareId: string;
         };
         InviteCreateInput: {
             constraints?: null | components["schemas"]["Vec"];
@@ -879,6 +937,32 @@ export interface components {
             name: string;
             rootPath?: string | null;
         };
+        /** @description The path a free or restore call acts on. */
+        ShareFreePathInput: {
+            /** @description Share-relative path, in the Space's `/`-separated wire form. */
+            relativePath: string;
+            shareId: string;
+        };
+        /** @description What a free call did: the disk it reclaimed and where the content went. */
+        ShareFreePathResponse: {
+            /** @description Whether this node's blob store still holds the content in full. */
+            blobRetained: boolean;
+            /**
+             * Format: int64
+             * @description Bytes removed from the mirror root by this call; zero when the file was
+             *     already gone or the path was already freed.
+             */
+            freedBytes: number;
+            /**
+             * @description What the call did, worded as a per-node consequence of serving being off
+             *     by default rather than as a protocol guarantee.
+             */
+            note: string;
+            /** @description The path's projection kind after the call. */
+            pathKind: string;
+            relativePath: string;
+            shareId: string;
+        };
         SharePeerResponse: {
             capability: components["schemas"]["ShareCapability"];
             connectionPath: components["schemas"]["ConnectionPath"];
@@ -893,6 +977,20 @@ export interface components {
              *     never touched.
              */
             purge?: boolean;
+            shareId: string;
+        };
+        /** @description What a restore call did: the disk it wrote back and whether it needed a peer. */
+        ShareRestorePathResponse: {
+            /** @description Whether a provider had to be contacted for the content. */
+            fetchedFromNetwork: boolean;
+            /** @description The path's projection kind after the call. */
+            pathKind: string;
+            relativePath: string;
+            /**
+             * Format: int64
+             * @description Bytes written into the mirror root by this call.
+             */
+            restoredBytes: number;
             shareId: string;
         };
         /**
@@ -1675,6 +1773,66 @@ export interface operations {
             };
         };
     };
+    share_free_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareFreePathInput"];
+            };
+        };
+        responses: {
+            /** @description The path was freed from disk and stays in the selection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareFreePathResponse"];
+                };
+            };
+            /** @description Unsafe relative path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No mirror root for this Space */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Space is write-capable on this node */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Failed to free the path */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     share_peers: {
         parameters: {
             query: {
@@ -1731,6 +1889,66 @@ export interface operations {
             };
             /** @description Share not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_restore_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareFreePathInput"];
+            };
+        };
+        responses: {
+            /** @description The path was materialized again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareRestorePathResponse"];
+                };
+            };
+            /** @description Unsafe relative path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No mirror root, or the path is not in this Space's manifest */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The owner no longer shares the path, or the root is not writable */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Failed to restore the path */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1823,6 +2041,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompatEntryRecord"][];
+                };
+            };
+            /** @description Failed to list entries */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_freed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id to list freed paths for */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mirrored paths removed from disk that stay in the selection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreedEntryRecord"][];
                 };
             };
             /** @description Failed to list entries */

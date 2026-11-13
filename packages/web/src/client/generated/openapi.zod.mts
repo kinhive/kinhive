@@ -2,7 +2,7 @@
 // Do not edit by hand; run `pnpm generate:openapi`.
 import * as z from "zod";
 
-export const ActivityEventKind = z.enum(["share_created", "ticket_issued", "ticket_revoked", "share_joined", "share_removed", "peer_revoked", "entitlement_expired", "conflict_resolved", "materialized_with_alias", "name_not_materialized", "invite_links_pruned"]);
+export const ActivityEventKind = z.enum(["share_created", "ticket_issued", "ticket_revoked", "share_joined", "share_removed", "peer_revoked", "entitlement_expired", "conflict_resolved", "materialized_with_alias", "name_not_materialized", "invite_links_pruned", "path_freed", "path_restored"]);
 
 export const ActivityEvent = z.object({
 	createdAt: z.string(),
@@ -98,6 +98,13 @@ export const EntitlementRevokeInput = z.object({
 
 export const ErrorResponse = z.object({
 	error: z.string(),
+});
+
+export const FreedEntryRecord = z.object({
+	contentHash: z.string().nullable().optional(),
+	lastSeenRevision: z.string().nullable().optional(),
+	relativePath: z.string(),
+	shareId: z.string(),
 });
 
 export const Vec = z.array(z.union([z.object({
@@ -271,6 +278,20 @@ export const ShareCreateInput = z.object({
 	rootPath: z.string().nullable().optional(),
 });
 
+export const ShareFreePathInput = z.object({
+	relativePath: z.string(),
+	shareId: z.string(),
+});
+
+export const ShareFreePathResponse = z.object({
+	blobRetained: z.boolean(),
+	freedBytes: z.number().int().min(0),
+	note: z.string(),
+	pathKind: z.string(),
+	relativePath: z.string(),
+	shareId: z.string(),
+});
+
 export const SharePeerResponse = z.object({
 	capability: ShareCapability,
 	connectionPath: ConnectionPath,
@@ -281,6 +302,14 @@ export const SharePeerResponse = z.object({
 
 export const ShareRemoveInput = z.object({
 	purge: z.boolean().optional(),
+	shareId: z.string(),
+});
+
+export const ShareRestorePathResponse = z.object({
+	fetchedFromNetwork: z.boolean(),
+	pathKind: z.string(),
+	relativePath: z.string(),
+	restoredBytes: z.number().int().min(0),
 	shareId: z.string(),
 });
 
@@ -398,6 +427,7 @@ export const schemas = {
 	EntitlementRecord,
 	EntitlementRevokeInput,
 	ErrorResponse,
+	FreedEntryRecord,
 	Vec,
 	InviteCreateInput,
 	InviteCreateResponse,
@@ -425,8 +455,11 @@ export const schemas = {
 	SelectionRuleRecord,
 	Share,
 	ShareCreateInput,
+	ShareFreePathInput,
+	ShareFreePathResponse,
 	SharePeerResponse,
 	ShareRemoveInput,
+	ShareRestorePathResponse,
 	ShareSelectionResponse,
 	ShareSelectionUpdateInput,
 	ShareSelectionUpdateResponse,

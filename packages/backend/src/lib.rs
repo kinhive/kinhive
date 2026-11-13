@@ -51,6 +51,7 @@ pub use domain::ticket_reducer;
 pub use domain::trust_reducer;
 pub use handlers::peer_api;
 pub(crate) use routes::ApiDoc;
+pub use routes::build_router;
 pub use startup::{
     create_app, create_app_from_endpoint, create_app_with_state, load_or_create_secret_key,
 };
