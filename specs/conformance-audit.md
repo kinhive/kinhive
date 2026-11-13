@@ -150,7 +150,7 @@ stay open for their own fix cards.
   the Entitlement Lifecycle Matrix (`exhausted` × `claim`) points here.
 - **What the code does:** a re-claim by the already bound node reports
   `use_count: 0` to the Cedar policy and does not consume use-count
-  (`packages/backend/src/handlers/join_pipeline.rs` `validate_entitlement`,
+  (`packages/backend/src/services/join_service.rs` `validate_entitlement`,
   `packages/backend/src/protocol/entitlement_claim.rs` — both state that a
   re-claim by the bound node is idempotent), so the bound grantee rejoins at any
   `use_count`, including past `max_uses`. The cap only binds claims that would
