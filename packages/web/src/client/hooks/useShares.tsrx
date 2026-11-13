@@ -3,7 +3,15 @@ import { apiDataClient } from "../api-data.mts";
 import type { Share } from "../api-contracts.mts";
 import { startPolling } from "../utils/polling.mts";
 
-export function useShares() {
+/**
+ * Share mutations plus, unless `poll: false`, the share list poll.
+ *
+ * The home page passes `poll: false` because `useHomeSummary` owns every
+ * home-page poll; a second poller would double the request rate and let two
+ * copies of the list disagree.
+ */
+export function useShares(options: { poll?: boolean } = {}) {
+  const poll = options.poll ?? true;
   const shares = track<Share[]>([]);
   const lastError = track<string | null>(null);
 
@@ -60,6 +68,7 @@ export function useShares() {
   }
 
   effect(() => {
+    if (!poll) return;
     return startPolling(refreshShares, 5000);
   });
 

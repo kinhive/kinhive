@@ -1,2 +1,2 @@
 export type WorkspaceTab =
-	"status" | "folders" | "shared" | "links" | "people" | "storage";
+	"status" | "folders" | "shared" | "links" | "people" | "network" | "storage";

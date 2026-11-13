@@ -8,6 +8,9 @@ Living specification for frontend component behavior.
 - [Command Palette](#command-palette)
 - [Error Display](#error-display)
 - [Overview Tab](#overview-tab)
+- [Attention Queue](#attention-queue)
+- [Swarm Chip](#swarm-chip)
+- [Network View](#network-view)
 - [Share Card](#share-card)
 - [Share Details](#share-details)
 - [Share and Join Forms](#share-and-join-forms)
@@ -184,11 +187,12 @@ Dashboard tab: a status summary first, then the user's folders, then device inte
 ### Status Line
 
 - The first element on the tab is a status line with the online state, the folder count and the
-  pending invite count.
+  pending invite count, plus the action that opens the network view.
 
 ### My Folders
 
-- Lists at most three of the user's folders, each with its name and access badge.
+- Lists at most three of the user's folders, each with its name, its swarm chip and its access
+  badge; the name opens the folder details.
 - A "All folders" action opens the full folder list.
 - When there are no folders, shows the shared empty-state title.
 
@@ -198,6 +202,138 @@ Dashboard tab: a status summary first, then the user's folders, then device inte
   sit inside a `<details>` element collapsed by default.
 - When `nodeInfoError` is set, shows the error message inside the details.
 - When neither is available, shows a "fetching" loading message inside the details.
+
+### Empty and Degraded States
+
+- **HOME-001 (MUST).** A reachable node that owns no folders renders the fresh-node block — a
+  heading, one sentence and the two primary actions ("Udostępnij folder", "Dodaj z linku") —
+  instead of an empty folder list. A node that has not answered renders the degraded banner
+  instead: the fresh-node block is a state of a reachable node, never of an unknown one. Bound
+  test: `packages/web/src/client/components/__tests__/OverviewTab.test.mts` § "offers the two
+  primary actions on a fresh node" and § "keeps the fresh-node state off a node that never
+  answered".
+- **HOME-002 (MUST).** While the node is unreachable the tab renders a banner naming the time of
+  the last successful poll, keeps the last known rows on screen, and disables no control it can
+  still serve locally. Bound test: `packages/web/src/client/components/__tests__/OverviewTab.test.mts`
+  § "shows a degraded banner naming the last known state".
+- **HOME-003 (MUST).** A node that owns folders but has no device with access renders a banner
+  saying so above the folder list; the banner disappears as soon as any folder reports a device.
+  Bound test: `packages/web/src/client/components/__tests__/OverviewTab.test.mts` § "shows the
+  no-devices banner when the node owns folders but no device is connected" and § "hides the
+  no-devices banner once a device has access".
+
+---
+
+## Attention Queue
+
+The queue above the folder list answers "does anything need me?" and stays empty when nothing
+does. It is derived client-side from the folder list, the per-folder conflict and sync-progress
+reports, and the issued-invite list; it adds no endpoint.
+
+### Contents
+
+- **ATTN-001 (MUST).** The queue renders above the folder list and carries one row per cause: a
+  folder with sync conflicts (with the conflict count), a folder whose sync reports `isError`
+  (with the backend message), a folder whose sync stopped advancing, and an invite that expires
+  inside the window. Each row names its folder and offers exactly one action — `Rozwiąż` for
+  conflicts, `Sprawdź` for a sync error or a stall, `Pokaż` for an invite. Bound tests:
+  `packages/web/src/client/home/attentionQueue.test.mts` § "reports one conflict row per folder
+  with its count, even when the folder is not rendered" and § "reports a sync error with the
+  backend message"; `packages/web/src/client/components/__tests__/OverviewTab.test.mts` § "renders
+  the attention queue above the folder list".
+- **ATTN-002 (MUST).** An empty queue draws nothing at all — no container, no border, no "all
+  good" card, no heading. Bound tests: `packages/web/src/client/components/__tests__/AttentionQueue.test.mts`
+  § "renders nothing when the queue is empty"; `packages/web/src/client/components/__tests__/OverviewTab.test.mts`
+  § "draws no queue at all when nothing needs attention".
+- **ATTN-003 (MUST).** A conflict or a sync error on any folder reaches the queue without that
+  folder being open, and without the folder being one of the three rows the home page renders.
+  Bound test: `packages/web/src/client/home/attentionQueue.test.mts` § "reports one conflict row
+  per folder with its count, even when the folder is not rendered".
+- **ATTN-004 (MUST).** The queue announces its size through exactly one polite live region whose
+  text is a function of the item count alone, so a re-render with the same count is silent. Bound
+  test: `packages/web/src/client/components/__tests__/AttentionQueue.test.mts` § "announces the
+  total through one polite status element" and § "keeps the live text a function of the count
+  only, so a re-render of the same count is silent".
+- **ATTN-005 (MUST).** Home-page polling stays under 3 requests per second with 20 folders, and
+  stops entirely while the tab is hidden. Bound tests: `packages/web/src/client/home/homeSummaryStore.test.mts`
+  § "keeps the worst-case rate under 3 req/s at 20 folders", § "pauses every poll while the tab is
+  hidden" and § "stops polling when the summary is not active".
+- **ATTN-006 (MUST).** Folders are ordered by their latest activity event, newest first; folders
+  with no activity keep their incoming order after the rest. Bound test:
+  `packages/web/src/client/home/attentionQueue.test.mts` § "orderSharesByActivity".
+
+### Thresholds
+
+The queue's windows come from `specs/personas.md` § "Attention Queue Thresholds" and
+`specs/sync-reconciliation.md` § "Watcher Restoration on Startup", never from a local constant
+chosen at the call site:
+
+| Cause                  | Enters the queue                                                                                                                           | Source                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Conflict               | immediately, one row per folder with the count                                                                                             | personas § "Attention Queue Thresholds"                |
+| Sync error (`isError`) | immediately, with the backend message                                                                                                      | personas § "Attention Queue Thresholds"                |
+| Stall                  | when a non-terminal phase's `updatedAt` is older than 300 s — the supervisor's own rebuild ceiling, past which recovery has been attempted | sync-reconciliation § "Watcher Restoration on Startup" |
+| Invite                 | when it expires within 48 h; an invite with no expiry never enters                                                                         | personas § "Attention Queue Thresholds"                |
+| Row cap                | five rows plus `+N`                                                                                                                        | personas § "Attention Queue Thresholds"                |
+
+An offline device does not enter the queue in phase 1: the API carries no last-seen timestamp, so
+the 24 h rule in the personas spec waits for the overview endpoint.
+
+---
+
+## Swarm Chip
+
+A compact per-folder status pill in the folder rows.
+
+- **SWARM-001 (MUST).** The chip reports the folder's device count, how many of them have a known
+  transport (`●`) against how many are authorized but unconfirmed (`○`), the aggregate transfer
+  direction (`▲` upload, `▼` download, `⇅` two-way, `—` idle) and the aggregate connection path
+  (`⇄` direct, `↻` relay, `?` unknown). Bound tests:
+  `packages/web/src/client/home/swarmSummary.test.mts` § "counts a known transport as connected
+  and an unknown one as authorized only" and § "aggregates direction: any upload plus any download
+  is two-way"; `packages/web/src/client/components/__tests__/SwarmChip.test.mts` § "draws filled
+  and hollow dots for connected and authorized devices".
+- **SWARM-002 (MUST).** Every glyph is decoration over text: the chip carries an accessible name
+  that spells out the folder, the device count, the connected count, the direction and the path,
+  and a folder with no devices shows words rather than an empty dot run. Colour is never the only
+  signal. Bound tests: `packages/web/src/client/components/__tests__/SwarmChip.test.mts` § "spells
+  every dimension out in the accessible name", § "says so when the folder has no devices" and §
+  "never relies on colour: the visible text names the state".
+- **SWARM-003 (MUST).** Direction and path glyphs are disjoint sets, so a reader can tell which
+  dimension a glyph belongs to. Bound test: `packages/web/src/client/home/swarmSummary.test.mts`
+  § "never reuses a glyph between the two dimensions".
+
+---
+
+## Network View
+
+The `Sieć` tab: one row per folder with its role, devices, direction, sync state and last
+activity, reachable from the health line and from the command palette.
+
+- **NETVIEW-001 (MUST).** The view renders a real `<table>` at `md` and above and a list below it,
+  with the same fields in both: folder, role, devices, direction, sync and last activity. The role
+  is derived from the joined-invite list. There is no byte, rate, ETA or ratio column — the peer
+  payload carries no counters and throughput is never derived from item counts. Bound tests:
+  `packages/web/src/client/components/__tests__/NetworkView.test.mts` § "renders a real table with
+  the six columns and no throughput column", § "renders a list for the mobile layout with the same
+  fields" and § "derives the role from the joined-invite list".
+- **NETVIEW-002 (MUST).** Each row expands through a control carrying `aria-expanded` and
+  `aria-controls`, revealing the folder's sync status and its device list. The device list is
+  read-only here: no revoke control is offered outside the folder details. Bound tests:
+  `packages/web/src/client/components/__tests__/NetworkView.test.mts` § "starts collapsed with
+  aria-expanded=false", § "expands a row into the sync status and the device list", § "points
+  aria-controls at the region it expands" and § "offers no revoke control in the read-only device
+  list".
+- **NETVIEW-003 (MUST).** A folder with no activity and a folder with no devices each say so in
+  words rather than rendering an empty cell. Bound tests:
+  `packages/web/src/client/components/__tests__/NetworkView.test.mts` § "says so when a folder has
+  no activity" and § "shows the device count, direction and sync state per folder".
+
+### Spec Links
+
+- Queue thresholds: see `specs/personas.md § "Attention Queue Thresholds"`.
+- Stall ceiling: see `specs/sync-reconciliation.md § "Watcher Restoration on Startup"`.
+- Progress snapshot lifetime: see `specs/sync-reconciliation.md § "Sync Progress Reporting"` (SYNC-014).
 
 ---
 

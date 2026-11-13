@@ -13,6 +13,9 @@ const MOCK_SCHEMAS = {
 	shareConflicts: z.array(schemas.SyncConflictRecord),
 	shareSyncProgress: schemas.ShareSyncProgressResponse,
 	"tickets/issued": z.array(schemas.IssuedTicketRecord),
+	"tickets/joined": z.array(schemas.JoinedTicketRecord),
+	activity: z.array(schemas.ActivityEvent),
+	peers: z.array(schemas.PeerSessionResponse),
 } satisfies Record<string, z.ZodType>;
 
 export type MockedEndpoint = keyof typeof MOCK_SCHEMAS;

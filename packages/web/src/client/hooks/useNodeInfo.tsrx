@@ -3,7 +3,9 @@ import type { NodeInfo } from "../api-contracts.mts";
 import { apiDataClient } from "../api-data.mts";
 import { startPolling } from "../utils/polling.mts";
 
-export function useNodeInfo() {
+/** Node info plus, unless `poll: false`, the 8 s node poll. */
+export function useNodeInfo(options: { poll?: boolean } = {}) {
+  const poll = options.poll ?? true;
   const nodeInfo = track<NodeInfo | null>(null);
   const nodeInfoError = track<string | null>(null);
 
@@ -18,6 +20,7 @@ export function useNodeInfo() {
   }
 
   effect(() => {
+    if (!poll) return;
     return startPolling(refreshNodeInfo, 8000);
   });
 

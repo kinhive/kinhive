@@ -15,6 +15,7 @@ export const pl: Dictionary = {
 	"nav.shared": "Udostępnione mi",
 	"nav.links": "Zaproszenia",
 	"nav.people": "Osoby z dostępem",
+	"nav.network": "Sieć",
 	"nav.settings": "Lokalizacje",
 	"nav.group.folders": "Foldery",
 	"nav.group.access": "Dostęp",
@@ -182,6 +183,50 @@ export const pl: Dictionary = {
 	"overview.addresses": "Znane adresy",
 	"overview.watchers": "Aktywni obserwujący",
 	"overview.fetching": "Pobieranie stanu urządzenia…",
+	"overview.network": "Pokaż sieć",
+	"overview.freshTitle": "Zacznij tutaj",
+	"overview.freshBody":
+		"Udostępnij folder z tego urządzenia albo dodaj folder z cudzego linku zaproszenia.",
+	"overview.noDevices":
+		"Żadne inne urządzenie nie jest jeszcze połączone. Udostępnione foldery zostają na tym urządzeniu, dopóki ktoś nie dołączy.",
+
+	"attention.title": "Wymaga uwagi",
+	"attention.syncError": "Synchronizacja nie powiodła się",
+	"attention.stalled": "Synchronizacja stanęła",
+	"attention.invite": "Zaproszenie wygasa {date}",
+	"attention.resolve": "Rozwiąż",
+	"attention.inspect": "Sprawdź",
+	"attention.show": "Pokaż",
+	"attention.more": "Jeszcze {count}",
+	"attention.summary": "Wymaga uwagi: {count}",
+	"attention.folder": "Folder: {name}",
+
+	"swarm.none": "Brak urządzeń",
+	"swarm.label":
+		"{folder}: urządzenia {devices}, połączone {connected}, {direction}, {path}",
+	"swarm.devices": "Urządzenia: {count}",
+	"swarm.connected": "Połączone: {count}",
+
+	"network.title": "Sieć",
+	"network.intro":
+		"Każdy folder z informacją, z kim jest udostępniony, w którą stronę płyną zmiany i kiedy ostatnio coś się zmieniło.",
+	"network.folder": "Folder",
+	"network.role": "Rola",
+	"network.role.owner": "Udostępniony przeze mnie",
+	"network.role.joined": "Dołączony",
+	"network.devices": "Urządzenia",
+	"network.direction": "Kierunek",
+	"network.sync": "Synchronizacja",
+	"network.lastActivity": "Ostatnia aktywność",
+	"network.empty": "Brak folderów do pokazania.",
+	"network.expand": "Pokaż szczegóły",
+	"network.collapse": "Ukryj szczegóły",
+	"network.noActivity": "Brak aktywności",
+	"network.noDevices": "Brak urządzeń",
+
+	"degraded.banner":
+		"Brak połączenia z tym urządzeniem. Pokazujemy ostatni znany stan z {time}.",
+	"degraded.stale": "stan z {time}",
 
 	"peers.empty": "Nikt jeszcze nie jest połączony.",
 	"peers.path": "Ścieżka:",

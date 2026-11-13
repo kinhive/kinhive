@@ -3,7 +3,9 @@ import type { IssuedTicket, JoinedTicket } from "../api-contracts.mts";
 import { apiDataClient } from "../api-data.mts";
 import { startPolling } from "../utils/polling.mts";
 
-export function useTickets() {
+/** Ticket lists plus, unless `poll: false`, the 8 s ticket poll. */
+export function useTickets(options: { poll?: boolean } = {}) {
+  const poll = options.poll ?? true;
   const issuedTickets = track<IssuedTicket[]>([]);
   const joinedTickets = track<JoinedTicket[]>([]);
   const ticketsError = track<string | null>(null);
@@ -32,6 +34,7 @@ export function useTickets() {
   }
 
   effect(() => {
+    if (!poll) return;
     return startPolling(refreshTickets, 8000);
   });
 
