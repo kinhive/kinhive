@@ -430,21 +430,29 @@ hand (also after a `scripts/hot-patch.sh` deploy) with:
 deploy gate — /opt/kinhive
 
 gate           result detail
-images         PASS  backend ghcr.io/kinhive/kinhive-backend@sha256:… (recorded in .env)
-images         PASS  web ghcr.io/kinhive/kinhive-web@sha256:… (recorded in .env)
-binary         PASS  kinhive-backend matches the recorded image (3f2a91c4e7bd)
-data           PASS  /data/iroh is the named volume kinhive_backend-data; identity and event store present
-relay          PASS  https://euc1-1.relay.n0.iroh.link./; no iroh-canary lines since start
-connectionpath PASS  2 peer(s): 2 direct, 0 relay
+images         PASS backend ghcr.io/kinhive/kinhive-backend@sha256:… (recorded in .env)
+images         PASS web ghcr.io/kinhive/kinhive-web@sha256:… (recorded in .env)
+binary         PASS kinhive-backend matches the recorded image (3f2a91c4e7bd)
+data           PASS /data/iroh is the named volume kinhive_backend-data; identity and event store present
+relay          PASS https://euc1-1.relay.n0.iroh.link./; no iroh-canary lines since start
+connectionpath WARN 2 peer(s): 1 direct, 0 relay, 1 unknown; syncState completed=1, idle=1
 ```
 
-| Gate             | Measures                                                                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `images`         | the digest the container runs against the digest the host recorded in `.env` (or in `deploy-state.json` when `.env` has none); a tag or a missing record fails |
-| `binary`         | the container's `kinhive-backend` against the recorded image's — `WARN` means a hot-patched build, so the digest no longer describes the running code          |
-| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                                        |
-| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                                              |
-| `connectionpath` | no known peer reports `connectionPath: unknown`; `SKIP` while no peer has joined                                                                               |
+| Gate             | Measures                                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `images`         | the digest the container runs against the digest the host recorded in `.env` (or in `deploy-state.json` when `.env` has none); a tag or a missing record fails                       |
+| `binary`         | the container's `kinhive-backend` against the recorded image's — `WARN` means a hot-patched build, so the digest no longer describes the running code                                |
+| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                                                              |
+| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                                                                    |
+| `connectionpath` | each peer's `connectionPath` and `syncState`; `WARN` on `unknown` (an idle peer) or a relay-only set, `FAIL` when a peer reports `syncState: error`, `SKIP` while no peer has joined |
+
+`connectionPath` is advisory: it names the path a live connection selected, and falls back to the
+peer's open addresses, so a peer that is idle at probe time reports `unknown`
+(`specs/endpoint-runtime.md` § Connection Path Reporting, CONNPATH-003) — the normal state seconds
+after a restart. The gate therefore reports it and does not fail on it. The transport is judged by
+the peer's own `syncState` instead: `error` means the content this peer should have replicated
+could not be fetched, which is a broken transport whatever the path says. A relay-only peer set is
+a warning — a degraded path, not a broken one (§ Live direct-path gate).
 
 The `images` gate is what makes the host record binding: the compose defaults are `:latest`, so
 only the `.env` digest (or the release record) can tell a correctly recreated stack from one that

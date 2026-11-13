@@ -9,7 +9,9 @@
 #   binary          the backend binary in the container equals the recorded image's
 #   data            /data/iroh is the named data volume, with no anonymous volume
 #   relay           the endpoint uses the production n0 relay, never the canary set
-#   connectionpath  every known peer reports a real transport path
+#   connectionpath  each known peer's transport path (advisory) and sync state;
+#                   an idle peer reads `unknown`, a peer whose sync reports an
+#                   error fails the gate
 #
 # Read-only: docker inspect/cp/logs/exec and the backend API (through the web
 # container when the API has no host listener), never a restart or a recreate.
@@ -17,14 +19,19 @@
 #
 # Usage:
 #   deploy-gate.sh [--dir <deployment dir>] [--only <gate[,gate]>]
+#   deploy-gate.sh --connectionpath-verdict < peers.json
 #
 # `--dir` defaults to the directory holding this script (the Ansible role
 # installs it next to the compose file). `--only` is a diagnostic aid for
-# measuring one gate at a time.
+# measuring one gate at a time. `--connectionpath-verdict` prints the
+# connectionpath verdict for a `GET /api/peers` document on stdin and exits
+# under the same rule a live run applies, so the decision is testable without a
+# host.
 set -uo pipefail
 
 DIR=""
 ONLY=""
+CONNECTIONPATH_VERDICT=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --dir)
@@ -35,8 +42,12 @@ while [ $# -gt 0 ]; do
             ONLY="${2:?--only needs a value}"
             shift 2
             ;;
+        --connectionpath-verdict)
+            CONNECTIONPATH_VERDICT=1
+            shift
+            ;;
         -h | --help)
-            sed -n '2,23p' "$0"
+            sed -n '2,29p' "$0"
             exit 0
             ;;
         *)
@@ -74,6 +85,70 @@ selected() {
     esac
     return 1
 }
+
+# connectionpath_verdict < peers.json — prints "<verdict>\t<detail>" for a
+# `GET /api/peers` document.
+#
+# `connectionPath` is advisory: it is inferred from a live connection's selected
+# path and otherwise from the peer's open addresses, so a peer that is idle at
+# probe time reports `unknown` (specs/endpoint-runtime.md § Connection Path
+# Reporting, CONNPATH-003). Failing a deploy on that value fails a healthy host,
+# so the transport is judged by the peer's own sync verdict instead: a peer
+# reporting `syncState=error` is one whose replicated content could not be
+# fetched, which is a broken transport regardless of how the connection looks.
+# A relay-only peer set stays a warning — a degraded path, not a broken one.
+connectionpath_verdict() {
+    python3 -c '
+import json
+import sys
+
+try:
+    peers = json.load(sys.stdin)
+except ValueError:
+    print("FAIL\tGET /api/peers did not return a JSON document")
+    sys.exit(0)
+if not isinstance(peers, list):
+    print("FAIL\tGET /api/peers did not return a peer list")
+    sys.exit(0)
+if not peers:
+    print("SKIP\tno peers joined yet")
+    sys.exit(0)
+
+paths = [peer.get("connectionPath") or "unknown" for peer in peers]
+states = [peer.get("syncState") or "unknown" for peer in peers]
+summary = "%d peer(s): %d direct, %d relay, %d unknown; syncState %s" % (
+    len(peers),
+    paths.count("direct"),
+    paths.count("relay"),
+    paths.count("unknown"),
+    ", ".join("%s=%d" % (state, states.count(state)) for state in sorted(set(states))),
+)
+
+failed = [peer.get("peerId") or "?" for peer, state in zip(peers, states) if state == "error"]
+if failed:
+    print("FAIL\t%d of %d peer(s) report syncState=error (%s)" % (
+        len(failed), len(peers), ", ".join(failed[:3])))
+elif "unknown" in paths:
+    print("WARN\t" + summary)
+elif "direct" in paths:
+    print("PASS\t" + summary)
+else:
+    print("WARN\t" + summary + " (relay-only)")
+'
+}
+
+if [ -n "$CONNECTIONPATH_VERDICT" ]; then
+    verdict=$(connectionpath_verdict)
+    case "$verdict" in
+        *$'	'*) ;;
+        *)
+            verdict="FAIL"$'	'"the verdict function produced no result"
+            ;;
+    esac
+    printf '%s\n' "$verdict"
+    [ "${verdict%%$'	'*}" = FAIL ] && exit 1
+    exit 0
+fi
 
 compose() { (cd "$DIR" && docker compose -f "$COMPOSE_FILE" "$@"); }
 container_of() { compose ps -q "$1" 2>/dev/null | head -n1; }
@@ -380,19 +455,7 @@ gate_connectionpath() {
         record connectionpath FAIL "GET /api/peers did not answer (host port $API_PORT or the web container's upstream)"
         return
     fi
-    verdict=$(printf '%s' "$body" | python3 -c '
-import json, sys
-
-paths = [peer.get("connectionPath", "unknown") for peer in json.load(sys.stdin)]
-if not paths:
-    print("SKIP\tno peers joined yet")
-elif "unknown" in paths:
-    print("FAIL\t%d of %d peer(s) report connectionPath=unknown" % (paths.count("unknown"), len(paths)))
-elif "direct" in paths:
-    print("PASS\t%d peer(s): %d direct, %d relay" % (len(paths), paths.count("direct"), paths.count("relay")))
-else:
-    print("WARN\t%d peer(s), all relay" % len(paths))
-')
+    verdict=$(printf '%s' "$body" | connectionpath_verdict)
     record connectionpath "${verdict%%$'\t'*}" "${verdict#*$'\t'}"
 }
 
