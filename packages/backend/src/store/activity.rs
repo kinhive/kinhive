@@ -26,6 +26,10 @@ pub enum ActivityEventKind {
     NameNotMaterialized,
     /// Expired pending invite links were pruned past their retention window.
     InviteLinksPruned,
+    /// A mirrored path was removed from disk while staying in the selection.
+    PathFreed,
+    /// A freed path was materialized on disk again.
+    PathRestored,
 }
 
 #[derive(Serialize, ToSchema, Clone)]

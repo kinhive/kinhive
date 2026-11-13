@@ -47,6 +47,10 @@ async fn read_selection_text(root: &std::path::Path) -> Result<Option<String>, A
 }
 
 /// Manifest paths of the share, used to report what each rule matches.
+///
+/// A freed path is part of the manifest: it is still selected, it just has no
+/// local file, so the selection tree can tell it apart from a path the
+/// selection never included.
 async fn manifest_paths(state: &AppState, share_id: &str) -> Result<Vec<String>, AppError> {
     let entries = state
         .mirror_state
@@ -58,12 +62,18 @@ async fn manifest_paths(state: &AppState, share_id: &str) -> Result<Vec<String>,
         .list_available_entries(share_id)
         .await
         .map_err(|e| AppError::internal(format!("failed to list available entries: {e}")))?;
+    let freed = state
+        .mirror_state
+        .list_freed_entries(share_id)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to list freed entries: {e}")))?;
 
     let mut paths: BTreeSet<String> = entries
         .into_iter()
         .map(|entry| entry.relative_path)
         .collect();
     paths.extend(available.into_iter().map(|entry| entry.relative_path));
+    paths.extend(freed.into_iter().map(|entry| entry.relative_path));
     Ok(paths.into_iter().collect())
 }
 

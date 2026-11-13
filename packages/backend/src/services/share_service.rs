@@ -535,6 +535,7 @@ pub async fn sync_read_mirror_once(
             crate::reconciler::ReconciliationAction::Delete { .. } => None,
             // Metadata-only actions write no content and touch no file.
             crate::reconciler::ReconciliationAction::MarkAvailable { .. }
+            | crate::reconciler::ReconciliationAction::MarkFreed { .. }
             | crate::reconciler::ReconciliationAction::Forget { .. } => None,
         };
 
@@ -582,6 +583,7 @@ pub async fn sync_read_mirror_once(
             }
             crate::reconciler::ReconciliationAction::Delete { .. }
             | crate::reconciler::ReconciliationAction::MarkAvailable { .. }
+            | crate::reconciler::ReconciliationAction::MarkFreed { .. }
             | crate::reconciler::ReconciliationAction::Forget { .. } => None,
         };
 

@@ -46,6 +46,7 @@ pub(super) fn action_wire_path(action: &ReconciliationAction) -> String {
         ReconciliationAction::Create { relative_path, .. }
         | ReconciliationAction::Update { relative_path, .. }
         | ReconciliationAction::MarkAvailable { relative_path, .. }
+        | ReconciliationAction::MarkFreed { relative_path, .. }
         | ReconciliationAction::Forget { relative_path }
         | ReconciliationAction::Delete { relative_path } => relative_path.clone(),
         ReconciliationAction::Rename { to_path, .. } => to_path.clone(),

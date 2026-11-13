@@ -485,7 +485,8 @@ mod tests {
                 ReconciliationAction::Delete { relative_path }
                 | ReconciliationAction::Forget { relative_path }
                 | ReconciliationAction::Create { relative_path, .. }
-                | ReconciliationAction::MarkAvailable { relative_path, .. } => {
+                | ReconciliationAction::MarkAvailable { relative_path, .. }
+                | ReconciliationAction::MarkFreed { relative_path, .. } => {
                     vec![relative_path.as_str()]
                 }
                 ReconciliationAction::Update { relative_path, .. } => vec![relative_path.as_str()],
@@ -512,6 +513,16 @@ mod tests {
             share_id: share_id.to_string(),
             relative_path: path.to_string(),
             path_kind: PathKind::Available,
+            content_hash: Some(hash.to_string()),
+            last_seen_revision: Some(rev.to_string()),
+        }
+    }
+
+    fn freed_entry(share_id: &str, path: &str, hash: &str, rev: &str) -> MirrorEntry {
+        MirrorEntry {
+            share_id: share_id.to_string(),
+            relative_path: path.to_string(),
+            path_kind: PathKind::Freed,
             content_hash: Some(hash.to_string()),
             last_seen_revision: Some(rev.to_string()),
         }
@@ -638,6 +649,82 @@ mod tests {
             "an already-mirrored path stays as it is: {:?}",
             plan.actions
         );
+    }
+
+    /// A freed path is not re-materialized by a cycle even though the selection
+    /// includes it, and an owner version published meanwhile only refreshes its
+    /// metadata: the row must not become `Available`, which the selection
+    /// re-materializes.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Freeing a Mirrored Path" (SYNC-018)
+    #[test]
+    fn a_freed_path_is_not_replanned() {
+        let unchanged = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![freed_entry("s1", "big.iso", "hash-1", "r1")],
+            incoming_manifest: vec![make_manifest_entry("big.iso", "hash-1", "r1")],
+            known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
+        };
+        let plan = plan_reconciliation_with_config(unchanged, ReconcilerConfig::low_memory());
+        assert!(
+            plan.actions.is_empty(),
+            "a freed path the selection includes must not be re-planned: {:?}",
+            plan.actions
+        );
+
+        let changed = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![freed_entry("s1", "big.iso", "hash-1", "r1")],
+            incoming_manifest: vec![make_manifest_entry("big.iso", "hash-2", "r2")],
+            known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
+        };
+        let plan = plan_reconciliation_with_config(changed, ReconcilerConfig::low_memory());
+        assert_eq!(plan.actions.len(), 1, "{:?}", plan.actions);
+        assert!(
+            matches!(
+                &plan.actions[0],
+                ReconciliationAction::MarkFreed {
+                    relative_path,
+                    content_hash,
+                    last_seen_revision,
+                } if relative_path == "big.iso"
+                    && content_hash == "hash-2"
+                    && last_seen_revision == "r2"
+            ),
+            "a new owner version refreshes the freed row's metadata: {:?}",
+            plan.actions
+        );
+        assert!(
+            !plan.actions.iter().any(|a| matches!(
+                a,
+                ReconciliationAction::Create { .. } | ReconciliationAction::MarkAvailable { .. }
+            )),
+            "a freed path must never become a fetch or an available row: {:?}",
+            plan.actions
+        );
+    }
+
+    /// A freed path the owner stops sharing is forgotten, never deleted: there
+    /// is no local file behind it, so a delete would be a tombstone for nothing.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Freeing a Mirrored Path" (SYNC-018)
+    #[test]
+    fn a_freed_path_that_disappears_is_forgotten() {
+        let input = ReconciliationInput {
+            share_id: "s1".to_string(),
+            current_tracked_entries: vec![freed_entry("s1", "big.iso", "hash-1", "r1")],
+            incoming_manifest: vec![],
+            known_local_extras: vec![],
+            selection: SelectionMatcher::empty(),
+        };
+        let plan = plan_reconciliation_with_config(input, ReconcilerConfig::low_memory());
+        assert_eq!(plan.actions.len(), 1, "{:?}", plan.actions);
+        assert!(matches!(
+            &plan.actions[0],
+            ReconciliationAction::Forget { relative_path } if relative_path == "big.iso"
+        ));
     }
 
     /// An available path the owner stops sharing is forgotten, never deleted.

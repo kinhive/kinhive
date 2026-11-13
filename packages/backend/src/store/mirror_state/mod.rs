@@ -23,6 +23,14 @@ pub enum PathKind {
     /// path is selected out by the local `.kinhive-select`, so the row carries
     /// the content hash and revision without a local file behind it.
     Available,
+    /// A mirrored path whose local file was removed on purpose. The row keeps
+    /// the content hash and revision, so the path stays part of the selection
+    /// and a restore costs no network fetch while the blob is still stored.
+    ///
+    /// Distinct from [`Self::Available`] because the reconciler re-materializes
+    /// an available path the selection includes: a freed path must survive a
+    /// cycle untouched until the user restores it.
+    Freed,
     /// Unknown path kind from a newer protocol version.
     Unknown,
 }
@@ -33,6 +41,7 @@ impl PathKind {
             PathKind::Mirrored => "mirrored",
             PathKind::LocalExtra => "local_extra",
             PathKind::Available => "available",
+            PathKind::Freed => "freed",
             PathKind::Unknown => "unknown",
         }
     }
@@ -42,6 +51,7 @@ impl PathKind {
             "mirrored" => Ok(PathKind::Mirrored),
             "local_extra" => Ok(PathKind::LocalExtra),
             "available" => Ok(PathKind::Available),
+            "freed" => Ok(PathKind::Freed),
             other => {
                 tracing::warn!(kind = other, "unknown path kind, treating as Unknown");
                 Ok(PathKind::Unknown)
@@ -166,7 +176,7 @@ impl MirrorEntryCursor {
                 SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
                 FROM mirror_entries
                 WHERE share_id = ?1
-                  AND path_kind IN ('mirrored', 'available')
+                  AND path_kind IN ('mirrored', 'available', 'freed')
                   AND relative_path > ?2
                 ORDER BY relative_path ASC
                 LIMIT ?3
@@ -194,7 +204,7 @@ impl MirrorEntryCursor {
                 SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
                 FROM mirror_entries
                 WHERE share_id = ?1
-                  AND path_kind IN ('mirrored', 'available')
+                  AND path_kind IN ('mirrored', 'available', 'freed')
                 ORDER BY relative_path ASC
                 LIMIT ?2
                 ",
@@ -676,6 +686,31 @@ impl MirrorStateStore {
             "SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
              FROM mirror_entries
              WHERE share_id = ?1 AND path_kind = 'available'
+             ORDER BY relative_path ASC",
+        )?;
+        let rows = stmt.query_map(params![share_id], |row| {
+            Ok(MirrorEntry {
+                share_id: row.get(0)?,
+                relative_path: row.get(1)?,
+                path_kind: PathKind::from_str(&row.get::<_, String>(2)?).map_err(to_sql_err)?,
+                content_hash: row.get(3)?,
+                last_seen_revision: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// Every `Freed` entry of a share: a path the user removed from disk while
+    /// keeping it in the selection.
+    ///
+    /// The row still carries the content hash and revision, so a restore can
+    /// materialize the current version without consulting the document.
+    pub async fn list_freed_entries(&self, share_id: &str) -> Result<Vec<MirrorEntry>> {
+        let connection = self.connection.lock().await;
+        let mut stmt = connection.prepare(
+            "SELECT share_id, relative_path, path_kind, content_hash, last_seen_revision
+             FROM mirror_entries
+             WHERE share_id = ?1 AND path_kind = 'freed'
              ORDER BY relative_path ASC",
         )?;
         let rows = stmt.query_map(params![share_id], |row| {

@@ -229,6 +229,54 @@ rewind and no watermark to store.
   `an_invalid_selection_is_rejected_without_writing`,
   `a_share_without_a_mirror_root_answers_404`).
 
+## § Freeing a Mirrored Path
+
+<!-- Informed by: https://github.com/kinhive/kinhive/issues/406 -->
+
+A read mirror may hold a path the user no longer needs on disk while still wanting it in the
+selection. Freeing is that action: it removes the local file and keeps the path in the manifest,
+so reclaiming disk does not mean dropping the path and re-fetching it later.
+
+Freeing is a **local disk decision**, not a right: it changes nothing about what this node is
+authorized to read, and it needs no protocol permission. The Space's blob store is untouched — the
+projection row keeps its content hash, so the reclaim live set still counts the blob — and the row
+moves to `PathKind::Freed`, which keeps the content hash and revision without a local file behind
+it. `Freed` is an app-local projection kind, never a protocol type.
+
+- **SYNC-017 (MUST).** `POST /api/shareFreePath` with `{shareId, relativePath}` removes the mirrored
+  file from the read-mirror root, leaves the Space's blob store untouched, and marks the row
+  `Freed`. The response states the bytes actually freed and whether this node still stores the
+  content, worded as a per-node consequence of serving being off by default — a read mirror serves
+  no content unless it activates serving, so the retained blob is a local fetch cache and a
+  possession proof, never a guarantee to other peers. The endpoint **refuses a write-capable share**
+  with one error naming why: the watcher on such a share watches the same root, and its full scan
+  treats "tracked but not on disk" as removed, so freeing there would publish a tombstone and
+  delete the path for the owner and every member. `WatcherManager::has_watcher` is the check, not
+  the presence of a read-mirror root, which `start_bidirectional_sync` persists too. Freeing a path
+  that is not mirrored, or whose file is already gone, succeeds idempotently and records no
+  conflict; freeing one path never touches another path that shares its content hash.
+- **SYNC-018 (MUST).** A freed path is not re-materialized by a sync cycle: the reconciler emits no
+  `Create` for a `Freed` row, because `Create` is what a selection change uses to materialize an
+  `Available` row and reusing that kind would make the next cycle undo the free. An owner version
+  published while the path is freed refreshes the row's content hash and revision (a metadata-only
+  `MarkFreed` action) so a later restore materializes the current version; a path the owner stops
+  sharing is forgotten rather than deleted, exactly like an `Available` row. The path stays in the
+  manifest: `GET /api/shares/{id}/selection` counts it as selected, and
+  `GET /api/shares/{id}/freed` lists it with its content hash and revision, so a selection tree can
+  tell "freed" from "never selected". Restoring is explicit — `POST /api/shareRestorePath` flips
+  the row back to `Mirrored` and materializes the document's current version, and that restore
+  performs no network fetch while the blob is still in this node's store.
+  Enforcing tests: `packages/backend/tests/mirror_free.rs`
+  (`freeing_a_path_leaves_the_blob_in_the_store`, `a_freed_path_is_not_replanned`,
+  `restoring_a_freed_path_fetches_nothing`, `freeing_a_missing_path_is_idempotent`,
+  `freeing_a_path_on_a_write_share_is_refused`,
+  `freeing_a_path_does_not_touch_a_sibling_with_the_same_hash`,
+  `a_freed_path_stays_in_the_selection`,
+  `the_free_response_does_not_promise_a_protocol_guarantee`),
+  `reconciler::plan::tests` (`a_freed_path_is_not_replanned`),
+  `services::mirror_free::tests` (`the_free_note_states_the_disk_result_and_the_local_cache`,
+  `human_bytes_scales_to_the_unit_that_reads_best`).
+
 ## § Zero-Byte File Handling
 
 <!-- Informed by: spdd/analysis/01-content-sharing-design.md, [User-story-8] -->

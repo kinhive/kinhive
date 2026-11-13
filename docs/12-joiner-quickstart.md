@@ -403,6 +403,41 @@ ls -la ./sync/from-owner
 du -sh ./sync/from-owner ./data/blobs
 ```
 
+### Freeing a mirrored path from disk
+
+A path you have already mirrored can be removed from your disk without dropping it from the
+selection. The file leaves `./sync/from-owner`, the path keeps its content hash and revision, and
+nothing is re-downloaded until you ask for it back:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer *** ./admin.token)" \
+  -H 'Content-Type: application/json' \
+  -d '{"shareId":"<space-id>","relativePath":"photos/raw/big.cr3"}' \
+  "http://127.0.0.1:3000/api/shareFreePath"
+```
+
+The response states how much disk the call actually reclaimed (`freedBytes`) and whether this node
+still holds the content (`blobRetained`). The blob stays in `./data/blobs` — it is this node's fetch
+cache, so restoring the path costs no download while it is there. That is a per-node consequence of
+serving being off by default, not a promise that other peers can fetch the content from you.
+
+Freeing is available on a **read mirror only**. A write-capable Space refuses the call: its watcher
+publishes a tombstone for a path that disappears from the root, which would delete the file for the
+owner and every member.
+
+Bring the path back with:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer *** ./admin.token)" \
+  -H 'Content-Type: application/json' \
+  -d '{"shareId":"<space-id>","relativePath":"photos/raw/big.cr3"}' \
+  "http://127.0.0.1:3000/api/shareRestorePath"
+```
+
+`fetchedFromNetwork` answers `false` when the content came out of your own store. `GET
+/api/shares/<space-id>/freed` lists every freed path with its hash and revision, so a path you freed
+stays distinguishable from one the selection never included.
+
 ### Reserved-name rule
 
 Only `.kinhive-select` at the **root** of a Space folder is treated as local selection policy:
