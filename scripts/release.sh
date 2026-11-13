@@ -16,7 +16,8 @@
 #   digests (docs/10-deployment.md § Releasing images).
 #
 #   --limit  run on a subset of the inventory (Ansible --limit).
-#   --check  Ansible check mode; the plan still pulls, so resolution is verified.
+#   --check  preview: resolve the tag on each host and print the plan, then stop
+#            on that host. No backup, no container recreated, no record written.
 #
 # Inventory: MIKRUS_INVENTORY (default <private-inventory>).
 set -euo pipefail

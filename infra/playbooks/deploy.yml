@@ -11,6 +11,10 @@
 # tags and digests live on the host, not in this repository
 # (docs/10-deployment.md § Releasing images). `scripts/release.sh deploy [tag]`
 # wraps this play.
+#
+# `--check` is a preview: the play still resolves the tag to digests on each host
+# and prints the plan, then ends that host before the backup, the recreate and
+# the record. Nothing on the host changes; an unresolvable tag still fails.
 - name: Deploy an image tag
   hosts: kinhive
   become: true

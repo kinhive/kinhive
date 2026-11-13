@@ -337,7 +337,14 @@ A release deploys a published image tag. `scripts/release.sh deploy` with no tag
 scripts/release.sh deploy                 # latest, every host in the private inventory
 scripts/release.sh deploy sha-1a2b3c4     # pin one published build instead
 scripts/release.sh deploy --limit host-a  # a subset of the inventory
+scripts/release.sh deploy sha-1a2b3c4 --check   # preview: resolve and print, change nothing
 ```
+
+`--check` (deploy and rollback) is a preview. The play still logs in, resolves the tag to digests
+on each host and prints the plan, then ends that host before the backup, the recreate and the
+record — so the host keeps running exactly what it ran, `deploy-state.json` is not touched and no
+archive is written. A tag that cannot be resolved still fails the play: the preview answers what
+the release would be, or why it cannot be.
 
 The tag is the input; the digest it resolves to is what the host records. `deploy` runs
 `playbooks/deploy.yml`, i.e. the same `kinhive` role as the full site play (which also defaults to

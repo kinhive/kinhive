@@ -174,6 +174,44 @@ check "the previous release keeps its digests" "$A_BACKEND" "$(state_field 'd["p
 check "the backend runs the new digest" "$B_BACKEND" "$(running_digest backend)"
 check "the deploy backed the data volume up" 1 "$(count_backups)"
 
+printf '\n== 3b. --check resolves the plan and changes nothing ==\n'
+record_sum=$(sha256sum "$DEPLOY/deploy-state.json" | cut -d' ' -f1)
+record_stamp=$(stat -c '%Y' "$DEPLOY/deploy-state.json")
+backend_cid=$(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q backend)
+web_cid=$(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q web)
+backups_before=$(count_backups)
+out=$(play -e kinhive_image_tag=sha-aaaaaaa --check); rc=$?
+check "the check run exits 0" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -30
+printf '%s\n' "$out" | grep -q 'deploying sha-aaaaaaa (tag)' && ok "the check run reports the plan" ||
+    bad "the check run does not report the plan: $(printf '%s\n' "$out" | grep -m1 'deploying' || printf '%s\n' "$out" | tail -5)"
+printf '%s\n' "$out" | grep -q -- "$B_BACKEND -> $A_BACKEND" && ok "the plan names the running and the incoming digest" ||
+    bad "the plan does not name both digests: $(printf '%s\n' "$out" | grep -m1 -- '->')"
+printf '%s\n' "$out" | grep -q 'check mode: the plan above is a preview' && ok "the check run says it stopped after the plan" ||
+    bad "the check run does not say it stopped after the plan"
+check "the record is byte-identical after the check run" "$record_sum" "$(sha256sum "$DEPLOY/deploy-state.json" | cut -d' ' -f1)"
+check "the record was not rewritten by the check run" "$record_stamp" "$(stat -c '%Y' "$DEPLOY/deploy-state.json")"
+check "the backend container was not recreated" "$backend_cid" "$(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q backend)"
+check "the web container was not recreated" "$web_cid" "$(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q web)"
+check "the check run took no backup" "$backups_before" "$(count_backups)"
+check "the record still names the deployed tag" sha-bbbbbbb "$(state_field 'd["current"]["tag"]')"
+
+printf '\n== 3c. a rollback preview reports the plan and changes nothing ==\n'
+out=$(play -e kinhive_rollback=true --check); rc=$?
+check "the rollback preview exits 0" 0 "$rc"
+printf '%s\n' "$out" | grep -q 'deploying sha-aaaaaaa (rollback)' && ok "the rollback preview reports the plan" ||
+    bad "the rollback preview does not report the plan: $(printf '%s\n' "$out" | grep -m1 'deploying' || printf '%s\n' "$out" | tail -5)"
+check "the rollback preview leaves the record byte-identical" "$record_sum" "$(sha256sum "$DEPLOY/deploy-state.json" | cut -d' ' -f1)"
+check "the rollback preview leaves the backend container in place" "$backend_cid" "$(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q backend)"
+
+printf '\n== 3d. a check run still fails on a tag that cannot be resolved ==\n'
+out=$(play -e kinhive_image_tag=sha-missing --check); rc=$?
+[ "$rc" -ne 0 ] && ok "the check run fails on an unresolvable tag" || bad "the check run passed on an unresolvable tag"
+printf '%s\n' "$out" | grep -qi 'cannot pull' && ok "the failure names the tag it could not resolve" ||
+    bad "the failure does not name the tag: $(printf '%s\n' "$out" | grep -iE 'fatal|msg' | tail -n3)"
+check "the failed check run leaves the record byte-identical" "$record_sum" "$(sha256sum "$DEPLOY/deploy-state.json" | cut -d' ' -f1)"
+check "the failed check run leaves the backend container in place" "$backend_cid" "$(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q backend)"
+
 printf '\n== 4. roll back ==\n'
 out=$(play -e kinhive_rollback=true); rc=$?
 check "the rollback passes its gates" 0 "$rc"
