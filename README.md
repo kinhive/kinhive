@@ -275,7 +275,7 @@ Filesystem watcher tuning (`packages/backend/src/fs/watcher_config.rs`):
 - `docs/11-synology-deployment.md` - running a node on a Synology NAS with a read-only source folder.
 - `docs/12-joiner-quickstart.md` - joiner quickstart: install, join a Space, verify and measure the sync.
 - `docs/e2e-sync-flow-diagram.md` - traced owner-to-joiner sync flow over a Space Invite.
-- `specs/` - living specifications for Space identity, sync, authorization, tickets, watcher behavior, UI, web infrastructure and deployment security, plus the conformance audit.
+- `specs/` - living specifications for Space identity, sync, authorization, tickets, watcher behavior, UI, personas, web infrastructure and deployment security, plus the conformance audit.
 - [GitHub issues](https://github.com/kinhive/kinhive/issues) - story cards (`type:story`) and the Projects board that mirrors them.
 - `spdd/` - SPDD process artifacts, prompts, reviews, and analysis.
 - `README.pl.md` - Polish translation of this document.

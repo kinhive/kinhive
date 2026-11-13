@@ -193,7 +193,7 @@ export const pl: Dictionary = {
 	"peers.emptyTitle": "Tylko Ty masz dostęp",
 	"peers.emptyBody":
 		"Utwórz link poniżej i udostępnij go osobie, której ufasz. Osoby, które dołączą, pojawią się tutaj ze swoim poziomem dostępu.",
-	"peers.person": "Osoba",
+	"peers.person": "Urządzenie",
 
 	"sync.syncing": "Synchronizowanie",
 	"sync.upToDate": "Aktualne",

@@ -61,6 +61,7 @@ group labels change only in `packages/web/src/client/navigation.mts`. Every key 
 | Join via Ticket        | `action.addFromLink`, `join.*`                             | Dodaj z linku / Dodaj folder z linku                 | Add from link / Add folder from link        |
 | Share a Folder         | `action.shareFolder`, `share.*`                            | Udostępnij folder / Udostępnij                       | Share folder / Share                        |
 | Peers                  | `nav.people`, `people.*`                                   | Osoby z dostępem                                     | People with access                          |
+| Participant (one peer) | `peers.person`                                             | Urządzenie                                           | Device                                      |
 | Revoke (peer)          | `people.revoke`                                            | Odbierz dostęp                                       | Remove access                               |
 | Revoke (ticket)        | `links.disable`                                            | Wyłącz link                                          | Turn off link                               |
 | Capability: Read/Write | `access.view`, `access.edit`                               | Tylko podgląd / Może edytować                        | View only / Can edit                        |
