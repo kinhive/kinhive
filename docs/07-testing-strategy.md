@@ -199,6 +199,8 @@ pnpm --filter @kinhive/web test:unit -- handleClick  # vitest pattern matching
 4. **Heavy Suite** — two legs in one matrix job, so a failure cancels its sibling: `integration` (Rust integration tests, then `pnpm test:ci`) and `docker` (image builds, then the compose e2e).
 5. **Docker Image Publish** — default branch only, from the images the `docker` leg built.
 
+`pnpm test:ci` opens with the shell harnesses under `scripts/tests/` (`test:scripts`, every `*.test.sh`), so the default-branch batch proves the deploy gate's verdicts and the CI path classifier in the same run as the rest of the gate. A pull request whose diff reaches no suite runs none of them — that needs a workflow step, not a script change.
+
 Default-branch runs are batched: an external dispatcher fires one `workflow_dispatch` once the branch has been quiet for three hours, so several merges validate in one run instead of one pipeline per push.
 
 ### Default-branch batch scoping

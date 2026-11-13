@@ -1,0 +1,6 @@
+## 2026-11-13 — fix(deploy): report connectionPath as advisory in the deploy gate
+
+- Scope: `scripts/deploy-gate.sh` (the `connectionpath` verdict extracted into `connectionpath_verdict` and a `--connectionpath-verdict` mode), `scripts/tests/deploy-gate-connectionpath.test.sh` (new), `package.json` (`test:scripts`, wired into `test:ci`), `docs/10-deployment.md` § Deployment gate, `docs/07-testing-strategy.md`.
+- Why lightweight: root-cause bugfix with a measured transcript — the gate failed a healthy host on an advisory field and aborted the play before the release record was written (#459). No application runtime, API or specification behaviour changes.
+- Risk check: `bash scripts/tests/deploy-gate-connectionpath.test.sh` passes all 6 assertions (unknown beside direct → WARN, direct → PASS, relay-only → WARN, empty → SKIP, `syncState=error` → exit 1, non-JSON → exit 1); `pnpm test:scripts` runs every `scripts/tests/*.test.sh` harness and exits 0; `bash -n scripts/deploy-gate.sh` is clean. The gate keeps its read-only shape: no new docker or API call, and the verdict is computed from the same `GET /api/peers` body.
+- Follow-up: the live half of the contract (a deploy against an idle peer completing and recording its release) belongs to the VERIFY card — this change ships the tooling and the docs only.
