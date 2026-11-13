@@ -46,6 +46,12 @@ pub fn openapi_json_pretty() -> anyhow::Result<String> {
     responses((status = 200, description = "Node information", body = NodeInfoResponse))
 )]
 pub async fn node_info(State(state): State<Arc<AppState>>) -> Json<NodeInfoResponse> {
+    Json(node_info_payload(&state).await)
+}
+
+/// The `/api/nodeInfo` payload, shared with the diagnostics bundle so the
+/// archive member is the same value the endpoint serves.
+pub async fn node_info_payload(state: &AppState) -> NodeInfoResponse {
     let node_id = state.our_node_id.clone();
     let endpoint_addr = state.endpoint.addr();
     let relay_url = endpoint_addr.relay_urls().next().map(|u| u.to_string());
@@ -53,7 +59,7 @@ pub async fn node_info(State(state): State<Arc<AppState>>) -> Json<NodeInfoRespo
     let active_watchers = state.watchers.active_watcher_count().await;
     let whitelisted_peers = state.auth.peer_count();
 
-    Json(NodeInfoResponse {
+    NodeInfoResponse {
         node_id: node_id.clone(),
         node_addr: NodeAddrResponse {
             node_id,
@@ -62,7 +68,8 @@ pub async fn node_info(State(state): State<Arc<AppState>>) -> Json<NodeInfoRespo
         },
         active_watchers,
         whitelisted_peers,
-    })
+        build: crate::build_info::stamp(),
+    }
 }
 
 fn load_mounts() -> anyhow::Result<Vec<MountInfoResponse>> {
@@ -116,10 +123,17 @@ pub async fn content_providers_list(
     State(state): State<Arc<AppState>>,
     Query(query): Query<ContentProvidersQuery>,
 ) -> Json<Vec<ProviderStats>> {
-    let stats = if let Some(space_id) = &query.space_id {
+    Json(content_provider_stats(&state, query.space_id.as_deref()).await)
+}
+
+/// The `/api/contentProviders` payload, shared with the diagnostics bundle.
+pub async fn content_provider_stats(
+    state: &AppState,
+    space_id: Option<&str>,
+) -> Vec<ProviderStats> {
+    if let Some(space_id) = space_id {
         vec![state.content_providers.stats_for_space(space_id).await]
     } else {
         state.content_providers.all_stats().await
-    };
-    Json(stats)
+    }
 }

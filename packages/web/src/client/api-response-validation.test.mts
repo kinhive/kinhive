@@ -17,6 +17,7 @@ const validNodeInfo = {
 	nodeAddr: { nodeId: "node-1", addresses: ["/ip4/127.0.0.1/tcp/1"] },
 	activeWatchers: 0,
 	whitelistedPeers: 0,
+	build: { version: "0.1.0", commit: "dev" },
 };
 
 const validSyncProgress = {

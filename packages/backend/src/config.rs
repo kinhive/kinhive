@@ -41,6 +41,7 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
 /// | `COMPACTION_EVENT_THRESHOLD` | 5000 | count | New events since the last compaction that force an early pass |
 /// | `INVITE_LINK_RETENTION_DAYS` | 30 | days | Retention of an expired pending invite link, measured from its redeem deadline |
 /// | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | 3600 | seconds | Interval between expired invite-link prune passes |
+/// | `DIAGNOSTICS_MAX_CLIENT_EVENTS` | 100 | count | Max client error reports kept for the diagnostics bundle |
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     // ── Sync timing ──────────────────────────────────────────────────────
@@ -106,6 +107,10 @@ pub struct AppConfig {
     pub invite_link_retention_days: i64,
     /// Seconds between expired invite-link prune passes.
     pub invite_retention_sweep_interval_secs: u64,
+
+    // ── Diagnostics ──────────────────────────────────────────────────────
+    /// Max client error reports kept in memory for the diagnostics bundle.
+    pub diagnostics_max_client_events: usize,
 }
 
 impl AppConfig {
@@ -146,6 +151,8 @@ impl AppConfig {
             env_parse::<i64>("INVITE_LINK_RETENTION_DAYS").unwrap_or(30);
         let invite_retention_sweep_interval_secs =
             env_parse::<u64>("INVITE_RETENTION_SWEEP_INTERVAL_SECS").unwrap_or(3600);
+        let diagnostics_max_client_events =
+            env_parse::<usize>("DIAGNOSTICS_MAX_CLIENT_EVENTS").unwrap_or(100);
 
         Self {
             sync_loop_interval: Duration::from_secs(sync_loop_interval_secs.max(1)),
@@ -168,6 +175,7 @@ impl AppConfig {
             compaction_event_threshold: compaction_event_threshold.max(1),
             invite_link_retention_days: invite_link_retention_days.max(1),
             invite_retention_sweep_interval_secs: invite_retention_sweep_interval_secs.max(1),
+            diagnostics_max_client_events: diagnostics_max_client_events.max(1),
         }
     }
 
@@ -197,6 +205,106 @@ impl AppConfig {
             "effective configuration"
         );
     }
+
+    /// The effective configuration as the diagnostics bundle serialises it.
+    ///
+    /// One entry per environment variable of the table above, keyed by that
+    /// variable's name, with the value the process actually resolved — the
+    /// bundle never re-reads the environment, so it reports what the node runs
+    /// rather than what a shell happens to hold. No secret is part of this
+    /// struct: the admin token is not a tuning parameter and never enters it.
+    pub fn effective_values(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
+        use serde_json::Value;
+        let mut values = std::collections::BTreeMap::new();
+        let mut put = |key: &str, value: Value| {
+            values.insert(key.to_string(), value);
+        };
+        put(
+            "SYNC_LOOP_INTERVAL_SECS",
+            Value::from(self.sync_loop_interval.as_secs()),
+        );
+        put(
+            "SYNC_PROGRESS_THROTTLE_MS",
+            Value::from(self.sync_progress_throttle.as_millis() as u64),
+        );
+        put(
+            "AUTH_ENFORCEMENT_INTERVAL_SECS",
+            Value::from(self.auth_enforcement_interval.as_secs()),
+        );
+        put(
+            "SHARE_IMPORT_TIMEOUT_SECS",
+            Value::from(self.share_import_timeout.as_secs()),
+        );
+        put(
+            "SHARE_MANIFEST_TIMEOUT_SECS",
+            Value::from(self.share_manifest_timeout.as_secs()),
+        );
+        put(
+            "SHARE_MANIFEST_MAX_ATTEMPTS",
+            Value::from(self.share_manifest_max_attempts),
+        );
+        put(
+            "STORE_MAX_ACTIVITY_EVENTS",
+            Value::from(self.store_max_activity_events),
+        );
+        put(
+            "STORE_SNAPSHOT_THRESHOLD",
+            Value::from(self.store_snapshot_threshold),
+        );
+        put(
+            "MIRROR_CURSOR_BATCH_SIZE",
+            Value::from(self.mirror_cursor_batch_size),
+        );
+        put(
+            "MAX_CONCURRENT_DOWNLOADS",
+            Value::from(self.max_concurrent_downloads),
+        );
+        put(
+            "PROVIDER_CONNECT_TIMEOUT_MS",
+            Value::from(self.provider_connect_timeout.as_millis() as u64),
+        );
+        put(
+            "CONTENT_FETCH_TIMEOUT_SECS",
+            Value::from(self.content_fetch_timeout.as_secs()),
+        );
+        put(
+            "APPLY_BATCH_BYTE_BUDGET_MIB",
+            Value::from(self.apply_batch_byte_budget / (1024 * 1024)),
+        );
+        put(
+            "PROVIDER_FAILURE_THRESHOLD",
+            Value::from(self.provider_failure_threshold),
+        );
+        put(
+            "EVENT_STREAM_RETENTION_DAYS",
+            Value::from(self.event_stream_retention_days),
+        );
+        put(
+            "COMPACTION_IDLE_THRESHOLD_SECS",
+            Value::from(self.compaction_idle_threshold_secs),
+        );
+        put(
+            "COMPACTION_INTERVAL_DAYS",
+            Value::from(self.compaction_interval_days),
+        );
+        put(
+            "COMPACTION_EVENT_THRESHOLD",
+            Value::from(self.compaction_event_threshold),
+        );
+        put(
+            "INVITE_LINK_RETENTION_DAYS",
+            Value::from(self.invite_link_retention_days),
+        );
+        put(
+            "INVITE_RETENTION_SWEEP_INTERVAL_SECS",
+            Value::from(self.invite_retention_sweep_interval_secs),
+        );
+        put(
+            "DIAGNOSTICS_MAX_CLIENT_EVENTS",
+            Value::from(self.diagnostics_max_client_events),
+        );
+        values
+    }
 }
 
 impl Default for AppConfig {
@@ -222,6 +330,7 @@ impl Default for AppConfig {
             compaction_event_threshold: 5000,
             invite_link_retention_days: 30,
             invite_retention_sweep_interval_secs: 3600,
+            diagnostics_max_client_events: 100,
         }
     }
 }
@@ -280,6 +389,7 @@ mod tests {
         assert_eq!(cfg.compaction_event_threshold, 5000);
         assert_eq!(cfg.invite_link_retention_days, 30);
         assert_eq!(cfg.invite_retention_sweep_interval_secs, 3600);
+        assert_eq!(cfg.diagnostics_max_client_events, 100);
     }
 
     #[test]
@@ -306,6 +416,7 @@ mod tests {
                 ("COMPACTION_EVENT_THRESHOLD", "1000"),
                 ("INVITE_LINK_RETENTION_DAYS", "7"),
                 ("INVITE_RETENTION_SWEEP_INTERVAL_SECS", "600"),
+                ("DIAGNOSTICS_MAX_CLIENT_EVENTS", "25"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -329,6 +440,7 @@ mod tests {
                 assert_eq!(cfg.compaction_event_threshold, 1000);
                 assert_eq!(cfg.invite_link_retention_days, 7);
                 assert_eq!(cfg.invite_retention_sweep_interval_secs, 600);
+                assert_eq!(cfg.diagnostics_max_client_events, 25);
             },
         );
     }
@@ -374,6 +486,7 @@ mod tests {
                 ("COMPACTION_EVENT_THRESHOLD", "0"),
                 ("INVITE_LINK_RETENTION_DAYS", "0"),
                 ("INVITE_RETENTION_SWEEP_INTERVAL_SECS", "0"),
+                ("DIAGNOSTICS_MAX_CLIENT_EVENTS", "0"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -397,6 +510,7 @@ mod tests {
                 assert_eq!(cfg.compaction_event_threshold, 1);
                 assert_eq!(cfg.invite_link_retention_days, 1);
                 assert_eq!(cfg.invite_retention_sweep_interval_secs, 1);
+                assert_eq!(cfg.diagnostics_max_client_events, 1);
             },
         );
     }

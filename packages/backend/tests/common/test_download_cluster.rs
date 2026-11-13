@@ -424,6 +424,8 @@ async fn spawn_cluster_node(
         ticket_store,
         policy_engine,
         activity_store: Arc::new(Mutex::new(ActivityStore::new(64))),
+        diagnostics_client_events:
+            kinhive_backend::store::diagnostics::DiagnosticsClientEvents::new(100),
         ticket_seq: Arc::new(AtomicU64::new(1)),
         content_providers,
         download_stats: DownloadStatsTracker::new(),

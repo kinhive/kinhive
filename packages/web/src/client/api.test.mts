@@ -17,6 +17,7 @@ describe("apiRestClient fetch layer", () => {
 			nodeAddr: { nodeId: "abc", addresses: [] },
 			activeWatchers: 0,
 			whitelistedPeers: 0,
+			build: { version: "0.1.0", commit: "dev" },
 		});
 
 		await apiRestClient.getNodeInfo();

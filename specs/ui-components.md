@@ -58,6 +58,15 @@ While the boot shell is up, its primary actions ("Share a folder", "Add from lin
 disabled — inline in the header at desktop widths and in the `Dodaj` sheet below `lg`
 (PRIMACT-003).
 
+### Build Stamp
+
+- **UISHELL-007 (MUST).** The header shows `version (short-sha)` — the first seven characters of
+  the commit — as muted text under the app title, and renders no stamp at all while `nodeInfo` is
+  still null. A tester reports a problem with a screenshot, so the build has to be in the picture
+  rather than behind a menu. Bound test:
+  `packages/web/src/client/components/__tests__/AppHeader.test.mts` § "AppHeader build stamp"
+  (both the populated and the null case).
+
 ### Header and Navigation Source
 
 - **UISHELL-005 (MUST).** The boot shell and the app share one header and one navigation source
@@ -336,6 +345,15 @@ The Settings view hosts the "Locations" section with the folder locations visibl
 - Lists directory locations only; file bind mounts are never listed.
 - Each entry shows its target path and a read-only/read-write badge.
 - Device paths (source and filesystem type) sit behind a `<details>` element collapsed by default.
+
+### Diagnostics Export
+
+- **UISHELL-006 (MUST).** Settings renders an "Export diagnostics" action that fetches
+  `/api/diagnostics/bundle` as a binary response and saves it under the filename the response
+  names. It MUST NOT go through the JSON `request()` helper, which zod-validates every body and
+  would reject a zip. One action, one file: a tester never types a command. Bound test:
+  `packages/web/src/client/components/__tests__/SettingsTab.test.mts` § "SettingsTab diagnostics
+  export" (one request, one saved file; a failed fetch saves nothing and reports the failure).
 
 ---
 

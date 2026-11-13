@@ -102,6 +102,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diagnostics/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /api/diagnostics/bundle` — the whole archive in one response. */
+        get: operations["diagnostics_bundle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diagnostics/client-event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /api/diagnostics/client-event` — record one client error.
+         * @description The report lands in the diagnostics ring only; it never reaches the activity
+         *     feed the tester reads in the UI.
+         */
+        post: operations["client_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/entitlements": {
         parameters: {
             query?: never;
@@ -646,6 +684,16 @@ export interface components {
             relativePath: string;
             shareId: string;
         };
+        /**
+         * @description Build identity of the running binary.
+         *
+         *     `commit` is the full 40-character SHA the image was built from, or the
+         *     literal `dev` for a build compiled without `KINHIVE_BUILD_SHA`.
+         */
+        BuildStampResponse: {
+            commit: string;
+            version: string;
+        };
         BulkConflictResolveInput: {
             shareId: string;
             strategy: components["schemas"]["ConflictResolveStrategy"];
@@ -654,6 +702,28 @@ export interface components {
             failedCount: number;
             message: string;
             resolvedCount: number;
+        };
+        /** @description A client error as the web client reports it. */
+        ClientEventInput: {
+            /** @description The error message, or the rejection reason rendered as text. */
+            message: string;
+            /** @description The route the client was on when the error fired. */
+            route: string;
+            /** @description The JavaScript stack, when the source carried one. */
+            stack?: string | null;
+        };
+        /** @description A stored client error, stamped with the build that received it. */
+        ClientEventRecord: {
+            /**
+             * @description Build identity of the backend that received the report. The web client
+             *     ships from the same build, so this names the client's build too.
+             */
+            build: components["schemas"]["BuildStampResponse"];
+            message: string;
+            /** @description RFC 3339 UTC timestamp of receipt. */
+            receivedAt: string;
+            route: string;
+            stack?: string | null;
         };
         /** @description Aggregate result of one compaction pass. */
         CompactionStats: {
@@ -860,6 +930,7 @@ export interface components {
         };
         NodeInfoResponse: {
             activeWatchers: number;
+            build: components["schemas"]["BuildStampResponse"];
             nodeAddr: components["schemas"]["NodeAddrResponse"];
             nodeId: string;
             whitelistedPeers: number;
@@ -1317,6 +1388,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderStats"][];
+                };
+            };
+        };
+    };
+    diagnostics_bundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP archive of the node's diagnostics (opaque binary payload) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description The archive exceeds the 8 MiB cap */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    client_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientEventInput"];
+            };
+        };
+        responses: {
+            /** @description Report recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The report exceeds the 16 KiB cap */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

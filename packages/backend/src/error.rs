@@ -33,6 +33,7 @@ pub enum AppError {
     Forbidden(String),
     Conflict(String),
     Timeout(String),
+    PayloadTooLarge(String),
 }
 
 impl AppError {
@@ -60,6 +61,10 @@ impl AppError {
         Self::Timeout(msg.into())
     }
 
+    pub fn payload_too_large(msg: impl Into<String>) -> Self {
+        Self::PayloadTooLarge(msg.into())
+    }
+
     fn status(&self) -> StatusCode {
         match self {
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -68,6 +73,7 @@ impl AppError {
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Timeout(_) => StatusCode::REQUEST_TIMEOUT,
+            Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
         }
     }
 
@@ -78,7 +84,8 @@ impl AppError {
             | Self::NotFound(m)
             | Self::Forbidden(m)
             | Self::Conflict(m)
-            | Self::Timeout(m) => m,
+            | Self::Timeout(m)
+            | Self::PayloadTooLarge(m) => m,
         }
     }
 }

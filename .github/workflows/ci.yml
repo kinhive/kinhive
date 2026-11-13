@@ -240,6 +240,7 @@ jobs:
       - name: Repository Checks
         run: |
           pnpm check:image-pins
+          pnpm check:compose-logging
           pnpm check:spec-links
 
       - name: Setup Rust
@@ -321,11 +322,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # The heavy suite runs these as part of `pnpm test:ci`, but a batch can
-      # skip the heavy suite and still move the spec citations or the documented
-      # image pins.
+      # skip the heavy suite and still move the spec citations, the documented
+      # image pins or a service's log bound.
       - name: Repository Checks
         run: |
           pnpm check:image-pins
+          pnpm check:compose-logging
           pnpm check:spec-links
 
       # --- Quality checks (JS + Rust in parallel) ---
@@ -570,6 +572,7 @@ jobs:
           push: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           load: true
           tags: ${{ steps.image.outputs.backend }}:${{ steps.image.outputs.sha }}
+          build-args: KINHIVE_BUILD_SHA=${{ github.sha }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
 

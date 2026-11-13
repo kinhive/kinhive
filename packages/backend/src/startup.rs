@@ -264,6 +264,7 @@ pub async fn create_app_from_endpoint(
     );
 
     let max_activity_events = config.store_max_activity_events;
+    let max_client_events = config.diagnostics_max_client_events;
 
     let content_fetcher =
         crate::sync::multi_source_download::ContentFetcher::new(&endpoint, &config);
@@ -284,6 +285,9 @@ pub async fn create_app_from_endpoint(
         activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::new(
             max_activity_events,
         ))),
+        diagnostics_client_events: crate::store::diagnostics::DiagnosticsClientEvents::new(
+            max_client_events,
+        ),
         ticket_seq: Arc::new(AtomicU64::new(ticket_seq_start)),
         content_providers,
         download_stats: DownloadStatsTracker::new(),

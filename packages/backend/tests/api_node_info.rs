@@ -196,3 +196,66 @@ async fn node_info_is_consistent_across_calls() -> anyhow::Result<()> {
     })
     .await
 }
+
+// ── Build stamp ──────────────────────────────────────────────────────────────
+
+/// The stamp the response carries is the build identity the binary resolved.
+///
+/// `commit` is a compile-time value, so a test process cannot recompile itself
+/// with `KINHIVE_BUILD_SHA` set. Both branches of the resolution are asserted
+/// here through `resolve_commit` — a full SHA when the variable is set, `dev`
+/// when it is missing or blank — and the endpoint is then proven to report the
+/// value the binary actually resolved rather than a literal.
+///
+/// Spec: specs/api-surface.md § "Diagnostics Bundle" [DIAG-001]
+#[tokio::test]
+async fn node_info_reports_the_build_stamp() -> anyhow::Result<()> {
+    // Branch 1: a build compiled with KINHIVE_BUILD_SHA reports the full SHA.
+    let full_sha = "0123456789abcdef0123456789abcdef01234567";
+    assert_eq!(
+        kinhive_backend::build_info::resolve_commit(Some(full_sha)),
+        full_sha,
+        "a set KINHIVE_BUILD_SHA must be reported verbatim"
+    );
+
+    // Branch 2: a build without it (or with a blank one) reports `dev`.
+    for absent in [None, Some(""), Some("   ")] {
+        assert_eq!(
+            kinhive_backend::build_info::resolve_commit(absent),
+            kinhive_backend::build_info::DEV_COMMIT,
+            "a missing or blank KINHIVE_BUILD_SHA must report `dev`"
+        );
+    }
+
+    with_app(|app, _dir| async move {
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nodeInfo")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let json = json_body(resp).await?;
+
+        let build = &json["build"];
+        assert_eq!(
+            build["version"].as_str(),
+            Some(kinhive_backend::build_info::version()),
+            "version must be the crate version"
+        );
+        assert_eq!(
+            build["commit"].as_str(),
+            Some(kinhive_backend::build_info::commit()),
+            "commit must be the value the binary resolved at compile time"
+        );
+
+        let commit = build["commit"].as_str().unwrap();
+        assert!(
+            commit == kinhive_backend::build_info::DEV_COMMIT
+                || (commit.len() == 40 && commit.chars().all(|c| c.is_ascii_hexdigit())),
+            "commit must be a full 40-character SHA or `dev`, got {commit}"
+        );
+        Ok(())
+    })
+    .await
+}

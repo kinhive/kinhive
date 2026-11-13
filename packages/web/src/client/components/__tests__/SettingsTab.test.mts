@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MountInfo } from "../../api-contracts.mts";
 import { t } from "../../i18n/index.mts";
@@ -136,5 +136,103 @@ describe("SettingsTab", () => {
 		expect(el.textContent).not.toContain("/etc/hostname");
 		expect(el.textContent).not.toContain("/etc/hosts");
 		expect(el.textContent).not.toContain("/etc/resolv.conf");
+	});
+});
+
+// Spec: specs/ui-components.md § "Settings" [UISHELL-006]
+describe("SettingsTab diagnostics export", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	function stubBundleResponse() {
+		const blob = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], {
+			type: "application/zip",
+		});
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			statusText: "OK",
+			headers: {
+				get: (name: string) => {
+					if (name === "x-kinhive-collected-at") {
+						return "2026-11-13T12:00:00Z";
+					}
+					if (name === "content-disposition") {
+						return 'attachment; filename="kinhive-diagnostics-0123456-2026-11-13T12:00:00Z.zip"';
+					}
+					return null;
+				},
+			},
+			blob: async () => blob,
+			text: async () => "",
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		return fetchMock;
+	}
+
+	function stubDownload() {
+		const clicks: string[] = [];
+		const createObjectURL = vi.fn(() => "blob:diagnostics");
+		const revokeObjectURL = vi.fn();
+		vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+		vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+			this: HTMLAnchorElement,
+		) {
+			clicks.push(this.download);
+		});
+		return clicks;
+	}
+
+	it("issues one request and saves one file", async () => {
+		const fetchMock = stubBundleResponse();
+		const clicks = stubDownload();
+		const el = mountSettingsTab({
+			mounts: [],
+			mountsLoading: false,
+			mountsError: null,
+		});
+
+		const button = el.querySelector("button");
+		expect(button?.textContent).toContain(t("settings.exportDiagnostics"));
+		button?.click();
+
+		await vi.waitFor(() => expect(clicks.length).toBe(1));
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/diagnostics/bundle");
+		expect(clicks[0]).toBe(
+			"kinhive-diagnostics-0123456-2026-11-13T12:00:00Z.zip",
+		);
+
+		await vi.waitFor(() =>
+			expect(el.textContent).toContain(t("settings.exportSaved")),
+		);
+	});
+
+	it("reports a failed export without saving a file", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 413,
+				statusText: "Payload Too Large",
+				headers: { get: () => null },
+				text: async () => '{"error":"over the cap"}',
+			}),
+		);
+		const clicks = stubDownload();
+		const el = mountSettingsTab({
+			mounts: [],
+			mountsLoading: false,
+			mountsError: null,
+		});
+
+		el.querySelector("button")?.click();
+
+		await vi.waitFor(() =>
+			expect(el.textContent).toContain(t("settings.exportFailed")),
+		);
+		expect(clicks).toHaveLength(0);
 	});
 });

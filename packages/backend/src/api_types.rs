@@ -170,6 +170,18 @@ pub struct NodeInfoResponse {
     pub node_addr: NodeAddrResponse,
     pub active_watchers: usize,
     pub whitelisted_peers: usize,
+    pub build: BuildStampResponse,
+}
+
+/// Build identity of the running binary.
+///
+/// `commit` is the full 40-character SHA the image was built from, or the
+/// literal `dev` for a build compiled without `KINHIVE_BUILD_SHA`.
+#[derive(Serialize, ToSchema, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildStampResponse {
+    pub version: String,
+    pub commit: String,
 }
 
 #[derive(Serialize, ToSchema)]

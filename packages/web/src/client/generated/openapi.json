@@ -219,6 +219,72 @@
         }
       }
     },
+    "/api/diagnostics/bundle": {
+      "get": {
+        "tags": [
+          "handlers::diagnostics"
+        ],
+        "summary": "`GET /api/diagnostics/bundle` — the whole archive in one response.",
+        "operationId": "diagnostics_bundle",
+        "responses": {
+          "200": {
+            "description": "ZIP archive of the node's diagnostics (opaque binary payload)",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The archive exceeds the 8 MiB cap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/diagnostics/client-event": {
+      "post": {
+        "tags": [
+          "handlers::diagnostics"
+        ],
+        "summary": "`POST /api/diagnostics/client-event` — record one client error.",
+        "description": "The report lands in the diagnostics ring only; it never reaches the activity\nfeed the tester reads in the UI.",
+        "operationId": "client_event",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientEventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Report recorded"
+          },
+          "413": {
+            "description": "The report exceeds the 16 KiB cap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/entitlements": {
       "get": {
         "tags": [
@@ -1675,6 +1741,22 @@
           }
         }
       },
+      "BuildStampResponse": {
+        "type": "object",
+        "description": "Build identity of the running binary.\n\n`commit` is the full 40-character SHA the image was built from, or the\nliteral `dev` for a build compiled without `KINHIVE_BUILD_SHA`.",
+        "required": [
+          "version",
+          "commit"
+        ],
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "BulkConflictResolveInput": {
         "type": "object",
         "required": [
@@ -1708,6 +1790,63 @@
           "resolvedCount": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "ClientEventInput": {
+        "type": "object",
+        "description": "A client error as the web client reports it.",
+        "required": [
+          "message",
+          "route"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "The error message, or the rejection reason rendered as text."
+          },
+          "route": {
+            "type": "string",
+            "description": "The route the client was on when the error fired."
+          },
+          "stack": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The JavaScript stack, when the source carried one."
+          }
+        }
+      },
+      "ClientEventRecord": {
+        "type": "object",
+        "description": "A stored client error, stamped with the build that received it.",
+        "required": [
+          "message",
+          "route",
+          "build",
+          "receivedAt"
+        ],
+        "properties": {
+          "build": {
+            "$ref": "#/components/schemas/BuildStampResponse",
+            "description": "Build identity of the backend that received the report. The web client\nships from the same build, so this names the client's build too."
+          },
+          "message": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "description": "RFC 3339 UTC timestamp of receipt."
+          },
+          "route": {
+            "type": "string"
+          },
+          "stack": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -2298,12 +2437,16 @@
           "nodeId",
           "nodeAddr",
           "activeWatchers",
-          "whitelistedPeers"
+          "whitelistedPeers",
+          "build"
         ],
         "properties": {
           "activeWatchers": {
             "type": "integer",
             "minimum": 0
+          },
+          "build": {
+            "$ref": "#/components/schemas/BuildStampResponse"
           },
           "nodeAddr": {
             "$ref": "#/components/schemas/NodeAddrResponse"

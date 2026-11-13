@@ -223,6 +223,13 @@ export const en = {
 
 	"settings.locations": "Locations",
 
+	"settings.diagnostics": "Diagnostics",
+	"settings.diagnosticsBody":
+		"Save one archive with this device's state and the errors it recorded, so a problem can be looked at without a call.",
+	"settings.exportDiagnostics": "Export diagnostics",
+	"settings.exportSaved": "Saved. Send the file along with your report.",
+	"settings.exportFailed": "Could not save the file. Try again.",
+
 	"shared.desc":
 		"Folders you joined from someone else's invite link appear here.",
 	"shared.emptyTitle": "No incoming folders yet",

@@ -24,6 +24,12 @@ COPY packages/protocol/src packages/protocol/src
 COPY packages/backend/src packages/backend/src
 COPY packages/backend/cedar packages/backend/cedar
 
+# Build identity. `ARG` alone is not in scope for `cargo build`, so the value
+# reaches the binary's compile-time `option_env!("KINHIVE_BUILD_SHA")` only
+# through an exported `ENV`. A build without the argument reports `dev`.
+ARG KINHIVE_BUILD_SHA=dev
+ENV KINHIVE_BUILD_SHA=${KINHIVE_BUILD_SHA}
+
 RUN touch packages/protocol/src/lib.rs packages/backend/src/main.rs packages/backend/src/lib.rs \
     && cargo build --release --manifest-path packages/backend/Cargo.toml
 

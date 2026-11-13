@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod content_provider_registry;
+pub mod diagnostics;
 pub mod edge_projection;
 pub mod entitlement_store;
 pub mod event_emitter;

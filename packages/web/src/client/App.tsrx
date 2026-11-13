@@ -109,6 +109,7 @@ export component App() {
       onJoin={() => {
         joinModalOpen = true;
       }}
+      {nodeInfo}
       menuButtonRef={(el: HTMLButtonElement | null) => {
         menuButtonEl = el;
       }}
