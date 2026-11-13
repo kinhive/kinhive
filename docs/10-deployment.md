@@ -130,6 +130,10 @@ or make both packages public (package settings → Change visibility) and skip a
 - 1 vCPU / 1 GB RAM runs the stack comfortably (backend + web ≈ 300–500 MiB total).
 - Disk: images ≈ 1 GB; the rest is sync data (blobs + shared files) in the `backend-data`
   volume. Size it to the data you actually sync.
+- A deploy needs free space for **a second copy of the data volume** on the filesystem that holds
+  the backups (`<kinhive_dir>/backups` unless `kinhive_backup_dir` says otherwise), because the
+  pre-deploy archive is written there. A host without it refuses the deploy before it stops the
+  backend (§ Releasing images).
 - Linux with Docker (any distro the host offers).
 
 ## Data volume
@@ -358,8 +362,40 @@ The tag is the input; the digest it resolves to is what the host records. `deplo
 3. **Back up.** The `backend-data` volume is archived to `<kinhive_dir>/backups/` with the backend
    stopped and the volume mounted read-only, so a SQLite store is never copied mid-write. The
    play fails — and brings the backend back up untouched — when the archive cannot be written, is
-   empty, or does not contain `secret.key`. `kinhive_backup_keep` keeps the newest archives
-   (default 5).
+   empty, or does not contain `secret.key`.
+   Before the backend is stopped, the backup pre-flights the space: an archive needs the volume's
+   own size again plus a 10% margin on the filesystem that holds the backup directory, and a host
+   without it aborts with the numbers rather than halfway through the archive:
+
+   ```
+   release-state: not enough space for the pre-deploy backup: need 1.9 GB (1.8 GB volume plus a
+   10% margin), have 1.2 GB free on /dev/mapper/… (/). The backend was not stopped and nothing
+   was replaced; free 700.0 MB on that filesystem, or point kinhive_backup_dir at one with room
+   (docs/10-deployment.md § Releasing images)
+   ```
+
+   A deploy therefore needs **free space for a second copy of the data volume** on the filesystem
+   holding `kinhive_backup_dir` (`<kinhive_dir>/backups` by default). Point it at a larger
+   filesystem when the data volume has grown to fill the root — the pre-flight and the retention
+   rule both measure that filesystem, not the deployment directory's.
+
+   The number of archives kept is bounded by the space there is, not only by
+   `kinhive_backup_keep`: the deploy retains
+   `min(kinhive_backup_keep, floor(free / volume size))`, never fewer than one, and prints what it
+   chose and what it pruned:
+
+   ```
+   release-state: backup retention: keeping the newest 2 of at most 5 archives (1.8 GB volume, 4.0 GB free on /dev/mapper/…)
+   release-state: pruned backend-data-20261031T041500Z.tar.gz
+   release-state: backed up kinhive_backend-data to …/backups/backend-data-20261113T121503Z.tar.gz (41 files, 1.8G)
+   release-state: 2 archive(s) kept in …/backups (limit 2, 1 pruned)
+   ```
+
+   `kinhive_backup_keep` stays the ceiling; the rule only lowers it. Archives beyond the bound are
+   pruned **before** the new archive is written, so a host that fits exactly one archive keeps
+   deploying — each deploy replaces the previous archive instead of filling the disk. A host that
+   fits none aborts at the pre-flight, before anything is stopped.
+
 4. **Deploy.** `.env` gets the resolved digest references, `docker compose pull` and `up -d`
    recreate the stack, then the post-deploy checks run (both services running, web port accepting
    connections, Iroh UDP socket bound, `/api/nodeInfo` answering `401`).

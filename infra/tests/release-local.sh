@@ -21,6 +21,11 @@
 #                               joins — set it when the play runs inside a
 #                               container and the daemon lives on its host
 #   KINHIVE_TEST_KEEP           keep the work directory
+#
+# The low-space sections put a backup directory on a filesystem that reports too
+# little room by installing infra/tests/df-shim.sh as `df` ahead of the real one
+# on PATH; the shim answers only the tree named by KINHIVE_TEST_DF_LIMIT_DIR and
+# passes everything else through, so no root or mount is needed.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -66,7 +71,29 @@ mkdir -p "$WORK/bin" "$DEPLOY" "$SECRETS"
 printf 'test-admin-token\n' >"$SECRETS/admin.token"
 printf 'test-pat\n' >"$SECRETS/pat"
 cp "$HERE/ss-shim.sh" "$WORK/bin/ss"
-chmod +x "$WORK/bin/ss"
+cp "$HERE/df-shim.sh" "$WORK/bin/df"
+chmod +x "$WORK/bin/ss" "$WORK/bin/df"
+
+# df_limit <dir> <kib> — report <kib> of free space for <dir>'s tree until
+# df_limit_off, so a backup directory can be put on a filesystem too small for
+# the data volume without root to mount one (infra/tests/df-shim.sh).
+df_limit() {
+    mkdir -p "$1"
+    export KINHIVE_TEST_DF_LIMIT_DIR="$1" KINHIVE_TEST_DF_LIMIT_KIB="$2"
+}
+df_limit_off() { unset KINHIVE_TEST_DF_LIMIT_DIR KINHIVE_TEST_DF_LIMIT_KIB; }
+data_volume() {
+    (cd "$DEPLOY" && docker compose -f docker-compose.prod.yml config --format json) |
+        python3 -c 'import json,sys; print((json.load(sys.stdin).get("volumes") or {})["backend-data"]["name"])'
+}
+seed_volume() { # <mib> — put a known amount of incompressible data in the data volume
+    docker run --rm -v "$(data_volume)":/data alpine:3 \
+        dd if=/dev/urandom of=/data/seed.bin bs=1M count="$1" status=none
+}
+backend_started_at() {
+    (cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q backend) | head -n1 |
+        xargs -r docker inspect -f '{{.State.StartedAt}}'
+}
 
 docker rm -f "$REG_NAME" >/dev/null 2>&1
 docker run -d --rm --name "$REG_NAME" -p "$REGISTRY_PORT:5000" registry:2 >/dev/null ||
@@ -230,6 +257,81 @@ check "the containers still run the old release" "$A_BACKEND" "$(running_digest 
 check "the record still names the old release" sha-aaaaaaa "$(state_field 'd["current"]["tag"]')"
 (cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps --status running --services) | grep -qx backend &&
     ok "the backend was brought back up" || bad "the backend was left stopped"
+
+printf '\n== 5b. a backup that does not fit aborts before the backend is stopped ==\n'
+# The data volume is seeded with 8 MiB of incompressible data, so the archive
+# needs ~9 MiB; the backup directory is given a filesystem reporting 4 MiB.
+backend_cid_before_5b=$(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q backend)
+seed_volume 8
+df_limit "$WORK/small-fs" 4096
+out=$(play -e kinhive_image_tag=sha-bbbbbbb -e kinhive_backup_dir="$WORK/small-fs/backups"); rc=$?
+[ "$rc" -ne 0 ] && ok "the deploy aborts" || bad "a backup that does not fit did not stop the deploy"
+printf '%s\n' "$out" | grep -q 'not enough space for the pre-deploy backup' &&
+    ok "the failure names the space" || bad "the failure does not name the space: $(printf '%s\n' "$out" | grep -iE 'fatal|msg' | tail -n3)"
+# The message must carry all three numbers: what it needs, what it has, and the
+# filesystem that is short. The required size is the seeded volume plus the
+# margin, so it is read out of the message rather than pinned to a constant.
+space_msg=$(printf '%s\n' "$out" | grep -o 'not enough space for the pre-deploy backup:.*' | head -n1)
+required_mb=$(printf '%s\n' "$space_msg" | grep -oE 'need [0-9]+\.?[0-9]* MB' | grep -oE '[0-9]+\.?[0-9]*' | head -n1)
+python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= 8.0 else 1)' "${required_mb:-0}" &&
+    ok "the failure names the required size (${required_mb:-?} MB for an 8 MiB volume)" ||
+    bad "the failure does not name the required size: [$space_msg]"
+printf '%s\n' "$space_msg" | grep -q 'have 4.0 MB free' && ok "the failure names the available size" ||
+    bad "the failure does not name the available size: [$space_msg]"
+# The filesystem named must be the one that holds the backup directory — the
+# pre-flight measures `kinhive_backup_dir`'s filesystem, not the deployment
+# directory's by default.
+backup_fs=$(df -Pk "$WORK/small-fs" | awk 'NR == 2 { printf "%s (%s)", $1, $6 }')
+printf '%s\n' "$space_msg" | grep -qF "free on $backup_fs" && ok "the failure names the filesystem ($backup_fs)" ||
+    bad "the failure does not name the filesystem $backup_fs: [$space_msg]"
+printf '%s\n' "$space_msg" | grep -q 'The backend was not stopped' && ok "the failure says the backend was not stopped" ||
+    bad "the failure does not say the backend was not stopped"
+check "the backend container was never replaced" "$backend_cid_before_5b" \
+    "$(cd "$DEPLOY" && docker compose -f docker-compose.prod.yml ps -q backend)"
+check "no archive was written to the small filesystem" 0 \
+    "$(ls -1 "$WORK/small-fs/backups"/backend-data-*.tar.gz 2>/dev/null | wc -l | tr -d ' ')"
+check "the record still names the release that runs" sha-aaaaaaa "$(state_field 'd["current"]["tag"]')"
+df_limit_off
+
+printf '\n== 5c. the retention rule bounds the steady-state footprint ==\n'
+# The documented rule: min(kinhive_backup_keep, floor(free / volume size)),
+# never below one.
+retention() { # <free bytes> <volume bytes> <keep>
+    bash "$REPO_ROOT/scripts/release-state.sh" retention \
+        --free-bytes "$1" --volume-bytes "$2" --keep "$3"
+}
+check "a host with room for all of them keeps the ceiling" 5 "$(retention 1000000000 100000000 5)"
+check "a host with room for two keeps two" 2 "$(retention 250000000 100000000 5)"
+check "a host with room for one keeps one" 1 "$(retention 150000000 100000000 5)"
+check "the rule never drops below one archive" 1 "$(retention 1000000 100000000 5)"
+check "the rule never exceeds the ceiling" 5 "$(retention 100000000000 1000000 5)"
+check "a keep of one keeps one" 1 "$(retention 100000000000 1000000 1)"
+
+printf '\n== 5d. a host that fits one archive keeps deploying ==\n'
+# 8 MiB of data into a filesystem reporting 12 MiB: room for one archive plus
+# its margin, so every deploy after the first must prune the one before it.
+# Two deploys of DIFFERENT tags, because a repeat of the same release skips the
+# backup altogether.
+df_limit "$WORK/one-archive-fs" 12288
+out=$(play -e kinhive_image_tag=sha-bbbbbbb -e kinhive_backup_dir="$WORK/one-archive-fs/backups"); rc=$?
+check "the first deploy on a one-archive host passes" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -20
+check "the first deploy left one archive" 1 \
+    "$(ls -1 "$WORK/one-archive-fs/backups"/backend-data-*.tar.gz 2>/dev/null | wc -l | tr -d ' ')"
+first_archive=$(ls -1 "$WORK/one-archive-fs/backups"/backend-data-*.tar.gz 2>/dev/null | head -n1)
+out=$(play -e kinhive_image_tag=sha-aaaaaaa -e kinhive_backup_dir="$WORK/one-archive-fs/backups"); rc=$?
+check "a later deploy still passes once the filesystem is full" 0 "$rc"
+[ "$rc" -eq 0 ] || printf '%s\n' "$out" | tail -20
+printf '%s\n' "$out" | grep -q 'backup retention: keeping the newest 1 of at most 5 archives' &&
+    ok "the deploy output states the retention it chose" ||
+    bad "the deploy output does not state the retention: $(printf '%s\n' "$out" | grep -o 'backup retention:.*' | head -n1)"
+printf '%s\n' "$out" | grep -q 'pruned backend-data-' && ok "the deploy output names what it pruned" ||
+    bad "the deploy output does not name what it pruned: $(printf '%s\n' "$out" | grep -o 'pruned .*' | head -n1)"
+check "one archive is left, not two" 1 \
+    "$(ls -1 "$WORK/one-archive-fs/backups"/backend-data-*.tar.gz | wc -l | tr -d ' ')"
+check "the archive the first deploy wrote was pruned" 0 \
+    "$(ls -1 "$WORK/one-archive-fs/backups/$first_archive" 2>/dev/null | wc -l | tr -d ' ')"
+df_limit_off
 
 printf '\n== 6. back to sha-bbbbbbb, then an untagged deploy resolves latest ==\n'
 out=$(play -e kinhive_image_tag=sha-bbbbbbb); rc=$?
