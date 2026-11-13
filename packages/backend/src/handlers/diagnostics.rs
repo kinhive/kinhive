@@ -100,6 +100,22 @@ fn zip_members(members: &[Member]) -> Result<Vec<u8>, AppError> {
     Ok(buffer.into_inner())
 }
 
+/// Reject an archive larger than `cap`, naming the observed size and the cap.
+///
+/// The two rings bound a real bundle well under [`BUNDLE_MAX_BYTES`], so the
+/// guard is exercised here at the boundary instead of through a request that
+/// fabricates an oversized archive.
+fn enforce_bundle_cap(archive: &[u8], cap: usize) -> Result<(), AppError> {
+    if archive.len() > cap {
+        return Err(AppError::payload_too_large(format!(
+            "diagnostics bundle is {} bytes, over the {} byte cap",
+            archive.len(),
+            cap
+        )));
+    }
+    Ok(())
+}
+
 /// `GET /api/diagnostics/bundle` — the whole archive in one response.
 #[utoipa::path(
     get,
@@ -114,14 +130,7 @@ pub async fn diagnostics_bundle(State(state): State<Arc<AppState>>) -> Result<Re
     let members = bundle_members(&state, &collected_at).await;
     let members = members?;
     let archive = zip_members(&members)?;
-
-    if archive.len() > BUNDLE_MAX_BYTES {
-        return Err(AppError::payload_too_large(format!(
-            "diagnostics bundle is {} bytes, over the {} byte cap",
-            archive.len(),
-            BUNDLE_MAX_BYTES
-        )));
-    }
+    enforce_bundle_cap(&archive, BUNDLE_MAX_BYTES)?;
 
     let build = crate::build_info::stamp();
     let filename = format!(
@@ -171,4 +180,53 @@ pub async fn client_event(
         .push(ClientEventRecord::new(input, build))
         .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rings bound a real bundle at ~4.6 MiB, so the guard is exercised at
+    /// its boundary with a small cap rather than through a fabricated archive.
+    ///
+    /// Spec: specs/api-surface.md § "Diagnostics Bundle" [DIAG-001]
+    #[tokio::test]
+    async fn bundle_cap_boundary_answers_413_naming_the_cap() {
+        let cap = 1024_usize;
+
+        for len in [cap - 1, cap] {
+            let archive = vec![0_u8; len];
+            assert!(
+                enforce_bundle_cap(&archive, cap).is_ok(),
+                "{len} bytes must fit a {cap} byte cap"
+            );
+        }
+
+        let over = vec![0_u8; cap + 1];
+        let error = enforce_bundle_cap(&over, cap).expect_err("one byte over the cap is rejected");
+        let response = error.into_response();
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("error body");
+        let body: serde_json::Value = serde_json::from_slice(&body).expect("error body is JSON");
+        let message = body["error"].as_str().expect("error message");
+        assert!(
+            message.contains(&format!("{} bytes", cap + 1)),
+            "the body must name the observed size, got {message}"
+        );
+        assert!(
+            message.contains(&format!("{cap} byte cap")),
+            "the body must name the cap, got {message}"
+        );
+    }
+
+    /// The spec states the cap as 8 MiB, so the constant is bound to it.
+    ///
+    /// Spec: specs/api-surface.md § "Diagnostics Bundle" [DIAG-001]
+    #[test]
+    fn bundle_cap_is_eight_mebibytes() {
+        assert_eq!(BUNDLE_MAX_BYTES, 8 * 1024 * 1024);
+    }
 }
