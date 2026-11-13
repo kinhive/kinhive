@@ -81,23 +81,42 @@
   register: ghcr_pat_raw
   no_log: true
 
-# Before the plan: resolving a tag pulls both images from the registry.
+# Before the plan: resolving a tag pulls both images from the registry. The
+# login is a credential, not a host change, so it runs in check mode too —
+# without it the pull behind the plan cannot resolve a private image.
 - name: Log in to the image registry
   ansible.builtin.command: docker login {{ kinhive_image_registry }} -u {{ kinhive_image_owner }} --password-stdin
   args:
     stdin: "{{ ghcr_pat_raw.content | b64decode | trim }}"
   no_log: true
   changed_when: false
+  check_mode: false
 
 # The helper owns the record: it resolves a tag to the digests it points at
 # right now, decides whether anything has to be replaced, and returns the record
-# to write once the gates passed.
+# to write once the gates passed. It only reads the host and pulls, so it runs
+# in check mode as well — a preview that skipped it would resolve nothing.
 - name: Plan the release
   ansible.builtin.command:
     argv: "{{ ['bash', kinhive_dir ~ '/release-state.sh', 'plan', '--dir', kinhive_dir, '--backend-repo', kinhive_backend_image_repo, '--web-repo', kinhive_web_image_repo] + (['--rollback'] if (kinhive_rollback | bool) else ['--tag', kinhive_image_tag]) }}"
     chdir: "{{ kinhive_dir }}"
   register: kinhive_plan_task
   changed_when: false
+  check_mode: false
+
+# The plan is this play's only input, so an empty document must name the task
+# that produced it instead of surfacing as a from_json error two tasks later.
+- name: Require the plan to have produced a document
+  ansible.builtin.assert:
+    that:
+      - kinhive_plan_task.stdout | default('', true) | trim | length > 0
+    fail_msg: >-
+      The release plan produced no output
+      ({{ 'the task was skipped' if kinhive_plan_task.skipped | default(false)
+           else 'release-state.sh plan exited ' ~ (kinhive_plan_task.rc | default('unknown')) ~
+                ' (' ~ (kinhive_plan_task.stderr | default('', true) | trim or 'no stderr') ~ ')' }}).
+      Nothing was replaced.
+    quiet: true
 
 - name: Read the release plan
   ansible.builtin.set_fact:
@@ -109,6 +128,26 @@
       {{ kinhive_plan.reason }} ({{ kinhive_plan.mode }}):
       {{ (kinhive_plan.running | default({}, true)).backend_image | default('no running backend', true) }}
       -> {{ kinhive_plan.incoming.backend_image }}
+
+# A check run is a preview: the resolved plan above is the whole of it. The
+# tasks below back up, recreate and record, so they are not simulated — the
+# host keeps running exactly what it ran before.
+- name: End the preview after the plan in check mode
+  when: ansible_check_mode
+  block:
+    - name: Report that check mode stops after the plan
+      ansible.builtin.debug:
+        msg: >-
+          check mode: the plan above is a preview — no backup, no recreate and
+          no record change.
+
+    - name: Log out of the image registry before the preview ends
+      ansible.builtin.command: docker logout {{ kinhive_image_registry }}
+      changed_when: false
+      check_mode: false
+
+    - name: Stop this host after the plan
+      ansible.builtin.meta: end_host
 
 - name: Keep the node state on the named data volume
   ansible.builtin.include_tasks: data-volume.yml
