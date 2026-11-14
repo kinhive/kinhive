@@ -187,6 +187,16 @@ A reusable error component for displaying error states.
 - Renders the provided error message text.
 - Displays a warning icon alongside the message.
 
+### Page-Level Error Surface
+
+- **ERRSURF-001 (MUST).** A failed folder-list read reaches the page-level error banner, with the
+  message the API client produced, instead of leaving the page rendering an empty folder list.
+  The home page's folder poll lives in `useHomeSummary`, so the summary store reports the failure
+  and the shell renders it. A failed mutation message is also shown, and the read wins when both
+  are set. Bound tests: `packages/web/src/client/home/homeSummaryStore.test.mts` § "reports a
+  failed folder read instead of an empty list" and § "clears the folder error on the next
+  successful read".
+
 ---
 
 ## Overview Tab
@@ -523,6 +533,11 @@ Displays connected peers with revocation controls.
 - Renders an entry for each connected peer.
 - Each peer entry includes a "Revoke" button.
 - Clicking "Revoke" invokes the `onRevokePeer` callback.
+- **PEERTAB-001 (MUST).** A revoked peer disappears from the list without the user leaving and
+  re-entering the tab. The list the tab renders belongs to `useHomeSummary`, whose fast poll is
+  paused while the People tab is open, so the revoke re-reads that list itself. Bound tests:
+  `packages/web/src/client/home/homeSummaryStore.test.mts` § "re-reads the peer list on demand"
+  and § "reports a failed peer read instead of an empty list".
 
 ### Spec Links
 

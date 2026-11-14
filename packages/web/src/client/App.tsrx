@@ -29,6 +29,18 @@ import { t } from "./i18n/index.mts";
 import "./tailwind.css";
 import type { WorkspaceTab } from "./types.mts";
 
+/**
+ * The one error the page-level banner shows. A failed read and a failed
+ * mutation are both worth surfacing, and the read is the one that leaves the
+ * page looking empty rather than broken, so it wins when both are set.
+ */
+function pageError(
+  sharesError: string | null,
+  actionError: string | null,
+): string {
+  return sharesError ?? actionError ?? "";
+}
+
 export component App() {
   // `useHomeSummary` owns every home-page poll (folder list, node, peers,
   // activity, invites and the per-folder sweep), so the per-domain hooks run
@@ -36,12 +48,14 @@ export component App() {
   const &{
     shares,
     orderedShares,
+    sharesError,
     nodeInfo,
     nodeInfoError,
     activity,
     activityError,
     peers,
     peersLoading,
+    peersError,
     issuedTickets,
     joinedTickets,
     ticketsError,
@@ -50,14 +64,17 @@ export component App() {
     queue,
     lastSyncedAt,
     refresh: refreshSummary,
+    refreshPeers: refreshSummaryPeers,
     setActive: setSummaryActive,
   } = useHomeSummary();
-  const &{ lastError, createShare, joinShare } = useShares({
+  const &{ lastError: actionError, createShare, joinShare } = useShares({
     poll: false,
   });
   const &{ mounts, mountsLoading, mountsError } = useMounts();
   const &{ refreshTickets, revokeIssuedTicket } = useTickets({ poll: false });
-  const &{ peersError, revokePeer } = usePeers({ poll: false });
+  const &{ peersError: peersActionError, revokePeer } = usePeers({
+    poll: false,
+  });
 
   let &[activeTab] = track<WorkspaceTab>("status");
   let &[selectedShareId] = track<string | null>(null);
@@ -167,8 +184,8 @@ export component App() {
         class="flex-1 min-w-0 flex items-start gap-4 md:gap-6"
       >
         <section class="flex-1 min-w-0 max-w-[960px] space-y-3">
-          if (lastError) {
-            <ErrorDisplay error={lastError} />
+          if (pageError(sharesError, actionError)) {
+            <ErrorDisplay error={pageError(sharesError, actionError)} />
           }
 
           if (activeTab === "status") {
@@ -207,7 +224,7 @@ export component App() {
           if (activeTab === "folders") {
             <ShareList
               {shares}
-              {lastError}
+              lastError={pageError(sharesError, actionError)}
               onSelectShare={(shareId) => {
                 selectedShareId = shareId;
               }}
@@ -231,8 +248,11 @@ export component App() {
             <PeersTab
               {peers}
               {peersLoading}
-              {peersError}
-              onRevokePeer={revokePeer}
+              peersError={peersError ?? peersActionError}
+              onRevokePeer={async (peerId: string) => {
+                await revokePeer(peerId);
+                await refreshSummaryPeers();
+              }}
             />
           }
 
