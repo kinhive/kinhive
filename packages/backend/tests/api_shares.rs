@@ -1,8 +1,10 @@
 mod common;
 
 use axum::body::Body;
+use bytes::Bytes;
 use http::{Request, StatusCode};
 use std::str::FromStr;
+use std::time::Duration;
 use tempfile::tempdir;
 use tower::ServiceExt;
 
@@ -253,6 +255,78 @@ async fn share_create_waits_for_watcher_initial_scan_before_returning() -> anyho
             entry.is_some(),
             "shareCreate should return only after the watcher initial scan records local files"
         );
+
+        Ok(())
+    })
+    .await
+}
+
+/// A directory that already holds a file, moved into the watched root, has its
+/// contents published.
+///
+/// `notify` describes the move with a single event for the directory itself and
+/// emits nothing for the files already inside it — installing a watch on a new
+/// directory does not enumerate what is already there. A consumer that reacts
+/// only to the named path therefore publishes the directory's name and none of
+/// its contents, and nothing re-reads the tree to recover them.
+///
+/// Spec: specs/watcher-behavior.md § "Change Detection" [WATCH-011]
+#[tokio::test]
+async fn a_directory_moved_in_with_contents_is_published() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let root = tempdir()?;
+
+        let resp = app
+            .oneshot(post_json(
+                "/api/shareCreate",
+                serde_json::json!({
+                    "name": "Moved Directory Publish",
+                    "rootPath": root.path().to_str().expect("utf-8 temp path"),
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let share = json_body(resp).await?;
+        let share_id = share["id"].as_str().expect("share id").to_owned();
+
+        // Build the tree outside the watched root, then move it in whole: one
+        // rename, no per-file events.
+        let staging = tempdir()?;
+        let staged = staging.path().join("nested");
+        std::fs::create_dir(&staged)?;
+        std::fs::write(staged.join("hello.txt"), b"hello from a moved directory")?;
+        std::fs::rename(&staged, root.path().join("nested"))?;
+
+        common::support::wait_until(Duration::from_secs(10), Duration::from_millis(100), || {
+            let state = state.clone();
+            let share_id = share_id.clone();
+            async move {
+                // The document, not `mirror_state`: the read-mirror records a
+                // local file as `LocalExtra` on its own, so a row there proves
+                // nothing about publication.
+                let Ok(space_id) = kinhive_backend::domain::space::SpaceId::from_str(&share_id)
+                else {
+                    return Ok(false);
+                };
+                let Some(doc) = state
+                    .docs
+                    .open(kinhive_backend::doc_keys::namespace_from_space_id(space_id))
+                    .await?
+                else {
+                    return Ok(false);
+                };
+                let key = kinhive_backend::doc_keys::file_key("nested/hello.txt");
+                Ok(doc
+                    .get_one(
+                        iroh_docs::store::Query::single_latest_per_key()
+                            .key_exact(Bytes::from(key.into_bytes())),
+                    )
+                    .await?
+                    .is_some())
+            }
+        })
+        .await?;
 
         Ok(())
     })

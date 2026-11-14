@@ -9,6 +9,7 @@ import {
 	openShareDetails,
 	seedAdminToken,
 	waitForFile,
+	waitForPublishedPath,
 	waitForSharesReady,
 } from "./test_search_ui.helpers.ts";
 import { E2E_TIMEOUTS } from "./e2eTimeouts.ts";
@@ -84,10 +85,6 @@ test.afterAll(async () => {
 	await removeContents(peer2SyncRoot);
 });
 
-async function sleep(ms: number) {
-	await new Promise((r) => setTimeout(r, ms));
-}
-
 test("compose: create folder and generate link @docker", async ({ page }) => {
 	await page.goto(peer1Web);
 	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
@@ -136,6 +133,14 @@ test("compose: syncs a file from peer one into peer two @docker", async ({
 	const shareName = `Compose Sync ${Date.now()}`;
 	await createShareViaModal(page, shareName, ownerBackendPath(shareSlug));
 
+	await openShareDetails(page, shareName);
+	const folderIdCardText = await page
+		.getByText("ID folderu")
+		.locator("..")
+		.innerText();
+	const shareId = folderIdCardText.match(/[a-f0-9]{64}/)?.[0];
+	if (!shareId) throw new Error("Failed to read Folder ID from details view");
+
 	// Write the source file on the host side; the container sees it under /shared.
 	const relativeFilePath = "nested/hello.txt";
 	const ownerFilePath = path.join(ownerDir, relativeFilePath);
@@ -143,10 +148,16 @@ test("compose: syncs a file from peer one into peer two @docker", async ({
 	await fs.mkdir(path.dirname(ownerFilePath), { recursive: true });
 	await fs.writeFile(ownerFilePath, "hello from compose peer one", "utf8");
 
-	// Backend watcher polls for file changes; allow one polling cycle.
-	await sleep(3_500);
+	// Wait for the watcher to publish the file rather than guessing how long
+	// ingestion takes in the container.
+	await waitForPublishedPath(
+		page,
+		shareId,
+		relativeFilePath,
+		E2E_TIMEOUTS.composeSyncFile,
+		peer1Web,
+	);
 
-	await openShareDetails(page, shareName);
 	await page.getByRole("button", { name: "Utwórz link" }).click();
 	const ticketTextarea = page.locator(
 		'textarea[placeholder="Utworzony link pojawi się tutaj."]',

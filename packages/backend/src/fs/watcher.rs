@@ -535,6 +535,28 @@ impl WatcherManager {
                             }
                             continue;
                         }
+                        // A directory event covers a subtree the event stream
+                        // cannot describe: `notify` emits one event for the
+                        // directory and nothing for the files already inside it,
+                        // and installing a watch on a new directory does not
+                        // enumerate what is already there. Only a tree walk
+                        // recovers those files.
+                        if change.is_dir {
+                            if let Err(e) = full_scan(
+                                &docs_for_task,
+                                doc_id,
+                                &root,
+                                &mut file_states,
+                                &ms_for_task,
+                                &index_for_task,
+                                &mut ignore,
+                            )
+                            .await
+                            {
+                                watcher_warn!(doc_id, error = %e, "re-scan after a directory event failed");
+                            }
+                            continue;
+                        }
                         if matches!(change.kind, notify_adapter::FileChangeKind::Moved)
                             && let Some(from_path) = change.moved_from.as_deref()
                             && let Some(rel_from) = normalize_relative_path_with_names(

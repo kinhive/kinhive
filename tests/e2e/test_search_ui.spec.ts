@@ -17,6 +17,7 @@ import {
 	openShareDetails,
 	seedAdminToken,
 	waitForFile,
+	waitForPublishedPath,
 	waitForSharesReady,
 } from "./test_search_ui.helpers.ts";
 import { E2E_TIMEOUTS } from "./e2eTimeouts.ts";
@@ -361,16 +362,30 @@ test("syncs a file from peer one into peer two", async ({ page, context }) => {
 	const shareName = `Sync Share ${Date.now()}`;
 	await createShareViaModal(page, shareName, ownerRoot);
 
+	await openShareDetails(page, shareName);
+	const folderIdCardText = await page
+		.getByText("ID folderu")
+		.locator("..")
+		.innerText();
+	const shareId = folderIdCardText.match(/[a-f0-9]{64}/)?.[0];
+	if (!shareId) throw new Error("Failed to read Folder ID from details view");
+
 	const relativeFilePath = "nested/hello.txt";
 	const ownerFilePath = path.join(ownerRoot, relativeFilePath);
 	const readerFilePath = path.join(readerRoot, relativeFilePath);
 	await fs.mkdir(path.dirname(ownerFilePath), { recursive: true });
 	await fs.writeFile(ownerFilePath, "hello from peer one", "utf8");
 
-	// The backend watcher polls, so give it a short window to ingest the new file.
-	await sleep(3_500);
+	// Wait for the watcher to publish the file rather than guessing how long
+	// ingestion takes: a ticket issued before the manifest carries the path
+	// sends the reader waiting for content nobody published.
+	await waitForPublishedPath(
+		page,
+		shareId,
+		relativeFilePath,
+		E2E_TIMEOUTS.fileSyncWait,
+	);
 
-	await openShareDetails(page, shareName);
 	await page.getByRole("button", { name: "Utwórz link" }).click();
 	const ticketTextarea = page.locator(
 		'textarea[placeholder="Utworzony link pojawi się tutaj."]',

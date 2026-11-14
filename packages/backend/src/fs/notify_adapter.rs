@@ -37,6 +37,19 @@ pub struct FileChange {
     pub kind: FileChangeKind,
     /// Source path for [`FileChangeKind::Moved`].
     pub moved_from: Option<PathBuf>,
+    /// Whether the event named a directory.
+    ///
+    /// The event stream cannot be trusted to answer this: a directory moved into
+    /// the tree arrives as a rename, with no kind that says "folder". The
+    /// adapter stats the path instead, and reports `false` for a path that no
+    /// longer exists.
+    ///
+    /// A directory event covers a subtree the stream cannot describe — `notify`
+    /// emits one event for the directory and nothing for the files already
+    /// inside it, and installing a watch on a new directory does not enumerate
+    /// what is already there. Consumers must re-read the subtree instead of
+    /// acting on the named path alone.
+    pub is_dir: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -241,10 +254,15 @@ impl DebounceState {
         ready
             .into_iter()
             .filter_map(|path| {
+                // The event kind cannot say whether the path is a directory (a
+                // directory moved in arrives as a rename), so ask the
+                // filesystem at flush time — the tree has settled by now.
+                let is_dir = path.is_dir();
                 self.pending.remove(&path).map(|entry| FileChange {
                     path,
                     kind: entry.kind,
                     moved_from: entry.moved_from,
+                    is_dir,
                 })
             })
             .collect()
@@ -256,10 +274,12 @@ impl DebounceState {
         paths
             .into_iter()
             .filter_map(|path| {
+                let is_dir = path.is_dir();
                 self.pending.remove(&path).map(|entry| FileChange {
                     path,
                     kind: entry.kind,
                     moved_from: entry.moved_from,
+                    is_dir,
                 })
             })
             .collect()

@@ -121,6 +121,40 @@ export async function waitForFile(filePath: string, timeoutMs: number) {
 	);
 }
 
+/**
+ * Wait until the owner has published `relativePath` in the Space's manifest.
+ *
+ * This is the precondition a ticket actually needs: a ticket issued before the
+ * watcher has ingested a file carries a manifest without it, and the reader then
+ * waits forever for content nobody published. Polling the manifest waits for the
+ * fact instead of guessing how long ingestion takes on this machine.
+ */
+export async function waitForPublishedPath(
+	page: Page,
+	shareId: string,
+	relativePath: string,
+	timeoutMs: number,
+	apiBase = "",
+) {
+	await expect
+		.poll(
+			async () => {
+				const res = await page.request.get(
+					`${apiBase}/api/shares/${shareId}/selection`,
+					{ headers: adminAuthHeaders() },
+				);
+				if (!res.ok()) return `HTTP ${res.status()}`;
+				const body = (await res.json()) as {
+					manifest?: { relativePath?: string }[];
+				};
+				const paths = (body.manifest ?? []).map((row) => row.relativePath);
+				return paths.includes(relativePath) ? "published" : "pending";
+			},
+			{ timeout: timeoutMs, intervals: [100, 250, 500] },
+		)
+		.toBe("published");
+}
+
 // ── Modal interaction helpers ─────────────────────────────────────────────────
 
 export async function createShareViaModal(
