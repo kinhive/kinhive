@@ -31,7 +31,7 @@ mod common;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use common::support::{TestNode, post_json, wait_until};
+use common::support::{TestNode, get_request, json_body, post_json, wait_until};
 use http::StatusCode;
 
 use common::peer_auth::cross_whitelist;
@@ -1041,6 +1041,315 @@ async fn read_invite_owner_write_syncs_to_joiner() -> anyhow::Result<()> {
     .map_err(|_| anyhow::anyhow!("late-file.txt did not appear in B's rootPath within 60s"))?;
 
     assert_eq!(tokio::fs::read(&target).await?, b"late write");
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+// ── Cross-OS name scenario (Story 71) ────────────────────────────────────────
+
+/// The four names the story's scenario shares: a colon, a literal backslash, a
+/// case pair. All four are legal on every OS and must survive the wire.
+const AWKWARD_NAMES: [&str; 4] = ["meeting 10:30.txt", "a\\b", "A.txt", "a.txt"];
+
+fn awkward_content(name: &str) -> Vec<u8> {
+    format!("payload of {name}").into_bytes()
+}
+
+/// Write the scenario's names into `root`, each with distinct content.
+fn write_awkward_names(root: &std::path::Path) -> std::io::Result<()> {
+    for name in AWKWARD_NAMES {
+        std::fs::write(root.join(name), awkward_content(name))?;
+    }
+    Ok(())
+}
+
+/// Entry names directly under `dir`, as raw bytes.
+fn dir_entry_names(dir: &std::path::Path) -> std::io::Result<Vec<Vec<u8>>> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        names.push(entry?.file_name().as_bytes().to_vec());
+    }
+    names.sort();
+    Ok(names)
+}
+
+async fn wait_for_entry_names(
+    dir: &std::path::Path,
+    expected: &[&[u8]],
+    timeout: Duration,
+) -> anyhow::Result<()> {
+    let dir = dir.to_path_buf();
+    let expected: Vec<Vec<u8>> = expected.iter().map(|name| name.to_vec()).collect();
+    wait_until(timeout, Duration::from_millis(500), || {
+        let dir = dir.clone();
+        let expected = expected.clone();
+        async move {
+            let names = dir_entry_names(&dir)?;
+            Ok(expected.iter().all(|want| names.contains(want)))
+        }
+    })
+    .await
+    .map_err(|_| {
+        let seen = dir_entry_names(&dir).unwrap_or_default();
+        anyhow::anyhow!(
+            "expected entries {:?} in {} within {:?}; saw {:?}",
+            expected
+                .iter()
+                .map(|name| String::from_utf8_lossy(name).into_owned())
+                .collect::<Vec<_>>(),
+            dir.display(),
+            timeout,
+            seen.iter()
+                .map(|name| String::from_utf8_lossy(name).into_owned())
+                .collect::<Vec<_>>()
+        )
+    })
+}
+
+async fn get_compat_entries(node: &TestNode, share_id: &str) -> anyhow::Result<serde_json::Value> {
+    use tower::ServiceExt;
+
+    let resp = node
+        .app
+        .clone()
+        .oneshot(get_request(&format!("/api/shares/{share_id}/compat"))?)
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK, "compat list should answer");
+    json_body(resp).await
+}
+
+async fn get_conflicts(node: &TestNode, share_id: &str) -> anyhow::Result<serde_json::Value> {
+    use tower::ServiceExt;
+
+    let resp = node
+        .app
+        .clone()
+        .oneshot(get_request(&format!(
+            "/api/shareConflicts?shareId={share_id}"
+        ))?)
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK, "conflict list should answer");
+    json_body(resp).await
+}
+
+/// A Linux sharer's `meeting 10:30.txt`, `a\b`, `A.txt` and `a.txt` reach a
+/// Linux joiner byte for byte, with identical content, no compatibility entry
+/// and no conflict.
+///
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-002]
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-004]
+#[tokio::test(flavor = "multi_thread")]
+async fn awkward_names_reach_a_linux_joiner_verbatim() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    write_awkward_names(root_a.path())?;
+
+    let share = create_share(
+        &node_a,
+        "e2e-awkward-names",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap().to_string();
+
+    let GeneratedTicket {
+        ticket,
+        entitlement_id: ent_id,
+    } = generate_ticket(&node_a, &share_id, "Read").await?;
+
+    cross_whitelist(&node_a, &node_b);
+
+    let root_b = tempfile::tempdir()?;
+    let (status, joined) = join_share_raw(
+        &node_b,
+        &ticket,
+        &ent_id,
+        Some(root_b.path().to_str().unwrap()),
+    )
+    .await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "join should succeed; resp: {joined}"
+    );
+    let joined_id = joined["id"].as_str().unwrap().to_string();
+
+    let expected: Vec<&[u8]> = AWKWARD_NAMES.iter().map(|name| name.as_bytes()).collect();
+    wait_for_entry_names(root_b.path(), &expected, Duration::from_secs(90)).await?;
+
+    // Byte-exact names, and nothing else: a producer that rewrote `\` to `/`
+    // would land `a` as a directory instead of `a\b`.
+    let mut names = dir_entry_names(root_b.path())?;
+    names.sort();
+    let mut expected_sorted: Vec<Vec<u8>> = expected.iter().map(|name| name.to_vec()).collect();
+    expected_sorted.sort();
+    assert_eq!(
+        names, expected_sorted,
+        "the joiner's root holds exactly the four shared names"
+    );
+
+    for name in AWKWARD_NAMES {
+        let landed = tokio::fs::read(root_b.path().join(name)).await?;
+        assert_eq!(
+            landed,
+            awkward_content(name),
+            "{name} must carry its own content"
+        );
+    }
+
+    let compat = get_compat_entries(&node_b, &joined_id).await?;
+    assert_eq!(
+        compat.as_array().expect("compat array").len(),
+        0,
+        "no name needed mapping on a case-sensitive root: {compat}"
+    );
+
+    let conflicts = get_conflicts(&node_b, &joined_id).await?;
+    assert_eq!(
+        conflicts.as_array().expect("conflict array").len(),
+        0,
+        "no conflict is recorded for names any OS allows: {conflicts}"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    Ok(())
+}
+
+/// The same share on a case-insensitive mirror root materializes three names
+/// verbatim, aliases the fold collision, and lists exactly one
+/// `CaseCollision` compatibility row.
+///
+/// The colliding name is published *after* the plain one has landed, which is
+/// the sequence the acceptance criterion describes ("already containing
+/// `A.txt` … when a peer publishes `file:a.txt`"): the manifest carries no
+/// order guarantee, so a single batch could deliver either spelling first and
+/// the winner would be an artefact of arrival order rather than of the policy.
+///
+/// The joiner's root is injected through the policy cache the sync cycle reads,
+/// which means the read-mirror loop has to start after the injection: a normal
+/// root-path join probes the (case-sensitive) tempdir and starts the loop in
+/// the same call. The join therefore runs without a root path and the mirror is
+/// wired up here, the same shape `polling_alias_scan.rs` uses to pre-seed state
+/// before the first scan.
+///
+/// Spec: specs/sync-reconciliation.md § "Peer Path Safety" [DOC-KEY-010]
+#[tokio::test(flavor = "multi_thread")]
+async fn case_insensitive_joiner_aliases_the_fold_collision() -> anyhow::Result<()> {
+    use kinhive_backend::sync::{FsCapabilities, LocalNamePolicy, NameTarget};
+
+    let node_a = TestNode::start().await?;
+    let node_b = TestNode::start().await?;
+
+    let root_a = tempfile::tempdir()?;
+    // The three names that materialize verbatim; `a.txt` follows later.
+    let verbatim = ["meeting 10:30.txt", "a\\b", "A.txt"];
+    for name in verbatim {
+        std::fs::write(root_a.path().join(name), awkward_content(name))?;
+    }
+
+    let share = create_share(
+        &node_a,
+        "e2e-awkward-case",
+        Some(root_a.path().to_str().unwrap()),
+    )
+    .await?;
+    let share_id = share["id"].as_str().unwrap().to_string();
+
+    let GeneratedTicket {
+        ticket,
+        entitlement_id: ent_id,
+    } = generate_ticket(&node_a, &share_id, "Read").await?;
+
+    cross_whitelist(&node_a, &node_b);
+
+    let (status, joined) = join_share_raw(&node_b, &ticket, &ent_id, None).await?;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "join should succeed; resp: {joined}"
+    );
+    let joined_id = joined["id"].as_str().unwrap().to_string();
+
+    let root_b = tempfile::tempdir()?;
+    node_b
+        .state
+        .mirror_state
+        .upsert_read_mirror_root(&joined_id, root_b.path().to_str().unwrap())
+        .await?;
+    node_b.state.mirror_state.set_local_name_policy(
+        &joined_id,
+        LocalNamePolicy::for_target(
+            NameTarget::Posix,
+            FsCapabilities {
+                case_insensitive: true,
+                normalization_insensitive: false,
+            },
+        ),
+    );
+    let space_id: kinhive_backend::SpaceId = joined_id.parse()?;
+    kinhive_backend::services::share_service::start_read_sync_background(
+        node_b.state.clone(),
+        space_id,
+        root_b.path().to_path_buf(),
+    )
+    .await;
+
+    let expected_verbatim: Vec<&[u8]> = verbatim.iter().map(|name| name.as_bytes()).collect();
+    wait_for_entry_names(root_b.path(), &expected_verbatim, Duration::from_secs(90)).await?;
+
+    // `A.txt` is now the plain sibling on the mirror root; the colliding
+    // spelling arrives afterwards and must take the first free alias.
+    let alias = "a\u{F000} (case conflict 1).txt";
+    std::fs::write(root_a.path().join("a.txt"), awkward_content("a.txt"))?;
+
+    let expected: Vec<&[u8]> = vec![
+        b"meeting 10:30.txt".as_slice(),
+        b"a\\b".as_slice(),
+        b"A.txt".as_slice(),
+        alias.as_bytes(),
+    ];
+    wait_for_entry_names(root_b.path(), &expected, Duration::from_secs(90)).await?;
+
+    let mut names = dir_entry_names(root_b.path())?;
+    names.sort();
+    let mut expected_sorted: Vec<Vec<u8>> = expected.iter().map(|name| name.to_vec()).collect();
+    expected_sorted.sort();
+    assert_eq!(
+        names, expected_sorted,
+        "three names verbatim plus one alias, and no plain `a.txt` overwriting `A.txt`"
+    );
+
+    for name in verbatim {
+        assert_eq!(
+            tokio::fs::read(root_b.path().join(name)).await?,
+            awkward_content(name),
+            "{name} must materialize verbatim"
+        );
+    }
+    assert_eq!(
+        tokio::fs::read(root_b.path().join(alias)).await?,
+        awkward_content("a.txt"),
+        "the aliased file carries the colliding name's content"
+    );
+
+    let compat = get_compat_entries(&node_b, &joined_id).await?;
+    let rows = compat.as_array().expect("compat array");
+    assert_eq!(
+        rows.len(),
+        1,
+        "exactly one compatibility row for the fold collision: {compat}"
+    );
+    assert_eq!(rows[0]["wirePath"], "a.txt");
+    assert_eq!(rows[0]["localPath"], "a (case conflict 1).txt");
+    assert_eq!(rows[0]["reason"], "CaseCollision");
+    assert_eq!(rows[0]["notMaterialized"], false);
 
     node_a.close().await;
     node_b.close().await;
