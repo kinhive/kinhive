@@ -145,10 +145,12 @@ impl FsCapabilities {
             .create_new(true)
             .open(&upper)
         {
+            // Both names exist side by side: the root tells them apart.
             Ok(_) => {
                 let _ = std::fs::remove_file(&upper);
-                true
+                false
             }
+            // The upper-cased name folded onto the lower-cased one.
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => true,
             Err(err) => {
                 let _ = std::fs::remove_file(&lower);
@@ -171,10 +173,12 @@ impl FsCapabilities {
                 .create_new(true)
                 .open(dir.join(&nfd))
             {
+                // Both forms exist side by side: the root does not normalize.
                 Ok(_) => {
                     let _ = std::fs::remove_file(dir.join(&nfd));
-                    true
+                    false
                 }
+                // The NFD form folded onto the NFC one.
                 Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => true,
                 Err(err) => {
                     let _ = std::fs::remove_file(&nfc_path);
@@ -726,5 +730,65 @@ mod tests {
             Some(NameMappingReason::AliasNameCollision)
         );
         assert_eq!(NameMappingReason::from_code("nope"), None);
+    }
+
+    /// The probe reads the root's real semantics: a root that stores both
+    /// spellings side by side is case-SENSITIVE, and one that folds them is
+    /// insensitive. The expected answer is measured on the same root first, so
+    /// the test holds on a case-insensitive CI filesystem as well as a
+    /// case-sensitive one.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-010)
+    #[test]
+    fn probe_reports_the_roots_real_case_semantics() {
+        use std::io::ErrorKind;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        // Measure the root independently of the code under test. `create_new`
+        // is what makes the fold observable: a plain write would open the
+        // existing file on a case-insensitive root and report success.
+        let lower = dir.path().join("sensitivity-lower");
+        let upper = dir.path().join("SENSITIVITY-UPPER");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lower)
+            .expect("create lower");
+        let both_coexist = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&upper)
+        {
+            Ok(_) => {
+                std::fs::remove_file(&upper).expect("remove upper");
+                true
+            }
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => false,
+            Err(err) => panic!("unexpected error creating the upper spelling: {err}"),
+        };
+        std::fs::remove_file(&lower).expect("remove lower");
+
+        let caps = FsCapabilities::probe(dir.path()).expect("probe");
+        assert_eq!(
+            caps.case_insensitive,
+            !both_coexist,
+            "a root that {} both spellings must report case_insensitive={}",
+            if both_coexist { "holds" } else { "folds" },
+            !both_coexist
+        );
+
+        // The probe leaves nothing behind: a stray probe file would be
+        // published by a watcher over this root.
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .expect("read_dir")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(".bl71-probe-") || name.starts_with(".BL71-PROBE-"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "probe files left behind: {leftovers:?}"
+        );
     }
 }
