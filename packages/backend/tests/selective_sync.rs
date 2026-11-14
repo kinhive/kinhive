@@ -36,6 +36,31 @@ fn sync_only_caps() -> TrustCaps {
     }
 }
 
+/// Wait until the joiner's replica holds every document key in `keys`.
+///
+/// A `set_bytes` on the owner's document is local to the owner until the
+/// replica observes it, so a caller that reads the replica right after
+/// publishing races the replication round trip.
+async fn wait_for_replica_keys(replica: &iroh_docs::api::Doc, keys: &[String]) -> Result<()> {
+    wait_until(Duration::from_secs(30), Duration::from_millis(50), || {
+        let keys = keys.to_vec();
+        let replica = replica.clone();
+        async move {
+            for key in &keys {
+                if replica
+                    .get_one(Query::single_latest_per_key().key_exact(key))
+                    .await?
+                    .is_none()
+                {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+    })
+    .await
+}
+
 /// A joined Space on `joiner` plus the mirror root the cycle writes to.
 struct Joined {
     cluster: TestDownloadCluster,
@@ -88,23 +113,7 @@ impl Joined {
             .iter()
             .flat_map(|(path, _)| [format!("file:{path}"), format!("meta:file:{path}")])
             .collect();
-        wait_until(Duration::from_secs(30), Duration::from_millis(50), || {
-            let keys = keys.clone();
-            let replica = replica.clone();
-            async move {
-                for key in &keys {
-                    if replica
-                        .get_one(Query::single_latest_per_key().key_exact(key))
-                        .await?
-                        .is_none()
-                    {
-                        return Ok(false);
-                    }
-                }
-                Ok(true)
-            }
-        })
-        .await?;
+        wait_for_replica_keys(&replica, &keys).await?;
 
         Ok(Self {
             cluster,
@@ -132,6 +141,9 @@ impl Joined {
 
     /// Publish a file on the owner side after the join, the way a live Space
     /// gains content.
+    ///
+    /// Returns once the joiner's replica holds both keys, so a `cycle()` that
+    /// follows reads a settled manifest instead of racing replication.
     async fn publish(&self, path: &str, content: &[u8]) -> Result<()> {
         let payload = Bytes::copy_from_slice(content);
         self.cluster
@@ -147,7 +159,11 @@ impl Joined {
         self.owner_doc
             .set_bytes(self.owner_author, format!("file:{path}"), payload)
             .await?;
-        Ok(())
+        wait_for_replica_keys(
+            &self.replica,
+            &[format!("file:{path}"), format!("meta:file:{path}")],
+        )
+        .await
     }
 
     /// Run one read-mirror cycle.
