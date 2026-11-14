@@ -98,6 +98,14 @@ read its own history; the owner pairs the archive with
 `x-kinhive-collected-at` and a `content-disposition` filename of
 `kinhive-diagnostics-<short-sha>-<collectedAt>.zip`, so a caller can name what it saves.
 
+The cap is a defensive bound, not a limit a request reaches: the activity ring
+(`STORE_MAX_ACTIVITY_EVENTS`, default 200) and the client-event ring
+(`DIAGNOSTICS_MAX_CLIENT_EVENTS`, default 100) together bound a filled bundle at ~4.6 MiB, measured
+with both rings at their configured caps and maximum-length content. The guard is therefore bound at
+its own boundary — `enforce_bundle_cap` is exercised at `cap - 1`, `cap` and `cap + 1` with a small
+cap, and the rejection asserts both the `413` status and a body naming the observed size and the cap
+— rather than by driving the endpoint past 8 MiB.
+
 **DIAG-002 (MUST).** `POST /api/diagnostics/client-event` MUST store one report in an in-memory ring
 capped by `DIAGNOSTICS_MAX_CLIENT_EVENTS` (default 100), dropping the oldest entry rather than
 growing, and MUST reject a body over 16 KiB with `413`. The ring MUST NOT feed the user-facing
@@ -107,6 +115,8 @@ material.
 Bound tests: `packages/backend/tests/api_diagnostics.rs` (`bundle_contains_every_member`,
 `bundle_carries_no_log_and_a_collection_time`, `bundle_config_carries_no_secrets`,
 `client_event_ring_is_capped`, `client_event_body_over_the_cap_is_rejected`),
+`packages/backend/src/handlers/diagnostics.rs` (`bundle_cap_boundary_answers_413_naming_the_cap`,
+`bundle_cap_is_eight_mebibytes`),
 `packages/backend/tests/api_node_info.rs` (`node_info_reports_the_build_stamp`),
 `packages/web/src/client/utils/__tests__/errorCapture.test.mts`,
 `packages/web/src/client/components/__tests__/SettingsTab.test.mts`,
