@@ -47,6 +47,18 @@ On detected changes, the watcher:
 4. Writes new or changed entries to the iroh document
 5. Records tombstones for deleted files
 
+- **WATCH-011 (MUST).** A directory event re-reads the tree instead of acting on the named
+  path alone. The OS event stream describes a directory as one event and says nothing about the
+  files already inside it — `notify` emits the directory's own `CREATE`/rename and installs the
+  watch for a new directory only afterwards, without enumerating what is already there. A file
+  written into that window, or a populated directory moved in whole, therefore produces no
+  event at all, and reacting to the named path alone leaves its contents unpublished until a
+  restart. The watcher must treat any event whose path is a directory as a signal to re-baseline
+  the Space; it decides "is a directory" by stat'ing the path when the debounce window closes,
+  never from the event kind, because a directory moved into the tree arrives as a rename.
+  Enforcing test:
+  `packages/backend/tests/api_shares.rs::a_directory_moved_in_with_contents_is_published`.
+
 ## § Ignore Patterns
 
 <!-- Informed by: [User-story-10], [User-story-109] -->
