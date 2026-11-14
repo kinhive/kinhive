@@ -139,6 +139,8 @@ const NODE_INFO = {
 	nodeAddr: { nodeId: NODE_ID, addresses: [], relayUrl: null },
 	activeWatchers: 0,
 	whitelistedPeers: 0,
+	// The stamp a build compiled without KINHIVE_BUILD_SHA reports.
+	build: { version: "0.1.0", commit: "dev" },
 };
 const THEME_TO_DARK = t("theme.toDark");
 const THEME_TO_LIGHT = t("theme.toLight");
