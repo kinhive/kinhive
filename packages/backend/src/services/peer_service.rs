@@ -185,15 +185,30 @@ pub async fn revoke_peer_share(
 
         use crate::domain::peer_reducer::PeerEvent;
         use crate::domain::sync_reducer::SyncEvent;
-        use crate::store::event_emitter::{emit_strict, peer_event, sync_event};
+        use crate::domain::trust_reducer::TrustEvent;
+        use crate::store::event_emitter::{emit_strict, peer_event, sync_event, trust_event};
 
-        let mut events = vec![peer_event(
-            peer_id_str,
-            PeerEvent::GrantRevoked {
-                node_id: peer_id_str.to_owned(),
-                share_id: share_id.to_owned(),
-            },
-        )];
+        let our_node_id = state.our_node_id.clone();
+        let mut events = vec![
+            peer_event(
+                peer_id_str,
+                PeerEvent::GrantRevoked {
+                    node_id: peer_id_str.to_owned(),
+                    share_id: share_id.to_owned(),
+                },
+            ),
+            // Per-space directional trust: the trust row is keyed by Space, so
+            // removing this Space's grant revokes the provider's trust for it
+            // even when the peer keeps grants on other Spaces.
+            trust_event(
+                format!("{peer_id_str}:{our_node_id}"),
+                TrustEvent::SpaceTrustRevoked {
+                    granter_node_id: peer_id_str.to_owned(),
+                    grantee_node_id: our_node_id,
+                    space_id: share_id.to_owned(),
+                },
+            ),
+        ];
         events.push(sync_event(
             share_id,
             SyncEvent::ReadSyncStopped {

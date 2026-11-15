@@ -3,6 +3,7 @@ mod common;
 use axum::body::Body;
 use http::{Request, StatusCode};
 use kinhive_backend::event_emitter::{emit, emit_strict, peer_event, ticket_event};
+use kinhive_backend::sync::content_discovery::RegistryDiscovery;
 use kinhive_backend::ticket_policy::TicketStatus;
 use kinhive_backend::ticket_reducer::TicketEvent;
 use std::str::FromStr;
@@ -292,6 +293,131 @@ async fn peer_share_revoke_removes_share_grant_only() -> anyhow::Result<()> {
             assert!(
                 !peers_b_json.as_array().unwrap().is_empty(),
                 "share B should still have the peer"
+            );
+
+            Ok(())
+        })
+        .await
+    })
+    .await
+}
+
+/// Creates a share and returns `(share_id, invite_string)`.
+async fn share_with_invite_link(
+    app: &axum::Router,
+    name: &str,
+) -> anyhow::Result<(String, String)> {
+    let resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/shareCreate",
+            serde_json::json!({ "name": name, "rootPath": null }).to_string(),
+        )?)
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let share_id = json_body(resp).await?["id"].as_str().unwrap().to_owned();
+
+    let resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/invites/create",
+            serde_json::json!({ "spaceId": &share_id, "linkTtlSecs": 3600 }).to_string(),
+        )?)
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let invite = json_body(resp).await?["invite"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    Ok((share_id, invite))
+}
+
+/// Spec: specs/authorization.md § "Per-Share Peer Revocation"
+///
+/// A per-share revocation must also drop the provider from the Space's trust
+/// projection: `RegistryDiscovery` offers a peer only while its
+/// `can_sync_from` grant for that Space survives, so a trust row left behind
+/// keeps the revoked peer in the fetch's provider set. The second Space's
+/// trust grant must survive, which is what makes this a per-Space revocation
+/// rather than a full-peer one.
+#[tokio::test]
+async fn revoke_share_drops_the_provider_from_trusted_discovery() -> anyhow::Result<()> {
+    with_app_state(|owner_app, owner_state, _owner_dir| async move {
+        with_app_state(|joiner_app, joiner_state, _joiner_dir| async move {
+            let (share_a_id, invite_a) =
+                share_with_invite_link(&owner_app, "Trust Share A").await?;
+            let (share_b_id, invite_b) =
+                share_with_invite_link(&owner_app, "Trust Share B").await?;
+
+            for invite in [invite_a, invite_b] {
+                let resp = joiner_app
+                    .clone()
+                    .oneshot(post_json(
+                        "/api/invites/redeem",
+                        serde_json::json!({ "invite": invite }).to_string(),
+                    )?)
+                    .await?;
+                assert_eq!(
+                    resp.status(),
+                    StatusCode::OK,
+                    "the joiner must redeem both invites"
+                );
+            }
+
+            // The provider is the owner: the joiner's trust rows are keyed
+            // `trust:{owner}:{joiner}`, one entry per joined Space.
+            let provider = iroh::EndpointId::from_str(&owner_state.our_node_id)?;
+            let discovery_a = RegistryDiscovery::new(&joiner_state, &share_a_id);
+            let discovery_b = RegistryDiscovery::new(&joiner_state, &share_b_id);
+
+            // Positive control: both Spaces trust the provider before the revoke.
+            for (label, discovery) in [
+                ("share A", discovery_a.clone()),
+                ("share B", discovery_b.clone()),
+            ] {
+                wait_until(
+                    std::time::Duration::from_secs(5),
+                    std::time::Duration::from_millis(100),
+                    move || {
+                        let discovery = discovery.clone();
+                        async move {
+                            Ok(discovery
+                                .trusted_providers_for_space()
+                                .await
+                                .contains(&provider))
+                        }
+                    },
+                )
+                .await
+                .unwrap_or_else(|e| {
+                    panic!("{label} must trust the provider before the revoke: {e}")
+                });
+            }
+
+            let resp = joiner_app
+                .clone()
+                .oneshot(post_json(
+                    "/api/peers/revokeShare",
+                    serde_json::json!({ "peerId": provider.to_string(), "shareId": &share_a_id })
+                        .to_string(),
+                )?)
+                .await?;
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(
+                json_body(resp).await?["revoked"],
+                true,
+                "share A ({share_a_id}) must carry a grant for the revoke to act on"
+            );
+
+            let trusted_a = discovery_a.trusted_providers_for_space().await;
+            assert!(
+                !trusted_a.contains(&provider),
+                "share A ({share_a_id}) still offers the revoked provider {provider}: {trusted_a:?}"
+            );
+            let trusted_b = discovery_b.trusted_providers_for_space().await;
+            assert!(
+                trusted_b.contains(&provider),
+                "share B ({share_b_id}) must keep offering the provider {provider}: {trusted_b:?}"
             );
 
             Ok(())
