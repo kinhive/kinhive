@@ -221,6 +221,8 @@ this ticket`, any ticket record whose space differs from the invite's `spaceId` 
 When a peer is revoked via `POST /api/peers/revoke`:
 
 - Peer grant removal is represented by `PeerEvent::GrantRevoked` and `PeerEvent::AllGrantsRevoked`
+- Per-space trust removal is represented by `TrustEvent::SpaceTrustRevoked` on
+  `trust:{peer}:{us}`, one event per affected share
 - Whitelist removal is represented by `PeerEvent::WhitelistRevoked`
 - Any active read-sync tasks for shares previously granted to the peer are stopped
 - The peer is removed from the in-memory `AuthHook` whitelist
@@ -234,9 +236,14 @@ When a peer is revoked via `POST /api/peers/revoke`:
 
 When a peer's access to a specific share is revoked via `POST /api/peers/revokeShare`:
 
-- The peer's grant for that specific share is revoked through a peer event
-- The read-sync task for the revoked share is stopped
-- If no other projected grants remain for that peer, whitelist and trust revocation events remove the peer from projected access state
+- The peer's grant for that specific share is revoked through a peer event (`PeerEvent::GrantRevoked`)
+- The read-sync task for the revoked share is stopped (`SyncEvent::ReadSyncStopped`)
+- The peer's trust grant for that share is revoked through a trust event (`TrustEvent::SpaceTrustRevoked`), so the peer stops being offered as a content provider for that share. Trust is keyed by Space, so this revocation is per-Space and fires whenever that share's grant is removed — the peer's grants and trust on other shares are untouched
+- If no other projected grants remain for that peer, `PeerEvent::WhitelistRevoked` additionally removes the peer from the auth whitelist
+
+Bound tests: `peer_share_revoke_removes_share_grant_only`,
+`revoke_share_drops_the_provider_from_trusted_discovery`, `revoke_peer_share_stops_sync_task`
+(`packages/backend/tests/api_grants.rs`).
 
 ## § Ticket Revocation Cascade
 
