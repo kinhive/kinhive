@@ -538,10 +538,19 @@ Displays connected peers with revocation controls.
   paused while the People tab is open, so the revoke re-reads that list itself. Bound tests:
   `packages/web/src/client/home/homeSummaryStore.test.mts` § "re-reads the peer list on demand"
   and § "reports a failed peer read instead of an empty list".
+- **PEERTAB-002 (MUST).** A device row renders the name the operator gave it (`displayName`) when
+  one is set and the short id (`<first 10>...<last 4>`) otherwise; the full 64-character id is
+  never rendered. The name is local to this device and is edited in place: the row carries a
+  rename control that saves the new name and re-reads the list without leaving the tab or
+  reloading the page. Bound tests: `packages/web/src/client/components/__tests__/PeersTab.test.mts`
+  § "renders the display name and falls back to the short id" and § "renames a peer without
+  leaving the tab".
 
 ### Spec Links
 
 - Peer revocation enforces whitelist: see `specs/authorization.md § "Whitelist Enforcement"`.
+- A device name is local to this device and never travels on the wire: see
+  `specs/authorization.md § "Peer Labels"`.
 
 ---
 

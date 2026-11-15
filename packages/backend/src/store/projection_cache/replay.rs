@@ -475,6 +475,7 @@ impl SqliteTicketStore {
                 }
                 PeerEvent::Whitelisted { .. }
                 | PeerEvent::WhitelistRevoked { .. }
+                | PeerEvent::Labelled { .. }
                 | PeerEvent::Unknown => {}
             }
         }

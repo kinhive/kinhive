@@ -300,6 +300,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/peers/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peer_label"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/peers/revoke": {
         parameters: {
             query?: never;
@@ -991,6 +1007,15 @@ export interface components {
             peerId: string;
             shareId: string;
         };
+        PeerLabelInput: {
+            /** @description The name to store, or `null` to clear it. */
+            label?: string | null;
+            peerId: string;
+        };
+        PeerLabelResponse: {
+            displayName?: string | null;
+            peerId: string;
+        };
         PeerRevokeInput: {
             peerId: string;
         };
@@ -1000,6 +1025,11 @@ export interface components {
         };
         PeerSessionResponse: {
             connectionPath: components["schemas"]["ConnectionPath"];
+            /**
+             * @description The name this node gives the device. Local display state, absent until
+             *     the operator names it.
+             */
+            displayName?: string | null;
             peerId: string;
             shareCount: number;
             syncState: components["schemas"]["SyncState"];
@@ -1071,6 +1101,11 @@ export interface components {
         SharePeerResponse: {
             capability: components["schemas"]["ShareCapability"];
             connectionPath: components["schemas"]["ConnectionPath"];
+            /**
+             * @description The name this node gives the device. Local display state, absent until
+             *     the operator names it.
+             */
+            displayName?: string | null;
             peerId: string;
             syncState: components["schemas"]["SyncState"];
             transferDirection: components["schemas"]["TransferDirection"];
@@ -1800,6 +1835,39 @@ export interface operations {
             };
             /** @description No existing grant for this peer+share */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    peer_label: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeerLabelInput"];
+            };
+        };
+        responses: {
+            /** @description Label stored for the device */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerLabelResponse"];
+                };
+            };
+            /** @description Invalid peer id or label */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

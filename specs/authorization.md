@@ -20,6 +20,7 @@
 - [Per-Share Peer Revocation](#-per-share-peer-revocation)
 - [Ticket Revocation Cascade](#-ticket-revocation-cascade)
 - [Peer Grant Updates](#-peer-grant-updates)
+- [Peer Labels](#-peer-labels)
 - [Periodic Authorization Enforcement](#-periodic-authorization-enforcement)
 - [Sync-Loop Pre-Cycle Authorization Check](#-sync-loop-pre-cycle-authorization-check)
 - [Defence-in-Depth Layers](#-defence-in-depth-layers)
@@ -263,6 +264,37 @@ When a ticket is revoked via `POST /api/tickets/revoke`:
 <!-- Informed by: [User-story-12] -->
 
 A peer's grant capability can be updated (e.g., Read -> Write or Write -> Read) via `POST /api/peers/grant`. The update is appended as a peer event and materialized into `peer_state_cache` and grant projections.
+
+## § Peer Labels
+
+<!-- Informed by: [User-story-499] -->
+
+The name a device is shown under is chosen by the operator of the observing node and is **local to
+that node**. It is not a self-declared name: nothing about it travels on the wire, and a peer can
+neither read nor set the label another node gives it. The label therefore lives in the local event
+log only — `PeerEvent::Labelled { label: Option<String> }` on the device's `peer:<node_id>` stream,
+materialized into `PeerAccessState.label` — which gives replay, projection rebuild and compaction
+for free and needs no SQL migration, because `PeerAccessState` is stored as `state_json`.
+
+- **PEERLABEL-001 (MUST).** `POST /api/peers/label` with `{ peerId, label }` stores the label and
+  returns `{ peerId, displayName }`; `label: null` clears it. The stored value is trimmed, and a
+  label that is empty after trimming, longer than 64 characters, or carrying a control character is
+  refused with `400` and leaves the stored label unchanged. The bound counts characters, not bytes.
+- **PEERLABEL-002 (MUST).** `GET /api/peers` and `GET /api/sharePeers` report the label as
+  `displayName`. The field is omitted when no label is set, so a client distinguishes "unnamed"
+  from an empty name.
+- **PEERLABEL-003 (MUST).** One label per device, not per share: the stream is keyed by node id
+  alone, so renaming a device renames it everywhere it appears.
+- **PEERLABEL-004 (MUST).** The label outlives the grants that created the device. Revoking a
+  device's last grant hides it from both listings — they enumerate peers with an active grant —
+  but the label stays on the stream, so re-granting the same node id restores the name with no
+  re-entry. Labels are never garbage-collected on revoke.
+
+Bound tests: `packages/backend/tests/api_peers.rs` §
+`peer_label_round_trips_through_both_listings`, § `peer_label_clear_removes_the_field`, §
+`peer_label_rejects_an_overlong_or_control_character_label`, §
+`peer_label_outlives_the_grant_and_returns_after_a_regrant`;
+`packages/backend/tests/projection_cache_tests.rs` § `peer_label_survives_a_projection_rebuild`.
 
 ## § Periodic Authorization Enforcement
 

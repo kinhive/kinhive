@@ -275,6 +275,11 @@ export const pl: Dictionary = {
 	"peers.emptyBody":
 		"Utwórz link poniżej i udostępnij go osobie, której ufasz. Osoby, które dołączą, pojawią się tutaj ze swoim poziomem dostępu.",
 	"peers.person": "Urządzenie",
+	"peers.nameLabel": "Nazwa urządzenia",
+	"peers.nameEdit": "Zmień nazwę",
+	"peers.nameSave": "Zapisz nazwę",
+	"peers.nameRequired": "Podaj nazwę.",
+	"peers.nameTooLong": "Nazwa może mieć najwyżej 64 znaki.",
 
 	"sync.syncing": "Synchronizowanie",
 	"sync.upToDate": "Aktualne",

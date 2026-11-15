@@ -1,5 +1,6 @@
 import type { SharePeer } from "../api-contracts.mts";
 import { t } from "../i18n/index.mts";
+import { shortPeerId } from "../utils/formatters.mts";
 import {
   SpaceTrustControls,
   type SpaceTrustValues,
@@ -24,10 +25,9 @@ function peerInitials(peerId: string): string {
   return peerId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "P";
 }
 
-function shortPeerId(peerId: string): string {
-  return peerId.length > 18
-    ? `${peerId.slice(0, 10)}...${peerId.slice(-4)}`
-    : peerId;
+/** The name the operator gave the device, or its short id when unnamed. */
+function peerTitle(peer: SharePeer): string {
+  return peer.displayName ?? `${t("peers.person")} ${shortPeerId(peer.peerId)}`;
 }
 
 function connectionLabel(value: string): string {
@@ -125,7 +125,7 @@ export component SharePeerList(&{
                 <p
                   class="text-sm font-semibold text-(--color-text-heading) truncate"
                 >
-                  {`${t("peers.person")} ${shortPeerId(peer.peerId)}`}
+                  {peerTitle(peer)}
                 </p>
                 <p class="text-xs text-(--color-text-secondary)">
                   {`${

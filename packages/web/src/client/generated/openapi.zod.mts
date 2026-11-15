@@ -248,6 +248,16 @@ export const PeerGrantUpdateInput = z.object({
 	shareId: z.string(),
 });
 
+export const PeerLabelInput = z.object({
+	label: z.string().nullable().optional(),
+	peerId: z.string(),
+});
+
+export const PeerLabelResponse = z.object({
+	displayName: z.string().nullable().optional(),
+	peerId: z.string(),
+});
+
 export const PeerRevokeInput = z.object({
 	peerId: z.string(),
 });
@@ -269,6 +279,7 @@ export const TransferDirection = z.enum(["idle", "upload", "download", "bidirect
 
 export const PeerSessionResponse = z.object({
 	connectionPath: ConnectionPath,
+	displayName: z.string().nullable().optional(),
 	peerId: z.string(),
 	shareCount: z.number().int().min(0),
 	syncState: SyncState,
@@ -325,6 +336,7 @@ export const ShareFreePathResponse = z.object({
 export const SharePeerResponse = z.object({
 	capability: ShareCapability,
 	connectionPath: ConnectionPath,
+	displayName: z.string().nullable().optional(),
 	peerId: z.string(),
 	syncState: SyncState,
 	transferDirection: TransferDirection,
@@ -479,6 +491,8 @@ export const schemas = {
 	PathPurpose,
 	PeerGrantResponse,
 	PeerGrantUpdateInput,
+	PeerLabelInput,
+	PeerLabelResponse,
 	PeerRevokeInput,
 	PeerRevokeResponse,
 	SpaceTrustInfo,

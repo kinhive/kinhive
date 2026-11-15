@@ -534,6 +534,64 @@ async fn projected_peer_access_filters_active_grants_across_queries() -> Result<
     Ok(())
 }
 
+/// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-002]
+#[tokio::test]
+async fn peer_label_survives_a_projection_rebuild() -> Result<()> {
+    let dir = tempdir()?;
+    let (_router, handles, state) =
+        create_app_with_state(dir.path().to_path_buf(), AuthHook::new()).await?;
+
+    let peer_id = make_peer_id(13);
+    let peer_id_str = peer_id.to_string();
+
+    append_domain_events(
+        &state.ticket_store,
+        &[
+            peer_event(
+                peer_id_str.clone(),
+                PeerEvent::GrantCreated {
+                    node_id: peer_id_str.clone(),
+                    share_id: "share-1".to_string(),
+                    capability: "read".to_string(),
+                    entitlement_id: Some("ent-1".to_string()),
+                },
+            ),
+            peer_event(
+                peer_id_str.clone(),
+                PeerEvent::Labelled {
+                    label: Some("Laptop Ani".to_string()),
+                },
+            ),
+        ],
+    )
+    .await?;
+
+    // The label is only ever in the event log at this point: the projection
+    // cache is written by the rebuild below, so a value that survives it was
+    // replayed from the peer stream rather than read from a side table.
+    assert_eq!(
+        state
+            .ticket_store
+            .load_peer_access_state(&peer_id_str)
+            .await?
+            .and_then(|state| state.label),
+        None
+    );
+
+    assert_eq!(state.ticket_store.rebuild_peer_state_cache().await?, 1);
+
+    let cached = state
+        .ticket_store
+        .load_peer_state_cache(&format!("peer:{peer_id_str}"))
+        .await?
+        .expect("peer cache row");
+    assert_eq!(cached.state.label.as_deref(), Some("Laptop Ani"));
+    assert_eq!(cached.state.active_grants, 1);
+
+    handles.close().await;
+    Ok(())
+}
+
 /// Spec: specs/authorization.md § "Whitelist Enforcement"
 #[tokio::test]
 async fn peer_state_cache_matches_projected_grants_and_auth_after_rebuild() -> Result<()> {
@@ -578,6 +636,7 @@ async fn peer_state_cache_matches_projected_grants_and_auth_after_rebuild() -> R
         PeerAccessState {
             active_grants: 1,
             whitelisted: true,
+            label: None,
         }
     );
     assert_eq!(

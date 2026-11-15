@@ -467,6 +467,7 @@ mod peer_reducer_tests {
         let state = PeerAccessState {
             active_grants: 2,
             whitelisted: true,
+            label: None,
         };
         let event = PeerEvent::GrantRevoked {
             node_id: "n1".into(),
@@ -488,6 +489,7 @@ mod peer_reducer_tests {
         let state = PeerAccessState {
             active_grants: 1,
             whitelisted: true,
+            label: None,
         };
         let event = PeerEvent::GrantRevoked {
             node_id: "n1".into(),
@@ -509,6 +511,7 @@ mod peer_reducer_tests {
         let state = PeerAccessState {
             active_grants: 5,
             whitelisted: true,
+            label: None,
         };
         let event = PeerEvent::AllGrantsRevoked {
             node_id: "n1".into(),
@@ -519,6 +522,7 @@ mod peer_reducer_tests {
             PeerAccessState {
                 active_grants: 0,
                 whitelisted: false,
+                label: None,
             }
         );
         assert!(
@@ -529,6 +533,56 @@ mod peer_reducer_tests {
         assert!(effects.iter().any(
             |e| matches!(e, PeerEffect::RecordActivity { kind, .. } if kind == "PeerRevoked")
         ));
+    }
+
+    /// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-001]
+    #[test]
+    fn label_is_set_and_cleared_by_the_labelled_event() {
+        let state = empty();
+        let (state, effects) = PeerAccessReducer::reduce(
+            &state,
+            &PeerEvent::Labelled {
+                label: Some("Laptop Ani".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(state.label.as_deref(), Some("Laptop Ani"));
+        assert!(effects.is_empty());
+
+        let (state, _) =
+            PeerAccessReducer::reduce(&state, &PeerEvent::Labelled { label: None }).unwrap();
+        assert_eq!(state.label, None);
+    }
+
+    /// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-003] [PEERLABEL-004]
+    #[test]
+    fn label_survives_grant_and_revocation_events() {
+        let state = PeerAccessState {
+            active_grants: 1,
+            whitelisted: true,
+            label: Some("Laptop Ani".into()),
+        };
+        let (granted, _) = PeerAccessReducer::reduce(
+            &state,
+            &PeerEvent::GrantCreated {
+                node_id: "n1".into(),
+                share_id: "s2".into(),
+                capability: "Read".into(),
+                entitlement_id: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(granted.label.as_deref(), Some("Laptop Ani"));
+
+        let (revoked, _) = PeerAccessReducer::reduce(
+            &granted,
+            &PeerEvent::AllGrantsRevoked {
+                node_id: "n1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(revoked.active_grants, 0);
+        assert_eq!(revoked.label.as_deref(), Some("Laptop Ani"));
     }
 
     /// Spec: specs/authorization.md § "Whitelist Enforcement"

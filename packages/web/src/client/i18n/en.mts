@@ -273,6 +273,11 @@ export const en = {
 	"peers.emptyBody":
 		"Create a link below and share it with someone you trust. Joined people will appear here with their access level.",
 	"peers.person": "Device",
+	"peers.nameLabel": "Device name",
+	"peers.nameEdit": "Rename",
+	"peers.nameSave": "Save name",
+	"peers.nameRequired": "Enter a name.",
+	"peers.nameTooLong": "A name can be at most 64 characters.",
 
 	"sync.syncing": "Syncing",
 	"sync.upToDate": "Up to date",

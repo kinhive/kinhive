@@ -13,6 +13,11 @@ pub struct PeerAccessState {
     pub active_grants: u64,
     /// Whether the peer is on the QUIC whitelist.
     pub whitelisted: bool,
+    /// The name this node gives the device. Local display state: it is never
+    /// sent to the peer and never leaves this node's event log. Rows written
+    /// before the field existed decode as `None`.
+    #[serde(default)]
+    pub label: Option<String>,
 }
 
 impl PeerAccessState {
@@ -20,6 +25,7 @@ impl PeerAccessState {
         Self {
             active_grants: 0,
             whitelisted: false,
+            label: None,
         }
     }
 }
@@ -43,6 +49,8 @@ pub enum PeerEvent {
     Whitelisted { node_id: String },
     /// Peer was removed from the QUIC whitelist.
     WhitelistRevoked { node_id: String },
+    /// The local display label for the peer was set, or cleared by `None`.
+    Labelled { label: Option<String> },
     /// Unknown event from a newer protocol version.
     #[serde(other)]
     Unknown,
@@ -94,6 +102,7 @@ impl DomainReducer for PeerAccessReducer {
                 PeerAccessState {
                     active_grants: state.active_grants + 1,
                     whitelisted: true, // grants imply whitelist
+                    label: state.label.clone(),
                 },
                 vec![],
             )),
@@ -114,6 +123,7 @@ impl DomainReducer for PeerAccessReducer {
                     PeerAccessState {
                         active_grants: new_count,
                         whitelisted: new_count > 0,
+                        label: state.label.clone(),
                     },
                     effects,
                 ))
@@ -123,6 +133,9 @@ impl DomainReducer for PeerAccessReducer {
                 PeerAccessState {
                     active_grants: 0,
                     whitelisted: false,
+                    // The label outlives the grants: re-granting the same
+                    // device restores the name without re-entering it.
+                    label: state.label.clone(),
                 },
                 vec![
                     PeerEffect::RemoveFromWhitelist {
@@ -146,6 +159,14 @@ impl DomainReducer for PeerAccessReducer {
             PeerEvent::WhitelistRevoked { .. } => Ok((
                 PeerAccessState {
                     whitelisted: false,
+                    ..state.clone()
+                },
+                vec![],
+            )),
+
+            PeerEvent::Labelled { label } => Ok((
+                PeerAccessState {
+                    label: label.clone(),
                     ..state.clone()
                 },
                 vec![],

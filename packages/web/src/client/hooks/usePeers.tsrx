@@ -31,6 +31,11 @@ export function usePeers(options: { poll?: boolean } = {}) {
     }
   }
 
+  async function renamePeer(peerId: string, label: string | null) {
+    await apiDataClient.labelPeer({ peerId, label });
+    await refreshPeers();
+  }
+
   effect(() => {
     if (!poll) return;
     return startPolling(refreshPeers, 8000);
@@ -48,5 +53,6 @@ export function usePeers(options: { poll?: boolean } = {}) {
     },
     refreshPeers,
     revokePeer,
+    renamePeer,
   };
 }

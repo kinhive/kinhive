@@ -50,6 +50,10 @@ pub struct PeerSessionResponse {
     /// Per-space trust capabilities for this peer.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub trust_grants: Vec<SpaceTrustInfo>,
+    /// The name this node gives the device. Local display state, absent until
+    /// the operator names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
 }
 
 /// Per-space trust capabilities granted by a peer.
@@ -82,6 +86,26 @@ pub struct SharePeerResponse {
     pub connection_path: ConnectionPath,
     pub sync_state: SyncState,
     pub transfer_direction: TransferDirection,
+    /// The name this node gives the device. Local display state, absent until
+    /// the operator names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerLabelInput {
+    pub peer_id: String,
+    /// The name to store, or `null` to clear it.
+    pub label: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerLabelResponse {
+    pub peer_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema, Clone, Copy, PartialEq, Eq)]
@@ -245,6 +269,11 @@ pub async fn peers_list(
 
         let sync_state = infer_sync_state(&state, &share_ids).await;
         let transfer_direction = infer_transfer_direction_from_capabilities(&capabilities);
+        // A label read that fails leaves the row unnamed; it must not blank
+        // the whole device list.
+        let display_name = peer_service::peer_label(&state, &peer_id)
+            .await
+            .unwrap_or_default();
 
         // Collect per-space trust grants from this peer → us.
         let our_node_id = state.our_node_id.clone();
@@ -273,6 +302,7 @@ pub async fn peers_list(
             sync_state,
             transfer_direction,
             trust_grants,
+            display_name,
         });
     }
 
@@ -342,6 +372,9 @@ pub async fn share_peers(
             GrantCapability::Read => TransferDirection::Upload,
             GrantCapability::Write => TransferDirection::Download,
         };
+        let display_name = peer_service::peer_label(&state, &grant.node_id)
+            .await
+            .unwrap_or_default();
         peers.push(SharePeerResponse {
             peer_id: grant.node_id,
             capability: match grant.capability {
@@ -351,6 +384,7 @@ pub async fn share_peers(
             connection_path,
             sync_state,
             transfer_direction,
+            display_name,
         });
     }
 
@@ -413,6 +447,26 @@ pub async fn peer_grant_update(
             GrantCapability::Write => ShareCapability::Write,
         },
         updated_at: updated.updated_at,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/peers/label",
+    request_body = PeerLabelInput,
+    responses(
+        (status = 200, description = "Label stored for the device", body = PeerLabelResponse),
+        (status = 400, description = "Invalid peer id or label", body = serde_json::Value)
+    )
+)]
+pub async fn peer_label(
+    State(state): State<std::sync::Arc<AppState>>,
+    Json(input): Json<PeerLabelInput>,
+) -> Result<Json<PeerLabelResponse>, AppError> {
+    let display_name = peer_service::set_peer_label(&state, &input.peer_id, input.label).await?;
+    Ok(Json(PeerLabelResponse {
+        peer_id: input.peer_id,
+        display_name,
     }))
 }
 
