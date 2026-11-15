@@ -5,6 +5,10 @@
 //! substitution, no Unicode normalization — so distinct local names always
 //! produce distinct keys, and each key parses back to exactly the name it came
 //! from ([`SafeRelativePath::parse`] is the identity on success).
+//!
+//! Names that are not valid UTF-8 are the one exception: they are not
+//! publishable at all, because the JSON API surface and the text selection file
+//! are UTF-8 and no client could address the replicated path.
 
 use std::path::Path;
 
@@ -16,9 +20,8 @@ use crate::sync::safe_path::SafeRelativePath;
 /// [`std::ffi::OsStr::as_encoded_bytes`]: raw bytes on Unix, WTF-8 on Windows.
 ///
 /// Returns `None` when the input contains a component the wire grammar
-/// forbids (an empty or absolute path, a `.` or `..` component, NUL) or a name
-/// over the wire bounds. Real local names can only trip the bounds; everything
-/// else is legal and round-trips byte for byte.
+/// forbids (an empty or absolute path, a `.` or `..` component, NUL, a name that
+/// is not valid UTF-8) or a name over the wire bounds.
 pub fn wire_path_from_local(relative: &Path) -> Option<SafeRelativePath> {
     let mut wire: Vec<u8> = Vec::new();
     for component in relative.iter() {
@@ -44,13 +47,14 @@ pub fn wire_path_under_root(full_path: &Path, root: &Path) -> Option<SafeRelativ
 /// Encode a local relative path as a wire path string for String-keyed
 /// bookkeeping (mirror state, watcher file states).
 ///
-/// Non-UTF-8 wire paths cannot round-trip through a `String` key; they are
-/// rejected here instead of being U+FFFD-substituted, which would collapse
-/// distinct names onto one key. Callers should surface the rejection (log or
-/// conflict row) rather than swallow it.
+/// The grammar accepts only valid UTF-8, so this is exact for every path it
+/// returns; a `None` means the path is not publishable at all.
 pub fn wire_path_string_from_local(relative: &Path) -> Option<String> {
     let wire = wire_path_from_local(relative)?;
-    String::from_utf8(wire.as_bytes().to_vec()).ok()
+    Some(
+        String::from_utf8(wire.as_bytes().to_vec())
+            .expect("the wire grammar accepts only valid UTF-8"),
+    )
 }
 
 /// Whether a raw document key is a `file:` key whose payload the canonical
@@ -89,7 +93,7 @@ mod tests {
         path
     }
 
-    /// Property test: for arbitrary byte names, the local path round-trips
+    /// Property test: for arbitrary UTF-8 name bytes, the local path round-trips
     /// through the wire form back to the identical name bytes.
     ///
     /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-004)
@@ -100,7 +104,7 @@ mod tests {
         let mut seed = 0xA076_1D64_78BD_642F_u64;
         for _ in 0..512 {
             let depth = 1 + (seed % 4) as usize;
-            let names: Vec<Vec<u8>> = (0..depth).map(|_| fuzz_name(&mut seed, 32)).collect();
+            let names: Vec<Vec<u8>> = (0..depth).map(|_| fuzz_utf8_name(&mut seed, 32)).collect();
             let name_refs: Vec<&[u8]> = names.iter().map(Vec::as_slice).collect();
             let local = path_of(&name_refs);
 
@@ -150,8 +154,8 @@ mod tests {
     }
 
     /// A tree with hostile-looking but legal names emits keys that all pass
-    /// `parse` and are pairwise distinct: `a\b`, `a:b`, a non-UTF-8 name, NFD
-    /// and NFC siblings, and a nested directory.
+    /// `parse` and are pairwise distinct: `a\b`, `a:b`, a multi-byte UTF-8 name,
+    /// NFD and NFC siblings, and a nested directory.
     ///
     /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-004)
     #[test]
@@ -161,9 +165,9 @@ mod tests {
         let names: [&[u8]; 6] = [
             b"a\\b",
             b"a:b",
-            &[0x66, 0x6F, 0x6F, 0xFF, 0x62, 0x61, 0x72], // "foo\xFFbar"
-            b"caf\xC3\xA9.txt",                          // NFC
-            b"cafe\xCC\x81.txt",                         // NFD
+            "żółć-🙂.txt".as_bytes(),
+            b"caf\xC3\xA9.txt",  // NFC
+            b"cafe\xCC\x81.txt", // NFD
             b"nested",
         ];
         for name in names {
@@ -206,8 +210,8 @@ mod tests {
         assert!(wire_path_under_root(&outside, &root).is_none());
     }
 
-    /// The String-keyed adapter is exact for UTF-8 names and refuses non-UTF-8
-    /// names instead of collapsing them with U+FFFD.
+    /// The String-keyed adapter is exact for UTF-8 names and refuses a name
+    /// that is not valid UTF-8 instead of collapsing it with U+FFFD.
     ///
     /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-004)
     #[test]
@@ -223,7 +227,8 @@ mod tests {
     }
 
     /// The startup audit counts exactly the `file:` keys the canonical grammar
-    /// rejects, and nothing else.
+    /// rejects, and nothing else — including a non-UTF-8 payload, which the
+    /// grammar now rejects like any other non-canonical key.
     ///
     /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-001)
     #[test]
@@ -232,25 +237,26 @@ mod tests {
         assert!(is_rejected_wire_key(&file_key_bytes(b"../x")));
         assert!(is_rejected_wire_key(&file_key_bytes(b"a\0b")));
         assert!(is_rejected_wire_key(&file_key_bytes(b"")));
+        assert!(is_rejected_wire_key(&file_key_bytes(&[0x66, 0xFF])));
         assert!(!is_rejected_wire_key(&file_key_bytes(b"meeting 10:30.txt")));
-        assert!(!is_rejected_wire_key(&file_key_bytes(&[0x66, 0xFF])));
         assert!(!is_rejected_wire_key(b"meta:file:a//b"));
         assert!(!is_rejected_wire_key(b"meta:name"));
     }
 
-    /// Deterministic pseudo-random name bytes for the round-trip property
-    /// (no test-only random dependency). Excludes NUL and `/`, which cannot
-    /// appear in a local name.
-    fn fuzz_name(seed: &mut u64, max_len: usize) -> Vec<u8> {
+    /// Deterministic pseudo-random UTF-8 name bytes for the round-trip property
+    /// (no test-only random dependency). Excludes NUL, `/` and `.`, none of
+    /// which can be a local name component, and draws from a character pool that
+    /// keeps the names valid UTF-8 while still covering multi-byte sequences.
+    fn fuzz_utf8_name(seed: &mut u64, max_len: usize) -> Vec<u8> {
+        const POOL: [&str; 11] = ["a", "Z", "0", "é", "ü", "ł", "中", "🙂", "\\", ":", " "];
         let mut state = xorshift(seed);
         let len = 1 + (state % max_len as u64) as usize;
-        (0..len)
-            .map(|_| {
-                state = xorshift(&mut state);
-                let byte = (state % 254) as u8 + 1;
-                if byte == b'/' { byte + 1 } else { byte }
-            })
-            .collect()
+        let mut name = String::new();
+        for _ in 0..len {
+            state = xorshift(&mut state);
+            name.push_str(POOL[(state % POOL.len() as u64) as usize]);
+        }
+        name.into_bytes()
     }
 
     fn xorshift(state: &mut u64) -> u64 {

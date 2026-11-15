@@ -9,7 +9,11 @@
 //! The wire grammar is TB-DOC-KEY v2 (Story 71): a wire path is a byte string,
 //! and everything a given operating system legitimately allows as a file name
 //! is legal on the wire — `\`, `:`, control characters, trailing dots or
-//! spaces, reserved Windows device names and non-UTF-8 bytes all round-trip.
+//! spaces and reserved Windows device names all round-trip. Non-UTF-8 bytes are
+//! the one exception: they are rejected, because a name that is not valid UTF-8
+//! can only be created on a byte-name filesystem (Linux/Unix) and cannot be
+//! carried by the JSON API surface or the text selection file, so accepting it
+//! would promise a replication path no client can address.
 //! Only cage escapes are forbidden: anything that could make a join leave the
 //! mirror root (`..`, absolute paths, empty segments, NUL) plus the wire
 //! bounds. Parsing is canonical-only: a non-canonical key is rejected, never
@@ -61,8 +65,10 @@ pub enum SafePathError {
     TooLong,
     /// The payload has more than [`MAX_DEPTH`] segments.
     TooDeep,
-    /// The wire bytes are not valid UTF-8 and cannot be represented as a local
-    /// name on this platform (see [`SafeRelativePath::to_local_path`]).
+    /// The wire bytes are not valid UTF-8. Such a name can only be created on a
+    /// byte-name filesystem, and no client can address it: the JSON API surface
+    /// and the text selection file are both UTF-8. It is refused at the grammar
+    /// rather than carried to a layer that would have to drop it later.
     NonUtf8,
     /// The name is legal on the wire but this platform's OS would reinterpret
     /// it (separator, drive or stream colon, reserved device name, trailing
@@ -87,7 +93,7 @@ impl fmt::Display for SafePathError {
             Self::TooDeep => write!(f, "path has too many segments"),
             Self::NonUtf8 => write!(
                 f,
-                "path contains bytes that are not valid UTF-8 and cannot be stored as a local name on this platform"
+                "path contains bytes that are not valid UTF-8; such a name can only exist on a byte-name filesystem and cannot be addressed through the UTF-8 API"
             ),
             Self::UnsafeLocalName => write!(
                 f,
@@ -107,11 +113,12 @@ impl SafeRelativePath {
     /// normalized away, so distinct keys can never map to one local name.
     ///
     /// Rejected: empty payloads, NUL, absolute paths, `.` and `..` segments,
-    /// empty segments, and over-limit payloads (see [`MAX_SEGMENT_BYTES`],
-    /// [`MAX_PATH_BYTES`], [`MAX_DEPTH`]). Everything else is legal — in
-    /// particular `\`, `:`, control characters, trailing dots or spaces,
-    /// reserved Windows device names and non-UTF-8 bytes, because any of those
-    /// can be a legitimate file name on some operating system.
+    /// empty segments, over-limit payloads (see [`MAX_SEGMENT_BYTES`],
+    /// [`MAX_PATH_BYTES`], [`MAX_DEPTH`]) and bytes that are not valid UTF-8.
+    /// Everything else is legal — in particular `\`, `:`, control characters,
+    /// trailing dots or spaces and reserved Windows device names, because any of
+    /// those can be a legitimate file name on some operating system and every
+    /// one of them survives a UTF-8 round trip.
     pub fn parse(input: &[u8]) -> Result<Self, SafePathError> {
         if input.is_empty() {
             return Err(SafePathError::Empty);
@@ -124,6 +131,9 @@ impl SafeRelativePath {
         }
         if input[0] == b'/' {
             return Err(SafePathError::Absolute);
+        }
+        if std::str::from_utf8(input).is_err() {
+            return Err(SafePathError::NonUtf8);
         }
 
         let mut depth = 0usize;
@@ -168,11 +178,12 @@ impl SafeRelativePath {
 
     /// Reconstruct the local filesystem path for this wire path.
     ///
-    /// On Unix the wire bytes are the native name bytes, so the reconstruction
+    /// The value is always valid UTF-8 (the grammar rejects anything else), so
+    /// on Unix the wire bytes are the native name bytes and the reconstruction
     /// is exact. On other platforms this is a conservative stand-in for the
     /// per-OS name policy: only names the platform treats verbatim are
-    /// reconstructed (UTF-8, no separator or drive/stream colon, no reserved
-    /// device name, no trailing dot or space); anything else is refused with
+    /// reconstructed (no separator or drive/stream colon, no reserved device
+    /// name, no trailing dot or space); anything else is refused with
     /// [`SafePathError::UnsafeLocalName`] rather than passed raw to an OS that
     /// would reinterpret it. PUA mapping and collision aliases for those names
     /// are the materializer's job and are deliberately not performed here.
@@ -233,7 +244,7 @@ mod tests {
     use super::{MAX_DEPTH, MAX_PATH_BYTES, MAX_SEGMENT_BYTES, SafePathError, SafeRelativePath};
 
     /// Table test: names that some operating system legitimately allows are
-    /// legal on the wire, byte for byte.
+    /// legal on the wire, byte for byte — as long as they are valid UTF-8.
     ///
     /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-002)
     #[test]
@@ -250,10 +261,30 @@ mod tests {
             &b"x\ny"[..], // control character
             e_nfc.as_bytes(),
             e_nfd.as_bytes(),
-            &[0x61, 0xFF, 0x62][..], // non-UTF-8 bytes
         ] {
             let parsed = SafeRelativePath::parse(input).expect("legal name");
             assert_eq!(parsed.as_bytes(), input, "input: {input:?}");
+        }
+    }
+
+    /// Non-UTF-8 bytes are refused at the grammar: a name that is not valid
+    /// UTF-8 can only exist on a byte-name filesystem, and neither the JSON API
+    /// nor the text selection file can carry it, so no client could address the
+    /// replicated path.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-002)
+    #[test]
+    fn rejects_non_utf8_name_bytes() {
+        for input in [
+            &[0x61, 0xFF, 0x62][..],       // a<FF>b
+            &[0x63, 0x61, 0x66, 0xE9][..], // "caf" + Latin-1 é
+            &[0x61, 0x2F, 0x80][..],       // a/<80>b
+        ] {
+            assert_eq!(
+                SafeRelativePath::parse(input),
+                Err(SafePathError::NonUtf8),
+                "input: {input:?}"
+            );
         }
     }
 
@@ -404,29 +435,38 @@ mod tests {
         assert_eq!(checked, segments.len() * segments.len() * separators.len());
     }
 
-    /// Non-UTF-8 wire paths carry their raw bytes into the local name on Unix.
+    /// A wire path reconstructs to the identical local name bytes on Unix,
+    /// including multi-byte UTF-8 and names Windows would reinterpret.
     #[cfg(unix)]
     #[test]
     fn to_local_path_is_byte_exact_on_unix() {
         use std::os::unix::ffi::OsStrExt;
 
-        let wire = &[b'a', 0xFF, b'/', b'b', 0x80, b'c'][..];
+        let wire = "caf\u{e9}/a\\\\b/meeting 10:30.txt".as_bytes();
         let parsed = SafeRelativePath::parse(wire).expect("legal name");
         let local = parsed.to_local_path().expect("representable");
         assert_eq!(local.as_os_str().as_bytes(), wire);
     }
 
-    /// Deterministic pseudo-random bytes for the property-style tests (no
-    /// test-only random dependency).
+    /// Deterministic pseudo-random UTF-8 payloads for the property-style tests
+    /// (no test-only random dependency).
+    ///
+    /// The pool deliberately includes the hostile characters the grammar must
+    /// handle — NUL, `/`, `.` — so the tests still exercise rejection paths,
+    /// while every generated payload is valid UTF-8, which is what the grammar
+    /// accepts.
     fn fuzz_bytes(seed: &mut u64, max_len: usize) -> Vec<u8> {
+        const POOL: [&str; 14] = [
+            "a", "Z", "9", "/", ".", "\0", "é", "ł", "中", "🙂", "\\", ":", " ", "-",
+        ];
         let mut state = xorshift(seed);
         let len = (state % max_len as u64) as usize;
-        (0..len)
-            .map(|_| {
-                state = xorshift(&mut state);
-                (state % 256) as u8
-            })
-            .collect()
+        let mut payload = String::new();
+        for _ in 0..len {
+            state = xorshift(&mut state);
+            payload.push_str(POOL[(state % POOL.len() as u64) as usize]);
+        }
+        payload.into_bytes()
     }
 
     fn xorshift(state: &mut u64) -> u64 {

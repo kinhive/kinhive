@@ -59,7 +59,7 @@ export const CompactionStats = z.object({
 	streams_folded: z.number().int().min(0),
 });
 
-export const NameMappingReason = z.enum(["ReservedMarker", "ReservedName", "ForbiddenChar", "TrailingDotOrSpace", "NonUtf8Name", "CaseCollision", "NormalizationCollision", "AliasNameCollision", "ContainmentRefused", "UnrepresentableName"]);
+export const NameMappingReason = z.enum(["ReservedMarker", "ReservedName", "ForbiddenChar", "TrailingDotOrSpace", "CaseCollision", "NormalizationCollision", "AliasNameCollision", "ContainmentRefused", "UnrepresentableName"]);
 
 export const CompatEntryRecord = z.object({
 	localPath: z.string().nullable().optional(),

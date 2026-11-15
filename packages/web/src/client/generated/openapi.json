@@ -2448,7 +2448,6 @@
           "ReservedName",
           "ForbiddenChar",
           "TrailingDotOrSpace",
-          "NonUtf8Name",
           "CaseCollision",
           "NormalizationCollision",
           "AliasNameCollision",
