@@ -217,3 +217,48 @@ describe("base role firewall", () => {
 		expect(tasks.get("Enable firewall")).toContain("kinhive_firewall_enabled");
 	});
 });
+
+describe("live direct-path gate method", () => {
+	const docs = readRepoFile("docs/10-deployment.md");
+
+	/** The § "Live direct-path gate" section, up to the next H2. */
+	function gateSection(): string {
+		const start = docs.indexOf("## Live direct-path gate");
+		expect(start).toBeGreaterThanOrEqual(0);
+		const rest = docs.slice(start + "## Live direct-path gate".length);
+		const end = rest.indexOf("\n## ");
+		return end === -1 ? rest : rest.slice(0, end);
+	}
+
+	// Spec: specs/deployment-security.md § "Live Direct-Path Gate" [LIVEGATE-001]
+	it("counts bytes on DOCKER-USER, which the DNATed UDP port traverses", () => {
+		const section = gateSection();
+		expect(section).toContain("DOCKER-USER");
+		expect(section).toMatch(/`INPUT` chain never sees a byte/);
+		expect(section).toContain(
+			"iptables  -I DOCKER-USER -s <address> -j ACCEPT",
+		);
+		expect(section).toContain(
+			"ip6tables -I DOCKER-USER -s <address> -j ACCEPT",
+		);
+	});
+
+	// Spec: specs/deployment-security.md § "Live Direct-Path Gate" [LIVEGATE-001]
+	it("names both families and how to isolate the IPv4 round", () => {
+		const section = gateSection();
+		expect(section).toMatch(/Both families must be measured/);
+		expect(section).toContain("ip6tables -I DOCKER-USER -s <peer-v6> -j DROP");
+		expect(section).toMatch(/connectionPath` is advisory/);
+	});
+
+	// Spec: specs/deployment-security.md § "Live Direct-Path Gate" [LIVEGATE-001]
+	it("records the gate as met with its measured counters", () => {
+		const spec = readRepoFile("specs/deployment-security.md");
+		const statement = spec.slice(spec.indexOf("**LIVEGATE-001 (MUST).**"));
+		const block = statement.slice(0, statement.indexOf("\n\n"));
+		expect(block).toContain("**Met:**");
+		expect(block).not.toContain("**Not met:**");
+		expect(block).toMatch(/\d+ MB direct against \d+ KB relay on IPv6/);
+		expect(block).toMatch(/\d+ MB\s+direct against \d+ KB relay on IPv4/);
+	});
+});

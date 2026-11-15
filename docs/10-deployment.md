@@ -282,10 +282,34 @@ rules guard host-level listeners (the perimeter proxy's public port, sshd). See
 
 The bridge topology must not push peers onto relays. Before it serves real traffic, run the
 two-host measurement used for the original deployment: create a share on host A, mint an
-invite, redeem it from host B, transfer a representative payload, then read the Iroh UDP
-counters and confirm direct traffic dominates relay traffic on both families. A regression to
+invite, redeem it from host B, transfer a representative payload, then read the per-source
+byte counters and confirm direct traffic dominates relay traffic. A regression to
 relay-only blocks the rollout and selects the fallback in § Network perimeter. The deploy gate's
 `connectionpath` measurement reports each peer's path on every later deploy.
+
+**Read the counters on `DOCKER-USER`, not `INPUT`.** The backend publishes its Iroh UDP port
+from a bridge network, so Docker DNATs that traffic in `nat/PREROUTING` and it traverses
+`FORWARD`/`DOCKER-USER` — the host's `INPUT` chain never sees a byte, and a rule inserted there
+reports zero on a perfectly healthy direct transfer. `DOCKER-USER` is the first chain in
+`FORWARD`, so a per-source rule there counts exactly the traffic the container receives:
+
+```bash
+# On the RECEIVING host, for each peer address and each relay address:
+iptables  -I DOCKER-USER -s <address> -j ACCEPT
+ip6tables -I DOCKER-USER -s <address> -j ACCEPT
+iptables  -L DOCKER-USER -v -n -x     # packets/bytes per rule, before and after the transfer
+ip6tables -L DOCKER-USER -v -n -x
+# then delete every rule added, in the same run
+```
+
+Both families must be measured, and a single transfer only exercises the family the path
+actually uses. To prove IPv4 separately, drop the peer's IPv6 source
+(`ip6tables -I DOCKER-USER -s <peer-v6> -j DROP`) for the duration of a second transfer and read
+the IPv4 rules; a healthy deployment carries the bulk on the peer's own address in both rounds
+with only kilobytes on the relay addresses. Delete the DROP with the rest.
+
+`connectionPath` is advisory — an idle connection reads `unknown` and iroh has reported
+`unknown` during active transfers — so it never decides the gate on its own.
 
 ## Automated deployment with Ansible (recommended)
 
