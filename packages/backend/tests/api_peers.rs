@@ -349,7 +349,7 @@ async fn peer_row(app: &axum::Router, peer_id: &str) -> anyhow::Result<serde_jso
         .expect("peer row should be listed"))
 }
 
-/// Spec: specs/authorization.md § "Peer Labels"
+/// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-001] [PEERLABEL-002] [PEERLABEL-003]
 #[tokio::test]
 async fn peer_label_round_trips_through_both_listings() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {
@@ -396,7 +396,7 @@ async fn peer_label_round_trips_through_both_listings() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Peer Labels"
+/// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-001] [PEERLABEL-002]
 #[tokio::test]
 async fn peer_label_clear_removes_the_field() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {
@@ -456,7 +456,7 @@ async fn peer_label_clear_removes_the_field() -> anyhow::Result<()> {
     .await
 }
 
-/// Spec: specs/authorization.md § "Peer Labels"
+/// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-001]
 #[tokio::test]
 async fn peer_label_rejects_an_overlong_or_control_character_label() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {
@@ -534,7 +534,7 @@ async fn peer_label_rejects_an_overlong_or_control_character_label() -> anyhow::
     .await
 }
 
-/// Spec: specs/authorization.md § "Peer Labels"
+/// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-004]
 #[tokio::test]
 async fn peer_label_outlives_the_grant_and_returns_after_a_regrant() -> anyhow::Result<()> {
     with_app_state(|owner_app, _owner_state, _owner_dir| async move {

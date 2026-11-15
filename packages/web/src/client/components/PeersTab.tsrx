@@ -40,6 +40,15 @@ export component PeersTab(&{
     renameError = null;
   }
 
+  function handleNameKeyDown(e: KeyboardEvent, peerId: string) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void saveRename(peerId);
+    } else if (e.key === "Escape") {
+      cancelRename();
+    }
+  }
+
   async function saveRename(peerId: string) {
     const trimmed = draftName.trim();
     if (!trimmed) {
@@ -92,16 +101,11 @@ export component PeersTab(&{
                         draftName = (e.target as HTMLInputElement).value;
                       }}
                       onKeyDown={(e: KeyboardEvent) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void saveRename(peer.peerId);
-                        } else if (e.key === "Escape") {
-                          cancelRename();
-                        }
+                        handleNameKeyDown(e, peer.peerId);
                       }}
                     />
                   </label>
-                  if (renameError) {
+                  if (renameError !== null) {
                     <p class="text-xs text-rose-700">{renameError}</p>
                   }
                   <div class="flex items-center gap-2">

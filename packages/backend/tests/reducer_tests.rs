@@ -535,7 +535,7 @@ mod peer_reducer_tests {
         ));
     }
 
-    /// Spec: specs/authorization.md § "Peer Labels"
+    /// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-001]
     #[test]
     fn label_is_set_and_cleared_by_the_labelled_event() {
         let state = empty();
@@ -554,7 +554,7 @@ mod peer_reducer_tests {
         assert_eq!(state.label, None);
     }
 
-    /// Spec: specs/authorization.md § "Peer Labels"
+    /// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-003] [PEERLABEL-004]
     #[test]
     fn label_survives_grant_and_revocation_events() {
         let state = PeerAccessState {

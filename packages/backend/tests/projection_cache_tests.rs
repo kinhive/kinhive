@@ -534,7 +534,7 @@ async fn projected_peer_access_filters_active_grants_across_queries() -> Result<
     Ok(())
 }
 
-/// Spec: specs/authorization.md § "Peer Labels"
+/// Spec: specs/authorization.md § "Peer Labels" [PEERLABEL-002]
 #[tokio::test]
 async fn peer_label_survives_a_projection_rebuild() -> Result<()> {
     let dir = tempdir()?;
