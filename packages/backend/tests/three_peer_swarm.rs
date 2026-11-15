@@ -23,6 +23,7 @@ use common::support::{TestNode, json_body, post_json};
 use common::three_peer::{file_hash, mirror_tree, wait_for_doc_entry, wait_for_file};
 use common::ticket_string_helper::generate_ticket;
 use http::StatusCode;
+use kinhive_backend::sync::content_discovery::RegistryDiscovery;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
@@ -346,6 +347,162 @@ async fn download_completes_from_surviving_provider_after_the_publisher_departs(
         "control: the surviving provider holds the blob it served"
     );
 
+    middle.close().await;
+    last.close().await;
+    Ok(())
+}
+
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [FETCH-001]
+///
+/// Revoked provider. C holds a grant from each holder, so A and B are both
+/// registered holders of X and both are trusted before the revocation. Revoking
+/// B drops it from the trusted set while A stays, and X still arrives: the
+/// download completes from the surviving provider.
+///
+/// The revocation runs through `POST /api/peers/revoke`, the shipped path that
+/// emits `SpaceTrustRevoked` on `trust:<revoked>:<us>` — the stream
+/// `RegistryDiscovery::grants_sync_from` reads. Two neighbouring paths do not
+/// reach it: `trust_service::revoke_trust` writes the *granter's* direction
+/// (`trust:<us>:<grantee>`), and `POST /api/peers/revokeShare` emits no trust
+/// event at all even though `specs/authorization.md` § "Per-Share Peer
+/// Revocation" says it does (tracked separately; the swarm scenario needs the
+/// trust row gone, so it uses the path that removes it).
+///
+/// The registry is not pruned by a revocation (`remove_provider` has no
+/// production caller), so B stays a registered holder of X. Asserting that
+/// beside the narrowed trusted set is what proves the trust filter — not a
+/// missing registration — is what stops B from being dialled.
+#[tokio::test(flavor = "multi_thread")]
+async fn revoked_provider_is_dropped_from_discovery_and_the_survivor_serves_the_blob()
+-> anyhow::Result<()> {
+    let seed = b"seed".to_vec();
+    let Peers {
+        owner,
+        root_owner,
+        middle,
+        root_middle,
+        last,
+        root_last,
+        share_id,
+    } = three_way(&seed).await?;
+
+    // X is published after C joined, so C cannot hold it locally and any
+    // delivery of it necessarily crossed the network.
+    let payload = vec![13u8; 1024 * 1024];
+    tokio::fs::write(root_owner.path().join("revoked.bin"), &payload).await?;
+    wait_for_doc_entry(&owner, &share_id, "revoked.bin").await?;
+    wait_for_file(&root_middle.path().join("revoked.bin"), &payload).await?;
+    let hash = file_hash(&owner, &share_id, "revoked.bin").await?;
+
+    let owner_id = owner.state.our_node_id.clone();
+    let middle_id = middle.state.our_node_id.clone();
+    let mut both = vec![owner_id.clone(), middle_id.clone()];
+    both.sort();
+
+    // The manifest-registration step `sync_read_mirror_once` performs for every
+    // granted peer, run here on its own so the filter can be observed before
+    // any download moves the blob into C's store.
+    for node_id in &both {
+        last.state
+            .content_providers
+            .register_batch(&share_id, &[hash.to_string()], node_id)
+            .await;
+    }
+
+    // 1. Positive control: both holders are registered and both are trusted.
+    assert_eq!(
+        providers_of(&last, &share_id, &hash).await,
+        both,
+        "both holders must be registered before the revocation"
+    );
+    let mut trusted = RegistryDiscovery::new(&last.state, &share_id)
+        .trusted_providers(&hash.to_string())
+        .await
+        .into_iter()
+        .map(|id| id.to_string())
+        .collect::<Vec<_>>();
+    trusted.sort();
+    assert_eq!(
+        trusted, both,
+        "C must trust both holders before the revocation"
+    );
+
+    // 2. Revoke B on C.
+    let revoke = last
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/peers/revoke",
+            serde_json::json!({ "peerId": middle_id }).to_string(),
+        )?)
+        .await?;
+    assert_eq!(revoke.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(revoke).await?["revoked"],
+        true,
+        "C must hold the grant the revocation removes"
+    );
+
+    assert_eq!(
+        RegistryDiscovery::new(&last.state, &share_id)
+            .trusted_providers(&hash.to_string())
+            .await
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>(),
+        vec![owner_id.clone()],
+        "the revoked holder must not be offered"
+    );
+    assert_eq!(
+        providers_of(&last, &share_id, &hash).await,
+        both,
+        "the revoked holder stays registered, so the trust filter is what excludes it"
+    );
+
+    // 3. The fetch crosses the network and completes from the survivor.
+    let (staged, was_remote) =
+        kinhive_backend::sync::multi_source_download::fetch_blob_multi_source(
+            &last.state,
+            &share_id,
+            &hash.to_string(),
+        )
+        .await?;
+    assert!(
+        was_remote,
+        "X was not in C's store, so the fetch was remote"
+    );
+    assert_eq!(
+        common::support::blob_content(staged).await,
+        payload,
+        "the surviving provider must serve the published bytes"
+    );
+
+    sync_once(&last, &share_id, root_last.path()).await?;
+    let tree = mirror_tree(root_last.path())?;
+    assert_eq!(
+        tree.get("revoked.bin"),
+        Some(&payload),
+        "the mirror must hold X served by the surviving provider"
+    );
+
+    // B was never dialled: the fetch credits A and records nothing for B.
+    let served = last
+        .state
+        .download_stats
+        .stats_for(&owner_id)
+        .await
+        .expect("the surviving provider must be credited");
+    assert!(served.successes >= 1, "A must have served X: {served:?}");
+    assert!(
+        last.state
+            .download_stats
+            .stats_for(&middle_id)
+            .await
+            .is_none(),
+        "the revoked holder must not be contacted at all"
+    );
+
+    owner.close().await;
     middle.close().await;
     last.close().await;
     Ok(())
