@@ -119,10 +119,15 @@ Source: owner instruction for the tracker task, which is binding.
 
 ### Defects found while mapping the surface (verified by reading the code)
 
+All seven are closed by the shipped implementation; each entry records the defect as it stood and
+the mechanism that closed it.
+
 - **D1. The producer aliases backslashes.**
   - On Linux, the legal file name `a\b` is emitted as key `file:a/b`, which is a different, nested path.
   - Two local files, `a\b` and `a/b`, collapse to one key and silently overwrite each other on peers.
   - Rejecting `\` on the consumer did not catch this, because the producer had already rewritten it.
+  - **Resolved:** `wire_path_from_local` carries name bytes verbatim — no backslash rewriting — and
+    `\` is an ordinary byte inside a segment.
 - **D2. The producer is lossy for non-UTF-8 names.**
   - `to_string_lossy` maps every invalid byte to U+FFFD, so two distinct Linux files can produce one key.
   - The receiver then writes a file whose name differs from the original.
@@ -136,17 +141,34 @@ Source: owner instruction for the tracker task, which is binding.
     never a filesystem write.
 - **D4. Normalization aliasing.**
   - `a/b`, `a//b`, `./a/b` and `a/b/` are distinct doc keys that resolve to one local file (from the previous analysis, still present).
+  - **Resolved:** the grammar is canonical-only — `parse` is the identity on success and rejects
+    a non-canonical payload instead of normalizing it (`SafePathError::EmptySegment`,
+    `CurrentDir`), so four spellings can no longer reach one file.
 - **D5. Producer and consumer disagree on the grammar.**
   - The watcher emits `a:b` (legal on Linux and macOS), and every consumer rejects it as `Colon`.
   - Today, therefore, **a Linux user sharing `meeting 10:30.txt` silently fails to replicate it.** A conflict row is recorded on the receiver, but nothing is shown to the sharer.
   - This directly violates the owner goal.
+  - **Resolved:** `:` is legal on the wire; the consumer maps it per OS at materialization time
+    (`ForbiddenChar` on Windows-style targets, verbatim on POSIX). The grammar and the producer
+    now share one contract, enforced by
+    `sync::safe_path::tests::accepts_names_that_any_os_legitimately_allows` and
+    `sync::apply::tests::awkward_but_legal_names_materialize_verbatim`.
 - **D6. Hardlink write-through.**
   - `std::fs::write` opens and truncates an existing file in place.
   - If the mirror root contains a hardlink to a file outside the root (planted locally, or present on a NAS share), a peer update overwrites the outside file.
   - The `SafeRoot` checks only look at symlinks.
   - The attacker needs local write access to the mirror, so this is a local-capability escalation and not remote-only. It still falls inside "redirection out of the root".
+  - **Resolved:** every write creates a fresh inode in a temp file and renames it into place, so
+    a hardlinked outside file keeps its content (DOC-KEY-007). Enforcing tests:
+    `sync::safe_root::tests::hardlinked_outside_files_are_never_written_through`,
+    `sync::apply::tests::hardlinks_to_outside_files_are_not_written_through`.
 - **D7. TOCTOU.**
   - Between `prepare_write_target` and the by-path write, a local process can swap a checked directory for a symlink (from the previous analysis).
+  - **Resolved:** containment is handle-bound — every create, write, rename and delete resolves
+    relative to open directory handles (`openat2(RESOLVE_IN_ROOT | RESOLVE_NO_SYMLINKS)`, with an
+    `openat(O_NOFOLLOW)` walk as the fallback), so there is no check-then-use window
+    (DOC-KEY-006). Enforcing test:
+    `sync::apply::tests::symlink_race_cannot_redirect_writes_outside_the_root`.
 
 ## Domain Concepts
 
