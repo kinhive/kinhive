@@ -95,6 +95,9 @@ enable`.
   measures the sync plane: a share → invite → redeem transfer must show direct QUIC traffic
   (Iroh UDP byte counters dominating relay traffic) on both families. A regression to
   relay-only is a rollout blocker, and the documented fallback is host networking with the API
-  left on its loopback default. **Not met:** the measurement belongs to the live rollout, which
-  is not part of the implementation change that introduced this specification; the method is
-  recorded in `docs/10-deployment.md` § "Live direct-path gate".
+  left on its loopback default. **Met:** measured 2026-11-15 on two hosts running the same
+  backend digest under this topology — 225 MB direct against 50 KB relay on IPv6, and 214 MB
+  direct against 93 KB relay on IPv4 with the peer's IPv6 source dropped for the round. The
+  counters are read on `DOCKER-USER`, not `INPUT`: the published UDP port is DNATed into the
+  bridge network, so `INPUT` never sees the transfer. The method is recorded in
+  `docs/10-deployment.md` § "Live direct-path gate".
