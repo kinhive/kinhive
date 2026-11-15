@@ -20,6 +20,8 @@ export type JoinedTicket = Schemas["JoinedTicketRecord"];
 export type PeerSession = Schemas["PeerSessionResponse"];
 export type SharePeer = Schemas["SharePeerResponse"];
 export type PeerRevokeResult = Schemas["PeerRevokeResponse"];
+export type PeerLabelInput = Schemas["PeerLabelInput"];
+export type PeerLabelResult = Schemas["PeerLabelResponse"];
 
 export type ShareCreateInput = Schemas["ShareCreateInput"];
 export type ShareRemoveInput = Schemas["ShareRemoveInput"];

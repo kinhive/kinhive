@@ -72,7 +72,7 @@ export component App() {
   });
   const &{ mounts, mountsLoading, mountsError } = useMounts();
   const &{ refreshTickets, revokeIssuedTicket } = useTickets({ poll: false });
-  const &{ peersError: peersActionError, revokePeer } = usePeers({
+  const &{ peersError: peersActionError, revokePeer, renamePeer } = usePeers({
     poll: false,
   });
 
@@ -251,6 +251,10 @@ export component App() {
               peersError={peersError ?? peersActionError}
               onRevokePeer={async (peerId: string) => {
                 await revokePeer(peerId);
+                await refreshSummaryPeers();
+              }}
+              onRenamePeer={async (peerId: string, label: string | null) => {
+                await renamePeer(peerId, label);
                 await refreshSummaryPeers();
               }}
             />

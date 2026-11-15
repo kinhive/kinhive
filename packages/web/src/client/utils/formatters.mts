@@ -11,3 +11,13 @@ export function shortId(value: string): string {
 		? `${value.slice(0, 8)}...${value.slice(-4)}`
 		: value;
 }
+
+/**
+ * The short form a device is shown under when it has no name: the first ten
+ * and last four characters of its id. A full id is never rendered.
+ */
+export function shortPeerId(peerId: string): string {
+	return peerId.length > 18
+		? `${peerId.slice(0, 10)}...${peerId.slice(-4)}`
+		: peerId;
+}

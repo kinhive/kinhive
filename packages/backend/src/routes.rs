@@ -27,9 +27,10 @@ use crate::handlers::trust::{trust_discoverable, trust_grant, trust_grants_list,
 use crate::mirror_state;
 use crate::peer_api;
 use crate::peer_api::{
-    PeerGrantResponse, PeerGrantUpdateInput, PeerRevokeInput, PeerRevokeResponse,
-    PeerSessionResponse, PeerShareRevokeInput, ShareCapability, SharePeerResponse,
-    peer_grant_update, peer_revoke, peer_share_revoke, peers_list, share_peers,
+    PeerGrantResponse, PeerGrantUpdateInput, PeerLabelInput, PeerLabelResponse, PeerRevokeInput,
+    PeerRevokeResponse, PeerSessionResponse, PeerShareRevokeInput, ShareCapability,
+    SharePeerResponse, peer_grant_update, peer_label, peer_revoke, peer_share_revoke, peers_list,
+    share_peers,
 };
 use crate::services;
 use crate::store;
@@ -47,6 +48,7 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         activity::activity_list,
         peer_api::peers_list,
         peer_api::peer_revoke,
+        peer_api::peer_label,
         peer_api::share_peers,
         peer_api::peer_grant_update,
         peer_api::peer_share_revoke,
@@ -95,6 +97,8 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         PeerSessionResponse,
         PeerRevokeInput,
         PeerRevokeResponse,
+        PeerLabelInput,
+        PeerLabelResponse,
         PeerGrantUpdateInput,
         PeerGrantResponse,
         PeerShareRevokeInput,
@@ -189,6 +193,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/activity", get(activity_list))
         .route("/api/peers", get(peers_list))
         .route("/api/peers/revoke", post(peer_revoke))
+        .route("/api/peers/label", post(peer_label))
         .route("/api/peers/grant", post(peer_grant_update))
         .route("/api/peers/revokeShare", post(peer_share_revoke))
         .route("/api/sharePeers", get(share_peers))

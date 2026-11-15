@@ -14,6 +14,7 @@ import type {
 	NodeInfo,
 	OutgoingTrustGrant,
 	PeerGrantUpdateInput,
+	PeerLabelInput,
 	PeerSession,
 	Share,
 	ShareCreateInput,
@@ -33,6 +34,7 @@ import {
 	createInviteWithPolicy,
 	createShareWithPolicy,
 	grantTrustWithPolicy,
+	labelPeerWithPolicy,
 	listDiscoverableCached,
 	listTrustGrantsCached,
 	redeemInviteWithPolicy,
@@ -120,6 +122,7 @@ export const apiDataClient = {
 	revokeEntitlement: (entitlementId: string) =>
 		revokeEntitlementWithPolicy(entitlementId),
 	revokePeer: (peerId: string) => revokePeerWithPolicy(peerId),
+	labelPeer: (input: PeerLabelInput) => labelPeerWithPolicy(input),
 	revokeSharePeer: (peerId: string, shareId: string) =>
 		revokeSharePeerWithPolicy({ peerId, shareId }),
 	updatePeerGrant: (input: PeerGrantUpdateInput) =>

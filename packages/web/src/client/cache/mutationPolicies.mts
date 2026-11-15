@@ -12,6 +12,8 @@ import type {
 	OutgoingTrustGrant,
 	PeerGrantResponse,
 	PeerGrantUpdateInput,
+	PeerLabelInput,
+	PeerLabelResult,
 	PeerRevokeResult,
 	PeerSession,
 	PeerShareRevokeInput,
@@ -178,6 +180,14 @@ export const mutationPolicyMap = {
 			const input = variables as PeerGrantUpdateInput;
 			return [queryKeys.peers(), queryKeys.sharePeers(input.shareId)];
 		},
+	},
+	peerLabel: {
+		metadata: {
+			hints: ["peers"],
+			highRisk: false,
+			manualOverride: false,
+		},
+		resolveInvalidateKeys: () => [queryKeys.peers(), ["shares", "peers"]],
 	},
 	trustGrant: {
 		metadata: {
@@ -383,6 +393,16 @@ export function revokePeerWithPolicy(
 		variables: peerId,
 		execute: (variables) => apiRestClient.revokePeer({ peerId: variables }),
 		optimistic: optimisticRevokePeer,
+	});
+}
+
+export function labelPeerWithPolicy(
+	input: PeerLabelInput,
+): Promise<PeerLabelResult> {
+	return runMutation({
+		name: "peerLabel",
+		variables: input,
+		execute: (variables) => apiRestClient.labelPeer(variables),
 	});
 }
 

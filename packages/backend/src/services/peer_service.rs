@@ -31,6 +31,68 @@ pub async fn list_peers_with_grants(state: &AppState) -> Result<Vec<String>, App
         .map_err(|e| AppError::internal(e.to_string()))
 }
 
+/// Longest accepted label, counted in characters rather than bytes so a name
+/// with diacritics is not cut short.
+const MAX_LABEL_CHARS: usize = 64;
+
+/// The name this node gives a device, read from the device's peer stream.
+pub async fn peer_label(state: &AppState, peer_id: &str) -> Result<Option<String>, AppError> {
+    Ok(state
+        .ticket_store
+        .load_peer_access_state(peer_id)
+        .await
+        .map_err(|e| AppError::internal(format!("peer state lookup failed: {e}")))?
+        .and_then(|state| state.label))
+}
+
+/// Set or clear the local display label for a device.
+///
+/// The label is local to this node: it is appended to the device's own peer
+/// stream and never travels on the wire.
+pub async fn set_peer_label(
+    state: &AppState,
+    peer_id_str: &str,
+    label: Option<String>,
+) -> Result<Option<String>, AppError> {
+    iroh::EndpointId::from_str(peer_id_str)
+        .map_err(|_| AppError::bad_request("invalid peer id"))?;
+
+    let label = label
+        .as_deref()
+        .map(normalize_label)
+        .transpose()?
+        .map(str::to_owned);
+
+    crate::store::event_emitter::emit_one_strict(
+        &state.ticket_store,
+        crate::store::event_emitter::peer_event(
+            peer_id_str,
+            crate::domain::peer_reducer::PeerEvent::Labelled {
+                label: label.clone(),
+            },
+        ),
+    )
+    .await
+    .map_err(|e| AppError::internal(format!("peer label update failed: {e}")))?;
+
+    Ok(label)
+}
+
+/// Trim a label and refuse one that is empty, over-long or carries a control
+/// character. The stored value is the trimmed one.
+fn normalize_label(raw: &str) -> Result<&str, AppError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > MAX_LABEL_CHARS {
+        return Err(AppError::bad_request("label must be 1-64 characters"));
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err(AppError::bad_request(
+            "label must not contain control characters",
+        ));
+    }
+    Ok(trimmed)
+}
+
 /// Fully revoke a peer: remove from trusted peers, revoke all grants, stop
 /// affected sync tasks, and remove from the auth whitelist.
 pub async fn revoke_peer(

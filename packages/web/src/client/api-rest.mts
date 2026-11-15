@@ -18,6 +18,8 @@ import type {
 	OutgoingTrustGrant,
 	PeerGrantResponse,
 	PeerGrantUpdateInput,
+	PeerLabelInput,
+	PeerLabelResult,
 	PeerRevokeInput,
 	PeerRevokeResult,
 	PeerSession,
@@ -138,6 +140,7 @@ export interface ApiRestClient {
 		input: TicketConstraintUpdateInput,
 	): Promise<IssuedTicket>;
 	listPeers(): Promise<PeerSession[]>;
+	labelPeer(input: PeerLabelInput): Promise<PeerLabelResult>;
 	revokePeer(input: PeerRevokeInput): Promise<PeerRevokeResult>;
 	updatePeerGrant(input: PeerGrantUpdateInput): Promise<PeerGrantResponse>;
 	revokeSharePeer(input: PeerShareRevokeInput): Promise<PeerRevokeResult>;
@@ -228,6 +231,11 @@ export const apiRestClient: ApiRestClient = {
 		}),
 	listPeers: () =>
 		request("peers", z.array(schemas.PeerSessionResponse), { method: "GET" }),
+	labelPeer: (input) =>
+		request("peers/label", schemas.PeerLabelResponse, {
+			method: "POST",
+			body: JSON.stringify(input),
+		}),
 	revokePeer: (input) =>
 		request("peers/revoke", schemas.PeerRevokeResponse, {
 			method: "POST",

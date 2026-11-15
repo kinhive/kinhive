@@ -665,6 +665,44 @@
         }
       }
     },
+    "/api/peers/label": {
+      "post": {
+        "tags": [
+          "peer_api"
+        ],
+        "operationId": "peer_label",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeerLabelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Label stored for the device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeerLabelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid peer id or label",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/peers/revoke": {
       "post": {
         "tags": [
@@ -2581,6 +2619,41 @@
           }
         }
       },
+      "PeerLabelInput": {
+        "type": "object",
+        "required": [
+          "peerId"
+        ],
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name to store, or `null` to clear it."
+          },
+          "peerId": {
+            "type": "string"
+          }
+        }
+      },
+      "PeerLabelResponse": {
+        "type": "object",
+        "required": [
+          "peerId"
+        ],
+        "properties": {
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "peerId": {
+            "type": "string"
+          }
+        }
+      },
       "PeerRevokeInput": {
         "type": "object",
         "required": [
@@ -2619,6 +2692,13 @@
         "properties": {
           "connectionPath": {
             "$ref": "#/components/schemas/ConnectionPath"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name this node gives the device. Local display state, absent until\nthe operator names it."
           },
           "peerId": {
             "type": "string"
@@ -2840,6 +2920,13 @@
           },
           "connectionPath": {
             "$ref": "#/components/schemas/ConnectionPath"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name this node gives the device. Local display state, absent until\nthe operator names it."
           },
           "peerId": {
             "type": "string"

@@ -1,40 +1,111 @@
-// Spec: specs/authorization.md § "Whitelist Enforcement"
+// Spec: specs/ui-components.md § "Peers Tab" [PEERTAB-001, PEERTAB-002]
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { flushSync } from "ripple";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PeerSession } from "../../api-contracts.mts";
 import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
+import {
+	PeersTabHarness,
+	recordedRenames,
+	resetRecordedRenames,
+} from "../../testUtils/PeersTabHarness.tsrx";
 import { PeersTab } from "../PeersTab.tsrx";
+
+const PEER_A = "b".repeat(64);
+const PEER_B = "c".repeat(64);
 
 function mountPeersTab(props: {
 	peers: PeerSession[];
 	peersLoading: boolean;
 	peersError: string | null;
 	onRevokePeer: (peerId: string) => void;
+	onRenamePeer?: (peerId: string, label: string | null) => Promise<void>;
 }) {
 	const target = document.createElement("div");
-	mountComponent(PeersTab, { target, props });
+	mountComponent(PeersTab, {
+		target,
+		props: { onRenamePeer: async () => {}, ...props },
+	});
 	return target;
+}
+
+function mountHarness(initialPeers: PeerSession[], failRename?: string) {
+	const target = document.createElement("div");
+	mountComponent(PeersTabHarness, {
+		target,
+		props: { initialPeers, failRename } as never,
+	});
+	return target;
+}
+
+function click(el: HTMLElement) {
+	flushSync(() => {
+		el.click();
+	});
+}
+
+/** Click and let the handler's awaited promise settle before asserting. */
+async function clickAndSettle(el: HTMLElement) {
+	flushSync(() => {
+		el.click();
+	});
+	await Promise.resolve();
+	await Promise.resolve();
+	flushSync();
+}
+
+function typeInto(input: HTMLInputElement, value: string) {
+	flushSync(() => {
+		input.value = value;
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	});
+}
+
+function renameButton(target: HTMLElement): HTMLButtonElement {
+	const button = [...target.querySelectorAll("button")].find((candidate) =>
+		candidate.textContent?.includes(t("peers.nameEdit")),
+	);
+	if (!button) throw new Error("rename control not rendered");
+	return button as HTMLButtonElement;
+}
+
+function saveButton(target: HTMLElement): HTMLButtonElement {
+	const button = [...target.querySelectorAll("button")].find((candidate) =>
+		candidate.textContent?.includes(t("peers.nameSave")),
+	);
+	if (!button) throw new Error("save control not rendered");
+	return button as HTMLButtonElement;
+}
+
+function nameInput(target: HTMLElement): HTMLInputElement {
+	const input = target.querySelector("input[type=text]");
+	if (!input) throw new Error("name field not rendered");
+	return input as HTMLInputElement;
 }
 
 describe("PeersTab", () => {
 	const mockPeers: PeerSession[] = [
 		{
-			peerId: "b".repeat(64),
+			peerId: PEER_A,
 			connectionPath: "relay",
 			transferDirection: "download",
 			syncState: "syncing",
 			shareCount: 2,
 		},
 		{
-			peerId: "c".repeat(64),
+			peerId: PEER_B,
 			connectionPath: "direct",
 			transferDirection: "upload",
 			syncState: "idle",
 			shareCount: 1,
 		},
 	];
+
+	afterEach(() => {
+		resetRecordedRenames();
+	});
 
 	it("renders heading", () => {
 		const el = mountPeersTab({
@@ -83,10 +154,22 @@ describe("PeersTab", () => {
 			peersError: null,
 			onRevokePeer: vi.fn(),
 		});
-		expect(el.textContent).toContain("b".repeat(64));
 		expect(el.textContent).toContain(`2 ${t("peers.shareCount")}`);
-		expect(el.textContent).toContain("c".repeat(64));
 		expect(el.textContent).toContain(`1 ${t("peers.shareCount")}`);
+	});
+
+	it("renders the display name and falls back to the short id", () => {
+		const el = mountPeersTab({
+			peers: [{ ...mockPeers[0], displayName: "Laptop Ani" }, mockPeers[1]],
+			peersLoading: false,
+			peersError: null,
+			onRevokePeer: vi.fn(),
+		});
+
+		expect(el.textContent).toContain("Laptop Ani");
+		expect(el.textContent).toContain("cccccccccc...cccc");
+		expect(el.textContent).not.toContain(PEER_A);
+		expect(el.textContent).not.toContain(PEER_B);
 	});
 
 	it("renders revoke buttons for each peer", () => {
@@ -96,9 +179,10 @@ describe("PeersTab", () => {
 			peersError: null,
 			onRevokePeer: vi.fn(),
 		});
-		const buttons = el.querySelectorAll("button");
+		const buttons = [...el.querySelectorAll("button")].filter((candidate) =>
+			candidate.textContent?.includes(t("people.revoke")),
+		);
 		expect(buttons.length).toBe(2);
-		expect(buttons[0]?.textContent).toContain(t("people.revoke"));
 	});
 
 	it("calls onRevokePeer when revoke is clicked", () => {
@@ -109,8 +193,56 @@ describe("PeersTab", () => {
 			peersError: null,
 			onRevokePeer: onRevoke,
 		});
-		const button = el.querySelector("button") as HTMLButtonElement;
-		button.click();
-		expect(onRevoke).toHaveBeenCalledWith("b".repeat(64));
+		const button = [...el.querySelectorAll("button")].find((candidate) =>
+			candidate.textContent?.includes(t("people.revoke")),
+		) as HTMLButtonElement;
+		click(button);
+		expect(onRevoke).toHaveBeenCalledWith(PEER_A);
+	});
+
+	it("renames a peer without leaving the tab", async () => {
+		const el = mountHarness(mockPeers);
+
+		expect(el.textContent).toContain(t("nav.people"));
+		expect(el.textContent).toContain("bbbbbbbbbb...bbbb");
+
+		click(renameButton(el));
+		expect(nameInput(el).value).toBe("");
+
+		typeInto(nameInput(el), "  Laptop Ani  ");
+		await clickAndSettle(saveButton(el));
+
+		expect(recordedRenames()).toEqual([
+			{ peerId: PEER_A, label: "Laptop Ani" },
+		]);
+		// The row shows the new name and the tab is still the same element: the
+		// list was re-read, not the page or the tab re-mounted.
+		expect(el.textContent).toContain("Laptop Ani");
+		expect(el.textContent).toContain(t("nav.people"));
+		expect(el.querySelector("input[type=text]")).toBeNull();
+		expect(el.textContent).not.toContain(PEER_A);
+	});
+
+	it("refuses an empty name without calling the host", () => {
+		const el = mountHarness(mockPeers);
+
+		click(renameButton(el));
+		typeInto(nameInput(el), "   ");
+		click(saveButton(el));
+
+		expect(recordedRenames()).toEqual([]);
+		expect(el.textContent).toContain(t("peers.nameRequired"));
+		expect(el.querySelector("input[type=text]")).not.toBeNull();
+	});
+
+	it("reports a failed rename and keeps the field open", async () => {
+		const el = mountHarness(mockPeers, "API Error: 400 Bad Request");
+
+		click(renameButton(el));
+		typeInto(nameInput(el), "Laptop Ani");
+		await clickAndSettle(saveButton(el));
+
+		expect(el.textContent).toContain("API Error: 400 Bad Request");
+		expect(el.querySelector("input[type=text]")).not.toBeNull();
 	});
 });

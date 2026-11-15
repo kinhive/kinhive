@@ -1,3 +1,4 @@
+// Spec: specs/ui-components.md § "Peers Tab" [PEERTAB-002]
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 
@@ -45,6 +46,40 @@ describe("SharePeerList", () => {
 		expect(target.textContent).toContain(
 			`${t("conn.relay")} · ${t("dir.download")}`,
 		);
+	});
+
+	it("renders the display name and falls back to the short id", () => {
+		const named = document.createElement("div");
+		mountComponent(SharePeerList, {
+			target: named,
+			props: {
+				peers: [
+					{
+						peerId: "a".repeat(64),
+						displayName: "Laptop Ani",
+						capability: "Read",
+						connectionPath: "direct",
+						transferDirection: "upload",
+						syncState: "completed",
+					},
+					{
+						peerId: "peer-alpha-1234567890",
+						capability: "Read",
+						connectionPath: "relay",
+						transferDirection: "download",
+						syncState: "completed",
+					},
+				],
+				onRevoke: vi.fn(),
+			},
+		});
+
+		expect(named.textContent).toContain("Laptop Ani");
+		expect(named.textContent).toContain(
+			`${t("peers.person")} peer-alpha...7890`,
+		);
+		expect(named.textContent).not.toContain("a".repeat(64));
+		expect(named.textContent).not.toContain("peer-alpha-1234567890");
 	});
 
 	it("renders directional trust toggles when onTrustChange is provided", () => {
