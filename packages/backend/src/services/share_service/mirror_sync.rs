@@ -206,20 +206,8 @@ pub async fn sync_read_mirror_once(
                     continue;
                 }
             };
-            // Non-UTF-8 wire paths are v2-legal but cannot round-trip through
-            // the String-keyed manifest and mirror state yet. Skip them with a
-            // conflict row instead of aliasing distinct names onto one path.
-            let Ok(rel_path) = std::str::from_utf8(rel_path.as_bytes()) else {
-                record_unsafe_path_conflict(
-                    state,
-                    &share_id,
-                    rel_raw,
-                    "non-UTF-8 shared path cannot be mirrored by this node yet",
-                )
-                .await;
-                continue;
-            };
-            let rel_path = rel_path.to_string();
+            let rel_path = String::from_utf8(rel_path.as_bytes().to_vec())
+                .expect("the wire grammar accepts only valid UTF-8");
             incoming_manifest.push(IncomingManifestEntry {
                 relative_path: rel_path,
                 content_hash: entry.content_hash().to_string(),

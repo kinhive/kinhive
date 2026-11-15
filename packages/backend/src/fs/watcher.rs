@@ -114,6 +114,21 @@ pub(super) fn normalize_relative_path_with_names(
     share_id: &str,
     ignore: &IgnoreMatcher,
 ) -> Option<String> {
+    // A name that is not valid UTF-8 cannot be published: it exists only on a
+    // byte-name filesystem, and neither the JSON API nor the text selection file
+    // can address it. Reported here, where the name is still known, rather than
+    // letting it disappear into a grammar rejection.
+    if let Ok(relative) = full_path.strip_prefix(root_path)
+        && relative
+            .iter()
+            .any(|component| component.to_str().is_none())
+    {
+        watcher_warn_global!(
+            path = %full_path.display(),
+            "not publishing a file whose name is not valid UTF-8"
+        );
+        return None;
+    }
     let wire = crate::sync::wire_path::wire_path_under_root(full_path, root_path)?;
     let name = wire
         .as_bytes()
@@ -134,19 +149,7 @@ pub(super) fn normalize_relative_path_with_names(
     let wire_bytes = mirror_state
         .and_then(|store| store.reverse_wire_path(share_id, wire.as_bytes()))
         .unwrap_or_else(|| wire.as_bytes().to_vec());
-    // Non-UTF-8 keys cannot pass the String-keyed file states and mirror
-    // state yet; they are skipped with a warning instead of being aliased
-    // onto a lossy key.
-    match std::str::from_utf8(&wire_bytes) {
-        Ok(rel) => Some(rel.to_string()),
-        Err(_) => {
-            watcher_warn_global!(
-                path = %full_path.display(),
-                "skipping non-UTF-8 file name until byte-keyed mirror state lands"
-            );
-            None
-        }
-    }
+    Some(String::from_utf8(wire_bytes).expect("the wire grammar accepts only valid UTF-8"))
 }
 
 pub(super) async fn open_doc(docs: &DocsApi, doc_id: SpaceId) -> Result<iroh_docs::api::Doc> {

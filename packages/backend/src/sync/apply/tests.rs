@@ -191,8 +191,8 @@ fn absolute_paths_are_rejected() {
 }
 
 /// Names any OS legitimately allows materialize byte for byte: `a\b`,
-/// `meeting 10:30.txt`, `CON`, trailing dots and non-UTF-8 bytes all
-/// round-trip without substitution.
+/// `meeting 10:30.txt`, `CON` and trailing dots all round-trip without
+/// substitution.
 ///
 /// Spec: specs/sync-reconciliation.md § "Peer Path Safety" (DOC-KEY-002)
 #[test]

@@ -27,7 +27,7 @@ pub struct CompatEntry {
 }
 
 impl CompatEntry {
-    /// The human-facing wire form (non-UTF-8 bytes display lossily).
+    /// The human-facing wire form.
     pub fn wire_display(&self) -> String {
         String::from_utf8_lossy(&self.wire_path).into_owned()
     }

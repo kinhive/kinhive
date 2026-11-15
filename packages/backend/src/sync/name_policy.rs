@@ -1,7 +1,7 @@
 //! Per-target local name policy for materializing wire paths.
 //!
 //! Maps source segments the local OS cannot store (`:`, `\`, reserved device
-//! names, trailing dots, non-UTF-8) or that would collide on a case- or
+//! names, trailing dots) or that would collide on a case- or
 //! normalization-insensitive root. Every non-identity mapping is recorded in
 //! the name map; the reverse direction is table-driven only.
 //!
@@ -60,8 +60,6 @@ pub enum NameMappingReason {
     ForbiddenChar,
     /// Trailing dots or spaces were mapped.
     TrailingDotOrSpace,
-    /// Non-UTF-8 name bytes were mapped to `U+F000 + <byte>`.
-    NonUtf8Name,
     /// The local name folds case-insensitively onto an existing sibling.
     CaseCollision,
     /// The local name folds (Unicode normalization) onto an existing sibling.
@@ -82,7 +80,6 @@ impl NameMappingReason {
             NameMappingReason::ReservedName => "ReservedName",
             NameMappingReason::ForbiddenChar => "ForbiddenChar",
             NameMappingReason::TrailingDotOrSpace => "TrailingDotOrSpace",
-            NameMappingReason::NonUtf8Name => "NonUtf8Name",
             NameMappingReason::CaseCollision => "CaseCollision",
             NameMappingReason::NormalizationCollision => "NormalizationCollision",
             NameMappingReason::AliasNameCollision => "AliasNameCollision",
@@ -97,7 +94,6 @@ impl NameMappingReason {
             "ReservedName" => Some(NameMappingReason::ReservedName),
             "ForbiddenChar" => Some(NameMappingReason::ForbiddenChar),
             "TrailingDotOrSpace" => Some(NameMappingReason::TrailingDotOrSpace),
-            "NonUtf8Name" => Some(NameMappingReason::NonUtf8Name),
             "CaseCollision" => Some(NameMappingReason::CaseCollision),
             "NormalizationCollision" => Some(NameMappingReason::NormalizationCollision),
             "AliasNameCollision" => Some(NameMappingReason::AliasNameCollision),
@@ -114,8 +110,8 @@ pub enum NameTarget {
     /// The local OS stores any name bytes verbatim (Linux, macOS).
     Posix,
     /// The local OS restricts the name namespace (Windows): forbidden
-    /// characters, reserved device names, trailing dots/spaces and non-UTF-8
-    /// bytes are mapped into the PUA escape block.
+    /// characters, reserved device names and trailing dots/spaces are mapped
+    /// into the PUA escape block.
     Windows,
 }
 
@@ -409,45 +405,21 @@ fn contains_marker(name: &[u8]) -> bool {
         .any(|w| w == RESERVED_MARKER_BYTES)
 }
 
-/// Windows-style targets: forbidden characters, reserved device names,
-/// trailing dots/spaces and non-UTF-8 bytes map into the PUA escape block.
-/// Literal escape-block characters are prefixed with the marker so the whole
-/// mapping stays injective.
+/// Windows-style targets: forbidden characters, reserved device names and
+/// trailing dots/spaces map into the PUA escape block. Literal escape-block
+/// characters are prefixed with the marker so the whole mapping stays
+/// injective.
+///
+/// The input is always valid UTF-8: the wire grammar rejects anything else
+/// before a segment reaches this function.
 fn map_segment_windows(wire: &[u8]) -> MappedSegment {
-    // (char, already mapped from a non-UTF-8 byte) pairs: escaped bytes land
-    // in the PUA block directly and must not be re-escaped.
-    let mut chars: Vec<(char, bool)> = Vec::with_capacity(wire.len());
+    let text = std::str::from_utf8(wire).expect("the wire grammar accepts only valid UTF-8");
+    let chars: Vec<char> = text.chars().collect();
     let mut reasons: Vec<NameMappingReason> = Vec::new();
-    let mut idx = 0;
-    while idx < wire.len() {
-        match std::str::from_utf8(&wire[idx..]) {
-            Ok(text) => {
-                chars.extend(text.chars().map(|ch| (ch, false)));
-                idx = wire.len();
-            }
-            Err(err) => {
-                let valid = err.valid_up_to();
-                chars.extend(
-                    std::str::from_utf8(&wire[idx..idx + valid])
-                        .unwrap()
-                        .chars()
-                        .map(|ch| (ch, false)),
-                );
-                idx += valid.max(1);
-                if valid == 0 {
-                    let escaped = char::from_u32(PUA_BASE + wire[idx - 1] as u32).unwrap();
-                    chars.push((escaped, true));
-                    push_unique(&mut reasons, NameMappingReason::NonUtf8Name);
-                }
-            }
-        }
-    }
 
     let mut mapped: Vec<char> = Vec::with_capacity(chars.len());
-    for (ch, already_mapped) in chars.iter().copied() {
-        if already_mapped {
-            mapped.push(ch);
-        } else if is_forbidden_windows(ch) {
+    for ch in chars.iter().copied() {
+        if is_forbidden_windows(ch) {
             mapped.push(char::from_u32(PUA_BASE + ch as u32).unwrap());
             push_unique(&mut reasons, NameMappingReason::ForbiddenChar);
         } else if (PUA_BASE..=PUA_END).contains(&(ch as u32)) {
@@ -468,7 +440,7 @@ fn map_segment_windows(wire: &[u8]) -> MappedSegment {
         push_unique(&mut reasons, NameMappingReason::TrailingDotOrSpace);
     }
 
-    if is_reserved_device_name(&chars.iter().map(|(ch, _)| *ch).collect::<Vec<_>>()) {
+    if is_reserved_device_name(&chars) {
         if let Some(first) = mapped.first_mut() {
             *first = char::from_u32(PUA_BASE + *first as u32).unwrap();
         }
@@ -605,10 +577,6 @@ mod tests {
             trailing.reasons,
             vec![NameMappingReason::TrailingDotOrSpace]
         );
-
-        let invalid = windows().map_segment(&[0x61, 0xFF, 0x62]);
-        assert_eq!(invalid.name, "a\u{F0FF}b".as_bytes());
-        assert_eq!(invalid.reasons, vec![NameMappingReason::NonUtf8Name]);
 
         // A literal escape-block character is prefixed with the marker, so it
         // cannot collide with a mapped forbidden character.

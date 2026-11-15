@@ -956,7 +956,7 @@ export interface components {
          *     materialized at all. Serialized as written (`CaseCollision`).
          * @enum {string}
          */
-        NameMappingReason: "ReservedMarker" | "ReservedName" | "ForbiddenChar" | "TrailingDotOrSpace" | "NonUtf8Name" | "CaseCollision" | "NormalizationCollision" | "AliasNameCollision" | "ContainmentRefused" | "UnrepresentableName";
+        NameMappingReason: "ReservedMarker" | "ReservedName" | "ForbiddenChar" | "TrailingDotOrSpace" | "CaseCollision" | "NormalizationCollision" | "AliasNameCollision" | "ContainmentRefused" | "UnrepresentableName";
         NodeAddrResponse: {
             addresses: string[];
             nodeId: string;
