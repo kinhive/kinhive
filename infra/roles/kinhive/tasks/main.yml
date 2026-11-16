@@ -204,6 +204,12 @@
     mode: "0600"
   no_log: true
 
+# The containers run as a non-zero uid, so the state tree has to belong to it
+# before anything starts. Spec: specs/deployment-security.md § "Container Runtime Identity"
+# and docs/10-deployment.md § Data volume.
+- name: Reconcile the data volume ownership with the backend uid
+  ansible.builtin.include_tasks: data-ownership.yml
+
 - name: Pull stack images
   ansible.builtin.command: docker compose -f {{ kinhive_compose_file }} pull
   args:

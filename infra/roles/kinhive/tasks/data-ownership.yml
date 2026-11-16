@@ -1,0 +1,97 @@
+---
+# The application images run as a non-zero uid — see specs/deployment-security.md
+# § "Container Runtime Identity" [CONTAINER-001] — so the data volume's tree has
+# to belong to that uid: Docker creates a fresh named volume root-owned, and a
+# volume written by an earlier release holds a root-owned tree whose
+# `admin.token` is mode 0600 and whose `tickets.sqlite3` is opened for write. The
+# probe is a read-only walk from a throwaway root container; only a tree with an
+# entry owned by another uid is chowned, so a converged host reports no change
+# (docs/10-deployment.md § Data volume).
+
+- name: Read the compose project's data volume name
+  ansible.builtin.command:
+    argv:
+      [
+        docker,
+        compose,
+        -f,
+        "{{ kinhive_compose_file }}",
+        config,
+        --format,
+        json,
+      ]
+    chdir: "{{ kinhive_dir }}"
+  register: kinhive_compose_config
+  changed_when: false
+  # The rendered config carries the admin token from .env.
+  no_log: true
+
+- name: Resolve the data volume name
+  ansible.builtin.set_fact:
+    kinhive_data_volume: "{{ (kinhive_compose_config.stdout | from_json).volumes['backend-data'].name | default('') }}"
+
+- name: Stop when the compose file names no data volume
+  ansible.builtin.fail:
+    msg: >-
+      {{ kinhive_compose_file }} declares no backend-data volume. This role owns
+      the named-volume shape; a host that keeps its state in a bind mount gives
+      that directory to KINHIVE_BACKEND_UID itself and installs the compose file
+      that mounts it (docs/12-joiner-quickstart.md § A compose file for a joiner).
+  when: kinhive_data_volume == ''
+
+# The uid filter is the idempotency check: an empty answer means every entry
+# already belongs to the backend uid. `docker run -v` creates the volume when it
+# does not exist yet, so a first deploy converges without a separate create.
+- name: Find an entry in the data volume the backend uid does not own
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network
+      - none
+      - --log-driver
+      - none
+      - -u
+      - "0"
+      - -v
+      - "{{ kinhive_data_volume }}:/data"
+      - "{{ kinhive_backup_image }}"
+      - find
+      - /data
+      - "!"
+      - -user
+      - "{{ kinhive_backend_uid }}"
+      - -print
+      - -quit
+  register: kinhive_foreign_data_entry
+  changed_when: false
+
+- name: Give the data tree to the backend uid
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network
+      - none
+      - --log-driver
+      - none
+      - -u
+      - "0"
+      - -v
+      - "{{ kinhive_data_volume }}:/data"
+      - "{{ kinhive_backup_image }}"
+      - chown
+      - -R
+      - "{{ kinhive_backend_uid }}"
+      - /data
+  when: kinhive_foreign_data_entry.stdout | trim | length > 0
+
+- name: Report the ownership change
+  ansible.builtin.debug:
+    msg: >-
+      {{ kinhive_data_volume }}: gave the data tree to uid
+      {{ kinhive_backend_uid }} ({{ kinhive_foreign_data_entry.stdout | trim }}
+      was owned by another uid).
+  when: kinhive_foreign_data_entry.stdout | trim | length > 0

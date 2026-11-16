@@ -99,9 +99,10 @@ Throughout this guide `<volume>` stands for that path. Substitute your own every
    shared-folder ACL to enforce this. **(unverified)**
 
 Neither of those is the guarantee. **DSM's shared-folder ACL does not constrain a container**: a
-bind mount reaches any host path the daemon can reach, and the backend container runs as uid 0
-(§ 4). The `:ro` flag on the bind mount is the only thing that stops the workload writing into a
-published folder, which is why § 4 and § 10 both check it.
+bind mount reaches any host path the daemon can reach, and the backend container runs as its own
+non-zero uid (§ 4) — an identity DSM's ACL does not know. The `:ro` flag on the bind mount is the
+only thing that stops the workload writing into a published folder, which is why § 4 and § 10 both
+check it.
 
 Keep the folder writable from your own workstation through SMB if you want to drop files into
 it; the container's view is read-only even when yours is not.
@@ -148,6 +149,9 @@ services:
   backend:
     image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/kinhive/kinhive-backend:latest}
     restart: unless-stopped
+    # The image's non-zero uid; override with KINHIVE_BACKEND_UID in .env to run
+    # as the account that owns ./data (docs/10-deployment.md § Data volume).
+    user: ${KINHIVE_BACKEND_UID:-65532}
     network_mode: host
     security_opt:
       - apparmor=unconfined
@@ -254,12 +258,33 @@ per-container opt-out, not a daemon change: nothing else on the box is affected.
 
 ### What the image runs as
 
-`packages/backend/Dockerfile` has **no `USER` instruction**, so the backend container runs as
-**uid 0** and `data/` ends up root-owned. The same is true of the web image. A permission error at
-startup therefore does not come from an unprivileged container user: check that the bind-mount
-source exists, sits on a writable volume, and that the volume has free space. Because the
-container is root, the `:ro` mount is the only thing keeping it out of the published folder —
-DSM's shared-folder ACL is not a boundary for a container.
+Both images run as a non-zero uid: the backend as **65532** (`nonroot` in the distroless base),
+the web server as **1000** (`node`). Neither is your DSM account, and a container carries no host
+groups — only that number — so two host paths need permissions for it:
+
+- `<volume>/docker/kinhive/data` must be writable by 65532. It holds `secret.key`, `admin.token`
+  and the stores, so a permission error at startup is this, not a volume that filled up. Hand it
+  over once, before the first start:
+
+  ```bash
+  sudo chown -R 65532 <volume>/docker/kinhive/data
+  ```
+
+- the published folder (`:ro`) must be **readable** by 65532 for the initial scan. A folder you
+  can read through one of your groups is not automatically readable by the container. Probe it
+  with the uid the stack runs as:
+
+  ```bash
+  sudo -n /usr/local/bin/docker run --rm --network none -u 65532 \
+    -v <volume>/nas-share:/s:ro alpine:3 ls /s >/dev/null && echo readable
+  ```
+
+If a folder cannot be loosened, run the stack as the account that owns it instead: set
+`KINHIVE_BACKEND_UID=<uid of that account>` in `.env` (`id -u <account>`) and recreate the stack.
+`data/` then needs no chown, because the container and the account are the same uid.
+
+Whatever uid it runs as, the `:ro` mount is the only thing keeping the container out of the
+published folder — DSM's shared-folder ACL is not a boundary for a container.
 
 ## 5. Environment
 
@@ -271,6 +296,9 @@ WEB_PORT=3000
 WEB_HOST=0.0.0.0
 BACKEND_ADMIN_TOKEN=<long random token>
 RUST_LOG=info
+# Optional: run the backend as the uid that owns ./data (an account on this box)
+# instead of the image's 65532; see § 4.
+# KINHIVE_BACKEND_UID=1026
 ```
 
 - `IROH_BIND_PORT` is **UDP**. Peers reach this node on it; it must be forwarded on the router.
@@ -419,16 +447,16 @@ D="sudo -n /usr/local/bin/docker"
 cd <volume>/docker/kinhive
 ```
 
-| Check                     | Command                                                                                              | Expected                                                                  |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Stack is up               | `$D compose ps`                                                                                      | `backend` and `web` running, both healthy                                 |
-| Web gate is on            | `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/nodeInfo`                          | `401` — the web proxy reaches the backend and the admin token is enforced |
-| Backend API is not public | from another LAN machine, request the backend port                                                   | connection refused: no listener is reachable off-host                     |
-| Read-only mount is real   | `$D inspect -f '{{range .Mounts}}{{.Source}} rw={{.RW}}{{"\n"}}{{end}}' $($D compose ps -q backend)` | every published folder listed with `rw=false`; `./data` with `rw=true`    |
-| Container user            | `$D inspect -f '{{.Config.User}}' $($D compose ps -q backend)`                                       | `0` — the image has no `USER`; see § 4                                    |
-| Node identity persists    | restart the stack, then compare `data/secret.key` before and after                                   | identical file; peers keep their grants                                   |
-| Publish works             | add a file to the shared folder from your workstation, watch the peer                                | the file appears on the peer                                              |
-| Source metadata unchanged | snapshot `stat -c '%n\|%s\|%Y\|%a\|%i'` over the source root, restart, repeat, `diff`                | no difference                                                             |
+| Check                     | Command                                                                                              | Expected                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Stack is up               | `$D compose ps`                                                                                      | `backend` and `web` running, both healthy                                  |
+| Web gate is on            | `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/nodeInfo`                          | `401` — the web proxy reaches the backend and the admin token is enforced  |
+| Backend API is not public | from another LAN machine, request the backend port                                                   | connection refused: no listener is reachable off-host                      |
+| Read-only mount is real   | `$D inspect -f '{{range .Mounts}}{{.Source}} rw={{.RW}}{{"\n"}}{{end}}' $($D compose ps -q backend)` | every published folder listed with `rw=false`; `./data` with `rw=true`     |
+| Container user            | `$D inspect -f '{{.Config.User}}' $($D compose ps -q backend)`                                       | `65532` (the image's `nonroot` uid) or your `KINHIVE_BACKEND_UID`; see § 4 |
+| Node identity persists    | restart the stack, then compare `data/secret.key` before and after                                   | identical file; peers keep their grants                                    |
+| Publish works             | add a file to the shared folder from your workstation, watch the peer                                | the file appears on the peer                                               |
+| Source metadata unchanged | snapshot `stat -c '%n\|%s\|%Y\|%a\|%i'` over the source root, restart, repeat, `diff`                | no difference                                                              |
 
 The "Publish works" row needs a joined second peer and was not re-run against the real Space on the
 measured box; its half of the contract is covered by the tooling test below, which joins a real

@@ -93,6 +93,9 @@ services:
   backend:
     image: ghcr.io/kinhive/kinhive-backend:latest
     restart: unless-stopped
+    # The image's non-zero uid (65532). Either give ./data and ./sync to that uid,
+    # or run as yourself by setting KINHIVE_BACKEND_UID=$(id -u) in .env.
+    user: ${KINHIVE_BACKEND_UID:-65532}
     ports:
       # UDP, published 1:1. This is the sync plane: peers reach this node on it.
       - "20123:20123/udp"
@@ -144,15 +147,20 @@ services:
       start_period: 10s
 ```
 
-Create the two directories before the first start, as your own user:
+Create the two directories before the first start, and decide which uid may write them:
 
 ```bash
 mkdir -p data sync
+# Either run the backend as yourself, so both directories are yours already:
+echo "KINHIVE_BACKEND_UID=$(id -u)" >> .env
+# …or keep the image's uid 65532 and hand it the directories (Linux hosts):
+sudo chown -R 65532 data sync
 ```
 
 They have to exist first. Docker creates a missing bind-mount source itself, but it creates it as
-`root`, and then your user cannot write into `./sync` — which is what the join needs. Created by
-you, both stay yours.
+`root`, and then neither you nor the container can write into it — which is what the join needs.
+The backend image runs as uid 65532 unless `KINHIVE_BACKEND_UID` says otherwise, and that uid is
+the only identity the container has: it does not inherit your account's groups.
 
 | Path     | What it holds                                                     |
 | -------- | ----------------------------------------------------------------- |
@@ -163,10 +171,11 @@ you, both stay yours.
 `admin.token` is the credential the UI asks for. Copy the directory as one unit if you back it
 up; a restored `secret.key` keeps the same node identity, and tickets and grants are bound to it.
 
-`./sync` must be writable. A joined Space is a **copy** — you are not editing the owner's files,
-and nothing you do here changes what the owner sees. The node writes the synced files as `root`
-with mode `0644`, so you can read and checksum them without `sudo`, but you cannot edit them in
-place; that is the copy being a mirror, not a shared folder.
+`./sync` must be writable by the uid the container runs as. A joined Space is a **copy** — you are
+not editing the owner's files, and nothing you do here changes what the owner sees. Synced files
+are written with mode `0644` under that uid: with the image's 65532 they are not yours, so you can
+read and checksum them without `sudo` but not edit them in place; run the container as yourself and
+they are yours, and editing one changes only your mirror — never the owner's copy.
 
 ### Reaching the UI from another machine
 
@@ -221,9 +230,10 @@ cat ./admin.token
 ```
 
 `docker compose cp` runs on the daemon and writes the copy as your own user, so it works whatever
-the container's file ownership is. On Linux the bind-mounted `./data` is owned by `root`, and
-`./data/admin.token` is mode `0600` — a plain `cat ./data/admin.token` answers _permission
-denied_ there. If you prefer to read it in place, use `sudo cat ./data/admin.token`.
+the container's file ownership is. `./data/admin.token` is mode `0600` and owned by the uid the
+container runs as: with the image's 65532 a plain `cat ./data/admin.token` answers _permission
+denied_ and `sudo cat ./data/admin.token` is how you read it in place; when you run the container
+as yourself, the file is yours and a plain `cat` works.
 
 That is the token of **the node you just started**. It is not the owner's token, and the owner's
 token will not work here — each node has its own. Paste it into the UI's token gate and the
@@ -559,9 +569,9 @@ the `admin.token` in its own `./data` directory — copy it out as shown in
 [First boot and the admin token](#first-boot-and-the-admin-token). If you set
 `BACKEND_ADMIN_TOKEN`, that value wins over the file.
 
-**`cat ./data/admin.token` says permission denied.** The file is `0600` and owned by `root` inside
-the container. Read it with `sudo`, or copy it out as your own user with
-`docker compose cp backend:/data/iroh/admin.token ./admin.token`.
+**`cat ./data/admin.token` says permission denied.** The file is `0600` and owned by the uid inside
+the container, which is 65532 unless you set `KINHIVE_BACKEND_UID`. Read it with `sudo`, or copy it
+out as your own user with `docker compose cp backend:/data/iroh/admin.token ./admin.token`.
 
 **The join is refused as read-only.** The target path sits on a mount the container sees as
 read-only. Pick a path under `./sync`, which the compose file mounts writable.
