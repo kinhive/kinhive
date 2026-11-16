@@ -55,11 +55,21 @@ function bundleName(bundleId: string): string {
     : `${t("peers.bundle")} ${bundleId.slice(0, 8)}`;
 }
 
+/** The Space's display name when the listing knows one, else its short id. */
+function spaceLabel(
+  shareNames: Record<string, string>,
+  spaceId: string,
+): string {
+  const name = shareNames[spaceId];
+  return name && name.length > 0 ? name : spaceId.slice(0, 8);
+}
+
 export component PeersTab(&{
   peers,
   peersLoading,
   peersError,
   trustPeers,
+  shareNames,
   onRevokePeer,
   onRenamePeer,
   onSetNewSpaceDefault,
@@ -70,6 +80,8 @@ export component PeersTab(&{
   peersError: string | null;
   /** Per-peer trust view: the Spaces granted, their bundles and the creation default. */
   trustPeers: PeerTrustSummary[];
+  /** Space id → display name, so a granted Space reads as the folder the operator knows. */
+  shareNames: Record<string, string>;
   onRevokePeer: (peerId: string) => void;
   /** Store the name for a device; `null` clears it. */
   onRenamePeer: (peerId: string, label: string | null) => Promise<void>;
@@ -241,8 +253,13 @@ export component PeersTab(&{
                       <div
                         class="flex flex-wrap items-center gap-2 text-xs text-(--color-text-secondary)"
                       >
-                        <span class="mono-truncate">
-                          {`${group.spaceIds.join(", ")} · ${
+                        <span
+                          class="mono-truncate"
+                          title={group.spaceIds.join(", ")}
+                        >
+                          {`${group.spaceIds.map(
+                            (spaceId) => spaceLabel(shareNames, spaceId),
+                          ).join(", ")} · ${
                             group.bundleId === null
                               ? t("peers.singleGrant")
                               : bundleName(group.bundleId)

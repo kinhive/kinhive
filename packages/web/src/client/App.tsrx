@@ -266,6 +266,11 @@ export component App() {
               {peers}
               {peersLoading}
               {trustPeers}
+              shareNames={Object.fromEntries(
+                shares.filter((share) => (share.name ?? "").length > 0).map(
+                  (share) => [share.id, share.name as string],
+                ),
+              )}
               peersError={peersError ?? peersActionError}
               onRevokePeer={async (peerId: string) => {
                 await revokePeer(peerId);

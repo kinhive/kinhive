@@ -546,11 +546,12 @@ Displays connected peers with revocation controls.
   § "renders the display name and falls back to the short id" and § "renames a peer without
   leaving the tab". <!-- invariant: PEERTAB-002 -->
 - **PEERTAB-003 (MUST).** A device row renders the trust view for that peer: the Spaces granted,
-  grouped by the bundle that created each group (a creation-time grant is labelled by its
-  `new-space:` bundle, an edge granted on its own reads as a single grant), a checkbox carrying
-  the per-peer creation-time default, and a revoke control per bundle that removes exactly that
-  bundle's edges. Flipping the checkbox stores the default; the create-folder dialog lists the
-  devices that will be granted before the folder is confirmed. Bound tests:
+  named by their display name where the listing knows one and by a short id otherwise, grouped by
+  the bundle that created each group (a creation-time grant is labelled by its `new-space:`
+  bundle, an edge granted on its own reads as a single grant), a checkbox carrying the per-peer
+  creation-time default, and a revoke control per bundle that removes exactly that bundle's edges.
+  Flipping the checkbox stores the default; the create-folder dialog lists the devices that will be
+  granted before the folder is confirmed. Bound tests:
   `packages/web/src/client/components/__tests__/PeersTab.test.mts` § "renders the granted Spaces,
   their bundle and the creation-time default", § "stores the creation-time default when the toggle
   is flipped" and § "revokes a whole bundle from the peer row". <!-- invariant: PEERTAB-003 -->

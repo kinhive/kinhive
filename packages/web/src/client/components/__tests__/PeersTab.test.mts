@@ -21,6 +21,7 @@ function mountPeersTab(props: {
 	peersLoading: boolean;
 	peersError: string | null;
 	trustPeers?: PeerTrustSummary[];
+	shareNames?: Record<string, string>;
 	onRevokePeer: (peerId: string) => void;
 	onRenamePeer?: (peerId: string, label: string | null) => Promise<void>;
 	onSetNewSpaceDefault?: (peerId: string, include: boolean) => Promise<void>;
@@ -31,6 +32,7 @@ function mountPeersTab(props: {
 		target,
 		props: {
 			trustPeers: [],
+			shareNames: {},
 			onRenamePeer: async () => {},
 			onSetNewSpaceDefault: async () => {},
 			onRevokeBundle: async () => {},
@@ -294,15 +296,22 @@ describe("PeersTab", () => {
 			peersLoading: false,
 			peersError: null,
 			trustPeers,
+			shareNames: {
+				"space-alpha": "Alpha docs",
+				"space-beta": "Beta docs",
+				"space-gamma": "Gamma docs",
+			},
 			onRevokePeer: vi.fn(),
 		});
 
 		// One group per bundle, naming every Space it created.
-		expect(el.textContent).toContain("space-alpha, space-beta");
+		expect(el.textContent).toContain("Alpha docs, Beta docs");
 		expect(el.textContent).toContain(`${t("peers.bundle")} bundle-1`);
-		expect(el.textContent).toContain("space-gamma");
+		expect(el.textContent).toContain("Gamma docs");
 		expect(el.textContent).toContain(t("peers.creationDefault"));
-		expect(el.textContent).toContain("space-delta");
+		// A Space the listing has no name for falls back to its short id.
+		expect(el.textContent).toContain("space-de");
+		expect(el.textContent).not.toContain("space-delta");
 		expect(el.textContent).toContain(t("peers.singleGrant"));
 
 		// The toggle state is rendered per peer, and only the toggled peer has it on.
