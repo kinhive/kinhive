@@ -53,7 +53,7 @@ server does not begin at uid 0 on a host whose volume holds the node identity.
   volume root-owned and an upgraded one holds a root-owned tree, so the `kinhive` role gives the
   data volume to `KINHIVE_BACKEND_UID` — one recursive `chown` from a throwaway container, skipped
   when every entry already belongs to it — before the stack starts. The `proxy` service is out of
-  scope: third-party, on the host network, owning the host's public port.
+  scope: third-party, on the host network, owning the host's public port. <!-- invariant: CONTAINER-001 -->
 
 Enforcing tests: `packages/web/src/deployment-topology.test.mts`
 (`container runtime identity`), which reads both Dockerfiles, `docker-compose.prod.yml` and the

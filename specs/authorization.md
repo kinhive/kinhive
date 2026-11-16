@@ -240,7 +240,7 @@ When a peer is revoked via `POST /api/peers/revoke`:
   lives on the peer's own node, which the owner cannot write. Bound tests:
   `events_for_grant_removal_joiner_side_emits_space_trust_revoked` and
   `events_for_grant_removal_owner_side_emits_no_space_trust_revoked`
-  (`packages/backend/src/services/revocation_service.rs`).
+  (`packages/backend/src/services/revocation_service.rs`). <!-- invariant: AUTH-041 -->
 
 Bound tests: `revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner`
 (`packages/backend/tests/api_grants.rs`).
@@ -435,7 +435,7 @@ Trust state is event-sourced via `TrustEvent` variants (`SpaceTrustGranted`, `Sp
 - **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside
   the existing grant revocation events, on a node that holds the provider's trust row; on the
   Space's owner no such row exists, so no trust event is emitted there (AUTH-041).
-- **Manual trust**: A user can grant trust to a peer directly, naming one Space (without any active share relationship). This enables "trusted contacts" — a peer holds a grant that resolves once it joins a Space this node shares.
+- **Manual trust**: A user can grant trust to a peer directly, naming one Space (without any active share relationship). This enables "trusted contacts" — a grant can name a Space this node does not hold yet and resolves for exactly that Space like any other grant.
 - **API**: The `/api/peers` response includes per-space `trustGrants` for each peer.
 
 ### Per-Space Independence
