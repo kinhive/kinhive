@@ -42,9 +42,10 @@ for arg in "$@"; do
 done
 # An ID token is PREFIX-NNN where PREFIX may contain hyphens (DOC-KEY-001);
 # matched whole so a token is never split at an inner hyphen. ID_BODY is the
-# same pattern without the word boundaries, for awk (mawk has no \b).
+# same pattern without word boundaries or `{m,n}` intervals (mawk supports
+# neither `\b` nor `{2,4}`).
 ID_RE='\b[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9]{2,4}\b'
-ID_BODY='[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9]{2,4}'
+ID_BODY='[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9][0-9]([0-9]([0-9])?)?'
 KEYWORD_RE='\b(MUST NOT|SHOULD NOT|MUST|SHOULD)\b'
 
 # Emit one statement block per line as "<file>\t<line>\t<block>": consecutive
