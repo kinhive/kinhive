@@ -55,6 +55,8 @@ that add no behavior beyond the listing itself. The row list is generated from
 | DELETE | `/api/trust/grant`              | `specs/authorization.md` § "Trust API Contract" (TRUST-002)                                                                 |
 | POST   | `/api/trust/grant`              | `specs/authorization.md` § "Trust API Contract" (TRUST-001)                                                                 |
 | GET    | `/api/trust/grants`             | `specs/authorization.md` § "Trust API Contract" (TRUST-003)                                                                 |
+| GET    | `/api/trust/peers`              | `specs/authorization.md` § "Trust API Contract" (TRUST-009)                                                                 |
+| POST   | `/api/trust/new-space-default`  | `specs/authorization.md` § "Trust API Contract" (TRUST-008)                                                                 |
 | POST   | `/api/validatePath`             | `specs/space-identity.md` § "Root Path Validation"                                                                          |
 
 ## § Mount Listing
