@@ -23,7 +23,10 @@ use crate::handlers::shares::{
 use crate::handlers::tickets::{
     issued_tickets_list, joined_tickets_list, ticket_revoke, ticket_update_constraints,
 };
-use crate::handlers::trust::{trust_discoverable, trust_grant, trust_grants_list, trust_revoke};
+use crate::handlers::trust::{
+    trust_discoverable, trust_grant, trust_grants_list, trust_new_space_default, trust_peers,
+    trust_revoke,
+};
 use crate::mirror_state;
 use crate::peer_api;
 use crate::peer_api::{
@@ -79,7 +82,9 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         handlers::trust::trust_grant,
         handlers::trust::trust_revoke,
         handlers::trust::trust_grants_list,
+        handlers::trust::trust_peers,
         handlers::trust::trust_discoverable,
+        handlers::trust::trust_new_space_default,
         handlers::admin::compact_now,
         handlers::admin::prune_invites_now,
         handlers::diagnostics::diagnostics_bundle,
@@ -148,7 +153,13 @@ use crate::ticket_policy::{TicketConstraint, TicketStatus};
         store::content_provider_registry::ProviderStats,
         handlers::trust::TrustGrantInput,
         handlers::trust::TrustRevokeInput,
+        handlers::trust::TrustNewSpaceDefaultInput,
+        handlers::trust::TrustGrantResponse,
+        handlers::trust::TrustRevokeResponse,
+        handlers::trust::TrustNewSpaceDefaultResponse,
         services::trust_service::OutgoingTrustGrant,
+        services::trust_service::PeerTrustEdge,
+        services::trust_service::PeerTrustSummary,
         services::trust_service::DiscoverableEntry,
         domain::trust_reducer::TrustCaps,
         store::event_store::CompactionStats,
@@ -227,7 +238,12 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/trust/grant", post(trust_grant))
         .route("/api/trust/grant", delete(trust_revoke))
         .route("/api/trust/grants", get(trust_grants_list))
+        .route("/api/trust/peers", get(trust_peers))
         .route("/api/trust/discoverable", get(trust_discoverable))
+        .route(
+            "/api/trust/new-space-default",
+            post(trust_new_space_default),
+        )
         .route("/api/admin/compact", post(handlers::admin::compact_now))
         .route(
             "/api/admin/prune-invites",

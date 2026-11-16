@@ -26,6 +26,7 @@ import { queryKeys } from "./cache/queryKeys.mts";
 import { pathPicker } from "./utils/pathPicker.mts";
 import { NAV_ITEMS } from "./navigation.mts";
 import { t } from "./i18n/index.mts";
+import { shortPeerId } from "./utils/formatters.mts";
 import "./tailwind.css";
 import type { WorkspaceTab } from "./types.mts";
 
@@ -72,7 +73,15 @@ export component App() {
   });
   const &{ mounts, mountsLoading, mountsError } = useMounts();
   const &{ refreshTickets, revokeIssuedTicket } = useTickets({ poll: false });
-  const &{ peersError: peersActionError, revokePeer, renamePeer } = usePeers({
+  const &{
+    peersError: peersActionError,
+    trustPeers,
+    refreshTrustPeers,
+    revokePeer,
+    renamePeer,
+    setNewSpaceDefault,
+    revokeTrustBundle,
+  } = usePeers({
     poll: false,
   });
 
@@ -101,6 +110,14 @@ export component App() {
   // sitting on Settings should not pay for a folder sweep.
   effect(() => {
     setSummaryActive(activeTab === "status" || activeTab === "network");
+  });
+
+  // The peers tab and the create dialog both read the per-peer trust view: the granted Spaces,
+  // their bundles and which devices a new Space is granted to automatically.
+  effect(() => {
+    if (activeTab === "people" || activeTab === "status") {
+      void refreshTrustPeers();
+    }
   });
 
   effect(() => {
@@ -248,6 +265,12 @@ export component App() {
             <PeersTab
               {peers}
               {peersLoading}
+              {trustPeers}
+              shareNames={Object.fromEntries(
+                shares.filter((share) => (share.name ?? "").length > 0).map(
+                  (share) => [share.id, share.name as string],
+                ),
+              )}
               peersError={peersError ?? peersActionError}
               onRevokePeer={async (peerId: string) => {
                 await revokePeer(peerId);
@@ -257,6 +280,8 @@ export component App() {
                 await renamePeer(peerId, label);
                 await refreshSummaryPeers();
               }}
+              onSetNewSpaceDefault={setNewSpaceDefault}
+              onRevokeBundle={revokeTrustBundle}
             />
           }
 
@@ -290,6 +315,12 @@ export component App() {
     <CreateShareForm
       isOpen={createModalOpen}
       {mounts}
+      autoGrantPeers={trustPeers.filter((row) => row.includeInNewSpaces).map((
+        row,
+      ) => {
+        const peer = peers.find((entry) => entry.peerId === row.granteeNodeId);
+        return peer?.displayName ?? shortPeerId(row.granteeNodeId);
+      })}
       onClose={() => {
         createModalOpen = false;
       }}

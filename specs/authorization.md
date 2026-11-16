@@ -459,27 +459,39 @@ Two mechanisms cover the use cases the retired wildcard form was written for:
 
 <!-- Informed by: [User-story-108] -->
 
-The trust surface is four owner-authority routes (OPAUTH-001): `POST /api/trust/grant`,
-`DELETE /api/trust/grant`, `GET /api/trust/grants` and `GET /api/trust/discoverable`. All
-four manage or report the grants of § "Directional Trust Model".
+The trust surface is six owner-authority routes (OPAUTH-001): `POST /api/trust/grant`,
+`DELETE /api/trust/grant`, `GET /api/trust/grants`, `GET /api/trust/discoverable`,
+`GET /api/trust/peers` and `POST /api/trust/new-space-default`. All of them manage or report the
+grants of § "Directional Trust Model".
 
-- **TRUST-001 (MUST).** `POST /api/trust/grant` with `{granteeNodeId, spaceId, canDiscover,
-canSyncFrom}` creates the grant for (grantee, space) or updates its
-  capabilities in place, answering `200` with `{"ok":true}`; a repeat POST for the same pair
-  changes the existing grant, and grants for different spaces of one peer stay independent.
-  An empty `granteeNodeId` or `spaceId` answers `400`. Enforcing tests:
+- **TRUST-001 (MUST).** `POST /api/trust/grant` takes exactly one of two forms: `spaceId` names
+  one Space, `spaceIds` names a list confirmed as one bundle (TRUST-007). Sending both or neither
+  answers `400`. The single form creates the grant for (grantee, space) or updates its
+  capabilities in place; a repeat POST for the same pair changes the existing grant, grants for
+  different spaces of one peer stay independent, and an empty `granteeNodeId` or `spaceId` answers
+  `400`. Both forms answer `200` with `{ok, bundleId, spaceIds, grantsCreated, grantsUpdated}`,
+  where `spaceIds` echoes the confirmed list in request order and the two counts report the edges
+  that did not exist before and those that were re-granted. Enforcing tests:
   `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
   `trust_grant_update_changes_caps`, `trust_grant_validation_rejects_empty_fields`,
-  `trust_multiple_spaces_per_peer`). <!-- invariant: TRUST-001 -->
-- **TRUST-002 (MUST).** `DELETE /api/trust/grant` with `{granteeNodeId, spaceId}` revokes
-  that grant and answers `200` with `{"ok":true,"revoked":<bool>}`; a pair with no grant
-  answers `200` with `revoked:false`. Enforcing tests: `packages/backend/tests/api_trust.rs`
-  (`trust_revoke_removes_grant`, `trust_revoke_nonexistent_returns_false`). <!-- invariant: TRUST-002 -->
+  `trust_multiple_spaces_per_peer`,
+  `bundle_grant_creates_one_edge_per_space_and_reports_the_count`,
+  `bundle_grant_refuses_the_whole_request_and_writes_nothing`). <!-- invariant: TRUST-001 -->
+- **TRUST-002 (MUST).** `DELETE /api/trust/grant` takes exactly one of `spaceId` (revoke one edge)
+  or `bundleId` (revoke every edge that bundle created for that grantee); sending both or neither
+  answers `400`. It answers `200` with `{ok, revoked, revokedCount}`; a pair, or a bundle, with no
+  grant answers `200` with `revoked:false` and `revokedCount: 0`, and a single-edge revoke leaves
+  the other edges of the same bundle untouched. Enforcing tests:
+  `packages/backend/tests/api_trust.rs` (`trust_revoke_removes_grant`,
+  `trust_revoke_nonexistent_returns_false`, `revoking_one_edge_leaves_the_bundle_siblings_intact`,
+  `revoking_a_bundle_removes_exactly_the_edges_it_created`). <!-- invariant: TRUST-002 -->
 - **TRUST-003 (MUST).** `GET /api/trust/grants` answers `200` with exactly this node's
   outgoing grants — one row per (grantee, space) carrying the two capability flags
-  (`canDiscover`, `canSyncFrom`).
+  (`canDiscover`, `canSyncFrom`) and the `bundleId` that issued the edge, or `null` for an edge
+  granted on its own.
   Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
-  `trust_multiple_spaces_per_peer`). <!-- invariant: TRUST-003 -->
+  `trust_multiple_spaces_per_peer`,
+  `bundle_grant_creates_one_edge_per_space_and_reports_the_count`). <!-- invariant: TRUST-003 -->
 - **TRUST-004 (MUST).** `GET /api/trust/discoverable` answers `200` with the grants other
   peers have issued to this node where `canDiscover` is set — one row per (granter, space)
   carrying `canSyncFrom`. Enforcing test:
@@ -487,14 +499,52 @@ canSyncFrom}` creates the grant for (grantee, space) or updates its
 - **TRUST-005 (MUST).** A trust grant names exactly one Space: `spaceId` is a single Space
   identifier, and a wildcard (`"*"`) is not a grant. A capability check resolves the grant for
   the Space the operation names and never unions in a grant made for another Space;
-  `POST /api/trust/grant` with `spaceId: "*"` answers `400`, and the reducer ignores a grant
-  event that names it, so a wildcard written by an older node never reaches
+  `POST /api/trust/grant` with `spaceId: "*"` answers `400`, the same key inside a `spaceIds` list
+  refuses the whole request (TRUST-007), and the reducer ignores a grant or bundle event that
+  names it, so a wildcard written by an older node never reaches
   `GET /api/trust/discoverable`. Enforcing tests:
   `packages/backend/tests/api_trust.rs` (`trust_grant_rejects_wildcard_space`,
-  `discoverable_never_lists_a_wildcard_grant`),
+  `discoverable_never_lists_a_wildcard_grant`,
+  `bundle_grant_refuses_the_whole_request_and_writes_nothing`),
   `packages/backend/tests/reducer_tests.rs` (`effective_caps_are_exact_space`,
   `effective_caps_never_resolve_the_wildcard_key`, `wildcard_grant_and_update_events_are_ignored`,
-  `a_wildcard_event_leaves_exact_grants_untouched`). <!-- invariant: TRUST-005 -->
+  `a_wildcard_event_leaves_exact_grants_untouched`),
+  `packages/backend/src/domain/trust_reducer.rs` (`bundle_event_for_the_wildcard_is_ignored`).
+  <!-- invariant: TRUST-005 -->
+- **TRUST-007 (MUST).** A bundle is not a stored object with its own identity: confirming one
+  emits one `BundleTrustGranted` event per Space, each carrying the bundle id and the exact Space
+  list the owner confirmed, so the recorded scope cannot differ from what was displayed. The
+  bundle id is held on the per-edge trust state beside the capabilities, so access is decided per
+  edge: revoking one edge revokes that Space only, a `bundleId` revoke removes exactly the edges
+  that bundle created, and a capability update keeps the edge in its bundle. A request is
+  all-or-nothing: one entry that is empty, `"*"`, duplicated or not a Space this node holds refuses
+  the whole request with `400` before anything is written. Enforcing tests:
+  `packages/backend/tests/api_trust.rs`
+  (`bundle_grant_creates_one_edge_per_space_and_reports_the_count`,
+  `bundle_grant_refuses_the_whole_request_and_writes_nothing`,
+  `revoking_one_edge_leaves_the_bundle_siblings_intact`,
+  `revoking_a_bundle_removes_exactly_the_edges_it_created`),
+  `packages/backend/src/domain/trust_reducer.rs`
+  (`bundle_event_records_the_bundle_id_and_the_confirmed_list`,
+  `update_keeps_the_bundle_id_of_the_edge`). <!-- invariant: TRUST-007 -->
+- **TRUST-008 (MUST).** A per-peer creation-time default decides whether Spaces created later are
+  granted to that peer: `POST /api/trust/new-space-default` with
+  `{granteeNodeId, includeInNewSpaces}` stores it on the peer's trust stream, and creating a Space
+  emits one read grant per toggled peer, bundled as `new-space:<space id>`, reporting those peers
+  in the create response's `autoGrantedPeers`. The default outlives its edges: revoking the last
+  edge does not clear it, and a stream whose only state is the default is not folded away.
+  Enforcing tests: `packages/backend/tests/api_trust.rs`
+  (`space_creation_grants_peers_whose_default_is_on`),
+  `packages/backend/src/domain/trust_reducer.rs`
+  (`new_space_default_sets_the_flag_and_survives_a_revoke`),
+  `packages/backend/src/store/event_store.rs` (`trust_terminal_states`).
+  <!-- invariant: TRUST-008 -->
+- **TRUST-009 (MUST).** `GET /api/trust/peers` answers `200` with one row per peer that has trust
+  state — `{granteeNodeId, includeInNewSpaces, grants: [{spaceId, canDiscover, canSyncFrom,
+bundleId}]}` — including a peer whose only state is the creation-time default. Enforcing test:
+  `packages/backend/tests/api_trust.rs`
+  (`peer_trust_view_lists_spaces_bundle_and_the_creation_time_default`).
+  <!-- invariant: TRUST-009 -->
 
 ## § Event Compaction
 

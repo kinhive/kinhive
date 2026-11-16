@@ -273,7 +273,7 @@ impl StreamState {
         match self {
             Self::Ticket(state) => state.is_terminal(),
             Self::Peer(state) => state.active_grants == 0 && !state.whitelisted,
-            Self::Trust(state) => state.grants.is_empty(),
+            Self::Trust(state) => state.grants.is_empty() && !state.include_in_new_spaces,
         }
     }
 }
@@ -495,9 +495,14 @@ mod tests {
     #[test]
     fn trust_terminal_states() {
         assert!(is_terminal_stream("trust:a:b", "{\"grants\":{}}"));
+        // A creation-time default outlives its edges, so the stream keeps its row.
         assert!(!is_terminal_stream(
             "trust:a:b",
-            "{\"grants\":{\"s1\":{\"can_discover\":true,\"can_sync_from\":false}}}"
+            "{\"grants\":{},\"include_in_new_spaces\":true}"
+        ));
+        assert!(!is_terminal_stream(
+            "trust:a:b",
+            "{\"grants\":{\"s1\":{\"capabilities\":{\"can_discover\":true,\"can_sync_from\":false},\"bundle_id\":null}}}"
         ));
     }
 
@@ -522,7 +527,7 @@ mod tests {
         ));
         assert!(is_foldable_active_stream(
             "trust:a:b",
-            "{\"grants\":{\"s1\":{\"can_discover\":true,\"can_sync_from\":false}}}"
+            "{\"grants\":{\"s1\":{\"capabilities\":{\"can_discover\":true,\"can_sync_from\":false},\"bundle_id\":null}}}"
         ));
     }
 

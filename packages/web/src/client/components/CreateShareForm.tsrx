@@ -8,6 +8,8 @@ import { MountQuickSelect } from "./MountQuickSelect.tsrx";
 type Props = {
   isOpen: boolean;
   mounts: MountInfo[];
+  /** Devices that receive access to every new Space, by display name. */
+  autoGrantPeers: string[];
   onClose: () => void;
   onCreateShare: (name: string, rootPath?: string) => Promise<void>;
   onPickPath?: () => Promise<string | undefined>;
@@ -16,6 +18,7 @@ type Props = {
 export component CreateShareForm(&{
   isOpen,
   mounts,
+  autoGrantPeers,
   onClose,
   onCreateShare,
   onPickPath,
@@ -113,6 +116,12 @@ export component CreateShareForm(&{
           validationError = null;
         }}
       />
+
+      if (autoGrantPeers.length > 0) {
+        <p class="text-xs text-(--color-text-secondary)">
+          {`${t("share.autoGrantTo")} ${autoGrantPeers.join(", ")}`}
+        </p>
+      }
 
       if (validationError) {
         <div

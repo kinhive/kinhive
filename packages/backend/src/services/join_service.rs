@@ -741,5 +741,6 @@ pub async fn finalize_join(
         created_at: None,
         root_path,
         capability,
+        auto_granted_peers: None,
     })
 }

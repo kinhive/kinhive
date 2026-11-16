@@ -46,7 +46,11 @@ export component PeersTabHarness(&{
     {peers}
     peersLoading={false}
     peersError={null}
+    trustPeers={[]}
+    shareNames={{}}
     onRevokePeer={() => {}}
     onRenamePeer={rename}
+    onSetNewSpaceDefault={async () => {}}
+    onRevokeBundle={async () => {}}
   />
 }

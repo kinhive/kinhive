@@ -398,12 +398,25 @@ describe("container surface", () => {
 		const rig = stripComments(readRepoFile("docker-compose.yml"));
 		const rigServices = childBlocks(topLevelBlock(rig, "services"));
 		expect([...rigServices.keys()]).toEqual([
+			"peer-1-data-init",
+			"peer-1-backend",
+			"peer-2-data-init",
+			"peer-2-backend",
+			"peer-1-web",
+			"peer-2-web",
+		]);
+		// The per-peer init service ships a stock image; every service that builds from a
+		// Dockerfile in this rig is built from the dev flavor.
+		const built = [...rigServices].filter(([, block]) =>
+			block.includes("build:"),
+		);
+		expect(built.map(([name]) => name)).toEqual([
 			"peer-1-backend",
 			"peer-2-backend",
 			"peer-1-web",
 			"peer-2-web",
 		]);
-		for (const [name, block] of rigServices) {
+		for (const [name, block] of built) {
 			expect(block, `${name} build target`).toMatch(
 				/^ {6}target: runtime-dev$/m,
 			);

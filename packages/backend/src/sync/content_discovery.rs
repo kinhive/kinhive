@@ -92,7 +92,7 @@ impl RegistryDiscovery {
                 .state
                 .grants
                 .get(&self.space_id)
-                .is_some_and(|caps| caps.can_sync_from);
+                .is_some_and(|grant| grant.capabilities.can_sync_from);
             if !granted {
                 continue;
             }
@@ -113,7 +113,7 @@ impl RegistryDiscovery {
                     .state
                     .grants
                     .get(&self.space_id)
-                    .is_some_and(|caps| caps.can_sync_from);
+                    .is_some_and(|grant| grant.capabilities.can_sync_from);
                 if !granted {
                     debug!(provider = %provider_id, space = %self.space_id, "provider lacks can_sync_from");
                 }

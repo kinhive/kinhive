@@ -1386,7 +1386,7 @@ mod event_emission_coverage_tests {
 mod trust_state_tests {
     use kinhive_backend::reducer::DomainReducer;
     use kinhive_backend::trust_reducer::{
-        TrustCaps, TrustEffect, TrustEvent, TrustReducer, TrustState, is_wildcard_space,
+        TrustCaps, TrustEffect, TrustEvent, TrustGrant, TrustReducer, TrustState, is_wildcard_space,
     };
     use std::collections::HashMap;
 
@@ -1394,6 +1394,13 @@ mod trust_state_tests {
         TrustCaps {
             can_discover: discover,
             can_sync_from: sync,
+        }
+    }
+
+    fn grant(caps: TrustCaps) -> TrustGrant {
+        TrustGrant {
+            capabilities: caps,
+            bundle_id: None,
         }
     }
 
@@ -1414,7 +1421,8 @@ mod trust_state_tests {
     #[test]
     fn effective_caps_are_exact_space() {
         let state = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(true, true))]),
+            grants: HashMap::from([("space_x".into(), grant(caps(true, true)))]),
+            include_in_new_spaces: false,
         };
         let eff = state.effective_caps("space_x");
         assert!(eff.can_discover);
@@ -1428,9 +1436,10 @@ mod trust_state_tests {
     fn effective_caps_never_resolve_the_wildcard_key() {
         let state = TrustState {
             grants: HashMap::from([
-                ("space_x".into(), caps(false, true)),
-                ("*".into(), caps(true, true)),
+                ("space_x".into(), grant(caps(false, true))),
+                ("*".into(), grant(caps(true, true))),
             ]),
+            include_in_new_spaces: false,
         };
         // The retired key widens nothing, not even the Space it sits beside.
         assert_eq!(state.effective_caps("space_x"), caps(false, true));
@@ -1462,7 +1471,8 @@ mod trust_state_tests {
     #[test]
     fn a_wildcard_event_leaves_exact_grants_untouched() {
         let state = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(true, false))]),
+            grants: HashMap::from([("space_x".into(), grant(caps(true, false)))]),
+            include_in_new_spaces: false,
         };
         let (next, effects) = reduce(&state, &granted("*", caps(true, true)));
         assert_eq!(next, state);
@@ -1477,13 +1487,15 @@ mod trust_state_tests {
         assert!(!empty.has_any_trust());
 
         let with_grant = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(true, true))]),
+            grants: HashMap::from([("space_x".into(), grant(caps(true, true)))]),
+            include_in_new_spaces: false,
         };
         assert!(with_grant.has_any_trust());
 
         // All-false caps means no trust
         let with_none = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(false, false))]),
+            grants: HashMap::from([("space_x".into(), grant(caps(false, false)))]),
+            include_in_new_spaces: false,
         };
         assert!(!with_none.has_any_trust());
     }

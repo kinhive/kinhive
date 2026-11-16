@@ -16,6 +16,7 @@ import type {
 	PeerGrantUpdateInput,
 	PeerLabelInput,
 	PeerSession,
+	PeerTrustSummary,
 	Share,
 	ShareCreateInput,
 	ShareRemoveInput,
@@ -26,6 +27,8 @@ import type {
 	TicketRevokeInput,
 	TrustGrantInput,
 	TrustGrantResponse,
+	TrustNewSpaceDefaultInput,
+	TrustNewSpaceDefaultResponse,
 	TrustRevokeInput,
 	TrustRevokeResponse,
 } from "./api-contracts.mts";
@@ -36,6 +39,7 @@ import {
 	grantTrustWithPolicy,
 	labelPeerWithPolicy,
 	listDiscoverableCached,
+	listPeerTrustCached,
 	listTrustGrantsCached,
 	redeemInviteWithPolicy,
 	removeShareWithPolicy,
@@ -46,6 +50,7 @@ import {
 	revokeEntitlementWithPolicy,
 	revokeTicketWithPolicy,
 	revokeTrustWithPolicy,
+	setNewSpaceDefaultWithPolicy,
 	updatePeerGrantWithPolicy,
 } from "./cache/mutationPolicies.mts";
 import { apiQueryClient } from "./cache/queryClient.mts";
@@ -143,4 +148,9 @@ export const apiDataClient = {
 		grantTrustWithPolicy(input),
 	revokeTrust: (input: TrustRevokeInput): Promise<TrustRevokeResponse> =>
 		revokeTrustWithPolicy(input),
+	listPeerTrust: (): Promise<PeerTrustSummary[]> => listPeerTrustCached(),
+	setNewSpaceDefault: (
+		input: TrustNewSpaceDefaultInput,
+	): Promise<TrustNewSpaceDefaultResponse> =>
+		setNewSpaceDefaultWithPolicy(input),
 };

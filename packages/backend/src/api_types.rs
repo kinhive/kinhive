@@ -209,6 +209,10 @@ pub struct Share {
     pub created_at: Option<String>,
     pub root_path: Option<String>,
     pub capability: ShareCapability,
+    /// Peers that received an edge for this Space from their creation-time default.
+    /// Present only on the create response; a listing does not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_granted_peers: Option<Vec<String>>,
 }
 
 impl From<&crate::domain::space::Space> for Share {
@@ -225,6 +229,7 @@ impl From<&crate::domain::space::Space> for Share {
                 crate::domain::space::SpaceCapability::Write => ShareCapability::Write,
                 crate::domain::space::SpaceCapability::Read => ShareCapability::Read,
             },
+            auto_granted_peers: None,
         }
     }
 }

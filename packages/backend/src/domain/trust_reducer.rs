@@ -47,10 +47,10 @@ impl TrustCaps {
 /// A directional trust grant from one peer to another for a specific space.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrustGrant {
-    pub granter_node_id: String,
-    pub grantee_node_id: String,
-    pub space_id: String,
     pub capabilities: TrustCaps,
+    /// The bundle that issued this edge; `None` when the edge was granted on its own.
+    #[serde(default)]
+    pub bundle_id: Option<String>,
 }
 
 // ── Trust State ──────────────────────────────────────────────────────────────
@@ -59,11 +59,15 @@ pub struct TrustGrant {
 ///
 /// Stream key: `trust:{granter_node_id}:{grantee_node_id}`
 ///
-/// Tracks per-space capabilities that the granter has issued to the grantee.
+/// Tracks per-space grants that the granter has issued to the grantee.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrustState {
-    /// Per-space capabilities: space_id → TrustCaps
-    pub grants: HashMap<String, TrustCaps>,
+    /// Per-space grants: space_id → grant
+    pub grants: HashMap<String, TrustGrant>,
+    /// Whether Spaces created later are granted to this peer automatically.
+    /// Rows and events written before the field existed decode as `false`.
+    #[serde(default)]
+    pub include_in_new_spaces: bool,
 }
 
 /// Whether `space_id` is the wildcard key, which names no Space.
@@ -78,6 +82,7 @@ impl TrustState {
     pub fn empty() -> Self {
         Self {
             grants: HashMap::new(),
+            include_in_new_spaces: false,
         }
     }
 
@@ -91,8 +96,21 @@ impl TrustState {
         }
         self.grants
             .get(space_id)
-            .cloned()
+            .map(|grant| grant.capabilities.clone())
             .unwrap_or_else(TrustCaps::none)
+    }
+
+    /// The Spaces this peer's access came from one bundle. Sorted, so a revoke can emit a
+    /// deterministic event set.
+    pub fn spaces_in_bundle(&self, bundle_id: &str) -> Vec<String> {
+        let mut spaces: Vec<String> = self
+            .grants
+            .iter()
+            .filter(|(_, grant)| grant.bundle_id.as_deref() == Some(bundle_id))
+            .map(|(space_id, _)| space_id.clone())
+            .collect();
+        spaces.sort();
+        spaces
     }
 
     /// Check if the grantee can discover the granter on a specific space.
@@ -107,7 +125,9 @@ impl TrustState {
 
     /// Whether this peer has any trust relationship.
     pub fn has_any_trust(&self) -> bool {
-        self.grants.values().any(|caps| caps.has_any())
+        self.grants
+            .values()
+            .any(|grant| grant.capabilities.has_any())
     }
 }
 
@@ -128,6 +148,24 @@ pub enum TrustEvent {
         grantee_node_id: String,
         space_id: String,
         capabilities: TrustCaps,
+    },
+    /// One edge of a bundle: a grant issued together with others from an explicit Space list.
+    ///
+    /// The event carries the bundle id and the exact list the owner confirmed, so the recorded
+    /// scope of a bundle cannot differ from what was displayed.
+    BundleTrustGranted {
+        granter_node_id: String,
+        grantee_node_id: String,
+        space_id: String,
+        capabilities: TrustCaps,
+        bundle_id: String,
+        bundle_spaces: Vec<String>,
+    },
+    /// Whether Spaces created later are granted to this peer automatically.
+    NewSpaceDefaultSet {
+        granter_node_id: String,
+        grantee_node_id: String,
+        include_in_new_spaces: bool,
     },
     /// A trust grant was revoked for a peer+space combination.
     SpaceTrustRevoked {
@@ -188,12 +226,20 @@ impl DomainReducer for TrustReducer {
                 capabilities,
                 granter_node_id,
                 grantee_node_id,
-                ..
             } => {
                 let mut grants = state.grants.clone();
-                grants.insert(space_id.clone(), capabilities.clone());
+                grants.insert(
+                    space_id.clone(),
+                    TrustGrant {
+                        capabilities: capabilities.clone(),
+                        bundle_id: None,
+                    },
+                );
                 Ok((
-                    TrustState { grants },
+                    TrustState {
+                        grants,
+                        include_in_new_spaces: state.include_in_new_spaces,
+                    },
                     vec![TrustEffect::RecordActivity {
                         kind: "SpaceTrustGranted".into(),
                         detail: format!(
@@ -213,12 +259,24 @@ impl DomainReducer for TrustReducer {
                 capabilities,
                 granter_node_id,
                 grantee_node_id,
-                ..
             } => {
                 let mut grants = state.grants.clone();
-                grants.insert(space_id.clone(), capabilities.clone());
+                // Changing capabilities leaves the edge in the bundle that issued it.
+                let bundle_id = grants
+                    .get(space_id)
+                    .and_then(|grant| grant.bundle_id.clone());
+                grants.insert(
+                    space_id.clone(),
+                    TrustGrant {
+                        capabilities: capabilities.clone(),
+                        bundle_id,
+                    },
+                );
                 Ok((
-                    TrustState { grants },
+                    TrustState {
+                        grants,
+                        include_in_new_spaces: state.include_in_new_spaces,
+                    },
                     vec![TrustEffect::RecordActivity {
                         kind: "SpaceTrustUpdated".into(),
                         detail: format!(
@@ -228,6 +286,62 @@ impl DomainReducer for TrustReducer {
                 ))
             }
 
+            TrustEvent::BundleTrustGranted { space_id, .. } if is_wildcard_space(space_id) => {
+                tracing::debug!(
+                    space_id,
+                    "ignoring a bundle edge for the retired wildcard space"
+                );
+                Ok((state.clone(), vec![]))
+            }
+
+            TrustEvent::BundleTrustGranted {
+                space_id,
+                capabilities,
+                bundle_id,
+                bundle_spaces,
+                granter_node_id,
+                grantee_node_id,
+            } => {
+                let mut grants = state.grants.clone();
+                grants.insert(
+                    space_id.clone(),
+                    TrustGrant {
+                        capabilities: capabilities.clone(),
+                        bundle_id: Some(bundle_id.clone()),
+                    },
+                );
+                Ok((
+                    TrustState {
+                        grants,
+                        include_in_new_spaces: state.include_in_new_spaces,
+                    },
+                    vec![TrustEffect::RecordActivity {
+                        kind: "BundleTrustGranted".into(),
+                        detail: format!(
+                            "granter={granter_node_id} grantee={grantee_node_id} space={space_id} bundle={bundle_id} spaces={}",
+                            bundle_spaces.join(",")
+                        ),
+                    }],
+                ))
+            }
+
+            TrustEvent::NewSpaceDefaultSet {
+                granter_node_id,
+                grantee_node_id,
+                include_in_new_spaces,
+            } => Ok((
+                TrustState {
+                    grants: state.grants.clone(),
+                    include_in_new_spaces: *include_in_new_spaces,
+                },
+                vec![TrustEffect::RecordActivity {
+                    kind: "NewSpaceDefaultSet".into(),
+                    detail: format!(
+                        "granter={granter_node_id} grantee={grantee_node_id} include_in_new_spaces={include_in_new_spaces}"
+                    ),
+                }],
+            )),
+
             TrustEvent::SpaceTrustRevoked {
                 space_id,
                 granter_node_id,
@@ -236,7 +350,10 @@ impl DomainReducer for TrustReducer {
                 let mut grants = state.grants.clone();
                 grants.remove(space_id);
                 Ok((
-                    TrustState { grants },
+                    TrustState {
+                        grants,
+                        include_in_new_spaces: state.include_in_new_spaces,
+                    },
                     vec![TrustEffect::RecordActivity {
                         kind: "SpaceTrustRevoked".into(),
                         detail: format!(
@@ -273,6 +390,13 @@ mod tests {
         }
     }
 
+    fn grant(caps: TrustCaps) -> TrustGrant {
+        TrustGrant {
+            capabilities: caps,
+            bundle_id: None,
+        }
+    }
+
     #[test]
     fn grant_creates_entry() {
         let state = TrustState::empty();
@@ -292,7 +416,7 @@ mod tests {
     #[test]
     fn update_changes_capabilities() {
         let mut state = TrustState::empty();
-        state.grants.insert("space_x".into(), full_caps());
+        state.grants.insert("space_x".into(), grant(full_caps()));
 
         let event = TrustEvent::SpaceTrustUpdated {
             granter_node_id: "bob".into(),
@@ -309,8 +433,10 @@ mod tests {
     #[test]
     fn revoke_removes_entry() {
         let mut state = TrustState::empty();
-        state.grants.insert("space_x".into(), full_caps());
-        state.grants.insert("space_y".into(), discover_only());
+        state.grants.insert("space_x".into(), grant(full_caps()));
+        state
+            .grants
+            .insert("space_y".into(), grant(discover_only()));
 
         let event = TrustEvent::SpaceTrustRevoked {
             granter_node_id: "bob".into(),
@@ -376,5 +502,109 @@ mod tests {
             can_sync_from: false,
         };
         assert!(caps.has_any());
+    }
+
+    fn bundle_granted(space_id: &str, bundle_id: &str, spaces: &[&str]) -> TrustEvent {
+        TrustEvent::BundleTrustGranted {
+            granter_node_id: "granter".into(),
+            grantee_node_id: "grantee".into(),
+            space_id: space_id.into(),
+            capabilities: full_caps(),
+            bundle_id: bundle_id.into(),
+            bundle_spaces: spaces.iter().map(|space| (*space).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn bundle_event_records_the_bundle_id_and_the_confirmed_list() {
+        let spaces = ["space_x", "space_y"];
+        let mut state = TrustState::empty();
+        for space in spaces {
+            let (next, _) =
+                TrustReducer::reduce(&state, &bundle_granted(space, "bundle-1", &spaces))
+                    .expect("reduce");
+            state = next;
+        }
+
+        assert_eq!(
+            state.grants["space_x"].bundle_id.as_deref(),
+            Some("bundle-1")
+        );
+        assert_eq!(
+            state.spaces_in_bundle("bundle-1"),
+            vec!["space_x", "space_y"]
+        );
+        assert!(state.spaces_in_bundle("bundle-2").is_empty());
+    }
+
+    #[test]
+    fn update_keeps_the_bundle_id_of_the_edge() {
+        let (state, _) = TrustReducer::reduce(
+            &TrustState::empty(),
+            &bundle_granted("space_x", "bundle-1", &["space_x"]),
+        )
+        .expect("reduce");
+
+        let (next, _) = TrustReducer::reduce(
+            &state,
+            &TrustEvent::SpaceTrustUpdated {
+                granter_node_id: "granter".into(),
+                grantee_node_id: "grantee".into(),
+                space_id: "space_x".into(),
+                capabilities: discover_only(),
+            },
+        )
+        .expect("reduce");
+
+        assert!(!next.can_sync_from("space_x"));
+        assert_eq!(
+            next.grants["space_x"].bundle_id.as_deref(),
+            Some("bundle-1"),
+            "a capability change does not detach the edge from its bundle"
+        );
+    }
+
+    #[test]
+    fn bundle_event_for_the_wildcard_is_ignored() {
+        let (state, effects) = TrustReducer::reduce(
+            &TrustState::empty(),
+            &bundle_granted("*", "bundle-1", &["*"]),
+        )
+        .expect("reduce");
+        assert!(state.grants.is_empty());
+        assert!(effects.is_empty());
+    }
+
+    #[test]
+    fn new_space_default_sets_the_flag_and_survives_a_revoke() {
+        let (state, _) = TrustReducer::reduce(
+            &TrustState::empty(),
+            &TrustEvent::NewSpaceDefaultSet {
+                granter_node_id: "granter".into(),
+                grantee_node_id: "grantee".into(),
+                include_in_new_spaces: true,
+            },
+        )
+        .expect("reduce");
+        assert!(state.include_in_new_spaces);
+
+        let (state, _) =
+            TrustReducer::reduce(&state, &bundle_granted("space_x", "bundle-1", &["space_x"]))
+                .expect("reduce");
+        let (state, _) = TrustReducer::reduce(
+            &state,
+            &TrustEvent::SpaceTrustRevoked {
+                granter_node_id: "granter".into(),
+                grantee_node_id: "grantee".into(),
+                space_id: "space_x".into(),
+            },
+        )
+        .expect("reduce");
+
+        assert!(state.grants.is_empty());
+        assert!(
+            state.include_in_new_spaces,
+            "revoking the last edge does not clear the creation-time default"
+        );
     }
 }

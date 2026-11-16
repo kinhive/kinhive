@@ -495,3 +495,442 @@ async fn discoverable_lists_inbound_can_discover_grants() -> anyhow::Result<()> 
     })
     .await
 }
+
+// ── Bundles and the creation-time default ───────────────────────────────────
+
+/// Create a Space and return its id.
+async fn create_space(app: &axum::Router, name: &str) -> anyhow::Result<String> {
+    let resp = app
+        .clone()
+        .oneshot(post_json(
+            "/api/shareCreate",
+            serde_json::json!({ "name": name }).to_string(),
+        )?)
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK, "shareCreate for {name}");
+    let body = json_body(resp).await?;
+    Ok(body["id"].as_str().expect("share id").to_string())
+}
+
+async fn list_grants(app: &axum::Router) -> anyhow::Result<Vec<serde_json::Value>> {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/trust/grants")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = json_body(resp).await?;
+    Ok(body.as_array().cloned().unwrap_or_default())
+}
+
+async fn list_peer_trust(app: &axum::Router) -> anyhow::Result<Vec<serde_json::Value>> {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/trust/peers")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = json_body(resp).await?;
+    Ok(body.as_array().cloned().unwrap_or_default())
+}
+
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-001] [TRUST-007]
+#[tokio::test]
+async fn bundle_grant_creates_one_edge_per_space_and_reports_the_count() -> anyhow::Result<()> {
+    with_app_state(|app, _state, _dir| async move {
+        let mut spaces = Vec::new();
+        for name in ["alpha", "beta", "gamma"] {
+            spaces.push(create_space(&app, name).await?);
+        }
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "spaceIds": spaces,
+                    "canDiscover": true,
+                    "canSyncFrom": true,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = json_body(resp).await?;
+        assert_eq!(body["grantsCreated"], 3, "one edge per Space: {body}");
+        assert_eq!(body["grantsUpdated"], 0);
+        assert_eq!(body["spaceIds"], serde_json::json!(spaces));
+        let bundle_id = body["bundleId"]
+            .as_str()
+            .expect("a bundle request issues a bundle id")
+            .to_string();
+
+        let grants = list_grants(&app).await?;
+        assert_eq!(grants.len(), 3, "one grant event per Space");
+        for row in &grants {
+            assert_eq!(row["granteeNodeId"], "peer-bundle");
+            assert_eq!(
+                row["bundleId"], bundle_id,
+                "each edge names the bundle that issued it"
+            );
+            assert_eq!(row["canDiscover"], true);
+            assert_eq!(row["canSyncFrom"], true);
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-005] [TRUST-007]
+#[tokio::test]
+async fn bundle_grant_refuses_the_whole_request_and_writes_nothing() -> anyhow::Result<()> {
+    with_app_state(|app, _state, _dir| async move {
+        let space = create_space(&app, "alpha").await?;
+
+        for (label, space_ids) in [
+            (
+                "an unknown Space",
+                serde_json::json!([space, "not-a-space"]),
+            ),
+            ("the wildcard key", serde_json::json!([space, "*"])),
+            ("one Space twice", serde_json::json!([space, space])),
+            ("an empty list", serde_json::json!([])),
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(post_json(
+                    "/api/trust/grant",
+                    serde_json::json!({
+                        "granteeNodeId": "peer-bundle",
+                        "spaceIds": space_ids,
+                        "canDiscover": true,
+                        "canSyncFrom": true,
+                    })
+                    .to_string(),
+                )?)
+                .await?;
+            assert_eq!(
+                resp.status(),
+                StatusCode::BAD_REQUEST,
+                "{label} must refuse the whole request"
+            );
+            assert!(
+                list_grants(&app).await?.is_empty(),
+                "{label} must leave no grant behind"
+            );
+        }
+
+        // Both forms at once, and neither form, are refused too.
+        for (label, payload) in [
+            (
+                "both forms",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "spaceId": space,
+                    "spaceIds": [space],
+                }),
+            ),
+            (
+                "neither form",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "canDiscover": true,
+                }),
+            ),
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(post_json("/api/trust/grant", payload.to_string())?)
+                .await?;
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{label}");
+        }
+
+        // The same list without a bad entry is accepted, so the refusals above are the rule.
+        let ok = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "spaceIds": [space],
+                    "canDiscover": true,
+                    "canSyncFrom": true,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(ok.status(), StatusCode::OK);
+        assert_eq!(json_body(ok).await?["grantsCreated"], 1);
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-008]
+#[tokio::test]
+async fn space_creation_grants_peers_whose_default_is_on() -> anyhow::Result<()> {
+    with_app_state(|app, _state, _dir| async move {
+        for (peer, include) in [("peer-on", true), ("peer-off", false)] {
+            let resp = app
+                .clone()
+                .oneshot(post_json(
+                    "/api/trust/new-space-default",
+                    serde_json::json!({
+                        "granteeNodeId": peer,
+                        "includeInNewSpaces": include,
+                    })
+                    .to_string(),
+                )?)
+                .await?;
+            assert_eq!(resp.status(), StatusCode::OK);
+        }
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareCreate",
+                serde_json::json!({ "name": "delta" }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let created = json_body(resp).await?;
+        let space_id = created["id"].as_str().expect("share id").to_string();
+        assert_eq!(
+            created["autoGrantedPeers"],
+            serde_json::json!(["peer-on"]),
+            "the create response lists the peers it granted"
+        );
+
+        let grants = list_grants(&app).await?;
+        assert_eq!(grants.len(), 1, "only the toggled peer gains an edge");
+        assert_eq!(grants[0]["granteeNodeId"], "peer-on");
+        assert_eq!(grants[0]["spaceId"], space_id);
+        assert_eq!(grants[0]["canDiscover"], true);
+        assert_eq!(grants[0]["canSyncFrom"], true);
+        assert_eq!(
+            grants[0]["bundleId"],
+            format!("new-space:{space_id}"),
+            "a creation-time grant names the create action as its bundle"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-002] [TRUST-007]
+#[tokio::test]
+async fn revoking_one_edge_leaves_the_bundle_siblings_intact() -> anyhow::Result<()> {
+    with_app_state(|app, _state, _dir| async move {
+        let first = create_space(&app, "alpha").await?;
+        let second = create_space(&app, "beta").await?;
+        let third = create_space(&app, "gamma").await?;
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "spaceIds": [first, second, third],
+                    "canDiscover": true,
+                    "canSyncFrom": true,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let resp = app
+            .clone()
+            .oneshot(delete_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "spaceId": first,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = json_body(resp).await?;
+        assert_eq!(body["revoked"], true);
+        assert_eq!(body["revokedCount"], 1);
+
+        let grants = list_grants(&app).await?;
+        assert_eq!(grants.len(), 2, "the siblings survive a single-edge revoke");
+        let mut remaining: Vec<&str> = grants
+            .iter()
+            .map(|row| row["spaceId"].as_str().unwrap())
+            .collect();
+        remaining.sort();
+        let mut expected = vec![second.as_str(), third.as_str()];
+        expected.sort();
+        assert_eq!(remaining, expected);
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-002] [TRUST-007]
+#[tokio::test]
+async fn revoking_a_bundle_removes_exactly_the_edges_it_created() -> anyhow::Result<()> {
+    with_app_state(|app, _state, _dir| async move {
+        let first = create_space(&app, "alpha").await?;
+        let second = create_space(&app, "beta").await?;
+        let unrelated = create_space(&app, "gamma").await?;
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "spaceIds": [first, second],
+                    "canDiscover": true,
+                    "canSyncFrom": true,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        let bundle_id = json_body(resp).await?["bundleId"]
+            .as_str()
+            .expect("bundle id")
+            .to_string();
+
+        // An edge granted on its own, beside the bundle.
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "spaceId": unrelated,
+                    "canDiscover": true,
+                    "canSyncFrom": false,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let resp = app
+            .clone()
+            .oneshot(delete_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "bundleId": bundle_id,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = json_body(resp).await?;
+        assert_eq!(body["revoked"], true);
+        assert_eq!(body["revokedCount"], 2);
+
+        let grants = list_grants(&app).await?;
+        assert_eq!(grants.len(), 1, "a grant outside the bundle is untouched");
+        assert_eq!(grants[0]["spaceId"], unrelated);
+        assert!(grants[0]["bundleId"].is_null());
+
+        // The bundle is gone, so a second revoke removes nothing.
+        let resp = app
+            .clone()
+            .oneshot(delete_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-bundle",
+                    "bundleId": bundle_id,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        let body = json_body(resp).await?;
+        assert_eq!(body["revoked"], false);
+        assert_eq!(body["revokedCount"], 0);
+
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-009]
+#[tokio::test]
+async fn peer_trust_view_lists_spaces_bundle_and_the_creation_time_default() -> anyhow::Result<()> {
+    with_app_state(|app, _state, _dir| async move {
+        let first = create_space(&app, "alpha").await?;
+        let second = create_space(&app, "beta").await?;
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/grant",
+                serde_json::json!({
+                    "granteeNodeId": "peer-view",
+                    "spaceIds": [first, second],
+                    "canDiscover": true,
+                    "canSyncFrom": true,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        let bundle_id = json_body(resp).await?["bundleId"]
+            .as_str()
+            .expect("bundle id")
+            .to_string();
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/new-space-default",
+                serde_json::json!({
+                    "granteeNodeId": "peer-view",
+                    "includeInNewSpaces": true,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let peers = list_peer_trust(&app).await?;
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0]["granteeNodeId"], "peer-view");
+        assert_eq!(peers[0]["includeInNewSpaces"], true);
+        let edges = peers[0]["grants"].as_array().expect("grants array");
+        assert_eq!(edges.len(), 2);
+        for edge in edges {
+            assert_eq!(edge["bundleId"], bundle_id);
+        }
+
+        // Clearing the default is reflected in the same view.
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/trust/new-space-default",
+                serde_json::json!({
+                    "granteeNodeId": "peer-view",
+                    "includeInNewSpaces": false,
+                })
+                .to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let peers = list_peer_trust(&app).await?;
+        assert_eq!(peers[0]["includeInNewSpaces"], false);
+
+        Ok(())
+    })
+    .await
+}

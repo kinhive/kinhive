@@ -462,7 +462,10 @@ impl SqliteTicketStore {
             Some(row) => row.state,
             None => return Ok(None),
         };
-        Ok(state.grants.get(space_id).cloned())
+        Ok(state
+            .grants
+            .get(space_id)
+            .map(|grant| grant.capabilities.clone()))
     }
 
     /// Check if `grantee_node_id` can discover `granter_node_id` on a specific space.
@@ -511,7 +514,7 @@ impl SqliteTicketStore {
                 .to_owned();
             let state: crate::domain::trust_reducer::TrustState = serde_json::from_str(&state_json)
                 .with_context(|| format!("failed to decode trust cache for {stream_id}"))?;
-            if !state.grants.is_empty() {
+            if !state.grants.is_empty() || state.include_in_new_spaces {
                 results.push((grantee_node_id, state));
             }
         }

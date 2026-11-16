@@ -24,6 +24,7 @@ import type {
 	PeerRevokeResult,
 	PeerSession,
 	PeerShareRevokeInput,
+	PeerTrustSummary,
 	Share,
 	ShareCreateInput,
 	SharePeer,
@@ -37,6 +38,8 @@ import type {
 	TicketRevokeInput,
 	TrustGrantInput,
 	TrustGrantResponse,
+	TrustNewSpaceDefaultInput,
+	TrustNewSpaceDefaultResponse,
 	TrustRevokeInput,
 	TrustRevokeResponse,
 } from "./api-contracts.mts";
@@ -162,6 +165,10 @@ export interface ApiRestClient {
 	listDiscoverable(): Promise<DiscoverableEntry[]>;
 	grantTrust(input: TrustGrantInput): Promise<TrustGrantResponse>;
 	revokeTrust(input: TrustRevokeInput): Promise<TrustRevokeResponse>;
+	listTrustPeers(): Promise<PeerTrustSummary[]>;
+	setNewSpaceDefault(
+		input: TrustNewSpaceDefaultInput,
+	): Promise<TrustNewSpaceDefaultResponse>;
 }
 
 export const apiRestClient: ApiRestClient = {
@@ -301,6 +308,15 @@ export const apiRestClient: ApiRestClient = {
 	revokeTrust: (input) =>
 		request("trust/grant", schemas.TrustRevokeResponse, {
 			method: "DELETE",
+			body: JSON.stringify(input),
+		}),
+	listTrustPeers: () =>
+		request("trust/peers", z.array(schemas.PeerTrustSummary), {
+			method: "GET",
+		}),
+	setNewSpaceDefault: (input) =>
+		request("trust/new-space-default", schemas.TrustNewSpaceDefaultResponse, {
+			method: "POST",
 			body: JSON.stringify(input),
 		}),
 };

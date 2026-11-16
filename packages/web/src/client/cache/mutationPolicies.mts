@@ -24,6 +24,7 @@ import type {
 	TicketRevokeInput,
 	TrustGrantInput,
 	TrustGrantResponse,
+	TrustNewSpaceDefaultInput,
 	TrustRevokeInput,
 	TrustRevokeResponse,
 } from "../api-contracts.mts";
@@ -66,6 +67,8 @@ export const mutationPolicyMap = {
 				queryKeys.ticketsIssued(),
 				queryKeys.ticketsJoined(),
 				queryKeys.peers(),
+				queryKeys.trustPeers(),
+				queryKeys.trustGrants(),
 				...(created?.id
 					? [
 							queryKeys.shareDetail(created.id),
@@ -198,6 +201,7 @@ export const mutationPolicyMap = {
 		resolveInvalidateKeys: () => [
 			queryKeys.trustGrants(),
 			queryKeys.trustDiscoverable(),
+			queryKeys.trustPeers(),
 		],
 	},
 	trustRevoke: {
@@ -209,6 +213,18 @@ export const mutationPolicyMap = {
 		resolveInvalidateKeys: () => [
 			queryKeys.trustGrants(),
 			queryKeys.trustDiscoverable(),
+			queryKeys.trustPeers(),
+		],
+	},
+	trustNewSpaceDefault: {
+		metadata: {
+			hints: ["trust.peers"],
+			highRisk: false,
+			manualOverride: false,
+		},
+		resolveInvalidateKeys: () => [
+			queryKeys.trustPeers(),
+			queryKeys.trustGrants(),
 		],
 	},
 	createInvite: {
@@ -477,6 +493,16 @@ export function listTrustGrantsCached(): Promise<OutgoingTrustGrant[]> {
 	});
 }
 
+export function listPeerTrustCached(): Promise<
+	import("../api-contracts.mts").PeerTrustSummary[]
+> {
+	return apiQueryClient.fetchQuery({
+		queryKey: [...queryKeys.trustPeers()],
+		queryFn: apiRestClient.listTrustPeers,
+		staleTime: 5_000,
+	});
+}
+
 export function listDiscoverableCached(): Promise<DiscoverableEntry[]> {
 	return apiQueryClient.fetchQuery({
 		queryKey: [...queryKeys.trustDiscoverable()],
@@ -502,5 +528,15 @@ export function revokeTrustWithPolicy(
 		name: "trustRevoke",
 		variables: input,
 		execute: (variables) => apiRestClient.revokeTrust(variables),
+	});
+}
+
+export function setNewSpaceDefaultWithPolicy(
+	input: TrustNewSpaceDefaultInput,
+): Promise<import("../api-contracts.mts").TrustNewSpaceDefaultResponse> {
+	return runMutation({
+		name: "trustNewSpaceDefault",
+		variables: input,
+		execute: (variables) => apiRestClient.setNewSpaceDefault(variables),
 	});
 }

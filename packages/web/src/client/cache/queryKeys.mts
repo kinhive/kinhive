@@ -15,6 +15,7 @@ export const queryKeys = {
 	ticketsJoined: () => ["tickets", "joined"] as const,
 	peers: () => ["peers", "list"] as const,
 	trustGrants: () => ["trust", "grants"] as const,
+	trustPeers: () => ["trust", "peers"] as const,
 	trustDiscoverable: () => ["trust", "discoverable"] as const,
 };
 

@@ -227,6 +227,7 @@ export const NodeInfoResponse = z.object({
 });
 
 export const OutgoingTrustGrant = z.object({
+	bundleId: z.string().nullable().optional(),
 	canDiscover: z.boolean(),
 	canSyncFrom: z.boolean(),
 	granteeNodeId: z.string(),
@@ -292,6 +293,19 @@ export const PeerShareRevokeInput = z.object({
 	shareId: z.string(),
 });
 
+export const PeerTrustEdge = z.object({
+	bundleId: z.string().nullable().optional(),
+	canDiscover: z.boolean(),
+	canSyncFrom: z.boolean(),
+	spaceId: z.string(),
+});
+
+export const PeerTrustSummary = z.object({
+	granteeNodeId: z.string(),
+	grants: z.array(PeerTrustEdge),
+	includeInNewSpaces: z.boolean(),
+});
+
 export const ProviderStats = z.object({
 	space_id: z.string(),
 	total_hashes: z.number().int().min(0),
@@ -307,6 +321,7 @@ export const SelectionRuleRecord = z.object({
 });
 
 export const Share = z.object({
+	autoGrantedPeers: z.array(z.string()).nullable().optional(),
 	capability: ShareCapability,
 	createdAt: z.string().nullable().optional(),
 	id: z.string(),
@@ -422,21 +437,37 @@ export const TrustGrantInput = z.object({
 	canDiscover: z.boolean().optional(),
 	canSyncFrom: z.boolean().optional(),
 	granteeNodeId: z.string(),
-	spaceId: z.string(),
+	spaceId: z.string().nullable().optional(),
+	spaceIds: z.array(z.string()).optional(),
 });
 
 export const TrustGrantResponse = z.object({
+	bundleId: z.string().nullable().optional(),
+	grantsCreated: z.number().int().min(0),
+	grantsUpdated: z.number().int().min(0),
+	ok: z.boolean(),
+	spaceIds: z.array(z.string()),
+});
+
+export const TrustNewSpaceDefaultInput = z.object({
+	granteeNodeId: z.string(),
+	includeInNewSpaces: z.boolean(),
+});
+
+export const TrustNewSpaceDefaultResponse = z.object({
 	ok: z.boolean(),
 });
 
 export const TrustRevokeInput = z.object({
+	bundleId: z.string().nullable().optional(),
 	granteeNodeId: z.string(),
-	spaceId: z.string(),
+	spaceId: z.string().nullable().optional(),
 });
 
 export const TrustRevokeResponse = z.object({
 	ok: z.boolean(),
 	revoked: z.boolean(),
+	revokedCount: z.number().int().min(0),
 });
 
 export const ValidatePathInput = z.object({
@@ -500,6 +531,8 @@ export const schemas = {
 	TransferDirection,
 	PeerSessionResponse,
 	PeerShareRevokeInput,
+	PeerTrustEdge,
+	PeerTrustSummary,
 	ProviderStats,
 	SelectionRuleRecord,
 	Share,
@@ -521,6 +554,8 @@ export const schemas = {
 	TrustCaps,
 	TrustGrantInput,
 	TrustGrantResponse,
+	TrustNewSpaceDefaultInput,
+	TrustNewSpaceDefaultResponse,
 	TrustRevokeInput,
 	TrustRevokeResponse,
 	ValidatePathInput,
