@@ -33,7 +33,26 @@ ENV KINHIVE_BUILD_SHA=${KINHIVE_BUILD_SHA}
 RUN touch packages/protocol/src/lib.rs packages/backend/src/main.rs packages/backend/src/lib.rs \
     && cargo build --release --manifest-path packages/backend/Cargo.toml
 
-# ── Runtime stage ─────────────────────────────────────────────────────────────
+# ── Test/dev runtime stage ────────────────────────────────────────────────────
+# The compose-e2e rig (docker-compose.yml) builds this target: `debug-nonroot` is
+# the same cc-debian13 base with a busybox shell, so a test can `docker exec` into
+# the container instead of only probing it over the network.
+FROM gcr.io/distroless/cc-debian13:debug-nonroot AS runtime-dev
+
+WORKDIR /app
+
+COPY --from=builder /app/target/release/kinhive-backend /usr/local/bin/kinhive-backend
+COPY --from=builder /app/target/release/health-probe /usr/local/bin/health-probe
+COPY packages/backend/src/sql /app/packages/backend/src/sql
+
+ENV IROH_DATA_DIR=/data/iroh
+ENV BACKEND_STATS_PORT=46815
+
+EXPOSE 46815
+
+CMD ["/usr/local/bin/kinhive-backend"]
+
+# ── Production runtime stage ─────────────────────────────────────────────────
 # distroless/cc is smaller than debian slim and includes glibc/libstdc++.
 # debian13 matches the build host's glibc, so locally built binaries can be
 # hot-patched straight into a running container (see scripts/hot-patch.sh).

@@ -28,32 +28,21 @@ COPY packages/web packages/web
 COPY tsconfig.base.json turbo.json ./
 RUN pnpm build:web
 
-# ── Runtime stage ─────────────────────────────────────────────────────────────
+# The runtime file set, resolved once for both flavors: `pnpm deploy` writes the
+# package's production dependency tree as real directories, while a plain copy of
+# the workspace's node_modules would copy a symlink farm and land broken links.
+RUN pnpm --filter @kinhive/web deploy --prod /out
+
+# ── Test/dev runtime stage ────────────────────────────────────────────────────
+# The compose-e2e rig (docker-compose.yml) builds this target: its healthchecks
+# and `docker exec` probes need a shell and `node` on PATH, which the production
+# base does not have.
 ARG NODE_VERSION=26
-FROM node:${NODE_VERSION}-slim AS runtime
+FROM node:${NODE_VERSION}-slim AS runtime-dev
 
-ENV PNPM_HOME=/pnpm
-ENV PATH=$PNPM_HOME:$PATH
+WORKDIR /app/packages/web
 
-WORKDIR /app
-
-# Same pinned install as the build stage; the runtime stage needs pnpm for the
-# production-only dependency install below.
-COPY package.json ./
-RUN npm install -g "pnpm@$(node -p 'require("./package.json").packageManager.replace(/^pnpm@/, "")')"
-
-# Copy workspace manifests for production install
-COPY pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY packages/web/package.json packages/web/
-
-# Install production dependencies only
-# --ignore-scripts prevents the root `prepare` lifecycle hook (lefthook install)
-# from running, which would fail because lefthook is a devDependency.
-RUN pnpm install --frozen-lockfile --prod --ignore-scripts
-
-# Copy server source and built frontend assets
-COPY --from=builder /app/packages/web/src packages/web/src
-COPY --from=builder /app/packages/web/public packages/web/public
+COPY --from=builder /out ./
 
 ENV WEB_PORT=3000
 ENV BACKEND_STATS_PORT=46815
@@ -61,11 +50,33 @@ ENV BACKEND_STATS_HOST=backend
 
 EXPOSE 3000
 
-# The base image ships `node` (uid 1000), so no useradd layer is needed. The
-# server only reads what the stages above copied, and the port it binds is
-# unprivileged (specs/deployment-security.md § "Container Runtime Identity").
+# The base ships `node` (uid 1000): the server only reads what the build stage
+# produced, and the port it binds is unprivileged
+# (specs/deployment-security.md § "Container Runtime Identity").
 USER node
+
+CMD ["node", "src/server.mts"]
+
+# ── Production runtime stage ─────────────────────────────────────────────────
+# distroless/nodejs carries the node binary and nothing else — no shell, no
+# package manager, no setuid binary — so code execution in the web server finds
+# nothing to escalate with (specs/deployment-security.md § "Container Surface").
+# The image's ENTRYPOINT is ["/nodejs/bin/node"], so compose's `command:` names
+# the script alone; "node" as the first argument would exec
+# `/nodejs/bin/node node src/server.mts` and fail.
+#
+# The file layout stays at /app/packages/web, the path the pre-distroless image
+# used, so scripts/hot-patch.sh keeps replacing {src,public} in place.
+FROM gcr.io/distroless/nodejs26-debian13:nonroot AS runtime
 
 WORKDIR /app/packages/web
 
-CMD ["node", "src/server.mts"]
+COPY --from=builder /out ./
+
+ENV WEB_PORT=3000
+ENV BACKEND_STATS_PORT=46815
+ENV BACKEND_STATS_HOST=backend
+
+EXPOSE 3000
+
+CMD ["src/server.mts"]

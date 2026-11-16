@@ -46,8 +46,9 @@ server does not begin at uid 0 on a host whose volume holds the node identity.
 
 - **CONTAINER-001 (MUST).** Neither application image defaults to root and neither compose
   service runs as uid 0. `packages/backend/Dockerfile` builds its runtime stage from
-  `gcr.io/distroless/cc-debian13:nonroot` (uid 65532); `packages/web/Dockerfile` sets `USER node`
-  (uid 1000); `docker-compose.prod.yml` passes `user:` explicitly on `backend` and `web`,
+  `gcr.io/distroless/cc-debian13:nonroot` (uid 65532); `packages/web/Dockerfile` builds its
+  production runtime stage from `gcr.io/distroless/nodejs26-debian13:nonroot` (uid 65532);
+  `docker-compose.prod.yml` passes `user:` explicitly on `backend` and `web`,
   env-overridable (`KINHIVE_BACKEND_UID`, `KINHIVE_WEB_UID`) and defaulting to the image uid, so
   a bind-mount deployment can match the account that owns its directories. Docker creates a named
   volume root-owned and an upgraded one holds a root-owned tree, so the `kinhive` role gives the
@@ -58,6 +59,30 @@ server does not begin at uid 0 on a host whose volume holds the node identity.
 Enforcing tests: `packages/web/src/deployment-topology.test.mts`
 (`container runtime identity`), which reads both Dockerfiles, `docker-compose.prod.yml` and the
 `kinhive` role's defaults from the repository root.
+
+## § Container Surface
+
+The uid is where a compromise starts; the surface is what it finds there. The production pair
+therefore carries only what the application needs, and the tools a test needs live in a separate
+flavor of the same Dockerfile.
+
+- **CONTAINER-002 (MUST).** Both Dockerfiles carry two runtime stages and production is the LAST
+  stage, so a bare `docker build` and the GHCR publish path build the production image. In
+  `packages/web/Dockerfile` the `runtime` stage is `gcr.io/distroless/nodejs26-debian13:nonroot` —
+  no shell, no package manager, `ENTRYPOINT ["/nodejs/bin/node"]` — and `runtime-dev` is
+  `node:${NODE_VERSION}-slim`; in `packages/backend/Dockerfile` `runtime` stays
+  `gcr.io/distroless/cc-debian13:nonroot` and `runtime-dev` is
+  `gcr.io/distroless/cc-debian13:debug-nonroot`. The compose-e2e rig (`docker-compose.yml`) builds
+  `runtime-dev` for all four services. `docker-compose.prod.yml` gives `backend` and `web`
+  `no-new-privileges`, `cap_drop: ["ALL"]` and `pids_limit: 256`, names the web command
+  `["src/server.mts"]` because the image entrypoint already is the node binary, and probes web
+  health with the absolute `/nodejs/bin/node` — there is no shell to expand a command string and no
+  `node` on `PATH`; `scripts/deploy-gate.sh` reads the same path from `KINHIVE_NODE_BIN` for its
+  in-container API probe. <!-- invariant: CONTAINER-002 -->
+
+Enforcing tests: `packages/web/src/deployment-topology.test.mts` (`container surface`), which reads
+both Dockerfiles, `docker-compose.prod.yml` and `docker-compose.yml` from the repository root, and
+`scripts/smoke-prod-images.sh`, which builds and boots the production pair.
 
 ## § Delegated Auth Contract
 

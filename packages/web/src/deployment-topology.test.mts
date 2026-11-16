@@ -124,6 +124,54 @@ function finalStage(dockerfile: string): { image: string; body: string } {
 	};
 }
 
+/**
+ * Every build stage of a Dockerfile, keyed by its `AS <alias>` name, in file
+ * order: `image` is the `FROM` reference and `body` the lines after it.
+ */
+function stages(
+	dockerfile: string,
+): Map<string, { image: string; body: string }> {
+	const result = new Map<string, { image: string; body: string }>();
+	for (const chunk of dockerfile.split(/^FROM\s+/m).slice(1)) {
+		const newline = chunk.indexOf("\n");
+		const header = newline === -1 ? chunk : chunk.slice(0, newline);
+		const [image, alias] = header.split(/\s+AS\s+/i);
+		if (alias === undefined) {
+			continue;
+		}
+		result.set(alias.trim(), {
+			image: (image ?? "").trim(),
+			body: newline === -1 ? "" : chunk.slice(newline + 1),
+		});
+	}
+	return result;
+}
+
+/**
+ * The entries of a YAML sequence or flow array under `key`: both `- "value"`
+ * block items and `"value",` lines inside `[ ... ]` read the same.
+ */
+function sequenceEntries(block: string, key: string): string[] {
+	const lines = block.split("\n");
+	const start = lines.findIndex((line) => line.trim() === `${key}:`);
+	if (start === -1) {
+		return [];
+	}
+	const entries: string[] = [];
+	for (const line of lines.slice(start + 1)) {
+		const item = /^\s*(?:-|,)?\s*"([^"]*)",?$/.exec(line);
+		if (item?.[1] !== undefined) {
+			entries.push(item[1]);
+			continue;
+		}
+		if (line.trim() === "[" || line.trim() === "]") {
+			continue;
+		}
+		break;
+	}
+	return entries;
+}
+
 /** Task blocks of an Ansible task file, keyed by their `- name:` value. */
 function taskBlocks(tasks: string): Map<string, string> {
 	const blocks = new Map<string, string>();
@@ -234,10 +282,10 @@ describe("container runtime identity", () => {
 	});
 
 	// Spec: specs/deployment-security.md § "Container Runtime Identity" [CONTAINER-001]
-	it("sets the base image's node user in the web runtime stage", () => {
+	it("runs the web production runtime stage as the distroless nonroot uid", () => {
 		const stage = finalStage(webDockerfile);
-		expect(stage.image).toMatch(/^node:\$\{NODE_VERSION\}-slim$/);
-		expect(/^USER\s+(.+)$/m.exec(stage.body)?.[1] ?? "").toBe("node");
+		expect(stage.image).toBe("gcr.io/distroless/nodejs26-debian13:nonroot");
+		expect(stage.body).not.toMatch(/^USER\s+(0|root)\b/im);
 	});
 
 	// Spec: specs/deployment-security.md § "Container Runtime Identity" [CONTAINER-001]
@@ -246,7 +294,7 @@ describe("container runtime identity", () => {
 			"${KINHIVE_BACKEND_UID:-65532}",
 		);
 		expect(serviceScalar(service("web"), "user")).toBe(
-			"${KINHIVE_WEB_UID:-1000}",
+			"${KINHIVE_WEB_UID:-65532}",
 		);
 	});
 
@@ -274,7 +322,7 @@ describe("container runtime identity", () => {
 		expect(roleDefaults).toMatch(
 			new RegExp(`^kinhive_backend_uid: ${backendDefault}$`, "m"),
 		);
-		expect(roleDefaults).toMatch(/^kinhive_web_uid: 1000$/m);
+		expect(roleDefaults).toMatch(/^kinhive_web_uid: 65532$/m);
 
 		const ownership = readRepoFile(
 			"infra/roles/kinhive/tasks/data-ownership.yml",
@@ -283,6 +331,80 @@ describe("container runtime identity", () => {
 		expect(readRepoFile("infra/roles/kinhive/tasks/main.yml")).toContain(
 			"include_tasks: data-ownership.yml",
 		);
+	});
+});
+
+describe("container surface", () => {
+	const backendDockerfile = readRepoFile("packages/backend/Dockerfile");
+	const webDockerfile = readRepoFile("packages/web/Dockerfile");
+
+	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-002]
+	it("builds the production web image from distroless node and keeps it last", () => {
+		const stagesByName = stages(webDockerfile);
+		const order = [...stagesByName.keys()];
+		expect(order[order.length - 1]).toBe("runtime");
+		expect(stagesByName.get("runtime")?.image).toBe(
+			"gcr.io/distroless/nodejs26-debian13:nonroot",
+		);
+		// A shell in the production image is the whole defect this pins: no
+		// package install, no shell override, no package manager.
+		expect(stagesByName.get("runtime")?.body).not.toMatch(/^RUN\s|^SHELL\s/im);
+		const dev = stagesByName.get("runtime-dev");
+		expect(dev?.image).toMatch(/^node:\$\{NODE_VERSION\}-slim$/);
+		expect(dev?.body).toMatch(/^USER node$/m);
+	});
+
+	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-002]
+	it("keeps the backend production stage last and gives its test flavor a shell", () => {
+		const stagesByName = stages(backendDockerfile);
+		const order = [...stagesByName.keys()];
+		expect(order[order.length - 1]).toBe("runtime");
+		expect(stagesByName.get("runtime")?.image).toBe(
+			"gcr.io/distroless/cc-debian13:nonroot",
+		);
+		expect(stagesByName.get("runtime-dev")?.image).toBe(
+			"gcr.io/distroless/cc-debian13:debug-nonroot",
+		);
+	});
+
+	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-002]
+	it("drops every capability and pages the container under a privilege guard", () => {
+		for (const name of ["backend", "web"]) {
+			const block = service(name);
+			expect(block, `${name} security_opt`).toMatch(
+				/^ {4}security_opt:\n {6}- no-new-privileges=true$/m,
+			);
+			expect(block, `${name} cap_drop`).toMatch(/^ {4}cap_drop:\n {6}- ALL$/m);
+			expect(serviceScalar(block, "pids_limit")).toBe("256");
+		}
+	});
+
+	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-002]
+	it("starts the production web service through the image entrypoint", () => {
+		const block = service("web");
+		expect(serviceScalar(block, "command")).toBe('["src/server.mts"]');
+		const probe = sequenceEntries(block, "test");
+		expect(probe[0]).toBe("CMD");
+		expect(probe[1]).toBe("/nodejs/bin/node");
+		expect(probe).not.toContain("node");
+		expect(probe.join(" ")).toContain("/api/nodeInfo");
+	});
+
+	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-002]
+	it("builds the dev flavor in the compose-e2e rig", () => {
+		const rig = stripComments(readRepoFile("docker-compose.yml"));
+		const rigServices = childBlocks(topLevelBlock(rig, "services"));
+		expect([...rigServices.keys()]).toEqual([
+			"peer-1-backend",
+			"peer-2-backend",
+			"peer-1-web",
+			"peer-2-web",
+		]);
+		for (const [name, block] of rigServices) {
+			expect(block, `${name} build target`).toMatch(
+				/^ {6}target: runtime-dev$/m,
+			);
+		}
 	});
 });
 

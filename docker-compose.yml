@@ -28,6 +28,9 @@ services:
     build:
       context: .
       dockerfile: packages/backend/Dockerfile
+      # The file's last stage is the production image, which has no shell; the
+      # rig's probes need the dev flavor.
+      target: runtime-dev
     container_name: kinhive-peer-1-backend
     logging:
       options:
@@ -67,6 +70,9 @@ services:
     build:
       context: .
       dockerfile: packages/backend/Dockerfile
+      # The file's last stage is the production image, which has no shell; the
+      # rig's probes need the dev flavor.
+      target: runtime-dev
     container_name: kinhive-peer-2-backend
     logging:
       options:
@@ -102,6 +108,9 @@ services:
     build:
       context: .
       dockerfile: packages/web/Dockerfile
+      # Production last in the Dockerfile: this rig needs the dev flavor's shell
+      # and `node` on PATH for its `node -e` healthchecks.
+      target: runtime-dev
       args:
         NODE_VERSION: "26"
     container_name: kinhive-peer-1-web
@@ -143,6 +152,9 @@ services:
     build:
       context: .
       dockerfile: packages/web/Dockerfile
+      # Production last in the Dockerfile: this rig needs the dev flavor's shell
+      # and `node` on PATH for its `node -e` healthchecks.
+      target: runtime-dev
       args:
         NODE_VERSION: "26"
     container_name: kinhive-peer-2-web
