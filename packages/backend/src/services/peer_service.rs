@@ -99,7 +99,7 @@ pub async fn revoke_peer(
     state: &AppState,
     peer_id_str: &str,
 ) -> Result<PeerRevocationResult, AppError> {
-    let peer_id = iroh::EndpointId::from_str(peer_id_str)
+    iroh::EndpointId::from_str(peer_id_str)
         .map_err(|_| AppError::bad_request("invalid peer id"))?;
 
     // Collect the shares this peer has grants on before removing them,
@@ -125,75 +125,23 @@ pub async fn revoke_peer(
     let revoked = grants_removed > 0 || whitelist_removed;
 
     if revoked {
-        use crate::domain::peer_reducer::PeerEvent;
-        use crate::domain::sync_reducer::SyncEvent;
-        use crate::domain::trust_reducer::TrustEvent;
-        use crate::store::event_emitter::{emit_strict, peer_event, sync_event, trust_event};
+        use crate::services::revocation_service::{GrantRemoval, RevokedGrant, revoke_grants};
 
-        let our_node_id = state.our_node_id.clone();
-
-        let mut events: Vec<_> = affected_shares
-            .iter()
-            .flat_map(|share_id| {
-                vec![
-                    peer_event(
-                        peer_id_str,
-                        PeerEvent::GrantRevoked {
-                            node_id: peer_id_str.to_owned(),
-                            share_id: share_id.clone(),
-                        },
-                    ),
-                    // Per-space directional trust: revoke the provider's trust
-                    // grant for this space.
-                    trust_event(
-                        format!("{peer_id_str}:{our_node_id}"),
-                        TrustEvent::SpaceTrustRevoked {
-                            granter_node_id: peer_id_str.to_owned(),
-                            grantee_node_id: our_node_id.clone(),
-                            space_id: share_id.clone(),
-                        },
-                    ),
-                ]
-            })
-            .collect();
+        let mut removal = GrantRemoval::default();
         for share_id in &affected_shares {
-            events.push(sync_event(
-                share_id,
-                SyncEvent::ReadSyncStopped {
-                    share_id: share_id.clone(),
-                },
-            ));
+            removal.grants.push(RevokedGrant {
+                node_id: peer_id_str.to_owned(),
+                share_id: share_id.clone(),
+            });
+            removal.stopped_shares.insert(share_id.clone());
         }
         if grants_removed > 0 {
-            events.push(peer_event(
-                peer_id_str,
-                PeerEvent::AllGrantsRevoked {
-                    node_id: peer_id_str.to_owned(),
-                },
-            ));
+            removal.fully_revoked_peers.insert(peer_id_str.to_owned());
         }
         if whitelist_removed {
-            events.push(peer_event(
-                peer_id_str,
-                PeerEvent::WhitelistRevoked {
-                    node_id: peer_id_str.to_owned(),
-                },
-            ));
+            removal.whitelist_lost_peers.insert(peer_id_str.to_owned());
         }
-        emit_strict(&state.ticket_store, &events)
-            .await
-            .map_err(|e| AppError::internal(format!("failed to revoke peer events: {e}")))?;
-
-        for share_id in &affected_shares {
-            if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
-                let _ = state.read_sync.stop_doc(&doc_id).await;
-            }
-        }
-        if whitelist_removed {
-            state.auth.revoke(peer_id);
-            // Actively disconnect the revoked peer's QUIC connections.
-            state.auth.disconnect_peer(&peer_id);
-        }
+        revoke_grants(state, &removal, Vec::new()).await?;
 
         state
             .record_activity(
@@ -245,58 +193,20 @@ pub async fn revoke_peer_share(
                 .flatten()
                 .is_some_and(|peer_state| peer_state.whitelisted);
 
-        use crate::domain::peer_reducer::PeerEvent;
-        use crate::domain::sync_reducer::SyncEvent;
-        use crate::domain::trust_reducer::TrustEvent;
-        use crate::store::event_emitter::{emit_strict, peer_event, sync_event, trust_event};
+        use crate::services::revocation_service::{GrantRemoval, RevokedGrant, revoke_grants};
 
-        let our_node_id = state.our_node_id.clone();
-        let mut events = vec![
-            peer_event(
-                peer_id_str,
-                PeerEvent::GrantRevoked {
-                    node_id: peer_id_str.to_owned(),
-                    share_id: share_id.to_owned(),
-                },
-            ),
-            // Per-space directional trust: the trust row is keyed by Space, so
-            // removing this Space's grant revokes the provider's trust for it
-            // even when the peer keeps grants on other Spaces.
-            trust_event(
-                format!("{peer_id_str}:{our_node_id}"),
-                TrustEvent::SpaceTrustRevoked {
-                    granter_node_id: peer_id_str.to_owned(),
-                    grantee_node_id: our_node_id,
-                    space_id: share_id.to_owned(),
-                },
-            ),
-        ];
-        events.push(sync_event(
-            share_id,
-            SyncEvent::ReadSyncStopped {
+        let mut removal = GrantRemoval {
+            grants: vec![RevokedGrant {
+                node_id: peer_id_str.to_owned(),
                 share_id: share_id.to_owned(),
-            },
-        ));
+            }],
+            ..GrantRemoval::default()
+        };
+        removal.stopped_shares.insert(share_id.to_owned());
         if whitelist_revoked {
-            events.push(peer_event(
-                peer_id_str,
-                PeerEvent::WhitelistRevoked {
-                    node_id: peer_id_str.to_owned(),
-                },
-            ));
+            removal.whitelist_lost_peers.insert(peer_id_str.to_owned());
         }
-        emit_strict(&state.ticket_store, &events)
-            .await
-            .map_err(|e| AppError::internal(format!("failed to revoke peer-share events: {e}")))?;
-
-        if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
-            let _ = state.read_sync.stop_doc(&doc_id).await;
-        }
-        if whitelist_revoked && let Ok(id) = iroh::EndpointId::from_str(peer_id_str) {
-            state.auth.revoke(id);
-            // Actively disconnect the revoked peer's QUIC connections.
-            state.auth.disconnect_peer(&id);
-        }
+        revoke_grants(state, &removal, Vec::new()).await?;
     }
 
     Ok(removed)
@@ -520,41 +430,23 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         }
     }
 
-    use crate::domain::peer_reducer::PeerEvent;
-    use crate::domain::sync_reducer::SyncEvent;
     use crate::domain::ticket_reducer::TicketEvent;
-    use crate::store::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
+    use crate::services::revocation_service::{GrantRemoval, RevokedGrant, revoke_grants};
+    use crate::store::event_emitter::ticket_event;
 
-    let mut events: Vec<_> = affected_grants
-        .iter()
-        .map(|grant| {
-            peer_event(
-                &grant.node_id,
-                PeerEvent::GrantRevoked {
-                    node_id: grant.node_id.clone(),
-                    share_id: grant.share_id.clone(),
-                },
-            )
-        })
-        .collect();
-    for share_id in &sync_stopped_shares {
-        events.push(sync_event(
-            share_id,
-            SyncEvent::ReadSyncStopped {
-                share_id: share_id.clone(),
-            },
-        ));
+    let mut removal = GrantRemoval::default();
+    for grant in &affected_grants {
+        removal.grants.push(RevokedGrant {
+            node_id: grant.node_id.clone(),
+            share_id: grant.share_id.clone(),
+        });
     }
-    for peer_id in &whitelist_revoked_peers {
-        events.push(peer_event(
-            peer_id,
-            PeerEvent::WhitelistRevoked {
-                node_id: peer_id.clone(),
-            },
-        ));
-    }
+    removal.stopped_shares = sync_stopped_shares;
+    removal.whitelist_lost_peers = whitelist_revoked_peers;
+
+    let mut ticket_events = Vec::new();
     for (ticket_id, entitlement_id) in &expired_entitlements {
-        events.push(ticket_event(
+        ticket_events.push(ticket_event(
             ticket_id,
             TicketEvent::EntitlementExpired {
                 entitlement_id: entitlement_id.clone(),
@@ -562,11 +454,10 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
         ));
     }
     for ticket_id in &expired_ticket_ids {
-        events.push(ticket_event(ticket_id, TicketEvent::Expired));
+        ticket_events.push(ticket_event(ticket_id, TicketEvent::Expired));
     }
-    if !events.is_empty()
-        && let Err(e) = emit_strict(&state.ticket_store, &events).await
-    {
+
+    if let Err(e) = revoke_grants(state, &removal, ticket_events).await {
         tracing::error!(error = %e, "failed to persist expiration events");
         return 0;
     }
@@ -583,19 +474,6 @@ pub async fn enforce_authorization_once(state: &AppState) -> usize {
                 None,
             )
             .await;
-    }
-
-    for share_id in &sync_stopped_shares {
-        if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
-            let _ = state.read_sync.stop_doc(&doc_id).await;
-        }
-    }
-    for peer_id in &whitelist_revoked_peers {
-        if let Ok(id) = iroh::EndpointId::from_str(peer_id) {
-            state.auth.revoke(id);
-            // Actively disconnect expired peer's QUIC connections.
-            state.auth.disconnect_peer(&id);
-        }
     }
 
     removed_count

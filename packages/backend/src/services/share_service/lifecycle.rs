@@ -12,8 +12,6 @@ use crate::AppState;
 use crate::activity::ActivityEventKind;
 use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
-use crate::store::event_emitter::emit_strict;
-use crate::store::event_emitter::peer_event;
 use crate::store::event_emitter::sync_event;
 use crate::store::event_emitter::ticket_event;
 use crate::ticket_policy::TicketStatus;
@@ -211,35 +209,24 @@ pub async fn remove_share(
             crate::domain::ticket_reducer::TicketEvent::Revoked,
         ));
     }
-    for grant in &share_grants {
-        events.push(peer_event(
-            &grant.node_id,
-            crate::domain::peer_reducer::PeerEvent::GrantRevoked {
+
+    let removal = crate::services::revocation_service::GrantRemoval {
+        grants: share_grants
+            .iter()
+            .map(|grant| crate::services::revocation_service::RevokedGrant {
                 node_id: grant.node_id.clone(),
                 share_id: grant.share_id.clone(),
-            },
-        ));
-    }
-    for peer_id in &whitelist_revoked_peers {
-        events.push(peer_event(
-            peer_id,
-            crate::domain::peer_reducer::PeerEvent::WhitelistRevoked {
-                node_id: peer_id.clone(),
-            },
-        ));
-    }
-    emit_strict(&state.ticket_store, &events)
-        .await
-        .map_err(|e| AppError::internal(format!("failed to remove share state: {e}")))?;
+            })
+            .collect(),
+        stopped_shares: [share_id_str.to_owned()].into(),
+        fully_revoked_peers: std::collections::BTreeSet::new(),
+        whitelist_lost_peers: whitelist_revoked_peers,
+    };
+
+    crate::services::revocation_service::revoke_grants(state, &removal, events).await?;
 
     // Stop the watcher for this share
     state.watchers.stop_watcher(&share_id).await;
-    let _ = state.read_sync.stop_doc(&share_id).await;
-    for peer_id in whitelist_revoked_peers {
-        if let Ok(id) = iroh::EndpointId::from_str(&peer_id) {
-            state.auth.revoke(id);
-        }
-    }
 
     // Clean up blob share index for this share
     state.blob_share_index.deregister_share(share_id_str).await;

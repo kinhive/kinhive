@@ -223,13 +223,27 @@ When a peer is revoked via `POST /api/peers/revoke`:
 
 - Peer grant removal is represented by `PeerEvent::GrantRevoked` and `PeerEvent::AllGrantsRevoked`
 - Per-space trust removal is represented by `TrustEvent::SpaceTrustRevoked` on
-  `trust:{peer}:{us}`, one event per affected share
+  `trust:{peer}:{us}`, one event per affected share — emitted only where this node holds that row,
+  i.e. where it joined the peer's Space as a grantee (AUTH-041). On a Space this node owns the
+  event is not emitted, because no such row exists there
 - Whitelist removal is represented by `PeerEvent::WhitelistRevoked`
 - Any active read-sync tasks for shares previously granted to the peer are stopped
 - The peer is removed from the in-memory `AuthHook` whitelist
 - In Strict mode its tracked connections are closed; in Open mode the connection stays up and
   only the grants are gone (AUTH-022)
 - A `PeerRevoked` activity event is recorded
+
+- **AUTH-041 (MUST).** A grant removal emits `TrustEvent::SpaceTrustRevoked` only on a trust row
+  the revoking node itself holds — `trust:{provider}:{revoker}`, written when that node joined the
+  Space as a grantee — and only for a Space that row still names. On a Space the node owns, a grant
+  removal produces no trust event: no such row exists there, and the peer's trust in the owner
+  lives on the peer's own node, which the owner cannot write. Bound tests:
+  `events_for_grant_removal_joiner_side_emits_space_trust_revoked` and
+  `events_for_grant_removal_owner_side_emits_no_space_trust_revoked`
+  (`packages/backend/src/services/revocation_service.rs`).
+
+Bound tests: `revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner`
+(`packages/backend/tests/api_grants.rs`).
 
 ## § Per-Share Peer Revocation
 
@@ -239,12 +253,17 @@ When a peer's access to a specific share is revoked via `POST /api/peers/revokeS
 
 - The peer's grant for that specific share is revoked through a peer event (`PeerEvent::GrantRevoked`)
 - The read-sync task for the revoked share is stopped (`SyncEvent::ReadSyncStopped`)
-- The peer's trust grant for that share is revoked through a trust event (`TrustEvent::SpaceTrustRevoked`), so the peer stops being offered as a content provider for that share. Trust is keyed by Space, so this revocation is per-Space and fires whenever that share's grant is removed — the peer's grants and trust on other shares are untouched
+- The peer's trust grant for that share is revoked through a trust event
+  (`TrustEvent::SpaceTrustRevoked`) **when this node holds the peer's trust row** — i.e. when this
+  node joined that Space as a grantee (AUTH-041). Trust is keyed by Space, so the event fires
+  whenever that share's grant is removed rather than only when the peer's last grant goes, and the
+  peer's grants and trust on other shares are untouched. A node that owns the share holds no such
+  row and emits no trust event
 - If no other projected grants remain for that peer, `PeerEvent::WhitelistRevoked` additionally removes the peer from the auth whitelist
 
 Bound tests: `peer_share_revoke_removes_share_grant_only`,
-`revoke_share_drops_the_provider_from_trusted_discovery`, `revoke_peer_share_stops_sync_task`
-(`packages/backend/tests/api_grants.rs`).
+`revoke_share_drops_the_provider_from_trusted_discovery`, `revoke_peer_share_stops_sync_task`,
+`revoke_peer_share_emits_its_event_set` (`packages/backend/tests/api_grants.rs`).
 
 ## § Ticket Revocation Cascade
 
@@ -255,7 +274,9 @@ When a ticket is revoked via `POST /api/tickets/revoke`:
 - Entitlements associated with the ticket are revoked through ticket events
 - Peer grants that were created via those entitlements are identified from projections and revoked through peer events
 - For each affected grant's share, the read-sync task on this node is stopped (node-local operation; does not affect remote peers' sync tasks)
-- If a peer has no remaining projected grants after cascade removal, whitelist and trust events remove that peer from projected access state
+- If a peer has no remaining projected grants after cascade removal, `PeerEvent::WhitelistRevoked` removes that peer from projected access state on this node. No trust event accompanies it: this path runs on the Space's owner, which holds no trust row for the peer (AUTH-041)
+
+Bound tests: `ticket_revoke_emits_its_event_set` (`packages/backend/tests/api_grants.rs`).
 
 > **Note**: Revocation does not terminate a live connection in Open mode (AUTH-022): the peer keeps the connection and what it already synced, and every new fetch is refused by the grant check. Strict mode additionally closes the revoked peer's tracked connections.
 
@@ -411,7 +432,9 @@ Trust state is event-sourced via `TrustEvent` variants (`SpaceTrustGranted`, `Sp
 ### Trust Grant Lifecycle
 
 - **On share join**: When a peer joins a share, `SpaceTrustGranted` events are emitted for each provider+space pair. The provider is the granter, the joiner is the grantee. Default capabilities: `can_discover: true, can_sync_from: true`.
-- **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside the existing grant revocation events.
+- **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside
+  the existing grant revocation events, on a node that holds the provider's trust row; on the
+  Space's owner no such row exists, so no trust event is emitted there (AUTH-041).
 - **Manual trust**: A user can grant trust to a peer directly (without any active space relationship). This enables "trusted contacts" — peers who can later be given permissions or auto-trusted on future spaces.
 - **API**: The `/api/peers` response includes per-space `trustGrants` for each peer.
 

@@ -1439,3 +1439,295 @@ async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<
     })
     .await
 }
+
+// ── Revocation event sets ─────────────────────────────────────────────────────
+//
+// Every revocation entry point derives its events from
+// `services::revocation_service`, so these tests read the event LOG rather than
+// the projection: a projection can look right while an event is missing, and
+// the event set is what the service owns.
+
+/// Event types recorded on one stream, oldest first.
+async fn stream_event_types(
+    state: &kinhive_backend::AppState,
+    stream_id: &str,
+) -> anyhow::Result<Vec<String>> {
+    Ok(state
+        .ticket_store
+        .load_stream(stream_id, None)
+        .await?
+        .into_iter()
+        .map(|stored| stored.event_type)
+        .collect())
+}
+
+/// The revocation-relevant streams for one peer and Space: its peer stream, the
+/// incoming trust row this node would hold from it, and the Space's sync stream.
+async fn revocation_streams(
+    state: &kinhive_backend::AppState,
+    peer: &str,
+    share_id: &str,
+) -> anyhow::Result<(Vec<String>, Vec<String>, Vec<String>)> {
+    let peer_events = stream_event_types(state, &format!("peer:{peer}")).await?;
+    let trust_events =
+        stream_event_types(state, &format!("trust:{peer}:{}", state.our_node_id)).await?;
+    let sync_events = stream_event_types(state, &format!("sync:{share_id}")).await?;
+    Ok((peer_events, trust_events, sync_events))
+}
+
+/// A peer id that parses as an `EndpointId`, so the owner-side paths accept it.
+fn operator_peer(seed: u8) -> String {
+    iroh::SecretKey::from_bytes(&[seed; 32])
+        .public()
+        .to_string()
+}
+
+/// Spec: specs/authorization.md § "Peer Revocation" [AUTH-041]
+///
+/// The full-peer path runs on a node that owns the Space, so it holds no trust
+/// row for the peer and its event set carries no `SpaceTrustRevoked`.
+#[tokio::test]
+async fn revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner() -> anyhow::Result<()>
+{
+    with_app_state(|app, state, _dir| async move {
+        let (share_id, ent_id) = share_with_invite(&app, "peer-revoke-events").await?;
+        let peer = operator_peer(11);
+        grant_for(&state, &peer, &share_id, &ent_id).await;
+        state.auth.allow(iroh::EndpointId::from_str(&peer)?);
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/peers/revoke",
+                serde_json::json!({ "peerId": &peer }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(json_body(resp).await?["revoked"], true);
+
+        let (peer_events, trust_events, sync_events) =
+            revocation_streams(&state, &peer, &share_id).await?;
+        assert_eq!(
+            peer_events,
+            vec![
+                "GrantCreated",
+                "GrantRevoked",
+                "AllGrantsRevoked",
+                "PeerWhitelistRevoked"
+            ],
+            "the full-peer path's event set"
+        );
+        assert!(
+            trust_events.is_empty(),
+            "an owner holds no trust row for {peer}, so no trust event exists to emit: {trust_events:?}"
+        );
+        assert!(
+            sync_events.contains(&"ReadSyncStopped".to_string()),
+            "the affected share's read sync must stop: {sync_events:?}"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Per-Share Peer Revocation" [AUTH-041]
+#[tokio::test]
+async fn revoke_peer_share_emits_its_event_set() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let (share_id, ent_id) = share_with_invite(&app, "share-revoke-events").await?;
+        let peer = operator_peer(12);
+        grant_for(&state, &peer, &share_id, &ent_id).await;
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/peers/revokeShare",
+                serde_json::json!({ "peerId": &peer, "shareId": &share_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(json_body(resp).await?["revoked"], true);
+
+        let (peer_events, trust_events, sync_events) =
+            revocation_streams(&state, &peer, &share_id).await?;
+        assert_eq!(
+            peer_events,
+            vec!["GrantCreated", "GrantRevoked", "PeerWhitelistRevoked"],
+            "the per-share path's event set"
+        );
+        assert!(
+            trust_events.is_empty(),
+            "an owner holds no trust row for {peer}: {trust_events:?}"
+        );
+        assert!(
+            sync_events.contains(&"ReadSyncStopped".to_string()),
+            "the revoked share's read sync must stop: {sync_events:?}"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Ticket Revocation Cascade" [AUTH-041]
+#[tokio::test]
+async fn ticket_revoke_emits_its_event_set() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let (share_id, ent_id) = share_with_invite(&app, "ticket-revoke-events").await?;
+        let peer = operator_peer(13);
+        grant_for(&state, &peer, &share_id, &ent_id).await;
+        let ticket_id = state
+            .ticket_store
+            .projected_entitlement_by_id(&ent_id)
+            .await?
+            .expect("entitlement projects")
+            .issued_ticket_id;
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/tickets/revoke",
+                serde_json::json!({ "id": &ticket_id }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let (peer_events, trust_events, sync_events) =
+            revocation_streams(&state, &peer, &share_id).await?;
+        assert_eq!(
+            peer_events,
+            vec!["GrantCreated", "GrantRevoked", "PeerWhitelistRevoked"],
+            "the ticket cascade's grant-removal event set"
+        );
+        assert!(
+            trust_events.is_empty(),
+            "the ticket cascade runs on the owner, which holds no trust row: {trust_events:?}"
+        );
+        assert!(
+            sync_events.contains(&"ReadSyncStopped".to_string()),
+            "the cascade must stop the share's read sync: {sync_events:?}"
+        );
+        let ticket_events = stream_event_types(&state, &format!("ticket:{ticket_id}")).await?;
+        assert!(
+            ticket_events.contains(&"TicketRevoked".to_string()),
+            "the ticket's own revocation must be in the same log: {ticket_events:?}"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/ticket-lifecycle.md § "Entitlement Revocation" [AUTH-041]
+#[tokio::test]
+async fn entitlement_revoke_emits_its_event_set() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let (share_id, ent_id) = share_with_invite(&app, "ent-revoke-events").await?;
+        let peer = operator_peer(14);
+        grant_for(&state, &peer, &share_id, &ent_id).await;
+        let ticket_id = state
+            .ticket_store
+            .projected_entitlement_by_id(&ent_id)
+            .await?
+            .expect("entitlement projects")
+            .issued_ticket_id;
+
+        revoke_entitlement(&app, &ent_id).await?;
+
+        let (peer_events, trust_events, sync_events) =
+            revocation_streams(&state, &peer, &share_id).await?;
+        assert_eq!(
+            peer_events,
+            vec!["GrantCreated", "GrantRevoked", "PeerWhitelistRevoked"],
+            "the entitlement cascade's grant-removal event set"
+        );
+        assert!(
+            trust_events.is_empty(),
+            "the entitlement cascade runs on the owner, which holds no trust row: {trust_events:?}"
+        );
+        assert!(
+            sync_events.contains(&"ReadSyncStopped".to_string()),
+            "the cascade must stop the share's read sync: {sync_events:?}"
+        );
+        let ticket_events = stream_event_types(&state, &format!("ticket:{ticket_id}")).await?;
+        assert!(
+            ticket_events.contains(&"EntitlementRevoked".to_string()),
+            "the entitlement's own revocation must be in the same log: {ticket_events:?}"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Periodic Authorization Enforcement" [AUTH-041]
+#[tokio::test]
+async fn enforcement_sweep_emits_its_event_set() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let peer = operator_peer(15);
+        let (share_id, _ent_id) = seed_expired_entitlement_grant(&app, &state, &peer).await?;
+
+        let removed =
+            kinhive_backend::services::peer_service::enforce_authorization_once(&state).await;
+        assert_eq!(removed, 1, "the elapsed access window must cascade once");
+
+        let (peer_events, trust_events, sync_events) =
+            revocation_streams(&state, &peer, &share_id).await?;
+        assert_eq!(
+            peer_events,
+            vec!["GrantCreated", "GrantRevoked", "PeerWhitelistRevoked"],
+            "the sweep's grant-removal event set"
+        );
+        assert!(
+            trust_events.is_empty(),
+            "the sweep runs on the owner, which holds no trust row: {trust_events:?}"
+        );
+        assert!(
+            sync_events.contains(&"ReadSyncStopped".to_string()),
+            "the sweep must stop the share's read sync: {sync_events:?}"
+        );
+        let ticket_events = stream_event_types(&state, &format!("ticket:ticket-{peer}")).await?;
+        assert!(
+            ticket_events.contains(&"EntitlementExpired".to_string()),
+            "the sweep must record the entitlement's expiry: {ticket_events:?}"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/space-identity.md § "Space Removal" [AUTH-041]
+#[tokio::test]
+async fn share_removal_emits_its_event_set() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let (share_id, ent_id) = share_with_invite(&app, "removal-events").await?;
+        let peer = operator_peer(16);
+        grant_for(&state, &peer, &share_id, &ent_id).await;
+
+        let resp = app
+            .clone()
+            .oneshot(post_json(
+                "/api/shareRemove",
+                serde_json::json!({ "shareId": &share_id, "purge": false }).to_string(),
+            )?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let (peer_events, trust_events, sync_events) =
+            revocation_streams(&state, &peer, &share_id).await?;
+        assert_eq!(
+            peer_events,
+            vec!["GrantCreated", "GrantRevoked", "PeerWhitelistRevoked"],
+            "Space removal's grant-removal event set"
+        );
+        assert!(
+            trust_events.is_empty(),
+            "removal runs on the owner, which holds no trust row: {trust_events:?}"
+        );
+        for expected in ["WatcherStopped", "AllSyncStopped", "ReadSyncStopped"] {
+            assert!(
+                sync_events.contains(&expected.to_string()),
+                "Space removal must record {expected}: {sync_events:?}"
+            );
+        }
+        Ok(())
+    })
+    .await
+}
