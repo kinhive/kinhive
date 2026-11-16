@@ -9,3 +9,4 @@
 # because the entry is then dead. The conformance audit
 # (specs/conformance-audit.md, "The Checklist" step 5) reviews this list and
 # prunes entries whose reason is gone.
+specs/design-principles.md  # recorded as absent, not pending: an older doc index points here and the file was never created (R5 § 7.6); specs/invariants.md cites it as the gap

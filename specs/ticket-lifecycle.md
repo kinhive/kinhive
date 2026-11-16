@@ -63,7 +63,7 @@ its access runs to `expires_at`, or forever with no access term. Bound tests:
 `join_pipeline_tests::step2_denies_a_lapsed_link_with_its_own_reason`,
 `api_invites::a_second_invite_cannot_outlive_the_ticket_it_joins`,
 `api_invites::invite_list_reports_a_lapsed_link_as_expired`,
-`api_grants::lapsed_link_leaves_the_ticket_and_its_access_alone`.
+`api_grants::lapsed_link_leaves_the_ticket_and_its_access_alone`. <!-- invariant: TLC-004 -->
 
 `Issued` and `EntitlementCreated` events written before the field existed replay and claim
 unchanged (absent ⇒ no link limit):
@@ -119,7 +119,7 @@ survive; `invite_retention::prune_is_idempotent` proves a second pass removes no
 `invite_retention::prune_reports_the_rows_it_removed` proves the counts match the rows deleted;
 `invite_retention::prune_leaves_a_ticket_with_one_live_link_alone` and
 `invite_retention::prune_skips_a_ticket_a_join_record_references` prove the two retention
-exceptions.
+exceptions. <!-- invariant: TLC-005 -->
 
 The pass is observable: `prune_expired_pending_links` logs one `tracing::info!` with the ticket and
 event counts when it removes anything, and the background loop records an `invite_links_pruned`
@@ -281,7 +281,7 @@ Tickets support composable constraints:
 - `{"type": "expires_after", "durationSecs": N}` — time-limited access from creation
 - **TLC-003.** An unknown constraint `type` is rejected at deserialization (the request fails);
   there is no ignore-unknown fallback. Bound test:
-  `domain::ticket_policy::tests::unknown_constraint_type_is_rejected_at_deserialization`.
+  `domain::ticket_policy::tests::unknown_constraint_type_is_rejected_at_deserialization`. <!-- invariant: TLC-003 -->
 
 Constraints generate Cedar `when` clauses via `TicketPolicyEngine`.
 
@@ -338,10 +338,10 @@ Expired tickets are represented by events and projections:
   projected expiry follows the set's `expires_after` (`created_at + durationSecs`; absent → no
   deadline), and the Cedar policies in the projected ticket state — the ticket's own and every
   entitlement's, the latter being the claim gate — are regenerated from the new set.
-  ([User-story-105])
+  ([User-story-105]) <!-- invariant: TLC-001 -->
 - **TLC-002.** A `ConstraintsUpdated` event written as a lone `new_max_uses` (the shape used before
   the full-set payload) decodes and replays as a max-uses-only update: only the `max_uses`
-  constraint is replaced and the rest of the set is left untouched. ([User-story-105])
+  constraint is replaced and the rest of the set is left untouched. ([User-story-105]) <!-- invariant: TLC-002 -->
 - Only works on `Pending` tickets; any other status answers `400`
 
 ## § Space Removal Cascades to Tickets

@@ -119,6 +119,7 @@ Enforcement in this repository:
 - For SPDD-tracked features, the PR description should link to the REASONS Canvas file.
 - If a PR changes observable behavior, the corresponding `specs/` section must be updated in the same PR.
 - New tests must include a `Spec:` annotation pointing to the relevant spec section, with the IDs of the statements they prove (e.g., `/// Spec: specs/authorization.md § "Entitlement Claim Flow" [AUTH-001]`). Spec conventions: `docs/spdd-workflow-reference.md` § "Living Spec Conventions".
+- A new or reworded statement ID in `specs/` needs its row in `specs/invariants.md`: run `node scripts/check-invariants.mjs --write`, which rewrites the index and inserts the `<!-- invariant: ID -->` marker. `pnpm check:spec-links` fails while either is missing.
 - Every story card's issue body MUST keep a `## Status` section with both `State:` and `Readiness:` lines. The machine-readable state lives in the exactly-one `state:*` label (mirrored to the board's `State` field); the `Readiness:` line carries the prose, and names "deferred" items explicitly.
 - A card that cannot proceed without the owner's pick carries the `needs:decision` label plus a `## Open questions` section (options, recommendation, what the answer unblocks) directly after `## Status`. Details: `docs/spdd-workflow-reference.md` § "Cards waiting on an owner decision".
 

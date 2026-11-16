@@ -26,10 +26,10 @@ runtime logs must never reference the `iroh-canary` relay set.
 - **IROH-001 (MUST).** Setting `IROH_BIND_PORT=<port>` pins the QUIC/UDP sockets to that
   port on all interfaces. Enforcing tests:
   `packages/backend/tests/iroh_bind_port.rs::pinned_bind_port_is_used_for_quic_sockets`,
-  `packages/backend/src/startup.rs::tests::parse_bind_port_accepts_valid_port`.
+  `packages/backend/src/startup.rs::tests::parse_bind_port_accepts_valid_port`. <!-- invariant: IROH-001 -->
 - **IROH-002 (MUST).** Unset, invalid, or `0` values keep the ephemeral-port default,
   falling back silently in the `AppConfig::from_env` convention. Enforcing test:
-  `packages/backend/src/startup.rs::tests::parse_bind_port_falls_back_to_ephemeral_default`.
+  `packages/backend/src/startup.rs::tests::parse_bind_port_falls_back_to_ephemeral_default`. <!-- invariant: IROH-002 -->
 
 Per-family semantics of the pin: the IPv4 `0.0.0.0:<port>` socket is required and startup
 fails loudly if the port is unavailable (UNBOUND — no test covers the unavailable-port
@@ -54,10 +54,10 @@ The node's Iroh `SecretKey` is its cryptographic identity (see `specs/authorizat
   identities. Enforcing tests: `packages/backend/tests/node_identity.rs`
   (`node_identity_survives_restart`, `distinct_data_dirs_get_distinct_identities`),
   `packages/backend/src/startup.rs::tests` (`load_or_create_secret_key_persists_identity`,
-  `load_or_create_secret_key_file_is_0600`, `load_or_create_secret_key_distinct_dirs_distinct_ids`).
+  `load_or_create_secret_key_file_is_0600`, `load_or_create_secret_key_distinct_dirs_distinct_ids`). <!-- invariant: IROH-003 -->
 - **IROH-004 (MUST).** A wrong-length key file is a startup error — never a silent
   regenerate (that would silently change the node identity). Enforcing test:
-  `packages/backend/src/startup.rs::tests::load_or_create_secret_key_rejects_corrupt_file`.
+  `packages/backend/src/startup.rs::tests::load_or_create_secret_key_rejects_corrupt_file`. <!-- invariant: IROH-004 -->
 
 The write is atomic (temp file + rename) (UNBOUND — no test asserts the write path).
 
@@ -78,12 +78,12 @@ transport that carries traffic to a peer. Classification precedence:
 
 1. **CONNPATH-001.** When a live connection to the peer exists, `connectionPath` MUST
    reflect the connection's selected transmission path (iroh `Connection::paths()`,
-   `Path::is_selected()`): a relay path reports `relay`, an IP path reports `direct`.
+   `Path::is_selected()`): a relay path reports `relay`, an IP path reports `direct`. <!-- invariant: CONNPATH-001 -->
 2. **CONNPATH-002.** Without a live connection, `connectionPath` MUST fall back to the
    peer's `RemoteInfo` open addresses: a direct (IP) path reports `direct`, a relay-only
-   set reports `relay`.
+   set reports `relay`. <!-- invariant: CONNPATH-002 -->
 3. **CONNPATH-003.** When neither a live connection nor an open address exists,
-   `connectionPath` MUST report `unknown`.
+   `connectionPath` MUST report `unknown`. <!-- invariant: CONNPATH-003 -->
 
 Rationale: `RemoteInfo` marks every open path `Active`, and both relay and direct paths are
 commonly open at once (e.g. after hole punching completes), so address-only inference cannot
@@ -107,4 +107,4 @@ and downstream writers can present application-level credentials.
   Bound tests: `packages/backend/tests/alpn_timeouts.rs`
   (`entitlement_claim_closes_after_grace_when_peer_holds_connection_open`,
   `entitlement_claim_aborts_connection_that_never_opens_a_stream`,
-  `reshare_write_aborts_stalled_incomplete_request_stream`).
+  `reshare_write_aborts_stalled_incomplete_request_stream`). <!-- invariant: IROH-005 -->
