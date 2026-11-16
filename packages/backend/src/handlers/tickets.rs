@@ -1,6 +1,5 @@
 //! Ticket CRUD handlers: list, revoke, update constraints.
 
-use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::{Json, extract::State};
@@ -62,10 +61,9 @@ pub async fn ticket_revoke(
         .ok_or_else(|| AppError::not_found("ticket not found"))?;
 
     if matches!(ticket.status, TicketStatus::Pending | TicketStatus::Claimed) {
-        use crate::domain::peer_reducer::PeerEvent;
-        use crate::domain::sync_reducer::SyncEvent;
         use crate::domain::ticket_reducer::TicketEvent;
-        use crate::store::event_emitter::{emit_strict, peer_event, sync_event, ticket_event};
+        use crate::services::revocation_service::{GrantRemoval, RevokedGrant, revoke_grants};
+        use crate::store::event_emitter::ticket_event;
 
         let entitlements = state
             .ticket_store
@@ -82,10 +80,13 @@ pub async fn ticket_revoke(
             .await
             .map_err(|e| AppError::internal(format!("peer grant projection failed: {e}")))?;
 
-        let mut sync_stopped_shares = std::collections::BTreeSet::new();
-        let mut whitelist_revoked_peers = std::collections::BTreeSet::new();
+        let mut removal = GrantRemoval::default();
         for grant in &affected_grants {
-            sync_stopped_shares.insert(grant.share_id.clone());
+            removal.stopped_shares.insert(grant.share_id.clone());
+            removal.grants.push(RevokedGrant {
+                node_id: grant.node_id.clone(),
+                share_id: grant.share_id.clone(),
+            });
 
             let remaining_grants = state
                 .ticket_store
@@ -96,52 +97,16 @@ pub async fn ticket_revoke(
                 !(existing.node_id == grant.node_id && existing.share_id == grant.share_id)
             });
             if !will_have_remaining {
-                whitelist_revoked_peers.insert(grant.node_id.clone());
+                removal.whitelist_lost_peers.insert(grant.node_id.clone());
             }
         }
 
-        let mut events = vec![ticket_event(&input.id, TicketEvent::Revoked)];
-        for grant in &affected_grants {
-            events.push(peer_event(
-                &grant.node_id,
-                PeerEvent::GrantRevoked {
-                    node_id: grant.node_id.clone(),
-                    share_id: grant.share_id.clone(),
-                },
-            ));
-        }
-        for share_id in &sync_stopped_shares {
-            events.push(sync_event(
-                share_id,
-                SyncEvent::ReadSyncStopped {
-                    share_id: share_id.clone(),
-                },
-            ));
-        }
-        for peer_id in &whitelist_revoked_peers {
-            events.push(peer_event(
-                peer_id,
-                PeerEvent::WhitelistRevoked {
-                    node_id: peer_id.clone(),
-                },
-            ));
-        }
-
-        emit_strict(&state.ticket_store, &events)
-            .await
-            .map_err(|e| AppError::internal(format!("failed to revoke ticket: {e}")))?;
-
-        for share_id in &sync_stopped_shares {
-            if let Ok(doc_id) = crate::domain::space::SpaceId::from_str(share_id) {
-                let _ = state.read_sync.stop_doc(&doc_id).await;
-            }
-        }
-        for peer_id in &whitelist_revoked_peers {
-            if let Ok(id) = iroh::EndpointId::from_str(peer_id) {
-                state.auth.revoke(id);
-                state.auth.disconnect_peer(&id);
-            }
-        }
+        revoke_grants(
+            &state,
+            &removal,
+            vec![ticket_event(&input.id, TicketEvent::Revoked)],
+        )
+        .await?;
 
         state
             .record_activity(
