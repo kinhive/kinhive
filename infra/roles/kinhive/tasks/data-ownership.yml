@@ -33,9 +33,10 @@
 - name: Stop when the compose file names no data volume
   ansible.builtin.fail:
     msg: >-
-      {{ kinhive_compose_file }} declares no backend-data volume, so the backend's
-      state and the uid it runs as cannot be reconciled (docs/10-deployment.md
-      § Data volume).
+      {{ kinhive_compose_file }} declares no backend-data volume. This role owns
+      the named-volume shape; a host that keeps its state in a bind mount gives
+      that directory to KINHIVE_BACKEND_UID itself and installs the compose file
+      that mounts it (docs/12-joiner-quickstart.md § A compose file for a joiner).
   when: kinhive_data_volume == ''
 
 # The uid filter is the idempotency check: an empty answer means every entry
