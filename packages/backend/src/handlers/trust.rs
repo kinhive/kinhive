@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::domain::trust_reducer::TrustCaps;
+use crate::domain::trust_reducer::{TrustCaps, is_wildcard_space};
 use crate::error::AppError;
 use crate::services::trust_service;
 
@@ -70,6 +70,11 @@ pub async fn trust_grant(
     }
     if input.space_id.is_empty() {
         return Err(AppError::bad_request("spaceId is required"));
+    }
+    if is_wildcard_space(&input.space_id) {
+        return Err(AppError::bad_request(
+            "spaceId must name one Space; \"*\" is not a trust grant",
+        ));
     }
 
     let caps = TrustCaps {

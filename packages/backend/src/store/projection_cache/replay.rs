@@ -16,6 +16,7 @@ use crate::domain::ticket_reducer::TicketReducer;
 use crate::domain::ticket_reducer::TicketState;
 use crate::domain::trust_reducer::TrustReducer;
 use crate::domain::trust_reducer::TrustState;
+use crate::domain::trust_reducer::is_wildcard_space;
 use crate::store::entitlement_store::StoredEntitlement;
 use crate::store::event_store::Snapshot;
 use crate::store::peer_grant_store::StoredPeerGrant;
@@ -168,6 +169,9 @@ impl SqliteTicketStore {
     async fn replay_trust_stream(&self, stream_id: &str) -> Result<Option<(TrustState, i64)>> {
         let snapshot = self.load_typed_snapshot::<TrustState>(stream_id).await?;
         let (mut state, mut last_sequence) = snapshot.unwrap_or_else(|| (TrustState::empty(), 0));
+        state
+            .grants
+            .retain(|space_id, _| !is_wildcard_space(space_id));
         let events = self.load_stream(stream_id, Some(last_sequence)).await?;
 
         if events.is_empty() && last_sequence == 0 {
