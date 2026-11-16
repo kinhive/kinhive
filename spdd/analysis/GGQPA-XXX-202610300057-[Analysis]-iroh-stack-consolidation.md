@@ -78,7 +78,12 @@
 >    an owner key.
 > 2. `path scope` is a **Write-only** field (§ 14.2). It is not on a Read or Fetch capability.
 > 3. The chain top is **`K`**, not the Space root. See the hierarchy in § 14.1 before reading any sentence
->    that says "verifies up to the Space root".
+>    that says "verifies up to the Space root", "root-certified device key" or "the root key is the
+>    Space's identity". Devices are certified by `S`, not by `root_i`.
+> 4. **A fetch carries no capability** (R6). Passages that describe the blob gate "authorised per
+>    `(Space, hash)` from the session's capability" — § 6.5.1, § 6.5.4, § 6.5.13, § 6.12 and the § 6.5.2
+>    verifier diagram — describe a design R8 rejects as a regression. Today's gate reads the provider's own
+>    projection; adding a capability to the fetch is what § 14.6 forbids.
 
 ---
 
