@@ -5,6 +5,7 @@ import {
   SpaceTrustControls,
   type SpaceTrustValues,
 } from "./SpaceTrustControls.tsrx";
+import { RevokeScopeNote } from "./RevokeScopeNote.tsrx";
 
 const AVATAR_CLASSES = [
   "bg-(--color-accent) text-white",
@@ -179,5 +180,8 @@ export component SharePeerList(&{
         }
       }
     </div>
+    if (onRevoke) {
+      <RevokeScopeNote />
+    }
   </div>
 }

@@ -76,6 +76,8 @@ export const en = {
 	"links.expires": "Expires:",
 
 	"people.revoke": "Remove access",
+	"people.revokeScope":
+		"The other device is not notified and keeps the files it already synced.",
 
 	"device.this": "This device",
 	"device.id": "Device ID",

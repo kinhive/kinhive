@@ -15,6 +15,7 @@ import {
   revokeActionKey,
 } from "../invite-lifetime.mts";
 import { t, tf } from "../i18n/index.mts";
+import { RevokeScopeNote } from "./RevokeScopeNote.tsrx";
 
 type ReuseMode = "single" | "reusable" | "limited";
 
@@ -327,6 +328,13 @@ export component ShareTicketsPanel(&{
               </li>
             }
           </ul>
+          if (
+            invites.some(
+              (invite) => revokeActionKey(invite.status, invite.bound),
+            )
+          ) {
+            <RevokeScopeNote />
+          }
         }
       </div>
     </div>

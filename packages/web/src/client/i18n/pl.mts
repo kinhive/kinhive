@@ -76,6 +76,8 @@ export const pl: Dictionary = {
 	"links.expires": "Wygasa:",
 
 	"people.revoke": "Odbierz dostęp",
+	"people.revokeScope":
+		"Drugie urządzenie nie zostanie powiadomione i zachowa pliki, które już zsynchronizowało.",
 
 	"device.this": "To urządzenie",
 	"device.id": "ID urządzenia",

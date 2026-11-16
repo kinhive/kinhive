@@ -3,6 +3,7 @@ import type { PeerSession, PeerTrustSummary } from "../api-contracts.mts";
 import { t } from "../i18n/index.mts";
 import { shortPeerId } from "../utils/formatters.mts";
 import { formatTelemetryLabel } from "../utils/telemetry.mts";
+import { RevokeScopeNote } from "./RevokeScopeNote.tsrx";
 
 /** The name the operator gave the device, or its short id when unnamed. */
 function peerTitle(peer: PeerSession): string {
@@ -328,6 +329,7 @@ export component PeersTab(&{
           </div>
         }
       </div>
+      <RevokeScopeNote />
     }
   </div>
 }

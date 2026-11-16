@@ -196,6 +196,16 @@ describe("PeersTab", () => {
 		expect(buttons.length).toBe(2);
 	});
 
+	it("states what a revocation leaves on the other side", () => {
+		const el = mountPeersTab({
+			peers: mockPeers,
+			peersLoading: false,
+			peersError: null,
+			onRevokePeer: vi.fn(),
+		});
+		expect(el.textContent).toContain(t("people.revokeScope"));
+	});
+
 	it("calls onRevokePeer when revoke is clicked", () => {
 		const onRevoke = vi.fn();
 		const el = mountPeersTab({
