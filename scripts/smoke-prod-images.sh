@@ -84,10 +84,14 @@ cleanup() {
     local status=$?
     if [ "$keep" = false ]; then
         compose down -v --remove-orphans > /dev/null 2>&1 || true
-        docker image rm -f "$web_image" "$backend_image" > /dev/null 2>&1 || true
+        # Keep the images when the run failed: they are what a re-run with
+        # `--no-build` inspects, and rebuilding the Rust image is minutes.
+        if [ "$status" -eq 0 ]; then
+            docker image rm -f "$web_image" "$backend_image" > /dev/null 2>&1 || true
+        fi
     fi
     if [ "$status" -ne 0 ]; then
-        echo "smoke-prod-images: FAIL (exit $status)" >&2
+        echo "smoke-prod-images: FAIL (exit $status); images kept: $backend_image $web_image" >&2
     fi
     return "$status"
 }
@@ -124,6 +128,18 @@ docker run --rm --entrypoint /nodejs/bin/node "$web_image" \
     fail "$web_image does not run /nodejs/bin/node"
 
 echo "==> starting the production pair on an empty volume"
+# Docker creates a named volume root-owned, and the backend runs as a non-zero
+# uid: hand the volume over the way the `kinhive` role does, or the container
+# cannot write its identity and exits with EACCES before its first healthcheck.
+# `up --no-start` creates the network, the volume and the containers without
+# starting them, so the volume name comes from compose rather than a guess.
+compose up --no-start > /dev/null
+backend_uid="${KINHIVE_BACKEND_UID:-65532}"
+volume_name=$(compose config --format json |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["volumes"]["backend-data"]["name"])')
+docker run --rm --network none --log-driver none -u 0 \
+    -v "${volume_name}:/data" alpine:3 chown -R "$backend_uid" /data > /dev/null
+
 if ! compose up -d --wait --wait-timeout "$timeout_s" > /dev/null; then
     dump
     fail "the production pair did not become healthy within ${timeout_s}s"
