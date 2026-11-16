@@ -8,18 +8,20 @@
 //! Spec: specs/authorization.md § "Per-Share Peer Revocation"
 //! Spec: specs/authorization.md § "Ticket Revocation Cascade"
 //! Spec: specs/authorization.md § "Periodic Authorization Enforcement"
+//! Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-043]
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use crate::AppState;
+use crate::domain::edge_reducer::EdgeEvent;
 use crate::domain::events::DomainEvent;
 use crate::domain::peer_reducer::PeerEvent;
 use crate::domain::space::SpaceId;
 use crate::domain::sync_reducer::SyncEvent;
 use crate::domain::trust_reducer::TrustEvent;
 use crate::error::AppError;
-use crate::store::event_emitter::{emit_strict, peer_event, sync_event, trust_event};
+use crate::store::event_emitter::{edge_event, emit_strict, peer_event, sync_event, trust_event};
 use crate::store::projection_cache::TrustStateCacheRow;
 
 // ── Removal description ──────────────────────────────────────────────────────
@@ -189,6 +191,52 @@ pub fn events_for_grant_removal(
     events
 }
 
+// ── Issued edges ─────────────────────────────────────────────────────────────
+
+/// One `EdgeRevoked` per live re-share edge this node issued toward a removed
+/// grantee for the grant's Space.
+///
+/// A re-share edge is the only admission gate on write forwarding (AUTH-034),
+/// so a grant removal that left it live would keep admitting the revoked peer's
+/// operations into this node's mirror domain and, where this node holds write
+/// access upstream, into the shared namespace (AUTH-036). The edges are
+/// resolved before the batch is written, so `EdgeRevoked` lands in the same
+/// append as the `GrantRevoked` that caused it (AUTH-043).
+///
+/// An unreadable edge projection yields no edge events instead of failing the
+/// revocation: admission reads the same projection and fails closed on it
+/// (AUTH-034), so the peer cannot write either way, while a failed grant
+/// removal would leave its access in place.
+async fn edge_revocations(state: &AppState, removal: &GrantRemoval) -> Vec<DomainEvent> {
+    if removal.grants.is_empty() {
+        return Vec::new();
+    }
+    let edges = match state.ticket_store.edge_state().await {
+        Ok(edges) => edges,
+        Err(err) => {
+            tracing::warn!(error = %err, "edge projection failed; no edge revocations derived");
+            return Vec::new();
+        }
+    };
+
+    let mut revoked = BTreeSet::new();
+    let mut events = Vec::new();
+    for grant in &removal.grants {
+        for edge in edges.edges_toward(&grant.share_id, &grant.node_id) {
+            if !revoked.insert(edge.edge_id.clone()) {
+                continue;
+            }
+            events.push(edge_event(
+                &edge.edge_id,
+                EdgeEvent::EdgeRevoked {
+                    edge_id: edge.edge_id.clone(),
+                },
+            ));
+        }
+    }
+    events
+}
+
 // ── Side effects ─────────────────────────────────────────────────────────────
 
 /// Run a removal's post-emit side effects in the order they must run: the
@@ -217,6 +265,11 @@ pub async fn apply_side_effects(state: &AppState, removal: &GrantRemoval) {
 /// entitlement expired, a Space's watcher stopped. They precede the derived
 /// revocation events in the same append, so one path's whole cascade is one
 /// atomic write.
+///
+/// The derived set covers the re-share edges this node issued toward a removed
+/// grantee (AUTH-043) as well as the grant, trust, sync and whitelist events, so
+/// every revocation path closes the write channel by construction rather than
+/// by remembering to.
 pub async fn revoke_grants(
     state: &AppState,
     removal: &GrantRemoval,
@@ -225,6 +278,7 @@ pub async fn revoke_grants(
     let held_trust = HeldTrustGrants::load(state).await?;
     let mut events = caller_events;
     events.extend(events_for_grant_removal(removal, &held_trust));
+    events.extend(edge_revocations(state, removal).await);
 
     emit_strict(&state.ticket_store, &events)
         .await
