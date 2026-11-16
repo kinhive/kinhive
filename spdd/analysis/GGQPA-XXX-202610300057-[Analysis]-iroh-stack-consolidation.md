@@ -80,10 +80,11 @@
 > 3. The chain top is **`K`**, not the Space root. See the hierarchy in § 14.1 before reading any sentence
 >    that says "verifies up to the Space root", "root-certified device key" or "the root key is the
 >    Space's identity". Devices are certified by `S`, not by `root_i`.
-> 4. **A fetch carries no capability** (R6). Passages that describe the blob gate "authorised per
+> 4. **A fetch carries no capability, and it checks no grant** (R6, § 14.7). The single test is the deny
+>    list in the newest head the provider holds. Passages that describe the blob gate "authorised per
 >    `(Space, hash)` from the session's capability" — § 6.5.1, § 6.5.4, § 6.5.13, § 6.12 and the § 6.5.2
->    verifier diagram — describe a design R8 rejects as a regression. Today's gate reads the provider's own
->    projection; adding a capability to the fetch is what § 14.6 forbids.
+>    verifier diagram — describe a design R8 rejects as a regression. So does the current grant check: the
+>    hash is the capability, because it cannot be computed without the Space secret.
 
 ---
 
@@ -924,11 +925,12 @@ D is a disruptive option: it changes the identity, authority and encryption mode
   - the **manifest log** (owner sequencer, signed heads, paged encrypted snapshot);
   - the **key service** (epochs, wrapping, release);
   - a **Space ALPN session** that handles subscribe, head and page fetch, key release, write submission and catalog. Its ALPN name, for example `/kinhive/space/1`, is a proposal.
-  - a **blob gate** that decides a blob fetch. **It carries no capability** (R6, § 14.6): the provider reads
-    its own grant projection keyed by the TLS NodeId and allows if any share referencing the hash has a
-    grant for that peer — it is **not** keyed by `(Space, hash)` today, because `BlobShareIndex` maps a hash
-    to a list of shares (`blob_auth.rs:110,213`). Whatever the keying becomes, it must stay oracle-free in
-    the sense of M1a.
+  - a **blob gate** that decides a blob fetch. **It carries no capability, and it checks no grant** (§ 14.7):
+    the rule is _serve unless the requester's NodeId is on the deny list of the newest head held_, identical
+    for the owner, a Fetch holder serving onwards, a former holder and a replika member. The hash is the
+    capability, because a peer cannot name a hash from a Space it is not a member of. Today's gate instead
+    allows when any share referencing the hash has a grant for that peer (`blob_auth.rs:342-358`); that check
+    is what § 14.7 removes, and the deny list is what replaces it.
 - **iroh-blobs** stays as a ciphertext-only transport. Push stays disabled, as today (`blob_auth.rs:428`).
 - **iroh 1.x Endpoint**: `after_handshake` remains a coarse pre-filter, and `disconnect_peer` enforces revocation immediately.
 
@@ -2004,7 +2006,7 @@ The iroh team's own positioning backs building a dedicated protocol rather than 
    - owner-sequenced, signed, encrypted Space manifests, with subscriptions on one Space ALPN;
    - capabilities that the owner mints, each bound to one holder and attenuable. The rights are Discover, Fetch, Read, Write, Delete and Store — **`Mint` is removed (R8, § 14.3)**, so no delegation exists and the field set is smaller than this bullet once impliedd minting; Serve is implied by Fetch (R7, § 13). Providers mint Store contracts to the owner;
    - E2EE where Read means key release, epochs handle revocation, and crypto-shredding handles purge.
-2. **Keep iroh-blobs** as the ciphertext transport and store. Authorisation is **not** per `(Space, hash)` from a session capability: the fetch carries no capability at all and the provider decides from its own grant projection (`R6`, § 14.6). Keying the gate by Space is a direction, not today's code.
+2. **Keep iroh-blobs** as the ciphertext transport and store. Authorisation is **not** per `(Space, hash)` from a session capability: the fetch carries no capability at all, and the single test is the deny list in the newest head the provider holds (`R6`, § 14.7). The hash is the capability.
 3. **Remove iroh-gossip.**
 4. **Reduce Cedar** to an owner-local mint policy now, and delete it at Phase 5 by default. It survives only if Story 33's granular scopes demonstrably need a policy language (§ 6.10).
 5. **Do Phase 0 first**, whatever the owner decides about D (§ 6.13).
@@ -3367,7 +3369,7 @@ flaw in Inv1. `B1` owner→holder, `B2` holder→provider, `B3` provider→holde
 | R3     | A capability is usable only by the node it names. _Open under a replika (§ 14.7)._                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | B1       |
 | R4     | Revocation is forward-only: after an epoch rotation the holder cannot decrypt what was sequenced after it, and keeps what it already had.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | B1       |
 | R5     | After a purge no key exists that decrypts the content.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | B1       |
-| R6     | A fetch reveals only that the requester wants a hash. Today a fetch carries **no capability**: the provider decides from its own grant projection (`blob_auth.rs:332`). Adding one would be a regression.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | B2       |
+| R6     | **A fetch carries no capability, and the hash is the capability** (decided 2026-11-16, § 14.7). Authorisation is one test, the same for every provider shape: serve unless the requester's NodeId is on the deny list in the newest head the provider holds. Nothing else is checked — no grant, no projection, no cap on the wire. The property that makes this safe is arithmetic rather than state: the blob is the **ciphertext**, its hash covers the ciphertext, and the content key is `KDF(Space secret, plaintext hash)`, so **a peer cannot even name a hash from a Space it is not a member of**. What the provider learns is that someone asked for a hash.                                                                                                                                                                                                                                                                                                                           | B2       |
 | R7     | Nothing is published to public infrastructure unless the operator opts in. **Contradicted today** by the hardcoded `presets::N0` (`startup.rs:146`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | B2       |
 | R8     | Fetched content is verified against the manifest hash; a provider cannot substitute or truncate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | B3       |
 | R9     | Freshness is detectable **against at least two independent sources** (quorum, § 14.5). With one known source it is _declared_ unguaranteed, not detected — the status reports the quorum size.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | B3       |
@@ -3388,18 +3390,66 @@ flaw in Inv1. `B1` owner→holder, `B2` holder→provider, `B3` provider→holde
 **Cross-cutting policies settled with the set:**
 
 - **Serving after a lapse (M2).** A former holder keeps its bytes and can still serve them, because bytes
-  cannot be unshared. It cannot serve anything newer: what it serves is re-verified against the head it
-  presents, and it cannot fetch newer ciphertext at all because it holds no live capability — serving
-  ciphertext itself needs no key. It cannot sign a head (no `S`), so it can serve **content** but not
-  **as the same Space**, and a peer tells the difference from `seq` alone. The serving decision is the provider's, from its own projection; no protocol change makes
-  it stop, so the app default is to stop and the protocol is designed assuming that default is ignored.
-  No revocation notice and no epoch field are added to the fetch.
+  cannot be unshared. It cannot serve anything newer: it cannot decrypt the manifest pages of a later epoch,
+  so it never learns the hashes of content produced after its revocation, and what it does serve is
+  re-verified against the head it presents. It cannot sign a head (no `S`), so it can serve **content** but
+  not **as the same Space**, and a peer tells the difference from `seq` alone. Since § 14.7 the serving
+  decision is the same one test for everyone — deny list only, no grant — so a former holder needs no
+  special rule; the app default is to stop serving anyway, and the protocol is designed assuming that
+  default is ignored. No revocation notice and no epoch field are added to the **fetch**; the deny list
+  lives in the head, which every provider that subscribes already holds.
 - **Selection stays local (M3).** No mechanism exists to publish `.kinhive-select` and none is planned;
   announcing it is not forbidden, so a later version may add one without repealing this. The residue is
   named: selection **leaks through fetch patterns**, because a provider sees exactly which hashes are
   requested. Selection decides what is _fetched_; free (#406) decides what is _kept_.
 
-### 14.7 What this revision leaves open
+### 14.7 Fetch authorisation: the hash _is_ the capability
+
+R6 as first written said the provider decides a fetch "from its own grant projection". That is only
+possible when the provider is the peer that issued the grant — the owner's own node. It does not hold for
+the three shapes the rest of this document creates: a Fetch holder serving onwards (P-CAP-14), a former
+holder (M2), and a replika member. The provider-not-granter case had no rule at all.
+
+**The property that removes the need for one.** The blob is the **ciphertext**. Its hash covers the
+ciphertext. The content key is `KDF(Space secret, plaintext hash)` (§ 14.4). Therefore:
+
+> A peer cannot name a hash belonging to a Space it is not a member of. Membership is a precondition for
+> being able to ask the question.
+
+So the hash is a capability. Not a token that is checkable, but a value that cannot be produced without
+the material that membership confers.
+
+**The rule, therefore, is one test, identical for every provider shape:**
+
+1. Serve unless the requester's NodeId appears on the deny list of the newest head the provider holds.
+2. Check nothing else. No grant, no projection, no capability on the wire, no per-requester state.
+
+**Four consequences, each accepted deliberately:**
+
+- **Revocation latency becomes head-propagation latency, for everyone.** Under a grant check, the granter
+  stopped serving a revoked peer instantly. Now every provider waits for a head carrying the revocation
+  notice. In practice this costs one head, because the granter _is_ the sequencer and is the party writing
+  that notice.
+- **A pure store node has no head to check.** It holds ciphertext without keys and never subscribes, so it
+  cannot consult a deny list and serves under quota and rate limits alone. That is safe — it has no key to
+  protect and what it hands out is undecryptable — but it means a revoked peer keeps consuming its
+  bandwidth until the operator removes the bytes. Named, not hidden.
+- **A leaked manifest becomes bandwidth, not access.** If a manifest is backed up, exposed by a bug or
+  handed over by a compromised member, the attacker gains hashes but no keys, so it can fetch ciphertext
+  it cannot read. Under a grant check it would have been refused outright. The mitigation is rate limiting
+  per NodeId plus the Store quota, not an authorisation check: it is a waste problem, not a
+  confidentiality problem.
+- **The provider learns less than before.** It no longer learns that the requester holds a grant, only that
+  someone asked for a hash. That strengthens M1a rather than weakening it.
+
+**What this retires:** the projected-grant query on the hot fetch path (`projected_peer_grants_for_node`,
+`blob_auth.rs:343`). `authorize_blob_access` loses its grant branch and keeps one question — is this NodeId
+denied — which is also what makes the current deny paths cost the same amount of work.
+
+**What it does not retire:** the deny list itself, which now carries the whole weight of revocation on the
+read path, and therefore has to reach every provider that does hold a head.
+
+### 14.8 What this revision leaves open
 
 - **R3 under a replika.** One grant must work on every member, so binding to a single NodeId is too
   narrow. Deferred to the replika round; until then a replika is several peers with one grant each.
@@ -3411,13 +3461,9 @@ flaw in Inv1. `B1` owner→holder, `B2` holder→provider, `B3` provider→holde
   other members, each side consenting. Not forwarding, because a third party must not reveal an identity.
 - **Tahoe-style child links** (a parent Space wrapping a child's key): deferred until duplication from
   overlapping shares has been measured.
-- **A provider that is not the granter (R6, M2).** Both say the provider decides from "its own grant
-  projection", which is exactly how today's code works — the node that serves is the node that issued the
-  grant. Three cases break it: a Fetch holder serving onwards (P-CAP-14), a former holder (M2) and a
-  replika member. For a former holder the stale projection is _why_ it serves; for the other two there is
-  no stated rule at all. This is the largest hole R8 leaves on the fetch path, and it needs its own round:
-  either the provider trusts the requester's own claim (which needs a capability on the fetch, contradicting
-  R6) or it accepts serving on its own trust of that requester, which is a different invariant.
+- ~~A provider that is not the granter.~~ **Closed in § 14.7:** the fetch path checks no grant at all, so the
+  question "who issued the grant" never arises. A former holder, a Fetch holder serving onwards and a
+  replika member all authorise by the same one test.
 - **R2 has no subject after `Mint` was removed.** It protects "a holder that received its capability from a
   non-owner peer", and with delegation gone every capability comes from an owner key. R2 is therefore
   vacuous in v1 and becomes meaningful again only if replika members holding `S` can issue grants to peers
@@ -3428,7 +3474,7 @@ flaw in Inv1. `B1` owner→holder, `B2` holder→provider, `B3` provider→holde
 - **Coverage signal.** The owner cannot learn whether anyone mirrors a full Space, and selective sync
   narrows what a peer can pass on without anyone being able to measure it. Belongs with the re-share work.
 
-### 14.8 What changed in this document
+### 14.9 What changed in this document
 
 **Edited directly, because they are recommendations or glossary rather than reasoning:**
 
@@ -3444,7 +3490,8 @@ flaw in Inv1. `B1` owner→holder, `B2` holder→provider, `B3` provider→holde
 - § 5.5: the `Mint` row removed from the table and from the mermaid diagram; the `Read` row notes no path
   scope; a paragraph framing the remaining Mint text as a reasoning trail.
 - § 5.6: the delegated re-share row annotated.
-- § 6.5.1: the blob-gate bullet — no capability on the fetch, and not `(Space, hash)`-keyed today.
+- § 6.5.1 and § 6.12: the blob-gate bullet and the transport item — no capability and no grant check on the
+  fetch; the deny list is the only test (§ 14.7).
 - § 6.5.2 and § 6.5.13: supersession banners.
 - § 6.5.3: freshness moves from owner contact to a quorum head read, with the corrected reason.
 - § 6.5.4: the key-hierarchy table rebuilt for the seed/`root`/`K`/`S` shape; dedup decided
