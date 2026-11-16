@@ -170,8 +170,7 @@ done
 
 # The API gate answers 401 through the web container's own port — the path the
 # browser takes. Probing from the web container is also the only route: the
-# backend publishes no TCP port (specs/deployment-security.md § "Network
-# Perimeter").
+# backend publishes no TCP port (specs/deployment-security.md § "Network Perimeter").
 status=$(docker exec "$web_cid" /nodejs/bin/node -e '
 fetch(`http://127.0.0.1:${process.env.WEB_PORT}/api/nodeInfo`)
     .then((res) => process.stdout.write(String(res.status)))
