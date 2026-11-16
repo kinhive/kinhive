@@ -124,6 +124,7 @@ than deleted.
 - **AUTH-038 (MUST).** A `put` operation is applied only when its content is obtainable from the payload's hash — locally, or from the sender — and the declared size matches; otherwise it is refused instead of applied with missing bytes. The publisher registers `(space, hash)` in its blob share index before sending. Bound test: `write_op_for_unregistered_content_is_refused`. <!-- invariant: AUTH-038 -->
 - **AUTH-039 (MUST).** Per-hop privacy holds: every node's `/api/peers`, `/api/sharePeers` and trust views reflect only its own grants and trust pairs, so an owner observes a downstream peer only through a direct grant naming that Space. A re-share edge never becomes a grant, a peer-list entry or a trust pair on any upstream node. Bound test: `read_joiner_offers_write_edge_without_reaching_the_owner`. <!-- invariant: AUTH-039 -->
 - **AUTH-040 (MUST).** Every ticket minted at any hop of a re-share chain is Read-mode at the transport layer, including tickets minted by a node that holds write access upstream, so the namespace secret never crosses a re-share boundary. Bound test: `every_re_share_ticket_is_read_mode_at_the_transport_layer`. <!-- invariant: AUTH-040 -->
+- **AUTH-043 (MUST).** A grant removal on the node that issued a re-share edge MUST revoke the re-share edges it issued toward that peer for that Space in the same event batch, so a peer whose grant is gone can no longer submit write-forward operations. Revoking an **upstream** peer does not reach the edges a re-sharer issued to its own downstream peers (AUTH-037). Every removal path funnels through one revocation service — `tickets/revoke`, `entitlements/revoke`, the expiry sweep, `peers/revoke`, `peers/revokeShare` and `shareRemove` — so the `edge:{edge_id}` stream carries `EdgeRevoked` beside the `GrantRevoked` that caused it and the next operation is refused with `ReshareError::NoActiveWriteEdge`. Bound tests: `every_grant_removal_path_revokes_the_edge_it_issued`, `revoking_the_grant_revokes_the_edge_it_issued`. <!-- invariant: AUTH-043 -->
 
 ## § Entitlement Model
 
@@ -227,6 +228,8 @@ When a peer is revoked via `POST /api/peers/revoke`:
   i.e. where it joined the peer's Space as a grantee (AUTH-041). On a Space this node owns the
   event is not emitted, because no such row exists there
 - Whitelist removal is represented by `PeerEvent::WhitelistRevoked`
+- The re-share edges this node issued toward the peer for the affected Spaces are revoked with
+  `EdgeEvent::EdgeRevoked` in the same append as the grant events (AUTH-043)
 - Any active read-sync tasks for shares previously granted to the peer are stopped
 - The peer is removed from the in-memory `AuthHook` whitelist
 - In Strict mode its tracked connections are closed; in Open mode the connection stays up and
@@ -240,7 +243,7 @@ When a peer is revoked via `POST /api/peers/revoke`:
   lives on the peer's own node, which the owner cannot write. Bound tests:
   `events_for_grant_removal_joiner_side_emits_space_trust_revoked` and
   `events_for_grant_removal_owner_side_emits_no_space_trust_revoked`
-  (`packages/backend/src/services/revocation_service.rs`).
+  (`packages/backend/src/services/revocation_service.rs`). <!-- invariant: AUTH-041 -->
 
 Bound tests: `revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner`
 (`packages/backend/tests/api_grants.rs`).
@@ -252,6 +255,8 @@ Bound tests: `revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner
 When a peer's access to a specific share is revoked via `POST /api/peers/revokeShare`:
 
 - The peer's grant for that specific share is revoked through a peer event (`PeerEvent::GrantRevoked`)
+- The re-share edges this node issued toward that peer for that Space are revoked in the same
+  append (`EdgeEvent::EdgeRevoked`, AUTH-043)
 - The read-sync task for the revoked share is stopped (`SyncEvent::ReadSyncStopped`)
 - The peer's trust grant for that share is revoked through a trust event
   (`TrustEvent::SpaceTrustRevoked`) **when this node holds the peer's trust row** — i.e. when this
@@ -273,6 +278,7 @@ When a ticket is revoked via `POST /api/tickets/revoke`:
 
 - Entitlements associated with the ticket are revoked through ticket events
 - Peer grants that were created via those entitlements are identified from projections and revoked through peer events
+- The re-share edges this node issued toward those grantees for the affected Spaces are revoked in the same append (`EdgeEvent::EdgeRevoked`, AUTH-043)
 - For each affected grant's share, the read-sync task on this node is stopped (node-local operation; does not affect remote peers' sync tasks)
 - If a peer has no remaining projected grants after cascade removal, `PeerEvent::WhitelistRevoked` removes that peer from projected access state on this node. No trust event accompanies it: this path runs on the Space's owner, which holds no trust row for the peer (AUTH-041)
 
@@ -330,7 +336,7 @@ A background task enforces continuous authorization using a **deadline-aware** a
 On each enforcement cycle:
 
 1. **Entitlement expiry**: every entitlement that still serves a grantee — `claimed`, or `pending` with a bound `grantee_node_id` — is re-judged against its Cedar policy at `currentTimestamp`, so a temporal constraint (`ExpiresAfter`) ends a partially used multi-use grant even though that deadline never lands in `expires_at`; an entitlement past an explicit `expires_at` is expired from the projection alone. Expired entitlements are represented as expired/revoked by ticket events. Use-count exhaustion is not expiry (AUTH-004): it gates new claims only and never cascades into grant revocation, so an active sync keeps running until the grant's own deadline or an explicit revocation.
-2. **Grant cascade**: Peer grants linked to newly expired entitlements are identified from projections and removed through peer events.
+2. **Grant cascade**: Peer grants linked to newly expired entitlements are identified from projections and removed through peer events, together with the re-share edges this node issued toward those grantees for the same Spaces (AUTH-043).
 3. **Sync task cleanup**: Read-sync tasks for affected shares are stopped (node-local; does not affect remote peers).
 4. **Whitelist cleanup**: Peers with no remaining projected grants are removed from the AuthHook whitelist in strict mode.
 5. **Activity logging**: An `EntitlementExpired` activity event is recorded for each expired entitlement.

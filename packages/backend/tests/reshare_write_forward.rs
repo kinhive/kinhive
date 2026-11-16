@@ -558,6 +558,104 @@ async fn revoked_write_edge_stops_the_next_op() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-043]
+///
+/// Revoking the grant behind a write edge closes that edge in the same batch:
+/// the very next op from the revoked peer is refused with
+/// `NoActiveWriteEdge`, nothing appears in the re-sharer's mirror, and nothing
+/// is republished into the shared namespace.
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_the_grant_revokes_the_edge_it_issued() -> anyhow::Result<()> {
+    let node_a = TestNode::start().await?;
+    let root_a = tempfile::tempdir()?;
+    let space_id = share_on(&node_a, "reshare-revoke-grant", root_a.path()).await?;
+
+    // B holds write access upstream, so an applied downstream write would be
+    // republished into A's namespace — the case the cascade has to close.
+    let node_b = TestNode::start().await?;
+    cross_whitelist(&node_a, &node_b);
+    let root_b = tempfile::tempdir()?;
+    join_with_write_access(&node_a, &node_b, &space_id, root_b.path()).await?;
+
+    let (status, invite_c) = create_invite(&node_b, &space_id, Some("Write")).await?;
+    assert_eq!(status, StatusCode::OK, "B offers C a write edge");
+    let entitlement_c = invite_c["entitlementId"]
+        .as_str()
+        .expect("an invite carries its entitlement")
+        .to_owned();
+    let node_c = TestNode::start().await?;
+    cross_whitelist(&node_b, &node_c);
+    let root_c = tempfile::tempdir()?;
+    redeem(&node_c, &invite_c, root_c.path()).await?;
+
+    let first = publish_and_put(&node_c, &node_b, &space_id, "before-revoke.txt", b"one").await?;
+    assert!(
+        first.ok,
+        "the edge admits writes before the grant is revoked: {first:?}"
+    );
+    assert!(
+        first.propagated_upstream,
+        "B's write access republishes the admitted op"
+    );
+
+    let edge = write_edge(&node_b, &space_id, &node_c.state.our_node_id)
+        .await?
+        .expect("B issued a write edge toward C");
+
+    // B revokes the entitlement C claimed: the grant and its edge go together.
+    let resp = node_b
+        .app
+        .clone()
+        .oneshot(post_json(
+            "/api/entitlements/revoke",
+            serde_json::json!({ "entitlementId": entitlement_c }).to_string(),
+        )?)
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK, "B revokes C's entitlement");
+
+    assert!(
+        write_edge(&node_b, &space_id, &node_c.state.our_node_id)
+            .await?
+            .is_none(),
+        "the revoked grant must take the edge it was issued with"
+    );
+    let stream = node_b
+        .state
+        .ticket_store
+        .load_stream(&format!("edge:{}", edge.edge_id), None)
+        .await?;
+    let recorded: Vec<&str> = stream
+        .iter()
+        .map(|stored| stored.event_type.as_str())
+        .collect();
+    assert!(
+        recorded.contains(&"EdgeRevoked"),
+        "the edge's own stream records the revocation: {recorded:?}"
+    );
+
+    let second = publish_and_put(&node_c, &node_b, &space_id, "after-revoke.txt", b"two").await?;
+    assert!(!second.ok, "a revoked grant admits nothing: {second:?}");
+    assert_eq!(second.code.as_deref(), Some("noActiveWriteEdge"));
+    assert!(
+        !root_b.path().join("after-revoke.txt").exists(),
+        "the refused op leaves no file in the re-sharer's mirror"
+    );
+    assert!(
+        !root_a.path().join("after-revoke.txt").exists(),
+        "nothing is republished into the owner's root"
+    );
+    let owner_entries = doc_file_hashes(&node_a, &space_id).await?;
+    assert!(
+        !owner_entries.contains_key("after-revoke.txt"),
+        "no file entry may enter the shared namespace: {owner_entries:?}"
+    );
+
+    node_a.close().await;
+    node_b.close().await;
+    node_c.close().await;
+    Ok(())
+}
+
 /// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-038]
 ///
 /// A `put` whose content the receiver cannot obtain is refused rather than

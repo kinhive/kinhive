@@ -138,6 +138,20 @@ impl EdgeState {
             .find(|edge| edge.admits_write_from(space_id, grantee))
     }
 
+    /// Every live edge this node granted `grantee` for `space_id`, whatever its
+    /// capability.
+    ///
+    /// A grant removal withdraws what the issuer handed that peer for that
+    /// Space, so it closes every edge there rather than only the write-capable
+    /// one (AUTH-043).
+    pub fn edges_toward(&self, space_id: &str, grantee: &str) -> Vec<&ReshareEdge> {
+        self.active_edges()
+            .filter(|edge| {
+                edge.space_id == space_id && edge.grantee_node_id.as_deref() == Some(grantee)
+            })
+            .collect()
+    }
+
     /// The edge an invite offer was recorded under, whichever state it is in.
     pub fn edge_for_entitlement(&self, entitlement_id: &str) -> Option<&ReshareEdge> {
         self.edges
@@ -423,6 +437,43 @@ mod tests {
         ]);
         assert!(state.write_edge_toward("space-a", "node-c").is_none());
         assert_eq!(state.get("edge-1").map(|edge| edge.active), Some(false));
+    }
+
+    /// A grant removal withdraws every edge this node issued toward the
+    /// grantee for that Space, whatever the capability, and nothing else.
+    #[test]
+    fn edges_toward_finds_every_live_edge_for_one_grantee_and_space() {
+        let state = folded(&[
+            offered("edge-1", EdgeCapability::Write),
+            EdgeEvent::EdgeBound {
+                edge_id: "edge-1".into(),
+                grantee_node_id: "node-c".into(),
+            },
+            offered("edge-2", EdgeCapability::Read),
+            EdgeEvent::EdgeBound {
+                edge_id: "edge-2".into(),
+                grantee_node_id: "node-c".into(),
+            },
+        ]);
+
+        let ids: Vec<&str> = state
+            .edges_toward("space-a", "node-c")
+            .into_iter()
+            .map(|edge| edge.edge_id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            vec!["edge-1", "edge-2"],
+            "both capabilities are withdrawn by one grant removal"
+        );
+        assert!(
+            state.edges_toward("space-b", "node-c").is_empty(),
+            "another Space's edges are untouched"
+        );
+        assert!(
+            state.edges_toward("space-a", "node-d").is_empty(),
+            "another peer's edges are untouched"
+        );
     }
 
     #[test]

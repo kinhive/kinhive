@@ -2,7 +2,8 @@ mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
-use kinhive_backend::event_emitter::{emit, emit_strict, peer_event, ticket_event};
+use kinhive_backend::domain::edge_reducer::{EdgeCapability, EdgeEvent};
+use kinhive_backend::event_emitter::{edge_event, emit, emit_strict, peer_event, ticket_event};
 use kinhive_backend::sync::content_discovery::RegistryDiscovery;
 use kinhive_backend::ticket_policy::TicketStatus;
 use kinhive_backend::ticket_reducer::TicketEvent;
@@ -1725,6 +1726,105 @@ async fn share_removal_emits_its_event_set() -> anyhow::Result<()> {
             assert!(
                 sync_events.contains(&expected.to_string()),
                 "Space removal must record {expected}: {sync_events:?}"
+            );
+        }
+        Ok(())
+    })
+    .await
+}
+
+// ── Re-share edges under revocation ──────────────────────────────────────────
+
+/// Record the live write edge this node offers `peer` for `share_id`, the way
+/// an invite minted with `edgeCapability: "Write"` binds it once claimed.
+async fn edge_toward(
+    state: &kinhive_backend::AppState,
+    peer: &str,
+    share_id: &str,
+    entitlement_id: &str,
+) -> anyhow::Result<String> {
+    let edge_id = format!("edge-{entitlement_id}");
+    let offered = edge_event(
+        &edge_id,
+        EdgeEvent::EdgeOffered {
+            edge_id: edge_id.clone(),
+            space_id: share_id.to_string(),
+            capability: EdgeCapability::Write,
+            provenance_author: "edge-removal-author".to_string(),
+            entitlement_id: Some(entitlement_id.to_string()),
+        },
+    );
+    let bound = edge_event(
+        &edge_id,
+        EdgeEvent::EdgeBound {
+            edge_id: edge_id.clone(),
+            grantee_node_id: peer.to_string(),
+        },
+    );
+    emit_strict(&state.ticket_store, &[offered, bound]).await?;
+    Ok(edge_id)
+}
+
+/// Spec: specs/authorization.md § "Transitive Re-Share Write Forward" [AUTH-043]
+///
+/// Every path that removes a grant also revokes the re-share edge this node
+/// issued toward the same peer for the same Space, in the same event batch: the
+/// edge's own stream gains `EdgeRevoked` beside the grant event, and the edge
+/// projection stops admitting that grantee.
+#[tokio::test]
+async fn every_grant_removal_path_revokes_the_edge_it_issued() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        let routes = [
+            "/api/tickets/revoke",
+            "/api/entitlements/revoke",
+            "/api/peers/revokeShare",
+            "/api/peers/revoke",
+            "/api/shareRemove",
+        ];
+
+        for (index, route) in routes.into_iter().enumerate() {
+            let (share_id, ent_id) =
+                share_with_invite(&app, &format!("edge-removal-{index}")).await?;
+            let peer = operator_peer(40u8 + u8::try_from(index)?);
+            grant_for(&state, &peer, &share_id, &ent_id).await;
+            let edge_id = edge_toward(&state, &peer, &share_id, &ent_id).await?;
+            let ticket_id = state
+                .ticket_store
+                .projected_entitlement_by_id(&ent_id)
+                .await?
+                .expect("entitlement projects")
+                .issued_ticket_id;
+
+            let body = match route {
+                "/api/tickets/revoke" => serde_json::json!({ "id": ticket_id }),
+                "/api/entitlements/revoke" => serde_json::json!({ "entitlementId": ent_id }),
+                "/api/peers/revokeShare" => {
+                    serde_json::json!({ "peerId": peer, "shareId": share_id })
+                }
+                "/api/peers/revoke" => serde_json::json!({ "peerId": peer }),
+                _ => serde_json::json!({ "shareId": share_id, "purge": false }),
+            };
+
+            let resp = app
+                .clone()
+                .oneshot(post_json(route, body.to_string())?)
+                .await?;
+            assert_eq!(
+                resp.status(),
+                StatusCode::OK,
+                "{route} must accept the revocation"
+            );
+
+            let edge_events = stream_event_types(&state, &format!("edge:{edge_id}")).await?;
+            assert_eq!(
+                edge_events,
+                vec!["EdgeOffered", "EdgeBound", "EdgeRevoked"],
+                "{route} must revoke the edge it issued, in the same batch as the grant"
+            );
+            let edges = state.ticket_store.edge_state().await?;
+            assert!(
+                edges.get(&edge_id).is_none_or(|edge| !edge.active),
+                "{route} must leave no live edge toward the removed grantee"
             );
         }
         Ok(())
