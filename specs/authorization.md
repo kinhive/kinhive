@@ -441,51 +441,19 @@ Trust state is event-sourced via `TrustEvent` variants (`SpaceTrustGranted`, `Sp
 - **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside
   the existing grant revocation events, on a node that holds the provider's trust row; on the
   Space's owner no such row exists, so no trust event is emitted there (AUTH-041).
-- **Manual trust**: A user can grant trust to a peer directly (without any active space relationship). This enables "trusted contacts" — peers who can later be given permissions or auto-trusted on future spaces.
+- **Manual trust**: A user can grant trust to a peer directly, naming one Space (without any active share relationship). This enables "trusted contacts" — a grant can name a Space this node does not hold yet and resolves for exactly that Space like any other grant.
 - **API**: The `/api/peers` response includes per-space `trustGrants` for each peer.
 
 ### Per-Space Independence
 
 Trust for Space X does **not** imply trust for Space Y. Each space has independent trust grants.
 
-### Wildcard Trust
+A grant names exactly one Space, and no capability is ever evaluated over a set that can grow without a new event: `TrustState::effective_caps` resolves the grant made for the Space the operation names and unions in nothing else. A `spaceId` of `"*"` is not a grant — `POST /api/trust/grant` answers `400` for it (TRUST-005), and the reducer ignores a grant event that carries it, so a wildcard written by an older node resolves nothing and disappears from `GET /api/trust/grants` and `GET /api/trust/discoverable` at the next projection rebuild.
 
-A trust grant with `space_id: "*"` is a **wildcard grant**. It applies to all spaces — present and future — that the granter holds or will hold.
+Two mechanisms cover the use cases the retired wildcard form was written for:
 
-#### Semantics
-
-- Wildcard grants are evaluated **in addition to** per-space grants.
-- When checking capabilities for Space X, the effective capabilities are the union of any Space X-specific grant and the wildcard grant.
-- Wildcard grants use the same `TrustCaps` structure (`can_discover`, `can_sync_from`).
-- A wildcard grant does **not** automatically create per-space events. It is a single grant that is resolved at query time.
-
-#### Use Cases
-
-1. **Trusted contacts**: Trust a peer before sharing any spaces. When a space is later shared, the wildcard grant already covers it — no additional trust event needed.
-2. **Auto-accept**: A peer with wildcard `can_sync_from: true` can pull content from any current or future space without per-space approval.
-3. **Organization trust**: Grant wildcard trust to all members of a known organization, so new spaces are automatically accessible.
-
-#### Resolution Order
-
-When resolving effective capabilities for (granter, grantee, space_id):
-
-1. Look up specific grant for `space_id`
-2. Look up wildcard grant for `"*"`
-3. Effective caps = union (logical OR per field) of both
-
-#### Revocation
-
-- Revoking a wildcard grant (`SpaceTrustRevoked { space_id: "*" }`) removes only the wildcard — per-space grants remain.
-- Revoking a specific space grant does not affect the wildcard. The wildcard still provides baseline capabilities.
-- To fully untrust a peer, revoke both the wildcard and all per-space grants.
-
-#### Spaceless Trust (Peer-Level)
-
-A wildcard trust grant with `space_id: "*"` effectively represents "I trust this peer" without requiring any shared spaces. This is the mechanism for:
-
-- Adding "trusted users" who have no active spaces yet
-- Pre-authorizing peers for future content
-- Expressing a relationship that exists independently of content
+- **Bundle grants** ([Story 307](https://github.com/kinhive/kinhive/issues/307)): granting a peer access to every Space held _now_ emits one explicit grant per Space — each visible and revocable on its own — and a per-peer "include in new Spaces" toggle emits a per-Space grant when a Space is created. The set cannot grow without a new event.
+- **Offered-Space catalog** ([Story 308](https://github.com/kinhive/kinhive/issues/308)): the grantee side lists the Spaces offered to it and can opt in, per peer, to accepting new offers; the opt-in widens nothing on its own.
 
 ## § Trust API Contract
 
@@ -518,9 +486,15 @@ canSyncFrom}` creates the grant for (grantee, space) or updates its
   `packages/backend/tests/api_trust.rs::discoverable_lists_inbound_can_discover_grants`. <!-- invariant: TRUST-004 -->
 - **TRUST-005 (MUST).** A trust grant names exactly one Space: `spaceId` is a single Space
   identifier, and a wildcard (`"*"`) is not a grant. A capability check resolves the grant for
-  the Space the operation names and never unions in a grant made for another Space. **Not met:**
-  `POST /api/trust/grant` accepts `spaceId: "*"` and § "Wildcard Trust" resolves it across every
-  Space the granter holds or will hold; retiring wildcards from the trust and sync paths is #306. <!-- invariant: TRUST-005 -->
+  the Space the operation names and never unions in a grant made for another Space;
+  `POST /api/trust/grant` with `spaceId: "*"` answers `400`, and the reducer ignores a grant
+  event that names it, so a wildcard written by an older node never reaches
+  `GET /api/trust/discoverable`. Enforcing tests:
+  `packages/backend/tests/api_trust.rs` (`trust_grant_rejects_wildcard_space`,
+  `discoverable_never_lists_a_wildcard_grant`),
+  `packages/backend/tests/reducer_tests.rs` (`effective_caps_are_exact_space`,
+  `effective_caps_never_resolve_the_wildcard_key`, `wildcard_grant_and_update_events_are_ignored`,
+  `a_wildcard_event_leaves_exact_grants_untouched`). <!-- invariant: TRUST-005 -->
 
 ## § Event Compaction
 

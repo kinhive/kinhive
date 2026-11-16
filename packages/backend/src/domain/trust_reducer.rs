@@ -66,8 +66,13 @@ pub struct TrustState {
     pub grants: HashMap<String, TrustCaps>,
 }
 
-/// Sentinel space_id for wildcard trust grants that apply to all spaces.
-pub const WILDCARD_SPACE: &str = "*";
+/// Whether `space_id` is the wildcard key, which names no Space.
+///
+/// Trust is per-Space: a grant carrying `"*"` is refused at the API and ignored on replay, so no
+/// capability is ever resolved through it.
+pub fn is_wildcard_space(space_id: &str) -> bool {
+    space_id == "*"
+}
 
 impl TrustState {
     pub fn empty() -> Self {
@@ -78,20 +83,16 @@ impl TrustState {
 
     /// Resolve effective capabilities for a specific space.
     ///
-    /// Returns the union of the space-specific grant (if any) and the wildcard
-    /// grant (if any). See specs/authorization.md § "Wildcard Trust".
+    /// Trust is per-Space: the answer is the grant made for exactly this Space, or nothing.
+    /// See specs/authorization.md § "Per-Space Independence".
     pub fn effective_caps(&self, space_id: &str) -> TrustCaps {
-        let specific = self.grants.get(space_id);
-        let wildcard = self.grants.get(WILDCARD_SPACE);
-        match (specific, wildcard) {
-            (Some(s), Some(w)) => TrustCaps {
-                can_discover: s.can_discover || w.can_discover,
-                can_sync_from: s.can_sync_from || w.can_sync_from,
-            },
-            (Some(s), None) => s.clone(),
-            (None, Some(w)) => w.clone(),
-            (None, None) => TrustCaps::none(),
+        if is_wildcard_space(space_id) {
+            return TrustCaps::none();
         }
+        self.grants
+            .get(space_id)
+            .cloned()
+            .unwrap_or_else(TrustCaps::none)
     }
 
     /// Check if the grantee can discover the granter on a specific space.
@@ -104,16 +105,9 @@ impl TrustState {
         self.effective_caps(space_id).can_sync_from
     }
 
-    /// Whether this peer has any trust relationship (specific or wildcard).
+    /// Whether this peer has any trust relationship.
     pub fn has_any_trust(&self) -> bool {
         self.grants.values().any(|caps| caps.has_any())
-    }
-
-    /// Whether this peer has a wildcard trust grant.
-    pub fn has_wildcard_trust(&self) -> bool {
-        self.grants
-            .get(WILDCARD_SPACE)
-            .is_some_and(|caps| caps.has_any())
     }
 }
 
@@ -184,6 +178,11 @@ impl DomainReducer for TrustReducer {
         event: &TrustEvent,
     ) -> ReducerResult<TrustState, TrustEffect, TrustReducerError> {
         match event {
+            TrustEvent::SpaceTrustGranted { space_id, .. } if is_wildcard_space(space_id) => {
+                tracing::debug!(space_id, "ignoring grant for the retired wildcard space");
+                Ok((state.clone(), vec![]))
+            }
+
             TrustEvent::SpaceTrustGranted {
                 space_id,
                 capabilities,
@@ -202,6 +201,11 @@ impl DomainReducer for TrustReducer {
                         ),
                     }],
                 ))
+            }
+
+            TrustEvent::SpaceTrustUpdated { space_id, .. } if is_wildcard_space(space_id) => {
+                tracing::debug!(space_id, "ignoring update for the retired wildcard space");
+                Ok((state.clone(), vec![]))
             }
 
             TrustEvent::SpaceTrustUpdated {

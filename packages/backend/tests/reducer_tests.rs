@@ -1381,10 +1381,13 @@ mod event_emission_coverage_tests {
     }
 }
 
-// ── Trust State wildcard resolution tests ────────────────────────────────────
+// ── Trust State per-Space resolution tests ───────────────────────────────────
 
 mod trust_state_tests {
-    use kinhive_backend::trust_reducer::{TrustCaps, TrustState, WILDCARD_SPACE};
+    use kinhive_backend::reducer::DomainReducer;
+    use kinhive_backend::trust_reducer::{
+        TrustCaps, TrustEffect, TrustEvent, TrustReducer, TrustState, is_wildcard_space,
+    };
     use std::collections::HashMap;
 
     fn caps(discover: bool, sync: bool) -> TrustCaps {
@@ -1394,76 +1397,80 @@ mod trust_state_tests {
         }
     }
 
-    /// Spec: specs/authorization.md § "Wildcard Trust"
+    fn granted(space_id: &str, caps: TrustCaps) -> TrustEvent {
+        TrustEvent::SpaceTrustGranted {
+            granter_node_id: "granter".into(),
+            grantee_node_id: "grantee".into(),
+            space_id: space_id.into(),
+            capabilities: caps,
+        }
+    }
+
+    fn reduce(state: &TrustState, event: &TrustEvent) -> (TrustState, Vec<TrustEffect>) {
+        TrustReducer::reduce(state, event).expect("reduce")
+    }
+
+    /// Spec: specs/authorization.md § "Per-Space Independence" [TRUST-005]
     #[test]
-    fn effective_caps_specific_only() {
+    fn effective_caps_are_exact_space() {
         let state = TrustState {
             grants: HashMap::from([("space_x".into(), caps(true, true))]),
         };
         let eff = state.effective_caps("space_x");
         assert!(eff.can_discover);
         assert!(eff.can_sync_from);
-        // Unknown space returns nothing
+        // A grant for one Space resolves nothing on another.
         assert_eq!(state.effective_caps("space_y"), TrustCaps::none());
     }
 
-    /// Spec: specs/authorization.md § "Wildcard Trust"
+    /// Spec: specs/authorization.md § "Per-Space Independence" [TRUST-005]
     #[test]
-    fn effective_caps_wildcard_only() {
-        let state = TrustState {
-            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, false))]),
-        };
-        // Wildcard applies to any space
-        let eff = state.effective_caps("space_x");
-        assert!(eff.can_discover);
-        assert!(!eff.can_sync_from);
-    }
-
-    /// Spec: specs/authorization.md § "Wildcard Trust"
-    #[test]
-    fn effective_caps_union_of_specific_and_wildcard() {
+    fn effective_caps_never_resolve_the_wildcard_key() {
         let state = TrustState {
             grants: HashMap::from([
                 ("space_x".into(), caps(false, true)),
-                (WILDCARD_SPACE.into(), caps(true, false)),
+                ("*".into(), caps(true, true)),
             ]),
         };
-        let eff = state.effective_caps("space_x");
-        // Union: discover from wildcard, sync_from from specific
-        assert!(eff.can_discover);
-        assert!(eff.can_sync_from);
+        // The retired key widens nothing, not even the Space it sits beside.
+        assert_eq!(state.effective_caps("space_x"), caps(false, true));
+        // Nor is it a capability set of its own.
+        assert_eq!(state.effective_caps("*"), TrustCaps::none());
+        assert!(is_wildcard_space("*"));
+        assert!(!is_wildcard_space("space_x"));
     }
 
-    /// Spec: specs/authorization.md § "Wildcard Trust"
+    /// Spec: specs/authorization.md § "Per-Space Independence" [TRUST-005]
     #[test]
-    fn effective_caps_wildcard_does_not_affect_unrelated_queries_on_wildcard_key() {
+    fn wildcard_grant_and_update_events_are_ignored() {
+        let (state, effects) = reduce(&TrustState::empty(), &granted("*", caps(true, true)));
+        assert!(state.grants.is_empty());
+        assert!(effects.is_empty());
+
+        let update = TrustEvent::SpaceTrustUpdated {
+            granter_node_id: "granter".into(),
+            grantee_node_id: "grantee".into(),
+            space_id: "*".into(),
+            capabilities: caps(true, true),
+        };
+        let (state, effects) = reduce(&TrustState::empty(), &update);
+        assert!(state.grants.is_empty());
+        assert!(effects.is_empty());
+    }
+
+    /// Spec: specs/authorization.md § "Per-Space Independence" [TRUST-005]
+    #[test]
+    fn a_wildcard_event_leaves_exact_grants_untouched() {
         let state = TrustState {
-            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, true))]),
+            grants: HashMap::from([("space_x".into(), caps(true, false))]),
         };
-        // Querying the wildcard key itself should return the wildcard caps
-        let eff = state.effective_caps(WILDCARD_SPACE);
-        assert!(eff.can_discover);
-        assert!(eff.can_sync_from);
+        let (next, effects) = reduce(&state, &granted("*", caps(true, true)));
+        assert_eq!(next, state);
+        assert!(effects.is_empty());
+        assert_eq!(next.effective_caps("space_y"), TrustCaps::none());
     }
 
-    /// Spec: specs/authorization.md § "Wildcard Trust"
-    #[test]
-    fn has_wildcard_trust() {
-        let empty = TrustState::empty();
-        assert!(!empty.has_wildcard_trust());
-
-        let with_specific = TrustState {
-            grants: HashMap::from([("space_x".into(), caps(true, true))]),
-        };
-        assert!(!with_specific.has_wildcard_trust());
-
-        let with_wildcard = TrustState {
-            grants: HashMap::from([(WILDCARD_SPACE.into(), caps(true, false))]),
-        };
-        assert!(with_wildcard.has_wildcard_trust());
-    }
-
-    /// Spec: specs/authorization.md § "Wildcard Trust"
+    /// Spec: specs/authorization.md § "Per-Space Independence"
     #[test]
     fn has_any_trust() {
         let empty = TrustState::empty();
