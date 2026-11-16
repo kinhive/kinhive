@@ -768,11 +768,14 @@ async fn revoking_one_edge_leaves_the_bundle_siblings_intact() -> anyhow::Result
 
         let grants = list_grants(&app).await?;
         assert_eq!(grants.len(), 2, "the siblings survive a single-edge revoke");
-        let remaining: Vec<&str> = grants
+        let mut remaining: Vec<&str> = grants
             .iter()
             .map(|row| row["spaceId"].as_str().unwrap())
             .collect();
-        assert_eq!(remaining, vec![second.as_str(), third.as_str()]);
+        remaining.sort();
+        let mut expected = vec![second.as_str(), third.as_str()];
+        expected.sort();
+        assert_eq!(remaining, expected);
 
         Ok(())
     })
