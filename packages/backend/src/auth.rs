@@ -39,7 +39,12 @@ use iroh_gossip::ALPN as GOSSIP_ALPN;
 use crate::ticket_store::SqliteTicketStore;
 
 /// Default set of ALPNs whose connections are subject to whitelist enforcement.
-const IROH_ALPNS: &[&[u8]] = &[DOCS_ALPN, BLOBS_ALPN, GOSSIP_ALPN];
+const IROH_ALPNS: &[&[u8]] = &[
+    DOCS_ALPN,
+    BLOBS_ALPN,
+    GOSSIP_ALPN,
+    kinhive_protocol::SPACE_ALPN,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthMode {

@@ -8,13 +8,13 @@
 
 A **Space** is a named, access-controlled content graph, either owned or frozen; only an owned Space is mutable. Each Space has:
 
-- A stable cryptographic identity (`NamespaceId` from iroh-docs keypair)
+- A stable cryptographic identity (`SpaceId` in `packages/protocol/src/id.rs`, backed on v1 Spaces by the 32-byte iroh-docs namespace keypair)
 - A human-readable name (stored as `meta:name` in the iroh document)
 - A creation timestamp (stored as `meta:createdAt`)
 - An optional local filesystem root path (private to this node)
 - A capability level (Read or Write)
 
-The `NamespaceId` never changes regardless of content mutations — it IS the stable identity.
+The `SpaceId` never changes regardless of content mutations — it IS the stable identity.
 
 ### Current Simplification
 
@@ -22,7 +22,7 @@ The current implementation enforces **1 Space = 1 filesystem root path**. This i
 
 - A Space may reference **multiple filesystem paths or individual files** in the future.
 - A single filesystem path or file may belong to **multiple Spaces** simultaneously.
-- The `NamespaceId` remains the stable identity regardless of how many paths a Space spans.
+- The `SpaceId` remains the stable identity regardless of how many paths a Space spans.
 
 Implementation and API changes to support multi-path Spaces are out of scope until the domain model requires it. When expanding, the iroh document key schema (`file:{rel_path}`, `meta:file:{rel_path}`) and `mirror_state` entries will need to accommodate per-root-path prefixes or a source-reference indirection layer.
 

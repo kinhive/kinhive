@@ -11,3 +11,9 @@ iroh = { version = "1.5.0", default-features = false }
 irpc = "1"
 postcard = { version = "1.1", default-features = false, features = ["alloc", "use-std"] }
 serde = { version = "1.0", features = ["derive"] }
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
+tracing = { version = "0.1", default-features = false }
+
+[dev-dependencies]
+iroh = "1.4.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }

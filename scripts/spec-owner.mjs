@@ -24,11 +24,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const GATED =
-	/^(packages\/(backend|web)\/src\/|packages\/backend\/tests\/|tests\/e2e\/)/;
+	/^(packages\/(backend|protocol|web)\/src\/|packages\/(backend|protocol)\/tests\/|tests\/e2e\/)/;
 const GATED_DIRS = [
 	"packages/backend/src",
+	"packages/protocol/src",
 	"packages/web/src",
 	"packages/backend/tests",
+	"packages/protocol/tests",
 	"tests/e2e",
 ];
 const PATH_TOKEN =

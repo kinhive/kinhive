@@ -211,6 +211,7 @@ function emitDefs(root) {
 function isTestFile(file) {
 	return (
 		file.startsWith("packages/backend/tests/") ||
+		file.startsWith("packages/protocol/tests/") ||
 		/\.test\.(mts|ts)$/.test(file) ||
 		/\.spec\.(mts|ts)$/.test(file) ||
 		file.endsWith("/tests.rs")

@@ -8,4 +8,5 @@ pub mod peer_service;
 pub mod reshare_service;
 pub mod revocation_service;
 pub mod share_service;
+pub mod space_capability_verifier;
 pub mod trust_service;

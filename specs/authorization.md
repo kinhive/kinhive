@@ -315,6 +315,14 @@ Authorization uses multiple independent layers:
 4. **Cedar policy evaluation**: Declarative constraint checking at join time
 5. **Entitlement binding**: Per-claim node binding prevents unauthorized reuse
 
+## § Space Protocol Capability Gate
+
+<!-- Informed by: Story 374 (#374), spdd/analysis/GGQPA-XXX-202611102122-[Analysis]-protocol-and-module-split.md -->
+
+`/kinhive/space/0` (`packages/protocol/src/space.rs`, wire contract in `packages/protocol/WIRE.md`) runs fail-closed from its first release and is included in `AuthHook`'s managed ALPN set (`packages/backend/src/auth.rs`). Unauthenticated frame reads pass through a cross-connection semaphore before `irpc::rpc::read_request_raw` allocates, variable-length fields use `BoundedBytes` / `BoundedVec` (`packages/protocol/src/bounded.rs`), and `StrikeBudget` separates hard strikes (`MaxSizeExceeded`, `Malformed`, rejected capabilities) from `DecodeFailed` so `FRAME-1` unknown-discriminant tolerance holds without leaving an unbounded abuse surface.
+
+- **AUTH-044 (MUST).** Every stream on `/kinhive/space/0` MUST verify its first-message capability proof against the TLS-authenticated peer identity (`packages/protocol/src/capability.rs`, `packages/backend/src/services/space_capability_verifier.rs`) before any handler body runs or any payload byte is sent; a rejected capability resets the stream with application error code `16` (`ERR_UNAUTHORIZED`) and zero payload bytes, and exhausting the per-connection strike or decode budget closes the connection. Bound tests: `streaming_and_rpc_multiplex_after_capability_check`, `rejected_capability_sends_zero_payload_and_trips_strike_budget`, `malformed_and_oversize_frames_trip_strike_budget`, `unknown_discriminant_is_tolerated_past_strike_limit_and_capped_by_decode_budget` and `shared_semaphore_caps_in_flight_frame_reads_across_connections` (`packages/protocol/tests/space_alpn.rs`), plus `store_capability_verifier_enforces_space_peer_kind_expiry_and_revocation` and `strict_auth_hook_manages_space_alpn` (`packages/backend/tests/space_capability_verifier.rs`). <!-- invariant: AUTH-044 -->
+
 ## § Directional Trust Model
 
 <!-- Informed by: [User-story-18], spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md -->
