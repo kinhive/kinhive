@@ -212,9 +212,9 @@ flowchart LR
 
 ### Option C — succession: pre-signed succession certificate via the split kit
 
-The split kit is already named a succession tool (R6/R8 § 12). Formalize: a root-signed **succession record** names a successor key `K'` (new root or a certified key), activates at `term t+1`. Custodians (Shamir 2-of-3, SLIP-0039) reconstruct and hand over; successor certifies a device and resumes the head chain — unbroken under `K`. Phase-4 already plans a _root-succession record_ for re-identification (§ 12) — the same primitive.
+The split kit is already named a succession tool (R6/R8 § 12). Formalize: a root-signed **succession record** names the successor's key and activates at `term t+1`. Custodians (Shamir 2-of-3, SLIP-0039) reconstruct the seed and the sealed key-service snapshot and hand both to the successor; it re-derives `root_i`, certifies its own device under the same `K`, and resumes the head chain at `term t+1` — unbroken under `K`. Phase-4 already plans a _root-succession record_ for re-identification (§ 12) — the same primitive.
 
-- **Keys:** successor holds `K'`; custodians hold shares, never the whole.
+- **Keys:** the successor receives the reconstructed seed (hence `root_i`) and the sealed snapshot; custodians hold shares, never the whole; `K`, the Space's identity, does not change.
 - **Survives:** everything — this is the only swarm-free path to (iii).
 - **Invariants:** P-CAP-17 term fencing carries across the succession (term+1); P-CAP-31/32/33 reused.
 - **Privacy:** successor inherits full visibility; custodians learn only that a kit exists.
@@ -235,7 +235,7 @@ sequenceDiagram
   participant C as Custodians (2-of-3)
   participant S as Successor
   participant P as Providers & members
-  O->>R: ceremony: sign succession record (names K', activates at term t+1)
+  O->>R: ceremony: sign succession record (names the successor, activates at term t+1)
   Note over O,C: owner gone — devices lost or owner dead; network cannot tell which
   C->>C: reconstruct seed from shares (offline)
   C->>S: hand over seed + sealed key-service snapshot
