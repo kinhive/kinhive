@@ -50,6 +50,10 @@ ENV BACKEND_STATS_PORT=46815
 
 EXPOSE 46815
 
+# The debug base ships `ENTRYPOINT ["/busybox/sh"]`; without this reset the
+# container executes the ELF binary as a shell script and exits 2.
+ENTRYPOINT []
+
 CMD ["/usr/local/bin/kinhive-backend"]
 
 # ── Production runtime stage ─────────────────────────────────────────────────

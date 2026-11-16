@@ -365,6 +365,9 @@ describe("container surface", () => {
 		expect(stagesByName.get("runtime-dev")?.image).toBe(
 			"gcr.io/distroless/cc-debian13:debug-nonroot",
 		);
+		// The debug base's `ENTRYPOINT ["/busybox/sh"]` would run the binary as
+		// a shell script; the stage has to clear it.
+		expect(stagesByName.get("runtime-dev")?.body).toMatch(/^ENTRYPOINT \[\]$/m);
 	});
 
 	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-002]
