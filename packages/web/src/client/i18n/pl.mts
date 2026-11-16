@@ -33,6 +33,7 @@ export const pl: Dictionary = {
 	"share.namePlaceholder": "Dokumentacja projektu",
 	"share.pathPlaceholder": "/data/shared/docs",
 	"share.pathRequired": "Wymagany jest folder lokalny.",
+	"share.autoGrantTo": "Te urządzenia dostaną dostęp automatycznie:",
 
 	"join.title": "Dodaj folder z linku",
 	"join.submit": "Dodaj",
@@ -280,6 +281,13 @@ export const pl: Dictionary = {
 	"peers.nameSave": "Zapisz nazwę",
 	"peers.nameRequired": "Podaj nazwę.",
 	"peers.nameTooLong": "Nazwa może mieć najwyżej 64 znaki.",
+	"peers.trustSpaces": "Foldery z dostępem:",
+	"peers.includeInNewSpaces": "Dodawaj do nowych folderów",
+	"peers.bundle": "Pakiet",
+	"peers.creationDefault": "Domyślne przy tworzeniu",
+	"peers.revokeBundle": "Odwołaj pakiet",
+	"peers.singleGrant": "Pojedyncze nadanie",
+	"peers.trustBusy": "Zapisywanie…",
 
 	"sync.syncing": "Synchronizowanie",
 	"sync.upToDate": "Aktualne",

@@ -60,3 +60,8 @@ export type TrustRevokeInput = Schemas["TrustRevokeInput"];
 export type TrustRevokeResponse = Schemas["TrustRevokeResponse"];
 export type OutgoingTrustGrant = Schemas["OutgoingTrustGrant"];
 export type DiscoverableEntry = Schemas["DiscoverableEntry"];
+export type PeerTrustEdge = Schemas["PeerTrustEdge"];
+export type PeerTrustSummary = Schemas["PeerTrustSummary"];
+export type TrustNewSpaceDefaultInput = Schemas["TrustNewSpaceDefaultInput"];
+export type TrustNewSpaceDefaultResponse =
+	Schemas["TrustNewSpaceDefaultResponse"];

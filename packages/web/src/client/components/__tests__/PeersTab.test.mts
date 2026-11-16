@@ -3,7 +3,7 @@
 import { flushSync } from "ripple";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PeerSession } from "../../api-contracts.mts";
+import type { PeerSession, PeerTrustSummary } from "../../api-contracts.mts";
 import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import {
@@ -20,13 +20,22 @@ function mountPeersTab(props: {
 	peers: PeerSession[];
 	peersLoading: boolean;
 	peersError: string | null;
+	trustPeers?: PeerTrustSummary[];
 	onRevokePeer: (peerId: string) => void;
 	onRenamePeer?: (peerId: string, label: string | null) => Promise<void>;
+	onSetNewSpaceDefault?: (peerId: string, include: boolean) => Promise<void>;
+	onRevokeBundle?: (peerId: string, bundleId: string) => Promise<void>;
 }) {
 	const target = document.createElement("div");
 	mountComponent(PeersTab, {
 		target,
-		props: { onRenamePeer: async () => {}, ...props },
+		props: {
+			trustPeers: [],
+			onRenamePeer: async () => {},
+			onSetNewSpaceDefault: async () => {},
+			onRevokeBundle: async () => {},
+			...props,
+		},
 	});
 	return target;
 }
@@ -244,5 +253,128 @@ describe("PeersTab", () => {
 
 		expect(el.textContent).toContain("API Error: 400 Bad Request");
 		expect(el.querySelector("input[type=text]")).not.toBeNull();
+	});
+
+	// Spec: specs/ui-components.md § "Peers Tab" [PEERTAB-003]
+	it("renders the granted Spaces, their bundle and the creation-time default", () => {
+		const trustPeers: PeerTrustSummary[] = [
+			{
+				granteeNodeId: PEER_A,
+				includeInNewSpaces: true,
+				grants: [
+					{
+						spaceId: "space-alpha",
+						canDiscover: true,
+						canSyncFrom: true,
+						bundleId: "bundle-1234567890",
+					},
+					{
+						spaceId: "space-beta",
+						canDiscover: true,
+						canSyncFrom: true,
+						bundleId: "bundle-1234567890",
+					},
+					{
+						spaceId: "space-gamma",
+						canDiscover: true,
+						canSyncFrom: false,
+						bundleId: "new-space:space-gamma",
+					},
+					{
+						spaceId: "space-delta",
+						canDiscover: true,
+						canSyncFrom: false,
+						bundleId: null,
+					},
+				],
+			},
+		];
+		const el = mountPeersTab({
+			peers: mockPeers,
+			peersLoading: false,
+			peersError: null,
+			trustPeers,
+			onRevokePeer: vi.fn(),
+		});
+
+		// One group per bundle, naming every Space it created.
+		expect(el.textContent).toContain("space-alpha, space-beta");
+		expect(el.textContent).toContain(`${t("peers.bundle")} bundle-1`);
+		expect(el.textContent).toContain("space-gamma");
+		expect(el.textContent).toContain(t("peers.creationDefault"));
+		expect(el.textContent).toContain("space-delta");
+		expect(el.textContent).toContain(t("peers.singleGrant"));
+
+		// The toggle state is rendered per peer, and only the toggled peer has it on.
+		const toggles = [
+			...el.querySelectorAll("input[type=checkbox]"),
+		] as HTMLInputElement[];
+		expect(toggles.length).toBe(2);
+		expect(toggles[0].checked).toBe(true);
+		expect(toggles[1].checked).toBe(false);
+	});
+
+	// Spec: specs/ui-components.md § "Peers Tab" [PEERTAB-003]
+	it("stores the creation-time default when the toggle is flipped", async () => {
+		const onSetNewSpaceDefault = vi.fn(async () => {});
+		const el = mountPeersTab({
+			peers: mockPeers,
+			peersLoading: false,
+			peersError: null,
+			onRevokePeer: vi.fn(),
+			onSetNewSpaceDefault,
+		});
+		const toggles = [
+			...el.querySelectorAll("input[type=checkbox]"),
+		] as HTMLInputElement[];
+
+		flushSync(() => {
+			toggles[1].checked = true;
+			toggles[1].dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await Promise.resolve();
+		await Promise.resolve();
+		flushSync();
+
+		expect(onSetNewSpaceDefault).toHaveBeenCalledWith(PEER_B, true);
+	});
+
+	// Spec: specs/ui-components.md § "Peers Tab" [PEERTAB-003]
+	it("revokes a whole bundle from the peer row", async () => {
+		const onRevokeBundle = vi.fn(async () => {});
+		const el = mountPeersTab({
+			peers: mockPeers,
+			peersLoading: false,
+			peersError: null,
+			trustPeers: [
+				{
+					granteeNodeId: PEER_A,
+					includeInNewSpaces: false,
+					grants: [
+						{
+							spaceId: "space-alpha",
+							canDiscover: true,
+							canSyncFrom: true,
+							bundleId: "bundle-abcdef123456",
+						},
+						{
+							spaceId: "space-beta",
+							canDiscover: true,
+							canSyncFrom: true,
+							bundleId: "bundle-abcdef123456",
+						},
+					],
+				},
+			],
+			onRevokePeer: vi.fn(),
+			onRevokeBundle,
+		});
+		const revoke = [...el.querySelectorAll("button")].find((candidate) =>
+			candidate.textContent?.includes(t("peers.revokeBundle")),
+		) as HTMLButtonElement;
+		expect(revoke).toBeTruthy();
+
+		await clickAndSettle(revoke);
+		expect(onRevokeBundle).toHaveBeenCalledWith(PEER_A, "bundle-abcdef123456");
 	});
 });

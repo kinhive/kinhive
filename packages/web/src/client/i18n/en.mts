@@ -33,6 +33,7 @@ export const en = {
 	"share.namePlaceholder": "Project docs",
 	"share.pathPlaceholder": "/data/shared/docs",
 	"share.pathRequired": "Local directory is required.",
+	"share.autoGrantTo": "These devices get access automatically:",
 
 	"join.title": "Add folder from link",
 	"join.submit": "Add",
@@ -278,6 +279,13 @@ export const en = {
 	"peers.nameSave": "Save name",
 	"peers.nameRequired": "Enter a name.",
 	"peers.nameTooLong": "A name can be at most 64 characters.",
+	"peers.trustSpaces": "Spaces with access:",
+	"peers.includeInNewSpaces": "Include in new Spaces",
+	"peers.bundle": "Bundle",
+	"peers.creationDefault": "Creation default",
+	"peers.revokeBundle": "Revoke bundle",
+	"peers.singleGrant": "Single grant",
+	"peers.trustBusy": "Saving...",
 
 	"sync.syncing": "Syncing",
 	"sync.upToDate": "Up to date",
