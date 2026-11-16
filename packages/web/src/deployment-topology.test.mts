@@ -102,6 +102,28 @@ function environmentMap(block: string): Record<string, string> {
 	return entries;
 }
 
+/** The scalar value of a direct child key of a service block (indented 4). */
+function serviceScalar(block: string, key: string): string | undefined {
+	const match = new RegExp(`^ {4}${key}:\\s*(.*)$`, "m").exec(block);
+	return match?.[1]?.trim().replace(/^"|"$/g, "");
+}
+
+/**
+ * The final build stage of a Dockerfile: the image reference of its `FROM` line
+ * and the lines after it, which is what the container actually runs.
+ */
+function finalStage(dockerfile: string): { image: string; body: string } {
+	const chunks = dockerfile.split(/^FROM\s+/m);
+	const last = chunks[chunks.length - 1] ?? "";
+	const newline = last.indexOf("\n");
+	const header = newline === -1 ? last : last.slice(0, newline);
+	const [image] = header.split(/\s+AS\s+/i);
+	return {
+		image: (image ?? "").trim(),
+		body: newline === -1 ? "" : last.slice(newline + 1),
+	};
+}
+
 /** Task blocks of an Ansible task file, keyed by their `- name:` value. */
 function taskBlocks(tasks: string): Map<string, string> {
 	const blocks = new Map<string, string>();
@@ -185,6 +207,82 @@ describe("production compose topology", () => {
 		expect(
 			subnets.filter((subnet) => subnet.includes(":") && /\/\d+$/.test(subnet)),
 		).toHaveLength(1);
+	});
+});
+
+describe("container runtime identity", () => {
+	const backendDockerfile = readRepoFile("packages/backend/Dockerfile");
+	const webDockerfile = readRepoFile("packages/web/Dockerfile");
+	const roleDefaults = readRepoFile("infra/roles/kinhive/defaults/main.yml");
+
+	/** The uid a service's `user:` resolves to, interpolation included. */
+	function resolvedUser(block: string): string | undefined {
+		const value = serviceScalar(block, "user");
+		return value === undefined ? undefined : resolveInterpolation(value);
+	}
+
+	/** True when a `user:` value names uid 0 in any of its spellings. */
+	function isRootUser(value: string): boolean {
+		return value.split(":").includes("0") || /\broot\b/.test(value);
+	}
+
+	// Spec: specs/deployment-security.md § "Container Runtime Identity" [CONTAINER-001]
+	it("runs the backend runtime stage as the distroless nonroot uid", () => {
+		const stage = finalStage(backendDockerfile);
+		expect(stage.image).toBe("gcr.io/distroless/cc-debian13:nonroot");
+		expect(stage.body).not.toMatch(/^USER\s+(0|root)\b/im);
+	});
+
+	// Spec: specs/deployment-security.md § "Container Runtime Identity" [CONTAINER-001]
+	it("sets the base image's node user in the web runtime stage", () => {
+		const stage = finalStage(webDockerfile);
+		expect(stage.image).toMatch(/^node:\$\{NODE_VERSION\}-slim$/);
+		expect(/^USER\s+(.+)$/m.exec(stage.body)?.[1] ?? "").toBe("node");
+	});
+
+	// Spec: specs/deployment-security.md § "Container Runtime Identity" [CONTAINER-001]
+	it("passes a non-zero, env-overridable uid to both application services", () => {
+		expect(serviceScalar(service("backend"), "user")).toBe(
+			"${KINHIVE_BACKEND_UID:-65532}",
+		);
+		expect(serviceScalar(service("web"), "user")).toBe(
+			"${KINHIVE_WEB_UID:-1000}",
+		);
+	});
+
+	// Spec: specs/deployment-security.md § "Container Runtime Identity" [CONTAINER-001]
+	it("never runs a compose service as uid 0", () => {
+		for (const [name, block] of services) {
+			const user = resolvedUser(block);
+			if (user === undefined) {
+				continue;
+			}
+			expect(isRootUser(user), `${name} runs as root`).toBe(false);
+			expect(
+				Number(/^\d+/.exec(user)?.[0]),
+				`${name} names no uid`,
+			).toBeGreaterThan(0);
+		}
+	});
+
+	// Spec: specs/deployment-security.md § "Container Runtime Identity" [CONTAINER-001]
+	it("gives the data volume to the uid the compose default names", () => {
+		const backendDefault = resolveInterpolation(
+			serviceScalar(service("backend"), "user") ?? "",
+		);
+		expect(backendDefault).not.toBe("");
+		expect(roleDefaults).toMatch(
+			new RegExp(`^kinhive_backend_uid: ${backendDefault}$`, "m"),
+		);
+		expect(roleDefaults).toMatch(/^kinhive_web_uid: 1000$/m);
+
+		const ownership = readRepoFile(
+			"infra/roles/kinhive/tasks/data-ownership.yml",
+		);
+		expect(ownership).toContain("{{ kinhive_backend_uid }}");
+		expect(readRepoFile("infra/roles/kinhive/tasks/main.yml")).toContain(
+			"include_tasks: data-ownership.yml",
+		);
 	});
 });
 

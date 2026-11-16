@@ -38,6 +38,14 @@
 #                       it by service name. Every /api route requires the admin
 #                       token (specs/operator-auth.md).
 #
+# Runtime identity (specs/deployment-security.md § "Container Runtime Identity"):
+#   Both application services run as a non-zero uid, passed as `user:` so a
+#   deployment can match an account instead of the image default.
+#   KINHIVE_BACKEND_UID  uid of the backend — 65532 (the image's `nonroot`)
+#                        unless set. The `kinhive` role gives the data volume to
+#                        this uid before the stack starts.
+#   KINHIVE_WEB_UID      uid of the web server — 1000 (the image's `node`).
+#
 # Images (docs/10-deployment.md § Images):
 #   The defaults are the published `latest` tags; the repository records no
 #   release digests. A deploy resolves the tag to a digest on the host and writes
@@ -49,6 +57,11 @@ services:
   backend:
     image: ${KINHIVE_BACKEND_IMAGE:-ghcr.io/kinhive/kinhive-backend:latest}
     restart: unless-stopped
+    # Non-zero uid (specs/deployment-security.md § "Container Runtime Identity").
+    # The image's `nonroot` default, overridable for a bind-mount deployment that
+    # has to match the account owning its directories; the deploy role gives the
+    # data volume to this uid.
+    user: ${KINHIVE_BACKEND_UID:-65532}
     # Bounded container logs: the default json-file driver grows until the disk
     # fills, which on a small VPS is a slow failure during a trial.
     logging:
@@ -92,6 +105,9 @@ services:
     image: ${KINHIVE_WEB_IMAGE:-ghcr.io/kinhive/kinhive-web:latest}
     command: ["node", "src/server.mts"]
     restart: unless-stopped
+    # The image's `node` uid, overridable like the backend's
+    # (specs/deployment-security.md § "Container Runtime Identity").
+    user: ${KINHIVE_WEB_UID:-1000}
     logging:
       options:
         max-size: 10m

@@ -99,6 +99,9 @@ services:
   backend:
     image: ghcr.io/kinhive/kinhive-backend:latest
     restart: unless-stopped
+    # The image's non-zero uid (65532). Either give ./data and ./sync to that uid,
+    # or run as yourself by setting KINHIVE_BACKEND_UID=$(id -u) in .env.
+    user: ${KINHIVE_BACKEND_UID:-65532}
     ports:
       # UDP, published 1:1. This is the sync plane: peers reach this node on it.
       - "20123:20123/udp"
@@ -150,15 +153,20 @@ services:
       start_period: 10s
 ```
 
-Utwórz oba katalogi przed pierwszym uruchomieniem, jako swój użytkownik:
+Utwórz oba katalogi przed pierwszym uruchomieniem i zdecyduj, który uid może do nich pisać:
 
 ```bash
 mkdir -p data sync
+# Albo uruchom backend jako siebie — oba katalogi są wtedy już Twoje:
+echo "KINHIVE_BACKEND_UID=$(id -u)" >> .env
+# …albo zostaw uid obrazu 65532 i oddaj mu katalogi (hosty linuksowe):
+sudo chown -R 65532 data sync
 ```
 
 Muszą istnieć wcześniej. Docker sam tworzy brakujące źródło bind-mountu, ale tworzy je jako
-`root` i wtedy Twój użytkownik nie może pisać do `./sync` — a tego właśnie wymaga dołączenie.
-Utworzone przez Ciebie, oba pozostają Twoje.
+`root` i wtedy ani Ty, ani kontener nie możecie do niego pisać — a tego właśnie wymaga dołączenie.
+Obraz backendu działa jako uid 65532, o ile `KINHIVE_BACKEND_UID` nie mówi inaczej, a ten uid to
+jedyna tożsamość kontenera: nie dziedziczy grup Twojego konta.
 
 | Ścieżka  | Co zawiera                                                         |
 | -------- | ------------------------------------------------------------------ |
@@ -170,10 +178,12 @@ Utworzone przez Ciebie, oba pozostają Twoje.
 kopię zapasową; odtworzony `secret.key` zachowuje tę samą tożsamość węzła, a tickety i granty są
 z nią związane.
 
-`./sync` musi być zapisywalny. Dołączony Space jest **kopią** — nie edytujesz plików właściciela i
-nic, co tu zrobisz, nie zmienia tego, co widzi właściciel. Węzeł zapisuje zsynchronizowane pliki
-jako `root` z uprawnieniami `0644`, więc możesz je czytać i sumować kontrolnie bez `sudo`, ale nie
-możesz ich edytować w miejscu; to kopia będąca mirrorem, a nie folder współdzielony.
+`./sync` musi być zapisywalny przez uid, jako który działa kontener. Dołączony Space jest
+**kopią** — nie edytujesz plików właściciela i nic, co tu zrobisz, nie zmienia tego, co widzi
+właściciel. Zsynchronizowane pliki są zapisywane z uprawnieniami `0644` pod tym uid: przy
+obrazowym 65532 nie są Twoje, więc możesz je czytać i sumować kontrolnie bez `sudo`, ale nie
+możesz ich edytować w miejscu; uruchomiony jako Ty — są Twoje, a edycja zmienia tylko Twój mirror,
+nigdy kopię właściciela.
 
 ### Dostęp do UI z innej maszyny
 
@@ -230,9 +240,10 @@ cat ./admin.token
 ```
 
 `docker compose cp` działa po stronie demona i zapisuje kopię jako Twój użytkownik, więc działa
-niezależnie od własności pliku w kontenerze. Na Linuksie podmontowany `./data` jest własnością
-`root`, a `./data/admin.token` ma uprawnienia `0600` — zwykłe `cat ./data/admin.token` odpowiada
-wtedy _permission denied_. Jeśli wolisz czytać go w miejscu, użyj `sudo cat ./data/admin.token`.
+niezależnie od własności pliku w kontenerze. `./data/admin.token` ma uprawnienia `0600` i należy do
+uid, jako który działa kontener: przy obrazowym 65532 zwykłe `cat ./data/admin.token` odpowiada
+_permission denied_, a `sudo cat ./data/admin.token` to sposób na odczyt w miejscu; gdy kontener
+działa jako Ty, plik jest Twój i zwykłe `cat` wystarcza.
 
 To token **węzła, który właśnie uruchomiłeś**. To nie jest token właściciela i token właściciela
 tu nie zadziała — każdy węzeł ma własny. Wklej go w bramkę tokena w UI, a konsola się otworzy.
@@ -575,8 +586,9 @@ Twoje konto nie ma przyznanego dostępu do odczytu pakietów. Patrz
 [Pierwsze uruchomienie i token administratora](#pierwsze-uruchomienie-i-token-administratora).
 Jeśli ustawiłeś `BACKEND_ADMIN_TOKEN`, ta wartość wygrywa z plikiem.
 
-**`cat ./data/admin.token` mówi permission denied.** Plik ma `0600` i jest własnością `root`
-wewnątrz kontenera. Odczytaj go przez `sudo` albo skopiuj jako swój użytkownik przez
+**`cat ./data/admin.token` mówi permission denied.** Plik ma `0600` i należy do uid wewnątrz
+kontenera — 65532, o ile nie ustawiłeś `KINHIVE_BACKEND_UID`. Odczytaj go przez `sudo` albo
+skopiuj jako swój użytkownik przez
 `docker compose cp backend:/data/iroh/admin.token ./admin.token`.
 
 **Dołączenie jest odrzucane jako read-only.** Ścieżka docelowa leży na mountcie, który kontener

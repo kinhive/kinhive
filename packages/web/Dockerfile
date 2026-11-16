@@ -61,6 +61,11 @@ ENV BACKEND_STATS_HOST=backend
 
 EXPOSE 3000
 
+# The base image ships `node` (uid 1000), so no useradd layer is needed. The
+# server only reads what the stages above copied, and the port it binds is
+# unprivileged (specs/deployment-security.md § "Container Runtime Identity").
+USER node
+
 WORKDIR /app/packages/web
 
 CMD ["node", "src/server.mts"]

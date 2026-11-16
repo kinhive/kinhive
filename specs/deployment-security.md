@@ -1,9 +1,10 @@
 # Deployment Security Specification
 
 Living contract for the production deployment's network perimeter: which plane is reachable
-from where, what the app authenticates, and what the host firewall guarantees. The operator
-runbook is `docs/10-deployment.md`. The HTTP credential itself is specified in
-`specs/operator-auth.md`; the P2P plane's authorization model in `specs/authorization.md`.
+from where, what the app authenticates, what uid it runs under, and what the host firewall
+guarantees. The operator runbook is `docs/10-deployment.md`. The HTTP credential itself is
+specified in `specs/operator-auth.md`; the P2P plane's authorization model in
+`specs/authorization.md`.
 
 The stack carries two planes with opposite exposure requirements: the HTTP control plane
 (`BACKEND_STATS_PORT`, the owner API) and the Iroh QUIC/UDP sync plane (`IROH_BIND_PORT`),
@@ -37,6 +38,26 @@ which peers must reach directly over the internet.
 Enforcing tests: `packages/web/src/deployment-topology.test.mts`
 (`production compose topology`), which reads `docker-compose.prod.yml` from the repository
 root.
+
+## § Container Runtime Identity
+
+Both application containers run as a non-zero uid, so a compromise of the backend or the web
+server does not begin at uid 0 on a host whose volume holds the node identity.
+
+- **CONTAINER-001 (MUST).** Neither application image defaults to root and neither compose
+  service runs as uid 0. `packages/backend/Dockerfile` builds its runtime stage from
+  `gcr.io/distroless/cc-debian13:nonroot` (uid 65532); `packages/web/Dockerfile` sets `USER node`
+  (uid 1000); `docker-compose.prod.yml` passes `user:` explicitly on `backend` and `web`,
+  env-overridable (`KINHIVE_BACKEND_UID`, `KINHIVE_WEB_UID`) and defaulting to the image uid, so
+  a bind-mount deployment can match the account that owns its directories. Docker creates a named
+  volume root-owned and an upgraded one holds a root-owned tree, so the `kinhive` role gives the
+  data volume to `KINHIVE_BACKEND_UID` — one recursive `chown` from a throwaway container, skipped
+  when every entry already belongs to it — before the stack starts. The `proxy` service is out of
+  scope: third-party, on the host network, owning the host's public port.
+
+Enforcing tests: `packages/web/src/deployment-topology.test.mts`
+(`container runtime identity`), which reads both Dockerfiles, `docker-compose.prod.yml` and the
+`kinhive` role's defaults from the repository root.
 
 ## § Delegated Auth Contract
 

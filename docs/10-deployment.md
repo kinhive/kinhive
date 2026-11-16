@@ -174,6 +174,26 @@ The deploy gate (§ Deployment gate) enforces the shape: exactly one volume moun
 `/data/iroh`, no anonymous volume anywhere in the container, and `secret.key` plus
 `tickets.sqlite3` readable from the container's `/data/iroh`.
 
+### Ownership
+
+The backend runs as a non-zero uid (`specs/deployment-security.md` § "Container Runtime
+Identity"): 65532 from the distroless `nonroot` base, or whatever `KINHIVE_BACKEND_UID` in the
+deployment's `.env` sets. The tree on the volume therefore has to be writable by that uid.
+Docker creates a fresh named volume root-owned, and a volume written by an earlier release holds
+a root-owned tree — `admin.token` is mode `0600` and `tickets.sqlite3` is opened for write, so a
+handover that only fixed the volume root would not boot. The `kinhive` role reconciles it before
+it starts the stack:
+
+1. it asks compose for the volume name (`docker compose config`), so a deployment directory that
+   was renamed keeps pointing at the volume the project actually uses;
+2. it walks the tree from a throwaway root container
+   (`find /data ! -user <uid> -print -quit`), which also creates the volume on a first deploy;
+3. only when an entry belongs to another uid does it `chown -R` the tree to the backend uid.
+
+A converged host reports no change, and the walk is a read-only pass over the tree. Changing
+`KINHIVE_BACKEND_UID` re-owns the tree on the next deploy, so the backend's own writes then carry
+the new uid. Give the same treatment to any other host directory the backend has to write.
+
 Back up the whole `<project>_backend-data` volume: it holds the node identity together with the
 tickets and entitlements that reference it. Every deploy does this before it replaces the stack
 (§ Releasing images) — the archives land in `<kinhive_dir>/backups/`, which is on the host
@@ -781,6 +801,12 @@ It builds `kinhive-backend` locally (seconds with a warm cargo cache), copies th
 binary into the running backend container at the path its `CMD` names (`docker cp`,
 works on distroless), restarts it and verifies `/api/nodeInfo` responds. The loop is
 ~2 minutes.
+
+The container runs as a non-zero uid (§ Data volume), which the hot-patch leaves alone:
+`docker cp` writes the binary root-owned with the source file's mode (`0755`), so the
+container's uid can still execute it, and the uid itself comes from `user:` in the compose
+file, which a hot-patch does not change. The restart plus the `/api/nodeInfo` poll is what
+proves the replaced binary ran.
 
 The binary is built for `x86_64-unknown-linux-musl` (fully static), so it runs
 in any container regardless of the image's glibc — the loop does not break when
