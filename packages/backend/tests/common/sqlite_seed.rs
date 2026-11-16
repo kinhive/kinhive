@@ -3,6 +3,9 @@
 //! Uses a single transaction with a prepared statement for fast bulk inserts,
 //! avoiding per-row async overhead from `MirrorStateStore::upsert_entry`.
 
+use std::collections::HashMap;
+
+use kinhive_backend::trust_reducer::{TrustCaps, TrustGrant, TrustState};
 use rusqlite::{Connection, params};
 
 /// Batch-insert mirror entries into an existing (schema-initialised) database.
@@ -163,6 +166,11 @@ pub fn batch_append_events(
 /// granter [`trust_granter_id`]`(i)`, carrying `grants_per_row` space grants.
 /// The grantee is the node that queries `list_discoverable`, so every seeded
 /// row is a candidate the endpoint must decode.
+///
+/// `state_json` is a serialized [`TrustState`], not a hand-written literal: the
+/// column is decoded back into that type by `list_all_trust_state_cache_rows`, so
+/// building the value through the domain type makes a cached-shape change break
+/// this fixture at compile time instead of as a decode error at query time.
 pub fn batch_insert_trust_state_cache(
     db_path: &std::path::Path,
     grantee: &str,
@@ -188,14 +196,24 @@ pub fn batch_insert_trust_state_cache(
 
     for i in 0..rows {
         let granter = trust_granter_id(i);
-        let mut grants = serde_json::Map::with_capacity(grants_per_row as usize);
+        let mut grants = HashMap::with_capacity(grants_per_row as usize);
         for g in 0..grants_per_row {
             grants.insert(
                 format!("space-{i:03}-{g:03}"),
-                serde_json::json!({ "can_discover": true, "can_sync_from": true }),
+                TrustGrant {
+                    capabilities: TrustCaps {
+                        can_discover: true,
+                        can_sync_from: true,
+                    },
+                    bundle_id: None,
+                },
             );
         }
-        let state_json = serde_json::json!({ "grants": grants }).to_string();
+        let state_json = serde_json::to_string(&TrustState {
+            grants,
+            ..TrustState::empty()
+        })
+        .expect("encode seed trust state");
         statement
             .execute(params![
                 format!("trust:{granter}:{grantee}"),
