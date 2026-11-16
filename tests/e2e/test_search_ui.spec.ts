@@ -577,15 +577,27 @@ test("blocks join when destination is on read-only mount", async ({ page }) => {
 });
 
 test("renders peer sessions from peers API", async ({ page }) => {
+	const namedPeerId =
+		"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678";
+	const unnamedPeerId =
+		"1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
+
 	await page.route("**/api/peers", async (route) => {
 		await route.fulfill({
 			status: 200,
 			contentType: "application/json",
 			body: JSON.stringify([
 				{
-					peerId:
-						"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
+					peerId: namedPeerId,
+					displayName: "Laptop Ani",
 					shareCount: 2,
+					connectionPath: "unknown",
+					syncState: "idle",
+					transferDirection: "download",
+				},
+				{
+					peerId: unnamedPeerId,
+					shareCount: 3,
 					connectionPath: "unknown",
 					syncState: "idle",
 					transferDirection: "download",
@@ -601,12 +613,15 @@ test("renders peer sessions from peers API", async ({ page }) => {
 	await peersResponse;
 	await page.getByRole("button", { name: "Osoby z dostępem" }).click();
 
-	await expect(
-		page.getByText(
-			"abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678abcd1234efgh5678",
-		),
-	).toBeVisible();
+	// A named peer is titled with the operator's name, never the id.
+	await expect(page.getByText("Laptop Ani")).toBeVisible();
+	await expect(page.getByText(namedPeerId)).not.toBeVisible();
 	await expect(page.getByText("2 udostępnienia")).toBeVisible();
+
+	// An unnamed peer is titled with the short form of its id.
+	await expect(page.getByText("1234567890...cdef")).toBeVisible();
+	await expect(page.getByText(unnamedPeerId)).not.toBeVisible();
+	await expect(page.getByText("3 udostępnienia")).toBeVisible();
 });
 
 test("revokes peer from peers tab", async ({ page }) => {
