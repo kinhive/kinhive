@@ -44,7 +44,13 @@
 #   KINHIVE_BACKEND_UID  uid of the backend — 65532 (the image's `nonroot`)
 #                        unless set. The `kinhive` role gives the data volume to
 #                        this uid before the stack starts.
-#   KINHIVE_WEB_UID      uid of the web server — 1000 (the image's `node`).
+#   KINHIVE_WEB_UID      uid of the web server — 65532 (the distroless `nonroot`
+#                        base; it ships no `node` account).
+#
+# Container surface (specs/deployment-security.md § "Container Surface"):
+#   `no-new-privileges`, `cap_drop: ALL` and `pids_limit` are set on both
+#   application services. Neither binds a privileged port, chowns anything or
+#   needs a capability, so the app runs unchanged with the whole set dropped.
 #
 # Images (docs/10-deployment.md § Images):
 #   The defaults are the published `latest` tags; the repository records no
@@ -62,6 +68,14 @@ services:
     # has to match the account owning its directories; the deploy role gives the
     # data volume to this uid.
     user: ${KINHIVE_BACKEND_UID:-65532}
+    # No process in the container can gain a privilege, and it starts without any
+    # capability: the app binds unprivileged ports and reads a tree it owns
+    # (specs/deployment-security.md § "Container Surface").
+    security_opt:
+      - no-new-privileges=true
+    cap_drop:
+      - ALL
+    pids_limit: 256
     # Bounded container logs: the default json-file driver grows until the disk
     # fills, which on a small VPS is a slow failure during a trial.
     logging:
@@ -103,11 +117,21 @@ services:
 
   web:
     image: ${KINHIVE_WEB_IMAGE:-ghcr.io/kinhive/kinhive-web:latest}
-    command: ["node", "src/server.mts"]
+    # The production image's ENTRYPOINT is ["/nodejs/bin/node"], so the command
+    # names the script alone. "node" as the first argument would make it exec
+    # `/nodejs/bin/node node src/server.mts`.
+    command: ["src/server.mts"]
     restart: unless-stopped
-    # The image's `node` uid, overridable like the backend's
+    # The distroless base's nonroot uid, overridable like the backend's
     # (specs/deployment-security.md § "Container Runtime Identity").
-    user: ${KINHIVE_WEB_UID:-1000}
+    user: ${KINHIVE_WEB_UID:-65532}
+    # Same drop as the backend; the web server binds an unprivileged port and
+    # writes nothing (specs/deployment-security.md § "Container Surface").
+    security_opt:
+      - no-new-privileges=true
+    cap_drop:
+      - ALL
+    pids_limit: 256
     logging:
       options:
         max-size: 10m
@@ -129,10 +153,12 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
+      # Exec form against the absolute binary: the production image has no shell
+      # to expand a command string and no `node` on PATH.
       test:
         [
           "CMD",
-          "node",
+          "/nodejs/bin/node",
           "-e",
           "fetch('http://127.0.0.1:${WEB_PORT:-3000}/api/nodeInfo').then(r=>process.exit(r.status===401?0:1)).catch(()=>process.exit(1))",
         ]

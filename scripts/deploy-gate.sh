@@ -65,6 +65,11 @@ STATE_FILE="$DIR/deploy-state.json"
 # rename; containers and images published before it still carry the old path.
 BIN_NAMES="/usr/local/bin/kinhive-backend /usr/local/bin/backend-rs"
 DEFAULT_API_PORT=46815
+# The node binary inside the web container. The production image is distroless:
+# it ships `/nodejs/bin/node` and puts no `node` on PATH, so the API probe names
+# the path instead of the command. A container running the dev flavor
+# (node:26-slim) answers to `node`; set KINHIVE_NODE_BIN=node for that one.
+NODE_BIN="${KINHIVE_NODE_BIN:-/nodejs/bin/node}"
 
 GATES=0
 FAILURES=0
@@ -386,7 +391,7 @@ api_probe() { # api_probe <path> — prints an HTTP 200 body, or nothing
     # listener to curl; ask through the web container, which shares the compose
     # network (specs/deployment-security.md § "Network Perimeter").
     [ -n "${WEB_CID:-}" ] || return 0
-    docker exec -e API_TOKEN="$TOKEN" -e API_PATH="$1" "$WEB_CID" node -e '
+    docker exec -e API_TOKEN="$TOKEN" -e API_PATH="$1" "$WEB_CID" "$NODE_BIN" -e '
 const url = `http://${process.env.BACKEND_STATS_HOST}:${process.env.BACKEND_STATS_PORT}/api/${process.env.API_PATH}`;
 fetch(url, { headers: { Authorization: `Bearer ${process.env.API_TOKEN}` } })
     .then(async (res) => {

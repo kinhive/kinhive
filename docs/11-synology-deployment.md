@@ -155,6 +155,10 @@ services:
     network_mode: host
     security_opt:
       - apparmor=unconfined
+      - no-new-privileges=true
+    cap_drop:
+      - ALL
+    pids_limit: 256
     environment:
       IROH_DATA_DIR: /data/iroh
       IROH_BIND_PORT: ${IROH_BIND_PORT:-20123}
@@ -173,11 +177,18 @@ services:
 
   web:
     image: ${KINHIVE_WEB_IMAGE:-ghcr.io/kinhive/kinhive-web:latest}
-    command: ["node", "src/server.mts"]
+    # The distroless entrypoint is /nodejs/bin/node, so the command is the script
+    # path alone (docker-compose.prod.yml sets the same).
+    command: ["src/server.mts"]
     restart: unless-stopped
+    user: ${KINHIVE_WEB_UID:-65532}
     network_mode: host
     security_opt:
       - apparmor=unconfined
+      - no-new-privileges=true
+    cap_drop:
+      - ALL
+    pids_limit: 256
     environment:
       WEB_HOST: ${WEB_HOST:-0.0.0.0}
       WEB_PORT: ${WEB_PORT:-3000}
@@ -190,7 +201,7 @@ services:
       test:
         [
           "CMD",
-          "node",
+          "/nodejs/bin/node",
           "-e",
           "fetch('http://127.0.0.1:${WEB_PORT:-3000}/api/nodeInfo').then(r=>process.exit(r.status===401?0:1)).catch(()=>process.exit(1))",
         ]
@@ -258,9 +269,9 @@ per-container opt-out, not a daemon change: nothing else on the box is affected.
 
 ### What the image runs as
 
-Both images run as a non-zero uid: the backend as **65532** (`nonroot` in the distroless base),
-the web server as **1000** (`node`). Neither is your DSM account, and a container carries no host
-groups — only that number — so two host paths need permissions for it:
+Both images run as a non-zero uid: **65532** (`nonroot` in both distroless bases — the backend's
+`cc-debian13` and the web server's `nodejs26-debian13`). Neither is your DSM account, and a
+container carries no host groups — only that number — so two host paths need permissions for it:
 
 - `<volume>/docker/kinhive/data` must be writable by 65532. It holds `secret.key`, `admin.token`
   and the stores, so a permission error at startup is this, not a volume that filled up. Hand it

@@ -26,7 +26,11 @@ generated=false
 count=0
 matched=()
 
-# Inputs of the container images and of the compose stack.
+# Inputs of the container images and of the compose stack. This scope is what
+# scripts/smoke-prod-images.sh exercises: it builds both `runtime` stages and
+# boots the production pair, which is the only check that sees a production-only
+# regression (a file the minimal image lacks, the entrypoint shape, the node path
+# a healthcheck names).
 touches_runtime() {
     case "$1" in
         docker-compose*.yml | compose-e2e.env | packages/*/Dockerfile | .dockerignore) return 0 ;;

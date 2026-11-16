@@ -15,13 +15,13 @@ kinhive_web_image_repo: "{{ kinhive_image_registry }}/kinhive/kinhive-web"
 kinhive_backend_stats_port: 46815
 kinhive_rust_log: info
 # The uids both application containers run as
-# (specs/deployment-security.md § "Container Runtime Identity"). The defaults are
-# the image uids — 65532 (`nonroot` in the distroless backend base), 1000
-# (`node` in the web base); compose passes them as `user:`, and the role gives
-# the data volume to kinhive_backend_uid. Override in the private inventory to
-# match the account that owns a bind-mount deployment's directories.
+# (specs/deployment-security.md § "Container Runtime Identity"). Both defaults are
+# 65532 — the distroless `nonroot` uid, shared by the backend and the production
+# web base; compose passes them as `user:`, and the role gives the data volume to
+# kinhive_backend_uid. Override in the private inventory to match the account
+# that owns a bind-mount deployment's directories.
 kinhive_backend_uid: 65532
-kinhive_web_uid: 1000
+kinhive_web_uid: 65532
 # Release input: a tag published for both images. `latest` (the default) deploys
 # the newest published images; `sha-<short>` or a branch tag pins that build.
 # `playbooks/rollback.yml` sets kinhive_rollback instead (docs/10-deployment.md

@@ -102,6 +102,11 @@ services:
     # The image's non-zero uid (65532). Either give ./data and ./sync to that uid,
     # or run as yourself by setting KINHIVE_BACKEND_UID=$(id -u) in .env.
     user: ${KINHIVE_BACKEND_UID:-65532}
+    security_opt:
+      - no-new-privileges=true
+    cap_drop:
+      - ALL
+    pids_limit: 256
     ports:
       # UDP, published 1:1. This is the sync plane: peers reach this node on it.
       - "20123:20123/udp"
@@ -128,6 +133,11 @@ services:
   web:
     image: ghcr.io/kinhive/kinhive-web:latest
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges=true
+    cap_drop:
+      - ALL
+    pids_limit: 256
     ports:
       # Loopback only: the UI is for this machine.
       - "127.0.0.1:3000:3000/tcp"
@@ -143,7 +153,7 @@ services:
       test:
         [
           "CMD",
-          "node",
+          "/nodejs/bin/node",
           "-e",
           "fetch('http://127.0.0.1:3000/api/nodeInfo').then(r=>process.exit(r.status===401?0:1)).catch(()=>process.exit(1))",
         ]
@@ -231,8 +241,9 @@ Pierwsze uruchomienie generuje tożsamość węzła i token administratora. Każ
 wymaga tego tokena jako `Authorization: Bearer <token>`, a UI pyta o niego, zanim cokolwiek
 pokaże.
 
-Obraz backendu jest distroless — zawiera binarkę węzła i sondę zdrowia, a żadnego shella, żadnego
-`cat`, żadnego `ls`. Token odczytaj więc z kontenera, nie przez `docker compose exec`:
+Oba obrazy są distroless — backend zawiera binarkę węzła i sondę zdrowia, web serwer środowisko
+`node` i zbudowany bundle, a żaden nie ma shella, `cat` ani `ls`. Token odczytaj więc z kontenera,
+nie przez `docker compose exec`:
 
 ```bash
 docker compose cp backend:/data/iroh/admin.token ./admin.token

@@ -113,7 +113,16 @@ triggers the workflow once master has been quiet for 3h, so images for the newes
 up to 3h after the last merge (check `gh run list --workflow CI --branch main` for the run
 covering the SHA you deploy).
 Both jobs write `ghcr.io/<repository>-backend` and `ghcr.io/<repository>-web`
-(`ghcr.io/kinhive/kinhive-backend` / `-web` here, distroless and node-slim respectively).
+(`ghcr.io/kinhive/kinhive-backend` / `-web` here).
+
+Both published images are minimal: the backend runs on `gcr.io/distroless/cc-debian13:nonroot`,
+the web server on `gcr.io/distroless/nodejs26-debian13:nonroot` — no shell, no package manager,
+no setuid binary. The web image's entrypoint is `/nodejs/bin/node`, so the compose `command:` is
+the script path alone and the healthcheck names that absolute path; a `docker exec` into either
+container needs a binary that exists in the image, not `sh`. Each Dockerfile also carries a
+`runtime-dev` flavor (`node:26-slim`, `cc-debian13:debug-nonroot`) that the compose-e2e rig and
+the tests build; `scripts/smoke-prod-images.sh` builds and boots the **production** pair, because
+a dev-flavor run cannot see a missing file in the minimal image.
 
 Never build these images on the target VPS — the Rust release build does not fit in 1 GB of RAM.
 
@@ -178,7 +187,8 @@ The deploy gate (§ Deployment gate) enforces the shape: exactly one volume moun
 
 The backend runs as a non-zero uid (`specs/deployment-security.md` § "Container Runtime
 Identity"): 65532 from the distroless `nonroot` base, or whatever `KINHIVE_BACKEND_UID` in the
-deployment's `.env` sets. The tree on the volume therefore has to be writable by that uid.
+deployment's `.env` sets. The web server uses the same uid (`KINHIVE_WEB_UID`, default 65532) but
+mounts nothing. The tree on the volume therefore has to be writable by that uid.
 Docker creates a fresh named volume root-owned, and a volume written by an earlier release holds
 a root-owned tree — `admin.token` is mode `0600` and `tickets.sqlite3` is opened for write, so a
 handover that only fixed the volume root would not boot. The `kinhive` role reconciles it before

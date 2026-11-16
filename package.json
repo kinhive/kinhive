@@ -21,6 +21,7 @@
 		"check:openapi:generated": "bash scripts/check-openapi-generated.sh",
 		"check:image-pins": "bash scripts/check-image-pins.sh",
 		"check:compose-logging": "bash scripts/check-compose-logging.sh",
+		"test:prod-images": "bash scripts/smoke-prod-images.sh",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "eslint packages/web/src/ *.mjs",
