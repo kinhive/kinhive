@@ -540,7 +540,7 @@ async fn list_peer_trust(app: &axum::Router) -> anyhow::Result<Vec<serde_json::V
     Ok(body.as_array().cloned().unwrap_or_default())
 }
 
-/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-001] [TRUST-006]
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-001] [TRUST-007]
 #[tokio::test]
 async fn bundle_grant_creates_one_edge_per_space_and_reports_the_count() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -589,7 +589,7 @@ async fn bundle_grant_creates_one_edge_per_space_and_reports_the_count() -> anyh
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-005] [TRUST-006]
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-005] [TRUST-007]
 #[tokio::test]
 async fn bundle_grant_refuses_the_whole_request_and_writes_nothing() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -727,7 +727,7 @@ async fn space_creation_grants_peers_whose_default_is_on() -> anyhow::Result<()>
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-002] [TRUST-006]
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-002] [TRUST-007]
 #[tokio::test]
 async fn revoking_one_edge_leaves_the_bundle_siblings_intact() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -779,7 +779,7 @@ async fn revoking_one_edge_leaves_the_bundle_siblings_intact() -> anyhow::Result
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-002] [TRUST-006]
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-002] [TRUST-007]
 #[tokio::test]
 async fn revoking_a_bundle_removes_exactly_the_edges_it_created() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
@@ -863,7 +863,7 @@ async fn revoking_a_bundle_removes_exactly_the_edges_it_created() -> anyhow::Res
     .await
 }
 
-/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-007]
+/// Spec: specs/authorization.md § "Trust API Contract" [TRUST-009]
 #[tokio::test]
 async fn peer_trust_view_lists_spaces_bundle_and_the_creation_time_default() -> anyhow::Result<()> {
     with_app_state(|app, _state, _dir| async move {
