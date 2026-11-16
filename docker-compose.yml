@@ -22,6 +22,28 @@
 #   4. Files should sync via direct QUIC connection
 
 services:
+  # Peer 1 data ownership ─────────────────────────────────────────────────
+  # Docker creates a named volume root-owned, and the bind roots below are
+  # created by whoever starts the stack (the Playwright runner's uid), so the
+  # non-root backend image (uid 65532) can write neither. Hand both roots over
+  # before the backend starts — the shape scripts/smoke-prod-images.sh and
+  # infra/roles/kinhive/tasks/data-ownership.yml already use. The bind root is
+  # world-writable because the host-side runner has to keep writing into the
+  # same tree; the spec chmods every directory it creates for the same reason.
+  # `.data/` is gitignored and this rig is test-only.
+  peer-1-data-init:
+    image: alpine:3
+    user: "0"
+    command: ["sh", "-c", "chown -R 65532:65532 /data && chmod 0777 /shared"]
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+    network_mode: none
+    volumes:
+      - peer-1-data:/data
+      - ${PEER1_SHARED_DIR:-${LOCAL_WORKSPACE_FOLDER:-.}/.data/compose-e2e/peer-1-shared}:/shared
+
   # Peer 1 Backend ────────────────────────────────────────────────────────
   peer-1-backend:
     image: ${BACKEND_IMAGE:-kinhive-backend}
@@ -52,6 +74,9 @@ services:
     volumes:
       - peer-1-data:/data
       - ${PEER1_SHARED_DIR:-${LOCAL_WORKSPACE_FOLDER:-.}/.data/compose-e2e/peer-1-shared}:/shared
+    depends_on:
+      peer-1-data-init:
+        condition: service_completed_successfully
     networks:
       kinhive-network:
         aliases:
@@ -63,6 +88,20 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+
+  # Peer 2 data ownership — see peer-1-data-init.
+  peer-2-data-init:
+    image: alpine:3
+    user: "0"
+    command: ["sh", "-c", "chown -R 65532:65532 /data && chmod 0777 /sync"]
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+    network_mode: none
+    volumes:
+      - peer-2-data:/data
+      - ${PEER2_SYNC_DIR:-${LOCAL_WORKSPACE_FOLDER:-.}/.data/compose-e2e/peer-2-sync}:/sync
 
   # Peer 2 Backend ────────────────────────────────────────────────────────────────────
   peer-2-backend:
@@ -90,6 +129,9 @@ services:
     volumes:
       - peer-2-data:/data
       - ${PEER2_SYNC_DIR:-${LOCAL_WORKSPACE_FOLDER:-.}/.data/compose-e2e/peer-2-sync}:/sync
+    depends_on:
+      peer-2-data-init:
+        condition: service_completed_successfully
     networks:
       kinhive-network:
         aliases:

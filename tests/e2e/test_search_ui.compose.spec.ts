@@ -53,9 +53,22 @@ function readerBackendPath(slug: string): string {
 	return `/sync/${slug}`;
 }
 
+// The backend container runs as uid 65532 while this spec runs as the host's
+// uid, and both write into the same bind roots. `mode` alone is not enough:
+// fs.mkdir applies the umask (022 on a CI runner), so a 0o777 request lands as
+// 0755 and the container cannot create entries inside. Chmod explicitly.
+async function mkdirForBoth(dir: string): Promise<void> {
+	await fs.mkdir(dir, { recursive: true });
+	await fs.chmod(dir, 0o777).catch((err: { code?: string }) => {
+		// A directory left behind by an interrupted run is owned by the
+		// container uid; the host cannot chmod it, and it does not need it.
+		if (err.code !== "EPERM" && err.code !== "EACCES") throw err;
+	});
+}
+
 test.beforeAll(async () => {
-	await fs.mkdir(peer1SharedRoot, { recursive: true });
-	await fs.mkdir(peer2SyncRoot, { recursive: true });
+	await mkdirForBoth(peer1SharedRoot);
+	await mkdirForBoth(peer2SyncRoot);
 });
 
 test.beforeEach(async ({ context }) => {
@@ -63,8 +76,9 @@ test.beforeEach(async ({ context }) => {
 });
 
 test.afterAll(async () => {
-	// Best-effort cleanup. Files written by the backend container (running as
-	// root) may be root-owned; the CI `sudo rm -rf` step handles those.
+	// Best-effort cleanup. Files the backend container (uid 65532) wrote are
+	// owned by it, and a directory it created cannot be emptied by the host;
+	// the CI `sudo rm -rf` step handles whatever is left behind.
 	// Remove only the CONTENTS of each bind-mount root, never the root
 	// directories themselves.  The compose stack holds the root's inode open via
 	// bind-mount; deleting and re-creating the root would give the host a new
@@ -93,7 +107,7 @@ test("compose: create folder and generate link @docker", async ({ page }) => {
 
 	// Create the share directory on the host; the container sees it as /shared/<slug>.
 	const shareSlug = `compose-ticket-${Date.now()}`;
-	await fs.mkdir(path.join(peer1SharedRoot, shareSlug), { recursive: true });
+	await mkdirForBoth(path.join(peer1SharedRoot, shareSlug));
 
 	await createShareViaModal(
 		page,
@@ -122,8 +136,8 @@ test("compose: syncs a file from peer one into peer two @docker", async ({
 	const ownerDir = path.join(peer1SharedRoot, shareSlug);
 	// Pre-create sync root so the backend has a writable destination.
 	const readerDir = path.join(peer2SyncRoot, shareSlug);
-	await fs.mkdir(ownerDir, { recursive: true });
-	await fs.mkdir(readerDir, { recursive: true });
+	await mkdirForBoth(ownerDir);
+	await mkdirForBoth(readerDir);
 
 	await page.goto(peer1Web);
 	await expect(page).toHaveTitle(APP_TITLE_PATTERN);
@@ -145,7 +159,7 @@ test("compose: syncs a file from peer one into peer two @docker", async ({
 	const relativeFilePath = "nested/hello.txt";
 	const ownerFilePath = path.join(ownerDir, relativeFilePath);
 	const readerFilePath = path.join(readerDir, relativeFilePath);
-	await fs.mkdir(path.dirname(ownerFilePath), { recursive: true });
+	await mkdirForBoth(path.dirname(ownerFilePath));
 	await fs.writeFile(ownerFilePath, "hello from compose peer one", "utf8");
 
 	// Wait for the watcher to publish the file rather than guessing how long
