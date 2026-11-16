@@ -281,13 +281,16 @@ Bound tests: `peer_share_revoke_removes_share_grant_only`,
 
 <!-- Informed by: [User-story-503] -->
 
-Revocation is decided on the revoking node and never announced to the revoked side. The two
+Revocation is decided and enforced on the revoking node, per request. In this tree it is also never
+announced to the revoked side — a property of the implementation, not a rule — so the two
 directions behave differently, and the difference is part of the contract rather than a gap to be
 rediscovered.
 
-- **AUTH-042 (MUST).** Revocation is enforced by the revoking node alone and is never transmitted
-  to the revoked peer: no protocol in this tree carries a trust event, and
-  `TrustEvent::SpaceTrustRevoked` is appended to the revoking node's own event store only. The
+- **AUTH-042 (MUST).** Revocation is enforced by the revoking node alone, per request, independently
+  of any signal reaching the revoked peer. Not transmitting it is a property of the current
+  implementation, not a prohibition: no protocol in this tree carries a trust event, and
+  `TrustEvent::SpaceTrustRevoked` is appended to the revoking node's own event store only. Nothing
+  forbids a future notice channel; the statement only says enforcement does not depend on one. The
   revoked peer's own trust row toward the revoker survives, so it keeps offering the revoker as a
   provider and every fetch is refused per request by `blob_auth` (`DenyNoGrant`, AUTH-007); the
   peer retries until the retry ledger parks it. What that peer observes is a content-fetch failure
@@ -304,8 +307,8 @@ rediscovered.
   Space can fetch a hash present in both. In the target protocol the equivalent signal is a
   capability-window refresh refused because the capability or an ancestor is denied (P-CAP-16),
   which ends the grant at once and keeps the revoked side in contact by construction (P-CAP-15,
-  P-CAP-25) — that mechanism, not a notice channel, is how the question is closed, which is why no
-  notice channel is planned. Bound test: `revoked_peer_sees_the_fetch_failure_and_keeps_trusting_the_owner`
+  P-CAP-25) — that mechanism, not a notice channel, is how the question is closed, which is why this
+  contract does not rely on a notice channel. Bound test: `revoked_peer_sees_the_fetch_failure_and_keeps_trusting_the_owner`
   (`packages/backend/tests/revocation_transport.rs`). <!-- invariant: AUTH-042 -->
 
 ## § Ticket Revocation Cascade

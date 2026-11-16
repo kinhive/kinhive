@@ -12,6 +12,9 @@
   recorded as `ContentFetchFailed` plus a surviving trust row on the revoked side — so a future
   change that silently makes revocation bilateral fails it. There is no new module, API shape or
   reconciliation logic to analyse, and the target-protocol answer is already decided in the issue.
+- Review follow-up: owner review on the AUTH-042 row noted that "never transmitted" is an
+  implementation choice, not a prohibition; the statement and section now say so explicitly and a
+  future notice channel is permitted as long as enforcement does not depend on it.
 - Risk check: `bash scripts/check-spec-links.sh` exits 0 (193 IDs, 0 findings, index green);
   `cargo nextest run --workspace --test-threads 2` passes (753 tests, the known
   `stalled_sync_round_does_not_wedge_a_joined_space` hang excluded); the web unit suite is green
