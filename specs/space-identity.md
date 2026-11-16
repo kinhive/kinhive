@@ -96,9 +96,9 @@ Space removal (`POST /api/shareRemove`) ends a Space on this node: it stops sync
 
 ### Removal Across Restart
 
-**SPACE-004.** Removal persists across a backend restart: a removed Space MUST NOT appear in `GET /api/sharesList`, MUST NOT re-register live doc sync, MUST NOT restart its watcher or read-sync, and its blob-share index entries MUST NOT be rebuilt at startup. The persistent removal marker is the share's `sync:` event stream reaching `AllSyncStopped`, dual-written at removal; startup resume paths MUST skip every Space carrying that marker.
+**SPACE-004.** Removal persists across a backend restart: a removed Space MUST NOT appear in `GET /api/sharesList`, MUST NOT re-register live doc sync, MUST NOT restart its watcher or read-sync, and its blob-share index entries MUST NOT be rebuilt at startup. The persistent removal marker is the share's `sync:` event stream reaching `AllSyncStopped`, dual-written at removal; startup resume paths MUST skip every Space carrying that marker. <!-- invariant: SPACE-004 -->
 
-**SPACE-011.** Removal releases the node's own storage for the Space, and does so whether or not the request asks for the user's files to be deleted: the Space's local state (its projection rows, its joined ticket and its entry in the node's Space store) is deleted, and every blob hash the Space referenced becomes a reclamation candidate under `SPACE-009`. The removal is terminal for the namespace id (`SPACE-008`), so retained bytes are data no code path can reach again. What removal MUST NOT do is touch the user's files: an owned Space's source directory stays as it is, and a joined Space's materialized files stay until a purge asks for them.
+**SPACE-011.** Removal releases the node's own storage for the Space, and does so whether or not the request asks for the user's files to be deleted: the Space's local state (its projection rows, its joined ticket and its entry in the node's Space store) is deleted, and every blob hash the Space referenced becomes a reclamation candidate under `SPACE-009`. The removal is terminal for the namespace id (`SPACE-008`), so retained bytes are data no code path can reach again. What removal MUST NOT do is touch the user's files: an owned Space's source directory stays as it is, and a joined Space's materialized files stay until a purge asks for them. <!-- invariant: SPACE-011 -->
 
 ## § Space Purge
 
@@ -108,17 +108,17 @@ Space removal (`POST /api/shareRemove`) ends a Space on this node: it stops sync
 
 1. For a joined Space only, deletes the mirrored files from its target directory
 
-**SPACE-005.** Purging a joined Space MUST delete the files the mirror materialized, prune the directories that emptied, and remove the target directory itself when nothing else is left in it. Files the user keeps beside the mirror (see § Local Mirror File Conflict Rule) MUST survive, and the target directory then stays. Neither the directory nor any sync work for the Space may reappear after a restart.
+**SPACE-005.** Purging a joined Space MUST delete the files the mirror materialized, prune the directories that emptied, and remove the target directory itself when nothing else is left in it. Files the user keeps beside the mirror (see § Local Mirror File Conflict Rule) MUST survive, and the target directory then stays. Neither the directory nor any sync work for the Space may reappear after a restart. <!-- invariant: SPACE-005 -->
 
-**SPACE-006.** Purging an owned Space MUST NOT touch its source directory; only the node's local state for the Space is deleted.
+**SPACE-006.** Purging an owned Space MUST NOT touch its source directory; only the node's local state for the Space is deleted. <!-- invariant: SPACE-006 -->
 
-**SPACE-007.** A removal or purge is local to the peer that invoked it: it does not notify other peers and does not delete data on them. A joiner purge leaves the owner's tickets and grants untouched; an owner purge does not remove the Space from its joiners, which keep a replica that can no longer sync from the owner.
+**SPACE-007.** A removal or purge is local to the peer that invoked it: it does not notify other peers and does not delete data on them. A joiner purge leaves the owner's tickets and grants untouched; an owner purge does not remove the Space from its joiners, which keep a replica that can no longer sync from the owner. <!-- invariant: SPACE-007 -->
 
-**SPACE-008.** A removed or purged Space is terminal for its namespace id on that peer: redeeming an invite for it MUST be refused with `409 Conflict` instead of silently re-importing a Space that startup would never resume.
+**SPACE-008.** A removed or purged Space is terminal for its namespace id on that peer: redeeming an invite for it MUST be refused with `409 Conflict` instead of silently re-importing a Space that startup would never resume. <!-- invariant: SPACE-008 -->
 
-**SPACE-009.** A removal reclaims the Space's blob bytes. Before the Space's local state is deleted it captures every hash the Space references — the content entries its manifest of record holds and the content hashes its mirror projection recorded — and the store then deletes exactly those hashes that no surviving Space references. A hash a surviving Space still references, and a blob held by an in-flight transfer (the blob store's temporary tags), stay in the store. Bytes orphaned by any path other than a removal are never reclaimed.
+**SPACE-009.** A removal reclaims the Space's blob bytes. Before the Space's local state is deleted it captures every hash the Space references — the content entries its manifest of record holds and the content hashes its mirror projection recorded — and the store then deletes exactly those hashes that no surviving Space references. A hash a surviving Space still references, and a blob held by an in-flight transfer (the blob store's temporary tags), stay in the store. Bytes orphaned by any path other than a removal are never reclaimed. <!-- invariant: SPACE-009 -->
 
-**SPACE-010.** Reclamation is asynchronous and logged: it must not add a synchronous sweep to the removal request. The candidate set is persisted before the Space's local state is deleted, so a reclamation interrupted by a restart resumes on the next run. If the hashes surviving Spaces reference cannot be enumerated, the run deletes nothing and keeps the candidates for a later attempt — an incomplete protection map never reaches the sweep.
+**SPACE-010.** Reclamation is asynchronous and logged: it must not add a synchronous sweep to the removal request. The candidate set is persisted before the Space's local state is deleted, so a reclamation interrupted by a restart resumes on the next run. If the hashes surviving Spaces reference cannot be enumerated, the run deletes nothing and keeps the candidates for a later attempt — an incomplete protection map never reaches the sweep. <!-- invariant: SPACE-010 -->
 
 A removal therefore guarantees both halves: the Space's blobs are no longer indexed, authorised or served, and their bytes are removed from the store unless a surviving Space references them.
 
@@ -148,8 +148,8 @@ candidate path):
 
 A Read-capability peer may keep local-only files in the same filesystem directory as the synchronized mirror. If the owner later publishes a shared file at the same relative path:
 
-1. **SPACE-001.** The application MUST NOT overwrite the peer's local-only file
-2. **SPACE-002.** The application MUST NOT silently rename either file
-3. **SPACE-003.** The application MUST raise an error-level synchronization conflict
+1. **SPACE-001.** The application MUST NOT overwrite the peer's local-only file <!-- invariant: SPACE-001 -->
+2. **SPACE-002.** The application MUST NOT silently rename either file <!-- invariant: SPACE-002 -->
+3. **SPACE-003.** The application MUST raise an error-level synchronization conflict <!-- invariant: SPACE-003 -->
 4. Synchronization for that conflicted path remains incomplete until the user resolves the conflict
 5. Unrelated paths continue syncing when safe

@@ -31,10 +31,12 @@ cd "$REPO_ROOT" || exit 1
 STRICT=0
 SPECS=specs
 SELF_TEST=0
+EMIT_DEFS=0
 for arg in "$@"; do
     case "$arg" in
         --strict) STRICT=1 ;;
         --self-test) SELF_TEST=1 ;;
+        --emit-defs) EMIT_DEFS=1 ;;
         *) SPECS="$arg" ;;
     esac
 done
@@ -45,21 +47,22 @@ ID_RE='\b[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9]{2,4}\b'
 ID_BODY='[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9]{2,4}'
 KEYWORD_RE='\b(MUST NOT|SHOULD NOT|MUST|SHOULD)\b'
 
-# Emit one statement block per line as "<file>\t<block>": consecutive
+# Emit one statement block per line as "<file>\t<line>\t<block>": consecutive
 # non-empty lines that are not a fresh list item, heading or table row form a
 # block, so a multi-line bullet / paragraph is one statement. Fenced code and
-# code spans are dropped first.
+# code spans are dropped first. The line is the block's first line, which is
+# where --emit-defs points the invariant index.
 emit_blocks() {
     awk -v f="$1" '
-        function flush() { if (buf != "") { print f "\t" buf; buf = "" } }
+        function flush() { if (buf != "") { print f "\t" start "\t" buf; buf = "" } }
         /^[[:space:]]*```/ { flush(); fence = !fence; next }
         fence { next }
         { gsub(/`[^`]*`/, "") }
         /^[[:space:]]*$/ { flush(); next }
         /^[[:space:]]*#/ { flush(); next }
-        /^[[:space:]]*\|/ { flush(); print f "\t" $0; next }
-        /^[[:space:]]*([-*]|[0-9]+\.)[[:space:]]/ { flush(); buf = $0; next }
-        { buf = (buf == "" ? $0 : buf " " $0) }
+        /^[[:space:]]*\|/ { flush(); print f "\t" FNR "\t" $0; next }
+        /^[[:space:]]*([-*]|[0-9]+\.)[[:space:]]/ { flush(); buf = $0; start = FNR; next }
+        { if (buf == "") start = FNR; buf = (buf == "" ? $0 : buf " " $0) }
         END { flush() }
     ' "$1"
 }
@@ -67,18 +70,27 @@ emit_blocks() {
 blocks=""
 for f in "$SPECS"/*.md; do
     [ -e "$f" ] || continue
+    # Both files are indexes of citations, never a place a statement is
+    # defined: conformance-audit.md is the audit procedure and findings log,
+    # specs/invariants.md is the generated invariant index.
     [ "${f##*/}" = conformance-audit.md ] && continue
+    [ "${f##*/}" = invariants.md ] && continue
     blocks+="$(emit_blocks "$f")"$'\n'
 done
 
-# Definitions, one per line: "<ID>\t<file>\t<not met 0|1>".
+# Definitions, one per line: "<ID>\t<file>\t<not met 0|1>\t<line>".
 defs="$(printf '%s' "$blocks" | awk '
-    (i = index($0, "\t")) > 0 {
-        file = substr($0, 1, i - 1); line = substr($0, i + 1)
-        notmet = (index(line, "**Not met:**") > 0)
-        while (match(line, /\*\*[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9][0-9]+/)) {
-            print substr(line, RSTART + 2, RLENGTH - 2) "\t" file "\t" notmet
-            line = substr(line, RSTART + RLENGTH)
+    {
+        i = index($0, "\t")
+        if (i == 0) next
+        file = substr($0, 1, i - 1); rest = substr($0, i + 1)
+        j = index(rest, "\t")
+        if (j == 0) next
+        line = substr(rest, 1, j - 1); text = substr(rest, j + 1)
+        notmet = (index(text, "**Not met:**") > 0)
+        while (match(text, /\*\*[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9][0-9]+/)) {
+            print substr(text, RSTART + 2, RLENGTH - 2) "\t" file "\t" notmet "\t" line
+            text = substr(text, RSTART + RLENGTH)
         }
     }')"
 
@@ -175,10 +187,18 @@ if [ "$SELF_TEST" = 1 ]; then
     exit $?
 fi
 
+# Machine-readable definition set for scripts/check-invariants.mjs:
+# "<ID>\t<file>\t<line>". One parser, two consumers — the invariant index must
+# agree with what this gate calls a statement, not with a second convention.
+if [ "$EMIT_DEFS" = 1 ]; then
+    printf '%s\n' "$defs" | awk -F'\t' 'NF >= 4 { print $1 "\t" $2 "\t" $4 }'
+    exit 0
+fi
+
 total=0
 identified=0
 declare -a unbound=()
-while IFS=$'\t' read -r f block; do
+while IFS=$'\t' read -r f _ block; do
     [ -n "$f" ] || continue
     if grep -qE "$KEYWORD_RE" <<<"$block"; then
         total=$((total + 1))
@@ -238,7 +258,7 @@ while IFS= read -r id; do
 done < <(ids)
 
 section "IDs no test cites (**Not met:** statements excluded):"
-while IFS=$'\t' read -r id file nm; do
+while IFS=$'\t' read -r id file nm _; do
     [ -n "$id" ] || continue
     if [ -n "${CITED[$id]:-}" ]; then
         cited=$((cited + 1))

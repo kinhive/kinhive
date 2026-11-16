@@ -14,7 +14,7 @@ configured. The P2P plane is out of scope — peer authorization is governed by
   mounts, and triggering compaction — and every route requires the node's admin token; there
   are no anonymous HTTP routes. Enforcing tests: `packages/backend/tests/api_admin_auth.rs`
   (`mutating_routes_require_the_token`, `every_route_is_gated_not_only_mutating_ones`). Health
-  probing is TCP-level (`health-probe` opens a socket and never issues an HTTP request).
+  probing is TCP-level (`health-probe` opens a socket and never issues an HTTP request). <!-- invariant: OPAUTH-001 -->
 - The web server is a transparent proxy: it forwards the client's `Authorization` header
   to the backend and does not hold any credential of its own. Static UI assets are public;
   data behind them is not.
@@ -30,12 +30,12 @@ configured. The P2P plane is out of scope — peer authorization is governed by
   `admin_token::tests` (`generated_tokens_are_unique_hex`, `load_or_create_admin_token_persists_token`,
   `load_or_create_admin_token_file_is_0600`, `empty_token_file_is_regenerated`,
   `token_is_scoped_to_its_data_dir`). Deleting the file mints a new token and invalidates
-  every stored client credential (UNBOUND — no test covers the rotation path).
+  every stored client credential (UNBOUND — no test covers the rotation path). <!-- invariant: OPAUTH-002 -->
 - **OPAUTH-003 (MUST).** `BACKEND_ADMIN_TOKEN` overrides the file when set to a non-empty
   value, and the override is never written to disk. Enforcing test:
   `admin_token::tests::env_override_wins_over_file`. The
   override exists for automation (e.g. an Ansible-managed deployment) that must know the
-  credential without reading the volume.
+  credential without reading the volume. <!-- invariant: OPAUTH-003 -->
 - The web UI keeps the token in `localStorage` under `kinhive.adminToken` and sends it
   as `Authorization: Bearer <token>` on every API call. When no token is stored, the UI
   shows a token gate instead of the console; when the backend answers `401`, the UI drops
@@ -49,16 +49,16 @@ matched case-insensitively and the credential must be non-empty — any other sc
 missing header, or an empty credential is rejected. Enforcing tests:
 `admin_token::tests::bearer_credential_requires_bearer_scheme`,
 `packages/backend/tests/api_admin_auth.rs` (`request_without_token_is_rejected`,
-`non_bearer_authorization_schemes_are_rejected`, `valid_token_is_accepted`).
+`non_bearer_authorization_schemes_are_rejected`, `valid_token_is_accepted`). <!-- invariant: OPAUTH-004 -->
 - **OPAUTH-005 (MUST).** Token comparison accepts exact matches only and is constant-time:
   verification never exits early on the first mismatching byte. Enforcing tests:
   `admin_token::tests::token_matches_exact_values_only` (exact-match semantics; the
   no-early-exit property is structural in `token_matches`),
-  `packages/backend/tests/api_admin_auth.rs::wrong_token_is_rejected`.
+  `packages/backend/tests/api_admin_auth.rs::wrong_token_is_rejected`. <!-- invariant: OPAUTH-005 -->
 - **OPAUTH-006 (MUST).** Rejected requests receive `401 Unauthorized` with
   `WWW-Authenticate: Bearer realm="kinhive"` and the shared error body
   `{"error": "unauthorized"}` (`ErrorResponse` in the OpenAPI contract). Enforcing test:
-  `packages/backend/tests/api_admin_auth.rs::unauthorized_body_matches_error_contract`.
+  `packages/backend/tests/api_admin_auth.rs::unauthorized_body_matches_error_contract`. <!-- invariant: OPAUTH-006 -->
 - The OpenAPI document declares the `adminToken` security scheme (HTTP bearer) as required
   for all operations.
 
@@ -69,7 +69,7 @@ missing header, or an empty credential is rejected. Enforcing tests:
   default, and explicit values are honoured as given. Enforcing tests:
   `packages/backend/src/startup.rs::tests` (`stats_bind_hosts_default_to_dual_loopback`,
   `stats_bind_hosts_honour_explicit_values`). The web proxy reaches the backend over
-  loopback, and no other host can open a socket to the control plane.
+  loopback, and no other host can open a socket to the control plane. <!-- invariant: OPAUTH-007 -->
 - Anything wider must be set explicitly and knowingly. Dual stack is the encouraged
   shape: `::` inside a container network serves both families from one socket (Linux
   dual-stack), or `0.0.0.0,::` where the platform separates the stacks

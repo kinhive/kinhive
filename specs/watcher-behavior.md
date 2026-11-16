@@ -28,12 +28,12 @@ Each watcher attempts OS-native file watching first:
 - **WATCH-004 (MUST).** A create, modify or delete on the watched root surfaces to the sync
   pipeline within the debounce window (`WATCHER_DEBOUNCE_TIME_MS`, default 500 ms).
   Enforcing test:
-  `packages/backend/tests/notify_latency.rs::notify_create_modify_delete_detected_within_500ms`.
+  `packages/backend/tests/notify_latency.rs::notify_create_modify_delete_detected_within_500ms`. <!-- invariant: WATCH-004 -->
 - **WATCH-005 (MUST).** The watcher timing configuration is `WATCHER_DEBOUNCE_TIME_MS`
   (default 500), `WATCHER_POLL_MIN_SECS` (default 10), `WATCHER_POLL_MAX_SECS` (default 120)
   and `WATCHER_POLL_BACKOFF_FACTOR` (default 2), and out-of-range values clamp to the
   nearest documented bound. Enforcing tests: `fs::watcher_config::tests`
-  (`from_env_uses_documented_defaults`, `from_env_clamps_invalid_values`).
+  (`from_env_uses_documented_defaults`, `from_env_clamps_invalid_values`). <!-- invariant: WATCH-005 -->
 
 ## § Change Detection
 
@@ -57,7 +57,7 @@ On detected changes, the watcher:
   the Space; it decides "is a directory" by stat'ing the path when the debounce window closes,
   never from the event kind, because a directory moved into the tree arrives as a rename.
   Enforcing test:
-  `packages/backend/tests/api_shares.rs::a_directory_moved_in_with_contents_is_published`.
+  `packages/backend/tests/api_shares.rs::a_directory_moved_in_with_contents_is_published`. <!-- invariant: WATCH-011 -->
 
 ## § Ignore Patterns
 
@@ -78,7 +78,7 @@ names are distinct so one word never carries two meanings depending on capabilit
   segment, and `[...]` is a character class. Exclusion of a directory excludes its whole subtree —
   a negation cannot re-include a file below an excluded directory. Enforcing tests:
   `fs::ignore_patterns::tests` (`gitignore_syntax_is_honored`,
-  `negation_re_includes_until_the_last_match`, `excluded_directories_prune_their_subtree`).
+  `negation_re_includes_until_the_last_match`, `excluded_directories_prune_their_subtree`). <!-- invariant: WATCH-001 -->
 - **WATCH-002 (MUST).** Every published path derives its share-relative key through the shared path
   normalization (`fs::watcher::normalize_relative_path_with_names`), which consults the ignore
   rules first: an excluded path yields no key and never reaches the document or `mirror_state`
@@ -86,10 +86,10 @@ names are distinct so one word never carries two meanings depending on capabilit
   re-baselines the document — newly excluded files are tombstoned, newly included files are
   ingested. Enforcing tests: `fs::watcher::tests` (`excluded_paths_yield_no_publish_key`),
   `fs::ignore_patterns::tests` (`refresh_picks_up_rule_changes`,
-  `refresh_detects_same_size_rewrite_within_single_mtime_tick`).
+  `refresh_detects_same_size_rewrite_within_single_mtime_tick`). <!-- invariant: WATCH-002 -->
 - **WATCH-003 (MUST).** The root `.kinhiveignore` is local policy and never published; nested
   files with the same name are ordinary files. Enforcing tests: `fs::ignore_patterns::tests`
-  (`ignore_file_itself_is_never_published`).
+  (`ignore_file_itself_is_never_published`). <!-- invariant: WATCH-003 -->
 - **WATCH-010 (MUST).** `.kinhive-select` is local policy at the read-mirror root: it selects what
   the node downloads and is never published or mirrored. It is an inclusion list
   (`specs/sync-reconciliation.md` SYNC-015). A write-capable share that carries one does not
@@ -99,7 +99,7 @@ names are distinct so one word never carries two meanings depending on capabilit
   `the_selection_file_is_never_selected`,
   `refresh_detects_a_same_size_rewrite_within_one_mtime_tick`),
   `packages/backend/tests/selective_sync.rs` (`the_selection_file_is_never_published`),
-  `fs::watcher::tests` (`the_selection_file_is_never_published_from_a_share_root`).
+  `fs::watcher::tests` (`the_selection_file_is_never_published_from_a_share_root`). <!-- invariant: WATCH-010 -->
 - The reserved local-only names of DOC-KEY-012 (`specs/sync-reconciliation.md`) are skipped
   independently of the ignore rules.
 
@@ -115,7 +115,7 @@ names are distinct so one word never carries two meanings depending on capabilit
   while the watcher is active. Enforcing test:
   `packages/backend/tests/api_share_removal.rs::remove_share_with_active_watcher_handles_gracefully`.
   The Start and Restore bullets are UNBOUND (no test asserts the creation-time start or the
-  startup restore).
+  startup restore). <!-- invariant: WATCH-006 -->
 
 ## § Mount Validation
 
@@ -156,7 +156,7 @@ document entries.
 baseline scan before the create request returns, so `mirror_state` holds the pre-existing
 local files before the first read-sync pass. Enforcing test:
 `packages/backend/tests/api_shares.rs::share_create_waits_for_watcher_initial_scan_before_returning`.
-The polling-fallback readiness half (first `incremental_scan()`) is UNBOUND.
+The polling-fallback readiness half (first `incremental_scan()`) is UNBOUND. <!-- invariant: WATCH-007 -->
 
 ## § Read-Only Source Roots
 
@@ -182,14 +182,14 @@ runtime question with one `access(2)` call, which reports `EROFS` on a read-only
   records every open/create/mkdir/rename/unlink/chmod/xattr call of the lifecycle process
   through an `LD_PRELOAD` probe and asserts zero mutating calls under the source root, while
   the same log shows read-only opens of the source files and the joining peer's writes under
-  its own mirror root (proof the probe was live).
+  its own mirror root (proof the probe was live). <!-- invariant: WATCH-008 -->
 - **WATCH-009 (MUST).** A Space this node owns whose root is not writable reports
   publishing-only mode instead of a sync error: `read_sync` holds phase `completed` with
   the message `Read-only source root: publishing local changes only; remote changes are
 not applied`, and no read-mirror loop starts for it. A conflict resolution that would
   write the remote version into such a root is refused with `409 Conflict` before touching
   the filesystem. Enforcing test:
-  `packages/backend/tests/read_only_source.rs::read_only_source_lifecycle_under_probe`.
+  `packages/backend/tests/read_only_source.rs::read_only_source_lifecycle_under_probe`. <!-- invariant: WATCH-009 -->
 
 The read-join case is separate. The joining node starts the read-mirror loop for its target
 root from the join handler and again at startup, and neither path runs the source-root

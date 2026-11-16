@@ -221,6 +221,17 @@ if ! bash "$SCRIPT_DIR/check-spec-ids.sh"; then
     EXIT_CODE=1
 fi
 
+# ── Invariant index (Story 500) ───────────────────────────────────────────────
+# specs/invariants.md lists every statement the specs define, with the section
+# that holds it and the tests that bind it. The definition set comes from
+# check-spec-ids.sh, so the index cannot drift from the gate's own notion of a
+# statement ID.
+
+echo ""
+if ! node "$SCRIPT_DIR/check-invariants.mjs"; then
+    EXIT_CODE=1
+fi
+
 echo ""
 if [ "$EXIT_CODE" -eq 0 ]; then
     echo "✓ Spec link audit passed: test links, section references, spec paths and statement IDs."

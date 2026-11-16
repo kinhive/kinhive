@@ -16,23 +16,23 @@ which peers must reach directly over the internet.
 - **NETPERIM-001 (MUST).** `docker-compose.prod.yml` runs `backend` and `web` on one dedicated
   bridge network (`kinhive-net`); neither service uses `network_mode: host`. The optional
   `proxy` service (Caddy, `specs/operator-auth.md` § "Limitations") stays on the host network
-  because it owns the host's public web port.
+  because it owns the host's public web port. <!-- invariant: NETPERIM-001 -->
 - **NETPERIM-002 (MUST).** Only the web container reaches the HTTP API. `backend` publishes no
   TCP port; `web` reaches it at the compose DNS name `backend`, and the in-container listener
   accepts the compose network rather than a host address. A container outside `kinhive-net`
-  has no route to `BACKEND_STATS_PORT`, and no host-level listener exists for it.
+  has no route to `BACKEND_STATS_PORT`, and no host-level listener exists for it. <!-- invariant: NETPERIM-002 -->
 - **NETPERIM-003 (MUST).** `backend` publishes exactly one port — `IROH_BIND_PORT`/udp — so the
   sync plane stays directly reachable and pinned to the forwarded port
-  (`specs/endpoint-runtime.md` § "UDP Bind Port Pinning").
+  (`specs/endpoint-runtime.md` § "UDP Bind Port Pinning"). <!-- invariant: NETPERIM-003 -->
 - **NETPERIM-004 (MUST).** `web` publishes only its `WEB_PORT`/tcp, on `WEB_PUBLISH_HOST`
   (default `127.0.0.1`): the perimeter proxy or an SSH tunnel reaches the UI, nothing else on
-  the host's network does.
+  the host's network does. <!-- invariant: NETPERIM-004 -->
 - **NETPERIM-005 (MUST).** `kinhive-net` declares `enable_ipv6: true` with explicit IPv4 and
   IPv6 `ipam` subnets, so Docker's ip6tables DNAT can carry the pinned Iroh UDP port into the
   container. A bridge network without IPv6 config hides the host's public IPv6 and the
   direct-IPv6 QUIC path — the majority of transfer traffic — degrades to relays. Both subnets
   are env-overridable (`KINHIVE_NET_V4_SUBNET`, `KINHIVE_NET_V6_*`) so a host whose routed
-  prefix overlaps the default ULA range can move the network.
+  prefix overlaps the default ULA range can move the network. <!-- invariant: NETPERIM-005 -->
 
 Enforcing tests: `packages/web/src/deployment-topology.test.mts`
 (`production compose topology`), which reads `docker-compose.prod.yml` from the repository
@@ -47,12 +47,12 @@ of people is delegated to whatever sits in front of `WEB_PORT`.
 
 - **DELEGAUTH-001 (MUST).** The web server forwards request headers to the backend verbatim, so
   a client that can reach `WEB_PORT` can supply any header it likes. The perimeter proxy
-  therefore owns header hygiene for the deployment.
+  therefore owns header hygiene for the deployment. <!-- invariant: DELEGAUTH-001 -->
 - **DELEGAUTH-002 (MUST).** The proxy contract: after a successful authentication the proxy
   sets `X-Forwarded-Proto`, `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-User`, and
   it strips `X-Forwarded-User`, `Remote-User` and `X-Auth-*` from the client request before
   setting its own. The app never reads these headers for an authorization decision; they are
-  operator signals for the proxy and its logs.
+  operator signals for the proxy and its logs. <!-- invariant: DELEGAUTH-002 -->
 
 Two postures are supported, both documented in `docs/10-deployment.md`
 § "Delegated Auth (Reverse-Proxy Integration Contract)":
@@ -78,7 +78,7 @@ method`, which asserts the verbatim forwarding).
   web port (`kinhive_web_port` = `30000+mikrus_id`, TCP) and the Iroh QUIC port
   (`kinhive_iroh_udp_port` = `20000+mikrus_id`, UDP), plus `kinhive_extra_allow_rules`. The
   allow rules are applied before the firewall is enabled, and a re-run reports no changes.
-  `kinhive_firewall_enabled: false` skips the block for hosts behind an external firewall.
+  `kinhive_firewall_enabled: false` skips the block for hosts behind an external firewall. <!-- invariant: FIREWALL-001 -->
 
 Docker publishes container ports through its own iptables chains, which accept traffic ahead of
 ufw's INPUT chain. The compose `ports:` declarations are therefore the authoritative
@@ -100,4 +100,4 @@ enable`.
   direct against 93 KB relay on IPv4 with the peer's IPv6 source dropped for the round. The
   counters are read on `DOCKER-USER`, not `INPUT`: the published UDP port is DNATed into the
   bridge network, so `INPUT` never sees the transfer. The method is recorded in
-  `docs/10-deployment.md` § "Live direct-path gate".
+  `docs/10-deployment.md` § "Live direct-path gate". <!-- invariant: LIVEGATE-001 -->

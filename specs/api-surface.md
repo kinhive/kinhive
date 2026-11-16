@@ -97,7 +97,7 @@ its cap rather than stream an unbounded body. The subscriber writes to stdout, s
 read its own history; the owner pairs the archive with
 `docker compose logs --since <collectedAt>`. The cap is 8 MiB. The response also carries
 `x-kinhive-collected-at` and a `content-disposition` filename of
-`kinhive-diagnostics-<short-sha>-<collectedAt>.zip`, so a caller can name what it saves.
+`kinhive-diagnostics-<short-sha>-<collectedAt>.zip`, so a caller can name what it saves. <!-- invariant: DIAG-001 -->
 
 The cap is a defensive bound, not a limit a request reaches: the activity ring
 (`STORE_MAX_ACTIVITY_EVENTS`, default 200) and the client-event ring
@@ -111,7 +111,7 @@ cap, and the rejection asserts both the `413` status and a body naming the obser
 capped by `DIAGNOSTICS_MAX_CLIENT_EVENTS` (default 100), dropping the oldest entry rather than
 growing, and MUST reject a body over 16 KiB with `413`. The ring MUST NOT feed the user-facing
 activity feed: the feed is a product surface, while a raw JavaScript stack trace is diagnostic
-material.
+material. <!-- invariant: DIAG-002 -->
 
 Bound tests: `packages/backend/tests/api_diagnostics.rs` (`bundle_contains_every_member`,
 `bundle_carries_no_log_and_a_collection_time`, `bundle_config_carries_no_secrets`,

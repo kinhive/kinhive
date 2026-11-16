@@ -54,13 +54,13 @@ Every incoming iroh-blobs `get`, `get_many` and `observe` request is intercepted
 
 **Trust boundary TB-BLOB** — peer blob requests (`get`, `get_many`, `observe`) reach the blob store only through this authorization. Validation contract: the (hash, requester) pair resolves to a tracked hash plus a projected peer grant for a share referencing that hash (or a hash on the `InternalBlobAllowList`), and every other combination — including a failing store — is denied. Enforcing test module: `packages/backend/tests/blob_auth_security.rs`.
 
-- **AUTH-006 (MUST).** A hash is **tracked** when a share's document manifest references it. All entry kinds count (`file:`, `meta:file:`, `meta:name`, …) — share metadata blobs are share-scoped and require the same grant as file content; nothing is implicitly internal.
-- **AUTH-007 (MUST).** A request is allowed only when the requesting peer holds a projected peer grant for at least one share referencing the hash.
-- **AUTH-008 (MUST).** A hash no share references is denied unless it sits on the explicit `InternalBlobAllowList` (empty in production).
-- **AUTH-009 (MUST).** Store errors during grant lookup deny the request (fail closed); sync retries.
-- **AUTH-010 (MUST).** The hash → share index is rebuilt from the persisted doc manifests at startup, before the router accepts connections, and kept current on every doc entry publication and sync cycle.
-- **AUTH-020 (MUST).** Authorization covers whole raw blobs only. iroh-blobs serves the range at offset 0 as the requested blob and every range at offset >= 1 as the child of a `HashSeq` root, which it reads and sends without a second authorization check — so a `get` whose selection does not address exactly its own root blob at offset 0 is refused with the permission abort instead of partially served, and a `get_many` batch is refused when a selection falls outside its own hashes (`ranges[i]` selects `hashes[i]` there) or repeats past the batch. A collection request (`GetRequest::all`) is denied with them: when collections are introduced, the denial is relaxed deliberately, with per-child authorization. Bound tests: `get_with_child_offsets_is_denied` (`packages/backend/tests/blob_auth_security.rs`), `get_must_select_the_root_blob_only` and `get_many_ranges_must_stay_inside_the_batch` (`packages/backend/src/blob_auth.rs`).
-- **AUTH-021 (MUST).** A refusal MUST NOT be attributable from the work it costs. An untracked hash and a tracked hash the peer holds no grant for run the same share-index read and the same peer grant projection before the decision is taken, and a `get_many` batch examines every hash before it is answered instead of stopping at the first refusal. Every refusal leaves as the same permission abort, so neither latency nor batch position tells a peer whether a hash is tracked or which entry failed. Allowed requests keep one share-index read and one grant projection. Bound tests: `deny_paths_do_equal_work`, `get_many_examines_every_hash_before_denying` (`packages/backend/tests/blob_auth_security.rs`).
+- **AUTH-006 (MUST).** A hash is **tracked** when a share's document manifest references it. All entry kinds count (`file:`, `meta:file:`, `meta:name`, …) — share metadata blobs are share-scoped and require the same grant as file content; nothing is implicitly internal. <!-- invariant: AUTH-006 -->
+- **AUTH-007 (MUST).** A request is allowed only when the requesting peer holds a projected peer grant for at least one share referencing the hash. <!-- invariant: AUTH-007 -->
+- **AUTH-008 (MUST).** A hash no share references is denied unless it sits on the explicit `InternalBlobAllowList` (empty in production). <!-- invariant: AUTH-008 -->
+- **AUTH-009 (MUST).** Store errors during grant lookup deny the request (fail closed); sync retries. <!-- invariant: AUTH-009 -->
+- **AUTH-010 (MUST).** The hash → share index is rebuilt from the persisted doc manifests at startup, before the router accepts connections, and kept current on every doc entry publication and sync cycle. <!-- invariant: AUTH-010 -->
+- **AUTH-020 (MUST).** Authorization covers whole raw blobs only. iroh-blobs serves the range at offset 0 as the requested blob and every range at offset >= 1 as the child of a `HashSeq` root, which it reads and sends without a second authorization check — so a `get` whose selection does not address exactly its own root blob at offset 0 is refused with the permission abort instead of partially served, and a `get_many` batch is refused when a selection falls outside its own hashes (`ranges[i]` selects `hashes[i]` there) or repeats past the batch. A collection request (`GetRequest::all`) is denied with them: when collections are introduced, the denial is relaxed deliberately, with per-child authorization. Bound tests: `get_with_child_offsets_is_denied` (`packages/backend/tests/blob_auth_security.rs`), `get_must_select_the_root_blob_only` and `get_many_ranges_must_stay_inside_the_batch` (`packages/backend/src/blob_auth.rs`). <!-- invariant: AUTH-020 -->
+- **AUTH-021 (MUST).** A refusal MUST NOT be attributable from the work it costs. An untracked hash and a tracked hash the peer holds no grant for run the same share-index read and the same peer grant projection before the decision is taken, and a `get_many` batch examines every hash before it is answered instead of stopping at the first refusal. Every refusal leaves as the same permission abort, so neither latency nor batch position tells a peer whether a hash is tracked or which entry failed. Allowed requests keep one share-index read and one grant projection. Bound tests: `deny_paths_do_equal_work`, `get_many_examines_every_hash_before_denying` (`packages/backend/tests/blob_auth_security.rs`). <!-- invariant: AUTH-021 -->
 
 ## § Whitelist and Trust Persistence
 
@@ -96,11 +96,11 @@ Access obtained through a ticket can be passed on. The rules below are pinned
 by three-peer scenarios (`packages/backend/tests/three_peer_transitivity.rs`),
 not assumed.
 
-- **AUTH-015 (MUST).** A joiner may issue a ticket for a Space it joined, and every ticket it mints is Read-mode: re-shared access never exceeds the re-sharer's own capability, so no chain through non-owners reaches Write. Bound tests: `read_joiner_re_share_outcome_is_pinned`, `access_through_read_joiner_never_exceeds_read`.
-- **AUTH-016 (MUST).** Revocation is local to the revoking node. Revoking the peer a third peer obtained access through removes that peer's grants and whitelist entry on the revoker, while the second-generation grant keeps working across the enforcement sweep and restarts of every peer. An isolated re-share edge is never reached by an upstream revocation (AUTH-037); delegated minting — the only chain that cascades (P-CAP-13) — does not exist in this tree yet. Bound test: `revoking_the_middle_peer_does_not_cascade_to_third_peer`.
-- **AUTH-017 (MUST).** A read-only joiner serves blobs it holds under the same blob-level authorization as the owner: any peer holding a projected grant for a share that references the hash may fetch it from any provider, owner or joiner. Bound test: `read_joiner_serves_held_content_after_owner_departs`.
-- **AUTH-018 (MUST).** A peer without a projected grant is refused by every provider, owner and joiner alike, both at the authorization gate and on the blob wire, and the bytes never reach its store. Bound test: `unauthorized_peer_is_refused_by_owner_and_read_joiner`.
-- **AUTH-031 (MUST).** The owner A of Space S observes a peer C only through something C did that names S: C's own traffic to A under a grant naming S, or a `can_discover` grant from C to A whose `spaceId` is S. Nothing a third party does can reveal C to A — neither a re-share through B, nor C's traffic to B, nor B's grants to C. **Not met:** three channels carry an identity past that rule. A blob request names no Space, so a fetch is authorized by hash across every share instead of for the Space that grants it (#304). Docs sync has no per-Space admission gate, so a peer admitted to the Space's namespace — which every re-shared peer holds — can sync the Space with the owner. The Space's sync swarm is one gossip topic, and iroh-gossip's HyParView forwards a `Join` to its active view, so an owner learns a downstream peer's node id when that peer subscribes. No test is bound while the statement is unmet; each blocker closes on its own story.
+- **AUTH-015 (MUST).** A joiner may issue a ticket for a Space it joined, and every ticket it mints is Read-mode: re-shared access never exceeds the re-sharer's own capability, so no chain through non-owners reaches Write. Bound tests: `read_joiner_re_share_outcome_is_pinned`, `access_through_read_joiner_never_exceeds_read`. <!-- invariant: AUTH-015 -->
+- **AUTH-016 (MUST).** Revocation is local to the revoking node. Revoking the peer a third peer obtained access through removes that peer's grants and whitelist entry on the revoker, while the second-generation grant keeps working across the enforcement sweep and restarts of every peer. An isolated re-share edge is never reached by an upstream revocation (AUTH-037); delegated minting — the only chain that cascades (P-CAP-13) — does not exist in this tree yet. Bound test: `revoking_the_middle_peer_does_not_cascade_to_third_peer`. <!-- invariant: AUTH-016 -->
+- **AUTH-017 (MUST).** A read-only joiner serves blobs it holds under the same blob-level authorization as the owner: any peer holding a projected grant for a share that references the hash may fetch it from any provider, owner or joiner. Bound test: `read_joiner_serves_held_content_after_owner_departs`. <!-- invariant: AUTH-017 -->
+- **AUTH-018 (MUST).** A peer without a projected grant is refused by every provider, owner and joiner alike, both at the authorization gate and on the blob wire, and the bytes never reach its store. Bound test: `unauthorized_peer_is_refused_by_owner_and_read_joiner`. <!-- invariant: AUTH-018 -->
+- **AUTH-031 (MUST).** The owner A of Space S observes a peer C only through something C did that names S: C's own traffic to A under a grant naming S, or a `can_discover` grant from C to A whose `spaceId` is S. Nothing a third party does can reveal C to A — neither a re-share through B, nor C's traffic to B, nor B's grants to C. **Not met:** three channels carry an identity past that rule. A blob request names no Space, so a fetch is authorized by hash across every share instead of for the Space that grants it (#304). Docs sync has no per-Space admission gate, so a peer admitted to the Space's namespace — which every re-shared peer holds — can sync the Space with the owner. The Space's sync swarm is one gossip topic, and iroh-gossip's HyParView forwards a `Join` to its active view, so an owner learns a downstream peer's node id when that peer subscribes. No test is bound while the statement is unmet; each blocker closes on its own story. <!-- invariant: AUTH-031 -->
 
 ## § Transitive Re-Share Write Forward
 
@@ -115,15 +115,15 @@ domain; the upward hop depends on the re-sharer's own access to the Space.
 Edges are event-sourced on `edge:*` streams, so revocation is recorded rather
 than deleted.
 
-- **AUTH-032 (MUST).** A node may grant a downstream peer `Read` or `Write` on a Space through a re-share edge without holding the Space's namespace secret, and without an ownership check: a read-only joiner grants `Write` while it holds only `Read`. Admission never consults the iroh namespace capability. Bound test: `read_joiner_offers_write_edge_without_reaching_the_owner`.
-- **AUTH-033 (MUST).** An invite created without an explicit edge capability offers `Read`; `Write` is a deliberate per-invite grant. The default leaves every invite-only-Read scenario unchanged. Bound test: `re_share_invite_defaults_to_a_read_edge`.
-- **AUTH-034 (MUST).** A write operation is admitted only when the connecting peer holds a live `Write` edge for the named Space, resolved from the QUIC/TLS peer id rather than from the payload, and a refusal happens before any filesystem or store write. An edge-projection read failure fails closed. Bound test: `write_forward_without_an_active_edge_is_denied_before_disk`.
-- **AUTH-035 (MUST).** An admitted operation is applied in the re-sharer's own mirror domain through handle-bound `SafeRoot` containment (DOC-KEY-006, DOC-KEY-007) — refusing symlinks and streaming stored blobs to fresh temporary inodes without materializing full files in RAM — and recorded against the edge's provenance author. Where the re-sharer's own access to the Space is read-only, the change does not enter the shared namespace at all and no app-level side channel carries it upward. Bound tests: `downstream_write_stays_in_the_resharers_domain_when_upstream_is_read`, `downstream_write_and_delete_refuse_symlink_escape`, `downstream_put_never_writes_through_outside_hardlink`.
-- **AUTH-036 (MUST).** Where the re-sharer's own access to the Space is write, a downstream-origin change is republished into the shared namespace authored by the re-sharer's per-space author, never by the original writer, so the upstream owner observes only the re-sharer's authorship. Bound test: `downstream_write_is_republished_as_the_resharers_own_author`.
-- **AUTH-037 (MUST).** A re-share edge is isolated by default: revoking the re-sharer's own upstream access neither revokes nor disables the edges it issued, and those edges survive restarts. Cascade is confined to delegated-mint chains (P-CAP-13, not implemented in this tree), never to an isolated re-share. Bound test: `revoking_the_upstream_peer_leaves_the_downstream_edge_active`.
-- **AUTH-038 (MUST).** A `put` operation is applied only when its content is obtainable from the payload's hash — locally, or from the sender — and the declared size matches; otherwise it is refused instead of applied with missing bytes. The publisher registers `(space, hash)` in its blob share index before sending. Bound test: `write_op_for_unregistered_content_is_refused`.
-- **AUTH-039 (MUST).** Per-hop privacy holds: every node's `/api/peers`, `/api/sharePeers` and trust views reflect only its own grants and trust pairs, so an owner observes a downstream peer only through a direct grant naming that Space. A re-share edge never becomes a grant, a peer-list entry or a trust pair on any upstream node. Bound test: `read_joiner_offers_write_edge_without_reaching_the_owner`.
-- **AUTH-040 (MUST).** Every ticket minted at any hop of a re-share chain is Read-mode at the transport layer, including tickets minted by a node that holds write access upstream, so the namespace secret never crosses a re-share boundary. Bound test: `every_re_share_ticket_is_read_mode_at_the_transport_layer`.
+- **AUTH-032 (MUST).** A node may grant a downstream peer `Read` or `Write` on a Space through a re-share edge without holding the Space's namespace secret, and without an ownership check: a read-only joiner grants `Write` while it holds only `Read`. Admission never consults the iroh namespace capability. Bound test: `read_joiner_offers_write_edge_without_reaching_the_owner`. <!-- invariant: AUTH-032 -->
+- **AUTH-033 (MUST).** An invite created without an explicit edge capability offers `Read`; `Write` is a deliberate per-invite grant. The default leaves every invite-only-Read scenario unchanged. Bound test: `re_share_invite_defaults_to_a_read_edge`. <!-- invariant: AUTH-033 -->
+- **AUTH-034 (MUST).** A write operation is admitted only when the connecting peer holds a live `Write` edge for the named Space, resolved from the QUIC/TLS peer id rather than from the payload, and a refusal happens before any filesystem or store write. An edge-projection read failure fails closed. Bound test: `write_forward_without_an_active_edge_is_denied_before_disk`. <!-- invariant: AUTH-034 -->
+- **AUTH-035 (MUST).** An admitted operation is applied in the re-sharer's own mirror domain through handle-bound `SafeRoot` containment (DOC-KEY-006, DOC-KEY-007) — refusing symlinks and streaming stored blobs to fresh temporary inodes without materializing full files in RAM — and recorded against the edge's provenance author. Where the re-sharer's own access to the Space is read-only, the change does not enter the shared namespace at all and no app-level side channel carries it upward. Bound tests: `downstream_write_stays_in_the_resharers_domain_when_upstream_is_read`, `downstream_write_and_delete_refuse_symlink_escape`, `downstream_put_never_writes_through_outside_hardlink`. <!-- invariant: AUTH-035 -->
+- **AUTH-036 (MUST).** Where the re-sharer's own access to the Space is write, a downstream-origin change is republished into the shared namespace authored by the re-sharer's per-space author, never by the original writer, so the upstream owner observes only the re-sharer's authorship. Bound test: `downstream_write_is_republished_as_the_resharers_own_author`. <!-- invariant: AUTH-036 -->
+- **AUTH-037 (MUST).** A re-share edge is isolated by default: revoking the re-sharer's own upstream access neither revokes nor disables the edges it issued, and those edges survive restarts. Cascade is confined to delegated-mint chains (P-CAP-13, not implemented in this tree), never to an isolated re-share. Bound test: `revoking_the_upstream_peer_leaves_the_downstream_edge_active`. <!-- invariant: AUTH-037 -->
+- **AUTH-038 (MUST).** A `put` operation is applied only when its content is obtainable from the payload's hash — locally, or from the sender — and the declared size matches; otherwise it is refused instead of applied with missing bytes. The publisher registers `(space, hash)` in its blob share index before sending. Bound test: `write_op_for_unregistered_content_is_refused`. <!-- invariant: AUTH-038 -->
+- **AUTH-039 (MUST).** Per-hop privacy holds: every node's `/api/peers`, `/api/sharePeers` and trust views reflect only its own grants and trust pairs, so an owner observes a downstream peer only through a direct grant naming that Space. A re-share edge never becomes a grant, a peer-list entry or a trust pair on any upstream node. Bound test: `read_joiner_offers_write_edge_without_reaching_the_owner`. <!-- invariant: AUTH-039 -->
+- **AUTH-040 (MUST).** Every ticket minted at any hop of a re-share chain is Read-mode at the transport layer, including tickets minted by a node that holds write access upstream, so the namespace secret never crosses a re-share boundary. Bound test: `every_re_share_ticket_is_read_mode_at_the_transport_layer`. <!-- invariant: AUTH-040 -->
 
 ## § Entitlement Model
 
@@ -150,13 +150,13 @@ Entitlement state is materialized from the event log into ticket projections.
 
 When a joiner calls `shareJoin` with an `entitlementId`:
 
-1. **AUTH-001.** The entitlement MUST exist in the projection and not be expired or revoked (claimability per state is settled by the Entitlement Lifecycle matrix below). An unbound pending entitlement past its link deadline counts as expired and the claim is denied with `invite link expired`; a bound entitlement keeps the link it redeemed (`specs/ticket-lifecycle.md` § "Invite Link Lifetime")
+1. **AUTH-001.** The entitlement MUST exist in the projection and not be expired or revoked (claimability per state is settled by the Entitlement Lifecycle matrix below). An unbound pending entitlement past its link deadline counts as expired and the claim is denied with `invite link expired`; a bound entitlement keeps the link it redeemed (`specs/ticket-lifecycle.md` § "Invite Link Lifetime") <!-- invariant: AUTH-001 -->
 2. If `grantee_node_id` is NULL, an `EntitlementClaimed` event binds it to the joiner's nodeId
-3. **AUTH-002.** If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected
-4. **AUTH-019.** The issued ticket's own Cedar policy MUST be evaluated before every claim, identically on the local join path and on the remote entitlement-claim ALPN, with `useCount` set to the ticket's projected consumer count (`projected_consumer_count`, never the record's stale `use_count`); a consumer already bound to the ticket is judged with `useCount = 0`, so its re-claim stays idempotent and consumes no further slot. A ticket with no stored policy denies on both paths, and a failed consumer-count lookup denies too — absence is never a licence (AUTH-009 is the same rule for blob requests). Constraints tightened after issue reach both paths through this gate because the ticket policy is regenerated from the current constraint set (`specs/ticket-lifecycle.md` § "Ticket Constraint Updates"). Bound tests: `ticket_consumed_by_a_join_denies_a_remote_claim_on_a_reissued_entitlement`, `remote_claim_follows_constraints_tightened_after_issue`, `reclaim_by_the_bound_node_stays_idempotent`, `ticket_without_policy_denies_remote_claim`, `step1_rejects_ticket_without_policy`
-5. **AUTH-003.** The entitlement's Cedar policy MUST be evaluated on every claim, identically on the local join path and on the remote entitlement-claim ALPN
-6. **AUTH-004.** On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — use-count exhaustion gates new claims only and MUST NOT cascade into grant revocation, so the grant of an already-claimed join stays valid (expiry is different: it additionally cascades into grant revocation at the enforcement sweep — § Periodic Authorization Enforcement)
-7. **AUTH-005.** Claims sharing an issued ticket MUST be serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner. The per-ticket lock registry MUST hold an entry for a ticket only while a claim holds that ticket's lock, so a node that has served many tickets carries no lock for the ones it finished. Bound tests: `concurrent_claims_grant_exactly_one_node`, `racing_claims_on_one_handler_bind_exactly_one_node`, `claim_locks_are_reclaimed_after_claims_complete`, `entries_disappear_after_each_claim_completes`, `contention_never_yields_two_locks_for_one_ticket`
+3. **AUTH-002.** If `grantee_node_id` is already set, it MUST match the requester — otherwise the join is rejected <!-- invariant: AUTH-002 -->
+4. **AUTH-019.** The issued ticket's own Cedar policy MUST be evaluated before every claim, identically on the local join path and on the remote entitlement-claim ALPN, with `useCount` set to the ticket's projected consumer count (`projected_consumer_count`, never the record's stale `use_count`); a consumer already bound to the ticket is judged with `useCount = 0`, so its re-claim stays idempotent and consumes no further slot. A ticket with no stored policy denies on both paths, and a failed consumer-count lookup denies too — absence is never a licence (AUTH-009 is the same rule for blob requests). Constraints tightened after issue reach both paths through this gate because the ticket policy is regenerated from the current constraint set (`specs/ticket-lifecycle.md` § "Ticket Constraint Updates"). Bound tests: `ticket_consumed_by_a_join_denies_a_remote_claim_on_a_reissued_entitlement`, `remote_claim_follows_constraints_tightened_after_issue`, `reclaim_by_the_bound_node_stays_idempotent`, `ticket_without_policy_denies_remote_claim`, `step1_rejects_ticket_without_policy` <!-- invariant: AUTH-019 -->
+5. **AUTH-003.** The entitlement's Cedar policy MUST be evaluated on every claim, identically on the local join path and on the remote entitlement-claim ALPN <!-- invariant: AUTH-003 -->
+6. **AUTH-004.** On success, projected `use_count` increments; once `use_count` reaches `max_uses` further claims are denied — use-count exhaustion gates new claims only and MUST NOT cascade into grant revocation, so the grant of an already-claimed join stays valid (expiry is different: it additionally cascades into grant revocation at the enforcement sweep — § Periodic Authorization Enforcement) <!-- invariant: AUTH-004 -->
+7. **AUTH-005.** Claims sharing an issued ticket MUST be serialized (per-ticket lock) and every projection is re-read under it, so a concurrent claimant is rejected at step 2/3 instead of racing the binding; `GrantCreated` is emitted only for the binding winner. The per-ticket lock registry MUST hold an entry for a ticket only while a claim holds that ticket's lock, so a node that has served many tickets carries no lock for the ones it finished. Bound tests: `concurrent_claims_grant_exactly_one_node`, `racing_claims_on_one_handler_bind_exactly_one_node`, `claim_locks_are_reclaimed_after_claims_complete`, `entries_disappear_after_each_claim_completes`, `contention_never_yields_two_locks_for_one_ticket` <!-- invariant: AUTH-005 -->
 
 ### Entitlement Lifecycle Matrix
 
@@ -182,7 +182,7 @@ restores state by event replay (§ "Whitelist and Trust Persistence";
 - **JOIN-001 (MUST).** `POST /api/invites/redeem` with an invite string whose source nodes
   include this node answers `400 Bad Request` with an error naming the self-join — a node
   never joins a Space it already owns through its own invite. Enforcing test:
-  `packages/backend/tests/api_invites.rs::redeem_own_invite_returns_bad_request`.
+  `packages/backend/tests/api_invites.rs::redeem_own_invite_returns_bad_request`. <!-- invariant: JOIN-001 -->
 
 Self-join rejection is the check named by the AUTH-014 order of checks below. A consumer
 re-joining through an already-bound ticket is a re-join, not a self-join, and the remote
@@ -213,7 +213,7 @@ this ticket`, any ticket record whose space differs from the invite's `spaceId` 
   `share_join_rejects_entitlement_from_different_space_when_ticket_string_differs`
   (`packages/backend/tests/api_authorization.rs`),
   `step1_rejects_entitlement_fallback_for_another_space`
-  (`packages/backend/tests/join_pipeline_tests.rs`).
+  (`packages/backend/tests/join_pipeline_tests.rs`). <!-- invariant: AUTH-014 -->
 
 ## § Peer Revocation
 
@@ -279,16 +279,16 @@ for free and needs no SQL migration, because `PeerAccessState` is stored as `sta
 - **PEERLABEL-001 (MUST).** `POST /api/peers/label` with `{ peerId, label }` stores the label and
   returns `{ peerId, displayName }`; `label: null` clears it. The stored value is trimmed, and a
   label that is empty after trimming, longer than 64 characters, or carrying a control character is
-  refused with `400` and leaves the stored label unchanged. The bound counts characters, not bytes.
+  refused with `400` and leaves the stored label unchanged. The bound counts characters, not bytes. <!-- invariant: PEERLABEL-001 -->
 - **PEERLABEL-002 (MUST).** `GET /api/peers` and `GET /api/sharePeers` report the label as
   `displayName`. The field is omitted when no label is set, so a client distinguishes "unnamed"
-  from an empty name.
+  from an empty name. <!-- invariant: PEERLABEL-002 -->
 - **PEERLABEL-003 (MUST).** One label per device, not per share: the stream is keyed by node id
-  alone, so renaming a device renames it everywhere it appears.
+  alone, so renaming a device renames it everywhere it appears. <!-- invariant: PEERLABEL-003 -->
 - **PEERLABEL-004 (MUST).** The label outlives the grants that created the device. Revoking a
   device's last grant hides it from both listings — they enumerate peers with an active grant —
   but the label stays on the stream, so re-granting the same node id restores the name with no
-  re-entry. Labels are never garbage-collected on revoke.
+  re-entry. Labels are never garbage-collected on revoke. <!-- invariant: PEERLABEL-004 -->
 
 Bound tests: `packages/backend/tests/api_peers.rs` §
 `peer_label_round_trips_through_both_listings`, § `peer_label_clear_removes_the_field`, §
@@ -321,18 +321,18 @@ On each enforcement cycle:
   work. Bound tests: `expiry_cascade_runs_once_per_entitlement`,
   `claimed_entitlement_past_access_window_cascades_once` and
   `bound_pending_entitlement_past_access_window_cascades_once`
-  (`packages/backend/tests/api_grants.rs`).
+  (`packages/backend/tests/api_grants.rs`). <!-- invariant: AUTH-011 -->
 - **AUTH-012.** The terminal marker MUST be derived from the event log, so it survives a
   projection rebuild: a sweep after `rebuild_projection_caches()` stays quiet and the
   projected entitlement keeps `Expired` with its expiry processed. Bound test:
-  `expiry_terminal_marker_survives_projection_rebuild` (`packages/backend/tests/api_grants.rs`).
+  `expiry_terminal_marker_survives_projection_rebuild` (`packages/backend/tests/api_grants.rs`). <!-- invariant: AUTH-012 -->
 - **AUTH-013.** The deadline-aware wake schedule MUST only consider deadlines in the
   future (`next_entitlement_expiry`); a spent redemption deadline MUST NOT wake the loop —
   only a claimed entitlement can still carry one (a pending one projects as `expired`) and
   the fallback sweep covers it. This keeps the loop from busy-spinning on a deadline no
   sweep can clear. Bound tests: `next_entitlement_expiry_skips_spent_claimed_deadlines`
   and `next_entitlement_expiry_tracks_pending_deadline`
-  (`packages/backend/tests/projection_cache_tests.rs`).
+  (`packages/backend/tests/projection_cache_tests.rs`). <!-- invariant: AUTH-013 -->
 - **AUTH-022 (MUST NOT).** Revoking a peer — directly, for one share, or through a
   ticket/entitlement cascade — MUST NOT close its live transport connections in Open mode.
   Grant removal is the enforcement boundary there: every new blob request is refused
@@ -353,7 +353,7 @@ On each enforcement cycle:
   `revoked_peer_in_open_mode_keeps_its_connection_and_new_fetch_is_denied`
   (`packages/backend/tests/revocation_transport.rs`) on real endpoints: a joined peer, revoked,
   keeps its connection while a blob published after the revocation is refused and never
-  reaches its store.
+  reaches its store. <!-- invariant: AUTH-022 -->
 
 This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked within seconds of expiry without manual intervention.
 
@@ -402,7 +402,7 @@ Carol discovers Bob on Space X when:
 1. Bob has issued a trust grant with `can_discover: true` for Carol on Space X
 2. Bob holds content for Space X
 
-- **TRUST-006 (MUST).** A peer is never discoverable unless it granted discoverability itself: only a `can_discover` grant from that peer to the observer, naming that Space, makes it discoverable there. No third party can reveal a peer's existence. **Not met:** the second sentence does not hold on the wire; the channels that carry a peer's identity outside its own grants are named in AUTH-031 and its blockers (#304, docs-sync admission, the Space's gossip topic).
+- **TRUST-006 (MUST).** A peer is never discoverable unless it granted discoverability itself: only a `can_discover` grant from that peer to the observer, naming that Space, makes it discoverable there. No third party can reveal a peer's existence. **Not met:** the second sentence does not hold on the wire; the channels that carry a peer's identity outside its own grants are named in AUTH-031 and its blockers (#304, docs-sync admission, the Space's gossip topic). <!-- invariant: TRUST-006 -->
 
 ### Event-Sourced State
 
@@ -473,25 +473,25 @@ canSyncFrom}` creates the grant for (grantee, space) or updates its
   An empty `granteeNodeId` or `spaceId` answers `400`. Enforcing tests:
   `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
   `trust_grant_update_changes_caps`, `trust_grant_validation_rejects_empty_fields`,
-  `trust_multiple_spaces_per_peer`).
+  `trust_multiple_spaces_per_peer`). <!-- invariant: TRUST-001 -->
 - **TRUST-002 (MUST).** `DELETE /api/trust/grant` with `{granteeNodeId, spaceId}` revokes
   that grant and answers `200` with `{"ok":true,"revoked":<bool>}`; a pair with no grant
   answers `200` with `revoked:false`. Enforcing tests: `packages/backend/tests/api_trust.rs`
-  (`trust_revoke_removes_grant`, `trust_revoke_nonexistent_returns_false`).
+  (`trust_revoke_removes_grant`, `trust_revoke_nonexistent_returns_false`). <!-- invariant: TRUST-002 -->
 - **TRUST-003 (MUST).** `GET /api/trust/grants` answers `200` with exactly this node's
   outgoing grants — one row per (grantee, space) carrying the two capability flags
   (`canDiscover`, `canSyncFrom`).
   Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
-  `trust_multiple_spaces_per_peer`).
+  `trust_multiple_spaces_per_peer`). <!-- invariant: TRUST-003 -->
 - **TRUST-004 (MUST).** `GET /api/trust/discoverable` answers `200` with the grants other
   peers have issued to this node where `canDiscover` is set — one row per (granter, space)
   carrying `canSyncFrom`. Enforcing test:
-  `packages/backend/tests/api_trust.rs::discoverable_lists_inbound_can_discover_grants`.
+  `packages/backend/tests/api_trust.rs::discoverable_lists_inbound_can_discover_grants`. <!-- invariant: TRUST-004 -->
 - **TRUST-005 (MUST).** A trust grant names exactly one Space: `spaceId` is a single Space
   identifier, and a wildcard (`"*"`) is not a grant. A capability check resolves the grant for
   the Space the operation names and never unions in a grant made for another Space. **Not met:**
   `POST /api/trust/grant` accepts `spaceId: "*"` and § "Wildcard Trust" resolves it across every
-  Space the granter holds or will hold; retiring wildcards from the trust and sync paths is #306.
+  Space the granter holds or will hold; retiring wildcards from the trust and sync paths is #306. <!-- invariant: TRUST-005 -->
 
 ## § Event Compaction
 
