@@ -22,6 +22,8 @@ pub struct CreatedShare {
     pub name: String,
     pub created_at: String,
     pub root_path: Option<String>,
+    /// Peers that received an edge for this Space from their creation-time default.
+    pub auto_granted_peers: Vec<String>,
 }
 
 /// Create a new share (space): iroh doc + metadata + optional bidirectional sync.
@@ -100,11 +102,16 @@ pub async fn create_share(
         )
         .await;
 
+    let auto_granted_peers =
+        crate::services::trust_service::grant_new_space_defaults(&state, &space_id.to_string())
+            .await?;
+
     Ok(CreatedShare {
         id: space_id,
         name,
         created_at,
         root_path,
+        auto_granted_peers,
     })
 }
 

@@ -89,6 +89,7 @@ pub async fn share_create(
         created_at: Some(created.created_at),
         root_path: created.root_path,
         capability: ShareCapability::Write,
+        auto_granted_peers: Some(created.auto_granted_peers),
     }))
 }
 

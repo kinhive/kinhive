@@ -286,10 +286,10 @@ pub async fn peers_list(
                 .state
                 .grants
                 .into_iter()
-                .map(|(space_id, caps)| SpaceTrustInfo {
+                .map(|(space_id, grant)| SpaceTrustInfo {
                     space_id,
-                    can_discover: caps.can_discover,
-                    can_sync_from: caps.can_sync_from,
+                    can_discover: grant.capabilities.can_discover,
+                    can_sync_from: grant.capabilities.can_sync_from,
                 })
                 .collect(),
             _ => Vec::new(),

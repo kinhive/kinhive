@@ -304,16 +304,22 @@ mod tests {
             .map(|space_id| {
                 (
                     (*space_id).to_owned(),
-                    TrustCaps {
-                        can_discover: true,
-                        can_sync_from: true,
+                    crate::domain::trust_reducer::TrustGrant {
+                        capabilities: TrustCaps {
+                            can_discover: true,
+                            can_sync_from: true,
+                        },
+                        bundle_id: None,
                     },
                 )
             })
             .collect::<HashMap<_, _>>();
         TrustStateCacheRow {
             stream_id: format!("trust:{granter}:{grantee}"),
-            state: TrustState { grants },
+            state: TrustState {
+                grants,
+                include_in_new_spaces: false,
+            },
             state_json: String::new(),
             last_sequence: 0,
             updated_at: String::new(),

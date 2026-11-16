@@ -86,6 +86,8 @@ impl DomainEvent {
                 TrustEvent::SpaceTrustGranted { .. } => "SpaceTrustGranted",
                 TrustEvent::SpaceTrustUpdated { .. } => "SpaceTrustUpdated",
                 TrustEvent::SpaceTrustRevoked { .. } => "SpaceTrustRevoked",
+                TrustEvent::BundleTrustGranted { .. } => "BundleTrustGranted",
+                TrustEvent::NewSpaceDefaultSet { .. } => "NewSpaceDefaultSet",
                 TrustEvent::Unknown => "Unknown",
             },
             Self::Edge { event, .. } => match event {

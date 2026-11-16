@@ -1564,7 +1564,7 @@
         "tags": [
           "handlers::trust"
         ],
-        "summary": "Create or update a trust grant for a specific peer + space.",
+        "summary": "Create or update a trust grant for one Space, or one edge per Space in a bundle.",
         "operationId": "trust_grant",
         "requestBody": {
           "content": {
@@ -1578,7 +1578,7 @@
         },
         "responses": {
           "200": {
-            "description": "Trust grant created or updated",
+            "description": "Trust grant(s) created or updated",
             "content": {
               "application/json": {
                 "schema": {
@@ -1596,7 +1596,7 @@
         "tags": [
           "handlers::trust"
         ],
-        "summary": "Revoke a trust grant for a specific peer + space.",
+        "summary": "Revoke one edge, or every edge a bundle created.",
         "operationId": "trust_revoke",
         "requestBody": {
           "content": {
@@ -1618,6 +1618,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid input"
           }
         }
       }
@@ -1638,6 +1641,64 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/OutgoingTrustGrant"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trust/new-space-default": {
+      "post": {
+        "tags": [
+          "handlers::trust"
+        ],
+        "summary": "Set whether Spaces created later are granted to this peer automatically.",
+        "operationId": "trust_new_space_default",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustNewSpaceDefaultInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Creation-time default stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustNewSpaceDefaultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          }
+        }
+      }
+    },
+    "/api/trust/peers": {
+      "get": {
+        "tags": [
+          "handlers::trust"
+        ],
+        "summary": "Per-peer view of what this node granted: the Spaces, the bundle behind each edge, and the\ncreation-time default.",
+        "operationId": "trust_peers",
+        "responses": {
+          "200": {
+            "description": "Per-peer trust summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PeerTrustSummary"
                   }
                 }
               }
@@ -2555,6 +2616,13 @@
           "canSyncFrom"
         ],
         "properties": {
+          "bundleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bundle that issued this edge, when it came from one."
+          },
           "canDiscover": {
             "type": "boolean"
           },
@@ -2737,6 +2805,54 @@
           }
         }
       },
+      "PeerTrustEdge": {
+        "type": "object",
+        "required": [
+          "spaceId",
+          "canDiscover",
+          "canSyncFrom"
+        ],
+        "properties": {
+          "bundleId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canDiscover": {
+            "type": "boolean"
+          },
+          "canSyncFrom": {
+            "type": "boolean"
+          },
+          "spaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "PeerTrustSummary": {
+        "type": "object",
+        "required": [
+          "granteeNodeId",
+          "includeInNewSpaces",
+          "grants"
+        ],
+        "properties": {
+          "granteeNodeId": {
+            "type": "string"
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeerTrustEdge"
+            }
+          },
+          "includeInNewSpaces": {
+            "type": "boolean",
+            "description": "Whether Spaces created later are granted to this peer automatically."
+          }
+        }
+      },
       "ProviderStats": {
         "type": "object",
         "description": "Snapshot of provider stats for a single space.",
@@ -2800,6 +2916,16 @@
           "capability"
         ],
         "properties": {
+          "autoGrantedPeers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Peers that received an edge for this Space from their creation-time default.\nPresent only on the create response; a listing does not report it."
+          },
           "capability": {
             "$ref": "#/components/schemas/ShareCapability"
           },
@@ -3305,9 +3431,9 @@
       },
       "TrustGrantInput": {
         "type": "object",
+        "description": "Grant one peer access to one Space (`spaceId`) or to an explicit list (`spaceIds`).\n\nExactly one of the two forms is required; the list form issues a bundle.",
         "required": [
-          "granteeNodeId",
-          "spaceId"
+          "granteeNodeId"
         ],
         "properties": {
           "canDiscover": {
@@ -3320,11 +3446,76 @@
             "type": "string"
           },
           "spaceId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Single-Space form."
+          },
+          "spaceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Bundle form: the exact Space list being confirmed."
           }
         }
       },
       "TrustGrantResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "spaceIds",
+          "grantsCreated",
+          "grantsUpdated"
+        ],
+        "properties": {
+          "bundleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the request issued a bundle."
+          },
+          "grantsCreated": {
+            "type": "integer",
+            "description": "Edges that did not exist before this request.",
+            "minimum": 0
+          },
+          "grantsUpdated": {
+            "type": "integer",
+            "description": "Edges that already existed and were re-granted.",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "spaceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The exact Space list the request named, in request order."
+          }
+        }
+      },
+      "TrustNewSpaceDefaultInput": {
+        "type": "object",
+        "description": "Whether Spaces created later are granted to this peer automatically.",
+        "required": [
+          "granteeNodeId",
+          "includeInNewSpaces"
+        ],
+        "properties": {
+          "granteeNodeId": {
+            "type": "string"
+          },
+          "includeInNewSpaces": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TrustNewSpaceDefaultResponse": {
         "type": "object",
         "required": [
           "ok"
@@ -3337,16 +3528,25 @@
       },
       "TrustRevokeInput": {
         "type": "object",
+        "description": "Revoke one edge (`spaceId`) or every edge a bundle created (`bundleId`).",
         "required": [
-          "granteeNodeId",
-          "spaceId"
+          "granteeNodeId"
         ],
         "properties": {
+          "bundleId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "granteeNodeId": {
             "type": "string"
           },
           "spaceId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3354,7 +3554,8 @@
         "type": "object",
         "required": [
           "ok",
-          "revoked"
+          "revoked",
+          "revokedCount"
         ],
         "properties": {
           "ok": {
@@ -3362,7 +3563,12 @@
           },
           "revoked": {
             "type": "boolean",
-            "description": "Whether a grant was actually present and removed."
+            "description": "Whether at least one grant was present and removed."
+          },
+          "revokedCount": {
+            "type": "integer",
+            "description": "Number of edges removed.",
+            "minimum": 0
           }
         }
       },

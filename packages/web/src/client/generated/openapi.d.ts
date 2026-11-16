@@ -630,9 +630,9 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create or update a trust grant for a specific peer + space. */
+        /** Create or update a trust grant for one Space, or one edge per Space in a bundle. */
         post: operations["trust_grant"];
-        /** Revoke a trust grant for a specific peer + space. */
+        /** Revoke one edge, or every edge a bundle created. */
         delete: operations["trust_revoke"];
         options?: never;
         head?: never;
@@ -648,6 +648,43 @@ export interface paths {
         };
         /** List all outgoing trust grants from this node. */
         get: operations["trust_grants_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust/new-space-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set whether Spaces created later are granted to this peer automatically. */
+        post: operations["trust_new_space_default"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust/peers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Per-peer view of what this node granted: the Spaces, the bundle behind each edge, and the
+         *     creation-time default.
+         */
+        get: operations["trust_peers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -986,6 +1023,8 @@ export interface components {
             whitelistedPeers: number;
         };
         OutgoingTrustGrant: {
+            /** @description The bundle that issued this edge, when it came from one. */
+            bundleId?: string | null;
             canDiscover: boolean;
             canSyncFrom: boolean;
             granteeNodeId: string;
@@ -1041,6 +1080,18 @@ export interface components {
             peerId: string;
             shareId: string;
         };
+        PeerTrustEdge: {
+            bundleId?: string | null;
+            canDiscover: boolean;
+            canSyncFrom: boolean;
+            spaceId: string;
+        };
+        PeerTrustSummary: {
+            granteeNodeId: string;
+            grants: components["schemas"]["PeerTrustEdge"][];
+            /** @description Whether Spaces created later are granted to this peer automatically. */
+            includeInNewSpaces: boolean;
+        };
         /** @description Snapshot of provider stats for a single space. */
         ProviderStats: {
             space_id: string;
@@ -1060,6 +1111,11 @@ export interface components {
             pattern: string;
         };
         Share: {
+            /**
+             * @description Peers that received an edge for this Space from their creation-time default.
+             *     Present only on the create response; a listing does not report it.
+             */
+            autoGrantedPeers?: string[] | null;
             capability: components["schemas"]["ShareCapability"];
             createdAt?: string | null;
             id: string;
@@ -1241,23 +1297,51 @@ export interface components {
             /** @description Grantee can download content from granter for this space. */
             can_sync_from: boolean;
         };
+        /**
+         * @description Grant one peer access to one Space (`spaceId`) or to an explicit list (`spaceIds`).
+         *
+         *     Exactly one of the two forms is required; the list form issues a bundle.
+         */
         TrustGrantInput: {
             canDiscover?: boolean;
             canSyncFrom?: boolean;
             granteeNodeId: string;
-            spaceId: string;
+            /** @description Single-Space form. */
+            spaceId?: string | null;
+            /** @description Bundle form: the exact Space list being confirmed. */
+            spaceIds?: string[];
         };
         TrustGrantResponse: {
+            /** @description Set when the request issued a bundle. */
+            bundleId?: string | null;
+            /** @description Edges that did not exist before this request. */
+            grantsCreated: number;
+            /** @description Edges that already existed and were re-granted. */
+            grantsUpdated: number;
+            ok: boolean;
+            /** @description The exact Space list the request named, in request order. */
+            spaceIds: string[];
+        };
+        /** @description Whether Spaces created later are granted to this peer automatically. */
+        TrustNewSpaceDefaultInput: {
+            granteeNodeId: string;
+            includeInNewSpaces: boolean;
+        };
+        TrustNewSpaceDefaultResponse: {
             ok: boolean;
         };
+        /** @description Revoke one edge (`spaceId`) or every edge a bundle created (`bundleId`). */
         TrustRevokeInput: {
+            bundleId?: string | null;
             granteeNodeId: string;
-            spaceId: string;
+            spaceId?: string | null;
         };
         TrustRevokeResponse: {
             ok: boolean;
-            /** @description Whether a grant was actually present and removed. */
+            /** @description Whether at least one grant was present and removed. */
             revoked: boolean;
+            /** @description Number of edges removed. */
+            revokedCount: number;
         };
         ValidatePathInput: {
             purpose: components["schemas"]["PathPurpose"];
@@ -2584,7 +2668,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Trust grant created or updated */
+            /** @description Trust grant(s) created or updated */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2624,6 +2708,13 @@ export interface operations {
                     "application/json": components["schemas"]["TrustRevokeResponse"];
                 };
             };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     trust_grants_list: {
@@ -2642,6 +2733,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutgoingTrustGrant"][];
+                };
+            };
+        };
+    };
+    trust_new_space_default: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrustNewSpaceDefaultInput"];
+            };
+        };
+        responses: {
+            /** @description Creation-time default stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustNewSpaceDefaultResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    trust_peers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-peer trust summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerTrustSummary"][];
                 };
             };
         };
