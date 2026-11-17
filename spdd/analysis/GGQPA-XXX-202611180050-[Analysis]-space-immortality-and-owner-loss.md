@@ -156,12 +156,14 @@ Where the separation leaks:
 The layering this produces — an immutable, torrent-shaped content plane under a mutable, owner-signed pointer plane — is the hybrid named as Option H:
 
 ```mermaid
-flowchart TB
+flowchart LR
   subgraph Mutable["Mutable pointer plane - dies with the signer"]
+    direction TB
     HEAD["signed head {space, term, epoch, seq, root, prev, denied}"]
     HEAD --> NEXT["next head - needs a live sequencer"]
   end
   subgraph Immutable["Content plane - immortal like a torrent"]
+    direction TB
     ROOT["manifest root - Merkle"]
     PAGES["encrypted pages"]
     BLOBS["ciphertext blobs - hash = capability"]
