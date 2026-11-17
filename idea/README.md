@@ -1,0 +1,49 @@
+# idea/ — the idea layer
+
+The idea layer is the small set of owner-stated, stable, non-technical principles
+everything else is built on. It says **what must always be true**, never **how it
+is made true**. If a design choice would force one of these statements to change,
+the design is wrong — or the statement goes back to the owner.
+
+## The membership test
+
+A statement belongs here only when **all four** hold:
+
+1. **Owner-stated** — traceable to an owner quote or decision in the record, not
+   to analysis inference.
+2. **Non-technical** — no mechanism, wire field, key shape or code identifier.
+3. **Stable** — still true if the stack, crypto or crate set changed tomorrow.
+4. **General** — applies to the product or a whole area, not to one flow.
+
+Anything failing a clause lives in the detail layer. A derived rule can be
+promoted only with the owner's confirmation and is marked
+`derived — needs owner confirmation` until then.
+
+## Files
+
+| File            | Contents                                                                       |
+| --------------- | ------------------------------------------------------------------------------ |
+| `principles.md` | The owner-stated base: trust, privacy, product shape and direction, in her terms |
+| `read.md`       | Read-area ideas: what the app is, what a Space is, the roles, the never-happens |
+| `write.md`      | **Placeholder** — write-area ideas; not written yet (roadmap step b)           |
+| `backup.md`     | **Placeholder** — sharing a Space for backup; not written yet (roadmap step c) |
+
+## The detail layer (lives elsewhere, unchanged)
+
+Derived rules, keyed to the ideas they serve:
+
+- `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md` —
+  the protocol decision record: R1–R14, M1a, M2/M3, P-CAP-01…35, MIR-1..4.
+- `specs/` + `specs/invariants.md` — today's enforced, test-bound gates
+  (`AUTH-*`, `DOC-KEY-*`, `TRUST-*`, …).
+- `packages/protocol/WIRE.md` — the wire contract.
+
+## House rules
+
+- Plain language. No cryptography, protocol internals or code identifiers.
+- No IDs with bound tests — test-binding is the detail layer's job and
+  `specs/invariants.md` enforces it there.
+- Every statement cites where the owner said it; anything inferred is marked
+  `derived — needs owner confirmation`.
+- Proposal and rationale:
+  `spdd/analysis/GGQPA-XXX-20261118-[Analysis]-invariant-layers-and-idea-base.md`.
