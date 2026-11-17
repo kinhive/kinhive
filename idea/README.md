@@ -21,12 +21,12 @@ promoted only with the owner's confirmation and is marked
 
 ## Files
 
-| File            | Contents                                                                       |
-| --------------- | ------------------------------------------------------------------------------ |
+| File            | Contents                                                                         |
+| --------------- | -------------------------------------------------------------------------------- |
 | `principles.md` | The owner-stated base: trust, privacy, product shape and direction, in her terms |
-| `read.md`       | Read-area ideas: what the app is, what a Space is, the roles, the never-happens |
-| `write.md`      | **Placeholder** — write-area ideas; not written yet (roadmap step b)           |
-| `backup.md`     | **Placeholder** — sharing a Space for backup; not written yet (roadmap step c) |
+| `read.md`       | Read-area ideas: what the app is, what a Space is, the roles, the never-happens  |
+| `write.md`      | **Planned, not created** — write-area ideas (roadmap step b)                     |
+| `backup.md`     | **Planned, not created** — sharing a Space for backup (roadmap step c)           |
 
 ## The detail layer (lives elsewhere, unchanged)
 
