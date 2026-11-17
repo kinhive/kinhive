@@ -235,13 +235,13 @@ sequenceDiagram
   participant C as Custodians (2-of-3)
   participant S as Successor
   participant P as Providers & members
-  O->>R: ceremony: sign succession record (names the successor, activates at term t+1)
-  Note over O,C: owner gone — devices lost or owner dead; network cannot tell which
+  O->>R: ceremony: sign succession record (term t+1)
+  Note over O,C: owner gone — devices lost or owner dead, network cannot tell which
   C->>C: reconstruct seed from shares (offline)
   C->>S: hand over seed + sealed key-service snapshot
-  S->>S: re-derive root_i; certify own device; take term t+1
+  S->>S: re-derive root_i, certify own device, take term t+1
   S->>P: publish head under K — chain continues unbroken
-  P->>P: verify term t+1 > t and K-chain; accept new sequencer
+  P->>P: verify term t+1 > t and K-chain, accept new sequencer
 ```
 
 ### Option D — co-ownership k-of-n (honest revisit)
@@ -343,21 +343,25 @@ This is not a new option — it is the correct _name_ for the R8 design: BEP 46 
 ```mermaid
 flowchart LR
   subgraph P1["A + B: swarm and snapshots"]
+    direction TB
     S1["signer: dead K"] --> H1["head: frozen"]
     H1 --> B1["bytes: re-seeded, verifiable"]
     B1 --> W1["read-held; no writes"]
   end
   subgraph P2["C + F: succession"]
+    direction TB
     S2["signer: successor K'"] --> H2["head: resumes"]
     H2 --> B2["bytes: continuous"]
     B2 --> W2["works fully"]
   end
   subgraph P3["D: k-of-n root"]
+    direction TB
     S3["signer: k of n"] --> H3["head: quorum-signed"]
     H3 --> B3["bytes: continuous"]
     B3 --> W3["works while k live"]
   end
   subgraph P4["G + E: mortality / archive"]
+    direction TB
     S4["signer: none"] --> H4["head: frozen"]
     H4 --> B4["bytes: provider-held"]
     B4 --> W4["archive read only"]
