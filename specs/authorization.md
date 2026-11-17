@@ -18,6 +18,7 @@
 - [Entitlement Security Properties](#-entitlement-security-properties)
 - [Peer Revocation](#-peer-revocation)
 - [Per-Share Peer Revocation](#-per-share-peer-revocation)
+- [Revocation Boundary](#-revocation-boundary)
 - [Ticket Revocation Cascade](#-ticket-revocation-cascade)
 - [Peer Grant Updates](#-peer-grant-updates)
 - [Peer Labels](#-peer-labels)
@@ -248,6 +249,9 @@ When a peer is revoked via `POST /api/peers/revoke`:
 Bound tests: `revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner`
 (`packages/backend/tests/api_grants.rs`).
 
+> Revocation is enforced here and not announced to the revoked side, which keeps its own trust row
+> toward this node: § "Revocation Boundary" (AUTH-042).
+
 ## § Per-Share Peer Revocation
 
 <!-- Informed by: [User-story-12], [User-story-6] -->
@@ -269,6 +273,43 @@ When a peer's access to a specific share is revoked via `POST /api/peers/revokeS
 Bound tests: `peer_share_revoke_removes_share_grant_only`,
 `revoke_share_drops_the_provider_from_trusted_discovery`, `revoke_peer_share_stops_sync_task`,
 `revoke_peer_share_emits_its_event_set` (`packages/backend/tests/api_grants.rs`).
+
+> Revocation is not announced to the revoked side, and it does not recall what that side already
+> holds: § "Revocation Boundary" (AUTH-042) states what each side observes.
+
+## § Revocation Boundary
+
+<!-- Informed by: [User-story-503] -->
+
+Revocation is decided and enforced on the revoking node, per request. In this tree it is also never
+announced to the revoked side — a property of the implementation, not a rule — so the two
+directions behave differently, and the difference is part of the contract rather than a gap to be
+rediscovered.
+
+- **AUTH-042 (MUST).** Revocation is enforced by the revoking node alone, per request, independently
+  of any signal reaching the revoked peer. Not transmitting it is a property of the current
+  implementation, not a prohibition: no protocol in this tree carries a trust event, and
+  `TrustEvent::SpaceTrustRevoked` is appended to the revoking node's own event store only. Nothing
+  forbids a future notice channel; the statement only says enforcement does not depend on one. The
+  revoked peer's own trust row toward the revoker survives, so it keeps offering the revoker as a
+  provider and every fetch is refused per request by `blob_auth` (`DenyNoGrant`, AUTH-007); the
+  peer retries until the retry ledger parks it. What that peer observes is a content-fetch failure
+  — one `ConflictKind::ContentFetchFailed` per path plus a `SyncState::Error` carrying the cause —
+  never a revocation notice, so its operator sees a failed folder rather than "you were revoked".
+  **Enforcement and courtesy are separate statements.** A refusal is decided server-side, per
+  request, by `blob_auth`, and holds whether or not the revoked peer cooperates; the peer learning
+  of the revocation at its next attempt is a consequence of that decision, not the mechanism, and
+  no part of this contract depends on the revoked side behaving well. Three places do not hold
+  yet and are not claimed here: metadata keeps replicating to a revoked peer because docs sync has
+  no per-Space admission gate (AUTH-031, TRUST-006); there is no inbound rate limit or connection
+  cap, so a hostile peer can keep spending our CPU on refused requests; and blob authorization is
+  per content hash rather than per Space (AUTH-007), so a peer that still holds a grant on another
+  Space can fetch a hash present in both. In the target protocol the equivalent signal is a
+  capability-window refresh refused because the capability or an ancestor is denied (P-CAP-16),
+  which ends the grant at once and keeps the revoked side in contact by construction (P-CAP-15,
+  P-CAP-25) — that mechanism, not a notice channel, is how the question is closed, which is why this
+  contract does not rely on a notice channel. Bound test: `revoked_peer_sees_the_fetch_failure_and_keeps_trusting_the_owner`
+  (`packages/backend/tests/revocation_transport.rs`). <!-- invariant: AUTH-042 -->
 
 ## § Ticket Revocation Cascade
 

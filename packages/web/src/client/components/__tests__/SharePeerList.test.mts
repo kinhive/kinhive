@@ -82,6 +82,22 @@ describe("SharePeerList", () => {
 		expect(named.textContent).not.toContain("peer-alpha-1234567890");
 	});
 
+	it("states what a revocation leaves on the other side, only where revoke exists", () => {
+		const withRevoke = document.createElement("div");
+		mountComponent(SharePeerList, {
+			target: withRevoke,
+			props: { peers: [], onRevoke: vi.fn() },
+		});
+		expect(withRevoke.textContent).toContain(t("people.revokeScope"));
+
+		const readOnly = document.createElement("div");
+		mountComponent(SharePeerList, {
+			target: readOnly,
+			props: { peers: [] },
+		});
+		expect(readOnly.textContent).not.toContain(t("people.revokeScope"));
+	});
+
 	it("renders directional trust toggles when onTrustChange is provided", () => {
 		const onTrustChange = vi.fn();
 		const target = document.createElement("div");
