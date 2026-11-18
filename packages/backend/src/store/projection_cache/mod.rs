@@ -87,13 +87,17 @@ fn bootstrap_ticket_state(event: &TicketEvent) -> Option<TicketState> {
 }
 
 fn expiry_from_constraints(constraints: &[TicketConstraint], created_ts: i64) -> Option<String> {
-    constraints.iter().find_map(|constraint| match constraint {
-        TicketConstraint::ExpiresAfter { duration_secs } => {
-            chrono::DateTime::from_timestamp(created_ts + *duration_secs as i64, 0)
-                .map(|dt| dt.to_rfc3339())
-        }
-        _ => None,
-    })
+    constraints
+        .iter()
+        .filter_map(|constraint| match constraint {
+            TicketConstraint::ExpiresAfter { duration_secs } => i64::try_from(*duration_secs)
+                .ok()
+                .and_then(|secs| created_ts.checked_add(secs))
+                .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0)),
+            _ => None,
+        })
+        .min()
+        .map(|dt| dt.to_rfc3339())
 }
 
 #[derive(Debug)]
@@ -162,5 +166,69 @@ fn ticket_use_count_from_state(state: &TicketState) -> Option<u64> {
             Some(*use_count)
         }
         TicketState::Revoked | TicketState::Expired | TicketState::Unknown => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CREATED_TS: i64 = 1_700_000_000;
+
+    #[test]
+    fn expiry_from_constraints_handles_normal_and_multiple_durations() {
+        assert_eq!(expiry_from_constraints(&[], CREATED_TS), None);
+        assert_eq!(
+            expiry_from_constraints(&[TicketConstraint::MaxUses { max: 3 }], CREATED_TS),
+            None
+        );
+
+        let expected_60 = chrono::DateTime::from_timestamp(CREATED_TS + 60, 0)
+            .unwrap()
+            .to_rfc3339();
+        assert_eq!(
+            expiry_from_constraints(
+                &[
+                    TicketConstraint::ExpiresAfter {
+                        duration_secs: 3600
+                    },
+                    TicketConstraint::ExpiresAfter { duration_secs: 60 },
+                ],
+                CREATED_TS,
+            ),
+            Some(expected_60)
+        );
+    }
+
+    #[test]
+    fn expiry_from_constraints_returns_none_without_panicking_on_overflow() {
+        let max_ts = chrono::DateTime::<chrono::Utc>::MAX_UTC.timestamp();
+        let max_valid = u64::try_from(max_ts - CREATED_TS).unwrap();
+
+        for bad in [
+            u64::MAX,
+            (i64::MAX as u64) + 1,
+            i64::MAX as u64,
+            max_valid + 1,
+        ] {
+            assert_eq!(
+                expiry_from_constraints(
+                    &[TicketConstraint::ExpiresAfter { duration_secs: bad }],
+                    CREATED_TS,
+                ),
+                None,
+                "overflowing duration {bad} must return None without panicking or wrapping"
+            );
+        }
+
+        assert_eq!(
+            expiry_from_constraints(
+                &[TicketConstraint::ExpiresAfter {
+                    duration_secs: max_valid,
+                }],
+                CREATED_TS,
+            ),
+            chrono::DateTime::from_timestamp(max_ts, 0).map(|dt| dt.to_rfc3339())
+        );
     }
 }

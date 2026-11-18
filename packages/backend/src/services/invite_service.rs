@@ -22,6 +22,9 @@ pub const LINK_TTL_REQUIRED: &str =
     "linkTtlSecs is required and must be a positive number of seconds";
 /// Reason returned when the link would outlive the access it grants.
 pub const LINK_OUTLIVES_ACCESS: &str = "invite link cannot outlive the access it grants";
+/// Reason returned when an `expires_after` duration overflows valid timestamp bounds.
+pub const EXPIRES_AFTER_OVERFLOW: &str =
+    "expires_after durationSecs is too large to represent a valid timestamp";
 
 /// Result of creating an invite.
 pub struct CreatedInvite {
@@ -54,6 +57,34 @@ pub fn link_deadline(
     Ok((deadline.to_rfc3339(), deadline))
 }
 
+/// Computes the deadline for an `expires_after` constraint anchored at `anchor_ts`.
+///
+/// Rejects values that exceed `i64::MAX`, overflow `anchor_ts + duration`, or
+/// fall outside `chrono::DateTime::<Utc>` bounds (`MIN_UTC..=MAX_UTC`).
+pub fn expires_after_deadline(
+    anchor_ts: i64,
+    duration_secs: u64,
+) -> Result<DateTime<Utc>, AppError> {
+    i64::try_from(duration_secs)
+        .ok()
+        .and_then(|secs| anchor_ts.checked_add(secs))
+        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts, 0))
+        .ok_or_else(|| AppError::bad_request(EXPIRES_AFTER_OVERFLOW))
+}
+
+/// Validates every constraint in `constraints` against `anchor_ts`.
+pub fn validate_constraints(
+    constraints: &[TicketConstraint],
+    anchor_ts: i64,
+) -> Result<(), AppError> {
+    for constraint in constraints {
+        if let TicketConstraint::ExpiresAfter { duration_secs } = constraint {
+            expires_after_deadline(anchor_ts, *duration_secs)?;
+        }
+    }
+    Ok(())
+}
+
 /// Effective access deadline: the earlier of an explicit `expiresAt` and an
 /// `expires_after` constraint anchored at `anchor_ts`.
 pub fn access_deadline(
@@ -64,12 +95,15 @@ pub fn access_deadline(
     let explicit = expires_at
         .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
         .map(|deadline| deadline.with_timezone(&Utc));
-    let from_constraint = constraints.iter().find_map(|constraint| match constraint {
-        TicketConstraint::ExpiresAfter { duration_secs } => {
-            DateTime::<Utc>::from_timestamp(anchor_ts + *duration_secs as i64, 0)
-        }
-        _ => None,
-    });
+    let from_constraint = constraints
+        .iter()
+        .filter_map(|constraint| match constraint {
+            TicketConstraint::ExpiresAfter { duration_secs } => {
+                expires_after_deadline(anchor_ts, *duration_secs).ok()
+            }
+            _ => None,
+        })
+        .min();
     match (explicit, from_constraint) {
         (Some(explicit), Some(constraint)) => Some(explicit.min(constraint)),
         (explicit, constraint) => explicit.or(constraint),
@@ -99,6 +133,10 @@ pub async fn create_invite(
     edge_capability: Option<crate::domain::edge_reducer::EdgeCapability>,
     link_ttl_secs: Option<i64>,
 ) -> Result<CreatedInvite, AppError> {
+    if let Some(ref constraints) = constraints {
+        validate_constraints(constraints, chrono::Utc::now().timestamp())?;
+    }
+
     // The transport ticket is always read-mode: a write capability is an
     // app-level edge, never a namespace secret handed to the joiner.
     let edge_capability = edge_capability.unwrap_or_default();
@@ -348,6 +386,162 @@ mod tests {
         assert_eq!(
             access_deadline(Some(&explicit), &[], CREATED_TS),
             DateTime::<Utc>::from_timestamp(CREATED_TS + 3600, 0)
+        );
+    }
+
+    #[test]
+    fn expires_after_deadline_accepts_valid_durations() {
+        assert_eq!(
+            expires_after_deadline(CREATED_TS, 0).expect("zero duration"),
+            DateTime::<Utc>::from_timestamp(CREATED_TS, 0).unwrap()
+        );
+        assert_eq!(
+            expires_after_deadline(CREATED_TS, 3600).expect("one hour"),
+            DateTime::<Utc>::from_timestamp(CREATED_TS + 3600, 0).unwrap()
+        );
+        let century = 86_400 * 365 * 100;
+        assert_eq!(
+            expires_after_deadline(CREATED_TS, century).expect("100 years"),
+            DateTime::<Utc>::from_timestamp(CREATED_TS + century as i64, 0).unwrap()
+        );
+    }
+
+    #[test]
+    fn expires_after_deadline_rejects_u64_and_i64_overflow() {
+        for bad in [u64::MAX, (i64::MAX as u64) + 1, i64::MAX as u64] {
+            match expires_after_deadline(CREATED_TS, bad) {
+                Err(AppError::BadRequest(reason)) => assert_eq!(reason, EXPIRES_AFTER_OVERFLOW),
+                other => panic!("expected bad request for duration {bad}, got {other:?}"),
+            }
+        }
+
+        let add_boundary = (i64::MAX - CREATED_TS) as u64;
+        assert!(matches!(
+            expires_after_deadline(CREATED_TS, add_boundary + 1),
+            Err(AppError::BadRequest(reason)) if reason == EXPIRES_AFTER_OVERFLOW
+        ));
+    }
+
+    #[test]
+    fn expires_after_deadline_enforces_chrono_datetime_bounds() {
+        let max_ts = DateTime::<Utc>::MAX_UTC.timestamp();
+        let max_valid_duration = u64::try_from(max_ts - CREATED_TS).unwrap();
+
+        assert_eq!(
+            expires_after_deadline(CREATED_TS, max_valid_duration).expect("max valid utc"),
+            DateTime::<Utc>::from_timestamp(max_ts, 0).unwrap()
+        );
+
+        for over_utc in [max_valid_duration + 1, 10_000_000_000_000] {
+            match expires_after_deadline(CREATED_TS, over_utc) {
+                Err(AppError::BadRequest(reason)) => assert_eq!(reason, EXPIRES_AFTER_OVERFLOW),
+                other => panic!("expected bad request for {over_utc}, got {other:?}"),
+            }
+        }
+
+        let below_min = DateTime::<Utc>::MIN_UTC.timestamp() - 1;
+        assert!(matches!(
+            expires_after_deadline(below_min, 0),
+            Err(AppError::BadRequest(reason)) if reason == EXPIRES_AFTER_OVERFLOW
+        ));
+    }
+
+    #[test]
+    fn validate_constraints_checks_all_expires_after_entries() {
+        let mixed = [
+            TicketConstraint::MaxUses { max: u64::MAX },
+            TicketConstraint::ExpiresAfter { duration_secs: 60 },
+            TicketConstraint::ExpiresAfter {
+                duration_secs: u64::MAX,
+            },
+        ];
+        assert!(matches!(
+            validate_constraints(&mixed, CREATED_TS),
+            Err(AppError::BadRequest(reason)) if reason == EXPIRES_AFTER_OVERFLOW
+        ));
+
+        let valid = [
+            TicketConstraint::MaxUses { max: u64::MAX },
+            TicketConstraint::ExpiresAfter {
+                duration_secs: 3600,
+            },
+        ];
+        assert!(validate_constraints(&valid, CREATED_TS).is_ok());
+    }
+
+    #[test]
+    fn access_deadline_does_not_wrap_or_panic_on_overflow() {
+        let explicit = DateTime::<Utc>::from_timestamp(CREATED_TS + 3600, 0)
+            .unwrap()
+            .to_rfc3339();
+        let max_valid = u64::try_from(DateTime::<Utc>::MAX_UTC.timestamp() - CREATED_TS).unwrap();
+
+        assert_eq!(
+            access_deadline(
+                None,
+                &[TicketConstraint::ExpiresAfter {
+                    duration_secs: u64::MAX
+                }],
+                CREATED_TS
+            ),
+            None
+        );
+        assert_eq!(
+            access_deadline(
+                None,
+                &[TicketConstraint::ExpiresAfter {
+                    duration_secs: i64::MAX as u64
+                }],
+                CREATED_TS
+            ),
+            None
+        );
+        assert_eq!(
+            access_deadline(
+                Some(&explicit),
+                &[TicketConstraint::ExpiresAfter {
+                    duration_secs: u64::MAX
+                }],
+                CREATED_TS
+            ),
+            DateTime::<Utc>::from_timestamp(CREATED_TS + 3600, 0)
+        );
+        assert_eq!(
+            access_deadline(
+                None,
+                &[TicketConstraint::ExpiresAfter {
+                    duration_secs: max_valid + 1
+                }],
+                CREATED_TS
+            ),
+            None
+        );
+        assert_eq!(
+            access_deadline(
+                None,
+                &[TicketConstraint::ExpiresAfter {
+                    duration_secs: max_valid
+                }],
+                CREATED_TS
+            ),
+            DateTime::<Utc>::from_timestamp(DateTime::<Utc>::MAX_UTC.timestamp(), 0)
+        );
+        // Multiple ExpiresAfter constraints: valid earlier wins, overflowing entries ignored.
+        assert_eq!(
+            access_deadline(
+                None,
+                &[
+                    TicketConstraint::ExpiresAfter {
+                        duration_secs: 3600
+                    },
+                    TicketConstraint::ExpiresAfter { duration_secs: 60 },
+                    TicketConstraint::ExpiresAfter {
+                        duration_secs: u64::MAX
+                    },
+                ],
+                CREATED_TS
+            ),
+            DateTime::<Utc>::from_timestamp(CREATED_TS + 60, 0)
         );
     }
 }
