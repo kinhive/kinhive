@@ -1,7 +1,10 @@
-import { getAdminToken } from "./adminToken.mts";
+import { getAdminToken, handleUnauthorized } from "./adminToken.mts";
 
 /** The bundle's collection timestamp, as the response header carries it. */
 export const COLLECTED_AT_HEADER = "x-kinhive-collected-at";
+
+/** Delay before revoking the temporary object URL so the browser can start the download. */
+export const OBJECT_URL_REVOKE_DELAY_MS = 60_000;
 
 export interface DiagnosticsBundle {
 	filename: string;
@@ -23,7 +26,7 @@ export function saveBlob(blob: Blob, filename: string): void {
 	document.body.appendChild(anchor);
 	anchor.click();
 	anchor.remove();
-	URL.revokeObjectURL(url);
+	setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_REVOKE_DELAY_MS);
 }
 
 /**
@@ -42,6 +45,7 @@ export async function fetchDiagnosticsBundle(): Promise<DiagnosticsBundle> {
 
 	const response = await fetch("/api/diagnostics/bundle", { headers });
 	if (response.status === 401) {
+		handleUnauthorized(token !== null);
 		throw new Error("API Error: Unauthorized");
 	}
 	if (!response.ok) {

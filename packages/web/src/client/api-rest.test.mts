@@ -8,6 +8,7 @@ import {
 // Spec: specs/web-infrastructure.md § "REST API Client"
 describe("apiRestClient", () => {
 	afterEach(() => {
+		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
 	});
 
@@ -146,5 +147,118 @@ describe("apiRestClient", () => {
 		);
 		expect(reload).not.toHaveBeenCalled();
 		vi.unstubAllGlobals();
+	});
+
+	it("returns null when getShareSyncProgress responds with 404 JSON", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 404,
+				statusText: "Not Found",
+				text: async () => JSON.stringify({ error: "progress not found" }),
+			}),
+		);
+
+		await expect(
+			apiRestClient.getShareSyncProgress("share-1"),
+		).resolves.toBeNull();
+	});
+
+	it("returns null when getShareSyncProgress responds with 404 non-JSON body", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 404,
+				statusText: "Not Found",
+				text: async () => "<html>Not Found</html>",
+			}),
+		);
+
+		await expect(
+			apiRestClient.getShareSyncProgress("share-1"),
+		).resolves.toBeNull();
+	});
+
+	it("still throws on 500 responses for getShareSyncProgress", async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce({
+				ok: false,
+				status: 500,
+				statusText: "Internal Server Error",
+				text: async () => '{"error":"db down"}',
+			})
+			.mockResolvedValueOnce({
+				ok: false,
+				status: 500,
+				statusText: "Internal Server Error",
+				text: async () => "upstream failure",
+			});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(apiRestClient.getShareSyncProgress("share-1")).rejects.toThrow(
+			'API Error: Internal Server Error {"error":"db down"}',
+		);
+		await expect(apiRestClient.getShareSyncProgress("share-1")).rejects.toThrow(
+			"API Error: Internal Server Error upstream failure",
+		);
+	});
+
+	// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate"
+	it("triggers handleUnauthorized on 401 for getShareSyncProgress", async () => {
+		const store = new Map<string, string>();
+		store.set("kinhive.adminToken", "abc123");
+		const sessionStore = new Map<string, string>();
+		vi.stubGlobal("localStorage", {
+			getItem: (key: string) => store.get(key) ?? null,
+			setItem: (key: string, value: string) => store.set(key, value),
+			removeItem: (key: string) => store.delete(key),
+		});
+		vi.stubGlobal("sessionStorage", {
+			getItem: (key: string) => sessionStore.get(key) ?? null,
+			setItem: (key: string, value: string) => sessionStore.set(key, value),
+			removeItem: (key: string) => sessionStore.delete(key),
+		});
+		const reload = vi.fn();
+		vi.stubGlobal("location", { reload });
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 401,
+				statusText: "Unauthorized",
+				text: async () => '{"error":"unauthorized"}',
+			}),
+		);
+
+		await expect(apiRestClient.getShareSyncProgress("share-1")).rejects.toThrow(
+			"API Error: Unauthorized",
+		);
+		expect(store.has("kinhive.adminToken")).toBe(false);
+		expect(sessionStore.get("kinhive.adminTokenRejected")).toBe("1");
+		expect(reload).toHaveBeenCalledTimes(1);
+
+		await expect(apiRestClient.getShareSyncProgress("share-1")).rejects.toThrow(
+			"API Error: Unauthorized",
+		);
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it("still throws on 404 for non-nullable endpoints", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 404,
+				statusText: "Not Found",
+				text: async () => '{"error":"not found"}',
+			}),
+		);
+
+		await expect(apiRestClient.listShares()).rejects.toThrow(
+			'API Error: Not Found {"error":"not found"}',
+		);
 	});
 });
