@@ -34,8 +34,12 @@ the protocol grants or removes. Statements without a class are product facts.
   bars mandatory or default open discovery — an opt-in the owner adds later is
   allowed; owner review, #525) Deny-by-default and fail-closed are **[client]**; what
   a hostile peer can obtain is bounded by **[protocol]**.
-- **The node itself is not advertised.** The goal is to hide the node's very
-  existence from port scans and probes. **[client]** (R2 review)
+- **A node that was not invited does not answer.** No handshake, no refusal, no
+  error — an uninvited probe meets silence. **[client]** (R2 § 9.2, tier T0)
+- **Existence privacy is tiered, and its residue is named.** The aim is to look
+  like a dead port; traffic analysis, timing, and the metadata of relays and
+  discovery stay observable, and that is accepted. **[client]** (R2 § 9.2 and
+  § 6.5.12; owner review, #527)
 - **Re-sharing reveals nothing about the origin.** "C must see only B's share and
   nothing about A, unless C knows A through other trust." **[protocol]** (R2 review;
   re-confirmed isolated-by-default in R5)
