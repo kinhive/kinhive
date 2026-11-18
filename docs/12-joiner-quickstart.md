@@ -363,8 +363,11 @@ globbing:
 - A trailing `/` (such as `photos/`) names a directory, so the rule covers its whole subtree.
 
 The node exposes the file through `GET`/`PUT /api/shares/<space-id>/selection`, which reports each
-rule with what it currently matches and the effect of a change; a browser UI for it is still open
-(#436).
+rule with what it currently matches and the effect of a change. In the browser UI, open the Space's
+**Folder details** → **Download selection** panel (**Szczegóły folderu** → **Wybór do pobrania**
+in the Polish UI) to toggle paths in an interactive folder/file tree, edit the synced
+**Selection file** (**Plik wyboru**) rules directly, and apply changes with **Save selection**
+(**Zapisz wybór**).
 
 To download **only** one folder out of a huge Space, one rule is enough:
 
