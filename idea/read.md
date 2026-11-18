@@ -59,9 +59,8 @@ to act as a provider — that choice is its own switch, not a permission.
 - **The owner's authority survives device loss** — a kept-offline root plus a
   recovery kit; day-to-day devices can be replaced.
 
-## Pointers to the detail layer
+---
 
-- Read/pull rule set (R1–R14, M1a, M2/M3): R8 § 14.6 in
-  `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md`.
-- Today's enforced read gates: `specs/authorization.md`, indexed in
-  `specs/invariants.md`.
+_The detail layer points here, not the other way round: the read/pull rule set
+and today's enforced read gates trace back to the statements above. `README.md`
+names the documents that hold them._

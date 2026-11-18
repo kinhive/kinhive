@@ -35,22 +35,23 @@ Failing any clause puts the statement in the detail layer. A `derived` statement
 
 | #   | What the owner stated                                                                                                                     | Where it comes from                                                        |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| O1  | "One-way (directional) trust. The owner is the only source of grants and permissions. Permissions must NEVER propagate peer-to-peer…"      | § 1.2 (brief); restated wording approved in R3 (§ 10.1)                    |
-| O2  | "Privacy first. Deny-by-default everywhere; … no open discovery of content; fail-closed on errors."                                        | § 1.2 (brief)                                                              |
-| O3  | "Continuous folder sync (Spaces) with invite-based sharing, read-only joins, revocable app-level write edges, event-sourced state…"        | § 1.2 (brief)                                                              |
-| O4  | P1 — capability-based access is the stated preference: owner-mintable, attenuable, non-forgeable, revocable; a held cap never mints onward | § 1.3 (brief)                                                              |
-| O5  | P2 — peers contribute spare storage holding OPAQUE ciphertext; "must not be able to read, and must not be able to grant anything"          | § 1.3 + brief consequence 4                                                |
-| O6  | P3 — a peer may FETCH for backup and mirror onward, but CANNOT read                                                                        | § 1.3 (brief)                                                              |
-| O7  | "Hide the node's very existence from port scanning and timing probes"                                                                      | R2 review, § 9.2                                                           |
-| O8  | Re-share hides the origin: "C must see only B's share and nothing about A" — isolated-by-default                                           | R2 review, § 9.3; re-confirmed in R5                                       |
-| O9  | Grants read as "no expiry" to the user but refresh underneath; when the owner's side stops answering, the holder drops the grant and frees storage | R3 (§ 10.16), R4 (§ 11.2)                                     |
+| O1  | "**One-way (directional) trust.** The owner is the only source of grants and permissions. Permissions must NEVER propagate peer-to-peer. A grant is a local, owner-authored edge; revocation authority stays strictly on the granting side. The normative statements live in `specs/authorization.md` § "Directional Trust Model" (trust is directional, not bilateral) and the deny-by-default rules (AUTH-\*); see also the archived Story 18 and the GGQPA-018 directional-trust canvases under `spdd/prompt/`. NOTE: an older doc index points at `spec/design-principles.md` — that file does not exist in this repo; if the principles deserve their own normative doc, record that as a documentation gap in the analysis." | § 1.2 (brief), invariant 1 — the specs pointer and doc-gap NOTE are housekeeping for the analyst, not principle text; restated wording approved in R3 (§ 10.1). Owner review, #525: who may revoke holds [protocol]; what was already read is never taken back |
+| O2  | "**Privacy first.** Deny-by-default everywhere; content and metadata always behind entitlements; minimal information leakage to unauthorized peers; no open discovery of content; fail-closed on errors." | § 1.2 (brief), invariant 2; owner review, #525: the discovery clause bars mandatory or default open discovery — an opt-in added later is allowed |
+| O3  | "Continuous folder sync (Spaces) with invite-based sharing, read-only joins, revocable app-level write edges, event-sourced state (events → reducers → projections), and per-entitlement lifecycle (use count, expiry, revoke cascades)." | § 1.2 (brief), invariant 3 |
+| O4  | P1 — "**Capability-based access control is the owner's stated preference.** Evaluate capability systems seriously (Meadowcap-style owned/communal capabilities with attenuation and one-way delegation, UCAN-style attenuable tokens, owner-signed cap chains) against the current Cedar + entitlement model and against ring/ACL models. Capabilities must be: owner-mintable, attenuable (delegate a strict subset), non-forgeable by holders, and revocable or lazily-revocable (expiry/epochs). A capability held by a peer MUST NOT become authority for that peer to mint onward authority beyond its own attenuation (one-way trust at the capability layer)." | § 1.3 (brief), P1 — the "evaluate" clause is a task for the analysis, not a principle |
+| O5  | P2 — "**Sharing free disk space** (future): peers contribute spare storage to hold OTHER peers' content — a storage-pooling direction. Implies: storage providers hold OPAQUE content (ciphertext), can store and re-serve bytes with zero read ability, quotas/accounting of contributed space, and availability that survives the content owner going offline (note the link to merged Story 99 — this is its generalization)." Consequence 4: "Storage providers and backup/mirror peers are THIRD PARTIES in the trust sense: they must not be able to read, and must not be able to grant anything." | § 1.3 (brief), P2 + consequence 4; owner review, #525: "must not be able to grant" means no authority ever passes through the helper — re-serving the ciphertext it holds is unenforceable and accepted (a pull-only server stays pull-only; the recipient gains bytes, not keys) |
+| O6  | P3 — "**"Pull only" rights (backup / optional mirroring)** (future): a peer may FETCH content for backup — and optionally mirror it onward — but CANNOT read (decrypt) it. This splits today's single "Read" notion into at least: **Fetch** (pull ciphertext bytes), **Serve/Mirror** (re-offer those bytes to others), and **Read/Decrypt** (receive the key material). Backup and mirror peers hold ciphertext only; key release is the read capability and is decided by the owner side." | § 1.3 (brief), P3; owner review, #525: onward re-serving is out of protocol reach and accepted — the same "bytes, not keys" boundary as O5 |
+| O7  | "Privacy first: hide the node's very existence from port scanning and timing probes." | R2 review, § 9.2; owner review, #525 classes it [client] — a goal our node pursues, not a wire guarantee; § 9.2 itself records the honest limits (no defence against traffic analysis, timing best-effort, providers must stay reachable) |
+| O8  | Re-share hides the origin: "A shares with B (Read); B re-shares to C with any rights. C must see only B's share and nothing about A, unless C knows A through other trust." | R2 review, § 9.3; isolated-by-default re-confirmed in R5; the same accepted timing residual as O15 applies (R5 note) |
+| O9  | Grants read as "no expiry" to the user but refresh underneath; when the owner's side stops answering, the holder drops the grant and frees storage | R3 (§ 10.16), R4 (§ 11.2); scope is owned Spaces — a frozen grant carries no renewal at all (O17) |
 | O10 | Minimise stored state: dormant/closed are derived, not recorded                                                                            | R4, § 11.3                                                                 |
 | O11 | The root lives on one offline medium; the recovery kit restores authority and content                                                 | R4 (§ 11.5)                                                           |
 | O12 | Co-ownership between people is not a requirement; the split kit is succession, not shared governance                                       | R6, § 12                                                                   |
-| O13 | "I'd like Read to grant permission to serve, and at most the recipient decides whether it also wants to serve"                            | R7, § 13                                                                   |
+| O13 | "if there aren't good arguments there, I'd like Read to grant permission to serve, and at most the recipient decides whether it also wants to serve (always permitted by virtue of holding Read)." | R7, § 13                                                                   |
 | O14 | One share is one Space — "the owner's model"                                                                                               | R8, § 14.2                                                                 |
-| O15 | A Space's identity must not reveal its owner to chain holders                                                                              | R8, § 14.1 (rejection of root = identity)                                  |
+| O15 | A Space's identity must not reveal its owner to chain holders — owner-softened: "should not be able to learn who owns it without effort — no wire artifact names the owner" | R8, § 14.1 (rejection of root = identity); owner review, #525 softened "must not learn" to "not without effort" — the accepted residuals are recorded in § 14.1 (the sequencer's certified device key is a public pseudonym; head-propagation timing can single out owner devices) |
 | O16 | kinhive builds its own protocol on iroh; other iroh-stack libraries only where they do not block these assumptions                         | this card's brief                                                          |
+| O17 | Go with the frozen Space — "the torrent-like ones are to live forever by design" (translated); on the death question "succession only" — custodian kit release, no liveness-based handover. Partial holding / distributed filehost and proof of possession stay open doors — shelved, to remain implementable | owner review, #525 (2026-11-18); the decision record lives in the immortality analysis § 8.3 (`GGQPA-XXX-202611180050`, added by the #525 review commits) and card #539; the mechanics wait for #539 |
 
 ### 2.2 Derived — needs owner confirmation before promotion
 
@@ -71,7 +72,7 @@ A new top-level directory **`idea/`** is justified because no existing tree fits
 ```mermaid
 flowchart TD
   MAP["idea/README.md — map and membership test"]
-  BASE["idea/principles.md — owner-stated base (O1–O16)"]
+  BASE["idea/principles.md — owner-stated base (O1–O17)"]
   READ["idea/read.md — read area"]
   WRITE["idea/write.md — placeholder only"]
   BACKUP["idea/backup.md — placeholder only"]
@@ -81,14 +82,14 @@ flowchart TD
     SPEC["specs/ + specs/invariants.md — enforced gates"]
     WIRE["packages/protocol/WIRE.md — wire contract"]
   end
-  READ -.->|traces to| Detail
+  Detail -.->|traces to| BASE
 ```
 
 **Migration map — nothing physically moves.** The idea layer is additive; the detail layer stays where it is and gains traceability by reference only:
 
 | Content                                 | Stays at                                  | Changes                                                        |
 | --------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
-| O1–O16 statements                       | quoted inside `idea/*`                     | new home; R8 keeps the verbatim record                          |
+| O1–O17 statements                       | quoted inside `idea/*`                     | new home; R8 keeps the verbatim record                          |
 | R1–R14, M1a, P-CAP, MIR                 | R8 in `spdd/analysis/`                    | none — decision record                                          |
 | `AUTH-*` and the other enforced IDs     | `specs/` + `specs/invariants.md`          | none — generated index unchanged                                |
 | Canvases, waivers, archive, review      | `spdd/prompt/`, `spdd/review/`, `spdd/archive/` | none — history is not rewritten                             |
@@ -100,7 +101,7 @@ flowchart TD
 
 **(b) Write invariants** — `idea/write.md`, placeholder only. Must eventually answer: who may change a Space, how a change becomes official (one sequencer), what revoking a writer means. Deferred: conflicts, multi-writer, offline write — unsettled in R8 anyway (§ 14 scope, A12).
 
-**(c) Backup-sharing invariants** — `idea/backup.md`, placeholder only. Must eventually answer: what a backup peer may hold and re-offer, how availability survives owner absence, and the honest limits (serving after lapse). Deferred: the replica questions MIR-1..4 and the coverage signal, open in § 14.8; the immortality analysis (#525) is this area's input.
+**(c) Backup-sharing invariants** — `idea/backup.md`, placeholder only. Must eventually answer: what a backup peer may hold and re-offer, how availability survives owner absence, and the honest limits (serving after lapse). Deferred: the replica questions MIR-1..4 and the coverage signal, open in § 14.8; the immortality analysis (#525) is this area's input — the owner picked the frozen Space there, leaving partial holding and proof of possession as open doors whose mechanics wait for #539.
 
 ## 5. Old-name sweep (deliverable 3)
 

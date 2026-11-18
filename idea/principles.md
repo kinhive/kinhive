@@ -69,6 +69,13 @@ the protocol grants or removes. Statements without a class are product facts.
   stops answering, the holder lets the grant go and frees its storage.
   **[protocol]** — the bounded renewal; **[client]** — letting go and freeing
   storage. (R3 A16, R4 A17)
+- **A Space can outlive its owner by being frozen.** A Space may be published
+  once — keys handed to a fixed set of holders — after which nothing needs the
+  owner: every holder is then an equal seed of ciphertext, and a frozen Space is
+  meant to live forever. Its grants never expire, so the renewal rule above does
+  not reach it; the price is named, not hidden — no revocation, no membership
+  control and no purge after the freeze. (owner decision, #525; the mechanics
+  wait for #539)
 - **kinhive is a polite peer.** Our node honours deny entries it has seen, respects
   other peers' rate limits and quotas, and backs off when the other side refuses.
   **[client]** — on the wire there is no duty to obey a limit: enforcement is
