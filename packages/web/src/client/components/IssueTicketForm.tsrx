@@ -9,6 +9,34 @@ type Props = {
   onIssueTicket: (shareId: string, mode: "Read" | "Write", expiresAt?: string, constraints?: TicketConstraint[]) => Promise<void>;
 };
 
+export type ParsedExpiry =
+  { kind: "none" } | { kind: "valid"; iso: string; ms: number } | {
+    kind: "invalid";
+    message: string;
+  };
+
+export function parseTicketExpiry(raw: string, now = Date.now()): ParsedExpiry {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { kind: "none" };
+  }
+
+  const date = new Date(trimmed);
+  const ms = date.getTime();
+  const year = date.getUTCFullYear();
+  if (!Number.isFinite(ms) || year < 0 || year > 9999) {
+    return { kind: "invalid", message: "Invalid expiration date." };
+  }
+  if (ms <= now) {
+    return {
+      kind: "invalid",
+      message: "Expiration date must be in the future.",
+    };
+  }
+
+  return { kind: "valid", iso: date.toISOString(), ms };
+}
+
 function toDateTimeLocalValue(date: Date): string {
   const offsetMs = date.getTimezoneOffset() * 60000;
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
@@ -25,7 +53,10 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
   let &[error] = track<string | null>(null);
   let &[isBusy] = track(false);
 
-  function buildConstraints(): TicketConstraint[] {
+  function buildConstraints(
+    now: number,
+    expiryMs?: number,
+  ): TicketConstraint[] {
     const constraints: TicketConstraint[] = [];
 
     if (reuseMode === "single") {
@@ -35,10 +66,8 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
     }
     // 'reusable' => no max_uses constraint
 
-    if (expiresAt) {
-      const now = Date.now();
-      const expiry = new Date(expiresAt).getTime();
-      const durationSecs = Math.max(1, Math.floor((expiry - now) / 1000));
+    if (expiryMs !== undefined) {
+      const durationSecs = Math.max(1, Math.floor((expiryMs - now) / 1000));
       constraints.push({ type: "expires_after", durationSecs });
     }
 
@@ -62,12 +91,30 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
       return;
     }
 
+    const now = Date.now();
+    const parsedExpiry = parseTicketExpiry(expiresAt, now);
+    if (parsedExpiry.kind === "invalid") {
+      error = parsedExpiry.message;
+      return;
+    }
+
+    if (
+      reuseMode === "limited" &&
+        (!Number.isInteger(maxUses) || maxUses < 2 || maxUses > 10000)
+    ) {
+      error = "Maximum uses must be a whole number between 2 and 10000.";
+      return;
+    }
+
     error = null;
     isBusy = true;
     try {
       const expiresAtValue =
-        expiresAt ? new Date(expiresAt).toISOString() : undefined;
-      const constraints = buildConstraints();
+        parsedExpiry.kind === "valid" ? parsedExpiry.iso : undefined;
+      const constraints = buildConstraints(
+        now,
+        parsedExpiry.kind === "valid" ? parsedExpiry.ms : undefined,
+      );
       await onIssueTicket(shareId, mode, expiresAtValue, constraints);
       shareId = "";
       mode = "Read";
@@ -94,6 +141,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
           value={shareId}
           onInput={(e) => {
             shareId = (e.target as HTMLSelectElement).value;
+            error = null;
           }}
           disabled={isBusy}
         >
@@ -110,6 +158,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
           value={mode}
           onInput={(e) => {
             mode = (e.target as HTMLSelectElement).value as "Read" | "Write";
+            error = null;
           }}
           disabled={isBusy}
         >
@@ -125,6 +174,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
           onInput={(e) => {
             reuseMode =
               (e.target as HTMLSelectElement).value as "single" | "reusable" | "limited";
+            error = null;
           }}
           disabled={isBusy}
         >
@@ -144,6 +194,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
             value={String(maxUses)}
             onInput={(e) => {
               maxUses = Number((e.target as HTMLInputElement).value) || 5;
+              error = null;
             }}
             disabled={isBusy}
           />
@@ -158,6 +209,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
           value={expiresAt}
           onInput={(e) => {
             expiresAt = (e.target as HTMLInputElement).value;
+            error = null;
           }}
           disabled={isBusy}
         />
@@ -165,6 +217,7 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
     </div>
     if (error) {
       <div
+        role="alert"
         class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
       >
         {error}
