@@ -33,7 +33,7 @@ promoted only with the owner's confirmation and is marked
 Derived rules, keyed to the ideas they serve:
 
 - `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md` —
-  the protocol decision record: R1–R14, M1a, M2/M3, P-CAP-01…35, MIR-1..4.
+  the protocol decision record: R1–R14, M1a, M2/M3, P-CAP-01…35, the four replica questions of § 14.8.
 - `specs/` + `specs/invariants.md` — today's enforced, test-bound gates
   (`AUTH-*`, `DOC-KEY-*`, `TRUST-*`, …).
 - `packages/protocol/WIRE.md` — the wire contract.

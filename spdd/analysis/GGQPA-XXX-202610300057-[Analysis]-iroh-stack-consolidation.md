@@ -516,7 +516,7 @@ sequenceDiagram
 | Store    | Place bytes on a provider's disk, up to a quota and for a duration                                                                                                                                | —                                                     | **Provider**, over its own disk                   | Owner                                             | No                                                                                                                                                                   | None. `02-backup-space-design.md` plans quotas. |
 | Discover | See that a Space exists and ask for access (catalog)                                                                                                                                              | —                                                     | Owner                                             | Trusted peer                                      | No                                                                                                                                                                   | `can_discover`                                  |
 
-**`Mint` is removed (R8, § 14.3).** The row that stood here described delegated minting; it is gone from the vocabulary and nothing replaces it, because a peer that wants to pass content on shares its own Space instead (§ 6.5.13). The paragraphs below that explain Mint's mechanics are retained as the reasoning trail for R2's decision, not as a specification.
+**`Mint` is removed (R8, § 14.3).** The row that stood here described delegated minting; it is gone from the vocabulary on the read path, and nothing replaces it there (§ 14.3 owner note, 2026-11-18), because a peer that wants to pass content on shares its own Space instead (§ 6.5.13). The paragraphs below that explain Mint's mechanics are retained as the reasoning trail for R2's decision, not as a specification.
 
 _Previously:_ Mint is the only way Space authority passes beyond an owner key, and it only ever narrows. Every minted capability names its parent, so revoking a Mint capability revokes everything minted under it (P-CAP-13). Mint is not attached to grants for third parties such as storage providers and backup or mirror peers (Fetch or Serve only), because brief consequence 4 says they must not be able to grant anything.
 
@@ -536,13 +536,12 @@ flowchart LR
   DISCOVER["Discover<br/>catalog entry"]
   STORE["Store<br/>quota on provider disk"]
   OWNER -->|mints| FETCH
-  OWNER -->|mints| SERVE
   OWNER -->|mints| READ
   OWNER -->|mints| WRITE
   OWNER -->|mints| DELETE
   OWNER -->|mints| DISCOVER
   PROVIDER -->|mints to the owner| STORE
-  SERVE -.->|implies| FETCH
+  FETCH -.->|implies| SERVE
   READ -.->|implies| FETCH
 ```
 

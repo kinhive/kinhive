@@ -4,6 +4,10 @@ The read path is everything about getting shared content onto another device:
 joining, pulling, decrypting, staying fresh. This file says what must always be
 true there. How it is done lives in the detail layer.
 
+Provenance: every statement here traces to the § 2.1 inventory in the #527 analysis
+(O1–O18) unless it is marked `derived — needs owner confirmation`. The inventory
+carries the citations; this file does not repeat them.
+
 ## What the app is
 
 kinhive syncs folders between devices and people. An owner picks what may be
@@ -13,7 +17,8 @@ the differences are in what each peer is allowed to hold and do.
 
 ## What a Space is
 
-One share — a file, a folder or a drive — is one Space. A Space has its own
+One share — a file, a folder or a drive — is one Space today; whether a Space may grow
+beyond its first pick is an open door the write round must not forbid. A Space has its own
 members, its own history and its own secret: access to one Space says nothing
 about any other, and overlapping shares overlap only on the owner's disk.
 
@@ -75,8 +80,8 @@ to act as a provider — that choice is its own switch, not a permission.
   libraries only where they do not block these principles.
 - **Encryption is end-to-end, keys travel apart from bytes.** Transport never
   sees plaintext; permission to pull and permission to read are different things.
-- **A Space has an official history** — owner-signed states ("heads") that let a
-  holder verify freshness and spot equivocation without calling the owner.
+- **A Space has an official history.** A holder can verify that what it sees is current and
+  can spot an owner-side equivocation without calling the owner.
 - **Deny-by-default, fail-closed.** Anything not granted is refused, and an error
   refuses rather than guesses.
 - **The owner's authority survives device loss.** A recovery kit made once restores

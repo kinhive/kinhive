@@ -21,7 +21,7 @@ the protocol grants or removes. Statements without a class are product facts.
   never reach into it. Revocation ends future access; it does not take back what was
   already read. **[protocol]** — who may grant or revoke; **[client]** — how promptly
   a holder acts on a revocation it has seen. (brief § 1.2; restated wording approved
-  in R3)
+  in R3; owner review, #525)
 - **Co-ownership between people is not designed, and not forbidden.** Today one
   Space has one owner; what looks like sharing power is delegation the owner can
   take back — except recovery, which is succession, not shared governance. (R6;
@@ -54,8 +54,8 @@ the protocol grants or removes. Statements without a class are product facts.
   re-confirmed in R5)
 - **The origin is not hidden from observation.** Who re-shared from whom can
   sometimes be inferred from timing and the order of possession, and that is
-  accepted. **[client]** (owner review, #527)
-- **A Space's identity does not name its owner.** Whoever holds the Space must not
+  accepted. (owner review, #527; R2 § 9.3 and the R5 note)
+- **A Space's identity does not name its owner.** Whoever holds the Space should not
   be able to learn who owns it without effort: no wire artifact names the owner.
   Two residues are accepted and named: the sequencing device's key is a public
   pseudonym, and tracing the owner from the timing of newest-version possession is
@@ -67,7 +67,9 @@ the protocol grants or removes. Statements without a class are product facts.
 - **Continuous folder sync, shared as Spaces.** Invite-based sharing, read-only
   joins, revocable write edges. (brief § 1.2)
 - **One share is one Space.** Her model of the product: pick what kinhive may see,
-  then pick a file, folder or drive to share — each share is its own Space. (R8 § 14.2)
+  then pick a file, folder or drive to share — each share is its own Space today; whether a
+  Space may grow beyond its first pick is an open door the write round must not forbid.
+  (R8 § 14.2; owner review, #527)
 - **Access is held, not asked for.** The owner compared the candidate models and
   confirmed the held-permission design: a member acts on what it was given
   rather than asking the owner each time. **[protocol]** (brief § 1.3, P1;
@@ -87,7 +89,7 @@ the protocol grants or removes. Statements without a class are product facts.
   whether they actually do is their own switch, not a second permission.
   **[protocol]** (R7)
 - **Access has no expiry the user can see.** A grant is not a countdown: it lasts
-  as long as the owner's side keeps answering for it. **[client]** (R3 A16)
+  as long as the owner's side keeps answering for it. **[client]** (R3 A16, R4 A17)
 - **Silence ends the grant and frees the space.** When the owner's side stops
   answering, the holder lets the grant go and frees the storage it was keeping for
   it. **[protocol]** — the bounded renewal underneath; **[client]** — letting go
@@ -97,7 +99,7 @@ the protocol grants or removes. Statements without a class are product facts.
   owner: every holder is then an equal seed of ciphertext, and a frozen Space is
   meant to live forever. Its grants never expire, so the renewal rule above does
   not reach it; the price is named, not hidden — no revocation, no membership
-  control and no purge after the freeze. (owner decision, #525; the mechanics
+  control and no purge after the freeze. **[protocol]** (owner decision, #525; the mechanics
   wait for #539)
 - **kinhive is a polite peer.** Our node honours deny entries it has seen, respects
   other peers' rate limits and quotas, and backs off when the other side refuses.
@@ -108,7 +110,8 @@ the protocol grants or removes. Statements without a class are product facts.
 ## Direction
 
 - **kinhive builds its own protocol on iroh.** Other iroh-stack libraries are
-  allowed only where they do not block the assumptions above. (this card's brief)
+  allowed only where they do not block the assumptions above. (owner decision, confirmed in
+  review #527; a direction statement, so it names today's substrate on purpose)
 
 ---
 
