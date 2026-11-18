@@ -268,21 +268,31 @@ export function useHomeSummary(): HomeSummary {
   }
 
   function nextSweepBatch(): string[] {
-    const ids = shares.value.map((share) => share.id);
-    if (ids.length === 0) return [];
-
-    const batch: string[] = [];
-    // The rendered rows first: they are what the user is looking at.
-    for (const id of ids.slice(0, HOME_ROW_COUNT)) batch.push(id);
-
-    const rotated = [...ids.slice(sweepCursor), ...ids.slice(0, sweepCursor)];
-    for (const id of rotated) {
-      if (batch.length >= MAX_FOLDERS_PER_TICK) break;
-      if (!batch.includes(id)) batch.push(id);
+    const ids = Array.from(new Set(shares.value.map((share) => share.id)));
+    if (ids.length === 0) {
+      sweepCursor = 0;
+      return [];
     }
 
-    sweepCursor = (sweepCursor + MAX_FOLDERS_PER_TICK) % ids.length;
-    return batch.slice(0, MAX_FOLDERS_PER_TICK);
+    // The rendered rows first: they are what the user is looking at.
+    const head = ids.slice(0, HOME_ROW_COUNT);
+    const tail = ids.slice(HOME_ROW_COUNT);
+    if (tail.length === 0) {
+      sweepCursor = 0;
+      return head.slice(0, MAX_FOLDERS_PER_TICK);
+    }
+
+    const tailCapacity = Math.max(0, MAX_FOLDERS_PER_TICK - head.length);
+    if (tailCapacity === 0) {
+      return head.slice(0, MAX_FOLDERS_PER_TICK);
+    }
+
+    const start = sweepCursor % tail.length;
+    const rotated = [...tail.slice(start), ...tail.slice(0, start)];
+    const tailBatch = rotated.slice(0, tailCapacity);
+    sweepCursor = (start + tailBatch.length) % tail.length;
+
+    return [...head, ...tailBatch];
   }
 
   async function refreshSlow(): Promise<void> {

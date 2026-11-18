@@ -44,6 +44,9 @@ const calls = {
 	getShareSyncProgress: 0,
 };
 
+const sweptSharePeers: string[] = [];
+const sweptShareConflicts: string[] = [];
+
 const state = {
 	shares: [] as { id: string; name: string; capability: "Read" | "Write" }[],
 	peersByShare: {} as Record<string, { syncState: string }[]>,
@@ -87,10 +90,12 @@ vi.mock("../api-data.mts", () => ({
 		},
 		listSharePeers: async (shareId: string) => {
 			calls.listSharePeers += 1;
+			sweptSharePeers.push(shareId);
 			return state.peersByShare[shareId] ?? [];
 		},
-		listShareConflicts: async () => {
+		listShareConflicts: async (shareId: string) => {
 			calls.listShareConflicts += 1;
+			sweptShareConflicts.push(shareId);
 			return [];
 		},
 		getShareSyncProgress: async (shareId: string) => {
@@ -108,7 +113,8 @@ vi.mock("../api-data.mts", () => ({
 	},
 }));
 
-const { MAX_FOLDERS_PER_TICK } = await import("./homeSummaryStore.tsrx");
+const { HOME_ROW_COUNT, MAX_FOLDERS_PER_TICK } =
+	await import("./homeSummaryStore.tsrx");
 const { HomeSummaryProbe, probeSummary, clearSummaryProbe } =
 	await import("../testUtils/HomeSummaryProbe.tsrx");
 const { mountComponent } = await import("../testUtils/mountComponent.mts");
@@ -128,6 +134,8 @@ function mountStore() {
 function resetCalls() {
 	for (const key of Object.keys(calls) as (keyof typeof calls)[])
 		calls[key] = 0;
+	sweptSharePeers.length = 0;
+	sweptShareConflicts.length = 0;
 }
 
 function totalCalls(): number {
@@ -146,12 +154,45 @@ function slowTick(): Tick {
 	return tick;
 }
 
-function twentyFolders() {
-	return Array.from({ length: 20 }, (_, index) => ({
+function makeFolders(count: number) {
+	return Array.from({ length: count }, (_, index) => ({
 		id: `s-${index}`,
 		name: `folder ${index}`,
 		capability: "Write" as const,
 	}));
+}
+
+function twentyFolders() {
+	return makeFolders(20);
+}
+
+async function captureTick(run: () => Promise<void>): Promise<string[]> {
+	sweptSharePeers.length = 0;
+	sweptShareConflicts.length = 0;
+	await run();
+	expect(sweptShareConflicts).toHaveLength(sweptSharePeers.length);
+	expect(new Set(sweptShareConflicts)).toEqual(new Set(sweptSharePeers));
+	return [...sweptSharePeers];
+}
+
+function expectedTicksForFullSweep(count: number): number {
+	if (count === 0) return 0;
+	if (count <= HOME_ROW_COUNT) return 1;
+	return Math.ceil(
+		(count - HOME_ROW_COUNT) / (MAX_FOLDERS_PER_TICK - HOME_ROW_COUNT),
+	);
+}
+
+function assertSweepInvariants(batch: string[], allIds: string[]): void {
+	expect(batch.length).toBeLessThanOrEqual(MAX_FOLDERS_PER_TICK);
+	expect(batch.length).toBe(Math.min(allIds.length, MAX_FOLDERS_PER_TICK));
+	expect(new Set(batch).size).toBe(batch.length);
+	for (const id of batch) {
+		expect(allIds).toContain(id);
+	}
+	for (const homeId of allIds.slice(0, HOME_ROW_COUNT)) {
+		expect(batch).toContain(homeId);
+	}
 }
 
 beforeEach(() => {
@@ -204,12 +245,15 @@ describe("useHomeSummary request budget", () => {
 	it("covers every folder across successive ticks", async () => {
 		const store = mountStore();
 		await store.refresh();
-		for (let tick = 0; tick < 6; tick += 1) {
+		for (let tick = 0; tick < 5; tick += 1) {
 			await slowTick().task();
 		}
 		// The sweep is bounded per tick but rotates, so 20 folders are covered
-		// within a handful of ticks rather than never.
+		// within six ticks (3 rendered rows + 3 rotated tail folders per tick).
+		const allIds = state.shares.map((share) => share.id);
 		expect(calls.listShareConflicts).toBeGreaterThanOrEqual(20);
+		expect(new Set(sweptSharePeers)).toEqual(new Set(allIds));
+		expect(new Set(sweptShareConflicts)).toEqual(new Set(allIds));
 	});
 
 	it("asks for progress only when a folder reports a state that has a snapshot", async () => {
@@ -364,5 +408,248 @@ describe("useHomeSummary derivation", () => {
 		await store.refresh();
 		expect(store.queue.total).toBe(0);
 		expect(store.queue.items).toEqual([]);
+	});
+});
+
+// Covers unrendered folder sweep and bounded tick rate across share counts.
+describe("useHomeSummary folder sweep rotation", () => {
+	it("makes no share sweep calls when there are zero folders", async () => {
+		state.shares = [];
+		const store = mountStore();
+
+		const firstBatch = await captureTick(() => store.refresh());
+		const secondBatch = await captureTick(() => slowTick().task());
+
+		expect(firstBatch).toEqual([]);
+		expect(secondBatch).toEqual([]);
+		expect(calls.listSharePeers).toBe(0);
+		expect(calls.listShareConflicts).toBe(0);
+	});
+
+	it.each([1, 3, 4, 5])(
+		"sweeps all %i folders every tick with zero duplicates when under the tick cap",
+		async (count) => {
+			state.shares = makeFolders(count);
+			const allIds = state.shares.map((share) => share.id);
+			const store = mountStore();
+
+			const tick0 = await captureTick(() => store.refresh());
+			assertSweepInvariants(tick0, allIds);
+			expect(new Set(tick0)).toEqual(new Set(allIds));
+
+			const tick1 = await captureTick(() => slowTick().task());
+			assertSweepInvariants(tick1, allIds);
+			expect(new Set(tick1)).toEqual(new Set(allIds));
+		},
+	);
+
+	it.each([6, 9, 12, 18])(
+		"sweeps all %i folders without starvation across two full rotations",
+		async (count) => {
+			state.shares = makeFolders(count);
+			const allIds = state.shares.map((share) => share.id);
+			const ticksPerCycle = expectedTicksForFullSweep(count);
+			const store = mountStore();
+
+			const firstCycle = new Set<string>();
+			for (let tick = 0; tick < ticksPerCycle; tick += 1) {
+				const batch = await captureTick(() =>
+					tick === 0 ? store.refresh() : slowTick().task(),
+				);
+				assertSweepInvariants(batch, allIds);
+				for (const id of batch) firstCycle.add(id);
+			}
+			expect(firstCycle).toEqual(new Set(allIds));
+
+			const secondCycle = new Set<string>();
+			for (let tick = 0; tick < ticksPerCycle; tick += 1) {
+				const batch = await captureTick(() => slowTick().task());
+				assertSweepInvariants(batch, allIds);
+				for (const id of batch) secondCycle.add(id);
+			}
+			expect(secondCycle).toEqual(new Set(allIds));
+		},
+	);
+
+	it("sweeps tail folders s-9..s-11 for 12 folders in 3 ticks", async () => {
+		state.shares = makeFolders(12);
+		const allIds = state.shares.map((share) => share.id);
+		const store = mountStore();
+
+		const seen = new Set<string>();
+		for (let tick = 0; tick < 3; tick += 1) {
+			const batch = await captureTick(() =>
+				tick === 0 ? store.refresh() : slowTick().task(),
+			);
+			assertSweepInvariants(batch, allIds);
+			for (const id of batch) seen.add(id);
+		}
+
+		expect(seen).toEqual(new Set(allIds));
+		expect(seen).toContain("s-9");
+		expect(seen).toContain("s-10");
+		expect(seen).toContain("s-11");
+	});
+
+	it("sweeps tail folders s-9..s-11 and s-15..s-17 for 18 folders in 5 ticks", async () => {
+		state.shares = makeFolders(18);
+		const allIds = state.shares.map((share) => share.id);
+		const store = mountStore();
+
+		const seen = new Set<string>();
+		for (let tick = 0; tick < 5; tick += 1) {
+			const batch = await captureTick(() =>
+				tick === 0 ? store.refresh() : slowTick().task(),
+			);
+			assertSweepInvariants(batch, allIds);
+			for (const id of batch) seen.add(id);
+		}
+
+		expect(seen).toEqual(new Set(allIds));
+		for (const expectedId of ["s-9", "s-10", "s-11", "s-15", "s-16", "s-17"]) {
+			expect(seen).toContain(expectedId);
+		}
+	});
+
+	it("gives every tail folder equal duty across 2 ticks for 9 folders", async () => {
+		state.shares = makeFolders(9);
+		const allIds = state.shares.map((share) => share.id);
+		const store = mountStore();
+
+		const counts = new Map<string, number>();
+		for (let tick = 0; tick < 2; tick += 1) {
+			const batch = await captureTick(() =>
+				tick === 0 ? store.refresh() : slowTick().task(),
+			);
+			assertSweepInvariants(batch, allIds);
+			for (const id of batch) {
+				counts.set(id, (counts.get(id) ?? 0) + 1);
+			}
+		}
+
+		for (const homeId of allIds.slice(0, HOME_ROW_COUNT)) {
+			expect(counts.get(homeId)).toBe(2);
+		}
+		for (const tailId of allIds.slice(HOME_ROW_COUNT)) {
+			expect(counts.get(tailId)).toBe(1);
+		}
+	});
+
+	it.each([7, 10, 13])(
+		"covers all %i folders within ceil((N - HOME_ROW_COUNT) / (MAX_FOLDERS_PER_TICK - HOME_ROW_COUNT)) ticks",
+		async (count) => {
+			state.shares = makeFolders(count);
+			const allIds = state.shares.map((share) => share.id);
+			const ticksPerCycle = expectedTicksForFullSweep(count);
+			const store = mountStore();
+
+			const firstCycle = new Set<string>();
+			for (let tick = 0; tick < ticksPerCycle; tick += 1) {
+				const batch = await captureTick(() =>
+					tick === 0 ? store.refresh() : slowTick().task(),
+				);
+				assertSweepInvariants(batch, allIds);
+				for (const id of batch) firstCycle.add(id);
+			}
+			expect(firstCycle).toEqual(new Set(allIds));
+
+			const secondCycle = new Set<string>();
+			for (let tick = 0; tick < ticksPerCycle; tick += 1) {
+				const batch = await captureTick(() => slowTick().task());
+				assertSweepInvariants(batch, allIds);
+				for (const id of batch) secondCycle.add(id);
+			}
+			expect(secondCycle).toEqual(new Set(allIds));
+		},
+	);
+
+	it("wraps cursor cleanly when the folder list shrinks from 12 to 7 mid-sweep", async () => {
+		state.shares = makeFolders(12);
+		const store = mountStore();
+
+		await captureTick(() => store.refresh());
+		await captureTick(() => slowTick().task());
+
+		state.shares = makeFolders(7);
+		const shrunkIds = state.shares.map((share) => share.id);
+		const seen = new Set<string>();
+
+		const batch0 = await captureTick(() => fastTick().task());
+		assertSweepInvariants(batch0, shrunkIds);
+		for (const id of batch0) seen.add(id);
+
+		const batch1 = await captureTick(() => slowTick().task());
+		assertSweepInvariants(batch1, shrunkIds);
+		for (const id of batch1) seen.add(id);
+
+		expect(seen).toEqual(new Set(shrunkIds));
+	});
+
+	it("recovers cleanly when the folder list shrinks from 12 to 2, to 0, and grows back to 12", async () => {
+		state.shares = makeFolders(12);
+		const store = mountStore();
+
+		await captureTick(() => store.refresh());
+		await captureTick(() => slowTick().task());
+
+		state.shares = makeFolders(2);
+		const twoIds = state.shares.map((share) => share.id);
+		const twoBatch0 = await captureTick(() => fastTick().task());
+		assertSweepInvariants(twoBatch0, twoIds);
+		expect(new Set(twoBatch0)).toEqual(new Set(twoIds));
+
+		const twoBatch1 = await captureTick(() => slowTick().task());
+		assertSweepInvariants(twoBatch1, twoIds);
+		expect(new Set(twoBatch1)).toEqual(new Set(twoIds));
+
+		state.shares = [];
+		const emptyFast = await captureTick(() => fastTick().task());
+		const emptySlow = await captureTick(() => slowTick().task());
+		expect(emptyFast).toEqual([]);
+		expect(emptySlow).toEqual([]);
+
+		state.shares = makeFolders(12);
+		const twelveIds = state.shares.map((share) => share.id);
+		const seen = new Set<string>();
+		const firstAfterGrow = await captureTick(() => fastTick().task());
+		assertSweepInvariants(firstAfterGrow, twelveIds);
+		for (const id of firstAfterGrow) seen.add(id);
+
+		for (let tick = 0; tick < 2; tick += 1) {
+			const batch = await captureTick(() => slowTick().task());
+			assertSweepInvariants(batch, twelveIds);
+			for (const id of batch) seen.add(id);
+		}
+		expect(seen).toEqual(new Set(twelveIds));
+	});
+
+	it("deduplicates duplicate share IDs per tick and sweeps all 12 unique shares without starvation", async () => {
+		const uniqueShares = makeFolders(12);
+		state.shares = [
+			uniqueShares[0],
+			uniqueShares[0],
+			uniqueShares[1],
+			uniqueShares[2],
+			uniqueShares[1],
+			uniqueShares[3],
+			uniqueShares[4],
+			uniqueShares[5],
+			uniqueShares[3],
+			...uniqueShares.slice(6),
+			uniqueShares[11],
+		];
+		const uniqueIds = uniqueShares.map((share) => share.id);
+		const store = mountStore();
+
+		const seen = new Set<string>();
+		for (let tick = 0; tick < 3; tick += 1) {
+			const batch = await captureTick(() =>
+				tick === 0 ? store.refresh() : slowTick().task(),
+			);
+			assertSweepInvariants(batch, uniqueIds);
+			for (const id of batch) seen.add(id);
+		}
+
+		expect(seen).toEqual(new Set(uniqueIds));
 	});
 });

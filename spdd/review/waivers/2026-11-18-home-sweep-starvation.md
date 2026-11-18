@@ -1,0 +1,6 @@
+## 2026-11-18 — fix(web): rotate home sweep cursor over tail shares
+
+- Scope: `packages/web/src/client/home/homeSummaryStore.tsrx` (`nextSweepBatch`), `packages/web/src/client/home/homeSummaryStore.test.mts`.
+- Why lightweight: Root-cause bugfix in the home summary sweep scheduler. `nextSweepBatch` reserved `HOME_ROW_COUNT` (3) slots for rendered rows and swept at most 3 non-home shares per tick, yet advanced `sweepCursor` by `MAX_FOLDERS_PER_TICK` (6) across the full share list, permanently starving tail shares when `gcd(6, N) > 3` (such as `N = 12` or `N = 18`) and skewing rotation for other counts. Rotating and advancing `sweepCursor` strictly over the non-home tail (`ids.slice(HOME_ROW_COUNT)`) restores round-robin coverage with no API, schema, dependency, or spec changes.
+- Risk check: Full REASONS canvas is unnecessary; the change is confined to `nextSweepBatch` cursor arithmetic, preserves `HOME_ROW_COUNT` (3), `MAX_FOLDERS_PER_TICK` (6), and the `< 3 req/s` budget (`ATTN-005`), and restores complete folder sweep coverage (`ATTN-003`). Verified by unit tests across empty, `< 6`, multiples of 3 and 6 (`6, 9, 12, 18`), non-multiples (`7, 10, 13, 20`), and dynamic shrink/grow transitions.
+- Follow-up: None.
