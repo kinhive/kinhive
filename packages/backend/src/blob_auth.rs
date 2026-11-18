@@ -32,9 +32,10 @@
 //! - `SmallVec<[ShareId; 1]>` for the common single-share case (no heap alloc).
 //! - 16-shard RwLock to reduce write contention during batch registration.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::DefaultHasher;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use iroh::EndpointId;
 use iroh_blobs::Hash;
@@ -117,6 +118,7 @@ type ShardMap = HashMap<Hash, SmallVec<[ShareId; 1]>>;
 #[derive(Debug, Clone)]
 pub struct BlobShareIndex {
     shards: Arc<[RwLock<ShardMap>; SHARD_COUNT]>,
+    share_lookups: Arc<AtomicU64>,
 }
 
 impl Default for BlobShareIndex {
@@ -129,7 +131,12 @@ impl BlobShareIndex {
     pub fn new() -> Self {
         Self {
             shards: Arc::new(std::array::from_fn(|_| RwLock::new(HashMap::new()))),
+            share_lookups: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    pub fn share_lookups(&self) -> u64 {
+        self.share_lookups.load(Ordering::Relaxed)
     }
 
     fn shard_index(hash: &Hash) -> usize {
@@ -211,9 +218,26 @@ impl BlobShareIndex {
 
     /// Get the set of share IDs (as hex strings) that reference a given hash.
     pub async fn shares_for_hash(&self, hash: &Hash) -> Vec<ShareId> {
+        self.share_lookups.fetch_add(1, Ordering::Relaxed);
         let idx = Self::shard_index(hash);
         let shard = self.shards[idx].read().await;
         shard.get(hash).cloned().unwrap_or_default().into_vec()
+    }
+
+    /// Check if `hash` is referenced by any share in `granted_shares`.
+    async fn hash_authorized_for_shares(
+        &self,
+        hash: &Hash,
+        granted_shares: &HashSet<ShareId>,
+    ) -> bool {
+        self.share_lookups.fetch_add(1, Ordering::Relaxed);
+        let idx = Self::shard_index(hash);
+        let shard = self.shards[idx].read().await;
+        shard.get(hash).is_some_and(|shares| {
+            shares
+                .iter()
+                .any(|share_id| granted_shares.contains(share_id))
+        })
     }
 
     /// Check if any share references this hash. More efficient than
@@ -375,11 +399,39 @@ pub async fn authorize_blob_batch(
     index: &BlobShareIndex,
     internal: &InternalBlobAllowList,
 ) -> bool {
+    if hashes.is_empty() {
+        return true;
+    }
+
+    let mut has_non_internal = false;
+    for hash in hashes {
+        has_non_internal |= !internal.contains(hash);
+    }
+    if !has_non_internal {
+        return true;
+    }
+
+    let peer_grants = match ticket_store.projected_peer_grants_for_node(node_id).await {
+        Ok(grants) => grants,
+        Err(e) => {
+            warn!(error = %e, node_id, "failed to query peer grants for blob auth");
+            return false;
+        }
+    };
+
+    let granted_shares: HashSet<ShareId> = peer_grants
+        .iter()
+        .map(|grant| ShareId::from_share_id(&grant.share_id))
+        .collect();
+
     let mut allowed = true;
     for hash in hashes {
-        allowed &= authorize_blob_access(ticket_store, node_id, hash, index, internal)
-            .await
-            .is_allowed();
+        if internal.contains(hash) {
+            continue;
+        }
+        allowed &= index
+            .hash_authorized_for_shares(hash, &granted_shares)
+            .await;
     }
     allowed
 }
@@ -770,5 +822,222 @@ mod tests {
             ChunkRangesSeq::from_ranges_infinite([ChunkRanges::all()]),
         );
         assert!(!get_many_selects_batch(&repeating));
+    }
+
+    const HEX_SHARE_A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+    const HEX_SHARE_B: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+    const TEST_PEER: &str = "peer-batch-test";
+
+    async fn grant_peer_share(store: &SqliteTicketStore, node_id: &str, share_id: &str) {
+        use crate::domain::peer_reducer::PeerEvent;
+        use crate::store::event_emitter::{emit_strict, peer_event};
+        emit_strict(
+            store,
+            &[peer_event(
+                node_id,
+                PeerEvent::GrantCreated {
+                    node_id: node_id.to_string(),
+                    share_id: share_id.to_string(),
+                    capability: "Read".to_string(),
+                    entitlement_id: None,
+                },
+            )],
+        )
+        .await
+        .expect("emit grant");
+    }
+
+    #[tokio::test]
+    async fn authorize_blob_batch_queries_grants_once_for_multi_and_duplicate_hashes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+            .await
+            .expect("load ticket store");
+        let index = BlobShareIndex::new();
+        let internal = InternalBlobAllowList::new();
+
+        let h1 = Hash::from([10u8; 32]);
+        let h2 = Hash::from([11u8; 32]);
+        let h3 = Hash::from([12u8; 32]);
+        index.register_batch(&[h1, h2, h3], HEX_SHARE_A).await;
+        grant_peer_share(&store, TEST_PEER, HEX_SHARE_A).await;
+
+        let grants_before = store.grant_projections();
+        let lookups_before = index.share_lookups();
+        assert!(
+            authorize_blob_batch(&store, TEST_PEER, &[h1, h2, h3, h1, h2], &index, &internal).await
+        );
+        assert_eq!(store.grant_projections() - grants_before, 1);
+        assert_eq!(index.share_lookups() - lookups_before, 5);
+    }
+
+    #[tokio::test]
+    async fn authorize_blob_batch_empty_and_all_internal_skip_store_query() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("tickets.sqlite3");
+        let store = SqliteTicketStore::load(db_path.clone())
+            .await
+            .expect("load ticket store");
+        let index = BlobShareIndex::new();
+        let internal = InternalBlobAllowList::new();
+        let int_h1 = Hash::from([20u8; 32]);
+        let int_h2 = Hash::from([21u8; 32]);
+        internal.allow(int_h1);
+        internal.allow(int_h2);
+
+        // Break the event store table: empty and all-internal batches must still
+        // succeed with zero SQLite queries.
+        let conn = rusqlite::Connection::open(&db_path).expect("open sqlite");
+        conn.execute("DROP TABLE events", []).expect("drop events");
+
+        let grants_before = store.grant_projections();
+        let lookups_before = index.share_lookups();
+        assert!(authorize_blob_batch(&store, TEST_PEER, &[], &index, &internal).await);
+        assert_eq!(store.grant_projections() - grants_before, 0);
+        assert_eq!(index.share_lookups() - lookups_before, 0);
+
+        let grants_before = store.grant_projections();
+        let lookups_before = index.share_lookups();
+        assert!(
+            authorize_blob_batch(&store, TEST_PEER, &[int_h1, int_h2], &index, &internal).await
+        );
+        assert_eq!(store.grant_projections() - grants_before, 0);
+        assert_eq!(index.share_lookups() - lookups_before, 0);
+    }
+
+    #[tokio::test]
+    async fn authorize_blob_batch_mixed_internal_and_tracked_queries_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+            .await
+            .expect("load ticket store");
+        let index = BlobShareIndex::new();
+        let internal = InternalBlobAllowList::new();
+
+        let h_int = Hash::from([30u8; 32]);
+        let h_tracked = Hash::from([31u8; 32]);
+        internal.allow(h_int);
+        index.register(h_tracked, HEX_SHARE_A).await;
+        grant_peer_share(&store, TEST_PEER, HEX_SHARE_A).await;
+
+        for batch in [&[h_int, h_tracked], &[h_tracked, h_int]] {
+            let grants_before = store.grant_projections();
+            let lookups_before = index.share_lookups();
+            assert!(authorize_blob_batch(&store, TEST_PEER, batch, &index, &internal).await);
+            assert_eq!(store.grant_projections() - grants_before, 1);
+            assert_eq!(index.share_lookups() - lookups_before, 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn authorize_blob_batch_denies_without_early_exit_regardless_of_position() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+            .await
+            .expect("load ticket store");
+        let index = BlobShareIndex::new();
+        let internal = InternalBlobAllowList::new();
+
+        let allowed = Hash::from([40u8; 32]);
+        let ungranted = Hash::from([41u8; 32]);
+        let unknown = Hash::from([42u8; 32]);
+        index.register(allowed, HEX_SHARE_A).await;
+        index.register(ungranted, HEX_SHARE_B).await;
+        grant_peer_share(&store, TEST_PEER, HEX_SHARE_A).await;
+
+        for batch in [[unknown, allowed, ungranted], [allowed, ungranted, unknown]] {
+            let grants_before = store.grant_projections();
+            let lookups_before = index.share_lookups();
+            assert!(!authorize_blob_batch(&store, TEST_PEER, &batch, &index, &internal).await);
+            assert_eq!(store.grant_projections() - grants_before, 1);
+            assert_eq!(index.share_lookups() - lookups_before, 3);
+        }
+    }
+
+    #[tokio::test]
+    async fn authorize_blob_batch_fails_closed_on_store_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("tickets.sqlite3");
+        let store = SqliteTicketStore::load(db_path.clone())
+            .await
+            .expect("load ticket store");
+        let index = BlobShareIndex::new();
+        let internal = InternalBlobAllowList::new();
+
+        let h_int = Hash::from([50u8; 32]);
+        let h1 = Hash::from([51u8; 32]);
+        let h2 = Hash::from([52u8; 32]);
+        internal.allow(h_int);
+        index.register(h1, HEX_SHARE_A).await;
+        grant_peer_share(&store, TEST_PEER, HEX_SHARE_A).await;
+
+        let conn = rusqlite::Connection::open(&db_path).expect("open sqlite");
+        conn.execute("DROP TABLE events", []).expect("drop events");
+
+        let grants_before = store.grant_projections();
+        assert!(!authorize_blob_batch(&store, TEST_PEER, &[h1, h2], &index, &internal).await);
+        assert_eq!(store.grant_projections() - grants_before, 1);
+
+        let grants_before = store.grant_projections();
+        assert!(!authorize_blob_batch(&store, TEST_PEER, &[h_int, h1], &index, &internal).await);
+        assert_eq!(store.grant_projections() - grants_before, 1);
+    }
+
+    #[tokio::test]
+    async fn authorize_blob_batch_reflects_grant_revocation_immediately() {
+        use crate::domain::peer_reducer::PeerEvent;
+        use crate::store::event_emitter::{emit_strict, peer_event};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+            .await
+            .expect("load ticket store");
+        let index = BlobShareIndex::new();
+        let internal = InternalBlobAllowList::new();
+
+        let h1 = Hash::from([60u8; 32]);
+        let h2 = Hash::from([61u8; 32]);
+        index.register_batch(&[h1, h2], HEX_SHARE_A).await;
+        grant_peer_share(&store, TEST_PEER, HEX_SHARE_A).await;
+
+        let grants_before = store.grant_projections();
+        assert!(authorize_blob_batch(&store, TEST_PEER, &[h1, h2], &index, &internal).await);
+        assert_eq!(store.grant_projections() - grants_before, 1);
+
+        emit_strict(
+            &store,
+            &[peer_event(
+                TEST_PEER,
+                PeerEvent::GrantRevoked {
+                    node_id: TEST_PEER.to_string(),
+                    share_id: HEX_SHARE_A.to_string(),
+                },
+            )],
+        )
+        .await
+        .expect("emit revocation");
+
+        let grants_before = store.grant_projections();
+        assert!(!authorize_blob_batch(&store, TEST_PEER, &[h1, h2], &index, &internal).await);
+        assert_eq!(store.grant_projections() - grants_before, 1);
+    }
+
+    #[tokio::test]
+    async fn authorize_blob_batch_multi_share_and_non_hex_share_id() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
+            .await
+            .expect("load ticket store");
+        let index = BlobShareIndex::new();
+        let internal = InternalBlobAllowList::new();
+
+        let h1 = Hash::from([70u8; 32]);
+        index.register(h1, "share-alpha").await;
+        index.register(h1, "share-beta").await;
+        grant_peer_share(&store, TEST_PEER, "share-beta").await;
+
+        let grants_before = store.grant_projections();
+        assert!(authorize_blob_batch(&store, TEST_PEER, &[h1], &index, &internal).await);
+        assert_eq!(store.grant_projections() - grants_before, 1);
     }
 }

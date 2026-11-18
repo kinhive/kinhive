@@ -4,6 +4,7 @@ use std::{
     collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{Arc, RwLock},
+    time::Duration,
 };
 
 use anyhow::Result;
@@ -129,6 +130,64 @@ pub struct StoredSyncConflict {
     pub updated_at: String,
 }
 
+const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+const UPSERT_ENTRY_SQL: &str = "
+    INSERT INTO mirror_entries (
+        share_id, relative_path, path_kind, content_hash, last_seen_revision
+    ) VALUES (?1, ?2, ?3, ?4, ?5)
+    ON CONFLICT(share_id, relative_path) DO UPDATE SET
+        path_kind = excluded.path_kind,
+        content_hash = excluded.content_hash,
+        last_seen_revision = excluded.last_seen_revision,
+        updated_at = CURRENT_TIMESTAMP
+    ";
+
+const DELETE_ENTRY_SQL: &str = "
+    DELETE FROM mirror_entries
+    WHERE share_id = ?1 AND relative_path = ?2
+    ";
+
+const RECORD_CONFLICT_SQL: &str = "
+    INSERT INTO sync_conflicts (share_id, relative_path, kind, details, active)
+    VALUES (?1, ?2, ?3, ?4, 1)
+    ON CONFLICT(share_id, relative_path, kind) DO UPDATE SET
+        details = excluded.details,
+        active = 1,
+        updated_at = CURRENT_TIMESTAMP
+    ";
+
+const INSERT_MISSING_LOCAL_EXTRA_SQL: &str = "
+    INSERT INTO mirror_entries (
+        share_id, relative_path, path_kind, content_hash, last_seen_revision
+    ) VALUES (?1, ?2, ?3, NULL, NULL)
+    ON CONFLICT(share_id, relative_path) DO NOTHING
+    ";
+
+fn open_connection(path: &Path) -> Result<Connection> {
+    let connection = Connection::open(path)?;
+    connection.busy_timeout(SQLITE_BUSY_TIMEOUT)?;
+    Ok(connection)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MirrorStateBatchOp {
+    UpsertEntry {
+        relative_path: String,
+        path_kind: PathKind,
+        content_hash: Option<String>,
+        last_seen_revision: Option<String>,
+    },
+    DeleteEntry {
+        relative_path: String,
+    },
+    RecordConflict {
+        relative_path: String,
+        kind: ConflictKind,
+        details: String,
+    },
+}
+
 #[derive(Debug)]
 pub struct MirrorStateStore {
     db_path: PathBuf,
@@ -152,7 +211,7 @@ pub struct MirrorEntryCursor {
 
 impl MirrorEntryCursor {
     fn new(db_path: &Path, share_id: String, batch_size: usize) -> Result<Self> {
-        let connection = Connection::open(db_path)?;
+        let connection = open_connection(db_path)?;
         Ok(Self {
             connection,
             share_id,
@@ -249,7 +308,7 @@ impl MirrorStateStore {
             tokio::fs::create_dir_all(parent).await?;
         }
 
-        let connection = Connection::open(&path)?;
+        let connection = open_connection(&path)?;
         let store = Self {
             db_path: path,
             connection: Arc::new(Mutex::new(connection)),
@@ -293,16 +352,7 @@ impl MirrorStateStore {
     ) -> Result<()> {
         let connection = self.connection.lock().await;
         connection.execute(
-            "
-            INSERT INTO mirror_entries (
-                share_id, relative_path, path_kind, content_hash, last_seen_revision
-            ) VALUES (?1, ?2, ?3, ?4, ?5)
-            ON CONFLICT(share_id, relative_path) DO UPDATE SET
-                path_kind = excluded.path_kind,
-                content_hash = excluded.content_hash,
-                last_seen_revision = excluded.last_seen_revision,
-                updated_at = CURRENT_TIMESTAMP
-            ",
+            UPSERT_ENTRY_SQL,
             params![
                 share_id,
                 relative_path,
@@ -312,6 +362,50 @@ impl MirrorStateStore {
             ],
         )?;
         Ok(())
+    }
+
+    /// Apply a sequence of mirror-entry and conflict mutations in a single
+    /// SQLite transaction, preserving exact operation order and rolling back
+    /// atomically on failure.
+    pub async fn apply_batch(&self, share_id: &str, ops: Vec<MirrorStateBatchOp>) -> Result<()> {
+        if ops.is_empty() {
+            return Ok(());
+        }
+        let share_id = share_id.to_owned();
+        let mut connection = Arc::clone(&self.connection).lock_owned().await;
+        tokio::task::spawn_blocking(move || apply_batch_on_conn(&mut connection, &share_id, &ops))
+            .await?
+    }
+
+    /// Insert `LocalExtra` rows for local files that are not yet tracked in
+    /// `mirror_entries`, leaving any existing row for `(share_id, relative_path)`
+    /// untouched in a single SQLite transaction.
+    pub async fn insert_missing_local_extras(
+        &self,
+        share_id: &str,
+        relative_paths: Vec<String>,
+    ) -> Result<()> {
+        if relative_paths.is_empty() {
+            return Ok(());
+        }
+        let share_id = share_id.to_owned();
+        let mut connection = Arc::clone(&self.connection).lock_owned().await;
+        tokio::task::spawn_blocking(move || {
+            let tx = connection.transaction()?;
+            {
+                let mut stmt = tx.prepare(INSERT_MISSING_LOCAL_EXTRA_SQL)?;
+                for relative_path in &relative_paths {
+                    stmt.execute(params![
+                        share_id,
+                        relative_path,
+                        PathKind::LocalExtra.as_str(),
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok::<(), anyhow::Error>(())
+        })
+        .await?
     }
 
     pub async fn upsert_read_mirror_root(&self, share_id: &str, root_path: &str) -> Result<()> {
@@ -531,13 +625,7 @@ impl MirrorStateStore {
 
     pub async fn delete_entry(&self, share_id: &str, relative_path: &str) -> Result<()> {
         let connection = self.connection.lock().await;
-        connection.execute(
-            "
-            DELETE FROM mirror_entries
-            WHERE share_id = ?1 AND relative_path = ?2
-            ",
-            params![share_id, relative_path],
-        )?;
+        connection.execute(DELETE_ENTRY_SQL, params![share_id, relative_path])?;
         Ok(())
     }
 
@@ -579,14 +667,7 @@ impl MirrorStateStore {
     ) -> Result<()> {
         let connection = self.connection.lock().await;
         connection.execute(
-            "
-            INSERT INTO sync_conflicts (share_id, relative_path, kind, details, active)
-            VALUES (?1, ?2, ?3, ?4, 1)
-            ON CONFLICT(share_id, relative_path, kind) DO UPDATE SET
-                details = excluded.details,
-                active = 1,
-                updated_at = CURRENT_TIMESTAMP
-            ",
+            RECORD_CONFLICT_SQL,
             params![share_id, relative_path, kind.as_str(), details],
         )?;
         Ok(())
@@ -837,6 +918,62 @@ impl MirrorStateStore {
             .get(share_id)
             .and_then(|index| index.reverse_lookup(local))
     }
+}
+
+fn apply_batch_on_conn(
+    connection: &mut Connection,
+    share_id: &str,
+    ops: &[MirrorStateBatchOp],
+) -> Result<()> {
+    let tx = connection.transaction()?;
+    {
+        let mut upsert_stmt: Option<rusqlite::Statement<'_>> = None;
+        let mut delete_stmt: Option<rusqlite::Statement<'_>> = None;
+        let mut conflict_stmt: Option<rusqlite::Statement<'_>> = None;
+
+        for op in ops {
+            match op {
+                MirrorStateBatchOp::UpsertEntry {
+                    relative_path,
+                    path_kind,
+                    content_hash,
+                    last_seen_revision,
+                } => {
+                    let stmt = match upsert_stmt.as_mut() {
+                        Some(stmt) => stmt,
+                        None => upsert_stmt.insert(tx.prepare(UPSERT_ENTRY_SQL)?),
+                    };
+                    stmt.execute(params![
+                        share_id,
+                        relative_path,
+                        path_kind.as_str(),
+                        content_hash.as_deref(),
+                        last_seen_revision.as_deref(),
+                    ])?;
+                }
+                MirrorStateBatchOp::DeleteEntry { relative_path } => {
+                    let stmt = match delete_stmt.as_mut() {
+                        Some(stmt) => stmt,
+                        None => delete_stmt.insert(tx.prepare(DELETE_ENTRY_SQL)?),
+                    };
+                    stmt.execute(params![share_id, relative_path])?;
+                }
+                MirrorStateBatchOp::RecordConflict {
+                    relative_path,
+                    kind,
+                    details,
+                } => {
+                    let stmt = match conflict_stmt.as_mut() {
+                        Some(stmt) => stmt,
+                        None => conflict_stmt.insert(tx.prepare(RECORD_CONFLICT_SQL)?),
+                    };
+                    stmt.execute(params![share_id, relative_path, kind.as_str(), details])?;
+                }
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 fn to_sql_err(err: anyhow::Error) -> rusqlite::Error {
@@ -1188,5 +1325,401 @@ mod tests {
                 .expect("pending after clear")
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn apply_batch_empty_is_noop() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+        let store = MirrorStateStore::load(path).await.expect("load store");
+
+        store
+            .upsert_entry(
+                "share-1",
+                "keep.txt",
+                PathKind::Mirrored,
+                Some("h1"),
+                Some("r1"),
+            )
+            .await
+            .expect("seed entry");
+
+        store
+            .apply_batch("share-1", Vec::new())
+            .await
+            .expect("empty batch");
+
+        let keep = store
+            .get_entry("share-1", "keep.txt")
+            .await
+            .expect("get entry")
+            .expect("entry preserved");
+        assert_eq!(keep.content_hash.as_deref(), Some("h1"));
+    }
+
+    #[tokio::test]
+    async fn apply_batch_executes_mixed_ops_and_preserves_duplicate_path_order() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+        let store = MirrorStateStore::load(path).await.expect("load store");
+
+        store
+            .upsert_entry(
+                "share-1",
+                "b.txt",
+                PathKind::Mirrored,
+                Some("old-b"),
+                Some("rev-0"),
+            )
+            .await
+            .expect("seed b.txt");
+        store
+            .upsert_entry(
+                "share-1",
+                "stale.txt",
+                PathKind::Mirrored,
+                Some("old-stale"),
+                Some("rev-0"),
+            )
+            .await
+            .expect("seed stale.txt");
+
+        let ops = vec![
+            MirrorStateBatchOp::UpsertEntry {
+                relative_path: "a.txt".to_string(),
+                path_kind: PathKind::Mirrored,
+                content_hash: Some("hash-a".to_string()),
+                last_seen_revision: Some("rev-1".to_string()),
+            },
+            MirrorStateBatchOp::DeleteEntry {
+                relative_path: "a.txt".to_string(),
+            },
+            MirrorStateBatchOp::DeleteEntry {
+                relative_path: "b.txt".to_string(),
+            },
+            MirrorStateBatchOp::UpsertEntry {
+                relative_path: "b.txt".to_string(),
+                path_kind: PathKind::Mirrored,
+                content_hash: Some("hash-b2".to_string()),
+                last_seen_revision: Some("rev-2".to_string()),
+            },
+            MirrorStateBatchOp::UpsertEntry {
+                relative_path: "c.txt".to_string(),
+                path_kind: PathKind::Mirrored,
+                content_hash: Some("hash-c1".to_string()),
+                last_seen_revision: Some("rev-1".to_string()),
+            },
+            MirrorStateBatchOp::UpsertEntry {
+                relative_path: "c.txt".to_string(),
+                path_kind: PathKind::Mirrored,
+                content_hash: Some("hash-c2".to_string()),
+                last_seen_revision: Some("rev-2".to_string()),
+            },
+            MirrorStateBatchOp::DeleteEntry {
+                relative_path: "stale.txt".to_string(),
+            },
+            MirrorStateBatchOp::RecordConflict {
+                relative_path: "blocked.txt".to_string(),
+                kind: ConflictKind::IncomingSharedPathBlocked,
+                details: "local file present".to_string(),
+            },
+        ];
+
+        store
+            .apply_batch("share-1", ops)
+            .await
+            .expect("apply mixed batch");
+
+        assert!(
+            store
+                .get_entry("share-1", "a.txt")
+                .await
+                .expect("get a.txt")
+                .is_none(),
+            "upsert followed by delete must leave a.txt absent"
+        );
+        let b = store
+            .get_entry("share-1", "b.txt")
+            .await
+            .expect("get b.txt")
+            .expect("delete followed by upsert must recreate b.txt");
+        assert_eq!(b.content_hash.as_deref(), Some("hash-b2"));
+        let c = store
+            .get_entry("share-1", "c.txt")
+            .await
+            .expect("get c.txt")
+            .expect("c.txt present");
+        assert_eq!(c.content_hash.as_deref(), Some("hash-c2"));
+        assert!(
+            store
+                .get_entry("share-1", "stale.txt")
+                .await
+                .expect("get stale.txt")
+                .is_none()
+        );
+        let conflicts = store
+            .list_active_conflicts("share-1")
+            .await
+            .expect("list conflicts");
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].relative_path, "blocked.txt");
+        assert_eq!(conflicts[0].kind, ConflictKind::IncomingSharedPathBlocked);
+    }
+
+    #[tokio::test]
+    async fn apply_batch_rolls_back_atomically_on_mid_batch_failure() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+        let store = MirrorStateStore::load(path.clone())
+            .await
+            .expect("load store");
+
+        store
+            .upsert_entry(
+                "share-1",
+                "existing.txt",
+                PathKind::Mirrored,
+                Some("hash-orig"),
+                Some("rev-0"),
+            )
+            .await
+            .expect("seed existing");
+
+        {
+            let conn = store.connection.lock().await;
+            conn.execute_batch(
+                "CREATE TRIGGER fail_on_boom
+                 BEFORE INSERT ON mirror_entries
+                 WHEN NEW.relative_path = 'boom.txt'
+                 BEGIN
+                     SELECT RAISE(ABORT, 'injected mid-batch failure');
+                 END;",
+            )
+            .expect("create trigger");
+        }
+
+        let ops = vec![
+            MirrorStateBatchOp::UpsertEntry {
+                relative_path: "new-before-boom.txt".to_string(),
+                path_kind: PathKind::Mirrored,
+                content_hash: Some("hash-new".to_string()),
+                last_seen_revision: Some("rev-1".to_string()),
+            },
+            MirrorStateBatchOp::DeleteEntry {
+                relative_path: "existing.txt".to_string(),
+            },
+            MirrorStateBatchOp::RecordConflict {
+                relative_path: "conflict-before-boom.txt".to_string(),
+                kind: ConflictKind::FileSystemApplyError,
+                details: "apply error".to_string(),
+            },
+            MirrorStateBatchOp::UpsertEntry {
+                relative_path: "boom.txt".to_string(),
+                path_kind: PathKind::Mirrored,
+                content_hash: Some("hash-boom".to_string()),
+                last_seen_revision: Some("rev-2".to_string()),
+            },
+        ];
+
+        let err = store
+            .apply_batch("share-1", ops)
+            .await
+            .expect_err("mid-batch trigger must abort");
+        assert!(err.to_string().contains("injected mid-batch failure"));
+
+        {
+            let conn = store.connection.lock().await;
+            conn.execute_batch("DROP TRIGGER fail_on_boom;")
+                .expect("drop trigger");
+        }
+
+        let existing = store
+            .get_entry("share-1", "existing.txt")
+            .await
+            .expect("get existing")
+            .expect("delete must be rolled back");
+        assert_eq!(existing.content_hash.as_deref(), Some("hash-orig"));
+        assert!(
+            store
+                .get_entry("share-1", "new-before-boom.txt")
+                .await
+                .expect("get new-before-boom")
+                .is_none(),
+            "prior upsert must be rolled back"
+        );
+        assert!(
+            store
+                .list_active_conflicts("share-1")
+                .await
+                .expect("list conflicts")
+                .is_empty(),
+            "prior conflict insert must be rolled back"
+        );
+    }
+
+    #[tokio::test]
+    async fn insert_missing_local_extras_adds_missing_and_leaves_existing_untouched() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+        let store = MirrorStateStore::load(path).await.expect("load store");
+
+        store
+            .upsert_entry(
+                "share-1",
+                "a.txt",
+                PathKind::Mirrored,
+                Some("h1"),
+                Some("r1"),
+            )
+            .await
+            .expect("seed mirrored row");
+
+        store
+            .insert_missing_local_extras("share-1", Vec::new())
+            .await
+            .expect("empty local extras");
+
+        store
+            .insert_missing_local_extras(
+                "share-1",
+                vec![
+                    "a.txt".to_string(),
+                    "b.txt".to_string(),
+                    "c.txt".to_string(),
+                ],
+            )
+            .await
+            .expect("insert missing local extras");
+
+        let a = store
+            .get_entry("share-1", "a.txt")
+            .await
+            .expect("get a.txt")
+            .expect("a.txt exists");
+        assert_eq!(a.path_kind, PathKind::Mirrored);
+        assert_eq!(a.content_hash.as_deref(), Some("h1"));
+        assert_eq!(a.last_seen_revision.as_deref(), Some("r1"));
+
+        for extra_path in ["b.txt", "c.txt"] {
+            let entry = store
+                .get_entry("share-1", extra_path)
+                .await
+                .expect("get extra")
+                .expect("extra exists");
+            assert_eq!(entry.path_kind, PathKind::LocalExtra);
+            assert!(entry.content_hash.is_none());
+            assert!(entry.last_seen_revision.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn cursor_and_store_set_busy_timeout_and_wait_for_lock_release() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("mirror_state.sqlite3");
+        let store = MirrorStateStore::load(path.clone())
+            .await
+            .expect("load store");
+
+        store
+            .upsert_entry(
+                "share-1",
+                "alpha.txt",
+                PathKind::Mirrored,
+                Some("hash-alpha"),
+                Some("rev-1"),
+            )
+            .await
+            .expect("seed entry");
+
+        {
+            let conn = store.connection.lock().await;
+            let timeout_ms: i64 = conn
+                .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+                .expect("query store busy_timeout");
+            assert_eq!(timeout_ms, 5000);
+        }
+
+        {
+            let cursor = store
+                .mirrored_entries_cursor("share-1", 10)
+                .expect("open cursor");
+            let timeout_ms: i64 = cursor
+                .connection
+                .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+                .expect("query cursor busy_timeout");
+            assert_eq!(timeout_ms, 5000);
+        }
+
+        // Write-write lock contention on MirrorStateStore in WAL mode:
+        // another connection holds BEGIN IMMEDIATE + INSERT for 150ms.
+        let (tx_wal, rx_wal) = std::sync::mpsc::channel();
+        let wal_path = path.clone();
+        let wal_holder = std::thread::spawn(move || {
+            let conn = Connection::open(&wal_path).expect("open wal holder");
+            conn.execute_batch("BEGIN IMMEDIATE; INSERT INTO mirror_entries (share_id, relative_path, path_kind, content_hash, last_seen_revision) VALUES ('share-1', 'wal.txt', 'mirrored', 'hash-wal', 'rev-wal');")
+                .expect("begin immediate");
+            tx_wal.send(()).expect("signal wal lock held");
+            std::thread::sleep(Duration::from_millis(150));
+            conn.execute_batch("COMMIT;").expect("commit wal holder");
+        });
+        rx_wal.recv().expect("wait for wal lock");
+
+        store
+            .apply_batch(
+                "share-1",
+                vec![MirrorStateBatchOp::UpsertEntry {
+                    relative_path: "beta.txt".to_string(),
+                    path_kind: PathKind::Mirrored,
+                    content_hash: Some("hash-beta".to_string()),
+                    last_seen_revision: Some("rev-2".to_string()),
+                }],
+            )
+            .await
+            .expect("apply_batch waits for lock and succeeds");
+        wal_holder.join().expect("join wal holder");
+        assert!(
+            store
+                .get_entry("share-1", "wal.txt")
+                .await
+                .expect("get wal.txt")
+                .is_some()
+        );
+        assert!(
+            store
+                .get_entry("share-1", "beta.txt")
+                .await
+                .expect("get beta.txt")
+                .is_some()
+        );
+
+        // Exclusive lock contention on MirrorEntryCursor (DELETE journal mode so
+        // BEGIN EXCLUSIVE blocks concurrent readers until released).
+        drop(store);
+        {
+            let conn = Connection::open(&path).expect("switch to delete journal");
+            let _: String = conn
+                .query_row("PRAGMA journal_mode = DELETE;", [], |row| row.get(0))
+                .expect("set delete journal mode");
+        }
+
+        let (tx_excl, rx_excl) = std::sync::mpsc::channel();
+        let excl_path = path.clone();
+        let excl_holder = std::thread::spawn(move || {
+            let conn = Connection::open(&excl_path).expect("open excl holder");
+            conn.execute_batch("BEGIN EXCLUSIVE;").expect("begin excl");
+            tx_excl.send(()).expect("signal excl lock held");
+            std::thread::sleep(Duration::from_millis(150));
+            conn.execute_batch("COMMIT;").expect("commit excl holder");
+        });
+        rx_excl.recv().expect("wait for excl lock");
+
+        let mut cursor =
+            MirrorEntryCursor::new(&path, "share-1".to_string(), 10).expect("open cursor");
+        let first = cursor
+            .next_entry()
+            .expect("cursor waits for exclusive lock release")
+            .expect("first entry");
+        assert_eq!(first.relative_path, "alpha.txt");
+        excl_holder.join().expect("join excl holder");
     }
 }
