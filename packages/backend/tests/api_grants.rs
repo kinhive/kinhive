@@ -3,7 +3,7 @@ mod common;
 use axum::body::Body;
 use http::{Request, StatusCode};
 use kinhive_backend::domain::edge_reducer::{EdgeCapability, EdgeEvent};
-use kinhive_backend::event_emitter::{edge_event, emit, emit_strict, peer_event, ticket_event};
+use kinhive_backend::event_emitter::{edge_event, emit_strict, peer_event, ticket_event};
 use kinhive_backend::sync::content_discovery::RegistryDiscovery;
 use kinhive_backend::ticket_policy::TicketStatus;
 use kinhive_backend::ticket_reducer::TicketEvent;
@@ -479,7 +479,7 @@ async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
 
         // Simulate a peer joining: project a grant and start a sync task
         let fake_peer = "fake-peer-node-id-for-revoke-test";
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[peer_event(
                 fake_peer,
@@ -491,7 +491,7 @@ async fn revoke_peer_share_stops_sync_task() -> anyhow::Result<()> {
                 },
             )],
         )
-        .await;
+        .await?;
 
         // Start a read-sync background task for this share
         let doc_id = kinhive_backend::SpaceId::from_str(&share_id)?;
@@ -589,7 +589,7 @@ async fn ticket_revoke_cascades_to_projected_peer_access() -> anyhow::Result<()>
 
         // Simulate peer joining via this entitlement: project a grant
         let fake_peer = "cascade-peer-node-id";
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[peer_event(
                 fake_peer,
@@ -601,7 +601,7 @@ async fn ticket_revoke_cascades_to_projected_peer_access() -> anyhow::Result<()>
                 },
             )],
         )
-        .await;
+        .await?;
 
         // Whitelist the peer
         let peer_endpoint_id = iroh::SecretKey::from_bytes(&[42; 32]).public();
@@ -686,7 +686,7 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
 
         // Simulate a peer joining via this entitlement
         let fake_peer = "expiry-peer-node-id";
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[peer_event(
                 fake_peer,
@@ -698,7 +698,7 @@ async fn entitlement_expiry_cascades_grants_via_enforcement() -> anyhow::Result<
                 },
             )],
         )
-        .await;
+        .await?;
 
         // Verify grant exists
         let grants = state
@@ -782,7 +782,7 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
 
         // Simulate a peer joining via this entitlement
         let fake_peer = "deadline-test-peer";
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[peer_event(
                 fake_peer,
@@ -794,7 +794,7 @@ async fn enforcement_loop_fires_at_deadline() -> anyhow::Result<()> {
                 },
             )],
         )
-        .await;
+        .await?;
 
         // Start the enforcement loop with a long fallback (60s) — if it fires before
         // that, it must be because the deadline-aware logic triggered it.
@@ -1023,7 +1023,7 @@ async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Resul
             .issued_ticket_id;
 
         let peer = "access-window-peer";
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[
                 ticket_event(
@@ -1044,7 +1044,7 @@ async fn claimed_entitlement_past_access_window_cascades_once() -> anyhow::Resul
                 ),
             ],
         )
-        .await;
+        .await?;
 
         tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
 
@@ -1108,7 +1108,7 @@ async fn bound_pending_entitlement_past_access_window_cascades_once() -> anyhow:
             .issued_ticket_id;
 
         let peer = "bound-window-peer";
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[
                 ticket_event(
@@ -1129,7 +1129,7 @@ async fn bound_pending_entitlement_past_access_window_cascades_once() -> anyhow:
                 ),
             ],
         )
-        .await;
+        .await?;
 
         let entitlement = state
             .ticket_store
@@ -1164,7 +1164,7 @@ async fn bound_pending_entitlement_past_access_window_cascades_once() -> anyhow:
 }
 
 async fn grant_for(state: &kinhive_backend::AppState, node: &str, share_id: &str, ent_id: &str) {
-    emit(
+    emit_strict(
         &state.ticket_store,
         &[peer_event(
             node,
@@ -1176,7 +1176,8 @@ async fn grant_for(state: &kinhive_backend::AppState, node: &str, share_id: &str
             },
         )],
     )
-    .await;
+    .await
+    .expect("seed peer grant");
 }
 
 async fn revoke_entitlement(app: &axum::Router, ent_id: &str) -> anyhow::Result<()> {
@@ -1265,7 +1266,7 @@ async fn entitlement_revoke_leaves_sibling_grants_untouched() -> anyhow::Result<
             .unwrap()
             .id;
         let ent_b = "ent-sibling-b".to_string();
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[ticket_event(
                 &ticket_id,
@@ -1276,7 +1277,7 @@ async fn entitlement_revoke_leaves_sibling_grants_untouched() -> anyhow::Result<
                 },
             )],
         )
-        .await;
+        .await?;
         grant_for(&state, "peer-a", &share_id, &ent_a).await;
         grant_for(&state, "peer-b", &share_id, &ent_b).await;
 
@@ -1368,7 +1369,7 @@ async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<
             .await?
             .expect("sibling entitlement projects")
             .issued_ticket_id;
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[ticket_event(
                 &ticket_id,
@@ -1378,7 +1379,7 @@ async fn lapsed_link_leaves_the_ticket_and_its_access_alone() -> anyhow::Result<
                 },
             )],
         )
-        .await;
+        .await?;
         grant_for(&state, peer, &share_id, &sibling_id).await;
 
         // The link lapses while the access it grants is still running.

@@ -2,7 +2,7 @@ mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
-use kinhive_backend::event_emitter::{emit, peer_event, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, peer_event, ticket_event};
 use kinhive_backend::ticket_reducer::TicketEvent;
 use kinhive_backend::{auth::AuthHook, create_app};
 use std::str::FromStr;
@@ -51,7 +51,7 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
         let ticket_id = issued_list[0]["id"].as_str().unwrap().to_owned();
 
         // Bind the ticket to a *different* consumer and claim the entitlement.
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[
                 ticket_event(
@@ -69,7 +69,7 @@ async fn claimed_ticket_rejects_unbound_consumer() -> anyhow::Result<()> {
                 ),
             ],
         )
-        .await;
+        .await?;
 
         // Now our node (a different peer) tries to redeem the same invite.
         let join_resp = app
@@ -129,7 +129,7 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
 
         // Bind to OUR peer and claim the entitlement so ticket becomes Claimed.
         let consumer_peer_id = state.endpoint.id().to_string();
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[
                 ticket_event(
@@ -147,7 +147,7 @@ async fn claimed_ticket_allows_bound_consumer_to_rejoin_path() -> anyhow::Result
                 ),
             ],
         )
-        .await;
+        .await?;
 
         // Redeeming with the bound consumer should succeed (rejoin path).
         let join_resp = app
@@ -173,7 +173,7 @@ async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> a
     let store =
         kinhive_backend::ticket_store::SqliteTicketStore::load(dir.path().join("tickets.sqlite3"))
             .await?;
-    emit(
+    emit_strict(
         &store,
         &[peer_event(
             peer_id.to_string(),
@@ -182,7 +182,7 @@ async fn startup_rebuilds_auth_from_peer_events_without_trusted_peer_file() -> a
             },
         )],
     )
-    .await;
+    .await?;
     drop(store);
 
     let (app, handles) = create_app(dir.path().to_path_buf(), AuthHook::new()).await?;

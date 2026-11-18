@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicU64;
 use tempfile::{TempDir, tempdir};
 
 use kinhive_backend::auth::AuthHook;
-use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, ticket_event};
 use kinhive_backend::handlers::join_pipeline::{
     ValidatedLocalTicket, consume_local_ticket, finalize_join, validate_entitlement,
     validate_local_ticket,
@@ -159,7 +159,9 @@ impl TestPipelineState {
             events.push(ticket_event(&ticket.id, TicketEvent::Expired));
         }
 
-        emit(&self.state.ticket_store, &events).await;
+        emit_strict(&self.state.ticket_store, &events)
+            .await
+            .expect("seed issued ticket");
     }
 }
 
@@ -234,7 +236,7 @@ async fn step1_falls_back_to_entitlement_when_ticket_string_rebuilt() {
     let ticket = sample_issued("t-1", "stored-doc-share-string");
     ctx.insert_issued(&ticket).await;
 
-    emit(
+    emit_strict(
         &ctx.state.ticket_store,
         &[ticket_event(
             "t-1",
@@ -245,7 +247,8 @@ async fn step1_falls_back_to_entitlement_when_ticket_string_rebuilt() {
             },
         )],
     )
-    .await;
+    .await
+    .expect("seed entitlement");
 
     // The joiner rebuilds the DocTicket string from the invite, so it may
     // differ byte-for-byte from the stored serialization — the lookup must
@@ -261,22 +264,25 @@ async fn step1_falls_back_to_entitlement_when_ticket_string_rebuilt() {
 #[tokio::test]
 async fn step1_rejects_entitlement_fallback_for_another_space() {
     let ctx = TestPipelineState::new().await;
-    let mut ticket = sample_issued("t-1", "stored-doc-share-string");
-    ticket.status = TicketStatus::Revoked;
+    let ticket = sample_issued("t-1", "stored-doc-share-string");
     ctx.insert_issued(&ticket).await;
 
-    emit(
+    emit_strict(
         &ctx.state.ticket_store,
-        &[ticket_event(
-            "t-1",
-            TicketEvent::EntitlementCreated {
-                entitlement_id: "ent-1".to_string(),
-                max_uses: 1,
-                link_expires_at: None,
-            },
-        )],
+        &[
+            ticket_event(
+                "t-1",
+                TicketEvent::EntitlementCreated {
+                    entitlement_id: "ent-1".to_string(),
+                    max_uses: 1,
+                    link_expires_at: None,
+                },
+            ),
+            ticket_event("t-1", TicketEvent::Revoked),
+        ],
     )
-    .await;
+    .await
+    .expect("seed entitlement and revoke ticket");
 
     let result =
         validate_local_ticket(&ctx.state, "share-2", "rebuilt-different-string", "ent-1").await;
@@ -351,7 +357,7 @@ async fn step2_denies_a_lapsed_link_with_its_own_reason() {
     ctx.insert_issued(&ticket).await;
 
     let link_expires_at = (chrono::Utc::now() - chrono::Duration::seconds(60)).to_rfc3339();
-    emit(
+    emit_strict(
         &ctx.state.ticket_store,
         &[ticket_event(
             "t-lapsed",
@@ -362,7 +368,8 @@ async fn step2_denies_a_lapsed_link_with_its_own_reason() {
             },
         )],
     )
-    .await;
+    .await
+    .expect("seed lapsed entitlement");
 
     let local = ValidatedLocalTicket {
         record: ticket,

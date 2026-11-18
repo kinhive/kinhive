@@ -6,7 +6,7 @@ use anyhow::Result;
 use iroh::SecretKey;
 use kinhive_backend::auth::AuthHook;
 use kinhive_backend::create_app_with_state;
-use kinhive_backend::event_emitter::{emit, peer_event, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, peer_event, ticket_event};
 use kinhive_backend::event_store::EventRecord;
 use kinhive_backend::event_store::Snapshot;
 use kinhive_backend::events::DomainEvent;
@@ -135,7 +135,7 @@ async fn emit_refreshes_ticket_projection_cache_for_claimed_streams() -> Result<
     let (store, _dir) = fresh_store().await?;
     let ticket_id = "ticket-projection-live";
 
-    emit(
+    emit_strict(
         &store,
         &[
             ticket_event(
@@ -177,7 +177,7 @@ async fn emit_refreshes_ticket_projection_cache_for_claimed_streams() -> Result<
             ),
         ],
     )
-    .await;
+    .await?;
 
     let cached = store
         .load_ticket_state_cache(&format!("ticket:{ticket_id}"))
@@ -209,7 +209,7 @@ async fn projected_issued_ticket_contains_full_event_backed_store_fields() -> Re
     ];
     let cedar_policy = "permit(principal, action, resource) when { context.useCount < 3 };";
 
-    emit(
+    emit_strict(
         &store,
         &[
             ticket_event(
@@ -244,7 +244,7 @@ async fn projected_issued_ticket_contains_full_event_backed_store_fields() -> Re
             ),
         ],
     )
-    .await;
+    .await?;
 
     let projected = store
         .get_projected_issued_ticket(ticket_id)
@@ -280,7 +280,7 @@ async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts()
     let (store, _dir) = fresh_store().await?;
     let ticket_id = "ticket-entitlements-1";
 
-    emit(
+    emit_strict(
         &store,
         &[
             ticket_event(
@@ -348,7 +348,7 @@ async fn projected_entitlements_materialize_claims_revokes_and_consumer_counts()
             ),
         ],
     )
-    .await;
+    .await?;
 
     let entitlements = store.projected_entitlements_for_ticket(ticket_id).await?;
     assert_eq!(entitlements.len(), 2);
@@ -389,7 +389,7 @@ async fn two_invites_on_one_ticket_project_their_own_event_times() -> Result<()>
     let (store, _dir) = fresh_store().await?;
     let ticket_id = "ticket-entitlement-created-at";
 
-    emit(
+    emit_strict(
         &store,
         &[ticket_event(
             ticket_id,
@@ -408,12 +408,12 @@ async fn two_invites_on_one_ticket_project_their_own_event_times() -> Result<()>
             },
         )],
     )
-    .await;
+    .await?;
 
     // Separate appends: the envelope clock has millisecond resolution, so the
     // two invites must land in different milliseconds for the check below.
     for entitlement_id in ["ent-first", "ent-second"] {
-        emit(
+        emit_strict(
             &store,
             &[ticket_event(
                 ticket_id,
@@ -424,7 +424,7 @@ async fn two_invites_on_one_ticket_project_their_own_event_times() -> Result<()>
                 },
             )],
         )
-        .await;
+        .await?;
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
 
@@ -466,7 +466,7 @@ async fn two_invites_on_one_ticket_project_their_own_event_times() -> Result<()>
 async fn projected_peer_access_filters_active_grants_across_queries() -> Result<()> {
     let (store, _dir) = fresh_store().await?;
 
-    emit(
+    emit_strict(
         &store,
         &[
             peer_event(
@@ -505,7 +505,7 @@ async fn projected_peer_access_filters_active_grants_across_queries() -> Result<
             ),
         ],
     )
-    .await;
+    .await?;
 
     let node_a = store.projected_peer_grants_for_node("peer-a").await?;
     assert_eq!(node_a.len(), 1);

@@ -2,7 +2,7 @@ mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
-use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, ticket_event};
 use kinhive_backend::ticket_policy::{
     JoinContext, TicketConstraint, TicketPolicyEngine, TicketStatus,
 };
@@ -285,7 +285,7 @@ async fn revoke_claimed_ticket_transitions_to_revoked() -> anyhow::Result<()> {
                 .expect("invite issuance creates a ticket")
                 .id;
 
-            emit(
+            emit_strict(
                 &owner_state.ticket_store,
                 &[ticket_event(
                     &ticket_id,
@@ -296,7 +296,7 @@ async fn revoke_claimed_ticket_transitions_to_revoked() -> anyhow::Result<()> {
                     },
                 )],
             )
-            .await;
+            .await?;
 
             let join_resp = joiner_app
                 .clone()
@@ -564,7 +564,7 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
             cedar_policy: None,
             link_expires_at: None,
         };
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[
                 ticket_event(
@@ -593,7 +593,7 @@ async fn failed_join_does_not_consume_ticket_use_count() -> anyhow::Result<()> {
                 ),
             ],
         )
-        .await;
+        .await?;
 
         let join_resp = app
             .clone()
@@ -902,7 +902,7 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
             .id
             .clone();
 
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[ticket_event(
                 &ticket_id,
@@ -911,7 +911,7 @@ async fn share_ticket_returns_conflict_for_claimed_ticket() -> anyhow::Result<()
                 },
             )],
         )
-        .await;
+        .await?;
 
         // A second issuance for the same share should re-issue with new entitlements.
         let second_resp = app
@@ -1042,11 +1042,11 @@ async fn share_ticket_reissues_expired_ticket() -> anyhow::Result<()> {
             .clone();
 
         // Expire the ticket
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[ticket_event(&ticket_id, TicketEvent::Expired)],
         )
-        .await;
+        .await?;
 
         // Re-issue should succeed
         let reissue_resp = app

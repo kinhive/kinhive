@@ -14,7 +14,7 @@ use crate::AppState;
 use crate::api_types::SyncPhase;
 use crate::domain::sync_reducer::SyncEvent;
 use crate::fs::watcher_config::WatcherRuntimeConfig;
-use crate::store::event_emitter::emit_one;
+use crate::store::event_emitter::emit_one_best_effort;
 use crate::store::event_emitter::sync_event;
 use crate::sync::ReadSyncManager;
 
@@ -116,8 +116,10 @@ pub async fn start_read_sync_background(
 ) {
     let share_id = doc_id.to_string();
 
-    // ── Dual-write: emit ReadSyncStarted event ───────────────────────────
-    emit_one(
+    // Best-effort: ReadSyncStarted is non-critical lifecycle observability
+    // inside a non-failing background starter (`-> ()`); a transient SQLite
+    // error must not abort read-sync registration or startup restoration.
+    emit_one_best_effort(
         &state.ticket_store,
         sync_event(
             &share_id,
@@ -208,8 +210,10 @@ pub async fn start_bidirectional_sync(
         }
     };
 
-    // ── Dual-write: emit WatcherStarted event ────────────────────
-    emit_one(
+    // Best-effort: WatcherStarted is non-critical lifecycle observability
+    // inside a non-failing startup path (`-> ()`); a transient SQLite error
+    // must not abort watcher registration or read-sync startup.
+    emit_one_best_effort(
         &state.ticket_store,
         sync_event(
             &share_id,

@@ -221,6 +221,8 @@ User polls /api/shareSyncProgress (show to UI)
 
 Startup rebuilds trusted and whitelisted peers from `PeerEvent` projections. Ticket and peer access persistence lives in the event log, snapshots, projection caches, and `joined_tickets`.
 
+Event emission defaults to `emit_strict()` / `emit_one_strict()` (`src/store/event_emitter.rs`), which append domain events atomically and propagate persistence or projection-refresh failures to callers. Non-critical telemetry and lifecycle observability paths may use `emit_best_effort()` / `emit_one_best_effort()`, which log failures via `tracing::warn!` without propagating them.
+
 ### Event stream compaction
 
 Terminal-state event streams (revoked/expired tickets, fully-revoked peers, empty trust grants) are compacted periodically when the system is idle, or on demand via `POST /api/admin/compact`. Compaction deletes pre-snapshot events older than the retention window in one SQLite transaction and never touches post-snapshot events, so snapshots remain valid replay baselines. Active streams are snapshot-folded under the same window once they carry more than 200 old pre-snapshot events; the surviving snapshot plus the post-snapshot tail replays to the same state as the full log. Tuning (env vars):
