@@ -76,11 +76,12 @@ the protocol grants or removes. Statements without a class are product facts.
 - **Holding implies the right to re-offer.** Anyone who holds content may serve it;
   whether they actually do is their own switch, not a second permission.
   **[protocol]** (R7)
-- **Grants last, the wire refreshes.** To the user a grant can be for any length of
-  time, but underneath it must renew at a bounded interval; when the owner's side
-  stops answering, the holder lets the grant go and frees its storage.
-  **[protocol]** — the bounded renewal; **[client]** — letting go and freeing
-  storage. (R3 A16, R4 A17)
+- **Access has no expiry the user can see.** A grant is not a countdown: it lasts
+  as long as the owner's side keeps answering for it. **[client]** (R3 A16)
+- **Silence ends the grant and frees the space.** When the owner's side stops
+  answering, the holder lets the grant go and frees the storage it was keeping for
+  it. **[protocol]** — the bounded renewal underneath; **[client]** — letting go
+  and freeing storage. (R3 A16, R4 A17)
 - **A Space can outlive its owner by being frozen.** A Space may be published
   once — keys handed to a fixed set of holders — after which nothing needs the
   owner: every holder is then an equal seed of ciphertext, and a frozen Space is
