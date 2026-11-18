@@ -40,9 +40,13 @@ the protocol grants or removes. Statements without a class are product facts.
   like a dead port; traffic analysis, timing, and the metadata of relays and
   discovery stay observable, and that is accepted. **[client]** (R2 § 9.2 and
   § 6.5.12; owner review, #527)
-- **Re-sharing reveals nothing about the origin.** "C must see only B's share and
-  nothing about A, unless C knows A through other trust." **[protocol]** (R2 review;
-  re-confirmed isolated-by-default in R5)
+- **A re-share carries nothing of its origin.** C's Space is B's own: its keys, its
+  history and its membership are separate, and no wire artifact names A — unless C
+  knows A through other trust. **[protocol]** (R2 § 9.3; isolated-by-default
+  re-confirmed in R5)
+- **The origin is not hidden from observation.** Who re-shared from whom can
+  sometimes be inferred from timing and the order of possession, and that is
+  accepted. **[client]** (owner review, #527)
 - **A Space's identity does not name its owner.** Whoever holds the Space must not
   be able to learn who owns it without effort: no wire artifact names the owner.
   Tracing the owner from the timing of newest-version possession is possible, and
