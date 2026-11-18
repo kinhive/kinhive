@@ -47,7 +47,6 @@ Failing any clause puts the statement in the detail layer. A `derived` statement
 | O8b | "The origin is not hidden from observation" — who re-shared from whom can sometimes be inferred from timing and the order of possession, and that is accepted | R2 review, § 9.3 and the R5 note (the same residual as O15); owner review, #527 split it |
 | O9a | "Access has no expiry the user can see" — a grant is not a countdown; it lasts as long as the owner's side keeps answering for it | R3 (§ 10.16), R4 (§ 11.2); owner review, #527 split it into the promise and the limit |
 | O9b | "Silence ends the grant and frees the space" — when the owner's side stops answering, the holder lets the grant go and frees the storage kept for it | R3 (§ 10.16), R4 (§ 11.2); scope is owned Spaces — a frozen grant carries no renewal at all (O17); owner review, #527 split it |
-| O10 | Minimise stored state: dormant/closed are derived, not recorded                                                                            | R4, § 11.3                                                                 |
 | O11 | The root lives on one offline medium; the recovery kit restores authority and content                                                 | R4 (§ 11.5)                                                           |
 | O12 | Co-ownership between people is not a requirement; the split kit is succession, not shared governance                                       | R6, § 12                                                                   |
 | O13 | "if there aren't good arguments there, I'd like Read to grant permission to serve, and at most the recipient decides whether it also wants to serve (always permitted by virtue of holding Read)." | R7, § 13                                                                   |
@@ -55,6 +54,9 @@ Failing any clause puts the statement in the detail layer. A `derived` statement
 | O15 | A Space's identity must not reveal its owner to chain holders — owner-softened: "should not be able to learn who owns it without effort — no wire artifact names the owner" | R8, § 14.1 (rejection of root = identity); owner review, #525 softened "must not learn" to "not without effort" — the accepted residuals are recorded in § 14.1 (the sequencer's certified device key is a public pseudonym; head-propagation timing can single out owner devices) |
 | O16 | kinhive builds its own protocol on iroh; other iroh-stack libraries only where they do not block these assumptions                         | this card's brief                                                          |
 | O17 | Go with the frozen Space — "the torrent-like ones are to live forever by design" (translated); on the death question "succession only" — custodian kit release, no liveness-based handover. Partial holding / distributed filehost and proof of possession stay open doors — shelved, to remain implementable | owner review, #525 (2026-11-18); the decision record lives in the immortality analysis § 8.3 (`GGQPA-XXX-202611180050`, added by the #525 review commits) and card #539; the mechanics wait for #539 |
+
+O10 is withdrawn from the owner-stated set on review (#527): "minimise stored state" is an
+engineering convention, not something a user can feel. It moves to § 2.2 as a detail-layer rule.
 
 ### 2.2 Derived — needs owner confirmation before promotion
 
@@ -68,6 +70,7 @@ Failing any clause puts the statement in the detail layer. A `derived` statement
 | K1/K2, W1/b1/b2, dedup, quorum freshness, deny-list fetch gate | O1–O3, O9 | analysis-chosen mechanisms; several owner-accepted as defaults (A3, A7, A9, A10, A13) |
 | Today's code gates (`specs/invariants.md`: `AUTH-*` etc.) | O1–O3 | the iroh-docs/gossip interim stack, already enforced and tested                                |
 | Determinism — same history, same state (`idea/read.md` § "What a member gets") | O3 | the owner stated event sourcing; "holders that saw the same history arrive at the same result" is the analyst's reading of what it is for |
+| Stored-state minimisation: dormant/closed are derived, not recorded (R4 § 11.3) | — housekeeping | an engineering convention, not a user-visible invariant; owner review #527 moved O10 here |
 
 ## 3. Proposed file layout and migration map
 
@@ -76,7 +79,7 @@ A new top-level directory **`idea/`** is justified because no existing tree fits
 ```mermaid
 flowchart TD
   MAP["idea/README.md — map and membership test"]
-  BASE["idea/principles.md — owner-stated base (O1–O17)"]
+  BASE["idea/principles.md — owner-stated base (O1–O17, O10 in the detail layer)"]
   READ["idea/read.md — read area"]
   WRITE["idea/write.md — placeholder only"]
   BACKUP["idea/backup.md — placeholder only"]
@@ -93,7 +96,7 @@ flowchart TD
 
 | Content                                 | Stays at                                  | Changes                                                        |
 | --------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
-| O1–O17 statements                       | quoted inside `idea/*`                     | new home; R8 keeps the verbatim record                          |
+| O1–O17 statements (O10 withdrawn)       | quoted inside `idea/*`                     | new home; R8 keeps the verbatim record                          |
 | R1–R14, M1a, P-CAP, MIR                 | R8 in `spdd/analysis/`                    | none — decision record                                          |
 | `AUTH-*` and the other enforced IDs     | `specs/` + `specs/invariants.md`          | none — generated index unchanged                                |
 | Canvases, waivers, archive, review      | `spdd/prompt/`, `spdd/review/`, `spdd/archive/` | none — history is not rewritten                             |
