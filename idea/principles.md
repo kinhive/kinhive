@@ -57,8 +57,10 @@ the protocol grants or removes. Statements without a class are product facts.
   accepted. **[client]** (owner review, #527)
 - **A Space's identity does not name its owner.** Whoever holds the Space must not
   be able to learn who owns it without effort: no wire artifact names the owner.
-  Tracing the owner from the timing of newest-version possession is possible, and
-  that is accepted. **[protocol]** (R8 § 14.1)
+  Two residues are accepted and named: the sequencing device's key is a public
+  pseudonym, and tracing the owner from the timing of newest-version possession is
+  possible. **[protocol]** (R8 § 14.1; owner review, #527: hiding the sequencer
+  key is not planned)
 
 ## The product
 
