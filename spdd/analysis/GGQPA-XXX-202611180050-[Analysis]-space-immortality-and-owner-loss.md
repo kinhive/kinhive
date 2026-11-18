@@ -32,7 +32,7 @@
 
 ### 1.3 Method and conventions
 
-Code citations are `file:line` in this worktree. BitTorrent claims cite BEP numbers. R8 claims cite its sections; R8 is a design document, not yet normative — where it contradicts today's code both are stated. "Owner" is a ROLE (must exist); "the owner" as a human or a machine is a NAME (need not persist). Nothing here proposes changing that.
+Code citations are `file:line` in this worktree. BitTorrent claims cite BEP numbers. R8 claims cite its sections; R8 is a design document, not yet normative — where it contradicts today's code both are stated. "Must" claims carry a class: `[protocol]` holds structurally, even against a hostile fork — no head or deny entry signs without `K`, no ciphertext reads without its epoch key, possession is not authority; `[client]` is a promise about the node kinhive ships, not the wire — it honors deny entries it has seen, respects peers' limits, frees storage at lease end (AUTH-042: enforcement and courtesy are separate statements). "Owner" is a ROLE (must exist); "the owner" as a human or a machine is a NAME (need not persist). Nothing here proposes changing that.
 
 ## 2. Linked Work
 
