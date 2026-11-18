@@ -7,11 +7,18 @@ marked `derived — needs owner confirmation` if they ever appear here.
 These are product truths, not mechanisms. They name no key, token, crate or wire
 format, and they are meant to survive any of those changing.
 
+Each normative statement carries one of two classes. **[protocol]** holds
+structurally — a hostile fork cannot break it without breaking verification.
+**[client]** is a promise about what our software does: behaviour, not a capability
+the protocol grants or removes. Statements without a class are product facts.
+
 ## Trust and authority
 
 - **The owner is the only source of permission.** "Permissions must NEVER propagate
   peer-to-peer. A grant is a local, owner-authored edge; revocation authority stays
-  strictly on the granting side." (brief § 1.2; restated wording approved in R3)
+  strictly on the granting side." **[protocol]** — who may grant or revoke;
+  **[client]** — how promptly a holder acts on a revocation it has seen. (brief § 1.2;
+  restated wording approved in R3)
 - **Co-ownership between people is not a requirement.** One Space has one owner.
   What looks like sharing power is always delegation the owner can take back —
   except recovery, which is succession, not shared governance. (R6)
@@ -20,14 +27,18 @@ format, and they are meant to survive any of those changing.
 
 - **Privacy first.** "Deny-by-default everywhere; content and metadata always
   behind entitlements; minimal information leakage to unauthorized peers; no open
-  discovery of content; fail-closed on errors." (brief § 1.2)
+  discovery of content; fail-closed on errors." Deny-by-default and fail-closed are
+  **[client]**; what a hostile peer can obtain is bounded by **[protocol]**.
+  (brief § 1.2)
 - **The node itself is not advertised.** The goal is to hide the node's very
-  existence from port scans and probes. (R2 review)
+  existence from port scans and probes. **[client]** (R2 review)
 - **Re-sharing reveals nothing about the origin.** "C must see only B's share and
-  nothing about A, unless C knows A through other trust." (R2 review; re-confirmed
-  isolated-by-default in R5)
+  nothing about A, unless C knows A through other trust." **[protocol]** (R2 review;
+  re-confirmed isolated-by-default in R5)
 - **A Space's identity does not name its owner.** Whoever holds the Space must not
-  be able to learn who owns it. (R8 § 14.1)
+  be able to learn who owns it without effort: no wire artifact names the owner.
+  Tracing the owner from the timing of newest-version possession is possible, and
+  that is accepted. **[protocol]** (R8 § 14.1)
 
 ## The product
 
@@ -37,18 +48,28 @@ format, and they are meant to survive any of those changing.
   then pick a file, folder or drive to share — each share is its own Space. (R8 § 14.2)
 - **Access is capability-shaped by preference.** Owner-mintable, attenuable,
   non-forgeable, revocable; a capability held by a peer never becomes that peer's
-  authority over others. (brief § 1.3, P1)
+  authority over others. **[protocol]** (brief § 1.3, P1)
 - **Helpers stay blind.** Peers that store or re-serve content hold ciphertext
-  only: they must not be able to read it, and they must not be able to grant
-  anything. (brief § 1.3, P2 and consequence 4)
+  only: they must not be able to read it, and no authority ever passes through
+  them — only an owner decision can bind a capability. Re-serving the bytes
+  themselves is not something the protocol can prevent, and that is accepted: an
+  onward recipient gains bytes, not keys. **[protocol]** (brief § 1.3, P2 and
+  consequence 4)
 - **Backup is pull without read.** A peer may fetch content for backup — and mirror
-  it onward — without ever receiving what decrypts it. (brief § 1.3, P3)
+  it onward — without ever receiving what decrypts it. **[protocol]** (brief § 1.3, P3)
 - **Holding implies the right to re-offer.** Anyone who holds content may serve it;
-  whether they actually do is their own switch, not a second permission. (R7)
+  whether they actually do is their own switch, not a second permission.
+  **[protocol]** (R7)
 - **Grants last, the wire refreshes.** To the user a grant can be for any length of
   time, but underneath it must renew at a bounded interval; when the owner's side
-  stops answering, the holder lets the grant go and frees its storage. (R3 A16,
-  R4 A17)
+  stops answering, the holder lets the grant go and frees its storage.
+  **[protocol]** — the bounded renewal; **[client]** — letting go and freeing
+  storage. (R3 A16, R4 A17)
+- **kinhive is a polite peer.** Our node honours deny entries it has seen, respects
+  other peers' rate limits and quotas, and backs off when the other side refuses.
+  **[client]** — on the wire there is no duty to obey a limit: enforcement is
+  always the serving side's self-defence, never the requester's obligation. (owner
+  review, #525)
 
 ## Direction
 
@@ -57,6 +78,6 @@ format, and they are meant to survive any of those changing.
 
 ---
 
-*Provenance prefixes used above: "brief" = the owner's analysis brief quoted in R8
+_Provenance prefixes used above: "brief" = the owner's analysis brief quoted in R8
 § 1.2–1.3; "Rn" = owner review/Q&A rounds recorded in R8 § 9–§ 14. The detail layer
-traces every derived rule back to one of these statements.*
+traces every derived rule back to one of these statements._
