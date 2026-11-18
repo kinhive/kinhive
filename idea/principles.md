@@ -14,11 +14,14 @@ the protocol grants or removes. Statements without a class are product facts.
 
 ## Trust and authority
 
-- **The owner is the only source of permission.** "Permissions must NEVER propagate
-  peer-to-peer. A grant is a local, owner-authored edge; revocation authority stays
-  strictly on the granting side." **[protocol]** — who may grant or revoke;
-  **[client]** — how promptly a holder acts on a revocation it has seen. (brief § 1.2;
-  restated wording approved in R3)
+- **Each Space's owner is the only source of permission for that Space.** "Permissions
+  must NEVER propagate peer-to-peer. A grant is a local, owner-authored edge;
+  revocation authority stays strictly on the granting side." An isolated re-share
+  creates a new Space owned by the re-sharer, so the origin's grants and revocations
+  never reach into it. Revocation ends future access; it does not take back what was
+  already read. **[protocol]** — who may grant or revoke; **[client]** — how promptly
+  a holder acts on a revocation it has seen. (brief § 1.2; restated wording approved
+  in R3)
 - **Co-ownership between people is not a requirement.** One Space has one owner.
   What looks like sharing power is always delegation the owner can take back —
   except recovery, which is succession, not shared governance. (R6)
@@ -27,9 +30,10 @@ the protocol grants or removes. Statements without a class are product facts.
 
 - **Privacy first.** "Deny-by-default everywhere; content and metadata always
   behind entitlements; minimal information leakage to unauthorized peers; no open
-  discovery of content; fail-closed on errors." Deny-by-default and fail-closed are
-  **[client]**; what a hostile peer can obtain is bounded by **[protocol]**.
-  (brief § 1.2)
+  discovery of content; fail-closed on errors." (brief § 1.2; the discovery clause
+  bars mandatory or default open discovery — an opt-in the owner adds later is
+  allowed; owner review, #525) Deny-by-default and fail-closed are **[client]**; what
+  a hostile peer can obtain is bounded by **[protocol]**.
 - **The node itself is not advertised.** The goal is to hide the node's very
   existence from port scans and probes. **[client]** (R2 review)
 - **Re-sharing reveals nothing about the origin.** "C must see only B's share and
