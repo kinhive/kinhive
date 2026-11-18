@@ -3,9 +3,6 @@ packages:
 
 storeDir: .pnpm-store
 
-overrides:
-  "minimatch@>=7": 11.0.1
-
 allowBuilds:
   bufferutil: true
   esbuild: true
