@@ -77,11 +77,10 @@ function rejectInvalidResponse(
 	throw error;
 }
 
-async function request<S extends z.ZodType>(
+async function sendRequest(
 	path: string,
-	schema: S,
 	options?: RequestInit,
-): Promise<z.output<S>> {
+): Promise<Response> {
 	const headers: Record<string, string> = {
 		"Content-Type": "application/json",
 	};
@@ -102,6 +101,14 @@ async function request<S extends z.ZodType>(
 		throw new Error("API Error: Unauthorized");
 	}
 
+	return res;
+}
+
+async function parseValidatedResponse<S extends z.ZodType>(
+	path: string,
+	schema: S,
+	res: Response,
+): Promise<z.output<S>> {
 	if (!res.ok) {
 		throw new Error(`API Error: ${res.statusText} ${await res.text()}`);
 	}
@@ -122,6 +129,27 @@ async function request<S extends z.ZodType>(
 		rejectInvalidResponse(path, issues, body);
 	}
 	return parsed.data;
+}
+
+async function request<S extends z.ZodType>(
+	path: string,
+	schema: S,
+	options?: RequestInit,
+): Promise<z.output<S>> {
+	const res = await sendRequest(path, options);
+	return parseValidatedResponse(path, schema, res);
+}
+
+async function requestNullable<S extends z.ZodType>(
+	path: string,
+	schema: S,
+	options?: RequestInit,
+): Promise<z.output<S> | null> {
+	const res = await sendRequest(path, options);
+	if (res.status === 404) {
+		return null;
+	}
+	return parseValidatedResponse(path, schema, res);
 }
 
 export interface ApiRestClient {
@@ -209,7 +237,7 @@ export const apiRestClient: ApiRestClient = {
 			body: JSON.stringify({ entitlementId }),
 		}),
 	getShareSyncProgress: (shareId) =>
-		request(
+		requestNullable(
 			`shareSyncProgress?shareId=${encodeURIComponent(shareId)}`,
 			schemas.ShareSyncProgressResponse,
 			{ method: "GET" },
