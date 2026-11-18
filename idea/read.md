@@ -30,6 +30,22 @@ about any other, and overlapping shares overlap only on the owner's disk.
 One node can be several roles across different Spaces, and a member can choose
 to act as a provider — that choice is its own switch, not a permission.
 
+## What a member gets
+
+- **A Space stays in step across the devices that hold it.** Every holder sees the
+  same Space, kept current, with no server in the middle.
+- **Entry begins with an invitation.** A peer joins a Space because the owner's
+  side invited it. Knowing a Space exists — or holding a piece of its bytes — is
+  not membership.
+- **Joining gives use, not authority.** An invitation grants pull at least and
+  read at most; write is a separate grant the owner keeps.
+- **Access can stop at pull.** A peer may hold a Space's bytes, and offer them
+  onward, without ever receiving what decrypts them.
+- **A Space's state follows from what happened to it.** Holders that saw the same
+  history arrive at the same result. _(derived — needs owner confirmation)_
+- **A grant can be bounded** — by use, by time, or by taking it back — and a grant
+  taken back ends whatever grew from it.
+
 ## What must never happen
 
 - A peer gives another peer permission. Only the owner grants; nobody else's
