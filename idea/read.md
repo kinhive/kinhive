@@ -39,6 +39,12 @@ to act as a provider — that choice is its own switch, not a permission.
   not membership.
 - **Joining gives use, not authority.** An invitation grants pull at least and
   read at most; write is a separate grant the owner keeps.
+- **Permission is held, not asked for.** A member acts on what it was given; it
+  does not go back to the owner each time.
+- **Grants are given in pieces.** What the owner hands out is always a part of
+  access — and a part once held can never make itself bigger.
+- **A grant belongs to the peer it was made for.** Copied into anyone else's
+  hands it is nothing; the owner's permission reaches only the peer it names.
 - **Access can stop at pull.** A peer may hold a Space's bytes, and offer them
   onward, without ever receiving what decrypts them.
 - **A Space's state follows from what happened to it.** Holders that saw the same

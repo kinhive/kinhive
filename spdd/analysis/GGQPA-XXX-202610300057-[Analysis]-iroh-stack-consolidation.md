@@ -3339,6 +3339,10 @@ Removing it retires A1 (holder delegation), A11 (mint depth), A14 (fallback on c
 A6's ladder (the chain is always `owner key → grant`), the cascade machinery of P-CAP-13, and the
 delegation-graph row of § 6.5.8.
 
+**Owner note, 2026-11-18 (#527 review): the removal is scoped to the read model.** Mint is expected
+to come back when the write path is designed — multi-writer delegation has no answer without it. This
+section should not be read as retiring holder delegation for write.
+
 ### 14.4 Deduplication is decided: keyed-convergent, per-Space
 
 Content keys are derived from the **Space secret** and the plaintext hash, not random. The Space secret

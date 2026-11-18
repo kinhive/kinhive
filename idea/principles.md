@@ -50,9 +50,10 @@ the protocol grants or removes. Statements without a class are product facts.
   joins, revocable write edges. (brief § 1.2)
 - **One share is one Space.** Her model of the product: pick what kinhive may see,
   then pick a file, folder or drive to share — each share is its own Space. (R8 § 14.2)
-- **Access is capability-shaped by preference.** Owner-mintable, attenuable,
-  non-forgeable, revocable; a capability held by a peer never becomes that peer's
-  authority over others. **[protocol]** (brief § 1.3, P1)
+- **Access is held, not asked for.** The owner compared the candidate models and
+  confirmed the held-permission design: a member acts on what it was given
+  rather than asking the owner each time. **[protocol]** (brief § 1.3, P1;
+  decision after R3 and #523)
 - **Helpers stay blind.** Peers that store or re-serve content hold ciphertext
   only: they must not be able to read it, and no authority ever passes through
   them — only an owner decision can bind a capability. Re-serving the bytes
