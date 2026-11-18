@@ -60,8 +60,11 @@ the protocol grants or removes. Statements without a class are product facts.
   themselves is not something the protocol can prevent, and that is accepted: an
   onward recipient gains bytes, not keys. **[protocol]** (brief § 1.3, P2 and
   consequence 4)
-- **Backup is pull without read.** A peer may fetch content for backup — and mirror
-  it onward — without ever receiving what decrypts it. **[protocol]** (brief § 1.3, P3)
+- **Backup is pull without read.** Pulling is an access level of its own from the
+  start: a peer may fetch content — and mirror it onward — without ever receiving
+  what decrypts it, whether or not it can also read. **[protocol]** (brief § 1.3,
+  P3; owner review, #527: pull-only ships from day one, and multi-source fetching
+  uses it even where read exists)
 - **Holding implies the right to re-offer.** Anyone who holds content may serve it;
   whether they actually do is their own switch, not a second permission.
   **[protocol]** (R7)
