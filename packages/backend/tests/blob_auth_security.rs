@@ -261,22 +261,35 @@ async fn get_many_examines_every_hash_before_denying() -> Result<()> {
     let denied_first = [unknown, allowed, ungranted];
     let denied_last = [allowed, ungranted, unknown];
     for batch in [denied_first.as_slice(), denied_last.as_slice()] {
-        let before = store.grant_projections();
+        let grants_before = store.grant_projections();
+        let lookups_before = index.share_lookups();
         assert!(
             !authorize_blob_batch(&store, PEER, batch, &index, &internal).await,
             "a batch that contains a refused hash is refused"
         );
         assert_eq!(
-            store.grant_projections() - before,
+            store.grant_projections() - grants_before,
+            1,
+            "a non-empty batch queries peer grants once"
+        );
+        assert_eq!(
+            index.share_lookups() - lookups_before,
             batch.len() as u64,
             "every hash is examined, whatever position the refusal sits in"
         );
     }
 
-    let before = store.grant_projections();
+    let grants_before = store.grant_projections();
+    let lookups_before = index.share_lookups();
     assert!(authorize_blob_batch(&store, PEER, &[allowed, allowed], &index, &internal).await);
-    assert_eq!(store.grant_projections() - before, 2);
+    assert_eq!(store.grant_projections() - grants_before, 1);
+    assert_eq!(index.share_lookups() - lookups_before, 2);
+
+    let grants_before = store.grant_projections();
+    let lookups_before = index.share_lookups();
     assert!(authorize_blob_batch(&store, PEER, &[], &index, &internal).await);
+    assert_eq!(store.grant_projections() - grants_before, 0);
+    assert_eq!(index.share_lookups() - lookups_before, 0);
     Ok(())
 }
 
