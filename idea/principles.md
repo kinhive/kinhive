@@ -22,9 +22,10 @@ the protocol grants or removes. Statements without a class are product facts.
   already read. **[protocol]** — who may grant or revoke; **[client]** — how promptly
   a holder acts on a revocation it has seen. (brief § 1.2; restated wording approved
   in R3)
-- **Co-ownership between people is not a requirement.** One Space has one owner.
-  What looks like sharing power is always delegation the owner can take back —
-  except recovery, which is succession, not shared governance. (R6)
+- **Co-ownership between people is not designed, and not forbidden.** Today one
+  Space has one owner; what looks like sharing power is delegation the owner can
+  take back — except recovery, which is succession, not shared governance. (R6;
+  owner review, #527)
 - **Losing every device does not lose a Space.** A recovery kit made once restores
   the owner's authority and the content, under the same identity; if the kit is
   gone too, nothing restores it and the Space must begin again. (R4 § 11.5 and
