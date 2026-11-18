@@ -79,8 +79,10 @@ to act as a provider — that choice is its own switch, not a permission.
   holder verify freshness and spot equivocation without calling the owner.
 - **Deny-by-default, fail-closed.** Anything not granted is refused, and an error
   refuses rather than guesses.
-- **The owner's authority survives device loss** — a kept-offline root plus a
-  recovery kit; day-to-day devices can be replaced.
+- **The owner's authority survives device loss.** A recovery kit made once restores
+  authority and content under the same identity, and day-to-day devices can be
+  replaced; the master secret itself stays offline and comes out only for a
+  ceremony.
 
 ---
 

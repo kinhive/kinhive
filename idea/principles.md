@@ -25,6 +25,13 @@ the protocol grants or removes. Statements without a class are product facts.
 - **Co-ownership between people is not a requirement.** One Space has one owner.
   What looks like sharing power is always delegation the owner can take back —
   except recovery, which is succession, not shared governance. (R6)
+- **Losing every device does not lose a Space.** A recovery kit made once restores
+  the owner's authority and the content, under the same identity; if the kit is
+  gone too, nothing restores it and the Space must begin again. (R4 § 11.5 and
+  § 6.5.15; R8 § 14.1; #525 § 8.3)
+- **The master secret stays off anything that goes online.** One offline copy by
+  default, custodian pieces when the Space is meant to outlive the owner, and it
+  comes out only for a deliberate ceremony. (R4 § 11.5; R6 § 12)
 
 ## Privacy
 
