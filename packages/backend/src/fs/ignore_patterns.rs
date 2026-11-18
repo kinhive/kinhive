@@ -62,19 +62,22 @@ impl IgnoreRules {
     /// Exclusion of any ancestor directory excludes the path regardless of
     /// negations below it (gitignore semantics).
     pub fn is_excluded(&self, rel_path: &str, is_dir: bool) -> bool {
-        for (idx, _) in rel_path.match_indices('/') {
-            if self.eval(&rel_path[..idx], true) {
+        if self.rules.is_empty() {
+            return false;
+        }
+        let segments: Vec<&str> = rel_path.split('/').collect();
+        for end in 1..segments.len() {
+            if self.eval_segments(&segments[..end], true) {
                 return true;
             }
         }
-        self.eval(rel_path, is_dir)
+        self.eval_segments(&segments, is_dir)
     }
 
-    fn eval(&self, path: &str, is_dir: bool) -> bool {
-        let segments: Vec<&str> = path.split('/').collect();
+    fn eval_segments(&self, segments: &[&str], is_dir: bool) -> bool {
         let mut excluded = false;
         for rule in &self.rules {
-            if rule.matches(&segments, is_dir) {
+            if rule.matches(segments, is_dir) {
                 excluded = !rule.negated;
             }
         }
@@ -96,30 +99,81 @@ impl Rule {
 }
 
 pub(crate) fn segments_match(pattern: &[Segment], path: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => path.is_empty(),
-        Some((Segment::DoubleStar, rest)) => {
-            (0..=path.len()).any(|i| segments_match(rest, &path[i..]))
-        }
-        Some((Segment::Glob(atoms), rest)) => match path.split_first() {
-            Some((segment, tail)) => {
-                let chars: Vec<char> = segment.chars().collect();
-                atoms_match(atoms, &chars) && segments_match(rest, tail)
+    let mut pi = 0;
+    let mut si = 0;
+    let mut dstar_pi: Option<usize> = None;
+    let mut dstar_si = 0;
+
+    while si < path.len() {
+        if pi < pattern.len() {
+            match &pattern[pi] {
+                Segment::DoubleStar => {
+                    dstar_pi = Some(pi);
+                    dstar_si = si;
+                    pi += 1;
+                    continue;
+                }
+                Segment::Glob(atoms) if atoms_match(atoms, path[si]) => {
+                    pi += 1;
+                    si += 1;
+                    continue;
+                }
+                Segment::Glob(_) => {}
             }
-            None => false,
-        },
+        }
+        if let Some(dp) = dstar_pi {
+            dstar_si += 1;
+            si = dstar_si;
+            pi = dp + 1;
+        } else {
+            return false;
+        }
     }
+
+    while pi < pattern.len() && matches!(pattern[pi], Segment::DoubleStar) {
+        pi += 1;
+    }
+    pi == pattern.len()
 }
 
-fn atoms_match(atoms: &[Atom], chars: &[char]) -> bool {
-    match atoms.split_first() {
-        None => chars.is_empty(),
-        Some((Atom::Star, rest)) => (0..=chars.len()).any(|i| atoms_match(rest, &chars[i..])),
-        Some((atom, rest)) => match chars.split_first() {
-            Some((c, tail)) if atom_matches(atom, *c) => atoms_match(rest, tail),
-            _ => false,
-        },
+fn atoms_match(atoms: &[Atom], segment: &str) -> bool {
+    let mut ai = 0;
+    let mut ci = 0;
+    let mut star_ai: Option<usize> = None;
+    let mut star_ci = 0;
+
+    while ci < segment.len() {
+        if ai < atoms.len() {
+            if atoms[ai] == Atom::Star {
+                star_ai = Some(ai);
+                star_ci = ci;
+                ai += 1;
+                continue;
+            }
+            if let Some(c) = segment[ci..].chars().next()
+                && atom_matches(&atoms[ai], c)
+            {
+                ai += 1;
+                ci += c.len_utf8();
+                continue;
+            }
+        }
+        if let Some(sa) = star_ai {
+            let Some(c) = segment[star_ci..].chars().next() else {
+                return false;
+            };
+            star_ci += c.len_utf8();
+            ci = star_ci;
+            ai = sa + 1;
+        } else {
+            return false;
+        }
     }
+
+    while ai < atoms.len() && atoms[ai] == Atom::Star {
+        ai += 1;
+    }
+    ai == atoms.len()
 }
 
 fn atom_matches(atom: &Atom, c: char) -> bool {
@@ -520,5 +574,168 @@ mod tests {
         tokio::fs::remove_file(&path).await.expect("remove");
         assert!(matcher.refresh(dir.path()).await, "file removed");
         assert!(!matcher.excludes_rel("x.txt", false));
+    }
+
+    fn ref_atoms_match(atoms: &[Atom], chars: &[char]) -> bool {
+        match atoms.split_first() {
+            None => chars.is_empty(),
+            Some((Atom::Star, rest)) => {
+                (0..=chars.len()).any(|i| ref_atoms_match(rest, &chars[i..]))
+            }
+            Some((atom, rest)) => match chars.split_first() {
+                Some((c, tail)) if atom_matches(atom, *c) => ref_atoms_match(rest, tail),
+                _ => false,
+            },
+        }
+    }
+
+    fn ref_segments_match(pattern: &[Segment], path: &[&str]) -> bool {
+        match pattern.split_first() {
+            None => path.is_empty(),
+            Some((Segment::DoubleStar, rest)) => {
+                (0..=path.len()).any(|i| ref_segments_match(rest, &path[i..]))
+            }
+            Some((Segment::Glob(atoms), rest)) => match path.split_first() {
+                Some((segment, tail)) => {
+                    let chars: Vec<char> = segment.chars().collect();
+                    ref_atoms_match(atoms, &chars) && ref_segments_match(rest, tail)
+                }
+                None => false,
+            },
+        }
+    }
+
+    /// Adversarial `*` chains complete in bounded time without exponential backtracking.
+    ///
+    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" [WATCH-001]
+    #[test]
+    fn adversarial_star_backtracking_is_bounded() {
+        let star_bomb = format!("{}*b", "*a".repeat(24));
+        let rules = IgnoreRules::parse(&star_bomb);
+        let non_matching = "a".repeat(60) + "c";
+        let matching = "a".repeat(60) + "b";
+        assert!(!excluded(&rules, &non_matching));
+        assert!(excluded(&rules, &matching));
+
+        let q_bomb = format!("{}*b", "*?a".repeat(16));
+        let q_rules = IgnoreRules::parse(&q_bomb);
+        assert!(!excluded(&q_rules, &("xa".repeat(24) + "c")));
+        assert!(excluded(&q_rules, &("xa".repeat(24) + "b")));
+
+        let class_bomb = format!("{}*z", "*[ab]".repeat(20));
+        let class_rules = IgnoreRules::parse(&class_bomb);
+        assert!(!excluded(&class_rules, &("ab".repeat(25) + "y")));
+        assert!(excluded(&class_rules, &("ab".repeat(25) + "z")));
+    }
+
+    /// Adversarial `**` chains (including consecutive `**/**`) complete in bounded
+    /// time and keep uncollapsed segment specificity.
+    ///
+    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" [WATCH-001]
+    #[test]
+    fn adversarial_double_star_backtracking_is_bounded() {
+        let dstar_bomb = format!("{}/**/b", "**/a".repeat(14));
+        let rules = IgnoreRules::parse(&dstar_bomb);
+        let prefix = vec!["a"; 28].join("/");
+        assert!(!excluded(&rules, &format!("{prefix}/c")));
+        assert!(excluded(&rules, &format!("{prefix}/b")));
+
+        let consecutive_dstar = format!("{}/b", vec!["**"; 24].join("/"));
+        assert_eq!(compile_segments(&consecutive_dstar).len(), 25);
+        let consecutive_rules = IgnoreRules::parse(&consecutive_dstar);
+        assert!(!excluded(&consecutive_rules, &format!("{prefix}/c")));
+        assert!(excluded(&consecutive_rules, &format!("{prefix}/b")));
+
+        let combined_bomb = format!("**/{}*b/**", "*a".repeat(18));
+        let combined_rules = IgnoreRules::parse(&combined_bomb);
+        let long_a = "a".repeat(40);
+        assert!(!excluded(&combined_rules, &format!("x/{long_a}c/y/z")));
+        assert!(excluded(&combined_rules, &format!("x/{long_a}b/y/z")));
+    }
+
+    /// Multi-byte UTF-8 segments work across `*`, `?`, and `[...]` classes.
+    ///
+    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" [WATCH-001]
+    #[test]
+    fn multibyte_utf8_globs_match_character_wise() {
+        let rules = IgnoreRules::parse("zażółć-*?.txt\n[α-ω]*.md\n[!🦀]-ok.bin\n");
+        assert!(excluded(&rules, "zażółć-🦀a.txt"));
+        assert!(!excluded(&rules, "zażółć-.txt"));
+        assert!(excluded(&rules, "β-notes.md"));
+        assert!(!excluded(&rules, "z-notes.md"));
+        assert!(excluded(&rules, "a-ok.bin"));
+        assert!(!excluded(&rules, "🦀-ok.bin"));
+    }
+
+    /// Iterative `segments_match` and `atoms_match` match the recursive reference
+    /// across small patterns and paths.
+    ///
+    /// Spec: specs/watcher-behavior.md § "Ignore Patterns" [WATCH-001]
+    #[test]
+    fn iterative_matcher_matches_recursive_reference() {
+        let patterns = [
+            "",
+            "*",
+            "**",
+            "**/**",
+            "a",
+            "a*",
+            "*a",
+            "*a*",
+            "*a*b*",
+            "?",
+            "a?b",
+            "*?*",
+            "[ab]",
+            "[!ab]",
+            "[^a-c]",
+            "[a-z]*[0-9]",
+            "\\*\\?\\[a\\]",
+            "**/a",
+            "a/**",
+            "**/a/**/b/**",
+            "**/**/**/x",
+            "**/za?ół*ć/**",
+        ];
+        let paths: Vec<Vec<&str>> = vec![
+            vec![],
+            vec![""],
+            vec!["a"],
+            vec!["b"],
+            vec!["a", "b"],
+            vec!["x", "a", "y", "b", "z"],
+            vec!["a", "a", "b"],
+            vec!["ab"],
+            vec!["a0"],
+            vec!["a1b9"],
+            vec!["*?[a]"],
+            vec!["*?\\[a\\]"],
+            vec!["*?a"],
+            vec!["dir", "zażółć", "sub"],
+            vec!["zażółć"],
+            vec!["x"],
+        ];
+
+        for pattern in patterns {
+            let compiled = compile_segments(pattern);
+            for path in &paths {
+                assert_eq!(
+                    segments_match(&compiled, path),
+                    ref_segments_match(&compiled, path),
+                    "mismatch for pattern {pattern:?} on path {path:?}"
+                );
+            }
+        }
+
+        // Also test uncollapsed consecutive Atom::Star directly.
+        let uncollapsed = vec![Atom::Star, Atom::Star, Atom::Literal('a'), Atom::Star];
+        for seg in ["", "a", "ba", "ab", "bbb", "bbab"] {
+            let chars: Vec<char> = seg.chars().collect();
+            assert_eq!(
+                atoms_match(&uncollapsed, seg),
+                ref_atoms_match(&uncollapsed, &chars),
+                "atom mismatch on {seg:?}"
+            );
+        }
     }
 }

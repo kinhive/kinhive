@@ -61,16 +61,15 @@ impl SelectRule {
         matched.then_some(self.segments.len())
     }
 
-    /// Whether this rule names `path`, evaluating its ancestors as directories
-    /// so a folder rule covers its whole subtree.
-    fn matches_path(&self, path: &str) -> bool {
-        for (idx, _) in path.match_indices('/') {
-            if self.matches(&path[..idx].split('/').collect::<Vec<_>>(), true) {
+    /// Whether this rule names `segments`, evaluating its ancestors as
+    /// directories so a folder rule covers its whole subtree.
+    fn matches_segments(&self, segments: &[&str]) -> bool {
+        for end in 1..segments.len() {
+            if self.matches(&segments[..end], true) {
                 return true;
             }
         }
-        let segments: Vec<&str> = path.split('/').collect();
-        self.matches(&segments, false)
+        self.matches(segments, false)
     }
 }
 
@@ -140,22 +139,35 @@ impl SelectionRules {
     /// One `(effect, pattern, matched, overridden)` row per rule, evaluated
     /// against the manifest paths the caller passes.
     pub fn rule_spans(&self, paths: &[String]) -> Vec<(&'static str, String, usize, bool)> {
+        if self.rules.is_empty() {
+            return Vec::new();
+        }
+        let mut matched = vec![0usize; self.rules.len()];
+        let mut overridden = vec![false; self.rules.len()];
+        let mut segments: Vec<&str> = Vec::new();
+        for path in paths {
+            segments.clear();
+            segments.extend(path.split('/'));
+            let mut prev_match: Option<usize> = None;
+            for (idx, rule) in self.rules.iter().enumerate() {
+                if rule.matches_segments(&segments) {
+                    matched[idx] += 1;
+                    if let Some(prev) = prev_match {
+                        overridden[prev] = true;
+                    }
+                    prev_match = Some(idx);
+                }
+            }
+        }
         self.rules
             .iter()
             .enumerate()
             .map(|(idx, rule)| {
-                let matched = paths.iter().filter(|path| rule.matches_path(path)).count();
-                let overridden = paths.iter().any(|path| {
-                    rule.matches_path(path)
-                        && self.rules[idx + 1..]
-                            .iter()
-                            .any(|later| later.matches_path(path))
-                });
                 (
                     if rule.include { "include" } else { "exclude" },
                     rule.pattern.clone(),
-                    matched,
-                    overridden,
+                    matched[idx],
+                    overridden[idx],
                 )
             })
             .collect()
@@ -174,11 +186,15 @@ impl SelectionRules {
     /// caller gets for "is it selected" and the answer for "which rule decided
     /// it" cannot disagree.
     pub fn decide(&self, rel_path: &str, is_dir: bool) -> Option<SelectionDecision<'_>> {
-        let mut best: Option<(usize, usize, &SelectRule, bool)> = None;
-        for (idx, _) in rel_path.match_indices('/') {
-            self.consider(&rel_path[..idx], true, true, &mut best);
+        if self.rules.is_empty() {
+            return None;
         }
-        self.consider(rel_path, is_dir, false, &mut best);
+        let segments: Vec<&str> = rel_path.split('/').collect();
+        let mut best: Option<(usize, usize, &SelectRule, bool)> = None;
+        for end in 1..segments.len() {
+            self.consider(&segments[..end], true, true, &mut best);
+        }
+        self.consider(&segments, is_dir, false, &mut best);
         best.map(|(_, _, rule, via_ancestor)| SelectionDecision {
             include: rule.include,
             pattern: &rule.pattern,
@@ -186,7 +202,7 @@ impl SelectionRules {
         })
     }
 
-    /// Fold every rule matching `path` into the running best decision.
+    /// Fold every rule matching `segments` into the running best decision.
     ///
     /// A decision is ordered by `(specificity, rule index)`: a rule that names
     /// more segments wins, and on equal specificity the later rule wins. The
@@ -195,14 +211,13 @@ impl SelectionRules {
     /// file inside it.
     fn consider<'a>(
         &'a self,
-        path: &str,
+        segments: &[&str],
         is_dir: bool,
         via_ancestor: bool,
         best: &mut Option<(usize, usize, &'a SelectRule, bool)>,
     ) {
-        let segments: Vec<&str> = path.split('/').collect();
         for (index, rule) in self.rules.iter().enumerate() {
-            let Some(specificity) = rule.match_specificity(&segments, is_dir) else {
+            let Some(specificity) = rule.match_specificity(segments, is_dir) else {
                 continue;
             };
             let candidate = (specificity, index, rule, via_ancestor);
@@ -301,8 +316,8 @@ impl SelectionMatcher {
         }
     }
 
-    /// Load `<root>/.kinhive-select`. A missing or unreadable file selects
-    /// everything.
+    /// Load `<root>/.kinhive-select`. A missing file selects everything; an
+    /// unreadable or symlinked selection file fails closed.
     pub async fn load(root: &Path) -> Self {
         let mut matcher = Self::empty();
         matcher.refresh(root).await;
@@ -314,26 +329,41 @@ impl SelectionMatcher {
     /// same reason as `IgnoreMatcher::refresh`: a same-size rewrite inside one
     /// filesystem `mtime` tick must not be missed.
     pub async fn refresh(&mut self, root: &Path) -> bool {
-        let path = root.join(SELECT_FILE_NAME);
-        let bytes = match tokio::fs::metadata(&path).await {
-            Ok(meta) if meta.is_file() => tokio::fs::read(&path).await.ok(),
-            _ => None,
-        };
-        let digest = bytes.as_deref().map(iroh_blobs::Hash::new);
-        if digest == self.digest {
-            return false;
-        }
-        let (rules, error) = match bytes
-            .as_deref()
-            .and_then(|raw| std::str::from_utf8(raw).ok())
+        let root_owned = root.to_path_buf();
+        let read = match tokio::task::spawn_blocking(move || read_selection_bytes_sync(&root_owned))
+            .await
         {
-            Some(text) => match SelectionRules::parse(text) {
-                Ok(rules) => (rules, None),
-                Err(err) => (SelectionRules::default(), Some(err)),
-            },
-            None => (SelectionRules::default(), None),
+            Ok(outcome) => outcome,
+            Err(_) => SelectionFileRead::Refused("selection read task failed".to_string()),
         };
-        let absent = bytes.is_none();
+
+        let (digest, rules, error, absent) = match read {
+            SelectionFileRead::Missing => (None, SelectionRules::default(), None, true),
+            SelectionFileRead::Refused(reason) => (
+                None,
+                SelectionRules::default(),
+                Some(SelectionParseError {
+                    line: 0,
+                    message: reason,
+                }),
+                false,
+            ),
+            SelectionFileRead::Bytes(bytes) => {
+                let digest = Some(iroh_blobs::Hash::new(&bytes));
+                if digest == self.digest {
+                    return false;
+                }
+                let (rules, error) = match std::str::from_utf8(&bytes) {
+                    Ok(text) => match SelectionRules::parse(text) {
+                        Ok(rules) => (rules, None),
+                        Err(err) => (SelectionRules::default(), Some(err)),
+                    },
+                    Err(_) => (SelectionRules::default(), None),
+                };
+                (digest, rules, error, false)
+            }
+        };
+
         self.digest = digest;
         let changed = rules != self.rules || error != self.error || absent != self.absent;
         self.rules = rules;
@@ -364,6 +394,77 @@ impl SelectionMatcher {
     /// Whether a wire-form (UTF-8) path is selected for download.
     pub fn selects_wire(&self, wire: &[u8], is_dir: bool) -> bool {
         std::str::from_utf8(wire).is_ok_and(|rel| self.selects_rel(rel, is_dir))
+    }
+}
+
+enum SelectionFileRead {
+    Missing,
+    Bytes(Vec<u8>),
+    Refused(String),
+}
+
+fn read_selection_bytes_sync(root: &Path) -> SelectionFileRead {
+    use std::io::Read as _;
+
+    let path = root.join(SELECT_FILE_NAME);
+    let mut file = match open_selection_nofollow(&path) {
+        Ok(Some(file)) => file,
+        Ok(None) => return SelectionFileRead::Missing,
+        Err(reason) => return SelectionFileRead::Refused(reason),
+    };
+
+    let metadata = match file.metadata() {
+        Ok(meta) => meta,
+        Err(err) => {
+            return SelectionFileRead::Refused(format!("failed to stat selection file: {err}"));
+        }
+    };
+    if !metadata.is_file() {
+        return SelectionFileRead::Refused("selection file is not a regular file".to_string());
+    }
+
+    let mut bytes = Vec::new();
+    match file.read_to_end(&mut bytes) {
+        Ok(_) => SelectionFileRead::Bytes(bytes),
+        Err(err) => SelectionFileRead::Refused(format!("failed to read selection file: {err}")),
+    }
+}
+
+#[cfg(unix)]
+fn open_selection_nofollow(path: &Path) -> Result<Option<std::fs::File>, String> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(file) => Ok(Some(file)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) if err.raw_os_error() == Some(libc::ELOOP) => {
+            Err("symlink refused at selection file".to_string())
+        }
+        Err(err) => Err(format!("failed to read selection file: {err}")),
+    }
+}
+
+#[cfg(not(unix))]
+fn open_selection_nofollow(path: &Path) -> Result<Option<std::fs::File>, String> {
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(format!("failed to read selection file: {err}")),
+    };
+    if meta.file_type().is_symlink() {
+        return Err("symlink refused at selection file".to_string());
+    }
+    if !meta.is_file() {
+        return Err("selection file is not a regular file".to_string());
+    }
+    match std::fs::File::open(path) {
+        Ok(file) => Ok(Some(file)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(format!("failed to read selection file: {err}")),
     }
 }
 
@@ -546,5 +647,212 @@ mod tests {
             unescaped.selects("file", false),
             "unescaped trailing spaces are stripped"
         );
+    }
+
+    fn baseline_rule_spans(
+        rules: &SelectionRules,
+        paths: &[String],
+    ) -> Vec<(&'static str, String, usize, bool)> {
+        let rule_matches_path = |rule: &SelectRule, path: &str| -> bool {
+            for (idx, _) in path.match_indices('/') {
+                let segs: Vec<&str> = path[..idx].split('/').collect();
+                if rule.matches(&segs, true) {
+                    return true;
+                }
+            }
+            let segs: Vec<&str> = path.split('/').collect();
+            rule.matches(&segs, false)
+        };
+
+        rules
+            .rules
+            .iter()
+            .enumerate()
+            .map(|(idx, rule)| {
+                let matched = paths
+                    .iter()
+                    .filter(|path| rule_matches_path(rule, path))
+                    .count();
+                let overridden = paths.iter().any(|path| {
+                    rule_matches_path(rule, path)
+                        && rules.rules[idx + 1..]
+                            .iter()
+                            .any(|later| rule_matches_path(later, path))
+                });
+                (
+                    if rule.include { "include" } else { "exclude" },
+                    rule.pattern.clone(),
+                    matched,
+                    overridden,
+                )
+            })
+            .collect()
+    }
+
+    /// `rule_spans` handles empty rules, empty paths, disjoint rules, and
+    /// `dir_only` edge cases accurately.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-016)
+    #[test]
+    fn rule_spans_handles_empty_disjoint_and_dir_only_cases() {
+        let empty = SelectionRules::default();
+        assert!(empty.rule_spans(&["a.txt".to_string()]).is_empty());
+
+        let rules = parse_rules("+ photos/\n- docs/\n+ missing.txt\n");
+        assert_eq!(
+            rules.rule_spans(&[]),
+            vec![
+                ("include", "photos/".to_string(), 0, false),
+                ("exclude", "docs/".to_string(), 0, false),
+                ("include", "missing.txt".to_string(), 0, false),
+            ]
+        );
+
+        let paths = vec![
+            "photos".to_string(),
+            "photos/a.jpg".to_string(),
+            "docs/readme.md".to_string(),
+        ];
+        // `"photos"` as a leaf file does not satisfy `dir_only` rule `+ photos/`.
+        assert_eq!(
+            rules.rule_spans(&paths),
+            vec![
+                ("include", "photos/".to_string(), 1, false),
+                ("exclude", "docs/".to_string(), 1, false),
+                ("include", "missing.txt".to_string(), 0, false),
+            ]
+        );
+    }
+
+    /// `rule_spans` tracks index-ordered override chains and preserves the
+    /// distinction between index overrides and `decide` specificity.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-016)
+    #[test]
+    fn rule_spans_tracks_multi_rule_overrides_and_specificity_split() {
+        let chain = parse_rules("+ photos/\n- photos/raw/\n+ *.jpg\n");
+        let paths = vec![
+            "photos/a.jpg".to_string(),
+            "photos/keep.png".to_string(),
+            "photos/raw/b.cr3".to_string(),
+            "photos/raw/c.jpg".to_string(),
+        ];
+        // Rule 0 (`+ photos/`) matches all 4 and is overridden by rule 1/2.
+        // Rule 1 (`- photos/raw/`) matches b.cr3 and c.jpg; rule 2 (`+ *.jpg`) matches c.jpg,
+        // so rule 1 is overridden even though it was not overridden on b.cr3.
+        assert_eq!(
+            chain.rule_spans(&paths),
+            vec![
+                ("include", "photos/".to_string(), 4, true),
+                ("exclude", "photos/raw/".to_string(), 2, true),
+                ("include", "*.jpg".to_string(), 2, false),
+            ]
+        );
+
+        // Earlier higher-specificity rule followed by later lower-specificity rule:
+        // `rule_spans` marks rule 0 overridden in file order, while `decide` keeps
+        // the higher-specificity selection.
+        let spec_split = parse_rules("+ photos/raw/a.jpg\n- *.jpg\n");
+        assert_eq!(
+            spec_split.rule_spans(&["photos/raw/a.jpg".to_string()]),
+            vec![
+                ("include", "photos/raw/a.jpg".to_string(), 1, true),
+                ("exclude", "*.jpg".to_string(), 1, false),
+            ]
+        );
+        assert!(spec_split.selects("photos/raw/a.jpg", false));
+    }
+
+    /// Optimized `O(R * P)` `rule_spans` matches the baseline `O(R^2 * P)`
+    /// reference across varied rule sets and manifest paths.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-016)
+    #[test]
+    fn rule_spans_matches_quadratic_baseline() {
+        let rules = parse_rules(
+            "+ *\n\
+             - *.tmp\n\
+             + photos/\n\
+             - photos/raw/\n\
+             + photos/raw/pick.cr3\n\
+             + docs/**/*.pdf\n\
+             - **/drafts/**\n\
+             + /root-only.txt\n",
+        );
+        let paths: Vec<String> = [
+            "root-only.txt",
+            "sub/root-only.txt",
+            "notes.tmp",
+            "photos",
+            "photos/a.jpg",
+            "photos/raw/skip.cr3",
+            "photos/raw/pick.cr3",
+            "docs/2026/a.pdf",
+            "docs/drafts/b.pdf",
+            "other/drafts/c.tmp",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+
+        assert_eq!(
+            rules.rule_spans(&paths),
+            baseline_rule_spans(&rules, &paths)
+        );
+    }
+
+    /// `rule_spans` handles 500 rules x 500 paths without quadratic blowup.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-016)
+    #[test]
+    fn rule_spans_scales_to_500_rules_by_500_paths() {
+        let mut text = String::new();
+        for i in 0..500 {
+            let sign = if i % 2 == 0 { '+' } else { '-' };
+            text.push_str(&format!("{sign} dir_{}/file_{}.txt\n", i % 25, i));
+        }
+        let rules = parse_rules(&text);
+        let paths: Vec<String> = (0..500)
+            .map(|i| format!("dir_{}/file_{}.txt", i % 25, i))
+            .collect();
+
+        let spans = rules.rule_spans(&paths);
+        assert_eq!(spans.len(), 500);
+        assert_eq!(spans[0].2, 1);
+        assert!(!spans[0].3);
+    }
+
+    /// A symlinked or non-regular `.kinhive-select` fails closed without reading
+    /// the target file.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-015)
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn symlinked_selection_file_fails_closed() {
+        let outside = tempfile::tempdir().expect("outside tempdir");
+        let secret = outside.path().join("secret-rules");
+        tokio::fs::write(&secret, "+ *\n")
+            .await
+            .expect("write outside target");
+
+        let root = tempfile::tempdir().expect("root tempdir");
+        let link = root.path().join(SELECT_FILE_NAME);
+        std::os::unix::fs::symlink(&secret, &link).expect("create symlink");
+
+        let mut matcher = SelectionMatcher::load(root.path()).await;
+        assert!(matcher.error().is_some());
+        assert!(!matcher.selects_rel("anything.txt", false));
+
+        // Dangling symlink also fails closed (not treated as absent/select-all).
+        std::fs::remove_file(&secret).expect("remove target");
+        let _ = matcher.refresh(root.path()).await;
+        assert!(matcher.error().is_some());
+        assert!(!matcher.selects_rel("anything.txt", false));
+
+        // Removing the symlink restores the missing-file select-all state.
+        std::fs::remove_file(&link).expect("remove symlink");
+        assert!(matcher.refresh(root.path()).await);
+        assert!(matcher.error().is_none());
+        assert!(matcher.selects_rel("anything.txt", false));
     }
 }
