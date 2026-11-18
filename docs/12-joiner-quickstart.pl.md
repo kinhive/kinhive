@@ -375,8 +375,10 @@ używa globów gitignore:
 - Końcowy `/` (np. `photos/`) nazywa katalog, więc reguła obejmuje całe jego poddrzewo.
 
 Węzeł udostępnia ten plik przez `GET`/`PUT /api/shares/<space-id>/selection`, które raportuje każdą
-regułę wraz z tym, co obecnie dopasowuje, oraz efekt zmiany; przeglądarkowe UI jest wciąż otwarte
-(#436).
+regułę wraz z tym, co obecnie dopasowuje, oraz efekt zmiany. W przeglądarkowym UI otwórz panel
+**Szczegóły folderu** → **Wybór do pobrania** dla danego Space, aby przełączać ścieżki w
+interaktywnym drzewie folderów i plików, edytować zsynchronizowany **Plik wyboru** i zapisać
+zmiany przyciskiem **Zapisz wybór**.
 
 Aby pobrać **tylko** jeden podfolder z ogromnego Space, wystarczy jedna reguła:
 
