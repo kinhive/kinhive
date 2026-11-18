@@ -635,13 +635,14 @@ pub async fn setup_root_path(
 
             start_bidirectional_sync(state.clone(), doc_id, PathBuf::from(path), "shareJoin").await;
         } else {
-            if let Err(err) = state
+            state
                 .mirror_state
                 .upsert_read_mirror_root(&doc_id.to_string(), path)
                 .await
-            {
-                tracing::error!(error = %err, "failed to persist read mirror root");
-            }
+                .map_err(|e| {
+                    tracing::error!(error = %e, "failed to persist read mirror root");
+                    AppError::internal(format!("failed to persist read mirror root: {e}"))
+                })?;
             start_read_sync_background(state.clone(), doc_id, PathBuf::from(path)).await;
         }
     }
@@ -723,7 +724,14 @@ pub async fn finalize_join(
         root_path: root_path.clone(),
         issued_ticket_id: consumed_ticket_id,
     };
-    state.ticket_store.insert_joined(&joined_record).await.ok();
+    state
+        .ticket_store
+        .insert_joined(&joined_record)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "failed to persist joined ticket");
+            AppError::internal(format!("failed to persist joined ticket: {e}"))
+        })?;
 
     state
         .record_activity(
@@ -743,4 +751,268 @@ pub async fn finalize_join(
         capability,
         auto_granted_peers: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicU64;
+
+    use tempfile::{TempDir, tempdir};
+
+    use super::*;
+    use crate::auth::AuthHook;
+    use crate::store::activity::ActivityStore;
+    use crate::store::mirror_state::MirrorStateStore;
+    use crate::store::ticket_store::SqliteTicketStore;
+    use crate::ticket_policy::TicketPolicyEngine;
+
+    struct TestJoinState {
+        state: Arc<AppState>,
+        data_dir: TempDir,
+    }
+
+    impl TestJoinState {
+        async fn new() -> Self {
+            let data_dir = tempdir().expect("temp dir");
+            let path = data_dir.path();
+
+            std::fs::create_dir_all(path.join("blobs")).unwrap();
+            std::fs::create_dir_all(path.join("docs")).unwrap();
+
+            let auth_hook = AuthHook::new();
+            let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::N0)
+                .relay_mode(iroh::RelayMode::Disabled)
+                .hooks(auth_hook.clone())
+                .bind()
+                .await
+                .expect("bind endpoint");
+
+            let fs_store = iroh_blobs::store::fs::FsStore::load(path.join("blobs"))
+                .await
+                .expect("blob store");
+            let blobs_store: iroh_blobs::api::Store = fs_store.into();
+
+            let gossip = iroh_gossip::net::Gossip::builder().spawn(endpoint.clone());
+            let docs = iroh_docs::protocol::Docs::persistent(path.join("docs"))
+                .spawn(endpoint.clone(), blobs_store.clone(), gossip)
+                .await
+                .expect("docs");
+            let docs_api = Arc::new(docs.api().clone());
+
+            let mirror_state = Arc::new(
+                MirrorStateStore::load(path.join("mirror_state.sqlite3"))
+                    .await
+                    .unwrap(),
+            );
+            let ticket_store = Arc::new(
+                SqliteTicketStore::load(path.join("tickets.sqlite3"))
+                    .await
+                    .unwrap(),
+            );
+            let policy_engine = Arc::new(TicketPolicyEngine::new().unwrap());
+
+            let blob_share_index = crate::blob_auth::BlobShareIndex::new();
+            let watcher_manager = crate::fs::WatcherManager::new(
+                docs_api.clone(),
+                mirror_state.clone(),
+                blob_share_index.clone(),
+            );
+            let read_sync = Arc::new(crate::sync::ReadSyncManager::new());
+
+            auth_hook.set_grant_store(ticket_store.clone());
+
+            let config = crate::config::AppConfig::default();
+            let content_fetcher =
+                crate::sync::multi_source_download::ContentFetcher::new(&endpoint, &config);
+            let state = Arc::new(AppState {
+                config: config.clone(),
+                our_node_id: endpoint.id().to_string(),
+                endpoint,
+                docs: docs_api,
+                blobs: blobs_store,
+                watchers: watcher_manager,
+                auth: auth_hook,
+                mirror_state,
+                read_sync,
+                ticket_store,
+                policy_engine,
+                activity_store: Arc::new(tokio::sync::Mutex::new(ActivityStore::new(200))),
+                diagnostics_client_events: crate::store::diagnostics::DiagnosticsClientEvents::new(
+                    100,
+                ),
+                ticket_seq: Arc::new(AtomicU64::new(1)),
+                content_providers:
+                    crate::store::content_provider_registry::ContentProviderRegistry::new(),
+                download_stats: crate::store::content_provider_registry::DownloadStatsTracker::new(
+                ),
+                content_fetcher,
+                blob_share_index,
+                data_dir: data_dir.path().to_path_buf(),
+                retry_ledger: crate::sync::PeerRetryLedger::new(config.provider_failure_threshold),
+                blob_demotions: crate::sync::BlobDemotionSet::new(),
+                expiry_notify: Arc::new(tokio::sync::Notify::new()),
+                compaction_tracker: Arc::new(crate::services::compaction::IdleTracker::new()),
+            });
+
+            Self { state, data_dir }
+        }
+    }
+
+    #[tokio::test]
+    async fn setup_root_path_propagates_read_mirror_root_persistence_error() {
+        let ctx = TestJoinState::new().await;
+        let doc = ctx.state.docs.create().await.unwrap();
+        let doc_id = crate::space_id_from_namespace(doc.id());
+
+        let mirror_root = ctx.data_dir.path().join("mirror-root");
+        std::fs::create_dir_all(&mirror_root).unwrap();
+        let root_path = mirror_root.to_string_lossy().into_owned();
+
+        {
+            let conn = rusqlite::Connection::open(ctx.state.mirror_state.db_path()).unwrap();
+            conn.execute_batch(
+                "CREATE TRIGGER fail_read_mirror_insert
+                 BEFORE INSERT ON read_mirror_configs
+                 BEGIN
+                     SELECT RAISE(ABORT, 'injected read_mirror_configs failure');
+                 END;",
+            )
+            .unwrap();
+        }
+
+        let err = setup_root_path(
+            ctx.state.clone(),
+            doc_id,
+            ShareCapability::Read,
+            Some(root_path.clone()),
+        )
+        .await
+        .expect_err("persistence error should propagate");
+        assert!(
+            matches!(err, AppError::Internal(ref msg) if msg.contains("failed to persist read mirror root")),
+            "unexpected error: {err:?}"
+        );
+        assert!(
+            ctx.state
+                .read_sync
+                .get_progress(&doc_id.to_string())
+                .await
+                .is_none(),
+            "background read sync must not start when persistence fails"
+        );
+        assert!(
+            ctx.state
+                .mirror_state
+                .get_read_mirror_root(&doc_id.to_string())
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        {
+            let conn = rusqlite::Connection::open(ctx.state.mirror_state.db_path()).unwrap();
+            conn.execute_batch("DROP TRIGGER fail_read_mirror_insert;")
+                .unwrap();
+        }
+
+        let persisted = setup_root_path(
+            ctx.state.clone(),
+            doc_id,
+            ShareCapability::Read,
+            Some(root_path.clone()),
+        )
+        .await
+        .expect("retry after clearing failure should succeed");
+        assert_eq!(persisted.as_deref(), Some(root_path.as_str()));
+        assert_eq!(
+            ctx.state
+                .mirror_state
+                .get_read_mirror_root(&doc_id.to_string())
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(root_path.as_str())
+        );
+
+        ctx.state.read_sync.stop_all().await;
+    }
+
+    #[tokio::test]
+    async fn finalize_join_propagates_joined_ticket_persistence_error() {
+        let ctx = TestJoinState::new().await;
+        let doc = ctx.state.docs.create().await.unwrap();
+        let doc_id = crate::space_id_from_namespace(doc.id());
+
+        {
+            let conn = ctx.state.ticket_store.connection().await;
+            conn.execute_batch(
+                "CREATE TRIGGER fail_joined_tickets_insert
+                 BEFORE INSERT ON joined_tickets
+                 BEGIN
+                     SELECT RAISE(ABORT, 'injected joined_tickets failure');
+                 END;",
+            )
+            .unwrap();
+        }
+
+        let Err(err) = finalize_join(
+            &ctx.state,
+            doc_id,
+            "raw-ticket-string".to_string(),
+            Some("/tmp/test-root".to_string()),
+            ShareCapability::Read,
+            Some("t-consumed".to_string()),
+            None,
+        )
+        .await
+        else {
+            panic!("joined ticket persistence error should propagate");
+        };
+        assert!(
+            matches!(err, AppError::Internal(ref msg) if msg.contains("failed to persist joined ticket")),
+            "unexpected error: {err:?}"
+        );
+        assert!(
+            ctx.state
+                .ticket_store
+                .list_joined()
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            ctx.state.activity_events().await.is_empty(),
+            "ShareJoined activity must not be recorded when insert_joined fails"
+        );
+
+        {
+            let conn = ctx.state.ticket_store.connection().await;
+            conn.execute_batch("DROP TRIGGER fail_joined_tickets_insert;")
+                .unwrap();
+        }
+
+        let share = finalize_join(
+            &ctx.state,
+            doc_id,
+            "raw-ticket-string".to_string(),
+            Some("/tmp/test-root".to_string()),
+            ShareCapability::Read,
+            Some("t-consumed".to_string()),
+            None,
+        )
+        .await
+        .expect("retry after clearing failure should succeed");
+        assert_eq!(share.id, doc_id.to_string());
+
+        let joined = ctx.state.ticket_store.list_joined().await.unwrap();
+        assert_eq!(joined.len(), 1);
+        assert_eq!(joined[0].share_id, doc_id.to_string());
+        assert_eq!(joined[0].issued_ticket_id.as_deref(), Some("t-consumed"));
+
+        let events = ctx.state.activity_events().await;
+        assert_eq!(events.len(), 1);
+        let event_json = serde_json::to_value(&events[0]).unwrap();
+        assert_eq!(event_json["kind"], "share_joined");
+        assert_eq!(event_json["shareId"], doc_id.to_string());
+    }
 }
