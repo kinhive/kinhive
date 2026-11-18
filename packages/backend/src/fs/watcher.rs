@@ -380,6 +380,14 @@ pub struct WatcherManager {
     watchers: Arc<Mutex<HashMap<SpaceId, Vec<JoinHandle<()>>>>>,
 }
 
+struct AbortOnDrop(tokio::task::AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 pub struct WatcherStartup {
     initial_scan: oneshot::Receiver<Result<(), String>>,
 }
@@ -444,13 +452,22 @@ impl WatcherManager {
         doc_id: SpaceId,
         root_path: PathBuf,
     ) -> Result<WatcherStartup> {
+        self.start_watcher_with_config(doc_id, root_path, WatcherRuntimeConfig::from_env())
+            .await
+    }
+
+    async fn start_watcher_with_config(
+        &self,
+        doc_id: SpaceId,
+        root_path: PathBuf,
+        cfg: WatcherRuntimeConfig,
+    ) -> Result<WatcherStartup> {
         let mut watchers = self.watchers.lock().await;
         Self::prune_finished(&mut watchers, &doc_id);
         if watchers.contains_key(&doc_id) {
             return Ok(WatcherStartup::ready());
         }
 
-        let cfg = WatcherRuntimeConfig::from_env();
         // An existing root is never created: a read-only source answers EEXIST
         // to `mkdir` and the guarantee is that no create is attempted at all.
         if !root_path.is_dir() {
@@ -481,8 +498,10 @@ impl WatcherManager {
                 let ms_for_task = ms.clone();
                 let index_for_task = index.clone();
                 let readiness = initial_scan_tx;
+                let debounce_guard = AbortOnDrop(debounce_handle.abort_handle());
 
                 let ingest_handle = tokio::spawn(async move {
+                    let _debounce_guard = debounce_guard;
                     let mut ignore = IgnoreMatcher::load(&root).await;
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
 
@@ -892,5 +911,184 @@ mod tests {
             Some(".kinhive-select.bak".to_string()),
             "only the exact root name is reserved"
         );
+    }
+
+    struct WatcherTestHarness {
+        _dir: tempfile::TempDir,
+        root: std::path::PathBuf,
+        docs: iroh_docs::protocol::Docs,
+        docs_api: std::sync::Arc<iroh_docs::api::DocsApi>,
+        mirror_state: std::sync::Arc<crate::mirror_state::MirrorStateStore>,
+        endpoint: iroh::Endpoint,
+        manager: super::WatcherManager,
+    }
+
+    impl WatcherTestHarness {
+        async fn new() -> Self {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let root = dir.path().join("share");
+            std::fs::create_dir_all(&root).expect("create share root");
+            let mirror_state = std::sync::Arc::new(
+                crate::mirror_state::MirrorStateStore::load(
+                    dir.path().join("mirror_state.sqlite3"),
+                )
+                .await
+                .expect("mirror state"),
+            );
+            let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::N0)
+                .relay_mode(iroh::RelayMode::Disabled)
+                .bind()
+                .await
+                .expect("endpoint");
+            let blobs = iroh_blobs::store::mem::MemStore::new();
+            let gossip = iroh_gossip::net::Gossip::builder().spawn(endpoint.clone());
+            let docs = iroh_docs::protocol::Docs::memory()
+                .spawn(endpoint.clone(), blobs.into(), gossip)
+                .await
+                .expect("docs");
+            let docs_api = std::sync::Arc::new(docs.api().clone());
+            let manager = super::WatcherManager::new(
+                docs_api.clone(),
+                mirror_state.clone(),
+                crate::blob_auth::BlobShareIndex::new(),
+            );
+            Self {
+                _dir: dir,
+                root,
+                docs,
+                docs_api,
+                mirror_state,
+                endpoint,
+                manager,
+            }
+        }
+
+        async fn wait_handles_finished(&self, doc_id: &crate::domain::space::SpaceId) {
+            tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                loop {
+                    let all_finished = {
+                        let watchers = self.manager.watchers.lock().await;
+                        watchers.get(doc_id).is_some_and(|handles| {
+                            handles.iter().all(tokio::task::JoinHandle::is_finished)
+                        })
+                    };
+                    if all_finished {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("debounce and ingest handles should both finish once ingest exits");
+        }
+
+        async fn shutdown(self) {
+            self.manager.stop_all().await;
+            drop(self.docs_api);
+            drop(self.docs);
+            self.endpoint.close().await;
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn notify_debounce_handle_is_aborted_when_open_doc_fails() {
+        let harness = WatcherTestHarness::new().await;
+        let doc_id = crate::domain::space::SpaceId::from_bytes([0x11; 32]);
+        let cfg = super::WatcherRuntimeConfig {
+            force_polling: false,
+            ..super::WatcherRuntimeConfig::from_env()
+        };
+
+        let startup = harness
+            .manager
+            .start_watcher_with_config(doc_id, harness.root.clone(), cfg)
+            .await
+            .expect("start watcher");
+        assert!(
+            harness
+                .manager
+                .watchers
+                .lock()
+                .await
+                .get(&doc_id)
+                .is_some_and(|handles| handles.len() == 2),
+            "notify watcher should register [debounce_handle, ingest_handle]"
+        );
+
+        assert!(
+            startup
+                .wait_initial_scan(std::time::Duration::from_secs(5))
+                .await
+                .is_err(),
+            "initial scan should fail when doc is missing"
+        );
+
+        harness.wait_handles_finished(&doc_id).await;
+        assert!(!harness.manager.has_watcher(&doc_id).await);
+
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn notify_debounce_handle_is_aborted_when_resolve_author_fails_and_allows_restart() {
+        let harness = WatcherTestHarness::new().await;
+        let doc = harness.docs_api.create().await.expect("create doc");
+        let doc_id = crate::doc_keys::space_id_from_namespace(doc.id());
+        let cfg = super::WatcherRuntimeConfig {
+            force_polling: false,
+            ..super::WatcherRuntimeConfig::from_env()
+        };
+
+        let startup = harness
+            .manager
+            .start_watcher_with_config(doc_id, harness.root.clone(), cfg.clone())
+            .await
+            .expect("start watcher");
+        assert!(
+            harness
+                .manager
+                .watchers
+                .lock()
+                .await
+                .get(&doc_id)
+                .is_some_and(|handles| handles.len() == 2),
+            "notify watcher should register [debounce_handle, ingest_handle]"
+        );
+
+        assert!(
+            startup
+                .wait_initial_scan(std::time::Duration::from_secs(5))
+                .await
+                .is_err(),
+            "initial scan should fail when space author is missing"
+        );
+
+        harness.wait_handles_finished(&doc_id).await;
+        assert!(!harness.manager.has_watcher(&doc_id).await);
+
+        let author = harness
+            .docs_api
+            .author_create()
+            .await
+            .expect("create author");
+        harness
+            .mirror_state
+            .upsert_space_author(&doc_id.to_string(), &author.to_string())
+            .await
+            .expect("upsert author");
+
+        let restart = harness
+            .manager
+            .start_watcher_with_config(doc_id, harness.root.clone(), cfg)
+            .await
+            .expect("restart watcher");
+        restart
+            .wait_initial_scan(std::time::Duration::from_secs(5))
+            .await
+            .expect("restarted watcher initial scan should succeed");
+        assert!(harness.manager.has_watcher(&doc_id).await);
+
+        drop(doc);
+        harness.shutdown().await;
     }
 }
