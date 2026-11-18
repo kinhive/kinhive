@@ -6,7 +6,7 @@ mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
-use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, ticket_event};
 use kinhive_backend::services::invite_retention::prune_expired_pending_links;
 use kinhive_backend::store::event_store::InvitePruneStats;
 use kinhive_backend::ticket_policy::TicketStatus;
@@ -36,7 +36,7 @@ async fn seed_lapsed_ticket(
     let link_expires_at = (created + chrono::Duration::hours(1)).to_rfc3339();
     let entitlement_id = format!("ent-{ticket_id}");
 
-    emit(
+    emit_strict(
         store,
         &[
             ticket_event(
@@ -65,7 +65,7 @@ async fn seed_lapsed_ticket(
             ),
         ],
     )
-    .await;
+    .await?;
 
     Ok(entitlement_id)
 }
@@ -116,7 +116,7 @@ async fn prune_removes_only_pending_links_past_the_retention_window() -> anyhow:
     seed_lapsed_ticket(&store, "ticket-live", "share-3", -1).await?;
 
     // A legacy ticket whose `Issued` event carries no link deadline.
-    emit(
+    emit_strict(
         &store,
         &[ticket_event(
             "ticket-legacy",
@@ -135,7 +135,7 @@ async fn prune_removes_only_pending_links_past_the_retention_window() -> anyhow:
             },
         )],
     )
-    .await;
+    .await?;
 
     let stats = prune_expired_pending_links(&store, WINDOW_DAYS).await?;
     assert_eq!(
@@ -178,7 +178,7 @@ async fn prune_keeps_claimed_and_revoked_records() -> anyhow::Result<()> {
     // A claimed entitlement: live access the owner granted.
     let claimed_ent =
         seed_lapsed_ticket(&store, "ticket-claimed", "share-claimed", WINDOW_DAYS + 1).await?;
-    emit(
+    emit_strict(
         &store,
         &[ticket_event(
             "ticket-claimed",
@@ -188,12 +188,12 @@ async fn prune_keeps_claimed_and_revoked_records() -> anyhow::Result<()> {
             },
         )],
     )
-    .await;
+    .await?;
 
     // A revoked entitlement: the owner's own record.
     let revoked_ent =
         seed_lapsed_ticket(&store, "ticket-revoked", "share-revoked", WINDOW_DAYS + 1).await?;
-    emit(
+    emit_strict(
         &store,
         &[ticket_event(
             "ticket-revoked",
@@ -202,12 +202,12 @@ async fn prune_keeps_claimed_and_revoked_records() -> anyhow::Result<()> {
             },
         )],
     )
-    .await;
+    .await?;
 
     // An entitlement the expiry sweep already marked terminal.
     let swept_ent =
         seed_lapsed_ticket(&store, "ticket-swept", "share-swept", WINDOW_DAYS + 1).await?;
-    emit(
+    emit_strict(
         &store,
         &[ticket_event(
             "ticket-swept",
@@ -216,7 +216,7 @@ async fn prune_keeps_claimed_and_revoked_records() -> anyhow::Result<()> {
             },
         )],
     )
-    .await;
+    .await?;
 
     // A control: the same shape with nothing acting on it, so the pass is proven
     // to have run rather than to have found nothing.
@@ -322,7 +322,7 @@ async fn prune_leaves_a_ticket_with_one_live_link_alone() -> anyhow::Result<()> 
     // One ticket, two links: the first lapsed long ago, the second is still
     // redeemable. The live link keeps the whole ticket.
     let first = seed_lapsed_ticket(&store, "ticket-mixed", "share-1", WINDOW_DAYS + 1).await?;
-    emit(
+    emit_strict(
         &store,
         &[ticket_event(
             "ticket-mixed",
@@ -335,7 +335,7 @@ async fn prune_leaves_a_ticket_with_one_live_link_alone() -> anyhow::Result<()> 
             },
         )],
     )
-    .await;
+    .await?;
 
     let stats = prune_expired_pending_links(&store, WINDOW_DAYS).await?;
     assert_eq!(stats.tickets_pruned, 0, "a live link keeps the ticket");

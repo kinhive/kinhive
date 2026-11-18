@@ -2,7 +2,7 @@ mod common;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
-use kinhive_backend::event_emitter::{emit, peer_event, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, peer_event, ticket_event};
 use kinhive_backend::ticket_reducer::TicketEvent;
 use tower::ServiceExt;
 
@@ -45,7 +45,7 @@ async fn entitlements_list_returns_entitlements_for_ticket() -> anyhow::Result<(
         let ticket_id = issued_list[0]["id"].as_str().unwrap().to_owned();
 
         // Add a second entitlement via event emission
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[ticket_event(
                 &ticket_id,
@@ -56,7 +56,7 @@ async fn entitlements_list_returns_entitlements_for_ticket() -> anyhow::Result<(
                 },
             )],
         )
-        .await;
+        .await?;
 
         let list_resp = app
             .oneshot(
@@ -169,7 +169,7 @@ async fn ticket_revoke_cascades_to_entitlements() -> anyhow::Result<()> {
         let ticket_id = issued_list[0]["id"].as_str().unwrap().to_owned();
 
         // Add a second entitlement via event emission
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[ticket_event(
                 &ticket_id,
@@ -180,7 +180,7 @@ async fn ticket_revoke_cascades_to_entitlements() -> anyhow::Result<()> {
                 },
             )],
         )
-        .await;
+        .await?;
 
         // Revoke the ticket
         let revoke_resp = app
@@ -248,7 +248,7 @@ async fn revoking_a_pending_invite_leaves_other_grants_intact() -> anyhow::Resul
         let second_ent = second["entitlementId"].as_str().unwrap().to_owned();
 
         let peer = "pending-revoke-peer";
-        emit(
+        emit_strict(
             &state.ticket_store,
             &[peer_event(
                 peer,
@@ -260,7 +260,7 @@ async fn revoking_a_pending_invite_leaves_other_grants_intact() -> anyhow::Resul
                 },
             )],
         )
-        .await;
+        .await?;
 
         let revoke_resp = app
             .clone()

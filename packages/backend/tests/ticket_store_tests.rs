@@ -5,7 +5,7 @@
 use rusqlite::{Connection, OptionalExtension};
 use tempfile::tempdir;
 
-use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, ticket_event};
 use kinhive_backend::ticket_policy::{
     TicketConstraint, TicketPolicyEngine, TicketStatus, constraints_display_label,
     default_constraints,
@@ -64,7 +64,9 @@ fn issued_event(ticket: &StoredIssuedTicket) -> TicketEvent {
 }
 
 async fn seed_projected_ticket(store: &SqliteTicketStore, ticket: &StoredIssuedTicket) {
-    emit(store, &[ticket_event(&ticket.id, issued_event(ticket))]).await;
+    emit_strict(store, &[ticket_event(&ticket.id, issued_event(ticket))])
+        .await
+        .expect("seed projected ticket");
 }
 
 fn table_exists(db: &Connection, table: &str) -> anyhow::Result<bool> {

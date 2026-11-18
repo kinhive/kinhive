@@ -17,7 +17,7 @@ use common::support::{TestNode, get_request, json_body, max_uses_from_constraint
 use http::StatusCode;
 use kinhive_backend::auth::AuthHook;
 use kinhive_backend::entitlement_claim::{EntitlementClaimHandler, EntitlementClaimRequest};
-use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, ticket_event};
 use kinhive_backend::handlers::join_pipeline::{consume_local_ticket, validate_local_ticket};
 use kinhive_backend::services::share_service;
 use kinhive_backend::ticket_policy::{
@@ -1004,7 +1004,7 @@ async fn reclaim_by_the_bound_node_stays_idempotent() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn ticket_without_policy_denies_remote_claim() -> anyhow::Result<()> {
     let node_a = TestNode::start().await?;
-    emit(
+    emit_strict(
         &node_a.state.ticket_store,
         &[
             ticket_event(
@@ -1033,7 +1033,7 @@ async fn ticket_without_policy_denies_remote_claim() -> anyhow::Result<()> {
             ),
         ],
     )
-    .await;
+    .await?;
 
     // The entitlement policy of this ticket allows an unbound claim, so only
     // the ticket gate can deny it.

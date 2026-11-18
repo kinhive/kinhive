@@ -4,7 +4,7 @@
 
 use tempfile::tempdir;
 
-use kinhive_backend::event_emitter::{emit, ticket_event};
+use kinhive_backend::event_emitter::{emit_strict, ticket_event};
 use kinhive_backend::ticket_policy::{TicketConstraint, TicketStatus};
 use kinhive_backend::ticket_reducer::TicketEvent;
 use kinhive_backend::ticket_store::SqliteTicketStore;
@@ -18,7 +18,7 @@ async fn fresh_store() -> (SqliteTicketStore, tempfile::TempDir) {
 }
 
 async fn seed_ticket(store: &SqliteTicketStore, ticket_id: &str) {
-    emit(
+    emit_strict(
         store,
         &[ticket_event(
             ticket_id,
@@ -37,12 +37,13 @@ async fn seed_ticket(store: &SqliteTicketStore, ticket_id: &str) {
             },
         )],
     )
-    .await;
+    .await
+    .expect("seed ticket");
 }
 
 async fn seed_entitlement(store: &SqliteTicketStore, ticket_id: &str, entitlement_id: &str) {
     seed_ticket(store, ticket_id).await;
-    emit(
+    emit_strict(
         store,
         &[ticket_event(
             ticket_id,
@@ -53,7 +54,8 @@ async fn seed_entitlement(store: &SqliteTicketStore, ticket_id: &str, entitlemen
             },
         )],
     )
-    .await;
+    .await
+    .expect("seed entitlement");
 }
 
 #[tokio::test]
@@ -83,7 +85,7 @@ async fn entitlement_claim_event_binds_grantee_and_increments_use_count() {
     let (store, _dir) = fresh_store().await;
     seed_entitlement(&store, "ticket-1", "ent-1").await;
 
-    emit(
+    emit_strict(
         &store,
         &[ticket_event(
             "ticket-1",
@@ -93,7 +95,8 @@ async fn entitlement_claim_event_binds_grantee_and_increments_use_count() {
             },
         )],
     )
-    .await;
+    .await
+    .expect("emit entitlement claim");
 
     let claimed = store
         .projected_entitlement_by_id("ent-1")
@@ -111,7 +114,7 @@ async fn entitlement_revoke_and_expire_events_update_projection() {
     seed_entitlement(&store, "ticket-1", "ent-1").await;
     seed_entitlement(&store, "ticket-2", "ent-2").await;
 
-    emit(
+    emit_strict(
         &store,
         &[
             ticket_event(
@@ -123,7 +126,8 @@ async fn entitlement_revoke_and_expire_events_update_projection() {
             ticket_event("ticket-2", TicketEvent::Expired),
         ],
     )
-    .await;
+    .await
+    .expect("emit revoke and expire events");
 
     let revoked = store
         .projected_entitlement_by_id("ent-1")

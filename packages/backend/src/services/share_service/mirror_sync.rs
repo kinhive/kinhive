@@ -16,7 +16,7 @@ use crate::mirror_state::ConflictKind;
 use crate::mirror_state::PathKind;
 use crate::reconciler::IncomingManifestEntry;
 use crate::reconciler::ReconcilerConfig;
-use crate::store::event_emitter::emit_one;
+use crate::store::event_emitter::emit_one_best_effort;
 use crate::store::event_emitter::sync_event;
 use crate::sync::FsApplyContent;
 use crate::sync::FsApplyResultKind;
@@ -641,7 +641,7 @@ async fn emit_sync_progress_updated_if_needed(
         return;
     }
 
-    emit_one(
+    emit_one_best_effort(
         &state.ticket_store,
         sync_event(
             share_id,
