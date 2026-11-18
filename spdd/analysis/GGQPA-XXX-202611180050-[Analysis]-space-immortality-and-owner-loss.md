@@ -6,13 +6,13 @@
 | Date       | 2026-11-18                                                                          |
 | Type       | Analysis                                                                            |
 | Title      | Space immortality and owner loss — torrent-style availability vs owner-rooted Space |
-| Status     | Active — presents for owner review                                                  |
+| Status     | Active — owner picked the frozen Space; details deferred to #539                    |
 | Stacked on | R8 (`GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md`, PR #523)       |
 
 ## Status
 
 - State: Active
-- Readiness: Presented — the options in § 6 are non-normative proposals; none edits `specs/`, R8 or code.
+- Readiness: Presented — the options in § 6 are non-normative proposals; none edits `specs/`, R8 or code. Owner review picked the frozen Space (§ 8.3); the details go to #539.
 - Source: owner's question (translated, verbatim in § 1.1) + Story 99 (`#213`, `state:draft`).
 
 ## 1. Business Input
@@ -383,7 +383,7 @@ Explicitly **not**: public rendezvous/DHT; committee sequencing; liveness-based 
 
 ### 8.1 Open questions for the owner
 
-1. **What should a Space be after you are gone — ephemeral, archival, or inheritable?** Options: per-Space flag (`ephemeral` = no bundles/escrow; `archival` = member key escrow + frozen archive; `inheritable` = succession record). Recommendation: support all three, default `ephemeral` — it preserves purge semantics and keeps the current design honest; the others are opt-in.
+1. **What should a Space be after you are gone — ephemeral, archival, or inheritable?** — **resolved in review: the frozen Space (§ 8.3)**. Options: per-Space flag (`ephemeral` = no bundles/escrow; `archival` = member key escrow + frozen archive; `inheritable` = succession record). Recommendation: support all three, default `ephemeral` — it preserves purge semantics and keeps the current design honest; the others are opt-in.
 2. **Who may define your death — and is automatic liveness-based handover acceptable?** Options: custodian-only release (recommended — safe, human, matches the kit) vs N-days-offline auto-activation (dangerous: offline ≠ dead; if chosen, require a long window + holder-visible activation). Recommendation: custodian release for succession; never auto-activate _authority_ — auto-release of _read keys_ (archive mode) is defensible.
 3. **Retention after presumed death:** should acceptance leases keep freeing storage when the owner can never renew receipts? Options: keep the lease (storage hygiene wins, bytes die eventually — recommended; immortality-by-accident is not a policy) vs owner-configured "indefinite retention" per Space (pairs with `archival`).
 
@@ -395,3 +395,13 @@ Explicitly **not**: public rendezvous/DHT; committee sequencing; liveness-based 
 - Story 99's issue #213 state was `draft` at fetch time; Stories 86/91 (#200/#205) referenced by title, bodies not re-read.
 - R8 § 14.4's keyed-convergent derivation (ciphertext hash membership-binding) taken as designed; interplay with publicly re-seeded bundles (does hash-naming leak membership to outsiders who guess hashes?) not analysed.
 - This document proposes nothing normative; R8, `specs/` and code are untouched.
+
+### 8.3 Owner decision (review, #525)
+
+The owner answered the open questions on 2026-11-18:
+
+- **Direction: the frozen Space** ("Idźmy w zamrożony Space"). A Space is published once, its keys are given to a fixed set of holders, and the owner may then disappear; after the freeze no authoritative function is needed and every holder is an equal seed of the ciphertext. The costs are the ones the catalogue already names: no revocation after the freeze, no membership control once a key is out, purge impossible by construction. The mechanics and invariants go to **#539**, which depends on this PR — the base principles and base invariants come first, the frozen-Space details later.
+- **Partial holding stays an open door.** A collection no single node holds in full — a frozen Space initialised by a peer that holds everything, then served by peers selectively syncing chunks — is not built now, but nothing here may foreclose it.
+- **Proof of possession stays on the shelf**, as a further extension: a peer may eventually have to prove it holds the fragments it declares. Keep it implementable; do not design it here.
+
+Still open from § 8.1: Q2 (the death definition — who may declare it, and whether liveness-based handover is ever acceptable) and Q3 (retention after presumed death). Neither gates the frozen Space: it needs no successor and no posthumous key release.
