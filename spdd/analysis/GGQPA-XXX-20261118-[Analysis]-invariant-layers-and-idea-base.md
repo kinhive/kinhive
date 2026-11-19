@@ -5,13 +5,13 @@
 | ID         | GGQPA-XXX-20261118                                                                                               |
 | Date       | 2026-11-18                                                                                                       |
 | Type       | Documentation architecture proposal (docs only — no code, no `specs/` change, no new normative rules)            |
-| Status     | Active — presents for owner review                                                                               |
+| Status     | Active — owner decisions recorded in review #527                                                                 |
 | Stacked on | R8 (`GGQPA-XXX-202610300057`, PR #523) and `GGQPA-XXX-202611180050` (PR #525)                              |
 
 ## Status
 
 - State: Active
-- Readiness: the three open questions in § 6 need the owner's pick before `idea/` leaves draft.
+- Readiness: the three questions in § 6 were answered in review #527; the base is split into `idea/protocol.md` and `idea/app.md`, and the idea layer stands.
 - Source: owner brief of 2026-11-18 (this card).
 
 ## 1. Two layers, and the test that decides membership
@@ -33,23 +33,25 @@ Failing any clause puts the statement in the detail layer. A `derived` statement
 
 ### 2.1 Owner-stated — idea-layer eligible
 
-Classes follow the convention stated in `idea/principles.md`: **[protocol]** holds
-structurally, **[client]** is a promise about what our software does.
+The base is split by what each statement can promise: `idea/protocol.md` holds
+structurally — a hostile fork cannot break it without breaking verification —
+while `idea/app.md` holds product facts and the `[client]` promises our software
+makes.
 
 | #   | What the owner stated                                                                                                                     | Where it comes from                                                        |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| O1  | "**One-way (directional) trust.** The owner is the only source of grants and permissions. Permissions must NEVER propagate peer-to-peer. A grant is a local, owner-authored edge; revocation authority stays strictly on the granting side. The normative statements live in `specs/authorization.md` § "Directional Trust Model" (trust is directional, not bilateral) and the deny-by-default rules (AUTH-\*); see also the archived Story 18 and the GGQPA-018 directional-trust canvases under `spdd/prompt/`. NOTE: an older doc index points at `spec/design-principles.md` — that file does not exist in this repo; if the principles deserve their own normative doc, record that as a documentation gap in the analysis." | § 1.2 (brief), invariant 1 — the specs pointer and doc-gap NOTE are housekeeping for the analyst, not principle text; restated wording approved in R3 (§ 10.1). Owner review, #525: who may revoke holds [protocol]; what was already read is never taken back |
+| O1  | "**One-way (directional) trust.** The owner is the only source of grants and permissions. Permissions must NEVER propagate peer-to-peer. A grant is a local, owner-authored edge; revocation authority stays strictly on the granting side. The normative statements live in `specs/authorization.md` § "Directional Trust Model" (trust is directional, not bilateral) and the deny-by-default rules (AUTH-\*); see also the archived Story 18 and the GGQPA-018 directional-trust canvases under `spdd/prompt/`. NOTE: an older doc index points at `spec/design-principles.md` — that file does not exist in this repo; if the principles deserve their own normative doc, record that as a documentation gap in the analysis." | § 1.2 (brief), invariant 1 — the specs pointer and doc-gap NOTE are housekeeping for the analyst, not principle text; restated wording approved in R3 (§ 10.1). Owner review, #525: who may revoke holds structurally; what was already read is never taken back |
 | O2  | "**Privacy first.** Deny-by-default everywhere; content and metadata always behind entitlements; minimal information leakage to unauthorized peers; no open discovery of content; fail-closed on errors." | § 1.2 (brief), invariant 2; owner review, #525: the discovery clause bars mandatory or default open discovery — an opt-in added later is allowed |
 | O3  | "Continuous folder sync (Spaces) with invite-based sharing, read-only joins, revocable app-level write edges, event-sourced state (events → reducers → projections), and per-entitlement lifecycle (use count, expiry, revoke cascades)." | § 1.2 (brief), invariant 3; decomposed into six non-technical statements in `idea/read.md` § "What a member gets" — five restate O3/O6, the determinism sentence is derived (§ 2.2); "revocable app-level write edges" keeps its positive form in `idea/write.md` |
 | O4  | P1 — "**Capability-based access control is the owner's stated preference.** Evaluate capability systems seriously (Meadowcap-style owned/communal capabilities with attenuation and one-way delegation, UCAN-style attenuable tokens, owner-signed cap chains) against the current Cedar + entitlement model and against ring/ACL models. Capabilities must be: owner-mintable, attenuable (delegate a strict subset), non-forgeable by holders, and revocable or lazily-revocable (expiry/epochs). A capability held by a peer MUST NOT become authority for that peer to mint onward authority beyond its own attenuation (one-way trust at the capability layer)." | § 1.3 (brief), P1 — the "evaluate" clause is a task for the analysis, not a principle; the preference has since become a decision (R3 confirmed the capability-native candidate, #523 ran the evaluation) and is stated as chosen; decomposed into three statements in `idea/read.md` § "What a member gets"; "delegate a strict subset" did not survive R8 (§ 14.3 removed `Mint`) — passing content on is sharing one's own Space |
 | O5  | P2 — "**Sharing free disk space** (future): peers contribute spare storage to hold OTHER peers' content — a storage-pooling direction. Implies: storage providers hold OPAQUE content (ciphertext), can store and re-serve bytes with zero read ability, quotas/accounting of contributed space, and availability that survives the content owner going offline (note the link to merged Story 99 — this is its generalization)." Consequence 4: "Storage providers and backup/mirror peers are THIRD PARTIES in the trust sense: they must not be able to read, and must not be able to grant anything. Privacy-first means they learn minimal metadata (what does "minimal" cost in protocol design?)." | § 1.3 (brief), P2 + consequence 4; owner review, #525: "must not be able to grant" means no authority ever passes through the helper — re-serving the ciphertext it holds is unenforceable and accepted (a pull-only server stays pull-only; the recipient gains bytes, not keys); owner review, #527: storage pooling is a separate direction from the partial-holding / distributed-filehost door recorded in O17 — not another name for it |
 | O6  | P3 — "**"Pull only" rights (backup / optional mirroring)** (future): a peer may FETCH content for backup — and optionally mirror it onward — but CANNOT read (decrypt) it. This splits today's single "Read" notion into at least: **Fetch** (pull ciphertext bytes), **Serve/Mirror** (re-offer those bytes to others), and **Read/Decrypt** (receive the key material). Backup and mirror peers hold ciphertext only; key release is the read capability and is decided by the owner side." | § 1.3 (brief), P3; owner review, #525: onward re-serving is out of protocol reach and accepted — the same "bytes, not keys" boundary as O5; owner review, #527: pull-only is an access level from day one, not a backup feature — multi-source fetching uses it even when read is held |
 | O7a | A node that was not invited does not answer — no handshake, no refusal, no error; an uninvited probe meets silence | R2 review, § 9.2, tier T0; owner review, #527 split the original goal into a hard, testable statement and a soft one |
-| O7b | Existence privacy is tiered, and its residue is named — the aim is to look like a dead port; traffic analysis, timing and relay/discovery metadata stay observable and are accepted | "Privacy first: hide the node's very existence from port scanning and timing probes" (R2 review, § 9.2 and § 6.5.12, tiers T1–T3); owner review, #525 classes it [client]; owner review, #527 split it — § 9.2 records the honest limits |
+| O7b | Existence privacy is tiered, and its residue is named — the aim is to look like a dead port; traffic analysis, timing and relay/discovery metadata stay observable and are accepted | "Privacy first: hide the node's very existence from port scanning and timing probes" (R2 review, § 9.2 and § 6.5.12, tiers T1–T3); owner review, #525 makes it a promise about our software; owner review, #527 split it — § 9.2 records the honest limits |
 | O8a | A re-share carries nothing of its origin — C's Space is B's own, with its own keys, history and membership; no wire artifact names A | "A shares with B (Read); B re-shares to C with any rights. C must see only B's share and nothing about A, unless C knows A through other trust" (R2 review, § 9.3; isolated-by-default re-confirmed in R5); owner review, #527 split it |
 | O8b | The origin is not hidden from observation — who re-shared from whom can sometimes be inferred from timing and the order of possession, and that is accepted | R2 review, § 9.3 and the R5 note (the same residual as O15); owner review, #527 split it |
 | O9a | Access has no expiry the user can see — a grant is not a countdown; it lasts as long as the owner's side keeps answering for it | R3 (§ 10.16), R4 (§ 11.2); owner review, #527 split it into the promise and the limit |
-| O9b | Silence ends the grant and frees the space — when the owner's side stops answering, the holder lets the grant go and frees the storage kept for it | R3 (§ 10.16), R4 (§ 11.2); scope is owned Spaces — a frozen grant carries no renewal at all (O17); owner review, #527 split it |
+| O9b | Silence ends the grant, not the copy — when the owner's side stops answering, the holder stops using, serving and renewing the grant; the synced bytes stay, and freeing that storage is the client's own decision | R3 (§ 10.16), R4 (§ 11.2); scope is owned Spaces — a frozen grant carries no renewal at all (O17); owner review, #527 corrected the old "frees the storage" clause: an expired grant must not delete synced content. The detail layer still says otherwise (R8 § 6.5.14, P-CAP-15) — that correction is owed in the write round |
 | O11a | Losing every device does not lose a Space — a recovery kit made once restores the owner's authority and the content, under the same identity; if the kit is gone too, nothing restores it and the Space must begin again | R4 (§ 11.5, § 6.5.15), R8 § 14.1 (per-owner kit), #525 § 8.3 (succession resumes under the same `K`); owner review, #527 split it |
 | O11b | The master secret stays off anything that goes online — one offline copy by default, custodian pieces when the Space is meant to outlive the owner, and it comes out only for a deliberate ceremony | R4 (§ 11.5) — the record's "by default it lives on one offline medium", with split root and hardware key named as unplanned options; R6 § 12 (split kit); the inventory's old phrasing flattened the "by default" away |
 | O12 | Co-ownership between people is not a requirement; the split kit is succession, not shared governance                                       | R6, § 12; owner review, #527: co-ownership is not designed, but it is not forbidden either — the door stays open |
@@ -65,6 +67,10 @@ engineering convention, not something a user can feel. It moves to § 2.2 as a d
 
 ### 2.2 Derived — needs owner confirmation before promotion
 
+Promotion waits for the round of the area a rule serves: the write round confirms the
+derived items that serve write, the backup round those that serve backup. Nothing is
+promoted in this change (owner review, #527).
+
 | Group                          | Serves   | Rests on                                                                                       |
 | ------------------------------ | -------- | ---------------------------------------------------------------------------------------------- |
 | R1–R14, M1a, M2, M3 (§ 14.6)   | O1–O6    | ciphertext-only transport; the hash-is-capability property (§ 14.7)                            |
@@ -79,29 +85,32 @@ engineering convention, not something a user can feel. It moves to § 2.2 as a d
 
 ## 3. Proposed file layout and migration map
 
-A new top-level directory **`idea/`** is justified because no existing tree fits: `specs/` is gated to current behaviour with test-bound IDs (R8 § 14.9 keeps R8 out of it for the same reason); `docs/` declares itself process-only; `spdd/analysis/` holds dated decision records. It also closes the gap R8 recorded in § 7.6 — `spec/design-principles.md` is referenced but does not exist.
+A new top-level directory **`idea/`** is justified because no existing tree fits: `specs/` is gated to current behaviour with test-bound IDs (R8 § 14.9 keeps R8 out of it for the same reason); `docs/` declares itself process-only; `spdd/analysis/` holds dated decision records. It also closes the gap R8 recorded in § 7.6 — `spec/design-principles.md` is referenced but does not exist. Owner review #527 split the base by what holds structurally and what is a product fact: `idea/protocol.md` and `idea/app.md` replace the single `principles.md`.
 
 ```mermaid
 flowchart TD
   MAP["idea/README.md — map and membership test"]
-  BASE["idea/principles.md — owner-stated base (O1–O18, O10 in the detail layer)"]
+  PROTO["idea/protocol.md — structural base"]
+  APP["idea/app.md — product model, facts and client promises"]
   READ["idea/read.md — read area"]
   WRITE["idea/write.md — placeholder only"]
   BACKUP["idea/backup.md — placeholder only"]
-  MAP --> BASE --> READ & WRITE & BACKUP
+  MAP --> PROTO & APP
+  PROTO --> READ & WRITE & BACKUP
+  APP --> READ & WRITE & BACKUP
   subgraph Detail["detail layer (unchanged locations)"]
     R8["spdd/analysis/…iroh-stack-consolidation — R1–R14 · M1a · P-CAP · replicas"]
     SPEC["specs/ + specs/invariants.md — enforced gates"]
     WIRE["packages/protocol/WIRE.md — wire contract"]
   end
-  Detail -.->|traces to| BASE
+  Detail -.->|traces to| PROTO & APP
 ```
 
 **Migration map — nothing physically moves.** The idea layer is additive; the detail layer stays where it is and gains traceability by reference only:
 
 | Content                                 | Stays at                                  | Changes                                                        |
 | --------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
-| O1–O18 statements (O10 withdrawn)       | quoted inside `idea/*`                     | new home; R8 keeps the verbatim record                          |
+| O1–O18 statements (O10 withdrawn)       | quoted inside `idea/*`                     | new home — split between `protocol.md` and `app.md`; R8 keeps the verbatim record |
 | R1–R14, M1a, P-CAP, MIR                 | R8 in `spdd/analysis/`                    | none — decision record                                          |
 | `AUTH-*` and the other enforced IDs     | `specs/` + `specs/invariants.md`          | none — generated index unchanged                                |
 | Canvases, waivers, archive, review      | `spdd/prompt/`, `spdd/review/`, `spdd/archive/` | none — history is not rewritten                             |
@@ -109,7 +118,7 @@ flowchart TD
 
 ## 4. Roadmap in the owner's order
 
-**(a) Read invariants first** — `idea/read.md` (drafted here). It carries the app/protocol basics inside it, since the basics are what make the roles legible. Must answer: what the app is, what a Space is, the three roles, and what must never happen on the read path. Deferred: how fetch authorisation, freshness and dedup work — those stay in R8.
+**(a) Read invariants first** — `idea/read.md` (drafted here). The app/protocol basics — what the app is, what a Space is, the three roles — open `idea/app.md`, since they serve every area; `read.md` uses that vocabulary and answers what a member gets and what must never happen on the read path. Deferred: how fetch authorisation, freshness and dedup work — those stay in R8.
 
 **(b) Write invariants** — `idea/write.md`, placeholder only. Must eventually answer: who may change a Space, how a change becomes official (one sequencer), what revoking a writer means. It also owns the positive form of "revocable app-level write edges" (O3): the owner can let others write and take that back — the read area states only that write is a separate grant. And the `Mint` removal is scoped to the read path: the owner expects minting to come back when write is designed (§ 5.5 and § 14.3 removed it for the read model, not for good). Write must also not harden the single-root assumption: a Space may later hold more than its first pick (O14), so the write design may not make growth impossible by accident. Deferred: conflicts, multi-writer, offline write — unsettled in R8 anyway (§ 14 scope, A12).
 
@@ -128,8 +137,8 @@ Prose product mentions renamed `Kinhive` → `kinhive`/`Kinhive` in R8: **38 occ
 
 `spdd/archive/` (6 files), `spdd/review/` (12 waivers) and older `spdd/` documents also carry the retired name; history is not rewritten — reported only. `specs/` keeps it solely in the `kinhive-review-2026-10` audit ID (2 sites), a historical review identifier.
 
-## 6. Open questions (owner)
+## 6. Open questions (owner) — answered in review #527
 
-1. **Home of the idea layer:** new `idea/` (proposed), `docs/idea/`, or reviving `specs/design-principles.md`? `specs/` is not recommended — its gates require test-bound IDs that idea statements cannot have.
-2. **Promotion:** confirm any derived items as hers now, or leave all derived until the write/backup rounds? Recommended: the latter; promote per-area later.
-3. **Basics placement:** app/protocol basics inside `idea/read.md` (proposed) or a separate `idea/basics.md`?
+1. **Home of the idea layer:** `idea/` in the repository root. `docs/idea/` and reviving `specs/design-principles.md` are dropped — `specs/` is gated to test-bound IDs that idea statements cannot have.
+2. **Promotion:** per area and later. The write round confirms the derived items that serve write, the backup round those that serve backup; nothing is promoted in this change.
+3. **Basics placement:** the model opens `idea/app.md`. `basics.md` is not created, and `read.md` stays area-scoped.

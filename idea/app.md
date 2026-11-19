@@ -1,0 +1,78 @@
+# App — the product and the promises
+
+This file holds the product model in the owner's terms, the product facts that
+follow from it, and the promises our software makes on top of the protocol.
+`[client]` marks a promise about what our software does — behaviour, not a
+capability the protocol grants or removes. Statements without a class are product
+facts.
+
+Nothing here cites a source. Provenance runs the other way: the detail layer
+traces its derived rules back to these statements.
+
+## The model
+
+kinhive syncs folders between devices and people. An owner picks what may be
+shared at all, then shares it; other peers hold copies, read what they are allowed
+to, and may help carry bytes further. At the network level every node is a peer;
+the differences are in what each peer is allowed to hold and do.
+
+One share — a file, a folder or a drive — is one Space today; whether a Space may
+grow beyond its first pick is an open door the write round must not forbid. A Space
+has its own members, its own history and its own secret: access to one Space says
+nothing about any other; two Spaces covering the same content share nothing, and the
+overlap can only be seen where both can be read.
+
+- **Owner** — the person the Space belongs to. The only source of permission:
+  grants, revocations, writes becoming official. Acts through their own devices.
+- **Member (reader)** — a peer the owner granted read access to. Receives what
+  decrypts the content, sees changes as they come, may re-offer the bytes it holds.
+- **Provider / pull holder** — a peer that stores or re-serves ciphertext: a backup
+  peer, a mirror, a storage helper. Holds bytes it cannot read and can grant
+  nothing.
+
+One node can be several roles across different Spaces, and a member can choose to
+act as a provider — that choice is its own switch, not a permission.
+
+## The product
+
+- **Continuous folder sync, shared as Spaces.** Invite-based sharing, read-only
+  joins, revocable write edges.
+- **Co-ownership between people is not designed, and not forbidden.** Today one
+  Space has one owner; what looks like sharing power is delegation the owner can
+  take back — except recovery, which is succession, not shared governance.
+- **Losing every device does not lose a Space.** A recovery kit made once restores
+  the owner's authority and the content, under the same identity; if the kit is gone
+  too, nothing restores it and the Space must begin again.
+- **The master secret stays off anything that goes online.** One offline copy by
+  default, custodian pieces when the Space is meant to outlive the owner, and it
+  comes out only for a deliberate ceremony.
+
+## Privacy and behaviour
+
+- **Privacy first.** "Deny-by-default everywhere; content and metadata always
+  behind entitlements; minimal information leakage to unauthorized peers; no open
+  discovery of content; fail-closed on errors." The discovery clause bars mandatory
+  or default open discovery — an opt-in the owner adds later is allowed.
+  **[client]** Deny-by-default and fail-closed are promises about our software; what
+  a hostile peer can obtain is bounded by the protocol base.
+- **A node that was not invited does not answer.** No handshake, no refusal, no
+  error — an uninvited probe meets silence. **[client]**
+- **Existence privacy is tiered, and its residue is named.** The aim is to look like
+  a dead port; traffic analysis, timing, and the metadata of relays and discovery
+  stay observable, and that is accepted. **[client]**
+- **Access has no expiry the user can see.** A grant is not a countdown: it lasts as
+  long as the owner's side keeps answering for it. **[client]**
+- **A lapsed grant does not delete the copy.** When the owner's side stops
+  answering, the grant ends; the synced bytes stay, and what happens to them is the
+  client's own storage decision — not an automatic consequence of the lapse.
+  **[client]**
+- **kinhive is a polite peer.** Our node honours deny entries it has seen, respects
+  other peers' rate limits and quotas, and backs off when the other side refuses.
+  **[client]** — on the wire there is no duty to obey a limit: enforcement is always
+  the serving side's self-defence, never the requester's obligation.
+
+## Direction
+
+- **kinhive builds its own protocol on iroh.** Other iroh-stack libraries are
+  allowed only where they do not block the assumptions the protocol layer states. A
+  direction statement, so it names today's substrate on purpose.

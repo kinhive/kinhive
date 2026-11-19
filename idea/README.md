@@ -21,12 +21,13 @@ promoted only with the owner's confirmation and is marked
 
 ## Files
 
-| File            | Contents                                                                         |
-| --------------- | -------------------------------------------------------------------------------- |
-| `principles.md` | The owner-stated base: trust, privacy, product shape and direction, in her terms |
-| `read.md`       | Read-area ideas: what the app is, what a Space is, the roles, the never-happens  |
-| `write.md`      | **Planned, not created** — write-area ideas (roadmap step b)                     |
-| `backup.md`     | **Planned, not created** — sharing a Space for backup (roadmap step c)           |
+| File          | Contents                                                                           |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `protocol.md` | The structural base: trust, authority, privacy and access that hold against a fork |
+| `app.md`      | The product model, product facts, and the `[client]` promises our software makes   |
+| `read.md`     | Read-area ideas: what a member gets, and what must never happen on the read path   |
+| `write.md`    | **Planned, not created** — write-area ideas (roadmap step b)                       |
+| `backup.md`   | **Planned, not created** — sharing a Space for backup (roadmap step c)             |
 
 ## The detail layer (lives elsewhere, unchanged)
 
@@ -43,7 +44,8 @@ Derived rules, keyed to the ideas they serve:
 - Plain language. No cryptography, protocol internals or code identifiers.
 - No IDs with bound tests — test-binding is the detail layer's job and
   `specs/invariants.md` enforces it there.
-- Every statement cites where the owner said it; anything inferred is marked
-  `derived — needs owner confirmation`.
+- The base carries no citations. Provenance runs one way: the detail layer and the
+  analysis inventory trace back to these statements, never the reverse. Anything
+  inferred is marked `derived — needs owner confirmation`.
 - Proposal and rationale:
   `spdd/analysis/GGQPA-XXX-20261118-[Analysis]-invariant-layers-and-idea-base.md`.

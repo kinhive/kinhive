@@ -4,36 +4,8 @@ The read path is everything about getting shared content onto another device:
 joining, pulling, decrypting, staying fresh. This file says what must always be
 true there. How it is done lives in the detail layer.
 
-Provenance: every statement here traces to the § 2.1 inventory in the #527 analysis
-(O1–O18) unless it is marked `derived — needs owner confirmation`. The inventory
-carries the citations; this file does not repeat them.
-
-## What the app is
-
-kinhive syncs folders between devices and people. An owner picks what may be
-shared at all, then shares it; other peers hold copies, read what they are allowed
-to, and may help carry bytes further. At the network level every node is a peer;
-the differences are in what each peer is allowed to hold and do.
-
-## What a Space is
-
-One share — a file, a folder or a drive — is one Space today; whether a Space may grow
-beyond its first pick is an open door the write round must not forbid. A Space has its own
-members, its own history and its own secret: access to one Space says nothing
-about any other, and overlapping shares overlap only on the owner's disk.
-
-## The roles
-
-- **Owner** — the person the Space belongs to. The only source of permission:
-  grants, revocations, writes becoming official. Acts through their own devices.
-- **Member (reader)** — a peer the owner granted read access to. Receives what
-  decrypts the content, sees changes as they come, may re-offer the bytes it holds.
-- **Provider / pull holder** — a peer that stores or re-serves ciphertext: a backup
-  peer, a mirror, a storage helper. Holds bytes it cannot read and can grant
-  nothing.
-
-One node can be several roles across different Spaces, and a member can choose
-to act as a provider — that choice is its own switch, not a permission.
+The model — what the app is, what a Space is, and the roles — opens `app.md`; this
+file uses that vocabulary without restating it.
 
 ## What a member gets
 
@@ -60,8 +32,9 @@ to act as a provider — that choice is its own switch, not a permission.
 
 ## What must never happen
 
-- A peer gives another peer permission. Only the owner grants; nobody else's
-  holding becomes authority.
+- A peer gives another peer permission in a Space it does not own. Within its own
+  isolated re-share it is the owner who grants — a holding never becomes authority
+  in the Space it came from.
 - A ciphertext-only holder receives key material. Pulling bytes never upgrades
   itself into reading them.
 - A stranger learns that a Space — or the node — exists.
