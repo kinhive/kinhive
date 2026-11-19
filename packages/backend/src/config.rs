@@ -167,7 +167,9 @@ impl AppConfig {
             max_concurrent_downloads: max_concurrent_downloads.max(1),
             provider_connect_timeout: Duration::from_millis(provider_connect_timeout_ms.max(100)),
             content_fetch_timeout: Duration::from_secs(content_fetch_timeout_secs.max(1)),
-            apply_batch_byte_budget: apply_batch_byte_budget_mib.max(1) * 1024 * 1024,
+            apply_batch_byte_budget: apply_batch_byte_budget_mib
+                .max(1)
+                .saturating_mul(1024 * 1024),
             provider_failure_threshold: provider_failure_threshold.max(1),
             event_stream_retention_days: event_stream_retention_days.max(1),
             compaction_idle_threshold_secs: compaction_idle_threshold_secs.max(1),
@@ -511,6 +513,20 @@ mod tests {
                 assert_eq!(cfg.invite_link_retention_days, 1);
                 assert_eq!(cfg.invite_retention_sweep_interval_secs, 1);
                 assert_eq!(cfg.diagnostics_max_client_events, 1);
+            },
+        );
+    }
+
+    /// `APPLY_BATCH_BYTE_BUDGET_MIB` beyond `u64::MAX` bytes saturates the
+    /// budget instead of overflowing the MiB→byte multiply (a panic in debug
+    /// builds, a wrapped budget in release).
+    #[test]
+    fn extreme_byte_budget_saturates_instead_of_overflowing() {
+        with_env_overrides(
+            &[("APPLY_BATCH_BYTE_BUDGET_MIB", "18446744073709551615")],
+            || {
+                let cfg = AppConfig::from_env();
+                assert_eq!(cfg.apply_batch_byte_budget, u64::MAX);
             },
         );
     }
