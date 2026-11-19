@@ -15,6 +15,20 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
     env::var(key).ok()?.parse::<T>().ok()
 }
 
+/// Warn once at startup when an env override exceeds the range its downstream
+/// arithmetic can represent, so the operator sees the saturation instead of a
+/// silent clamp.
+fn warn_unrepresentable(key: &str, value: u64, limit: u64) {
+    if value > limit {
+        tracing::warn!(
+            key,
+            value,
+            limit,
+            "env override exceeds representable range and saturates"
+        );
+    }
+}
+
 /// Runtime configuration loaded from environment variables at startup.
 ///
 /// ## Environment Variables
@@ -153,6 +167,37 @@ impl AppConfig {
             env_parse::<u64>("INVITE_RETENTION_SWEEP_INTERVAL_SECS").unwrap_or(3600);
         let diagnostics_max_client_events =
             env_parse::<usize>("DIAGNOSTICS_MAX_CLIENT_EVENTS").unwrap_or(100);
+
+        // Values the arithmetic below (and its callers) saturate rather than
+        // represent exactly — flag them so the clamp is operator-visible.
+        warn_unrepresentable(
+            "APPLY_BATCH_BYTE_BUDGET_MIB",
+            apply_batch_byte_budget_mib,
+            u64::MAX / (1024 * 1024),
+        );
+        warn_unrepresentable(
+            "COMPACTION_IDLE_THRESHOLD_SECS",
+            compaction_idle_threshold_secs,
+            i64::MAX as u64,
+        );
+        warn_unrepresentable(
+            "COMPACTION_INTERVAL_DAYS",
+            compaction_interval_days,
+            i64::MAX as u64 / 86_400,
+        );
+        warn_unrepresentable(
+            "COMPACTION_EVENT_THRESHOLD",
+            compaction_event_threshold,
+            i64::MAX as u64,
+        );
+        if invite_link_retention_days > i64::MAX / 86_400 {
+            tracing::warn!(
+                key = "INVITE_LINK_RETENTION_DAYS",
+                value = invite_link_retention_days,
+                limit = i64::MAX / 86_400,
+                "env override exceeds representable range and saturates"
+            );
+        }
 
         Self {
             sync_loop_interval: Duration::from_secs(sync_loop_interval_secs.max(1)),
@@ -529,5 +574,59 @@ mod tests {
                 assert_eq!(cfg.apply_batch_byte_budget, u64::MAX);
             },
         );
+    }
+
+    /// An env override beyond its representable range logs a `warn` naming the
+    /// variable, so the operator sees the saturation instead of a silent clamp.
+    #[test]
+    fn unrepresentable_env_overrides_warn() {
+        use std::io::Write;
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Clone)]
+        struct Buf(Arc<Mutex<Vec<u8>>>);
+        impl Write for Buf {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let storage = Arc::new(Mutex::new(Vec::new()));
+        let writer = Buf(storage.clone());
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish();
+
+        tracing::subscriber::with_default(subscriber, || {
+            with_env_overrides(
+                &[
+                    ("APPLY_BATCH_BYTE_BUDGET_MIB", "18446744073709551615"),
+                    ("COMPACTION_IDLE_THRESHOLD_SECS", "18446744073709551615"),
+                    ("COMPACTION_INTERVAL_DAYS", "18446744073709551615"),
+                    ("COMPACTION_EVENT_THRESHOLD", "18446744073709551615"),
+                    ("INVITE_LINK_RETENTION_DAYS", "9223372036854775807"),
+                ],
+                || {
+                    let _ = AppConfig::from_env();
+                },
+            );
+        });
+
+        let out = String::from_utf8(storage.lock().unwrap().clone()).unwrap();
+        for key in [
+            "APPLY_BATCH_BYTE_BUDGET_MIB",
+            "COMPACTION_IDLE_THRESHOLD_SECS",
+            "COMPACTION_INTERVAL_DAYS",
+            "COMPACTION_EVENT_THRESHOLD",
+            "INVITE_LINK_RETENTION_DAYS",
+        ] {
+            assert!(out.contains(key), "missing warn for {key}:\n{out}");
+        }
+        assert!(out.contains("saturates"), "warn text:\n{out}");
     }
 }
