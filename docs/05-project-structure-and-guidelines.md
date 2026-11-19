@@ -13,14 +13,15 @@ kinhive/
 │   │   │   ├── sync/              # Read-sync lifecycle and progress tracking
 │   │   │   ├── fs/                # Filesystem watcher and fs-specific logic
 │   │   │   ├── store/mirror_state/ # SQLite persistence for mirror entries/conflicts
-│   │   │   ├── reconciler.rs      # Sort-merge reconciliation planning
+│   │   │   ├── reconciler/        # Sort-merge reconciliation planning
 │   │   │   ├── app_state.rs       # Shared state and shutdown handles
 │   │   │   ├── routes.rs          # HTTP route table and OpenAPI document
 │   │   │   ├── startup.rs         # Node identity, endpoint and app factory
 │   │   │   └── lib.rs             # Module composition and public re-exports
 │   │   └── tests/                 # Integration tests
 │   └── web/                       # Frontend app and server proxy
-├── test_search_ui.spec.ts         # E2E test entry
+├── tests/
+│   └── e2e/                       # Playwright E2E specs and helpers
 └── README.md
 ```
 
@@ -97,9 +98,9 @@ The frontend supports light and dark mode using CSS custom properties (tokens) d
 ### Architecture
 
 - **Tokens**: Semantic color variables (`--color-surface`, `--color-text`, `--color-border`, `--color-accent`, etc.) defined under `:root` (light) and `[data-theme="dark"]`.
-- **Toggle state**: Stored in `localStorage` key `theme-mode`. Values: `"light"`, `"dark"`, or absent (defaults to light).
-- **Application**: The `data-theme` attribute is set on `<html>` at startup by the theme utility in `packages/web/src/client/utils/theme.mts`.
-- **Components**: All components use tokenized Tailwind classes (`bg-[var(--color-surface)]`, `text-[var(--color-text)]`, etc.) — no hardcoded colors.
+- **Toggle state**: Stored in `localStorage` key `theme`. Values: `"light"`, `"dark"`, or absent (falls back to `prefers-color-scheme`, then light).
+- **Application**: `ThemeToggle` (`packages/web/src/client/components/ThemeToggle.tsrx`) applies the theme by setting the `data-theme` attribute on `<html>` when it mounts.
+- **Components**: All components use tokenized Tailwind classes (`bg-(--color-surface)`, `text-(--color-text)`, etc.) — no hardcoded colors.
 
 ### Adding New Colors
 
@@ -109,4 +110,4 @@ The frontend supports light and dark mode using CSS custom properties (tokens) d
 
 ### Testing
 
-- Unit tests in `packages/web/src/client/utils/__tests__/theme.test.mts` cover toggle persistence and DOM attribute application.
+- Unit tests in `packages/web/src/client/utils/__tests__/theme.test.mts` cover stored-value handling for the theme preference.
