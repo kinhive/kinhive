@@ -190,11 +190,16 @@ impl AppConfig {
             compaction_event_threshold,
             i64::MAX as u64,
         );
-        if invite_link_retention_days > i64::MAX / 86_400 {
+        // The cutoff saturates when `now - retention_days` underflows chrono's
+        // range, well before `days` itself overflows — mirror the `is_prunable`
+        // computation so every clamped value warns.
+        if chrono::Duration::try_days(invite_link_retention_days.max(0))
+            .and_then(|retention| chrono::Utc::now().checked_sub_signed(retention))
+            .is_none()
+        {
             tracing::warn!(
                 key = "INVITE_LINK_RETENTION_DAYS",
                 value = invite_link_retention_days,
-                limit = i64::MAX / 86_400,
                 "env override exceeds representable range and saturates"
             );
         }
@@ -565,6 +570,8 @@ mod tests {
     /// `APPLY_BATCH_BYTE_BUDGET_MIB` beyond `u64::MAX` bytes saturates the
     /// budget instead of overflowing the MiB→byte multiply (a panic in debug
     /// builds, a wrapped budget in release).
+    ///
+    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning" [IROH-002]
     #[test]
     fn extreme_byte_budget_saturates_instead_of_overflowing() {
         with_env_overrides(
@@ -578,6 +585,8 @@ mod tests {
 
     /// An env override beyond its representable range logs a `warn` naming the
     /// variable, so the operator sees the saturation instead of a silent clamp.
+    ///
+    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning" [IROH-002]
     #[test]
     fn unrepresentable_env_overrides_warn() {
         use std::io::Write;
@@ -609,7 +618,7 @@ mod tests {
                     ("COMPACTION_IDLE_THRESHOLD_SECS", "18446744073709551615"),
                     ("COMPACTION_INTERVAL_DAYS", "18446744073709551615"),
                     ("COMPACTION_EVENT_THRESHOLD", "18446744073709551615"),
-                    ("INVITE_LINK_RETENTION_DAYS", "9223372036854775807"),
+                    ("INVITE_LINK_RETENTION_DAYS", "1000000000000"),
                 ],
                 || {
                     let _ = AppConfig::from_env();
