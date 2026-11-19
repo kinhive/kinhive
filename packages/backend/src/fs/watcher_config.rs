@@ -9,34 +9,49 @@ use tokio::time::Duration;
 
 /// Runtime settings for [`super::watcher::WatcherManager`].
 ///
-/// Loaded from the environment and clamped to safe ranges at construction. The
-/// env-var surface is deliberate: it is small and operationally tuned. Revisit
-/// `watcher.toml` if per-share granularity is ever needed. At the default
-/// 512 KiB path budget, a 256 MiB process budget holds ~512 worst-case
-/// directories plus allocator overhead.
+/// Loaded from the environment at construction. Only safety floors and the
+/// hard caps named on each field are enforced; the recommended operating
+/// ranges below are not clamped — overrides under or over them are accepted
+/// (tests set, for example, a 1 s poll minimum and a 64 B path-budget
+/// override that clamps to the 4 KiB floor).
+///
+/// The env-var surface is deliberate: it is small and operationally tuned.
+/// Revisit `watcher.toml` if per-share granularity is ever needed. At the
+/// default 512 KiB path budget, a 256 MiB process budget holds ~512
+/// worst-case directories plus allocator overhead.
 #[derive(Clone, Debug)]
 pub struct WatcherRuntimeConfig {
-    /// `WATCHER_DEBOUNCE_TIME_MS` — default 500 ms, range 200–1000.
+    /// `WATCHER_DEBOUNCE_TIME_MS` — default 500 ms, recommended 200–1000.
+    /// Used as set; below ~200 ms events effectively flush one by one.
     pub debounce_ms: u64,
-    /// `WATCHER_DEBOUNCE_MAX_EVENTS` — default 100, range 32–500.
+    /// `WATCHER_DEBOUNCE_MAX_EVENTS` — default 100, recommended 32–500.
+    /// Clamped to ≥ 1.
     pub debounce_max_events: usize,
-    /// `WATCHER_POLL_MIN_SECS` — default 10 s, range 5–30.
+    /// `WATCHER_POLL_MIN_SECS` — default 10 s, recommended 5–30.
+    /// Clamped to ≥ 1 s.
     pub poll_min_interval: Duration,
-    /// `WATCHER_POLL_MAX_SECS` — default 120 s, range 60–300.
+    /// `WATCHER_POLL_MAX_SECS` — default 120 s, recommended 60–300.
+    /// Clamped to ≥ the effective poll minimum.
     pub poll_max_interval: Duration,
-    /// `WATCHER_POLL_BACKOFF_FACTOR` — default 2, range 2–3.
+    /// `WATCHER_POLL_BACKOFF_FACTOR` — default 2, recommended 2–3.
+    /// Clamped to ≥ 2.
     pub poll_backoff_factor: u32,
-    /// `WATCHER_CACHE_MAX_FILES_PER_DIR` — default 5 000, range 1 000–20 000.
+    /// `WATCHER_CACHE_MAX_FILES_PER_DIR` — default 5 000, recommended
+    /// 1 000–20 000. Clamped to ≥ 1.
     pub cache_max_files_per_dir: usize,
-    /// `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` — default 512 KiB, range 128 KiB–2 MiB.
+    /// `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` — default 512 KiB, recommended
+    /// 128 KiB–2 MiB. Clamped to ≥ 4 KiB (a smaller override still yields 4 KiB).
     pub cache_max_path_bytes_per_dir: usize,
-    /// `WATCHER_PHASE2_PARALLELISM` — default 8, range 4–16 (max 32).
+    /// `WATCHER_PHASE2_PARALLELISM` — default 8, recommended 4–16.
+    /// Clamped to 1–32.
     pub phase2_parallelism: usize,
-    /// `WATCHER_LINUX_NICE_LEVEL` — default 10, range 5–15.
+    /// `WATCHER_LINUX_NICE_LEVEL` — default 10, recommended 5–15. Used as
+    /// set; the kernel clamps `setpriority` to −20..19 and fails — a logged
+    /// warning only — when a negative value is set without `CAP_SYS_NICE`.
     pub linux_nice_level: i32,
     /// `WATCHER_FORCE_POLLING` — default false; skips notify and always polls.
     pub force_polling: bool,
-    /// `WATCHER_INITIAL_SCAN_TIMEOUT_SECS` — default 60 s, range 1–600.
+    /// `WATCHER_INITIAL_SCAN_TIMEOUT_SECS` — default 60 s. Clamped to 1–600.
     pub initial_scan_timeout: Duration,
 }
 
