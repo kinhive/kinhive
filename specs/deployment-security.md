@@ -80,9 +80,20 @@ flavor of the same Dockerfile.
   `node` on `PATH`; `scripts/deploy-gate.sh` reads the same path from `KINHIVE_NODE_BIN` for its
   in-container API probe. <!-- invariant: CONTAINER-002 -->
 
+- **CONTAINER-003 (MUST).** `backend` and `web` run with `read_only: true` and a bounded writable
+  `/tmp` (`tmpfs: ["/tmp:size=64m,mode=1777"]`). Nothing the application writes lives inside the
+  image: the backend keeps its state on the `backend-data` volume at `/data/iroh` and its SQLite
+  temporary files in that tmpfs, and the web server writes nothing. No deploy may therefore write
+  into a running container: `scripts/hot-patch.sh` builds one image per service on the host —
+  `FROM` the release digest the host records, plus the binary and migrations for the backend or
+  the web tree for the web — records the image IDs in the deployment's `.env` and recreates the
+  stack with `docker compose up -d`. <!-- invariant: CONTAINER-003 -->
+
 Enforcing tests: `packages/web/src/deployment-topology.test.mts` (`container surface`), which reads
 both Dockerfiles, `docker-compose.prod.yml` and `docker-compose.yml` from the repository root, and
-`scripts/smoke-prod-images.sh`, which builds and boots the production pair.
+`scripts/smoke-prod-images.sh`, which builds and boots the production pair, asserts both root
+filesystems are read-only and that a `docker cp` into either container is refused. On a live host
+the deploy gate's `images` gate accepts the image ID a hot-patch recorded.
 
 ## § Delegated Auth Contract
 

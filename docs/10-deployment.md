@@ -119,7 +119,10 @@ Both published images are minimal: the backend runs on `gcr.io/distroless/cc-deb
 the web server on `gcr.io/distroless/nodejs26-debian13:nonroot` — no shell, no package manager,
 no setuid binary. The web image's entrypoint is `/nodejs/bin/node`, so the compose `command:` is
 the script path alone and the healthcheck names that absolute path; a `docker exec` into either
-container needs a binary that exists in the image, not `sh`. Each Dockerfile also carries a
+container needs a binary that exists in the image, not `sh`. Both production services also run on a
+read-only root filesystem with a 64 MiB `/tmp` tmpfs (`specs/deployment-security.md`
+§ "Container Surface", CONTAINER-003), so a deploy replaces the image instead of writing into a
+container (§ Fast iteration). Each Dockerfile also carries a
 `runtime-dev` flavor (`node:26-slim`, `cc-debian13:debug-nonroot`) that the compose-e2e rig and
 the tests build; `scripts/smoke-prod-images.sh` builds and boots the **production** pair, because
 a dev-flavor run cannot see a missing file in the minimal image.
@@ -535,13 +538,13 @@ relay          PASS https://euc1-1.relay.n0.iroh.link./; no iroh-canary lines si
 connectionpath WARN 2 peer(s): 1 direct, 0 relay, 1 unknown; syncState completed=1, idle=1
 ```
 
-| Gate             | Measures                                                                                                                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `images`         | the digest the container runs against the digest the host recorded in `.env` (or in `deploy-state.json` when `.env` has none); a tag or a missing record fails                       |
-| `binary`         | the container's `kinhive-backend` against the recorded image's — `WARN` means a hot-patched build, so the digest no longer describes the running code                                |
-| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                                                              |
-| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                                                                    |
-| `connectionpath` | each peer's `connectionPath` and `syncState`; `WARN` on `unknown` (an idle peer) or a relay-only set, `FAIL` when a peer reports `syncState: error`, `SKIP` while no peer has joined |
+| Gate             | Measures                                                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `images`         | the reference the container runs against the one the host recorded in `.env` (or in `deploy-state.json` when `.env` has none): a release digest or the image ID a hot-patch built; a tag or a missing record fails |
+| `binary`         | the container's `kinhive-backend` against the recorded image's — a hot-patch records an image that contains the binary, so a difference means the container is not the image the host recorded                     |
+| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                                                                                            |
+| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                                                                                                  |
+| `connectionpath` | each peer's `connectionPath` and `syncState`; `WARN` on `unknown` (an idle peer) or a relay-only set, `FAIL` when a peer reports `syncState: error`, `SKIP` while no peer has joined                               |
 
 `connectionPath` is advisory: it names the path a live connection selected, and falls back to the
 peer's open addresses, so a peer that is idle at probe time reports `unknown`
@@ -784,11 +787,11 @@ in `<private-secrets>/backend_admin_token_<host>`.
   compose project name comes from the directory, so a second directory starts a second stack.
   Deploy from the directory the host was first deployed from, or set `kinhive_dir` in the
   private inventory (§ Data volume).
-- Deploy gate reports `images FAIL`: the container does not match the digest the host recorded —
-  a recreate followed a moved `:latest` tag, a local build replaced the image, or `.env` holds a
-  tag instead of a digest. Run `scripts/release.sh deploy` (or `release-state.sh pin`) and
-  recreate the stack; `binary WARN` is the hot-patch case — re-run the playbook to restore the
-  image build.
+- Deploy gate reports `images FAIL`: the container does not match the reference the host recorded —
+  a recreate followed a moved `:latest` tag, a local build replaced the image, or `.env` holds a tag
+  instead of a digest or image ID. Run `scripts/release.sh deploy` (or `release-state.sh pin`) and
+  recreate the stack; when the recorded reference is a `sha256:<id>`, re-run `scripts/hot-patch.sh`
+  so the container runs the image that build produced.
 - No login prompt (or an empty reply) on the public port: the `proxy` service is not
   running, or its Caddyfile host matcher does not match the `Host` header the mikr.us edge
   forwards. Check `docker compose logs proxy`; if the loopback probe passes but the outside
@@ -798,29 +801,45 @@ in `<private-secrets>/backend_admin_token_<host>`.
 
 ## Fast iteration (hot-patch)
 
-A full loop through CI (test suite + image build + publish + pull) takes
-~25-30 minutes. For development iteration there is a shortcut:
+`scripts/hot-patch.sh` deploys a locally built backend and web to a running host. It is the
+repository's primary deploy path: it runs the same production stack the Ansible playbook does,
+because it replaces the images rather than the files inside a container, and the containers run on
+a read-only root filesystem (`specs/deployment-security.md` § "Container Surface",
+CONTAINER-003).
 
 ```
-scripts/hot-patch.sh host-a          # one host
-scripts/hot-patch.sh all               # every host in the private inventory
-scripts/hot-patch.sh root@host:2222   # explicit target, no inventory needed
+scripts/hot-patch.sh host-a             # one host
+scripts/hot-patch.sh all                # every host in the private inventory
+scripts/hot-patch.sh root@host:2222     # explicit target, no inventory needed
+scripts/hot-patch.sh --local <dir>      # the deployment directory on this machine (no ssh)
 ```
 
-It builds `kinhive-backend` locally (seconds with a warm cargo cache), copies the
-binary into the running backend container at the path its `CMD` names (`docker cp`,
-works on distroless), restarts it and verifies `/api/nodeInfo` responds. The loop is
-~2 minutes.
+The loop:
 
-The container runs as a non-zero uid (§ Data volume), which the hot-patch leaves alone:
-`docker cp` writes the binary root-owned with the source file's mode (`0755`), so the
-container's uid can still execute it, and the uid itself comes from `user:` in the compose
-file, which a hot-patch does not change. The restart plus the `/api/nodeInfo` poll is what
-proves the replaced binary ran.
+1. builds `kinhive-backend` for `x86_64-unknown-linux-musl` with `KINHIVE_BUILD_SHA` set to the
+   checkout's commit, and the web bundle with `pnpm build:web`;
+2. copies the artifacts to the host (`--local` skips this);
+3. on the host, builds a thin image per service on top of the release the host records: the
+   backend from `FROM <release digest>` plus the binary and migrations, the web from
+   `FROM <release digest>` plus `src` and `public`;
+4. writes the two image IDs into the deployment's `.env` and runs `docker compose up -d`;
+5. waits for both compose healthchecks, probes `/api/nodeInfo` through the web port, and runs
+   `deploy-gate.sh`.
 
-The binary is built for `x86_64-unknown-linux-musl` (fully static), so it runs
-in any container regardless of the image's glibc — the loop does not break when
-the runtime base moves (e.g. `cc-debian12` to `cc-debian13`). One-time toolchain
+No step writes into a running container — a read-only rootfs refuses that write, and the gate's
+`binary` check now compares the running binary with an image that contains it. The base is always
+the recorded release digest (`deploy-state.json`, or a digest in `.env`), never `:latest` and never
+the previous hot-patch image; a host that records no digest refuses the loop. The loop is about two
+minutes with a warm cargo cache.
+
+`.env` holds `sha256:<image id>` after a hot-patch, because a locally built image carries no
+`RepoDigests`. `deploy-state.json` is left alone: it still describes the last released deploy, which
+is what `scripts/release.sh status` reports and what a rollback returns to. A full deploy re-resolves
+a released tag and overwrites `.env` with its digests (§ Releasing images), which returns the host
+to a released image.
+
+The binary is static, so it runs on any image base regardless of the base's glibc — the loop does
+not break when the runtime base moves (e.g. `cc-debian12` to `cc-debian13`). One-time toolchain
 setup on the build machine:
 
 ```
@@ -829,9 +848,8 @@ rustup target add x86_64-unknown-linux-musl
 # override the path with MUSL_CC if it is not ~/.local/bin/musl-gcc
 ```
 
-`HOTPATCH_TARGET=gnu` switches to a libc-linked build (only works when the
-container glibc is new enough). CI images stay the source of truth — re-run the
-Ansible playbook after merging to restore the image build.
+`HOTPATCH_TARGET=gnu` switches to a libc-linked build (only works when the container glibc is new
+enough).
 
 Host data is read from the private inventory (`<private-inventory>`,
 override with `MIKRUS_INVENTORY`); nothing in this repository names a host.

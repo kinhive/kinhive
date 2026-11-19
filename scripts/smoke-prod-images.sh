@@ -7,6 +7,9 @@
 # `cap_drop`/`no-new-privileges` flag the app cannot run under. This script
 # builds both `runtime` stages, starts them on an empty named volume with the
 # real compose healthchecks, and probes the API through the web container.
+# It also asserts the production-only runtime properties: both root filesystems
+# are read-only, a `docker cp` into either container is refused, and `/tmp` is a
+# writable tmpfs (specs/deployment-security.md § "Container Surface").
 #
 # Read-only against the repository: it writes no file, and the stack it starts is
 # a throwaway compose project (`SMOKE_PROJECT`) torn down on any exit.
@@ -167,6 +170,44 @@ for pair in "web:$web_cid" "backend:$backend_cid"; do
     health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$cid")
     [ "$health" = "healthy" ] || fail "$service health is '$health', expected healthy"
 done
+
+# Read-only root filesystems (specs/deployment-security.md § "Container Surface",
+# CONTAINER-003): the pair has to boot and serve under the flag, and a write into
+# a running container has to be refused — that write was the deploy path before
+# the images carried the code.
+for pair in "web:$web_cid" "backend:$backend_cid"; do
+    service="${pair%%:*}"
+    cid="${pair#*:}"
+    readonly=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$cid")
+    [ "$readonly" = "true" ] || fail "$service rootfs is not read-only (ReadonlyRootfs=$readonly)"
+done
+
+backend_tmpfs=$(docker inspect -f '{{json .HostConfig.Tmpfs}}' "$backend_cid")
+printf '%s' "$backend_tmpfs" | python3 -c '
+import json
+import sys
+
+sys.exit(0 if "/tmp" in (json.load(sys.stdin) or {}) else 1)
+' || fail "the backend container has no /tmp tmpfs ($backend_tmpfs)"
+
+probe_dir=$(mktemp -d)
+printf 'x' >"$probe_dir/probe"
+for pair in "web:$web_cid" "backend:$backend_cid"; do
+    service="${pair%%:*}"
+    cid="${pair#*:}"
+    if docker cp "$probe_dir/probe" "$cid:/kinhive-readonly-probe" >/dev/null 2>&1; then
+        fail "$service accepted a docker cp into its rootfs"
+    fi
+done
+rm -rf "$probe_dir"
+
+# /tmp is the only writable path in either container, and the backend keeps
+# SQLite's temporary files there.
+docker exec "$web_cid" /nodejs/bin/node -e '
+const fs = require("node:fs");
+fs.writeFileSync("/tmp/kinhive-smoke", "ok");
+process.stdout.write(fs.readFileSync("/tmp/kinhive-smoke", "utf8"));
+' | grep -q ok || fail "the web container cannot write to its /tmp tmpfs"
 
 # The API gate answers 401 through the web container's own port — the path the
 # browser takes. Probing from the web container is also the only route: the

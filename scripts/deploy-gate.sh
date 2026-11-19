@@ -4,8 +4,9 @@
 # § Deployment gate).
 #
 # Gates:
-#   images          backend/web images match the digest the host recorded (its
-#                   .env, or the release record when .env has none)
+#   images          backend/web images match the reference the host recorded (its
+#                   .env, or the release record when .env has none): a release
+#                   digest, or the image ID a locally built hot-patch recorded
 #   binary          the backend binary in the container equals the recorded image's
 #   data            /data/iroh is the named data volume, with no anonymous volume
 #   relay           the endpoint uses the production n0 relay, never the canary set
@@ -238,6 +239,7 @@ check_pinned_image() { # <service> <cid>
         return
     fi
     case "$expected" in
+        sha256:*) ;;
         *@sha256:*) ;;
         *)
             record images FAIL "$service: the recorded image is not a digest ($expected)"
@@ -247,6 +249,18 @@ check_pinned_image() { # <service> <cid>
     repo="${expected%@*}"
     digest="${expected##*@}"
     image_id=$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)
+    # A locally built image carries no RepoDigests, so scripts/hot-patch.sh
+    # records its image ID instead of a repo digest and the comparison is direct.
+    case "$expected" in
+        sha256:*)
+            if [ "$image_id" = "$expected" ]; then
+                record images PASS "$service runs the recorded image id $expected ($source)"
+            else
+                record images FAIL "$service runs ${image_id:-no image}, recorded is $expected ($source)"
+            fi
+            return
+            ;;
+    esac
     while IFS= read -r candidate; do
         case "$candidate" in
             "$repo"@*) measured="$candidate" ;;
@@ -310,7 +324,7 @@ gate_binary() {
         return
     fi
     case "$expected" in
-        *@sha256:*) ;;
+        sha256:* | *@sha256:*) ;;
         *)
             record binary WARN "the recorded backend image is not a digest ($expected)"
             return
