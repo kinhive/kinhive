@@ -382,6 +382,39 @@ describe("container surface", () => {
 		}
 	});
 
+	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-003]
+	it("runs both application services on a read-only rootfs with a writable /tmp", () => {
+		for (const name of ["backend", "web"]) {
+			const block = service(name);
+			expect(serviceScalar(block, "read_only"), `${name} read_only`).toBe(
+				"true",
+			);
+			expect(sequenceEntries(block, "tmpfs"), `${name} tmpfs`).toEqual([
+				"/tmp:size=64m,mode=1777",
+			]);
+		}
+		// The perimeter proxy writes its own state on the host network, and the
+		// compose-e2e rig needs a writable tree: neither carries the flag.
+		expect(service("proxy")).not.toMatch(/^ {4}read_only:/m);
+		expect(stripComments(readRepoFile("docker-compose.yml"))).not.toMatch(
+			/read_only:/,
+		);
+	});
+
+	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-003]
+	it("deploys a host-built image instead of writing into a container", () => {
+		const hotPatch = readRepoFile("scripts/hot-patch.sh");
+		const remote = readRepoFile("scripts/hot-patch-remote.sh");
+		// A read-only rootfs refuses the write the previous hot-patch made.
+		expect(`${hotPatch}\n${remote}`).not.toMatch(/docker cp/);
+		expect(`${hotPatch}\n${remote}`).not.toMatch(/docker restart/);
+		expect(remote).toMatch(/docker build/);
+		// The base is the release digest the host records, never a tag.
+		expect(remote).toMatch(/@sha256:/);
+		// The binary reports the commit it was built from through /api/nodeInfo.
+		expect(hotPatch).toMatch(/export KINHIVE_BUILD_SHA/);
+	});
+
 	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-002]
 	it("starts the production web service through the image entrypoint", () => {
 		const block = service("web");

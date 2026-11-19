@@ -58,8 +58,9 @@ CMD ["/usr/local/bin/kinhive-backend"]
 
 # ── Production runtime stage ─────────────────────────────────────────────────
 # distroless/cc is smaller than debian slim and includes glibc/libstdc++.
-# debian13 matches the build host's glibc, so locally built binaries can be
-# hot-patched straight into a running container (see scripts/hot-patch.sh).
+# debian13 matches the build host's glibc, so a locally built binary runs on this
+# base; scripts/hot-patch.sh builds that binary into an image FROM this stage's
+# release digest rather than writing into a running container.
 # The `nonroot` tag is the same base with `USER 65532:65532`: the node's identity
 # key, event store and blobs are reachable from this process, so it must not run
 # as uid 0 (specs/deployment-security.md § "Container Runtime Identity"). Ports

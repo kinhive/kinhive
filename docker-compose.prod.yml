@@ -48,9 +48,13 @@
 #                        base; it ships no `node` account).
 #
 # Container surface (specs/deployment-security.md § "Container Surface"):
-#   `no-new-privileges`, `cap_drop: ALL` and `pids_limit` are set on both
-#   application services. Neither binds a privileged port, chowns anything or
-#   needs a capability, so the app runs unchanged with the whole set dropped.
+#   `no-new-privileges`, `cap_drop: ALL`, `pids_limit` and a read-only root
+#   filesystem are set on both application services. Neither binds a privileged
+#   port, chowns anything or needs a capability, so the app runs unchanged with
+#   the whole set dropped. Both write outside the image only: the backend on the
+#   `backend-data` volume and its SQLite temporary files in `/tmp` (a capped
+#   tmpfs), the web on nothing. A `docker cp` into either container is refused,
+#   which is why `scripts/hot-patch.sh` deploys an image instead.
 #
 # Images (docs/10-deployment.md § Images):
 #   The defaults are the published `latest` tags; the repository records no
@@ -76,6 +80,12 @@ services:
     cap_drop:
       - ALL
     pids_limit: 256
+    # Nothing in the image tree is writable: state lives on the volume below and
+    # SQLite's temporary files go to the tmpfs (specs/deployment-security.md
+    # § "Container Surface", CONTAINER-003).
+    read_only: true
+    tmpfs:
+      - "/tmp:size=64m,mode=1777"
     # Bounded container logs: the default json-file driver grows until the disk
     # fills, which on a small VPS is a slow failure during a trial.
     logging:
@@ -132,6 +142,13 @@ services:
     cap_drop:
       - ALL
     pids_limit: 256
+    # The web server writes nothing: a read-only root filesystem costs it
+    # nothing, and the same `/tmp` mount keeps a library that wants a scratch
+    # file from failing (specs/deployment-security.md § "Container Surface",
+    # CONTAINER-003).
+    read_only: true
+    tmpfs:
+      - "/tmp:size=64m,mode=1777"
     logging:
       options:
         max-size: 10m
