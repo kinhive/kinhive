@@ -23,10 +23,12 @@ this file uses that vocabulary without restating it.
 - **Nothing a writer sends is official until the owner's side puts it in
   order.** One Space has one line of history, and only the owner's side fixes
   a change's place in it.
-- **A collision is recorded, not silently resolved.** When changes offered
-  against the same state meet, there is no silent last-writer-wins: the
-  history keeps a recorded copy of the conflict. _(derived — needs owner
-  confirmation)_
+- **A change either applies, merges without a decision, or comes back to its
+  writer.** Changes that do not touch the same thing both apply; one that can
+  be combined with what arrived first is combined by our software and
+  resubmitted; anything that needs a choice returns to the writer.
+- **[client] A change that could not be applied is shown to the writer as
+  waiting to be reconciled** — never silently dropped.
 
 ## What a writer may reach
 
