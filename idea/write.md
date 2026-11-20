@@ -32,6 +32,10 @@ this file uses that vocabulary without restating it.
 
 ## What a writer may reach
 
+- **One Space, one shared copy.** Writers see the same Space: a change made
+  by one writer is part of what the other writers and every reader get.
+  There are no private lanes in which one writer's changes stay
+  invisible to another.
 - **A part of the Space, never the whole of it.** What a writer may change is
   a bounded piece, and the grant names its reach. _(derived — needs owner
   confirmation)_
