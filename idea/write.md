@@ -8,6 +8,9 @@ done lives in the detail layer.
 The model — what the app is, what a Space is, and the roles — opens `app.md`;
 this file uses that vocabulary without restating it.
 
+This area applies to owned Spaces. A frozen Space never changes; publishing new
+content means a new Space.
+
 ## Who may change a Space
 
 - **The owner, and anyone the owner gives write to.** Write is a grant of its

@@ -53,8 +53,10 @@ file uses that vocabulary without restating it.
   libraries only where they do not block these principles.
 - **Encryption is end-to-end, keys travel apart from bytes.** Transport never
   sees plaintext; permission to pull and permission to read are different things.
-- **A Space has an official history.** A holder can verify that what it sees is current and
-  can spot an owner-side equivocation without calling the owner.
+- **An owned Space has an official history.** A holder can verify that what it sees
+  is current and can spot an owner-side equivocation without calling the owner. A
+  frozen Space has no history to keep current — its published snapshot is the
+  whole of it.
 - **Deny-by-default, fail-closed.** Anything not granted is refused, and an error
   refuses rather than guesses.
 - **The owner's authority survives device loss.** A recovery kit made once restores
