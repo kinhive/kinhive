@@ -22,7 +22,7 @@ this file uses that vocabulary without restating it.
 
 - **Nothing a writer sends is official until the owner's side puts it in
   order.** One Space has one line of history, and only the owner's side fixes
-  a change's place in it. _(derived — needs owner confirmation)_
+  a change's place in it.
 - **While the owner's side is away, writes wait.** A change offered in the
   owner's absence has no place in the history yet — that is a pause, not an
   error. _(derived — needs owner confirmation)_
