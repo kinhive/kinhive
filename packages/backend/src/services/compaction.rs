@@ -86,8 +86,10 @@ async fn should_compact(state: &AppState) -> bool {
     let now = chrono::Utc::now().timestamp();
     let tracker = &state.compaction_tracker;
 
-    // Idle: no recent events AND no recent API requests.
-    let idle_threshold = cfg.compaction_idle_threshold_secs as i64;
+    // Idle: no recent events AND no recent API requests. A u64::MAX env
+    // override saturates to i64::MAX instead of wrapping negative, which would
+    // mark the node idle on every tick.
+    let idle_threshold = cfg.compaction_idle_threshold_secs.min(i64::MAX as u64) as i64;
     let api_idle = (now - tracker.last_api_request()) >= idle_threshold;
     let event_idle = match last_event_age_secs(&state.ticket_store).await {
         Some(age) => age >= idle_threshold,
@@ -97,9 +99,6 @@ async fn should_compact(state: &AppState) -> bool {
         return false;
     }
 
-    // Time or event-count threshold.
-    let last = tracker.last_compaction();
-    let time_eligible = last == 0 || (now - last) >= (cfg.compaction_interval_days * 86_400) as i64;
     let max_id = state
         .ticket_store
         .max_event_id()
@@ -107,9 +106,37 @@ async fn should_compact(state: &AppState) -> bool {
         .ok()
         .flatten()
         .unwrap_or(0);
-    let new_events = max_id.saturating_sub(tracker.last_compacted_max_id());
-    let event_eligible = new_events >= cfg.compaction_event_threshold as i64;
+    compaction_due(
+        cfg,
+        now,
+        tracker.last_compaction(),
+        tracker.last_compacted_max_id(),
+        max_id,
+    )
+}
 
+/// Whether an idle node is due for a pass: enough time since the last one, or
+/// enough new events since it.
+///
+/// `u64` config values saturate at `i64::MAX` for the comparison — an
+/// operator-set `COMPACTION_INTERVAL_DAYS` beyond that must not overflow
+/// `days * 86_400` (a panic that kills the loop task in debug builds, a wrap
+/// making every tick due in release), and a threshold must not wrap negative
+/// and force a pass on every tick.
+fn compaction_due(
+    cfg: &crate::config::AppConfig,
+    now: i64,
+    last_compaction: i64,
+    last_compacted_max_id: i64,
+    max_id: i64,
+) -> bool {
+    let interval_secs = cfg
+        .compaction_interval_days
+        .saturating_mul(86_400)
+        .min(i64::MAX as u64) as i64;
+    let time_eligible = last_compaction == 0 || (now - last_compaction) >= interval_secs;
+    let new_events = max_id.saturating_sub(last_compacted_max_id);
+    let event_eligible = new_events >= cfg.compaction_event_threshold.min(i64::MAX as u64) as i64;
     time_eligible || event_eligible
 }
 
@@ -170,5 +197,33 @@ mod tests {
         t.mark_compacted(42);
         assert!(t.last_compaction() > 0);
         assert_eq!(t.last_compacted_max_id(), 42);
+    }
+
+    /// Extreme `COMPACTION_*` env overrides saturate instead of overflowing
+    /// or wrapping negative.
+    #[test]
+    fn compaction_due_saturates_extreme_config() {
+        let mut cfg = crate::config::AppConfig::default();
+        let now = chrono::Utc::now().timestamp();
+
+        // `days * 86_400` overflows u64 (panic in debug, wrap in release);
+        // saturating keeps the node "not yet due" by time.
+        cfg.compaction_interval_days = u64::MAX;
+        assert!(!compaction_due(&cfg, now, now, 0, 0));
+
+        // `threshold as i64` wraps u64::MAX to -1, making every event count
+        // eligible; saturating keeps it not-due.
+        cfg.compaction_interval_days = 1;
+        cfg.compaction_event_threshold = u64::MAX;
+        assert!(!compaction_due(&cfg, now, now, 0, 1));
+
+        // Ordinary triggers still work: enough events, or enough time.
+        cfg.compaction_event_threshold = 1;
+        assert!(compaction_due(&cfg, now, now, 0, 1));
+        cfg.compaction_event_threshold = u64::MAX;
+        cfg.compaction_interval_days = 7;
+        assert!(compaction_due(&cfg, now, now - 8 * 86_400, 0, 0));
+        // Never compacted before → always due.
+        assert!(compaction_due(&cfg, now, 0, 0, 0));
     }
 }

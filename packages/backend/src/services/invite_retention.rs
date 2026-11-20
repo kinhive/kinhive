@@ -71,7 +71,12 @@ pub fn is_prunable(
     if *status != TicketStatus::Pending || entitlements.is_empty() {
         return false;
     }
-    let cutoff = now - chrono::Duration::days(retention_days.max(0));
+    // A retention window beyond chrono's day range (an operator-set
+    // `INVITE_LINK_RETENTION_DAYS`) means "keep forever": saturating keeps the
+    // sweep alive instead of killing it with a `TimeDelta::days` panic.
+    let cutoff = chrono::Duration::try_days(retention_days.max(0))
+        .and_then(|retention| now.checked_sub_signed(retention))
+        .unwrap_or(DateTime::<Utc>::MIN_UTC);
     entitlements.iter().all(|entitlement| {
         is_unredeemed(entitlement)
             && retention_clock(
@@ -280,5 +285,20 @@ mod tests {
         swept.status = TicketStatus::Expired;
         swept.expiry_cascade_done = true;
         assert!(!is_prunable(&TicketStatus::Pending, &[swept], 30, now));
+    }
+
+    /// `INVITE_LINK_RETENTION_DAYS` beyond chrono's day range means "keep
+    /// forever": the cutoff saturates to the earliest representable time
+    /// instead of panicking (which would kill the sweep task on its first
+    /// pass).
+    ///
+    /// Spec: specs/ticket-lifecycle.md § "Expired Pending Link Retention" [TLC-005]
+    #[test]
+    fn an_extreme_retention_window_retains_rather_than_panicking() {
+        let now = ts("2026-06-01T00:00:00Z");
+        let lapsed = [invitation(Some("2026-04-01T00:00:00+00:00"), None)];
+        assert!(!is_prunable(&TicketStatus::Pending, &lapsed, i64::MAX, now));
+        // Ordinary values still prune.
+        assert!(is_prunable(&TicketStatus::Pending, &lapsed, 30, now));
     }
 }

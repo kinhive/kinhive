@@ -15,6 +15,20 @@ fn env_parse<T: std::str::FromStr>(key: &str) -> Option<T> {
     env::var(key).ok()?.parse::<T>().ok()
 }
 
+/// Warn once at startup when an env override exceeds the range its downstream
+/// arithmetic can represent, so the operator sees the saturation instead of a
+/// silent clamp.
+fn warn_unrepresentable(key: &str, value: u64, limit: u64) {
+    if value > limit {
+        tracing::warn!(
+            key,
+            value,
+            limit,
+            "env override exceeds representable range and saturates"
+        );
+    }
+}
+
 /// Runtime configuration loaded from environment variables at startup.
 ///
 /// ## Environment Variables
@@ -154,6 +168,42 @@ impl AppConfig {
         let diagnostics_max_client_events =
             env_parse::<usize>("DIAGNOSTICS_MAX_CLIENT_EVENTS").unwrap_or(100);
 
+        // Values the arithmetic below (and its callers) saturate rather than
+        // represent exactly — flag them so the clamp is operator-visible.
+        warn_unrepresentable(
+            "APPLY_BATCH_BYTE_BUDGET_MIB",
+            apply_batch_byte_budget_mib,
+            u64::MAX / (1024 * 1024),
+        );
+        warn_unrepresentable(
+            "COMPACTION_IDLE_THRESHOLD_SECS",
+            compaction_idle_threshold_secs,
+            i64::MAX as u64,
+        );
+        warn_unrepresentable(
+            "COMPACTION_INTERVAL_DAYS",
+            compaction_interval_days,
+            i64::MAX as u64 / 86_400,
+        );
+        warn_unrepresentable(
+            "COMPACTION_EVENT_THRESHOLD",
+            compaction_event_threshold,
+            i64::MAX as u64,
+        );
+        // The cutoff saturates when `now - retention_days` underflows chrono's
+        // range, well before `days` itself overflows — mirror the `is_prunable`
+        // computation so every clamped value warns.
+        if chrono::Duration::try_days(invite_link_retention_days.max(0))
+            .and_then(|retention| chrono::Utc::now().checked_sub_signed(retention))
+            .is_none()
+        {
+            tracing::warn!(
+                key = "INVITE_LINK_RETENTION_DAYS",
+                value = invite_link_retention_days,
+                "env override exceeds representable range and saturates"
+            );
+        }
+
         Self {
             sync_loop_interval: Duration::from_secs(sync_loop_interval_secs.max(1)),
             sync_progress_throttle: Duration::from_millis(sync_progress_throttle_ms.max(50)),
@@ -167,7 +217,9 @@ impl AppConfig {
             max_concurrent_downloads: max_concurrent_downloads.max(1),
             provider_connect_timeout: Duration::from_millis(provider_connect_timeout_ms.max(100)),
             content_fetch_timeout: Duration::from_secs(content_fetch_timeout_secs.max(1)),
-            apply_batch_byte_budget: apply_batch_byte_budget_mib.max(1) * 1024 * 1024,
+            apply_batch_byte_budget: apply_batch_byte_budget_mib
+                .max(1)
+                .saturating_mul(1024 * 1024),
             provider_failure_threshold: provider_failure_threshold.max(1),
             event_stream_retention_days: event_stream_retention_days.max(1),
             compaction_idle_threshold_secs: compaction_idle_threshold_secs.max(1),
@@ -513,5 +565,77 @@ mod tests {
                 assert_eq!(cfg.diagnostics_max_client_events, 1);
             },
         );
+    }
+
+    /// `APPLY_BATCH_BYTE_BUDGET_MIB` beyond `u64::MAX` bytes saturates the
+    /// budget instead of overflowing the MiB→byte multiply (a panic in debug
+    /// builds, a wrapped budget in release).
+    ///
+    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning" [IROH-002]
+    #[test]
+    fn extreme_byte_budget_saturates_instead_of_overflowing() {
+        with_env_overrides(
+            &[("APPLY_BATCH_BYTE_BUDGET_MIB", "18446744073709551615")],
+            || {
+                let cfg = AppConfig::from_env();
+                assert_eq!(cfg.apply_batch_byte_budget, u64::MAX);
+            },
+        );
+    }
+
+    /// An env override beyond its representable range logs a `warn` naming the
+    /// variable, so the operator sees the saturation instead of a silent clamp.
+    ///
+    /// Spec: specs/endpoint-runtime.md § "UDP Bind Port Pinning" [IROH-002]
+    #[test]
+    fn unrepresentable_env_overrides_warn() {
+        use std::io::Write;
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Clone)]
+        struct Buf(Arc<Mutex<Vec<u8>>>);
+        impl Write for Buf {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let storage = Arc::new(Mutex::new(Vec::new()));
+        let writer = Buf(storage.clone());
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish();
+
+        tracing::subscriber::with_default(subscriber, || {
+            with_env_overrides(
+                &[
+                    ("APPLY_BATCH_BYTE_BUDGET_MIB", "18446744073709551615"),
+                    ("COMPACTION_IDLE_THRESHOLD_SECS", "18446744073709551615"),
+                    ("COMPACTION_INTERVAL_DAYS", "18446744073709551615"),
+                    ("COMPACTION_EVENT_THRESHOLD", "18446744073709551615"),
+                    ("INVITE_LINK_RETENTION_DAYS", "1000000000000"),
+                ],
+                || {
+                    let _ = AppConfig::from_env();
+                },
+            );
+        });
+
+        let out = String::from_utf8(storage.lock().unwrap().clone()).unwrap();
+        for key in [
+            "APPLY_BATCH_BYTE_BUDGET_MIB",
+            "COMPACTION_IDLE_THRESHOLD_SECS",
+            "COMPACTION_INTERVAL_DAYS",
+            "COMPACTION_EVENT_THRESHOLD",
+            "INVITE_LINK_RETENTION_DAYS",
+        ] {
+            assert!(out.contains(key), "missing warn for {key}:\n{out}");
+        }
+        assert!(out.contains("saturates"), "warn text:\n{out}");
     }
 }
