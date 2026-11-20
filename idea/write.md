@@ -61,8 +61,6 @@ this file uses that vocabulary without restating it.
   holding its bytes, is not permission to change it.
 - A writer hands write to another peer — a held grant never becomes the power
   to grant.
-- A change joins the official history without the owner's side ordering it.
-  _(derived — needs owner confirmation)_
 - Two versions of a file silently overwrite each other — a collision always
   leaves a recorded copy. _(derived — needs owner confirmation)_
 - A revocation edits what already became official — the recorded history is
