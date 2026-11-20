@@ -3305,6 +3305,11 @@ and heads. On the write path the sequencer holds the keys and checks the scope w
 operation (§ 6.5.5 step 1), so the field is meaningful there. The field was never dead; it was a _write_
 concept that had been copied into the read vocabulary.
 
+**Owner decision, 2026-11-19:** Write and Delete keep a path scope. The scope bounds what a holder may
+change, not what it may know — a scoped writer still reads the whole Space, and a boundary that hides
+content is a second Space. Not settled: a move whose destination lies outside the writer's scope, and
+whether a move also needs Delete on the source.
+
 **Overlap is allowed, independent, and a trap unless named.** `photos` and `photos/2026` may both be
 shared as separate Spaces, and nothing polices it: `validate_root_path` (`fs/validation.rs:64-125`) checks
 that the path is non-empty, resolves it against the nearest existing ancestor, and rejects an unsupported system mount type — but never asks whether it overlaps another share. A

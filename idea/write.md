@@ -37,8 +37,8 @@ this file uses that vocabulary without restating it.
   There are no private lanes in which one writer's changes stay
   invisible to another.
 - **A part of the Space, never the whole of it.** What a writer may change is
-  a bounded piece, and the grant names its reach. _(derived — needs owner
-  confirmation)_
+  a bounded piece, and the grant names its reach. The bound is on what a
+  writer may change, not on what it may know.
 - **The bound is on content, never on audience.** A Space has one history and
   one secret, so every reader of it sees everything it holds — a write cannot
   carve the Space into something only some members see. What must stay hidden
