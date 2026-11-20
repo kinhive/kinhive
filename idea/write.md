@@ -12,7 +12,8 @@ this file uses that vocabulary without restating it.
 
 - **The owner, and anyone the owner gives write to.** Write is a grant of its
   own, separate from every other: read does not imply it, holding a copy of
-  the content does not imply it, and a member cannot hand it onward.
+  the content does not imply it. It is given directly, to the peer it
+  names, and the holder never passes it on.
 - **Collaboration exists, and it is revocable.** The owner can let others
   write — that is sharing the work, not sharing ownership — and can take the
   grant back.
@@ -86,10 +87,6 @@ it stays open:
 - **Writing while the owner's side stays away.** Today such writes wait.
   Whether a Space should ever accept change with no owner contact at all is a
   kept question, not an answer.
-- **Passing a piece of a grant onward.** Handing any part of a held right to
-  another peer is off the read path by design, and the question is expected to
-  return here. Whatever form the answer takes, one rule does not move: a
-  holder can never create authority beyond what it holds.
 - **A Space growing beyond its first pick.** A Space may later hold more than
   the pick it was born from, and nothing in this file forbids it. The settled
   part: the boundary stays about content — one history, one secret, one purge —
