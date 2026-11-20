@@ -428,6 +428,17 @@ async fn revoked_provider_is_dropped_from_discovery_and_the_survivor_serves_the_
     );
 
     // 2. Revoke B on C.
+    // What the revocation has to stop is traffic to B from here on. The download
+    // tracker is keyed by provider, not by hash, so B may already carry a success
+    // from the setup: C joins through B's re-share and either holder can serve it
+    // `seed.bin`. This snapshot is what makes the assertion independent of which
+    // holder won that race — a contact after the revoke still moves the counters.
+    let revoked_stats_before = last
+        .state
+        .download_stats
+        .stats_for(&middle_id)
+        .await
+        .map(|s| (s.successes, s.failures));
     let revoke = last
         .app
         .clone()
@@ -485,7 +496,7 @@ async fn revoked_provider_is_dropped_from_discovery_and_the_survivor_serves_the_
         "the mirror must hold X served by the surviving provider"
     );
 
-    // B was never dialled: the fetch credits A and records nothing for B.
+    // B was never dialled: the fetch credits A and leaves B's counters alone.
     let served = last
         .state
         .download_stats
@@ -493,13 +504,16 @@ async fn revoked_provider_is_dropped_from_discovery_and_the_survivor_serves_the_
         .await
         .expect("the surviving provider must be credited");
     assert!(served.successes >= 1, "A must have served X: {served:?}");
-    assert!(
-        last.state
-            .download_stats
-            .stats_for(&middle_id)
-            .await
-            .is_none(),
-        "the revoked holder must not be contacted at all"
+    let revoked_stats_after = last
+        .state
+        .download_stats
+        .stats_for(&middle_id)
+        .await
+        .map(|s| (s.successes, s.failures));
+    assert_eq!(
+        revoked_stats_after, revoked_stats_before,
+        "the revoked holder must not be contacted after the revocation: \
+         before={revoked_stats_before:?} after={revoked_stats_after:?}"
     );
 
     owner.close().await;
