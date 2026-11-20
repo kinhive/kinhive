@@ -45,12 +45,8 @@ this file uses that vocabulary without restating it.
   from some holders is a separate Space.
 - **Inside its reach, writing is destructive.** An overwrite can empty a file,
   and there is no undo on the write path. The protections are the bound itself
-  and the recorded history — not a take-back. _(derived — needs owner
-  confirmation)_
-- **Removing what exists is a permission of its own.** It is handed out
-  together with write by default, and a write grant can also be narrowed to
-  create-only — adding new entries, never replacing what is there.
-  _(derived — needs owner confirmation)_
+  and the recorded history — not a take-back.
+- **Removing what exists is part of write, not a permission of its own.**
 
 ## What revoking a writer means
 
