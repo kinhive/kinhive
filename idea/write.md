@@ -61,8 +61,6 @@ this file uses that vocabulary without restating it.
   holding its bytes, is not permission to change it.
 - A writer hands write to another peer — a held grant never becomes the power
   to grant.
-- Two versions of a file silently overwrite each other — a collision always
-  leaves a recorded copy. _(derived — needs owner confirmation)_
 - A revocation edits what already became official — the recorded history is
   not rewritten.
 
@@ -71,9 +69,6 @@ this file uses that vocabulary without restating it.
 Each of these is a door left open, with the constraint that holds even while
 it stays open:
 
-- **What a recorded collision means next.** The recorded copy is guaranteed;
-  the policy for resolving it — who is told, who picks, what the user sees —
-  is not decided here.
 - **Writers settling changes among themselves.** More than one writer changing
   a Space and converging without the owner's ordering is not designed. The
   standing constraint: one Space, one line of history.
