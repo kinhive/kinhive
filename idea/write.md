@@ -23,9 +23,6 @@ this file uses that vocabulary without restating it.
 - **Nothing a writer sends is official until the owner's side puts it in
   order.** One Space has one line of history, and only the owner's side fixes
   a change's place in it.
-- **While the owner's side is away, writes wait.** A change offered in the
-  owner's absence has no place in the history yet — that is a pause, not an
-  error. _(derived — needs owner confirmation)_
 - **A collision is recorded, not silently resolved.** When changes offered
   against the same state meet, there is no silent last-writer-wins: the
   history keeps a recorded copy of the conflict. _(derived — needs owner
