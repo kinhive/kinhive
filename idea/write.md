@@ -24,9 +24,10 @@ this file uses that vocabulary without restating it.
   order.** One Space has one line of history, and only the owner's side fixes
   a change's place in it.
 - **A change either applies, merges without a decision, or comes back to its
-  writer.** Changes that do not touch the same thing both apply; one that can
-  be combined with what arrived first is combined by our software and
-  resubmitted; anything that needs a choice returns to the writer.
+  writer.** Changes that do not touch the same thing both apply; anything that
+  needs a choice returns to the writer.
+- **[client] A change that can be combined with what arrived first is
+  combined by our software and resubmitted.**
 - **[client] A change that could not be applied is shown to the writer as
   waiting to be reconciled** — never silently dropped.
 

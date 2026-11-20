@@ -15,7 +15,7 @@ file uses that vocabulary without restating it.
   side invited it. Knowing a Space exists — or holding a piece of its bytes — is
   not membership.
 - **Joining gives use, not authority.** An invitation grants pull at least and
-  read at most; write is a separate grant the owner keeps.
+  read at most; write is a separate grant the owner alone gives.
 - **Permission is held, not asked for.** A member acts on what it was given; it
   does not go back to the owner each time.
 - **Grants are given in pieces.** What the owner hands out is always a part of
