@@ -18,10 +18,9 @@ the differences are in what each peer is allowed to hold and do.
 
 One share — a file, a folder or a drive — is one Space today, owned or frozen;
 whether a Space may grow beyond its first pick is an open door the write round
-must not forbid. A Space
-has its own members, its own history and its own secret: access to one Space says
-nothing about any other; two Spaces covering the same content share nothing, and the
-overlap can only be seen where both can be read.
+must not forbid. A Space has its own members, its own history and its own secret:
+access to one Space says nothing about any other; two Spaces covering the same
+content share nothing, and the overlap can only be seen where both can be read.
 
 - **Owner** — the person the Space belongs to. The only source of permission:
   grants, revocations, writes becoming official. Acts through their own devices.
