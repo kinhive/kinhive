@@ -19,7 +19,7 @@ use common::share_list_query::list_shares;
 use common::share_peers_query::list_share_peers;
 use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::{TestNode, get_request, json_body, post_json, wait_until};
-use common::three_peer::{doc_file_hashes, mirror_tree, wait_for_file};
+use common::three_peer::{doc_file_hashes, mirror_tree, wait_for_file, wait_for_staging_drain};
 use http::StatusCode;
 use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
 use iroh_docs::store::Query;
@@ -996,6 +996,7 @@ async fn applied_downstream_write_is_whole_and_complete() -> anyhow::Result<()> 
     )
     .await?;
     assert_eq!(mirror_tree(root_b.path())?.len(), 1);
+    wait_for_staging_drain(root_b.path()).await?;
 
     node_a.close().await;
     node_b.close().await;

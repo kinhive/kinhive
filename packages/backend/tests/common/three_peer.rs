@@ -87,11 +87,48 @@ pub async fn file_hash(
 
 /// Recursive snapshot of a mirror root: relative path -> bytes.
 ///
-/// A partial or stray file shows up here as an unexpected key, so tree
-/// equality covers both "the content arrived" and "nothing half-written was
-/// left behind".
+/// Local-only names (atomic-write staging temps, name-policy probes) are not
+/// mirror entries — the watcher never publishes them and the name map never
+/// maps onto them — but a scan can observe one beside its finished rename, so
+/// the product's own predicate drops them. A stray file under a shared name
+/// still shows up as an unexpected key, so tree equality covers both "the
+/// content arrived" and "nothing half-written was left behind".
 pub fn mirror_tree(root: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
-    let mut tree = BTreeMap::new();
+    Ok(scan_mirror(root)?.tree)
+}
+
+/// Wait until no local-only transient names remain under `root`.
+///
+/// `mirror_tree` hides those names from content assertions; this wait is the
+/// bounded "no partial file was left behind" check — a staging name still on
+/// disk when the bound expires is a leaked temp, not an in-flight write.
+pub async fn wait_for_staging_drain(root: &Path) -> Result<()> {
+    let root = root.to_path_buf();
+    wait_until(Duration::from_secs(60), Duration::from_millis(250), || {
+        let root = root.clone();
+        async move { Ok(scan_mirror(&root)?.staging.is_empty()) }
+    })
+    .await
+    .with_context(|| {
+        format!(
+            "staging names still present under {}: {:?}",
+            root.display(),
+            scan_mirror(&root).map(|s| s.staging).unwrap_or_default()
+        )
+    })
+}
+
+/// Mirror-root scan: the shared entries plus the local-only names seen.
+struct MirrorScan {
+    tree: BTreeMap<String, Vec<u8>>,
+    staging: Vec<String>,
+}
+
+fn scan_mirror(root: &Path) -> Result<MirrorScan> {
+    let mut scan = MirrorScan {
+        tree: BTreeMap::new(),
+        staging: Vec::new(),
+    };
     for entry in walkdir::WalkDir::new(root).follow_links(false) {
         let entry = entry?;
         if !entry.file_type().is_file() {
@@ -102,9 +139,15 @@ pub fn mirror_tree(root: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
             .strip_prefix(root)?
             .to_string_lossy()
             .replace('\\', "/");
-        tree.insert(relative, std::fs::read(entry.path())?);
+        if kinhive_backend::sync::name_policy::is_local_only_name(
+            entry.file_name().as_encoded_bytes(),
+        ) {
+            scan.staging.push(relative);
+            continue;
+        }
+        scan.tree.insert(relative, std::fs::read(entry.path())?);
     }
-    Ok(tree)
+    Ok(scan)
 }
 
 /// Fetch `hash` from `provider` over the blobs ALPN; the bytes land in

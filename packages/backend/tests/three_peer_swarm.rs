@@ -20,7 +20,9 @@ use std::time::Duration;
 use common::peer_auth::cross_whitelist;
 use common::share_ticket_flow::{create_share, join_share_raw};
 use common::support::{TestNode, json_body, post_json};
-use common::three_peer::{file_hash, mirror_tree, wait_for_doc_entry, wait_for_file};
+use common::three_peer::{
+    file_hash, mirror_tree, wait_for_doc_entry, wait_for_file, wait_for_staging_drain,
+};
 use common::ticket_string_helper::generate_ticket;
 use http::StatusCode;
 use kinhive_backend::sync::content_discovery::RegistryDiscovery;
@@ -335,6 +337,7 @@ async fn download_completes_from_surviving_provider_after_the_publisher_departs(
         Some(&payload),
         "the surviving provider must serve the whole blob"
     );
+    wait_for_staging_drain(root_last.path()).await?;
 
     let late_hash = file_hash(&middle, &share_id, "late.bin").await?;
     let providers = providers_of(&last, &share_id, &late_hash).await;
