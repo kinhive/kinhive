@@ -15,7 +15,7 @@ file uses that vocabulary without restating it.
   side invited it. Knowing a Space exists — or holding a piece of its bytes — is
   not membership.
 - **Joining gives use, not authority.** An invitation grants pull at least and
-  read at most; write is a separate grant the owner keeps.
+  read at most; write is a separate grant the owner alone gives.
 - **Permission is held, not asked for.** A member acts on what it was given; it
   does not go back to the owner each time.
 - **Grants are given in pieces.** What the owner hands out is always a part of
@@ -53,8 +53,10 @@ file uses that vocabulary without restating it.
   libraries only where they do not block these principles.
 - **Encryption is end-to-end, keys travel apart from bytes.** Transport never
   sees plaintext; permission to pull and permission to read are different things.
-- **A Space has an official history.** A holder can verify that what it sees is current and
-  can spot an owner-side equivocation without calling the owner.
+- **An owned Space has an official history.** A holder can verify that what it sees
+  is current and can spot an owner-side equivocation without calling the owner. A
+  frozen Space has no history to keep current — its published snapshot is the
+  whole of it.
 - **Deny-by-default, fail-closed.** Anything not granted is refused, and an error
   refuses rather than guesses.
 - **The owner's authority survives device loss.** A recovery kit made once restores

@@ -394,10 +394,11 @@ Candidate D can only have one of the two along a chain.
 ### Knowledge Gaps
 
 - Does the owner want downstream writes visible to OTHER downstream peers of the
-  same B (C and D both below B)? Rule 2's "like B's own local changes" implies
-  yes; Candidate A's default = yes via B fan-out. Now also interacts with the
-  upward rule (fan-out peers' writes reach A too when B→A is Write). UNVERIFIED
-  decision.
+  same B (C and D both below B)? **ANSWERED 2026-11-19: yes — one shared lane.**
+  A change by one downstream writer is part of the Space the other writers and
+  readers get; there are no private lanes per writer. Rule 2's "like B's own local
+  changes" reads the same way, and fan-out peers' writes reach A too when B→A is
+  Write.
 - Interaction with wildcard grants during re-share — ANSWERED 2026-11-04 (open
   question 2): wildcards are retired (#306), so a wildcard is never a "direct
   path" for the visibility exception.

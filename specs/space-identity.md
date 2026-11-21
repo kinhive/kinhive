@@ -7,7 +7,7 @@
 
 <!-- Informed by: spdd/analysis/01-content-sharing-design.md, analysis V2 -->
 
-A **Space** is a named, mutable, access-controlled content graph. Each Space has:
+A **Space** is a named, access-controlled content graph, either owned or frozen; only an owned Space is mutable. Each Space has:
 
 - A stable cryptographic identity (`NamespaceId` from iroh-docs keypair)
 - A human-readable name (stored as `meta:name` in the iroh document)

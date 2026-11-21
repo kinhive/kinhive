@@ -1,0 +1,93 @@
+# Write area — ideas
+
+The write path is everything about changing what a Space holds: offering a
+change, the owner's side putting it in order, and the recorded result every
+holder then sees. This file says what must always be true there. How it is
+done lives in the detail layer.
+
+The model — what the app is, what a Space is, and the roles — opens `app.md`;
+this file uses that vocabulary without restating it.
+
+This area applies to owned Spaces. A frozen Space never changes; publishing new
+content means a new Space.
+
+## Who may change a Space
+
+- **The owner, and anyone the owner gives write to.** Write is a grant of its
+  own, separate from every other: read does not imply it, holding a copy of
+  the content does not imply it. It is given directly, to the peer it
+  names, and the holder never passes it on.
+- **Collaboration exists, and it is revocable.** The owner can let others
+  write — that is sharing the work, not sharing ownership — and can take the
+  grant back.
+
+## How a change becomes official
+
+- **Nothing a writer sends is official until the owner's side puts it in
+  order.** One Space has one line of history, and only the owner's side fixes
+  a change's place in it.
+- **A change either applies, merges without a decision, or comes back to its
+  writer.** Changes that do not touch the same thing both apply; anything that
+  needs a choice returns to the writer.
+- **[client] A change that can be combined with what arrived first is
+  combined by our software and resubmitted.**
+- **[client] A change that could not be applied is shown to the writer as
+  waiting to be reconciled** — never silently dropped.
+
+## What a writer may reach
+
+- **One Space, one shared copy.** Writers see the same Space: a change made
+  by one writer is part of what the other writers and every reader get.
+  There are no private lanes in which one writer's changes stay
+  invisible to another.
+- **A part of the Space, never the whole of it.** What a writer may change is
+  a bounded piece, and the grant names its reach. The bound is on what a
+  writer may change, not on what it may know.
+- **The bound is on content, never on audience.** A Space has one history and
+  one secret, so every reader of it sees everything it holds — a write cannot
+  carve the Space into something only some members see. What must stay hidden
+  from some holders is a separate Space.
+- **Inside its reach, writing is destructive.** An overwrite can empty a file,
+  and there is no undo on the write path. The protections are the bound itself
+  and the recorded history — not a take-back.
+- **Removing what exists is part of write, not a permission of its own.**
+
+## What revoking a writer means
+
+- **The grant ends; the record stays.** Work not yet made official stops
+  becoming official; what was already made official stays official. Revoking
+  write is forward-looking — the same honest limit as on the read path: it
+  cannot recall what already happened.
+
+## What must never happen
+
+- A member changes a Space it was not given write to — reading the content, or
+  holding its bytes, is not permission to change it.
+- A writer hands write to another peer — a held grant never becomes the power
+  to grant.
+- A revocation edits what already became official — the recorded history is
+  not rewritten.
+
+## What this area does not decide
+
+Each of these is a door left open, with the constraint that holds even while
+it stays open:
+
+- **Writers settling changes among themselves.** More than one writer changing
+  a Space and converging without the owner's ordering is not designed. The
+  standing constraint: one Space, one line of history.
+- **Writing while the owner's side stays away.** Today such writes wait.
+  Whether a Space should ever accept change with no owner contact at all is a
+  kept question, not an answer.
+- **A Space growing beyond its first pick.** A Space may later hold more than
+  the pick it was born from, and nothing in this file forbids it. The settled
+  part: the boundary stays about content — one history, one secret, one purge —
+  so growth can never become a way to show different members different things.
+- **More than one person owning a Space.** Co-ownership is not designed and
+  not forbidden; nothing in the write area closes it either way.
+
+---
+
+_The detail layer points here, not the other way round: the write rule set,
+and the enforced gates that land with it, trace back to the statements above.
+`README.md` names the documents that hold them._

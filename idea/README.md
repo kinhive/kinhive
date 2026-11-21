@@ -21,13 +21,13 @@ promoted only with the owner's confirmation and is marked
 
 ## Files
 
-| File          | Contents                                                                           |
-| ------------- | ---------------------------------------------------------------------------------- |
-| `protocol.md` | The structural base: trust, authority, privacy and access that hold against a fork |
-| `app.md`      | The product model, product facts, and the `[client]` promises our software makes   |
-| `read.md`     | Read-area ideas: what a member gets, and what must never happen on the read path   |
-| `write.md`    | **Planned, not created** — write-area ideas (roadmap step b)                       |
-| `backup.md`   | **Planned, not created** — sharing a Space for backup (roadmap step c)             |
+| File          | Contents                                                                               |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `protocol.md` | The structural base: trust, authority, privacy and access that hold against a fork     |
+| `app.md`      | The product model, product facts, and the `[client]` promises our software makes       |
+| `read.md`     | Read-area ideas: what a member gets, and what must never happen on the read path       |
+| `write.md`    | Write-area ideas: who may change a Space, and what must never happen on the write path |
+| `backup.md`   | **Planned, not created** — sharing a Space for backup (roadmap step c)                 |
 
 ## The detail layer (lives elsewhere, unchanged)
 
