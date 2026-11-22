@@ -30,6 +30,8 @@
 #
 # Key: MIKRUS_KEY (default <deploy-key>).
 # Deployment directory on the host: HOTPATCH_DEPLOY_DIR (default /opt/kinhive).
+# Host-side knobs forwarded when set: KINHIVE_COMPOSE_FILE, KINHIVE_DOCKER,
+# KINHIVE_ALLOW_TAG_BASE — see scripts/hot-patch-remote.sh for their meaning.
 #
 # The containers must already run from a released image (bootstrap a fresh host
 # once via the Ansible playbook): the recorded digest is the base of both images.
@@ -158,6 +160,10 @@ run_remote() { # <target> — the host side, streamed so the host needs no check
         printf 'KINHIVE_BUILD_SHA=%q\n' "$BUILD_SHA"
         printf 'KINHIVE_MIGRATIONS_DEST=%q\n' "$MIGRATIONS_DEST"
         printf 'KINHIVE_DEPLOY_DIR=%q\n' "$DEPLOY_DIR"
+        local knob
+        for knob in KINHIVE_COMPOSE_FILE KINHIVE_DOCKER KINHIVE_ALLOW_TAG_BASE; do
+            [ -n "${!knob:-}" ] && printf '%s=%q\n' "$knob" "${!knob}"
+        done
         cat "$REPO_ROOT/scripts/hot-patch-remote.sh"
     } | ssh -o BatchMode=yes -o ConnectTimeout=12 -p "$T_PORT" -i "$KEY" "$T_USER@$T_HOST" 'bash -s'
 }
@@ -174,6 +180,9 @@ patch_local() {
         KINHIVE_BUILD_SHA="$BUILD_SHA" \
         KINHIVE_MIGRATIONS_DEST="$MIGRATIONS_DEST" \
         KINHIVE_DEPLOY_DIR="$LOCAL_DEPLOY_DIR" \
+        KINHIVE_COMPOSE_FILE="${KINHIVE_COMPOSE_FILE:-}" \
+        KINHIVE_DOCKER="${KINHIVE_DOCKER:-}" \
+        KINHIVE_ALLOW_TAG_BASE="${KINHIVE_ALLOW_TAG_BASE:-}" \
         bash "$REPO_ROOT/scripts/hot-patch-remote.sh"
 }
 
