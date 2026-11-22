@@ -10,9 +10,7 @@
 
 ## Story
 
-As a share owner,
-I want revoked peers to be immediately disconnected from my node,
-so that access revocation takes effect in real-time rather than waiting for the next connection attempt to be rejected.
+As a share owner, I want revoked peers to be immediately disconnected from my node, so that access revocation takes effect in real-time rather than waiting for the next connection attempt to be rejected.
 
 ## Problem
 
@@ -28,13 +26,13 @@ This creates a window where a revoked peer still has active access.
 
 No per-peer disconnect API exists in Iroh (including v1.0.0-rc.0). However, the building blocks are available:
 
-| API                                     | Purpose                                       |
-| --------------------------------------- | --------------------------------------------- |
-| `Connection::close(error_code, reason)` | Close a specific QUIC connection              |
-| `EndpointHooks::after_handshake`        | Intercept and reject connections at handshake |
-| `Connection::weak_handle()`             | Track connections without keeping them alive  |
-| `WeakConnectionHandle::upgrade()`       | Get strong handle to call `.close()`          |
-| `Connection::remote_id()`               | Identify which peer a connection belongs to   |
+| API | Purpose |
+| --- | --- |
+| `Connection::close(error_code, reason)` | Close a specific QUIC connection |
+| `EndpointHooks::after_handshake` | Intercept and reject connections at handshake |
+| `Connection::weak_handle()` | Track connections without keeping them alive |
+| `WeakConnectionHandle::upgrade()` | Get strong handle to call `.close()` |
+| `Connection::remote_id()` | Identify which peer a connection belongs to |
 
 No upstream GitHub issues exist requesting this functionality.
 

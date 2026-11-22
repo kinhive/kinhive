@@ -10,14 +10,14 @@
 
 The `/docs` directory contains 11 files serving 5 distinct purposes:
 
-| Purpose                                | Files                                                 | Current Home | Better Home                         |
-| -------------------------------------- | ----------------------------------------------------- | ------------ | ----------------------------------- |
-| **Unimplemented designs**              | 01-content-sharing, 02-backup-space                   | docs/        | `spdd/analysis/` or `requirements/` |
-| **Implemented architecture decisions** | 03-connection-security, 08-ticket-architecture        | docs/        | `specs/` (behavior) or keep as ADRs |
-| **Historical records**                 | 04-iroh-worklog                                       | docs/        | Archive or delete                   |
-| **Process/contributor docs**           | 05-project-structure, 06-openapi, 07-testing-strategy | docs/        | Keep in docs/ (redefined scope)     |
-| **SPDD workflow docs**                 | spdd-migration, spdd-workflow-reference               | docs/        | Keep in docs/ (process)             |
-| **Architecture overview**              | p2p-media.sharing-architecture                        | docs/        | `spdd/analysis/`                    |
+| Purpose | Files | Current Home | Better Home |
+| --- | --- | --- | --- |
+| **Unimplemented designs** | 01-content-sharing, 02-backup-space | docs/ | `spdd/analysis/` or `requirements/` |
+| **Implemented architecture decisions** | 03-connection-security, 08-ticket-architecture | docs/ | `specs/` (behavior) or keep as ADRs |
+| **Historical records** | 04-iroh-worklog | docs/ | Archive or delete |
+| **Process/contributor docs** | 05-project-structure, 06-openapi, 07-testing-strategy | docs/ | Keep in docs/ (redefined scope) |
+| **SPDD workflow docs** | spdd-migration, spdd-workflow-reference | docs/ | Keep in docs/ (process) |
+| **Architecture overview** | p2p-media.sharing-architecture | docs/ | `spdd/analysis/` |
 
 The confusion: docs/ has no defined scope. It's a catch-all for "anything written down."
 

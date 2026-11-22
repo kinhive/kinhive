@@ -24,16 +24,16 @@ Rebuild the devcontainer after changing `.devcontainer/devcontainer.json` or `po
 
 Eight named Docker volumes accelerate rebuild cycles and improve continuity:
 
-| Volume                   | Mount Path                         | Purpose                                       |
-| ------------------------ | ---------------------------------- | --------------------------------------------- |
-| `kinhive-node-modules`   | `node_modules/`                    | pnpm package linking on every rebuild         |
-| `kinhive-pnpm-store`     | `.pnpm-store/`                     | pnpm global store with cached packages v10    |
-| `kinhive-turbo-cache`    | `.turbo/`                          | Turbo build system cache                      |
-| `kinhive-shell-history`  | `/commandhistory/`                 | zsh command history across container restarts |
-| `kinhive-cargo-registry` | `/usr/local/cargo/registry`        | Rust crate registry cache                     |
-| `kinhive-cargo-git`      | `/usr/local/cargo/git`             | Rust git dependency cache                     |
-| `kinhive-opencode-state` | `/home/node/.local/state/opencode` | OpenCode UI state and prompt history          |
-| `kinhive-opencode-cache` | `/home/node/.cache/opencode`       | OpenCode plugin and runtime caches            |
+| Volume | Mount Path | Purpose |
+| --- | --- | --- |
+| `kinhive-node-modules` | `node_modules/` | pnpm package linking on every rebuild |
+| `kinhive-pnpm-store` | `.pnpm-store/` | pnpm global store with cached packages v10 |
+| `kinhive-turbo-cache` | `.turbo/` | Turbo build system cache |
+| `kinhive-shell-history` | `/commandhistory/` | zsh command history across container restarts |
+| `kinhive-cargo-registry` | `/usr/local/cargo/registry` | Rust crate registry cache |
+| `kinhive-cargo-git` | `/usr/local/cargo/git` | Rust git dependency cache |
+| `kinhive-opencode-state` | `/home/node/.local/state/opencode` | OpenCode UI state and prompt history |
+| `kinhive-opencode-cache` | `/home/node/.cache/opencode` | OpenCode plugin and runtime caches |
 
 The Copilot CLI cache at `/home/node/.cache/copilot` is created and owned by `node` in the Docker image because the Copilot feature's own `postStartCommand` runs before this repository's `post-start.sh`.
 

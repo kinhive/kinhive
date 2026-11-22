@@ -24,9 +24,7 @@ Trust is currently a global boolean per peer (`trusted: bool` in `PeerAccessStat
 
 ## Story
 
-As a peer,
-I want to control my discoverability and sync permissions per-space and per-peer,
-so that I decide exactly who can find me and what content they can access, independently of other peers' decisions.
+As a peer, I want to control my discoverability and sync permissions per-space and per-peer, so that I decide exactly who can find me and what content they can access, independently of other peers' decisions.
 
 ## Business Value
 
@@ -156,11 +154,11 @@ graph LR
 
 ## Risk Assessment
 
-| Risk                                              | Severity | Mitigation                                                                     |
-| ------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
-| Migration from global trust loses existing access | Medium   | Generate grants for all shared spaces during migration; no-data-loss guarantee |
-| Trust negotiation ALPN adds connection overhead   | Low      | Cache trust state; negotiate lazily on first space interaction                 |
-| Per-space × per-peer grant matrix scales poorly   | Low      | Sparse representation; most peers share few spaces                             |
+| Risk | Severity | Mitigation |
+| --- | --- | --- |
+| Migration from global trust loses existing access | Medium | Generate grants for all shared spaces during migration; no-data-loss guarantee |
+| Trust negotiation ALPN adds connection overhead | Low | Cache trust state; negotiate lazily on first space interaction |
+| Per-space × per-peer grant matrix scales poorly | Low | Sparse representation; most peers share few spaces |
 
 ## SPDD Gate
 

@@ -1,14 +1,13 @@
 # Numbered migrations for `mirror_state.sqlite3` (finding 5)
 
-**Repo:** `baterja/kinhive` (`master`), read on 2026-10-31 through the GitHub API (read-only).
-**Patch sketch:** a draft, not compiled, proposed separately from this analysis.
+**Repo:** `baterja/kinhive` (`master`), read on 2026-10-31 through the GitHub API (read-only). **Patch sketch:** a draft, not compiled, proposed separately from this analysis.
 
 ## 1. Current state (Obs.)
 
-| Store              | File                   | Schema mechanism                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Ticket/event store | `tickets.sqlite3`      | `store/ticket_store.rs:12-137`. `run_migrations()` reads `src/sql/migrations/NNNN_*.sql` **at runtime** from `env!("CARGO_MANIFEST_DIR")` and records each one in `schema_migrations(version, name, applied_at)`. Migrations are `0000_init`, `0001_trust_state_cache`. Each migration is applied with `execute_batch`, and there is **no transaction** around the SQL plus its bookkeeping row. |
-| Mirror state       | `mirror_state.sqlite3` | `store/mirror_state.rs:595-660`. `init_schema()` is a single `execute_batch` containing `PRAGMA journal_mode=WAL` followed by `CREATE TABLE/INDEX IF NOT EXISTS` for **5 tables** (`mirror_entries`, `sync_conflicts`, `read_mirror_configs`, `space_authors`, `name_map`) and 2 indexes.                                                                                                        |
+| Store | File | Schema mechanism |
+| --- | --- | --- |
+| Ticket/event store | `tickets.sqlite3` | `store/ticket_store.rs:12-137`. `run_migrations()` reads `src/sql/migrations/NNNN_*.sql` **at runtime** from `env!("CARGO_MANIFEST_DIR")` and records each one in `schema_migrations(version, name, applied_at)`. Migrations are `0000_init`, `0001_trust_state_cache`. Each migration is applied with `execute_batch`, and there is **no transaction** around the SQL plus its bookkeeping row. |
+| Mirror state | `mirror_state.sqlite3` | `store/mirror_state.rs:595-660`. `init_schema()` is a single `execute_batch` containing `PRAGMA journal_mode=WAL` followed by `CREATE TABLE/INDEX IF NOT EXISTS` for **5 tables** (`mirror_entries`, `sync_conflicts`, `read_mirror_configs`, `space_authors`, `name_map`) and 2 indexes. |
 
 New since the 2026-10-25 architecture map: `name_map` (Story 71) was added inline with `IF NOT EXISTS`. This confirms the pattern is still in use, and that new tables are the only kind of schema change it can deliver.
 
@@ -29,10 +28,10 @@ New since the 2026-10-25 architecture map: `name_map` (Story 71) was added inlin
 
 ## 3. Migration set
 
-| Version | File                   | Purpose                                                                               | Status   |
-| ------- | ---------------------- | ------------------------------------------------------------------------------------- | -------- |
-| 0000    | `0000_mirror_init.sql` | Baseline: `schema_migrations` + 5 tables + 2 indexes (copy of the current inline DDL) | In patch |
-| 0001+   | `0001_<change>.sql`    | Future column changes. Template below.                                                | Future   |
+| Version | File | Purpose | Status |
+| --- | --- | --- | --- |
+| 0000 | `0000_mirror_init.sql` | Baseline: `schema_migrations` + 5 tables + 2 indexes (copy of the current inline DDL) | In patch |
+| 0001+ | `0001_<change>.sql` | Future column changes. Template below. | Future |
 
 **Template for future column changes** (SQLite has no `ALTER COLUMN`):
 

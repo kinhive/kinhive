@@ -8,9 +8,7 @@
 
 ## Story
 
-As a maintainer,
-I want a phased dependency-upgrade workflow,
-so that security and compatibility improvements land safely with repeatable verification.
+As a maintainer, I want a phased dependency-upgrade workflow, so that security and compatibility improvements land safely with repeatable verification.
 
 ## Scope
 

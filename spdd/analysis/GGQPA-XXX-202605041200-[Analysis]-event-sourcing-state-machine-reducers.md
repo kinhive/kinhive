@@ -313,13 +313,13 @@ fn revoked_ticket_rejects_all_events() {
 
 ## Risks and Mitigations
 
-| Risk                                        | Mitigation                                                                           |
-| ------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Event schema evolution                      | Use JSON payloads with version field; reducers handle unknown fields gracefully      |
-| Transaction size for large batches          | Batch events per transaction, with configurable batch size limit                     |
-| Replay performance at scale                 | Snapshots every N events; for our volume this is years away from being a concern     |
+| Risk | Mitigation |
+| --- | --- |
+| Event schema evolution | Use JSON payloads with version field; reducers handle unknown fields gracefully |
+| Transaction size for large batches | Batch events per transaction, with configurable batch size limit |
+| Replay performance at scale | Snapshots every N events; for our volume this is years away from being a concern |
 | Effect execution failure after event commit | Log failed effects for retry; events are the source of truth, effects are idempotent |
-| Dual-write consistency during migration     | Both writes in same SQLite transaction; rollback is atomic                           |
+| Dual-write consistency during migration | Both writes in same SQLite transaction; rollback is atomic |
 
 ## Related Artifacts
 

@@ -123,21 +123,8 @@ _All resolved in the review thread (2026-10-22):_
 
 Delivered 2026-11-03 on Story issue #155, continuing GGQPA-023.
 
-- `SqliteTicketStore::compact_active_streams` folds old pre-snapshot events of active
-  streams into the surviving snapshot in one transaction. Eligibility: the snapshot state
-  parses as a non-terminal ticket/peer/trust state AND more than
-  `NON_TERMINAL_COMPACTION_MIN_EVENTS` (200) events at or before `snapshot.last_sequence`
-  are older than `EVENT_STREAM_RETENTION_DAYS`. Sync streams, unknown prefixes and
-  unparseable snapshot JSON are never folded.
-- `compact_streams` runs the terminal pass then the fold pass; `run_compaction` (idle loop
-  and `POST /api/admin/compact`) uses it, so both triggers exercise Phase 3.
-- `CompactionStats` gains `streams_folded` beside `streams_compacted` / `events_deleted`;
-  the OpenAPI pair and the zod schema are regenerated from the same change.
-- Evidence in `packages/backend/tests/event_compaction.rs`: a 250-event active stream is
-  folded, keeps an identical snapshot and replays to the same state on the next append
-  (`active_stream_snapshot_fold_preserves_replayed_state`); snapshot-fold replay equals
-  full replay across a post-snapshot tail (`snapshot_fold_replay_matches_full_replay`);
-  the retention window and the strict `> 200` threshold are measured in
-  (`snapshot_fold_respects_retention_and_event_threshold`).
-- The open question "delivery scope — Phases 1–2 first" is closed: Phase 3 is no longer
-  deferred, so no further increment is pending for this story.
+- `SqliteTicketStore::compact_active_streams` folds old pre-snapshot events of active streams into the surviving snapshot in one transaction. Eligibility: the snapshot state parses as a non-terminal ticket/peer/trust state AND more than `NON_TERMINAL_COMPACTION_MIN_EVENTS` (200) events at or before `snapshot.last_sequence` are older than `EVENT_STREAM_RETENTION_DAYS`. Sync streams, unknown prefixes and unparseable snapshot JSON are never folded.
+- `compact_streams` runs the terminal pass then the fold pass; `run_compaction` (idle loop and `POST /api/admin/compact`) uses it, so both triggers exercise Phase 3.
+- `CompactionStats` gains `streams_folded` beside `streams_compacted` / `events_deleted`; the OpenAPI pair and the zod schema are regenerated from the same change.
+- Evidence in `packages/backend/tests/event_compaction.rs`: a 250-event active stream is folded, keeps an identical snapshot and replays to the same state on the next append (`active_stream_snapshot_fold_preserves_replayed_state`); snapshot-fold replay equals full replay across a post-snapshot tail (`snapshot_fold_replay_matches_full_replay`); the retention window and the strict `> 200` threshold are measured in (`snapshot_fold_respects_retention_and_event_threshold`).
+- The open question "delivery scope — Phases 1–2 first" is closed: Phase 3 is no longer deferred, so no further increment is pending for this story.

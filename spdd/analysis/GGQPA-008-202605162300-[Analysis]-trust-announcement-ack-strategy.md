@@ -391,15 +391,15 @@ struct AnyResponse {
 
 ### Comparison Matrix
 
-| Criterion                   | Solution 1 (Inline) | Solution 2 (Side-Channel) | Solution 3 (Hybrid)     |
-| --------------------------- | ------------------- | ------------------------- | ----------------------- |
-| Separation of concerns      | Poor                | Excellent                 | Good                    |
-| Protocol coupling           | High                | Low                       | Medium                  |
-| Update latency              | Immediate           | Async (ms-seconds)        | Async + awareness       |
-| Wire format changes         | All protocols       | Minimal (version header)  | All protocols (smaller) |
-| Implementation effort       | Large               | Small-Medium              | Medium                  |
-| Works without other traffic | No                  | No                        | No                      |
-| Risk of amplification       | None                | Medium (needs rate-limit) | Low                     |
+| Criterion | Solution 1 (Inline) | Solution 2 (Side-Channel) | Solution 3 (Hybrid) |
+| --- | --- | --- | --- |
+| Separation of concerns | Poor | Excellent | Good |
+| Protocol coupling | High | Low | Medium |
+| Update latency | Immediate | Async (ms-seconds) | Async + awareness |
+| Wire format changes | All protocols | Minimal (version header) | All protocols (smaller) |
+| Implementation effort | Large | Small-Medium | Medium |
+| Works without other traffic | No | No | No |
+| Risk of amplification | None | Medium (needs rate-limit) | Low |
 
 ### Recommendation
 

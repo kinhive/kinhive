@@ -23,15 +23,15 @@ Synchronize implementation details from refactored or updated code back to the s
 
    Read the prompt file and identify the REASONS Canvas sections:
 
-   | Section              | Purpose                        | Sync Priority                          |
-   | -------------------- | ------------------------------ | -------------------------------------- |
-   | **R** - Requirements | Overall goal and DoD           | Low (rarely changes from code)         |
-   | **E** - Entities     | Domain model and relationships | High (entity diagrams may change)      |
-   | **A** - Approach     | Implementation strategy        | Medium (architectural decisions)       |
-   | **S** - Structure    | Components and dependencies    | High (inheritance/dependencies change) |
-   | **O** - Operations   | Concrete implementation tasks  | **Highest** (implementation details)   |
-   | **N** - Norms        | Engineering standards          | Medium (patterns may evolve)           |
-   | **S** - Safeguards   | Non-negotiable constraints     | Low (constraints rarely relax)         |
+   | Section | Purpose | Sync Priority |
+   | --- | --- | --- |
+   | **R** - Requirements | Overall goal and DoD | Low (rarely changes from code) |
+   | **E** - Entities | Domain model and relationships | High (entity diagrams may change) |
+   | **A** - Approach | Implementation strategy | Medium (architectural decisions) |
+   | **S** - Structure | Components and dependencies | High (inheritance/dependencies change) |
+   | **O** - Operations | Concrete implementation tasks | **Highest** (implementation details) |
+   | **N** - Norms | Engineering standards | Medium (patterns may evolve) |
+   | **S** - Safeguards | Non-negotiable constraints | Low (constraints rarely relax) |
 
    **IMPORTANT**: Operations section typically requires the most updates as it contains implementation specifics.
 

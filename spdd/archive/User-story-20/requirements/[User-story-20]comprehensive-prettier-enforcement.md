@@ -18,9 +18,7 @@ This means markdown formatting issues introduced by AI agents (both opencode and
 
 ## Story
 
-As a developer using multiple AI coding tools,
-I want all formatting to be enforced consistently regardless of which tool I use,
-so that CI never fails on formatting issues that should have been caught locally.
+As a developer using multiple AI coding tools, I want all formatting to be enforced consistently regardless of which tool I use, so that CI never fails on formatting issues that should have been caught locally.
 
 ## Root Cause Analysis
 

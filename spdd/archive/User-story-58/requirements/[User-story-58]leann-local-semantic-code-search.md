@@ -12,9 +12,7 @@
 
 ## Story
 
-As a developer working on kinhive with AI coding agents,
-I want a locally-installed LEANN MCP server backed by a semantic index of this repo,
-so that agents can run semantic searches over our Rust + TypeScript + SPDD prose corpus without leaking source to a third-party retrieval service and without paying the latency cost of repeated grep round-trips through the model context.
+As a developer working on kinhive with AI coding agents, I want a locally-installed LEANN MCP server backed by a semantic index of this repo, so that agents can run semantic searches over our Rust + TypeScript + SPDD prose corpus without leaking source to a third-party retrieval service and without paying the latency cost of repeated grep round-trips through the model context.
 
 ## Problem
 
@@ -44,10 +42,7 @@ Install LEANN's CLI globally so the MCP entry point (`leann_mcp`) is on `PATH`:
 uv tool install --torch-backend cpu leann-core --with leann
 ```
 
-`--torch-backend cpu` is mandatory in this devcontainer: the default (`auto`)
-pulls a multi-GB CUDA wheel that doesn't fit our memory budget and we have
-no GPU to use it on. Same flag is hardcoded in `.devcontainer/post-create.sh`
-so devcontainer rebuilds stay reproducible.
+`--torch-backend cpu` is mandatory in this devcontainer: the default (`auto`) pulls a multi-GB CUDA wheel that doesn't fit our memory budget and we have no GPU to use it on. Same flag is hardcoded in `.devcontainer/post-create.sh` so devcontainer rebuilds stay reproducible.
 
 Acceptance:
 
@@ -139,12 +134,12 @@ Acceptance:
 
 ## Risk Assessment
 
-| Risk                                                            | Severity | Mitigation                                                                                                                 |
-| --------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| LEANN install pulls a heavy ML stack and bloats dev environment | Low      | Uses `uv tool install` so it lives in an isolated tool venv; single uninstall reverses it.                                 |
-| Index drifts from real code after edits, returning stale paths  | Medium   | Document the one-command rebuild + recommend running it after large changes (Phase 4).                                     |
-| MCP server start-up adds latency to agent sessions              | Low      | LEANN's MCP server is `stdio`, so it's only spawned by clients that opt in.                                                |
-| Embedding model choice locks us in                              | Low      | `all-MiniLM-L6-v2` is small, well-known, and the build command can be re-run with a different `--embedding-model` cheaply. |
+| Risk | Severity | Mitigation |
+| --- | --- | --- |
+| LEANN install pulls a heavy ML stack and bloats dev environment | Low | Uses `uv tool install` so it lives in an isolated tool venv; single uninstall reverses it. |
+| Index drifts from real code after edits, returning stale paths | Medium | Document the one-command rebuild + recommend running it after large changes (Phase 4). |
+| MCP server start-up adds latency to agent sessions | Low | LEANN's MCP server is `stdio`, so it's only spawned by clients that opt in. |
+| Embedding model choice locks us in | Low | `all-MiniLM-L6-v2` is small, well-known, and the build command can be re-run with a different `--embedding-model` cheaply. |
 
 ## SPDD Gate
 

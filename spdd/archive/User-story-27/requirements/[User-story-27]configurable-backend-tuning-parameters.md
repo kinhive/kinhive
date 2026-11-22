@@ -9,9 +9,7 @@
 
 ## Story
 
-As a backend operator,
-I want key timing, sizing, and threshold parameters to be configurable via environment variables,
-so that I can tune the application for different network conditions, hardware profiles, and dataset sizes without rebuilding.
+As a backend operator, I want key timing, sizing, and threshold parameters to be configurable via environment variables, so that I can tune the application for different network conditions, hardware profiles, and dataset sizes without rebuilding.
 
 ## Problem
 
@@ -36,37 +34,37 @@ Existing `WATCHER_*` vars are renamed to follow the same convention.
 
 ### Sync Timing (`SYNC_`)
 
-| Env Var                     | Default | Unit         | File               | Description                               |
-| --------------------------- | ------- | ------------ | ------------------ | ----------------------------------------- |
-| `SYNC_LOOP_INTERVAL_SECS`   | `3`     | seconds      | `sync/progress.rs` | Main sync loop polling interval           |
-| `SYNC_PROGRESS_THROTTLE_MS` | `750`   | milliseconds | `sync/progress.rs` | Min interval between progress SSE updates |
+| Env Var | Default | Unit | File | Description |
+| --- | --- | --- | --- | --- |
+| `SYNC_LOOP_INTERVAL_SECS` | `3` | seconds | `sync/progress.rs` | Main sync loop polling interval |
+| `SYNC_PROGRESS_THROTTLE_MS` | `750` | milliseconds | `sync/progress.rs` | Min interval between progress SSE updates |
 
 ### Authorization (`AUTH_`)
 
-| Env Var                          | Default | Unit    | File     | Description                                |
-| -------------------------------- | ------- | ------- | -------- | ------------------------------------------ |
-| `AUTH_ENFORCEMENT_INTERVAL_SECS` | `10`    | seconds | `lib.rs` | Periodic entitlement expiry check interval |
+| Env Var | Default | Unit | File | Description |
+| --- | --- | --- | --- | --- |
+| `AUTH_ENFORCEMENT_INTERVAL_SECS` | `10` | seconds | `lib.rs` | Periodic entitlement expiry check interval |
 
 ### Share Joining (`SHARE_`)
 
-| Env Var                       | Default | Unit    | File                        | Description                           |
-| ----------------------------- | ------- | ------- | --------------------------- | ------------------------------------- |
-| `SHARE_IMPORT_TIMEOUT_SECS`   | `10`    | seconds | `lib.rs`                    | Timeout for iroh-docs document import |
-| `SHARE_MANIFEST_TIMEOUT_SECS` | `2`     | seconds | `services/share_service.rs` | Timeout per manifest fetch attempt    |
-| `SHARE_MANIFEST_MAX_ATTEMPTS` | `50`    | count   | `services/share_service.rs` | Max manifest fetch retry attempts     |
+| Env Var | Default | Unit | File | Description |
+| --- | --- | --- | --- | --- |
+| `SHARE_IMPORT_TIMEOUT_SECS` | `10` | seconds | `lib.rs` | Timeout for iroh-docs document import |
+| `SHARE_MANIFEST_TIMEOUT_SECS` | `2` | seconds | `services/share_service.rs` | Timeout per manifest fetch attempt |
+| `SHARE_MANIFEST_MAX_ATTEMPTS` | `50` | count | `services/share_service.rs` | Max manifest fetch retry attempts |
 
 ### Store Tuning (`STORE_`)
 
-| Env Var                     | Default | Unit  | File                        | Description                       |
-| --------------------------- | ------- | ----- | --------------------------- | --------------------------------- |
-| `STORE_MAX_ACTIVITY_EVENTS` | `200`   | count | `store/activity.rs`         | Max in-memory activity events     |
-| `STORE_SNAPSHOT_THRESHOLD`  | `100`   | count | `store/projection_cache.rs` | Events before projection snapshot |
+| Env Var | Default | Unit | File | Description |
+| --- | --- | --- | --- | --- |
+| `STORE_MAX_ACTIVITY_EVENTS` | `200` | count | `store/activity.rs` | Max in-memory activity events |
+| `STORE_SNAPSHOT_THRESHOLD` | `100` | count | `store/projection_cache.rs` | Events before projection snapshot |
 
 ### Mirror (`MIRROR_`)
 
-| Env Var                    | Default | Unit  | File                        | Description             |
-| -------------------------- | ------- | ----- | --------------------------- | ----------------------- |
-| `MIRROR_CURSOR_BATCH_SIZE` | `2048`  | count | `services/share_service.rs` | Mirror cursor page size |
+| Env Var | Default | Unit | File | Description |
+| --- | --- | --- | --- | --- |
+| `MIRROR_CURSOR_BATCH_SIZE` | `2048` | count | `services/share_service.rs` | Mirror cursor page size |
 
 ## Implementation Pattern
 

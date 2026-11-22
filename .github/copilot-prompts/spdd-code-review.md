@@ -56,15 +56,15 @@ Input can be provided in several ways:
 
    Extract and internalize each section for review comparison:
 
-   | Section              | Review Focus                                                  |
-   | -------------------- | ------------------------------------------------------------- |
-   | **R** - Requirements | Does code solve the stated problem — no more, no less?        |
-   | **E** - Entities     | Do code entities match defined model? Any entity drift?       |
-   | **A** - Approach     | Does implementation follow chosen strategies?                 |
-   | **S** - Structure    | Do inheritance, dependencies, and layers match?               |
-   | **O** - Operations   | Does each operation's implementation match its specification? |
-   | **N** - Norms        | Are coding standards consistently applied?                    |
-   | **S** - Safeguards   | Are all constraints respected? Any violations?                |
+   | Section | Review Focus |
+   | --- | --- |
+   | **R** - Requirements | Does code solve the stated problem — no more, no less? |
+   | **E** - Entities | Do code entities match defined model? Any entity drift? |
+   | **A** - Approach | Does implementation follow chosen strategies? |
+   | **S** - Structure | Do inheritance, dependencies, and layers match? |
+   | **O** - Operations | Does each operation's implementation match its specification? |
+   | **N** - Norms | Are coding standards consistently applied? |
+   | **S** - Safeguards | Are all constraints respected? Any violations? |
 
 3. **Read and analyze the implementation code**
 
@@ -518,11 +518,11 @@ A structured code review report saved to `spdd/review/<file-name>.md` containing
 
 **Review Severity Definitions**:
 
-| Severity      | Symbol | Criteria                                                                                     | Examples                                                                                           |
-| ------------- | ------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Critical      | 🔴     | Safeguard violation, core logic mismatch, security risk, significant intent drift            | Prompt says "no caching" but code adds Redis; business logic calculates differently than specified |
-| Important     | 🟡     | Partial drift, unauthorized additions, minor deviations, implicit decisions with medium risk | Extra validation not in spec; different error message; additional method parameters                |
-| Informational | 🟢     | Minor stylistic differences, benign additions, low-risk implicit decisions                   | Variable naming style; comment additions; import ordering                                          |
+| Severity | Symbol | Criteria | Examples |
+| --- | --- | --- | --- |
+| Critical | 🔴 | Safeguard violation, core logic mismatch, security risk, significant intent drift | Prompt says "no caching" but code adds Redis; business logic calculates differently than specified |
+| Important | 🟡 | Partial drift, unauthorized additions, minor deviations, implicit decisions with medium risk | Extra validation not in spec; different error message; additional method parameters |
+| Informational | 🟢 | Minor stylistic differences, benign additions, low-risk implicit decisions | Variable naming style; comment additions; import ordering |
 
 **Integration with SPDD Workflow**
 
@@ -594,11 +594,11 @@ AI-generated code often passes superficial review — it compiles, follows namin
 
 This command operationalizes three key insights from the SPDD design philosophy:
 
-| Insight                                             | How This Command Addresses It                                           |
-| --------------------------------------------------- | ----------------------------------------------------------------------- |
-| "AI isn't not smart enough — it has too many ideas" | Positive Drift detection catches unauthorized additions                 |
-| "Negative space is easily overlooked"               | Safeguard Violation Check systematically verifies every constraint      |
-| "Design intent is easily lost over time"            | Review report becomes a traceable record of prompt-code alignment state |
+| Insight | How This Command Addresses It |
+| --- | --- |
+| "AI isn't not smart enough — it has too many ideas" | Positive Drift detection catches unauthorized additions |
+| "Negative space is easily overlooked" | Safeguard Violation Check systematically verifies every constraint |
+| "Design intent is easily lost over time" | Review report becomes a traceable record of prompt-code alignment state |
 
 **Common Review Scenarios**
 

@@ -8,14 +8,11 @@
 
 ## Story
 
-As a non-technical user,
-I want sharing and access actions to look and behave like familiar cloud-drive products,
-so that I can manage shared folders without understanding P2P internals.
+As a non-technical user, I want sharing and access actions to look and behave like familiar cloud-drive products, so that I can manage shared folders without understanding P2P internals.
 
 ## Context
 
-Terminology cleanup is already implemented (legacy phase 1 complete).
-This story tracks only remaining UX/layout and visual-polish work.
+Terminology cleanup is already implemented (legacy phase 1 complete). This story tracks only remaining UX/layout and visual-polish work.
 
 ## Acceptance Criteria
 

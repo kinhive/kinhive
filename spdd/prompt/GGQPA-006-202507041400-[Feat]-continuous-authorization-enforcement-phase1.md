@@ -1,12 +1,12 @@
 # REASONS Canvas — Continuous Authorization Enforcement (Phase 1)
 
-| Field       | Value                                                                                          |
-| ----------- | ---------------------------------------------------------------------------------------------- |
-| **Feature** | [User-story-6] Continuous Authorization Enforcement — Phase 1                                  |
-| **Scope**   | Immediate revocation enforcement: sync-task stopping on peer/share revocation + ticket cascade |
-| **Owner**   | Agent                                                                                          |
-| **Status**  | Implemented                                                                                    |
-| **Created** | 2025-07-04                                                                                     |
+| Field | Value |
+| --- | --- |
+| **Feature** | [User-story-6] Continuous Authorization Enforcement — Phase 1 |
+| **Scope** | Immediate revocation enforcement: sync-task stopping on peer/share revocation + ticket cascade |
+| **Owner** | Agent |
+| **Status** | Implemented |
+| **Created** | 2025-07-04 |
 
 ---
 
@@ -25,14 +25,14 @@ Source: `requirements/[User-story-6]continuous-authorization-enforcement.md`
 
 ## E — Entry Points
 
-| Layer   | File                            | Change                                                                                 |
-| ------- | ------------------------------- | -------------------------------------------------------------------------------------- |
-| Sync    | `src/sync/progress.rs`          | Added `stop_doc(&NamespaceId) -> bool` to `ReadSyncManager`                            |
-| Store   | `src/store/peer_grant_store.rs` | Added `list_grants_by_entitlement_ids(&[String])`                                      |
-| Service | `src/services/peer_service.rs`  | Enhanced `revoke_peer()` and `revoke_peer_share()` with sync-task stopping             |
-| Handler | `src/handlers/tickets.rs`       | Enhanced `ticket_revoke` with grant cascade logic                                      |
-| Tests   | `tests/api.rs`                  | Added `revoke_peer_share_stops_sync_task` and `ticket_revoke_cascades_to_peer_grants`  |
-| Spec    | `specs/authorization.md`        | Updated §Peer Revocation, §Per-Share Peer Revocation; added §Ticket Revocation Cascade |
+| Layer | File | Change |
+| --- | --- | --- |
+| Sync | `src/sync/progress.rs` | Added `stop_doc(&NamespaceId) -> bool` to `ReadSyncManager` |
+| Store | `src/store/peer_grant_store.rs` | Added `list_grants_by_entitlement_ids(&[String])` |
+| Service | `src/services/peer_service.rs` | Enhanced `revoke_peer()` and `revoke_peer_share()` with sync-task stopping |
+| Handler | `src/handlers/tickets.rs` | Enhanced `ticket_revoke` with grant cascade logic |
+| Tests | `tests/api.rs` | Added `revoke_peer_share_stops_sync_task` and `ticket_revoke_cascades_to_peer_grants` |
+| Spec | `specs/authorization.md` | Updated §Peer Revocation, §Per-Share Peer Revocation; added §Ticket Revocation Cascade |
 
 ---
 

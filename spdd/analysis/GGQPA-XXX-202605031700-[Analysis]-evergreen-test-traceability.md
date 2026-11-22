@@ -1,7 +1,6 @@
 # Analysis: Evergreen Test–Requirement Traceability
 
-> Date: 2026-05-03
-> Trigger: Need for tests to point to "source of truth" that remains correct even as user stories supersede each other
+> Date: 2026-05-03 Trigger: Need for tests to point to "source of truth" that remains correct even as user stories supersede each other
 
 ---
 
@@ -164,8 +163,7 @@ When a peer's grant is revoked:
 
 <!-- Informed by: [User-story-6] Phase 2 -->
 
-Before each sync cycle, the peer's Cedar policy MUST be re-evaluated.
-If the policy now denies access (e.g., ExpiresAfter elapsed):
+Before each sync cycle, the peer's Cedar policy MUST be re-evaluated. If the policy now denies access (e.g., ExpiresAfter elapsed):
 
 - The sync task stops itself
 - An EntitlementExpired activity event is recorded
@@ -220,13 +218,13 @@ A future pre-commit hook could validate that `Spec:` annotations in test files r
 
 The Canvas is an **implementation contract** — it tells the builder _how_ to implement. The spec is a **behavior contract** — it tells the tester _what to expect_. These are different audiences:
 
-| Aspect      | REASONS Canvas                                | Living Spec            |
-| ----------- | --------------------------------------------- | ---------------------- |
-| Audience    | Builder                                       | Tester / reviewer      |
-| Granularity | Feature-level                                 | Behavior-level         |
-| Lifecycle   | Created per feature, updated via `/spdd-sync` | Continuously updated   |
-| Naming      | Timestamped, ticket-scoped                    | Domain-scoped, stable  |
-| Content     | Norms, safeguards, examples, edge cases       | Expected behavior only |
+| Aspect | REASONS Canvas | Living Spec |
+| --- | --- | --- |
+| Audience | Builder | Tester / reviewer |
+| Granularity | Feature-level | Behavior-level |
+| Lifecycle | Created per feature, updated via `/spdd-sync` | Continuously updated |
+| Naming | Timestamped, ticket-scoped | Domain-scoped, stable |
+| Content | Norms, safeguards, examples, edge cases | Expected behavior only |
 
 The Canvas _implements_ the spec. The spec _validates_ the code. Both are needed.
 

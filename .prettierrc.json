@@ -7,6 +7,12 @@
 	"semi": true,
 	"overrides": [
 		{
+			"files": "**/*.md",
+			"options": {
+				"proseWrap": "never"
+			}
+		},
+		{
 			"files": "*.tsrx",
 			"options": {
 				"useTabs": false,

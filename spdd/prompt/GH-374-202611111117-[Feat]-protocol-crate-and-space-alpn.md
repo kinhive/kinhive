@@ -8,12 +8,7 @@
 - Dependency: Story 70 (#185) — the three-peer test harness used by the rung 3 shadow-mode tests
 - Precondition: **R5 Phase 0 is done** before any rung here lands (the analysis Readiness line). Rung 3 additionally waits on the widened spike in Task 0.
 
-Path convention: every `file:line` reference is on `origin/main` at `3440e71`, relative to
-`packages/backend/src/` unless it starts with another top-level directory; test files are relative
-to `packages/backend/tests/`. Files under `packages/protocol/` do not exist yet — they are created
-by rung 2. `.github/workflows/ci.yml` has grown 8 lines since that snapshot (the same commands sit
-at `:80,338,340,352,528` on `4d7e533`), which matters for Task 4a: it is the one edit a human may
-apply by hand.
+Path convention: every `file:line` reference is on `origin/main` at `3440e71`, relative to `packages/backend/src/` unless it starts with another top-level directory; test files are relative to `packages/backend/tests/`. Files under `packages/protocol/` do not exist yet — they are created by rung 2. `.github/workflows/ci.yml` has grown 8 lines since that snapshot (the same commands sit at `:80,338,340,352,528` on `4d7e533`), which matters for Task 4a: it is the one edit a human may apply by hand.
 
 ## Requirements
 
@@ -349,21 +344,21 @@ sequenceDiagram
 
 ## Cross-section consistency check
 
-| Entity                 | Structure                   | Operations | Requirement |
-| ---------------------- | --------------------------- | ---------- | ----------- |
-| SpaceId                | id module                   | 1, 3       | R1, R3      |
-| SpaceCapability        | id module                   | 1, 3       | R1, R3      |
-| Space / Share          | app, `From` conversion      | 2          | R2          |
-| Capability             | capability module           | 5          | R5          |
-| CapabilityVerifier     | capability module, app impl | 5, 6       | R5, R6      |
-| MintPolicy             | capability module, app impl | 5, 6       | R5, R6      |
-| SpaceRequest / Mint    | space module                | 6          | R6          |
-| BoundedBytes / Vec     | bounded module              | 6          | R6          |
-| CapabilityEnvelope     | space module                | 6          | R6          |
-| StrikeBudget           | space module                | 6          | R6          |
-| SpaceProtocol          | space module, router mount  | 6          | R6          |
-| SessionCapabilityCache | blob_gate module            | 7          | R7          |
-| BlobGate               | blob_gate module            | 7          | R7          |
+| Entity | Structure | Operations | Requirement |
+| --- | --- | --- | --- |
+| SpaceId | id module | 1, 3 | R1, R3 |
+| SpaceCapability | id module | 1, 3 | R1, R3 |
+| Space / Share | app, `From` conversion | 2 | R2 |
+| Capability | capability module | 5 | R5 |
+| CapabilityVerifier | capability module, app impl | 5, 6 | R5, R6 |
+| MintPolicy | capability module, app impl | 5, 6 | R5, R6 |
+| SpaceRequest / Mint | space module | 6 | R6 |
+| BoundedBytes / Vec | bounded module | 6 | R6 |
+| CapabilityEnvelope | space module | 6 | R6 |
+| StrikeBudget | space module | 6 | R6 |
+| SpaceProtocol | space module, router mount | 6 | R6 |
+| SessionCapabilityCache | blob_gate module | 7 | R7 |
+| BlobGate | blob_gate module | 7 | R7 |
 
 | Task | Requirement |
 | ---- | ----------- |

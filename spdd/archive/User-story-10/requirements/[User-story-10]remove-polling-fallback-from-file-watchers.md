@@ -9,9 +9,7 @@
 
 ## Story
 
-As a backend maintainer,
-I want to remove the polling fallback from the file watcher,
-so that the application does not silently degrade to a resource-intensive polling loop on filesystems that don't support OS-native watching.
+As a backend maintainer, I want to remove the polling fallback from the file watcher, so that the application does not silently degrade to a resource-intensive polling loop on filesystems that don't support OS-native watching.
 
 ## Problem
 
@@ -34,16 +32,16 @@ The `notify` crate uses OS-native APIs: **inotify** (Linux), **FSEvents** (macOS
 
 ### Cases Where OS Watchers Fail
 
-| Scenario                                 | Platform    | Probability         | Impact                                                                             |
-| ---------------------------------------- | ----------- | ------------------- | ---------------------------------------------------------------------------------- |
-| **NFS mounts**                           | All         | High for NAS setups | inotify/FSEvents not triggered — changes made by remote hosts are invisible        |
-| **SMB/CIFS mounts**                      | Linux       | Medium              | Similar to NFS; changes from other clients not visible                             |
-| **SSHFS / FUSE-based mounts**            | Linux       | Medium              | FUSE may or may not relay inotify events; depends on implementation                |
-| **Docker bind-mounts (macOS M1)**        | macOS       | Low-Medium          | `Function not implemented (os error 38)` — FSEvents not available inside emulation |
-| **WSL watching Windows paths**           | Windows/WSL | Medium              | Cross-filesystem boundary; events not emitted (notify issue #254)                  |
-| **Pseudo-filesystems (`/proc`, `/sys`)** | Linux       | N/A (not relevant)  | No change events; but users won't share `/proc`                                    |
-| **inotify watch limit exhaustion**       | Linux       | Low (configurable)  | `No space left on device` — too many files/dirs; fixable with sysctl               |
-| **Very large directories (>100k files)** | Linux       | Low                 | inotify may drop events under pressure                                             |
+| Scenario | Platform | Probability | Impact |
+| --- | --- | --- | --- |
+| **NFS mounts** | All | High for NAS setups | inotify/FSEvents not triggered — changes made by remote hosts are invisible |
+| **SMB/CIFS mounts** | Linux | Medium | Similar to NFS; changes from other clients not visible |
+| **SSHFS / FUSE-based mounts** | Linux | Medium | FUSE may or may not relay inotify events; depends on implementation |
+| **Docker bind-mounts (macOS M1)** | macOS | Low-Medium | `Function not implemented (os error 38)` — FSEvents not available inside emulation |
+| **WSL watching Windows paths** | Windows/WSL | Medium | Cross-filesystem boundary; events not emitted (notify issue #254) |
+| **Pseudo-filesystems (`/proc`, `/sys`)** | Linux | N/A (not relevant) | No change events; but users won't share `/proc` |
+| **inotify watch limit exhaustion** | Linux | Low (configurable) | `No space left on device` — too many files/dirs; fixable with sysctl |
+| **Very large directories (>100k files)** | Linux | Low | inotify may drop events under pressure |
 
 ### Key Insight: Local-Only Changes Are Always Detected
 

@@ -1,14 +1,14 @@
 # REASONS Canvas — Story 18 Phase 2: Global Trust → Per-Space Trust Migration
 
-| Field      | Value                                                                                                 |
-| ---------- | ----------------------------------------------------------------------------------------------------- |
-| Canvas ID  | GGQPA-018-202605112000-[Canvas]-directional-trust-phase2                                              |
-| Story      | `spdd/archive/User-story-18/requirements/[User-story-18]per-space-directional-trust-model.md` Phase 2 |
-| Status     | In Progress                                                                                           |
-| Norms      | `spdd/template/backend-norms.md`                                                                      |
-| Safeguards | `spdd/template/global-safeguards.md`                                                                  |
-| Analysis   | `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`           |
-| Phase 1    | `spdd/prompt/GGQPA-018-202605091800-[Canvas]-directional-trust-phase1.md` (Implemented)               |
+| Field | Value |
+| --- | --- |
+| Canvas ID | GGQPA-018-202605112000-[Canvas]-directional-trust-phase2 |
+| Story | `spdd/archive/User-story-18/requirements/[User-story-18]per-space-directional-trust-model.md` Phase 2 |
+| Status | In Progress |
+| Norms | `spdd/template/backend-norms.md` |
+| Safeguards | `spdd/template/global-safeguards.md` |
+| Analysis | `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md` |
+| Phase 1 | `spdd/prompt/GGQPA-018-202605091800-[Canvas]-directional-trust-phase1.md` (Implemented) |
 
 ---
 
@@ -124,10 +124,10 @@ Augment `PeerSessionResponse` with per-space trust capabilities. The `trusted: b
 
 ## S — Summary of Changes
 
-| File                            | Change                                                              |
-| ------------------------------- | ------------------------------------------------------------------- |
-| `src/handlers/join_pipeline.rs` | Emit `SpaceTrustGranted` in `record_peer_grants()`                  |
-| `src/services/peer_service.rs`  | Emit `SpaceTrustRevoked` in `revoke_peer()` for each affected share |
-| `src/store/projection_cache.rs` | Add `list_trust_grants_for_grantee()` query method                  |
-| `src/handlers/peer_api.rs`      | Include per-space trust caps in peers list response                 |
-| `tests/api.rs` or unit tests    | Integration tests for trust grant/revoke lifecycle                  |
+| File | Change |
+| --- | --- |
+| `src/handlers/join_pipeline.rs` | Emit `SpaceTrustGranted` in `record_peer_grants()` |
+| `src/services/peer_service.rs` | Emit `SpaceTrustRevoked` in `revoke_peer()` for each affected share |
+| `src/store/projection_cache.rs` | Add `list_trust_grants_for_grantee()` query method |
+| `src/handlers/peer_api.rs` | Include per-space trust caps in peers list response |
+| `tests/api.rs` or unit tests | Integration tests for trust grant/revoke lifecycle |

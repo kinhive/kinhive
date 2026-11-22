@@ -23,15 +23,15 @@ Generate implementation code from a structured SPDD (Structured Prompt-Driven De
 
    Read the prompt file and extract the REASONS Canvas sections:
 
-   | Section              | Purpose                        | Usage                             |
-   | -------------------- | ------------------------------ | --------------------------------- |
-   | **R** - Requirements | Overall goal and DoD           | Understand the business context   |
-   | **E** - Entities     | Domain model and relationships | Reference for class design        |
-   | **A** - Approach     | Implementation strategy        | Guide architectural decisions     |
-   | **S** - Structure    | Components and dependencies    | Verify layering and relationships |
-   | **O** - Operations   | Concrete implementation tasks  | **Execute in defined order**      |
-   | **N** - Norms        | Engineering standards          | Apply to all generated code       |
-   | **S** - Safeguards   | Non-negotiable constraints     | Enforce strictly                  |
+   | Section | Purpose | Usage |
+   | --- | --- | --- |
+   | **R** - Requirements | Overall goal and DoD | Understand the business context |
+   | **E** - Entities | Domain model and relationships | Reference for class design |
+   | **A** - Approach | Implementation strategy | Guide architectural decisions |
+   | **S** - Structure | Components and dependencies | Verify layering and relationships |
+   | **O** - Operations | Concrete implementation tasks | **Execute in defined order** |
+   | **N** - Norms | Engineering standards | Apply to all generated code |
+   | **S** - Safeguards | Non-negotiable constraints | Enforce strictly |
 
    **IMPORTANT**: Read the ENTIRE file carefully. Each section provides critical guidance.
 

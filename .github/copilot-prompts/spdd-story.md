@@ -7,8 +7,7 @@ description: Decompose high-level feature requirements into INVEST-compliant, bu
 
 Decompose high-level feature requirements into structured, business-focused development stories. Each story is independently deliverable, scoped to 1-5 days of work, and includes concrete acceptance criteria written in business language. Stories are split according to the INVEST principle and serve as input for the SPDD workflow (`/spdd-analysis` → `/spdd-reasons-canvas` → `/spdd-generate`). This command focuses on the **"What"** and **"For whom"** — technical analysis and implementation details are left to downstream SPDD phases.
 
-**Visuals** (optional): a `graph` or `stateDiagram-v2` diagram when the story changes a flow or a
-state machine; acceptance criteria stay checkboxes.
+**Visuals** (optional): a `graph` or `stateDiagram-v2` diagram when the story changes a flow or a state machine; acceptance criteria stay checkboxes.
 
 **Input**: The argument after `/spdd-story` is a business requirement description or file reference.
 
@@ -114,9 +113,7 @@ Input can be provided in two ways:
 
 4. **Number the story from its issue**
 
-   a. A story card is a GitHub issue: create it with labels `type:story` and `state:draft`
-   b. The issue number IS the story number — title it `User Story <issue>: <title>`
-   c. Never pick a number by hand; GitHub allocates it
+   a. A story card is a GitHub issue: create it with labels `type:story` and `state:draft` b. The issue number IS the story number — title it `User Story <issue>: <title>` c. Never pick a number by hand; GitHub allocates it
 
 5. **Generate stories following the standard structure**
 
@@ -188,9 +185,7 @@ Input can be provided in two ways:
    ```markdown
    #### AC{N}: {Business Scenario Description}
 
-   **Given** {business precondition with concrete values/examples}
-   **When** {user action in business language}
-   **Then** {expected business outcome with specific numbers}
+   **Given** {business precondition with concrete values/examples} **When** {user action in business language} **Then** {expected business outcome with specific numbers}
    ```
 
    **b. Validation and business rule ACs** — Input validation and business constraints, expressed as user-facing behavior:
@@ -198,9 +193,7 @@ Input can be provided in two ways:
    ```markdown
    #### AC{N}: {Validation Scenario}
 
-   **Given** {invalid or edge-case input condition}
-   **When** {user attempts the action}
-   **Then** {system rejects with clear user-facing message}
+   **Given** {invalid or edge-case input condition} **When** {user attempts the action} **Then** {system rejects with clear user-facing message}
    ```
 
    **c. Error condition ACs** — Expected failure scenarios from the user's perspective:
@@ -208,9 +201,7 @@ Input can be provided in two ways:
    ```markdown
    #### AC{N}: {Error Scenario}
 
-   **Given** {condition that causes failure, e.g., resource does not exist}
-   **When** {user attempts the action}
-   **Then** {system responds with appropriate error and HTTP status}
+   **Given** {condition that causes failure, e.g., resource does not exist} **When** {user attempts the action} **Then** {system responds with appropriate error and HTTP status}
    ```
 
    **d. Non-functional expectations** (optional, only if relevant to the business):
@@ -295,18 +286,11 @@ Input can be provided in two ways:
    [All generated stories in sequence]
    ```
 
-   b. **Write the issue body**: the story body is everything below the title — Background,
-   Business Value, Dependencies and Assumptions, Scope In/Out, Acceptance Criteria, and a
-   `## Status` section with `State:` and `Readiness:` lines.
+   b. **Write the issue body**: the story body is everything below the title — Background, Business Value, Dependencies and Assumptions, Scope In/Out, Acceptance Criteria, and a `## Status` section with `State:` and `Readiness:` lines.
 
-   b1. If the story cannot proceed until the owner picks between options, add the
-   `needs:decision` label and a `## Open questions` section directly after `## Status`:
-   the question, the options with your recommendation marked, and an `Answered by:` line.
-   He finds decision cards by label (`gh issue list --label needs:decision --state open`),
-   not by reading `Readiness:` prose.
+   b1. If the story cannot proceed until the owner picks between options, add the `needs:decision` label and a `## Open questions` section directly after `## Status`: the question, the options with your recommendation marked, and an `Answered by:` line. He finds decision cards by label (`gh issue list --label needs:decision --state open`), not by reading `Readiness:` prose.
 
-   If the feature splits into multiple stories, create ONE issue per story; the body of each
-   refers to its siblings by issue number once they exist.
+   If the feature splits into multiple stories, create ONE issue per story; the body of each refers to its siblings by issue number once they exist.
 
    c. **Create the issues**:
 
@@ -315,8 +299,7 @@ Input can be provided in two ways:
      --title "User Story <issue>: <title>" --body-file <draft.md>
    ```
 
-   The issue number is known only after creation: create under a working title, then
-   `gh issue edit <n> --title "User Story <n>: <title>"`.
+   The issue number is known only after creation: create under a working title, then `gh issue edit <n> --title "User Story <n>: <title>"`.
 
    d. **Show summary to user**:
 
@@ -456,13 +439,13 @@ High-level feature requirements often describe complex capabilities that cannot 
 
 **Separation of Concerns across the SPDD Pipeline**:
 
-| Concern         | `/spdd-story`                           | `/spdd-analysis`                         | `/spdd-reasons-canvas`                    |
-| --------------- | --------------------------------------- | ---------------------------------------- | ----------------------------------------- |
-| Audience        | PO, Scrum Master, QA                    | Dev Team, Architect                      | Dev Team                                  |
-| Language        | Business language                       | Strategic / conceptual                   | Technical / implementation                |
-| Focus           | "What to build & for whom"              | "What & Why in codebase context"         | "How to build it"                         |
-| Scope           | Feature decomposition, story boundaries | Domain concepts, design direction, risks | Entity models, architecture, operations   |
-| ACs             | Business scenarios with concrete data   | AC coverage & gap analysis               | Safeguards with specific metrics          |
-| Technical depth | None — out of scope                     | Strategic (trade-offs, approach)         | Full (code structure, error formats, P99) |
-| Codebase access | None (only reads the issue backlog)     | Deep concept-driven exploration          | Full exploration for implementation       |
-| Output          | `type:story` issue                      | `spdd/analysis/*-[Analysis]-*.md`        | `spdd/prompt/*.md` (REASONS Canvas)       |
+| Concern | `/spdd-story` | `/spdd-analysis` | `/spdd-reasons-canvas` |
+| --- | --- | --- | --- |
+| Audience | PO, Scrum Master, QA | Dev Team, Architect | Dev Team |
+| Language | Business language | Strategic / conceptual | Technical / implementation |
+| Focus | "What to build & for whom" | "What & Why in codebase context" | "How to build it" |
+| Scope | Feature decomposition, story boundaries | Domain concepts, design direction, risks | Entity models, architecture, operations |
+| ACs | Business scenarios with concrete data | AC coverage & gap analysis | Safeguards with specific metrics |
+| Technical depth | None — out of scope | Strategic (trade-offs, approach) | Full (code structure, error formats, P99) |
+| Codebase access | None (only reads the issue backlog) | Deep concept-driven exploration | Full exploration for implementation |
+| Output | `type:story` issue | `spdd/analysis/*-[Analysis]-*.md` | `spdd/prompt/*.md` (REASONS Canvas) |

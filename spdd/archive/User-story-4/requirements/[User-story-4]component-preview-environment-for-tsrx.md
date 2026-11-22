@@ -8,9 +8,7 @@
 
 ## Story
 
-As a frontend developer,
-I want an isolated component preview environment,
-so that `.tsrx` UI components can be developed and reviewed quickly without full app flows.
+As a frontend developer, I want an isolated component preview environment, so that `.tsrx` UI components can be developed and reviewed quickly without full app flows.
 
 ## Decision Gate
 

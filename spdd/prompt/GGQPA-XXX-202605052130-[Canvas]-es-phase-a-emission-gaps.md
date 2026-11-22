@@ -1,20 +1,18 @@
 # REASONS Canvas — ES Phase A: Close Emission Gaps
 
-| Field      | Value                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------- |
-| Canvas ID  | GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps                                          |
-| Story      | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A |
-| Status     | Implemented                                                                                       |
-| Norms      | `spdd/template/backend-norms.md`                                                                  |
-| Safeguards | `spdd/template/global-safeguards.md`                                                              |
+| Field | Value |
+| --- | --- |
+| Canvas ID | GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps |
+| Story | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A |
+| Status | Implemented |
+| Norms | `spdd/template/backend-norms.md` |
+| Safeguards | `spdd/template/global-safeguards.md` |
 
 ---
 
 ## R — Requirement
 
-Every state-changing mutation in the backend emits a domain event so the event
-log becomes a complete audit trail. Phase A closes all emission gaps — after
-this change, no event type in any reducer is "defined but never emitted".
+Every state-changing mutation in the backend emits a domain event so the event log becomes a complete audit trail. Phase A closes all emission gaps — after this change, no event type in any reducer is "defined but never emitted".
 
 ### Scope
 
@@ -43,29 +41,26 @@ this change, no event type in any reducer is "defined but never emitted".
 
 ## A — Approach
 
-Add dual-write event emissions at every mutation call site. Events are appended
-alongside existing mutations (non-fatal). No behavior change — the event log
-is an audit/replay facility.
+Add dual-write event emissions at every mutation call site. Events are appended alongside existing mutations (non-fatal). No behavior change — the event log is an audit/replay facility.
 
 ### Call site inventory
 
-| Event                  | Call sites                                                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `Whitelisted`          | `join_pipeline::import_and_start_sync`, `entitlement_claim::process`                                             |
-| `WhitelistRevoked`     | `peer_service::revoke_peer`, `revoke_peer_share`, `enforce_authorization_once`, `tickets::ticket_revoke` cascade |
-| `TrustAdded`           | `join_pipeline::import_and_start_sync`                                                                           |
-| `TrustRemoved`         | `peer_service::revoke_peer`                                                                                      |
-| `ReadSyncStarted`      | `share_service::start_read_sync_background`                                                                      |
-| `WatcherStarted`       | `share_service::start_bidirectional_sync`                                                                        |
-| `ReadSyncStopped`      | `peer_service::revoke_peer`, `revoke_peer_share`, `enforce_authorization_once`, `tickets::ticket_revoke` cascade |
-| `TicketEvent::Expired` | `peer_service::enforce_authorization_once`                                                                       |
+| Event | Call sites |
+| --- | --- |
+| `Whitelisted` | `join_pipeline::import_and_start_sync`, `entitlement_claim::process` |
+| `WhitelistRevoked` | `peer_service::revoke_peer`, `revoke_peer_share`, `enforce_authorization_once`, `tickets::ticket_revoke` cascade |
+| `TrustAdded` | `join_pipeline::import_and_start_sync` |
+| `TrustRemoved` | `peer_service::revoke_peer` |
+| `ReadSyncStarted` | `share_service::start_read_sync_background` |
+| `WatcherStarted` | `share_service::start_bidirectional_sync` |
+| `ReadSyncStopped` | `peer_service::revoke_peer`, `revoke_peer_share`, `enforce_authorization_once`, `tickets::ticket_revoke` cascade |
+| `TicketEvent::Expired` | `peer_service::enforce_authorization_once` |
 
 ---
 
 ## S — Structure
 
-No new modules or types. Changes are purely additive emit calls at existing
-mutation sites in:
+No new modules or types. Changes are purely additive emit calls at existing mutation sites in:
 
 - `handlers/join_pipeline.rs`
 - `handlers/tickets.rs`
@@ -97,7 +92,6 @@ Tests added in `tests/reducer_tests.rs` (15 new tests in `event_emission_coverag
 
 ## S — Safeguards
 
-- Events are appended via the existing `emit()`/`emit_one()` helpers which log
-  errors non-fatally — no risk of blocking the mutation path.
+- Events are appended via the existing `emit()`/`emit_one()` helpers which log errors non-fatally — no risk of blocking the mutation path.
 - No new dependencies or API changes.
 - All pre-existing tests continue to pass (243+ backend tests).

@@ -1,11 +1,11 @@
 # Analysis: SPDD Artifact Archiving and Single-Source Dashboard Cells
 
-| Field  | Value                                                                            |
-| ------ | -------------------------------------------------------------------------------- |
-| ID     | GH-8-202610221117-[Analysis]-spdd-artifact-archiving-and-single-source-dashboard |
-| Story  | SPDD Artifact Archiving and Single-Source Dashboard Cells (User Story 62)        |
-| Status | Analysis                                                                         |
-| Author | Automation (baterja)                                                           |
+| Field | Value |
+| --- | --- |
+| ID | GH-8-202610221117-[Analysis]-spdd-artifact-archiving-and-single-source-dashboard |
+| Story | SPDD Artifact Archiving and Single-Source Dashboard Cells (User Story 62) |
+| Status | Analysis |
+| Author | Automation (baterja) |
 
 ## Business Input
 

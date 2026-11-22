@@ -54,11 +54,7 @@ No GitHub issue — GGQPA-XXX placeholder
 ### Introduce
 
 - **`specs/deployment-security.md`** — new spec file with `§ "Network Perimeter"`, `§ "Delegated Auth Contract"`, `§ "Firewall Defaults"` and `§ "Live Direct-Path Gate"`; the `Spec:` link target for the deployment tests and the machine-readable home of the contract. Justified: `check:spec-links` requires every backend test to cite a spec section, and no existing spec covers the deployment perimeter.
-- **Opt-in bearer guard** — superseded by the shipped admin token
-  (`specs/operator-auth.md`): every `/api/*` route already requires it, mandatorily. No
-  `BACKEND_API_TOKEN` is added — a second, opt-in token would duplicate the credential and
-  reintroduce an unauthenticated mode the deployed gate does not have. See
-  § Implementation outcome.
+- **Opt-in bearer guard** — superseded by the shipped admin token (`specs/operator-auth.md`): every `/api/*` route already requires it, mandatorily. No `BACKEND_API_TOKEN` is added — a second, opt-in token would duplicate the credential and reintroduce an unauthenticated mode the deployed gate does not have. See § Implementation outcome.
 - **Compose network `kinhive-net`** — dedicated bridge network (with IPv6) as the perimeter that makes "only web can reach the backend API" a topology fact.
 
 ### Business Rules
@@ -123,26 +119,11 @@ Only candidate 1 satisfies the stated intent ("ONLY the web container can reach 
 
 ## Implementation outcome
 
-Shipped on `feat/184-compose-bridge-network` (Story: #184), reconciled against `main` where the
-premise had moved:
+Shipped on `feat/184-compose-bridge-network` (Story: #184), reconciled against `main` where the premise had moved:
 
-- **Topology.** `docker-compose.prod.yml` runs `backend` and `web` on `kinhive-net`
-  (`enable_ipv6: true`; fixed `ipam` v4 and v6 ULA subnets, all env-overridable). `backend`
-  publishes `${IROH_BIND_PORT}/udp` only and listens on `::` inside the network
-  (`BACKEND_STATS_HOST`, overridable to `0.0.0.0`); `web` reaches it at the compose DNS name
-  `backend` and publishes `${WEB_PUBLISH_HOST:-127.0.0.1}:${WEB_PORT}`, so the Story 72 Caddy
-  perimeter (still on the host network, unchanged) reaches the UI on loopback.
-- **No new token mode.** The story's opt-in `BACKEND_API_TOKEN` predicate collided with the
-  shipped mandatory admin token, so the shipped contract wins and the delegated-auth contract
-  documents the proxy's obligations instead of adding a second credential.
-- **Firewall.** `infra/roles/base` already applies default-deny with SSH/web/Iroh allows ahead
-  of `ufw --force enable`; this change adds the missing statement that Docker-published ports
-  bypass ufw and that the compose `ports:` list is the authoritative allow-list.
-- **Spec and tests.** `specs/deployment-security.md` is the new contract, enforced by
-  `packages/web/src/deployment-topology.test.mts` (compose topology plus base-role firewall
-  ordering) and `packages/web/src/server.test.mts` (verbatim header forwarding).
-- **Deploy gate.** `relay`/`connectionpath` query the API through the web container when the
-  backend publishes no host port.
-- **Live gate deferred.** The two-host direct-QUIC measurement (`specs/deployment-security.md`
-  § "Live Direct-Path Gate", marked **Not met:**) stays a rollout gate outside this change; no
-  host was deployed or restarted.
+- **Topology.** `docker-compose.prod.yml` runs `backend` and `web` on `kinhive-net` (`enable_ipv6: true`; fixed `ipam` v4 and v6 ULA subnets, all env-overridable). `backend` publishes `${IROH_BIND_PORT}/udp` only and listens on `::` inside the network (`BACKEND_STATS_HOST`, overridable to `0.0.0.0`); `web` reaches it at the compose DNS name `backend` and publishes `${WEB_PUBLISH_HOST:-127.0.0.1}:${WEB_PORT}`, so the Story 72 Caddy perimeter (still on the host network, unchanged) reaches the UI on loopback.
+- **No new token mode.** The story's opt-in `BACKEND_API_TOKEN` predicate collided with the shipped mandatory admin token, so the shipped contract wins and the delegated-auth contract documents the proxy's obligations instead of adding a second credential.
+- **Firewall.** `infra/roles/base` already applies default-deny with SSH/web/Iroh allows ahead of `ufw --force enable`; this change adds the missing statement that Docker-published ports bypass ufw and that the compose `ports:` list is the authoritative allow-list.
+- **Spec and tests.** `specs/deployment-security.md` is the new contract, enforced by `packages/web/src/deployment-topology.test.mts` (compose topology plus base-role firewall ordering) and `packages/web/src/server.test.mts` (verbatim header forwarding).
+- **Deploy gate.** `relay`/`connectionpath` query the API through the web container when the backend publishes no host port.
+- **Live gate deferred.** The two-host direct-QUIC measurement (`specs/deployment-security.md` § "Live Direct-Path Gate", marked **Not met:**) stays a rollout gate outside this change; no host was deployed or restarted.

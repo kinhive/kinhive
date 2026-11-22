@@ -9,10 +9,7 @@
 
 ## Requirements
 
-After a peer downloads a blob, it announces content availability to connected
-peers that have been granted `can_announce_to` for that space. Receiving peers
-register the announcer in their `ContentProviderRegistry` so future downloads
-can use them as a source.
+After a peer downloads a blob, it announces content availability to connected peers that have been granted `can_announce_to` for that space. Receiving peers register the announcer in their `ContentProviderRegistry` so future downloads can use them as a source.
 
 ### Acceptance Criteria
 
@@ -35,11 +32,11 @@ can use them as a source.
 
 ## Alternatives Considered
 
-| Option                 | Pros                                                | Cons                                             | Decision     |
-| ---------------------- | --------------------------------------------------- | ------------------------------------------------ | ------------ |
-| Custom ALPN            | Simple, follows existing pattern, targeted delivery | One connection per peer                          | **Selected** |
-| iroh-gossip            | Fan-out built-in, low latency                       | Harder to filter by trust, adds complexity       | Deferred     |
-| Piggyback on docs sync | No new protocol                                     | Delayed discovery, couples sync and announcement | Rejected     |
+| Option | Pros | Cons | Decision |
+| --- | --- | --- | --- |
+| Custom ALPN | Simple, follows existing pattern, targeted delivery | One connection per peer | **Selected** |
+| iroh-gossip | Fan-out built-in, low latency | Harder to filter by trust, adds complexity | Deferred |
+| Piggyback on docs sync | No new protocol | Delayed discovery, couples sync and announcement | Rejected |
 
 ---
 
@@ -47,9 +44,7 @@ can use them as a source.
 
 ### ALPN: `/kinhive/content-announce/1`
 
-**Message:** `ContentAnnouncement` — a batch of (space_id, content_hash) pairs
-the sender now has available. Fire-and-forget: sender writes JSON, finishes
-stream, does not wait for response.
+**Message:** `ContentAnnouncement` — a batch of (space_id, content_hash) pairs the sender now has available. Fire-and-forget: sender writes JSON, finishes stream, does not wait for response.
 
 ### Sender Flow (after blob download)
 
@@ -67,11 +62,7 @@ stream, does not wait for response.
 
 ### Integration Point
 
-In `share_service.rs`, after a sync cycle downloads blobs via
-`get_bytes_multi_source`, batch-announce all remotely-downloaded hashes in a
-single `announce_content_to_peers` call (spawned task, fire-and-forget).
-`get_bytes_multi_source` returns `(Bytes, bool)` where `bool` indicates
-whether the blob was fetched from a remote provider.
+In `share_service.rs`, after a sync cycle downloads blobs via `get_bytes_multi_source`, batch-announce all remotely-downloaded hashes in a single `announce_content_to_peers` call (spawned task, fire-and-forget). `get_bytes_multi_source` returns `(Bytes, bool)` where `bool` indicates whether the blob was fetched from a remote provider.
 
 ---
 

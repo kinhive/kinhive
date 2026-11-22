@@ -82,18 +82,18 @@ Methods: `stream_id()` → `"ticket:{id}"` / `"peer:{id}"` / `"sync:{id}"`, `eve
 
 ### Mutation Paths Wired
 
-| #   | Location                                     | Events Emitted                          |
-| --- | -------------------------------------------- | --------------------------------------- |
-| 1   | `share_service::issue_ticket()`              | `Issued` + N × `EntitlementCreated`     |
-| 2   | `share_service::remove_share()`              | N × `Revoked` (for pending tickets)     |
-| 3   | `tickets::ticket_revoke()`                   | `Revoked` + cascade grant revocations   |
-| 4   | `tickets::ticket_update_constraints()`       | `ConstraintsUpdated`                    |
-| 5   | `join_pipeline::record_peer_grants()`        | N × `GrantCreated`                      |
-| 6   | `join_pipeline::consume_local_ticket()`      | `ConsumerBound`                         |
-| 7   | `join_pipeline::finalize_join()`             | `EntitlementClaimed`                    |
-| 8   | `peer_service::revoke_peer()`                | N × `GrantRevoked` + `AllGrantsRevoked` |
-| 9   | `peer_service::revoke_peer_share()`          | `GrantRevoked`                          |
-| 10  | `peer_service::enforce_authorization_once()` | N × `GrantRevoked`                      |
+| # | Location | Events Emitted |
+| --- | --- | --- |
+| 1 | `share_service::issue_ticket()` | `Issued` + N × `EntitlementCreated` |
+| 2 | `share_service::remove_share()` | N × `Revoked` (for pending tickets) |
+| 3 | `tickets::ticket_revoke()` | `Revoked` + cascade grant revocations |
+| 4 | `tickets::ticket_update_constraints()` | `ConstraintsUpdated` |
+| 5 | `join_pipeline::record_peer_grants()` | N × `GrantCreated` |
+| 6 | `join_pipeline::consume_local_ticket()` | `ConsumerBound` |
+| 7 | `join_pipeline::finalize_join()` | `EntitlementClaimed` |
+| 8 | `peer_service::revoke_peer()` | N × `GrantRevoked` + `AllGrantsRevoked` |
+| 9 | `peer_service::revoke_peer_share()` | `GrantRevoked` |
+| 10 | `peer_service::enforce_authorization_once()` | N × `GrantRevoked` |
 
 ## Norms
 

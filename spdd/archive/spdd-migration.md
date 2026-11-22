@@ -1,12 +1,8 @@
 # SPDD Migration Plan — kinhive
 
-> Structured Prompt-Driven Development adoption plan.
-> Source: [martinfowler.com/articles/structured-prompt-driven](https://martinfowler.com/articles/structured-prompt-driven/)
-> Tool: [openspdd](https://github.com/gszhangwei/open-spdd) (v0.4.13+)
+> Structured Prompt-Driven Development adoption plan. Source: [martinfowler.com/articles/structured-prompt-driven](https://martinfowler.com/articles/structured-prompt-driven/) Tool: [openspdd](https://github.com/gszhangwei/open-spdd) (v0.4.13+)
 
-> **Historical record.** This document captures the migration plan as it was written and is kept
-> for reference; paths it names may no longer exist. The current workflow lives in
-> [spdd-workflow-reference.md](../../docs/spdd-workflow-reference.md) and `AGENTS.md`.
+> **Historical record.** This document captures the migration plan as it was written and is kept for reference; paths it names may no longer exist. The current workflow lives in [spdd-workflow-reference.md](../../docs/spdd-workflow-reference.md) and `AGENTS.md`.
 
 ## Context
 
@@ -14,15 +10,15 @@
 
 SPDD treats **prompts as first-class delivery artifacts** — version-controlled, reviewed, reusable, and kept in sync with the code. Its core structure is the **REASONS Canvas** — a 7-dimension specification that guides AI from intent through execution through governance:
 
-| Layer                   | Dimension            | Purpose                                                   |
-| ----------------------- | -------------------- | --------------------------------------------------------- |
-| Strategic (Why/What)    | **R** — Requirements | Core problem, business goals, scope                       |
-| Strategic (Why/What)    | **E** — Entities     | Domain model, relationships (Mermaid class diagrams)      |
-| Strategic (Why/What)    | **A** — Approach     | Solution strategy, trade-offs, design decisions           |
-| Implementation (How)    | **S** — Structure    | Architecture, inheritance, dependencies, layers           |
-| Implementation (How)    | **O** — Operations   | Concrete tasks down to method signatures, in order        |
-| Governance (Boundaries) | **N** — Norms        | Coding standards, patterns, naming conventions            |
-| Governance (Boundaries) | **S** — Safeguards   | Constraints: what NOT to do, performance limits, security |
+| Layer | Dimension | Purpose |
+| --- | --- | --- |
+| Strategic (Why/What) | **R** — Requirements | Core problem, business goals, scope |
+| Strategic (Why/What) | **E** — Entities | Domain model, relationships (Mermaid class diagrams) |
+| Strategic (Why/What) | **A** — Approach | Solution strategy, trade-offs, design decisions |
+| Implementation (How) | **S** — Structure | Architecture, inheritance, dependencies, layers |
+| Implementation (How) | **O** — Operations | Concrete tasks down to method signatures, in order |
+| Governance (Boundaries) | **N** — Norms | Coding standards, patterns, naming conventions |
+| Governance (Boundaries) | **S** — Safeguards | Constraints: what NOT to do, performance limits, security |
 
 ### Core Principle
 
@@ -45,17 +41,17 @@ This project has clear characteristics that match SPDD's sweet spot (★★★�
 
 ### What Already Exists (Assets to Preserve)
 
-| Asset                       | Path                                            | SPDD Role                                                |
-| --------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
-| Project-level instructions  | `.github/copilot-instructions.md`               | Maps to global **Norms + Safeguards**                    |
-| Backend instructions        | `.github/instructions/backend.instructions.md`  | Maps to backend **Norms + Structure**                    |
-| Web instructions            | `.github/instructions/web.instructions.md`      | Maps to frontend **Norms + Structure**                   |
-| Services layer instructions | `.github/instructions/services.instructions.md` | Maps to handler↔service **Structure**                    |
-| Formatting instructions     | `.github/instructions/agent-formatting.md`      | Maps to **Norms**                                        |
-| Patterns inventory          | `.github/patterns-inventory.md`                 | Maps to **Norms** (patterns catalog)                     |
-| Backlog stories             | `requirements/` + `spdd/analysis/`              | Migrated — backlog now lives in SPDD-compliant artifacts |
-| Architecture docs           | `docs/01-08*.md`                                | Maps to **Requirements + Approach** context              |
-| Backend README              | `packages/backend/README.md`                    | Maps to **Structure + Entities**                         |
+| Asset | Path | SPDD Role |
+| --- | --- | --- |
+| Project-level instructions | `.github/copilot-instructions.md` | Maps to global **Norms + Safeguards** |
+| Backend instructions | `.github/instructions/backend.instructions.md` | Maps to backend **Norms + Structure** |
+| Web instructions | `.github/instructions/web.instructions.md` | Maps to frontend **Norms + Structure** |
+| Services layer instructions | `.github/instructions/services.instructions.md` | Maps to handler↔service **Structure** |
+| Formatting instructions | `.github/instructions/agent-formatting.md` | Maps to **Norms** |
+| Patterns inventory | `.github/patterns-inventory.md` | Maps to **Norms** (patterns catalog) |
+| Backlog stories | `requirements/` + `spdd/analysis/` | Migrated — backlog now lives in SPDD-compliant artifacts |
+| Architecture docs | `docs/01-08*.md` | Maps to **Requirements + Approach** context |
+| Backend README | `packages/backend/README.md` | Maps to **Structure + Entities** |
 
 ---
 
@@ -157,38 +153,28 @@ The vanilla openspdd templates are heavily Java/Spring-oriented (annotations lik
 
 Each `.prompt.md` file in `.github/copilot-prompts/` contains the full command definition (the same content as the raw templates from the openspdd repo). The key sections to customize per command:
 
-| Command               | What to Adapt                                                                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `spdd-analysis`       | Project fingerprint step (reads `Cargo.toml` + `package.json`, not `pom.xml`); schema exploration (SQLite migrations, not JPA entities)                                                                                                           |
+| Command | What to Adapt |
+| --- | --- |
+| `spdd-analysis` | Project fingerprint step (reads `Cargo.toml` + `package.json`, not `pom.xml`); schema exploration (SQLite migrations, not JPA entities) |
 | `spdd-reasons-canvas` | Entity diagram style (Rust structs/traits, not Java classes); Structure section (Rust module hierarchy, not Spring layers); Operations format (Rust function signatures, not Java methods with annotations); Norms (cargo clippy, not checkstyle) |
-| `spdd-generate`       | Package structure → Rust module paths; annotations → derive macros; imports → `use` statements; transaction → SQLite connection management                                                                                                        |
-| `spdd-prompt-update`  | No code block rule still applies; natural language describes Rust types                                                                                                                                                                           |
-| `spdd-sync`           | Same general flow — compare code against canvas                                                                                                                                                                                                   |
-| `spdd-story`          | Minimal adaptation needed — stories are business language                                                                                                                                                                                         |
-| `spdd-code-review`    | Review dimensions remain, but code inventory uses Rust/TS terminology                                                                                                                                                                             |
+| `spdd-generate` | Package structure → Rust module paths; annotations → derive macros; imports → `use` statements; transaction → SQLite connection management |
+| `spdd-prompt-update` | No code block rule still applies; natural language describes Rust types |
+| `spdd-sync` | Same general flow — compare code against canvas |
+| `spdd-story` | Minimal adaptation needed — stories are business language |
+| `spdd-code-review` | Review dimensions remain, but code inventory uses Rust/TS terminology |
 
 ### 1.2 Customize `spdd-analysis.prompt.md`
 
 Edit the "Project fingerprint" step (Step 2a) to:
 
 ```markdown
-a. Project fingerprint (lightweight bootstrap — always do first):
-◦ Read `Cargo.toml` (root) and `packages/backend/Cargo.toml` to detect Rust dependencies and features
-◦ Read `package.json` (root) and `packages/web/package.json` to detect frontend stack
-◦ List the top-level directory structure and `packages/backend/src/` + `packages/web/src/` module layouts
-◦ Read `.github/copilot-instructions.md` for project conventions and module boundaries
-◦ Read `packages/backend/README.md` for backend architecture and API surface
-◦ This step should touch 4-5 files maximum
+a. Project fingerprint (lightweight bootstrap — always do first): ◦ Read `Cargo.toml` (root) and `packages/backend/Cargo.toml` to detect Rust dependencies and features ◦ Read `package.json` (root) and `packages/web/package.json` to detect frontend stack ◦ List the top-level directory structure and `packages/backend/src/` + `packages/web/src/` module layouts ◦ Read `.github/copilot-instructions.md` for project conventions and module boundaries ◦ Read `packages/backend/README.md` for backend architecture and API surface ◦ This step should touch 4-5 files maximum
 ```
 
 Edit "Targeted schema exploration" (Step 2c) to:
 
 ```markdown
-c. Targeted schema exploration (scoped by concepts):
-◦ Search for SQLite migration files or schema definitions (this project uses inline SQLite via rusqlite)
-◦ Search `mirror_state.rs`, `ticket_store.rs`, `entitlement_store.rs` for table definitions
-◦ Read matched persistence modules to understand existing data model
-◦ For frontend state, search for `track<T>` reactive state definitions
+c. Targeted schema exploration (scoped by concepts): ◦ Search for SQLite migration files or schema definitions (this project uses inline SQLite via rusqlite) ◦ Search `mirror_state.rs`, `ticket_store.rs`, `entitlement_store.rs` for table definitions ◦ Read matched persistence modules to understand existing data model ◦ For frontend state, search for `track<T>` reactive state definitions
 ```
 
 ### 1.3 Customize `spdd-reasons-canvas.prompt.md`
@@ -221,12 +207,7 @@ StructName "1" -- "*" RelatedStruct : relationship
 ```
 ````
 
-Construction Guidance:
-◦ Use Rust naming conventions: snake_case fields, PascalCase types
-◦ For backend: model with structs, enums, and trait interfaces
-◦ For frontend: model with TypeScript interfaces and reactive state shapes
-◦ Include both backend and frontend entities when feature spans the stack
-◦ Mark persistence types vs. API types vs. domain types
+Construction Guidance: ◦ Use Rust naming conventions: snake_case fields, PascalCase types ◦ For backend: model with structs, enums, and trait interfaces ◦ For frontend: model with TypeScript interfaces and reactive state shapes ◦ Include both backend and frontend entities when feature spans the stack ◦ Mark persistence types vs. API types vs. domain types
 
 ````
 
@@ -283,11 +264,7 @@ Construction Guidance:
 4. Derive macros / traits: [Debug, Clone, Serialize, Deserialize, etc.]
 5. Constraints: [Validation rules, invariants]
 
-Construction Guidance:
-◦ Rust functions use `async fn` with `Result<T, AppError>` returns
-◦ Frontend functions use TypeScript async/await
-◦ Use ? operator for error propagation, not try/catch in Rust
-◦ Group operations by module boundary
+Construction Guidance: ◦ Rust functions use `async fn` with `Result<T, AppError>` returns ◦ Frontend functions use TypeScript async/await ◦ Use ? operator for error propagation, not try/catch in Rust ◦ Group operations by module boundary
 ```
 
 **N — Norms section**: Replace Java norms with project-specific:
@@ -348,17 +325,9 @@ Edit Step 3 (Analyze project context) to:
 ```markdown
 3. Analyze project context
 
-Before generating code:
-◦ Determine if changes are backend (Rust), frontend (TSRX/MTS), or both
-◦ For Rust: identify existing module structure in `packages/backend/src/`
-◦ For frontend: identify component tree in `packages/web/src/client/`
-◦ Locate existing similar patterns for reference (check patterns-inventory.md)
-◦ Read `.github/instructions/backend.instructions.md` or `web.instructions.md` as appropriate
-◦ Check for existing base types, error enums, and shared utilities to reuse
+Before generating code: ◦ Determine if changes are backend (Rust), frontend (TSRX/MTS), or both ◦ For Rust: identify existing module structure in `packages/backend/src/` ◦ For frontend: identify component tree in `packages/web/src/client/` ◦ Locate existing similar patterns for reference (check patterns-inventory.md) ◦ Read `.github/instructions/backend.instructions.md` or `web.instructions.md` as appropriate ◦ Check for existing base types, error enums, and shared utilities to reuse
 
-IMPORTANT: Generated code MUST align with existing project conventions.
-◦ Rust: run `cargo clippy` and `cargo fmt --check` after generation
-◦ Frontend: run `pnpm exec prettier --check` and `pnpm exec eslint` after generation
+IMPORTANT: Generated code MUST align with existing project conventions. ◦ Rust: run `cargo clippy` and `cargo fmt --check` after generation ◦ Frontend: run `pnpm exec prettier --check` and `pnpm exec eslint` after generation
 ```
 
 Edit Step 6 (Batch validation) to:
@@ -366,22 +335,13 @@ Edit Step 6 (Batch validation) to:
 ```markdown
 6. Batch validation after generation
 
-a. Compilation check:
-◦ Rust: `cargo check --manifest-path packages/backend/Cargo.toml`
-◦ Frontend: `pnpm exec tsc --noEmit` (if applicable)
-◦ Fix any type mismatches or missing imports
+a. Compilation check: ◦ Rust: `cargo check --manifest-path packages/backend/Cargo.toml` ◦ Frontend: `pnpm exec tsc --noEmit` (if applicable) ◦ Fix any type mismatches or missing imports
 
-b. Lint check:
-◦ Rust: `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings`
-◦ Frontend: `pnpm exec eslint packages/web/src/`
+b. Lint check: ◦ Rust: `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings` ◦ Frontend: `pnpm exec eslint packages/web/src/`
 
-c. Format check:
-◦ Rust: `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check`
-◦ Frontend: `pnpm exec prettier --check packages/web/src/`
+c. Format check: ◦ Rust: `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check` ◦ Frontend: `pnpm exec prettier --check packages/web/src/`
 
-d. Test check:
-◦ Rust: `cargo test --manifest-path packages/backend/Cargo.toml`
-◦ Frontend: `pnpm test:frontend`
+d. Test check: ◦ Rust: `cargo test --manifest-path packages/backend/Cargo.toml` ◦ Frontend: `pnpm test:frontend`
 ```
 
 ### 1.5 Checkpoint
@@ -734,9 +694,7 @@ spdd/review/{ID}-{TIMESTAMP}-[Review]-{description}.md
 requirements/[User-story-{N}]{kebab-case-title}.md
 ```
 
-**ID**: Use GitHub issue number if available (e.g., `GH-42`), otherwise `GGQPA-XXX`.
-**TIMESTAMP**: `YYYYMMDDHHmm` format.
-**ACTION**: `[Feat]`, `[Fix]`, `[Refactor]`, `[Test]`, `[Docs]`.
+**ID**: Use GitHub issue number if available (e.g., `GH-42`), otherwise `GGQPA-XXX`. **TIMESTAMP**: `YYYYMMDDHHmm` format. **ACTION**: `[Feat]`, `[Fix]`, `[Refactor]`, `[Test]`, `[Docs]`.
 
 ### 5.2 File Lifecycle
 
@@ -941,17 +899,17 @@ Potential future enhancements (not in initial migration scope):
 
 ## Implementation Order Summary
 
-| Phase                       | Effort   | Dependencies | Deliverable                                                  |
-| --------------------------- | -------- | ------------ | ------------------------------------------------------------ |
-| **0: Tooling**              | ~30 min  | None         | openspdd installed, directories created, templates generated |
-| **1: Template Adaptation**  | ~2 hours | Phase 0      | All 7 prompt templates customized for Rust/TSRX              |
-| **2: Norms & Safeguards**   | ~1 hour  | Phase 1      | 3 reusable template files in `spdd/template/`                |
-| **3: Workflow Integration** | ~1 hour  | Phase 2      | copilot-instructions.md updated, workflow documented         |
-| **4: Baseline Canvases**    | ~3 hours | Phase 3      | 2-4 REASONS Canvases for existing subsystems                 |
-| **5: Naming & Lifecycle**   | ~30 min  | Phase 3      | Conventions documented                                       |
-| **6: Review Workflow**      | ~30 min  | Phase 5      | Review checklist and flowchart documented                    |
-| **7: Dry Run**              | ~4 hours | Phase 6      | One feature fully developed with SPDD                        |
-| **8: Maintenance**          | Ongoing  | Phase 7      | Canvases stay in sync with code                              |
+| Phase | Effort | Dependencies | Deliverable |
+| --- | --- | --- | --- |
+| **0: Tooling** | ~30 min | None | openspdd installed, directories created, templates generated |
+| **1: Template Adaptation** | ~2 hours | Phase 0 | All 7 prompt templates customized for Rust/TSRX |
+| **2: Norms & Safeguards** | ~1 hour | Phase 1 | 3 reusable template files in `spdd/template/` |
+| **3: Workflow Integration** | ~1 hour | Phase 2 | copilot-instructions.md updated, workflow documented |
+| **4: Baseline Canvases** | ~3 hours | Phase 3 | 2-4 REASONS Canvases for existing subsystems |
+| **5: Naming & Lifecycle** | ~30 min | Phase 3 | Conventions documented |
+| **6: Review Workflow** | ~30 min | Phase 5 | Review checklist and flowchart documented |
+| **7: Dry Run** | ~4 hours | Phase 6 | One feature fully developed with SPDD |
+| **8: Maintenance** | Ongoing | Phase 7 | Canvases stay in sync with code |
 
 **Critical path**: 0 → 1 → 2 → 3 → 7 (can skip 4, 5, 6 for first pass and backfill)
 
@@ -959,15 +917,15 @@ Potential future enhancements (not in initial migration scope):
 
 ## Rejected Alternatives
 
-| Alternative                                                 | Why Rejected                                                                                                  |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Use openspdd templates as-is**                            | Templates are Java/Spring-oriented; would produce irrelevant Norms and Structure for Rust/TSRX                |
-| **Replace existing .instructions.md with SPDD**             | Existing instructions serve always-on agent guidance; SPDD serves feature-level specs. They're complementary. |
-| **Create REASONS Canvases for ALL existing features**       | Diminishing returns — only create for subsystems that will actively evolve                                    |
-| **Skip baseline canvases**                                  | Without baselines, first enhancement to a subsystem starts from scratch; baselines compound knowledge         |
-| **Use Cursor/Claude Code format instead of GitHub Copilot** | Project already uses GitHub Copilot with `.github/copilot-instructions.md` — stay consistent                  |
-| **Custom SPDD CLI instead of openspdd**                     | openspdd is maintained, cross-platform, and does the job; no need to reinvent                                 |
-| **Mandatory SPDD for all changes**                          | Overkill for hotfixes, docs-only, and script changes — the "When to Skip" criteria prevent over-engineering   |
+| Alternative | Why Rejected |
+| --- | --- |
+| **Use openspdd templates as-is** | Templates are Java/Spring-oriented; would produce irrelevant Norms and Structure for Rust/TSRX |
+| **Replace existing .instructions.md with SPDD** | Existing instructions serve always-on agent guidance; SPDD serves feature-level specs. They're complementary. |
+| **Create REASONS Canvases for ALL existing features** | Diminishing returns — only create for subsystems that will actively evolve |
+| **Skip baseline canvases** | Without baselines, first enhancement to a subsystem starts from scratch; baselines compound knowledge |
+| **Use Cursor/Claude Code format instead of GitHub Copilot** | Project already uses GitHub Copilot with `.github/copilot-instructions.md` — stay consistent |
+| **Custom SPDD CLI instead of openspdd** | openspdd is maintained, cross-platform, and does the job; no need to reinvent |
+| **Mandatory SPDD for all changes** | Overkill for hotfixes, docs-only, and script changes — the "When to Skip" criteria prevent over-engineering |
 
 ---
 
@@ -1019,26 +977,14 @@ Potential future enhancements (not in initial migration scope):
 
 Since the vanilla templates use Java class diagrams, here is the mapping for Rust:
 
-| Java Concept | Rust Equivalent | Mermaid Notation |
-| --------------------- | ----------------------------------- | ---------------------------------------- | ------------------------- |
-| `class` | `struct` | `class StructName { ... }` |
-| `interface` | `trait` | `class TraitName { <<trait>> ... }` |
-| `enum` | `enum` | `class EnumName { <<enumeration>> ... }` |
-| `extends` | (not applicable) | Use composition or trait impls |
-| `implements` | `impl Trait for Struct` | `StructName ..                           | > TraitName : implements` |
-| `@Annotation` | `#[derive(Macro)]` | Note in attributes |
-| Constructor injection | Function parameters | Document in Operations |
-| `@Transactional` | SQLite connection/transaction scope | Document in Operations |
-| `Optional<T>` | `Option<T>` | Type in attributes |
-| `List<T>` | `Vec<T>` | Type in attributes |
-| `Map<K,V>` | `HashMap<K,V>` / `BTreeMap<K,V>` | Type in attributes |
+| Java Concept | Rust Equivalent | Mermaid Notation | | --------------------- | ----------------------------------- | ---------------------------------------- | ------------------------- | | `class` | `struct` | `class StructName { ... }` | | `interface` | `trait` | `class TraitName { <<trait>> ... }` | | `enum` | `enum` | `class EnumName { <<enumeration>> ... }` | | `extends` | (not applicable) | Use composition or trait impls | | `implements` | `impl Trait for Struct` | `StructName ..                           | > TraitName : implements` | | `@Annotation` | `#[derive(Macro)]` | Note in attributes | | Constructor injection | Function parameters | Document in Operations | | `@Transactional` | SQLite connection/transaction scope | Document in Operations | | `Optional<T>` | `Option<T>` | Type in attributes | | `List<T>` | `Vec<T>` | Type in attributes | | `Map<K,V>` | `HashMap<K,V>` / `BTreeMap<K,V>` | Type in attributes |
 
 ## Appendix C: Adapting REASONS Canvas for TSRX Components
 
-| REASONS Dimension  | TSRX Adaptation                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------- |
-| **E — Entities**   | Component props interface, reactive state shape (`track<T>` types), hook return types |
-| **S — Structure**  | Component tree hierarchy, hook dependencies, server proxy routes                      |
-| **O — Operations** | Component render logic, event handlers, hook implementations, API calls               |
-| **N — Norms**      | `.tsrx` extension, `&[]` destructuring, camelCase events, double quotes, tabs         |
-| **S — Safeguards** | No `.value` at call sites, no mixed text+expression, import extension rules           |
+| REASONS Dimension | TSRX Adaptation |
+| --- | --- |
+| **E — Entities** | Component props interface, reactive state shape (`track<T>` types), hook return types |
+| **S — Structure** | Component tree hierarchy, hook dependencies, server proxy routes |
+| **O — Operations** | Component render logic, event handlers, hook implementations, API calls |
+| **N — Norms** | `.tsrx` extension, `&[]` destructuring, camelCase events, double quotes, tabs |
+| **S — Safeguards** | No `.value` at call sites, no mixed text+expression, import extension rules |

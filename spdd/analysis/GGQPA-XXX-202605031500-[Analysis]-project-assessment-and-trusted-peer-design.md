@@ -29,22 +29,22 @@ kinhive-tracker aims to be a **safe, reliable, P2P file sharing platform** that 
 
 ### What's Working Well
 
-| Area            | Status  | Strength                                                                |
-| --------------- | ------- | ----------------------------------------------------------------------- |
-| **Transport**   | Solid   | iroh TLS + QUIC gives mutual auth, NAT traversal, relay fallback        |
-| **Auth model**  | Strong  | Two-layer (transport + Cedar) allows fine-grained, revocable policies   |
-| **Sync engine** | Working | Sort-merge reconciler is O(1) memory, handles renames, fault-tolerant   |
-| **Stealth**     | Partial | No global discovery; ticket-based = only people you invite can find you |
+| Area | Status | Strength |
+| --- | --- | --- |
+| **Transport** | Solid | iroh TLS + QUIC gives mutual auth, NAT traversal, relay fallback |
+| **Auth model** | Strong | Two-layer (transport + Cedar) allows fine-grained, revocable policies |
+| **Sync engine** | Working | Sort-merge reconciler is O(1) memory, handles renames, fault-tolerant |
+| **Stealth** | Partial | No global discovery; ticket-based = only people you invite can find you |
 
 ### What Needs Work
 
-| Area                        | Gap                                                        | Impact                                                   |
-| --------------------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
-| **Multi-source**            | No concept of "same content from different peers"          | Can't parallelize or load-balance                        |
-| **Content addressing**      | iroh-docs keys are path-based, not hash-based at app level | Can't deduplicate across shares                          |
-| **Offline handling**        | No explicit "disconnected" state management                | UX unclear when peer goes away                           |
-| **Per-request enforcement** | Cedar policies evaluated at join time only                 | Read peers could theoretically access anything post-join |
-| **Conflict resolution**     | LWW only; no user-facing conflict UI                       | Silent data loss on concurrent edits                     |
+| Area | Gap | Impact |
+| --- | --- | --- |
+| **Multi-source** | No concept of "same content from different peers" | Can't parallelize or load-balance |
+| **Content addressing** | iroh-docs keys are path-based, not hash-based at app level | Can't deduplicate across shares |
+| **Offline handling** | No explicit "disconnected" state management | UX unclear when peer goes away |
+| **Per-request enforcement** | Cedar policies evaluated at join time only | Read peers could theoretically access anything post-join |
+| **Conflict resolution** | LWW only; no user-facing conflict UI | Silent data loss on concurrent edits |
 
 ### Architecture Alignment with Vision
 
@@ -284,13 +284,13 @@ The backup space feature (spdd/analysis/02-backup-space-design.md) requires:
 
 ### Design Constraints to Preserve Now
 
-| Constraint                                          | Why It Matters                                                                                                                 | Current Status                            |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| **Content identity must be hash-based**             | Encrypted blobs have different hashes than plaintext → backup dedup needs either convergent encryption or an indirection layer | ✅ Already BLAKE3-based                   |
-| **Provider abstraction must be pluggable**          | Backup providers serve blobs differently (no iroh-docs, just blob storage)                                                     | ⚠️ Currently tightly coupled to iroh-docs |
-| **Entitlement model must support "store-only"**     | Backup hosts store but can't decrypt → need new Cedar action "Store" distinct from "Read"                                      | ⚠️ Cedar schema only has "Join" action    |
-| **Blob storage must support encrypted mode**        | Blobs stored encrypted-at-rest with client-managed keys                                                                        | ❌ Not implemented                        |
-| **Multi-provider registry must handle mixed trust** | Some providers are full-trust (shared content), some are store-only (backup)                                                   | ❌ No provider registry yet               |
+| Constraint | Why It Matters | Current Status |
+| --- | --- | --- |
+| **Content identity must be hash-based** | Encrypted blobs have different hashes than plaintext → backup dedup needs either convergent encryption or an indirection layer | ✅ Already BLAKE3-based |
+| **Provider abstraction must be pluggable** | Backup providers serve blobs differently (no iroh-docs, just blob storage) | ⚠️ Currently tightly coupled to iroh-docs |
+| **Entitlement model must support "store-only"** | Backup hosts store but can't decrypt → need new Cedar action "Store" distinct from "Read" | ⚠️ Cedar schema only has "Join" action |
+| **Blob storage must support encrypted mode** | Blobs stored encrypted-at-rest with client-managed keys | ❌ Not implemented |
+| **Multi-provider registry must handle mixed trust** | Some providers are full-trust (shared content), some are store-only (backup) | ❌ No provider registry yet |
 
 ### Decisions That Would Block Backup Space
 
@@ -315,13 +315,13 @@ The recommended Phase 1+2 trusted peer approach (hash-based dedup + multi-provid
 
 ### Current Stealth Posture
 
-| Attack Surface          | Stealth Level | Details                                                                                                                      |
-| ----------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| **Network discovery**   | 🟢 Strong     | No global DHT, no broadcast. Only ticket holders know your endpoint                                                          |
-| **Relay visibility**    | 🟡 Moderate   | iroh relay servers see encrypted traffic flow (not content). Operator of default N0 relays could observe connection patterns |
-| **Port fingerprinting** | 🟡 Moderate   | QUIC on a consistent port could be fingerprinted by ISPs. iroh uses standard QUIC, not disguised                             |
-| **Protocol detection**  | 🟡 Moderate   | ALPN negotiation is visible to middleboxes during TLS handshake. Custom ALPNs ("EntitlementClaim") are distinctive           |
-| **DNS leaks**           | 🟢 Strong     | No DNS resolution for peer connections (direct IP or relay)                                                                  |
+| Attack Surface | Stealth Level | Details |
+| --- | --- | --- |
+| **Network discovery** | 🟢 Strong | No global DHT, no broadcast. Only ticket holders know your endpoint |
+| **Relay visibility** | 🟡 Moderate | iroh relay servers see encrypted traffic flow (not content). Operator of default N0 relays could observe connection patterns |
+| **Port fingerprinting** | 🟡 Moderate | QUIC on a consistent port could be fingerprinted by ISPs. iroh uses standard QUIC, not disguised |
+| **Protocol detection** | 🟡 Moderate | ALPN negotiation is visible to middleboxes during TLS handshake. Custom ALPNs ("EntitlementClaim") are distinctive |
+| **DNS leaks** | 🟢 Strong | No DNS resolution for peer connections (direct IP or relay) |
 
 ### Recommendations for Improving Stealth
 
@@ -362,15 +362,15 @@ This model is **already supported** by the current architecture:
 
 ## Summary of Recommendations
 
-| Priority | Item                                         | Effort | Value                                        |
-| -------- | -------------------------------------------- | ------ | -------------------------------------------- |
-| **P0**   | Hash-based blob deduplication (Proposal A)   | Low    | Eliminates redundant downloads across shares |
-| **P1**   | Multi-provider blob registry (Proposal B)    | Medium | Enables failover and future parallelism      |
-| **P1**   | Cedar "Store" action for backup entitlements | Low    | Unblocks backup space design                 |
-| **P2**   | Provider trust tagging (full vs store-only)  | Low    | Separates sharing from backup                |
-| **P2**   | Self-hosted relay documentation              | Low    | Improves stealth                             |
-| **P3**   | Parallel chunk-level multi-source download   | High   | BitTorrent-style swarming                    |
-| **P3**   | Client-side blob encryption mode             | High   | Enables backup space                         |
+| Priority | Item | Effort | Value |
+| --- | --- | --- | --- |
+| **P0** | Hash-based blob deduplication (Proposal A) | Low | Eliminates redundant downloads across shares |
+| **P1** | Multi-provider blob registry (Proposal B) | Medium | Enables failover and future parallelism |
+| **P1** | Cedar "Store" action for backup entitlements | Low | Unblocks backup space design |
+| **P2** | Provider trust tagging (full vs store-only) | Low | Separates sharing from backup |
+| **P2** | Self-hosted relay documentation | Low | Improves stealth |
+| **P3** | Parallel chunk-level multi-source download | High | BitTorrent-style swarming |
+| **P3** | Client-side blob encryption mode | High | Enables backup space |
 
 ---
 

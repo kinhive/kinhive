@@ -1,7 +1,6 @@
 # Spec: Authorization
 
-> Living specification — always reflects current expected behavior.
-> Updated in the same PR that changes behavior.
+> Living specification — always reflects current expected behavior. Updated in the same PR that changes behavior.
 
 ## Contents
 
@@ -93,9 +92,7 @@ Any holder of the ticket can join the document. The ticket provides transport-le
 
 <!-- Informed by: [User-story-70] -->
 
-Access obtained through a ticket can be passed on. The rules below are pinned
-by three-peer scenarios (`packages/backend/tests/three_peer_transitivity.rs`),
-not assumed.
+Access obtained through a ticket can be passed on. The rules below are pinned by three-peer scenarios (`packages/backend/tests/three_peer_transitivity.rs`), not assumed.
 
 - **AUTH-015 (MUST).** A joiner may issue a ticket for a Space it joined, and every ticket it mints is Read-mode: re-shared access never exceeds the re-sharer's own capability, so no chain through non-owners reaches Write. Bound tests: `read_joiner_re_share_outcome_is_pinned`, `access_through_read_joiner_never_exceeds_read`. <!-- invariant: AUTH-015 -->
 - **AUTH-016 (MUST).** Revocation is local to the revoking node. Revoking the peer a third peer obtained access through removes that peer's grants and whitelist entry on the revoker, while the second-generation grant keeps working across the enforcement sweep and restarts of every peer. An isolated re-share edge is never reached by an upstream revocation (AUTH-037); delegated minting — the only chain that cascades (P-CAP-13) — does not exist in this tree yet. Bound test: `revoking_the_middle_peer_does_not_cascade_to_third_peer`. <!-- invariant: AUTH-016 -->
@@ -107,14 +104,7 @@ not assumed.
 
 <!-- Informed by: spdd/analysis/GGQPA-XXX-202610251130-[Analysis]-transitive-reshare-privacy.md, spdd/analysis/GGQPA-XXX-202610251439-[Analysis]-story79-revocable-write-model-redesign.md -->
 
-A re-share edge is an app-level capability one node grants another for one
-Space. It is independent of the iroh namespace capability, so a node that joined
-read-only can hand a write capability onward without ever holding the Space's
-namespace secret. Write operations travel on their own ALPN
-(`/kinhive/reshare-write/1`) and are applied by the re-sharer in its own mirror
-domain; the upward hop depends on the re-sharer's own access to the Space.
-Edges are event-sourced on `edge:*` streams, so revocation is recorded rather
-than deleted.
+A re-share edge is an app-level capability one node grants another for one Space. It is independent of the iroh namespace capability, so a node that joined read-only can hand a write capability onward without ever holding the Space's namespace secret. Write operations travel on their own ALPN (`/kinhive/reshare-write/1`) and are applied by the re-sharer in its own mirror domain; the upward hop depends on the re-sharer's own access to the Space. Edges are event-sourced on `edge:*` streams, so revocation is recorded rather than deleted.
 
 - **AUTH-032 (MUST).** A node may grant a downstream peer `Read` or `Write` on a Space through a re-share edge without holding the Space's namespace secret, and without an ownership check: a read-only joiner grants `Write` while it holds only `Read`. Admission never consults the iroh namespace capability. Bound test: `read_joiner_offers_write_edge_without_reaching_the_owner`. <!-- invariant: AUTH-032 -->
 - **AUTH-033 (MUST).** An invite created without an explicit edge capability offers `Read`; `Write` is a deliberate per-invite grant. The default leaves every invite-only-Read scenario unchanged. Bound test: `re_share_invite_defaults_to_a_read_edge`. <!-- invariant: AUTH-033 -->
@@ -138,11 +128,7 @@ When a share owner issues a ticket, one or more entitlement events are created:
 - It starts pending with no projected `grantee_node_id`
 - It can be configured with `max_uses`, expiry constraints, and a per-entitlement Cedar policy
 
-`max_uses` defaults to 1: one invitation link admits exactly one peer unless issuance
-asks for more. Each successful claim binds its own entitlement to the claiming node
-(`grantee_node_id`), so a multi-use entitlement never leaves two peers sharing one grant.
-The ticket's own `max_uses` is the number of claimable links it carries: each issuance
-raises it by the links it mints (`specs/ticket-lifecycle.md` § "Ticket Issuance").
+`max_uses` defaults to 1: one invitation link admits exactly one peer unless issuance asks for more. Each successful claim binds its own entitlement to the claiming node (`grantee_node_id`), so a multi-use entitlement never leaves two peers sharing one grant. The ticket's own `max_uses` is the number of claimable links it carries: each issuance raises it by the links it mints (`specs/ticket-lifecycle.md` § "Ticket Issuance").
 
 Entitlement state is materialized from the event log into ticket projections.
 
@@ -162,60 +148,41 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 
 ### Entitlement Lifecycle Matrix
 
-`exhausted` is a derived predicate (`use_count >= max_uses`), not a `TicketStatus`
-variant. The exhaustion-vs-expiry rule (AUTH-004): exhaustion gates new claims
-only; expiry additionally cascades into grant revocation. The `restart` column
-restores state by event replay (§ "Whitelist and Trust Persistence";
-`rebuild_blob_share_index` in
-`packages/backend/src/services/share_service/sync_registration.rs`).
+`exhausted` is a derived predicate (`use_count >= max_uses`), not a `TicketStatus` variant. The exhaustion-vs-expiry rule (AUTH-004): exhaustion gates new claims only; expiry additionally cascades into grant revocation. The `restart` column restores state by event replay (§ "Whitelist and Trust Persistence"; `rebuild_blob_share_index` in `packages/backend/src/services/share_service/sync_registration.rs`).
 
-| State       | `claim`                                                                                                                                 | `sweep-tick`                                                                                                                                                                                                            | `restart`                                                                   | `grant-lookup`                                                       |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `pending`   | First claim binds the grantee and emits a grant for the binding winner — `claim_security.rs`, `entitlement_tests.rs`                    | An unbound row waits for its link deadline, which only reads as expired; a bound row's lapsed `ExpiresAfter` cascades once — `api_grants::bound_pending_entitlement_past_access_window_cascades_once`, `api_invites.rs` | Rebuilt verbatim by replay — `api_authorization.rs`, `entitlement_tests.rs` | No grant exists, so the blob is denied — `blob_auth_security.rs`     |
-| `claimed`   | A claim by another node is rejected (AUTH-002); the bound grantee rejoins — `claim_security.rs`, `api_authorization.rs`                 | Nothing until the deadline; then the expiry cascade — `api_grants.rs`                                                                                                                                                   | Grant and whitelist rebuilt from events — `api_authorization.rs`            | Allowed while the projected grant survives — `blob_auth_security.rs` |
-| `exhausted` | An unbound node is denied at the policy gate (AUTH-004); the bound grantee's rejoin passes uncapped (CONFORM-003) — `claim_security.rs` | Nothing: exhaustion is not expiry (AUTH-004) — `domain::ticket_policy::tests`                                                                                                                                           | `use_count` survives replay, still exhausted — `entitlement_tests.rs`       | Existing grants stay valid — `blob_auth_security.rs`                 |
-| `expired`   | Denied (AUTH-001) — `claim_security.rs`, `join_pipeline_tests.rs`                                                                       | An elapsed access deadline is swept and its grants revoked; a lapsed link writes nothing — `api_grants.rs`                                                                                                              | Replayed as `expired`, grants stay revoked — `api_authorization.rs`         | Denied once the sweep revoked the grant — `api_grants.rs`            |
-| `revoked`   | Denied (AUTH-001) — `api_authorization.rs`, `e2e_sync.rs`                                                                               | Owner-driven; the sweep enforces the pending grant revocations — `api_grants.rs`                                                                                                                                        | `Revoked` and `GrantRevoked` survive replay — `api_authorization.rs`        | Denied — the grant was revoked with it — `api_grants.rs`             |
+| State | `claim` | `sweep-tick` | `restart` | `grant-lookup` |
+| --- | --- | --- | --- | --- |
+| `pending` | First claim binds the grantee and emits a grant for the binding winner — `claim_security.rs`, `entitlement_tests.rs` | An unbound row waits for its link deadline, which only reads as expired; a bound row's lapsed `ExpiresAfter` cascades once — `api_grants::bound_pending_entitlement_past_access_window_cascades_once`, `api_invites.rs` | Rebuilt verbatim by replay — `api_authorization.rs`, `entitlement_tests.rs` | No grant exists, so the blob is denied — `blob_auth_security.rs` |
+| `claimed` | A claim by another node is rejected (AUTH-002); the bound grantee rejoins — `claim_security.rs`, `api_authorization.rs` | Nothing until the deadline; then the expiry cascade — `api_grants.rs` | Grant and whitelist rebuilt from events — `api_authorization.rs` | Allowed while the projected grant survives — `blob_auth_security.rs` |
+| `exhausted` | An unbound node is denied at the policy gate (AUTH-004); the bound grantee's rejoin passes uncapped (CONFORM-003) — `claim_security.rs` | Nothing: exhaustion is not expiry (AUTH-004) — `domain::ticket_policy::tests` | `use_count` survives replay, still exhausted — `entitlement_tests.rs` | Existing grants stay valid — `blob_auth_security.rs` |
+| `expired` | Denied (AUTH-001) — `claim_security.rs`, `join_pipeline_tests.rs` | An elapsed access deadline is swept and its grants revoked; a lapsed link writes nothing — `api_grants.rs` | Replayed as `expired`, grants stay revoked — `api_authorization.rs` | Denied once the sweep revoked the grant — `api_grants.rs` |
+| `revoked` | Denied (AUTH-001) — `api_authorization.rs`, `e2e_sync.rs` | Owner-driven; the sweep enforces the pending grant revocations — `api_grants.rs` | `Revoked` and `GrantRevoked` survive replay — `api_authorization.rs` | Denied — the grant was revoked with it — `api_grants.rs` |
 
 ## § Self-Join Rejection
 
 <!-- Informed by: [User-story-108] -->
 
-- **JOIN-001 (MUST).** `POST /api/invites/redeem` with an invite string whose source nodes
-  include this node answers `400 Bad Request` with an error naming the self-join — a node
-  never joins a Space it already owns through its own invite. Enforcing test:
-  `packages/backend/tests/api_invites.rs::redeem_own_invite_returns_bad_request`. <!-- invariant: JOIN-001 -->
+- **JOIN-001 (MUST).** `POST /api/invites/redeem` with an invite string whose source nodes include this node answers `400 Bad Request` with an error naming the self-join — a node never joins a Space it already owns through its own invite. Enforcing test: `packages/backend/tests/api_invites.rs::redeem_own_invite_returns_bad_request`. <!-- invariant: JOIN-001 -->
 
-Self-join rejection is the check named by the AUTH-014 order of checks below. A consumer
-re-joining through an already-bound ticket is a re-join, not a self-join, and the remote
-path (an invite with no local ticket) rejects the same way — both are UNBOUND (no test
-covers either).
+Self-join rejection is the check named by the AUTH-014 order of checks below. A consumer re-joining through an already-bound ticket is a re-join, not a self-join, and the remote path (an invite with no local ticket) rejects the same way — both are UNBOUND (no test covers either).
 
 ## § Entitlement Security Properties
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
-| Property               | Guarantee                                                                                                                     |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Node binding           | Entitlement binds to exactly one nodeId on first claim                                                                        |
-| Claim atomicity        | Concurrent claims for one issued ticket serialize; only the binding winner gets a grant                                       |
-| Replay resistance      | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse                                                       |
-| Independent revocation | Each entitlement can be revoked individually                                                                                  |
-| Cascade revocation     | Revoking a ticket cascades to all its entitlements                                                                            |
-| Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement                                               |
-| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join                                                             |
-| Ticket policy gating   | The issued ticket's own policy gates every claim on both entry points, judged against the projected consumer count (AUTH-019) |
-| Ticket binding         | Entitlement is verified to belong to the ticket being joined                                                                  |
+| Property | Guarantee |
+| --- | --- |
+| Node binding | Entitlement binds to exactly one nodeId on first claim |
+| Claim atomicity | Concurrent claims for one issued ticket serialize; only the binding winner gets a grant |
+| Replay resistance | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse |
+| Independent revocation | Each entitlement can be revoked individually |
+| Cascade revocation | Revoking a ticket cascades to all its entitlements |
+| Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement |
+| Cedar policy scoping | Each entitlement carries its own Cedar policy, evaluated per-join |
+| Ticket policy gating | The issued ticket's own policy gates every claim on both entry points, judged against the projected consumer count (AUTH-019) |
+| Ticket binding | Entitlement is verified to belong to the ticket being joined |
 
-- **AUTH-014.** Redeeming a local invite MUST reject, with `403 entitlement does not belong to
-this ticket`, any ticket record whose space differs from the invite's `spaceId` — whether the
-  record was resolved by the rebuilt ticket string or through the invite's entitlement — before
-  any ticket-status, Cedar or self-join check. Bound tests:
-  `share_join_rejects_entitlement_from_different_ticket`,
-  `share_join_rejects_entitlement_from_different_space_when_ticket_string_differs`
-  (`packages/backend/tests/api_authorization.rs`),
-  `step1_rejects_entitlement_fallback_for_another_space`
-  (`packages/backend/tests/join_pipeline_tests.rs`). <!-- invariant: AUTH-014 -->
+- **AUTH-014.** Redeeming a local invite MUST reject, with `403 entitlement does not belong to this ticket`, any ticket record whose space differs from the invite's `spaceId` — whether the record was resolved by the rebuilt ticket string or through the invite's entitlement — before any ticket-status, Cedar or self-join check. Bound tests: `share_join_rejects_entitlement_from_different_ticket`, `share_join_rejects_entitlement_from_different_space_when_ticket_string_differs` (`packages/backend/tests/api_authorization.rs`), `step1_rejects_entitlement_fallback_for_another_space` (`packages/backend/tests/join_pipeline_tests.rs`). <!-- invariant: AUTH-014 -->
 
 ## § Peer Revocation
 
@@ -224,33 +191,19 @@ this ticket`, any ticket record whose space differs from the invite's `spaceId` 
 When a peer is revoked via `POST /api/peers/revoke`:
 
 - Peer grant removal is represented by `PeerEvent::GrantRevoked` and `PeerEvent::AllGrantsRevoked`
-- Per-space trust removal is represented by `TrustEvent::SpaceTrustRevoked` on
-  `trust:{peer}:{us}`, one event per affected share — emitted only where this node holds that row,
-  i.e. where it joined the peer's Space as a grantee (AUTH-041). On a Space this node owns the
-  event is not emitted, because no such row exists there
+- Per-space trust removal is represented by `TrustEvent::SpaceTrustRevoked` on `trust:{peer}:{us}`, one event per affected share — emitted only where this node holds that row, i.e. where it joined the peer's Space as a grantee (AUTH-041). On a Space this node owns the event is not emitted, because no such row exists there
 - Whitelist removal is represented by `PeerEvent::WhitelistRevoked`
-- The re-share edges this node issued toward the peer for the affected Spaces are revoked with
-  `EdgeEvent::EdgeRevoked` in the same append as the grant events (AUTH-043)
+- The re-share edges this node issued toward the peer for the affected Spaces are revoked with `EdgeEvent::EdgeRevoked` in the same append as the grant events (AUTH-043)
 - Any active read-sync tasks for shares previously granted to the peer are stopped
 - The peer is removed from the in-memory `AuthHook` whitelist
-- In Strict mode its tracked connections are closed; in Open mode the connection stays up and
-  only the grants are gone (AUTH-022)
+- In Strict mode its tracked connections are closed; in Open mode the connection stays up and only the grants are gone (AUTH-022)
 - A `PeerRevoked` activity event is recorded
 
-- **AUTH-041 (MUST).** A grant removal emits `TrustEvent::SpaceTrustRevoked` only on a trust row
-  the revoking node itself holds — `trust:{provider}:{revoker}`, written when that node joined the
-  Space as a grantee — and only for a Space that row still names. On a Space the node owns, a grant
-  removal produces no trust event: no such row exists there, and the peer's trust in the owner
-  lives on the peer's own node, which the owner cannot write. Bound tests:
-  `events_for_grant_removal_joiner_side_emits_space_trust_revoked` and
-  `events_for_grant_removal_owner_side_emits_no_space_trust_revoked`
-  (`packages/backend/src/services/revocation_service.rs`). <!-- invariant: AUTH-041 -->
+- **AUTH-041 (MUST).** A grant removal emits `TrustEvent::SpaceTrustRevoked` only on a trust row the revoking node itself holds — `trust:{provider}:{revoker}`, written when that node joined the Space as a grantee — and only for a Space that row still names. On a Space the node owns, a grant removal produces no trust event: no such row exists there, and the peer's trust in the owner lives on the peer's own node, which the owner cannot write. Bound tests: `events_for_grant_removal_joiner_side_emits_space_trust_revoked` and `events_for_grant_removal_owner_side_emits_no_space_trust_revoked` (`packages/backend/src/services/revocation_service.rs`). <!-- invariant: AUTH-041 -->
 
-Bound tests: `revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner`
-(`packages/backend/tests/api_grants.rs`).
+Bound tests: `revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner` (`packages/backend/tests/api_grants.rs`).
 
-> Revocation is enforced here and not announced to the revoked side, which keeps its own trust row
-> toward this node: § "Revocation Boundary" (AUTH-042).
+> Revocation is enforced here and not announced to the revoked side, which keeps its own trust row toward this node: § "Revocation Boundary" (AUTH-042).
 
 ## § Per-Share Peer Revocation
 
@@ -259,57 +212,22 @@ Bound tests: `revoke_peer_emits_its_event_set_without_a_trust_event_on_the_owner
 When a peer's access to a specific share is revoked via `POST /api/peers/revokeShare`:
 
 - The peer's grant for that specific share is revoked through a peer event (`PeerEvent::GrantRevoked`)
-- The re-share edges this node issued toward that peer for that Space are revoked in the same
-  append (`EdgeEvent::EdgeRevoked`, AUTH-043)
+- The re-share edges this node issued toward that peer for that Space are revoked in the same append (`EdgeEvent::EdgeRevoked`, AUTH-043)
 - The read-sync task for the revoked share is stopped (`SyncEvent::ReadSyncStopped`)
-- The peer's trust grant for that share is revoked through a trust event
-  (`TrustEvent::SpaceTrustRevoked`) **when this node holds the peer's trust row** — i.e. when this
-  node joined that Space as a grantee (AUTH-041). Trust is keyed by Space, so the event fires
-  whenever that share's grant is removed rather than only when the peer's last grant goes, and the
-  peer's grants and trust on other shares are untouched. A node that owns the share holds no such
-  row and emits no trust event
+- The peer's trust grant for that share is revoked through a trust event (`TrustEvent::SpaceTrustRevoked`) **when this node holds the peer's trust row** — i.e. when this node joined that Space as a grantee (AUTH-041). Trust is keyed by Space, so the event fires whenever that share's grant is removed rather than only when the peer's last grant goes, and the peer's grants and trust on other shares are untouched. A node that owns the share holds no such row and emits no trust event
 - If no other projected grants remain for that peer, `PeerEvent::WhitelistRevoked` additionally removes the peer from the auth whitelist
 
-Bound tests: `peer_share_revoke_removes_share_grant_only`,
-`revoke_share_drops_the_provider_from_trusted_discovery`, `revoke_peer_share_stops_sync_task`,
-`revoke_peer_share_emits_its_event_set` (`packages/backend/tests/api_grants.rs`).
+Bound tests: `peer_share_revoke_removes_share_grant_only`, `revoke_share_drops_the_provider_from_trusted_discovery`, `revoke_peer_share_stops_sync_task`, `revoke_peer_share_emits_its_event_set` (`packages/backend/tests/api_grants.rs`).
 
-> Revocation is not announced to the revoked side, and it does not recall what that side already
-> holds: § "Revocation Boundary" (AUTH-042) states what each side observes.
+> Revocation is not announced to the revoked side, and it does not recall what that side already holds: § "Revocation Boundary" (AUTH-042) states what each side observes.
 
 ## § Revocation Boundary
 
 <!-- Informed by: [User-story-503] -->
 
-Revocation is decided and enforced on the revoking node, per request. In this tree it is also never
-announced to the revoked side — a property of the implementation, not a rule — so the two
-directions behave differently, and the difference is part of the contract rather than a gap to be
-rediscovered.
+Revocation is decided and enforced on the revoking node, per request. In this tree it is also never announced to the revoked side — a property of the implementation, not a rule — so the two directions behave differently, and the difference is part of the contract rather than a gap to be rediscovered.
 
-- **AUTH-042 (MUST).** Revocation is enforced by the revoking node alone, per request, independently
-  of any signal reaching the revoked peer. Not transmitting it is a property of the current
-  implementation, not a prohibition: no protocol in this tree carries a trust event, and
-  `TrustEvent::SpaceTrustRevoked` is appended to the revoking node's own event store only. Nothing
-  forbids a future notice channel; the statement only says enforcement does not depend on one. The
-  revoked peer's own trust row toward the revoker survives, so it keeps offering the revoker as a
-  provider and every fetch is refused per request by `blob_auth` (`DenyNoGrant`, AUTH-007); the
-  peer retries until the retry ledger parks it. What that peer observes is a content-fetch failure
-  — one `ConflictKind::ContentFetchFailed` per path plus a `SyncState::Error` carrying the cause —
-  never a revocation notice, so its operator sees a failed folder rather than "you were revoked".
-  **Enforcement and courtesy are separate statements.** A refusal is decided server-side, per
-  request, by `blob_auth`, and holds whether or not the revoked peer cooperates; the peer learning
-  of the revocation at its next attempt is a consequence of that decision, not the mechanism, and
-  no part of this contract depends on the revoked side behaving well. Three places do not hold
-  yet and are not claimed here: metadata keeps replicating to a revoked peer because docs sync has
-  no per-Space admission gate (AUTH-031, TRUST-006); there is no inbound rate limit or connection
-  cap, so a hostile peer can keep spending our CPU on refused requests; and blob authorization is
-  per content hash rather than per Space (AUTH-007), so a peer that still holds a grant on another
-  Space can fetch a hash present in both. In the target protocol the equivalent signal is a
-  capability-window refresh refused because the capability or an ancestor is denied (P-CAP-16),
-  which ends the grant at once and keeps the revoked side in contact by construction (P-CAP-15,
-  P-CAP-25) — that mechanism, not a notice channel, is how the question is closed, which is why this
-  contract does not rely on a notice channel. Bound test: `revoked_peer_sees_the_fetch_failure_and_keeps_trusting_the_owner`
-  (`packages/backend/tests/revocation_transport.rs`). <!-- invariant: AUTH-042 -->
+- **AUTH-042 (MUST).** Revocation is enforced by the revoking node alone, per request, independently of any signal reaching the revoked peer. Not transmitting it is a property of the current implementation, not a prohibition: no protocol in this tree carries a trust event, and `TrustEvent::SpaceTrustRevoked` is appended to the revoking node's own event store only. Nothing forbids a future notice channel; the statement only says enforcement does not depend on one. The revoked peer's own trust row toward the revoker survives, so it keeps offering the revoker as a provider and every fetch is refused per request by `blob_auth` (`DenyNoGrant`, AUTH-007); the peer retries until the retry ledger parks it. What that peer observes is a content-fetch failure — one `ConflictKind::ContentFetchFailed` per path plus a `SyncState::Error` carrying the cause — never a revocation notice, so its operator sees a failed folder rather than "you were revoked". **Enforcement and courtesy are separate statements.** A refusal is decided server-side, per request, by `blob_auth`, and holds whether or not the revoked peer cooperates; the peer learning of the revocation at its next attempt is a consequence of that decision, not the mechanism, and no part of this contract depends on the revoked side behaving well. Three places do not hold yet and are not claimed here: metadata keeps replicating to a revoked peer because docs sync has no per-Space admission gate (AUTH-031, TRUST-006); there is no inbound rate limit or connection cap, so a hostile peer can keep spending our CPU on refused requests; and blob authorization is per content hash rather than per Space (AUTH-007), so a peer that still holds a grant on another Space can fetch a hash present in both. In the target protocol the equivalent signal is a capability-window refresh refused because the capability or an ancestor is denied (P-CAP-16), which ends the grant at once and keeps the revoked side in contact by construction (P-CAP-15, P-CAP-25) — that mechanism, not a notice channel, is how the question is closed, which is why this contract does not rely on a notice channel. Bound test: `revoked_peer_sees_the_fetch_failure_and_keeps_trusting_the_owner` (`packages/backend/tests/revocation_transport.rs`). <!-- invariant: AUTH-042 -->
 
 ## § Ticket Revocation Cascade
 
@@ -337,32 +255,14 @@ A peer's grant capability can be updated (e.g., Read -> Write or Write -> Read) 
 
 <!-- Informed by: [User-story-499] -->
 
-The name a device is shown under is chosen by the operator of the observing node and is **local to
-that node**. It is not a self-declared name: nothing about it travels on the wire, and a peer can
-neither read nor set the label another node gives it. The label therefore lives in the local event
-log only — `PeerEvent::Labelled { label: Option<String> }` on the device's `peer:<node_id>` stream,
-materialized into `PeerAccessState.label` — which gives replay, projection rebuild and compaction
-for free and needs no SQL migration, because `PeerAccessState` is stored as `state_json`.
+The name a device is shown under is chosen by the operator of the observing node and is **local to that node**. It is not a self-declared name: nothing about it travels on the wire, and a peer can neither read nor set the label another node gives it. The label therefore lives in the local event log only — `PeerEvent::Labelled { label: Option<String> }` on the device's `peer:<node_id>` stream, materialized into `PeerAccessState.label` — which gives replay, projection rebuild and compaction for free and needs no SQL migration, because `PeerAccessState` is stored as `state_json`.
 
-- **PEERLABEL-001 (MUST).** `POST /api/peers/label` with `{ peerId, label }` stores the label and
-  returns `{ peerId, displayName }`; `label: null` clears it. The stored value is trimmed, and a
-  label that is empty after trimming, longer than 64 characters, or carrying a control character is
-  refused with `400` and leaves the stored label unchanged. The bound counts characters, not bytes. <!-- invariant: PEERLABEL-001 -->
-- **PEERLABEL-002 (MUST).** `GET /api/peers` and `GET /api/sharePeers` report the label as
-  `displayName`. The field is omitted when no label is set, so a client distinguishes "unnamed"
-  from an empty name. <!-- invariant: PEERLABEL-002 -->
-- **PEERLABEL-003 (MUST).** One label per device, not per share: the stream is keyed by node id
-  alone, so renaming a device renames it everywhere it appears. <!-- invariant: PEERLABEL-003 -->
-- **PEERLABEL-004 (MUST).** The label outlives the grants that created the device. Revoking a
-  device's last grant hides it from both listings — they enumerate peers with an active grant —
-  but the label stays on the stream, so re-granting the same node id restores the name with no
-  re-entry. Labels are never garbage-collected on revoke. <!-- invariant: PEERLABEL-004 -->
+- **PEERLABEL-001 (MUST).** `POST /api/peers/label` with `{ peerId, label }` stores the label and returns `{ peerId, displayName }`; `label: null` clears it. The stored value is trimmed, and a label that is empty after trimming, longer than 64 characters, or carrying a control character is refused with `400` and leaves the stored label unchanged. The bound counts characters, not bytes. <!-- invariant: PEERLABEL-001 -->
+- **PEERLABEL-002 (MUST).** `GET /api/peers` and `GET /api/sharePeers` report the label as `displayName`. The field is omitted when no label is set, so a client distinguishes "unnamed" from an empty name. <!-- invariant: PEERLABEL-002 -->
+- **PEERLABEL-003 (MUST).** One label per device, not per share: the stream is keyed by node id alone, so renaming a device renames it everywhere it appears. <!-- invariant: PEERLABEL-003 -->
+- **PEERLABEL-004 (MUST).** The label outlives the grants that created the device. Revoking a device's last grant hides it from both listings — they enumerate peers with an active grant — but the label stays on the stream, so re-granting the same node id restores the name with no re-entry. Labels are never garbage-collected on revoke. <!-- invariant: PEERLABEL-004 -->
 
-Bound tests: `packages/backend/tests/api_peers.rs` §
-`peer_label_round_trips_through_both_listings`, § `peer_label_clear_removes_the_field`, §
-`peer_label_rejects_an_overlong_or_control_character_label`, §
-`peer_label_outlives_the_grant_and_returns_after_a_regrant`;
-`packages/backend/tests/projection_cache_tests.rs` § `peer_label_survives_a_projection_rebuild`.
+Bound tests: `packages/backend/tests/api_peers.rs` § `peer_label_round_trips_through_both_listings`, § `peer_label_clear_removes_the_field`, § `peer_label_rejects_an_overlong_or_control_character_label`, § `peer_label_outlives_the_grant_and_returns_after_a_regrant`; `packages/backend/tests/projection_cache_tests.rs` § `peer_label_survives_a_projection_rebuild`.
 
 ## § Periodic Authorization Enforcement
 
@@ -382,46 +282,10 @@ On each enforcement cycle:
 4. **Whitelist cleanup**: Peers with no remaining projected grants are removed from the AuthHook whitelist in strict mode.
 5. **Activity logging**: An `EntitlementExpired` activity event is recorded for each expired entitlement.
 
-- **AUTH-011.** Each entitlement expiry MUST be processed exactly once: the cycle that
-  cascades it appends a `TicketEvent::EntitlementExpired` marker to the ticket stream and
-  records the activity event only after that marker is persisted, and every later cycle
-  MUST skip a marked entitlement entirely — no log line, no activity event, no cascade
-  work. Bound tests: `expiry_cascade_runs_once_per_entitlement`,
-  `claimed_entitlement_past_access_window_cascades_once` and
-  `bound_pending_entitlement_past_access_window_cascades_once`
-  (`packages/backend/tests/api_grants.rs`). <!-- invariant: AUTH-011 -->
-- **AUTH-012.** The terminal marker MUST be derived from the event log, so it survives a
-  projection rebuild: a sweep after `rebuild_projection_caches()` stays quiet and the
-  projected entitlement keeps `Expired` with its expiry processed. Bound test:
-  `expiry_terminal_marker_survives_projection_rebuild` (`packages/backend/tests/api_grants.rs`). <!-- invariant: AUTH-012 -->
-- **AUTH-013.** The deadline-aware wake schedule MUST only consider deadlines in the
-  future (`next_entitlement_expiry`); a spent redemption deadline MUST NOT wake the loop —
-  only a claimed entitlement can still carry one (a pending one projects as `expired`) and
-  the fallback sweep covers it. This keeps the loop from busy-spinning on a deadline no
-  sweep can clear. Bound tests: `next_entitlement_expiry_skips_spent_claimed_deadlines`
-  and `next_entitlement_expiry_tracks_pending_deadline`
-  (`packages/backend/tests/projection_cache_tests.rs`). <!-- invariant: AUTH-013 -->
-- **AUTH-022 (MUST NOT).** Revoking a peer — directly, for one share, or through a
-  ticket/entitlement cascade — MUST NOT close its live transport connections in Open mode.
-  Grant removal is the enforcement boundary there: every new blob request is refused
-  (AUTH-007), so content the peer never fetched is never served to it. What it keeps is its
-  connection, the bytes it already replicated, and the namespace key it obtained when it
-  joined — that key cannot be recalled, so file entries published later still replicate into
-  its replica even though their bytes do not. The transport boundary belongs to Strict mode,
-  where `AuthHook::disconnect_peer` closes the peer's tracked connections and the same call is
-  a no-op in Open mode. The connection registry is diagnostic in both modes —
-  `AuthHook::live_connections` reports a peer's selected path, which `/api/sharePeers` exposes
-  — and enforcement-only in Strict mode; departed peers whose weak handles have all dropped are
-  pruned from the registry so ephemeral connections in Open mode cannot grow it without bound.
-  Bound tests: `open_mode_revocation_keeps_the_live_connection` (in Open mode the connection is
-  still up 1 s after the revocation and `disconnect_peer` closes nothing),
-  `strict_mode_revocation_closes_the_live_connection` (the peer observes the close within 5 s),
-  and `departed_peers_are_pruned_from_the_connection_registry` in
-  `packages/backend/tests/auth_hook.rs`, plus
-  `revoked_peer_in_open_mode_keeps_its_connection_and_new_fetch_is_denied`
-  (`packages/backend/tests/revocation_transport.rs`) on real endpoints: a joined peer, revoked,
-  keeps its connection while a blob published after the revocation is refused and never
-  reaches its store. <!-- invariant: AUTH-022 -->
+- **AUTH-011.** Each entitlement expiry MUST be processed exactly once: the cycle that cascades it appends a `TicketEvent::EntitlementExpired` marker to the ticket stream and records the activity event only after that marker is persisted, and every later cycle MUST skip a marked entitlement entirely — no log line, no activity event, no cascade work. Bound tests: `expiry_cascade_runs_once_per_entitlement`, `claimed_entitlement_past_access_window_cascades_once` and `bound_pending_entitlement_past_access_window_cascades_once` (`packages/backend/tests/api_grants.rs`). <!-- invariant: AUTH-011 -->
+- **AUTH-012.** The terminal marker MUST be derived from the event log, so it survives a projection rebuild: a sweep after `rebuild_projection_caches()` stays quiet and the projected entitlement keeps `Expired` with its expiry processed. Bound test: `expiry_terminal_marker_survives_projection_rebuild` (`packages/backend/tests/api_grants.rs`). <!-- invariant: AUTH-012 -->
+- **AUTH-013.** The deadline-aware wake schedule MUST only consider deadlines in the future (`next_entitlement_expiry`); a spent redemption deadline MUST NOT wake the loop — only a claimed entitlement can still carry one (a pending one projects as `expired`) and the fallback sweep covers it. This keeps the loop from busy-spinning on a deadline no sweep can clear. Bound tests: `next_entitlement_expiry_skips_spent_claimed_deadlines` and `next_entitlement_expiry_tracks_pending_deadline` (`packages/backend/tests/projection_cache_tests.rs`). <!-- invariant: AUTH-013 -->
+- **AUTH-022 (MUST NOT).** Revoking a peer — directly, for one share, or through a ticket/entitlement cascade — MUST NOT close its live transport connections in Open mode. Grant removal is the enforcement boundary there: every new blob request is refused (AUTH-007), so content the peer never fetched is never served to it. What it keeps is its connection, the bytes it already replicated, and the namespace key it obtained when it joined — that key cannot be recalled, so file entries published later still replicate into its replica even though their bytes do not. The transport boundary belongs to Strict mode, where `AuthHook::disconnect_peer` closes the peer's tracked connections and the same call is a no-op in Open mode. The connection registry is diagnostic in both modes — `AuthHook::live_connections` reports a peer's selected path, which `/api/sharePeers` exposes — and enforcement-only in Strict mode; departed peers whose weak handles have all dropped are pruned from the registry so ephemeral connections in Open mode cannot grow it without bound. Bound tests: `open_mode_revocation_keeps_the_live_connection` (in Open mode the connection is still up 1 s after the revocation and `disconnect_peer` closes nothing), `strict_mode_revocation_closes_the_live_connection` (the peer observes the close within 5 s), and `departed_peers_are_pruned_from_the_connection_registry` in `packages/backend/tests/auth_hook.rs`, plus `revoked_peer_in_open_mode_keeps_its_connection_and_new_fetch_is_denied` (`packages/backend/tests/revocation_transport.rs`) on real endpoints: a joined peer, revoked, keeps its connection while a blob published after the revocation is refused and never reaches its store. <!-- invariant: AUTH-022 -->
 
 This ensures that time-limited access (via `ExpiresAfter` constraints) is automatically revoked within seconds of expiry without manual intervention.
 
@@ -479,9 +343,7 @@ Trust state is event-sourced via `TrustEvent` variants (`SpaceTrustGranted`, `Sp
 ### Trust Grant Lifecycle
 
 - **On share join**: When a peer joins a share, `SpaceTrustGranted` events are emitted for each provider+space pair. The provider is the granter, the joiner is the grantee. Default capabilities: `can_discover: true, can_sync_from: true`.
-- **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside
-  the existing grant revocation events, on a node that holds the provider's trust row; on the
-  Space's owner no such row exists, so no trust event is emitted there (AUTH-041).
+- **On peer revocation**: `SpaceTrustRevoked` events are emitted for each affected share alongside the existing grant revocation events, on a node that holds the provider's trust row; on the Space's owner no such row exists, so no trust event is emitted there (AUTH-041).
 - **Manual trust**: A user can grant trust to a peer directly, naming one Space (without any active share relationship). This enables "trusted contacts" — a grant can name a Space this node does not hold yet and resolves for exactly that Space like any other grant.
 - **API**: The `/api/peers` response includes per-space `trustGrants` for each peer.
 
@@ -500,114 +362,27 @@ Two mechanisms cover the use cases the retired wildcard form was written for:
 
 <!-- Informed by: [User-story-108] -->
 
-The trust surface is six owner-authority routes (OPAUTH-001): `POST /api/trust/grant`,
-`DELETE /api/trust/grant`, `GET /api/trust/grants`, `GET /api/trust/discoverable`,
-`GET /api/trust/peers` and `POST /api/trust/new-space-default`. All of them manage or report the
-grants of § "Directional Trust Model".
+The trust surface is six owner-authority routes (OPAUTH-001): `POST /api/trust/grant`, `DELETE /api/trust/grant`, `GET /api/trust/grants`, `GET /api/trust/discoverable`, `GET /api/trust/peers` and `POST /api/trust/new-space-default`. All of them manage or report the grants of § "Directional Trust Model".
 
-- **TRUST-001 (MUST).** `POST /api/trust/grant` takes exactly one of two forms: `spaceId` names
-  one Space, `spaceIds` names a list confirmed as one bundle (TRUST-007). Sending both or neither
-  answers `400`. The single form creates the grant for (grantee, space) or updates its
-  capabilities in place; a repeat POST for the same pair changes the existing grant, grants for
-  different spaces of one peer stay independent, and an empty `granteeNodeId` or `spaceId` answers
-  `400`. Both forms answer `200` with `{ok, bundleId, spaceIds, grantsCreated, grantsUpdated}`,
-  where `spaceIds` echoes the confirmed list in request order and the two counts report the edges
-  that did not exist before and those that were re-granted. Enforcing tests:
-  `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
-  `trust_grant_update_changes_caps`, `trust_grant_validation_rejects_empty_fields`,
-  `trust_multiple_spaces_per_peer`,
-  `bundle_grant_creates_one_edge_per_space_and_reports_the_count`,
-  `bundle_grant_refuses_the_whole_request_and_writes_nothing`). <!-- invariant: TRUST-001 -->
-- **TRUST-002 (MUST).** `DELETE /api/trust/grant` takes exactly one of `spaceId` (revoke one edge)
-  or `bundleId` (revoke every edge that bundle created for that grantee); sending both or neither
-  answers `400`. It answers `200` with `{ok, revoked, revokedCount}`; a pair, or a bundle, with no
-  grant answers `200` with `revoked:false` and `revokedCount: 0`, and a single-edge revoke leaves
-  the other edges of the same bundle untouched. Enforcing tests:
-  `packages/backend/tests/api_trust.rs` (`trust_revoke_removes_grant`,
-  `trust_revoke_nonexistent_returns_false`, `revoking_one_edge_leaves_the_bundle_siblings_intact`,
-  `revoking_a_bundle_removes_exactly_the_edges_it_created`). <!-- invariant: TRUST-002 -->
-- **TRUST-003 (MUST).** `GET /api/trust/grants` answers `200` with exactly this node's
-  outgoing grants — one row per (grantee, space) carrying the two capability flags
-  (`canDiscover`, `canSyncFrom`) and the `bundleId` that issued the edge, or `null` for an edge
-  granted on its own.
-  Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`,
-  `trust_multiple_spaces_per_peer`,
-  `bundle_grant_creates_one_edge_per_space_and_reports_the_count`). <!-- invariant: TRUST-003 -->
-- **TRUST-004 (MUST).** `GET /api/trust/discoverable` answers `200` with the grants other
-  peers have issued to this node where `canDiscover` is set — one row per (granter, space)
-  carrying `canSyncFrom`. Enforcing test:
-  `packages/backend/tests/api_trust.rs::discoverable_lists_inbound_can_discover_grants`. <!-- invariant: TRUST-004 -->
-- **TRUST-005 (MUST).** A trust grant names exactly one Space: `spaceId` is a single Space
-  identifier, and a wildcard (`"*"`) is not a grant. A capability check resolves the grant for
-  the Space the operation names and never unions in a grant made for another Space;
-  `POST /api/trust/grant` with `spaceId: "*"` answers `400`, the same key inside a `spaceIds` list
-  refuses the whole request (TRUST-007), and the reducer ignores a grant or bundle event that
-  names it, so a wildcard written by an older node never reaches
-  `GET /api/trust/discoverable`. Enforcing tests:
-  `packages/backend/tests/api_trust.rs` (`trust_grant_rejects_wildcard_space`,
-  `discoverable_never_lists_a_wildcard_grant`,
-  `bundle_grant_refuses_the_whole_request_and_writes_nothing`),
-  `packages/backend/tests/reducer_tests.rs` (`effective_caps_are_exact_space`,
-  `effective_caps_never_resolve_the_wildcard_key`, `wildcard_grant_and_update_events_are_ignored`,
-  `a_wildcard_event_leaves_exact_grants_untouched`),
-  `packages/backend/src/domain/trust_reducer.rs` (`bundle_event_for_the_wildcard_is_ignored`).
+- **TRUST-001 (MUST).** `POST /api/trust/grant` takes exactly one of two forms: `spaceId` names one Space, `spaceIds` names a list confirmed as one bundle (TRUST-007). Sending both or neither answers `400`. The single form creates the grant for (grantee, space) or updates its capabilities in place; a repeat POST for the same pair changes the existing grant, grants for different spaces of one peer stay independent, and an empty `granteeNodeId` or `spaceId` answers `400`. Both forms answer `200` with `{ok, bundleId, spaceIds, grantsCreated, grantsUpdated}`, where `spaceIds` echoes the confirmed list in request order and the two counts report the edges that did not exist before and those that were re-granted. Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`, `trust_grant_update_changes_caps`, `trust_grant_validation_rejects_empty_fields`, `trust_multiple_spaces_per_peer`, `bundle_grant_creates_one_edge_per_space_and_reports_the_count`, `bundle_grant_refuses_the_whole_request_and_writes_nothing`). <!-- invariant: TRUST-001 -->
+- **TRUST-002 (MUST).** `DELETE /api/trust/grant` takes exactly one of `spaceId` (revoke one edge) or `bundleId` (revoke every edge that bundle created for that grantee); sending both or neither answers `400`. It answers `200` with `{ok, revoked, revokedCount}`; a pair, or a bundle, with no grant answers `200` with `revoked:false` and `revokedCount: 0`, and a single-edge revoke leaves the other edges of the same bundle untouched. Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_revoke_removes_grant`, `trust_revoke_nonexistent_returns_false`, `revoking_one_edge_leaves_the_bundle_siblings_intact`, `revoking_a_bundle_removes_exactly_the_edges_it_created`). <!-- invariant: TRUST-002 -->
+- **TRUST-003 (MUST).** `GET /api/trust/grants` answers `200` with exactly this node's outgoing grants — one row per (grantee, space) carrying the two capability flags (`canDiscover`, `canSyncFrom`) and the `bundleId` that issued the edge, or `null` for an edge granted on its own. Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_grant_creates_and_lists`, `trust_multiple_spaces_per_peer`, `bundle_grant_creates_one_edge_per_space_and_reports_the_count`). <!-- invariant: TRUST-003 -->
+- **TRUST-004 (MUST).** `GET /api/trust/discoverable` answers `200` with the grants other peers have issued to this node where `canDiscover` is set — one row per (granter, space) carrying `canSyncFrom`. Enforcing test: `packages/backend/tests/api_trust.rs::discoverable_lists_inbound_can_discover_grants`. <!-- invariant: TRUST-004 -->
+- **TRUST-005 (MUST).** A trust grant names exactly one Space: `spaceId` is a single Space identifier, and a wildcard (`"*"`) is not a grant. A capability check resolves the grant for the Space the operation names and never unions in a grant made for another Space; `POST /api/trust/grant` with `spaceId: "*"` answers `400`, the same key inside a `spaceIds` list refuses the whole request (TRUST-007), and the reducer ignores a grant or bundle event that names it, so a wildcard written by an older node never reaches `GET /api/trust/discoverable`. Enforcing tests: `packages/backend/tests/api_trust.rs` (`trust_grant_rejects_wildcard_space`, `discoverable_never_lists_a_wildcard_grant`, `bundle_grant_refuses_the_whole_request_and_writes_nothing`), `packages/backend/tests/reducer_tests.rs` (`effective_caps_are_exact_space`, `effective_caps_never_resolve_the_wildcard_key`, `wildcard_grant_and_update_events_are_ignored`, `a_wildcard_event_leaves_exact_grants_untouched`), `packages/backend/src/domain/trust_reducer.rs` (`bundle_event_for_the_wildcard_is_ignored`).
   <!-- invariant: TRUST-005 -->
-- **TRUST-007 (MUST).** A bundle is not a stored object with its own identity: confirming one
-  emits one `BundleTrustGranted` event per Space, each carrying the bundle id and the exact Space
-  list the owner confirmed, so the recorded scope cannot differ from what was displayed. The
-  bundle id is held on the per-edge trust state beside the capabilities, so access is decided per
-  edge: revoking one edge revokes that Space only, a `bundleId` revoke removes exactly the edges
-  that bundle created, and a capability update keeps the edge in its bundle. A request is
-  all-or-nothing: one entry that is empty, `"*"`, duplicated or not a Space this node holds refuses
-  the whole request with `400` before anything is written. Enforcing tests:
-  `packages/backend/tests/api_trust.rs`
-  (`bundle_grant_creates_one_edge_per_space_and_reports_the_count`,
-  `bundle_grant_refuses_the_whole_request_and_writes_nothing`,
-  `revoking_one_edge_leaves_the_bundle_siblings_intact`,
-  `revoking_a_bundle_removes_exactly_the_edges_it_created`),
-  `packages/backend/src/domain/trust_reducer.rs`
-  (`bundle_event_records_the_bundle_id_and_the_confirmed_list`,
-  `update_keeps_the_bundle_id_of_the_edge`). <!-- invariant: TRUST-007 -->
-- **TRUST-008 (MUST).** A per-peer creation-time default decides whether Spaces created later are
-  granted to that peer: `POST /api/trust/new-space-default` with
-  `{granteeNodeId, includeInNewSpaces}` stores it on the peer's trust stream, and creating a Space
-  emits one read grant per toggled peer, bundled as `new-space:<space id>`, reporting those peers
-  in the create response's `autoGrantedPeers`. The default outlives its edges: revoking the last
-  edge does not clear it, and a stream whose only state is the default is not folded away.
-  Enforcing tests: `packages/backend/tests/api_trust.rs`
-  (`space_creation_grants_peers_whose_default_is_on`),
-  `packages/backend/src/domain/trust_reducer.rs`
-  (`new_space_default_sets_the_flag_and_survives_a_revoke`),
-  `packages/backend/src/store/event_store.rs` (`trust_terminal_states`).
+- **TRUST-007 (MUST).** A bundle is not a stored object with its own identity: confirming one emits one `BundleTrustGranted` event per Space, each carrying the bundle id and the exact Space list the owner confirmed, so the recorded scope cannot differ from what was displayed. The bundle id is held on the per-edge trust state beside the capabilities, so access is decided per edge: revoking one edge revokes that Space only, a `bundleId` revoke removes exactly the edges that bundle created, and a capability update keeps the edge in its bundle. A request is all-or-nothing: one entry that is empty, `"*"`, duplicated or not a Space this node holds refuses the whole request with `400` before anything is written. Enforcing tests: `packages/backend/tests/api_trust.rs` (`bundle_grant_creates_one_edge_per_space_and_reports_the_count`, `bundle_grant_refuses_the_whole_request_and_writes_nothing`, `revoking_one_edge_leaves_the_bundle_siblings_intact`, `revoking_a_bundle_removes_exactly_the_edges_it_created`), `packages/backend/src/domain/trust_reducer.rs` (`bundle_event_records_the_bundle_id_and_the_confirmed_list`, `update_keeps_the_bundle_id_of_the_edge`). <!-- invariant: TRUST-007 -->
+- **TRUST-008 (MUST).** A per-peer creation-time default decides whether Spaces created later are granted to that peer: `POST /api/trust/new-space-default` with `{granteeNodeId, includeInNewSpaces}` stores it on the peer's trust stream, and creating a Space emits one read grant per toggled peer, bundled as `new-space:<space id>`, reporting those peers in the create response's `autoGrantedPeers`. The default outlives its edges: revoking the last edge does not clear it, and a stream whose only state is the default is not folded away. Enforcing tests: `packages/backend/tests/api_trust.rs` (`space_creation_grants_peers_whose_default_is_on`), `packages/backend/src/domain/trust_reducer.rs` (`new_space_default_sets_the_flag_and_survives_a_revoke`), `packages/backend/src/store/event_store.rs` (`trust_terminal_states`).
   <!-- invariant: TRUST-008 -->
-- **TRUST-009 (MUST).** `GET /api/trust/peers` answers `200` with one row per peer that has trust
-  state — `{granteeNodeId, includeInNewSpaces, grants: [{spaceId, canDiscover, canSyncFrom,
-bundleId}]}` — including a peer whose only state is the creation-time default. Enforcing test:
-  `packages/backend/tests/api_trust.rs`
-  (`peer_trust_view_lists_spaces_bundle_and_the_creation_time_default`).
+- **TRUST-009 (MUST).** `GET /api/trust/peers` answers `200` with one row per peer that has trust state — `{granteeNodeId, includeInNewSpaces, grants: [{spaceId, canDiscover, canSyncFrom, bundleId}]}` — including a peer whose only state is the creation-time default. Enforcing test: `packages/backend/tests/api_trust.rs` (`peer_trust_view_lists_spaces_bundle_and_the_creation_time_default`).
   <!-- invariant: TRUST-009 -->
 
 ## § Event Compaction
 
-The append-only event log (`events`) and per-stream `snapshots` are compacted
-periodically or on demand to bound storage growth (Story 23).
+The append-only event log (`events`) and per-stream `snapshots` are compacted periodically or on demand to bound storage growth (Story 23).
 
-- **Terminal streams** are eligible for full pre-snapshot deletion: ticket streams in
-  `Revoked`/`Expired` state, peer streams with no active grants and no whitelist, and
-  trust streams with an empty grants map.
-- **Active streams** are compacted non-destructively by snapshot folding: when a stream's
-  snapshot state is non-terminal and more than 200 events at or before
-  `snapshot.last_sequence` are older than the retention window, those events are deleted
-  and the snapshot becomes the replay baseline. Active streams below that volume are left
-  untouched.
-- Compaction deletes only events with `sequence <= snapshot.last_sequence` and
-  `created_at` older than `EVENT_STREAM_RETENTION_DAYS` (default 90 days). Events newer
-  than the retention window and all post-snapshot events are always preserved.
-- Each compaction pass runs in a single SQLite transaction and is idempotent: re-running
-  over already-compacted streams is a no-op.
-- The snapshot always remains a valid replay baseline: reducers are pure
-  `(State, Event) -> State`, so replaying from `(snapshot, events_after_snapshot)`
-  produces the same state as a full replay.
-- Compaction is triggered by an idle detector (no recent events and no recent API
-  requests, plus an interval or event-count threshold) or manually via
-  `POST /api/admin/compact`.
+- **Terminal streams** are eligible for full pre-snapshot deletion: ticket streams in `Revoked`/`Expired` state, peer streams with no active grants and no whitelist, and trust streams with an empty grants map.
+- **Active streams** are compacted non-destructively by snapshot folding: when a stream's snapshot state is non-terminal and more than 200 events at or before `snapshot.last_sequence` are older than the retention window, those events are deleted and the snapshot becomes the replay baseline. Active streams below that volume are left untouched.
+- Compaction deletes only events with `sequence <= snapshot.last_sequence` and `created_at` older than `EVENT_STREAM_RETENTION_DAYS` (default 90 days). Events newer than the retention window and all post-snapshot events are always preserved.
+- Each compaction pass runs in a single SQLite transaction and is idempotent: re-running over already-compacted streams is a no-op.
+- The snapshot always remains a valid replay baseline: reducers are pure `(State, Event) -> State`, so replaying from `(snapshot, events_after_snapshot)` produces the same state as a full replay.
+- Compaction is triggered by an idle detector (no recent events and no recent API requests, plus an interval or event-count threshold) or manually via `POST /api/admin/compact`.

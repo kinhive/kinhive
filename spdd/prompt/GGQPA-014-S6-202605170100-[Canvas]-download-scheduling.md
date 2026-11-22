@@ -9,9 +9,7 @@
 
 ## Requirements
 
-Optimize multi-source downloads for throughput by racing multiple providers
-concurrently and tracking per-provider reliability for future scheduling
-decisions.
+Optimize multi-source downloads for throughput by racing multiple providers concurrently and tracking per-provider reliability for future scheduling decisions.
 
 ### Acceptance Criteria
 
@@ -33,11 +31,11 @@ decisions.
 
 ## Alternatives Considered
 
-| Option                            | Pros                            | Cons                                  | Decision                            |
-| --------------------------------- | ------------------------------- | ------------------------------------- | ----------------------------------- |
-| Race all providers                | Simplest, fastest first-byte    | Wastes bandwidth                      | **Selected** (with concurrency cap) |
-| Chunk-level parallel (BitTorrent) | Best throughput for large files | Complex, needs iroh-blobs chunked API | Deferred to future stage            |
-| Priority queue scheduler          | Optimal resource use            | Over-engineered for current scale     | Deferred                            |
+| Option | Pros | Cons | Decision |
+| --- | --- | --- | --- |
+| Race all providers | Simplest, fastest first-byte | Wastes bandwidth | **Selected** (with concurrency cap) |
+| Chunk-level parallel (BitTorrent) | Best throughput for large files | Complex, needs iroh-blobs chunked API | Deferred to future stage |
+| Priority queue scheduler | Optimal resource use | Over-engineered for current scale | Deferred |
 
 ---
 
@@ -45,27 +43,20 @@ decisions.
 
 ### Concurrent Provider Racing
 
-Replace the sequential loop in `get_bytes_multi_source` with concurrent
-download attempts using `FuturesUnordered`. The first successful result wins;
-remaining tasks are dropped (cancellation-safe because each task is an
-independent iroh connection).
+Replace the sequential loop in `get_bytes_multi_source` with concurrent download attempts using `FuturesUnordered`. The first successful result wins; remaining tasks are dropped (cancellation-safe because each task is an independent iroh connection).
 
 ### Concurrency Limit
 
-Default: 3 concurrent providers. Prevents resource exhaustion when many
-providers are available.
+Default: 3 concurrent providers. Prevents resource exhaustion when many providers are available.
 
 ### Provider Statistics
 
-Track per-provider success/failure counts and average latency in an in-memory
-structure. Used for provider ordering in future downloads (faster/more reliable
-providers tried first).
+Track per-provider success/failure counts and average latency in an in-memory structure. Used for provider ordering in future downloads (faster/more reliable providers tried first).
 
 ---
 
 ## Norms
 
-- Cancellation-safe: dropping a `try_download_from_provider` future drops the
-  connection, which is safe.
+- Cancellation-safe: dropping a `try_download_from_provider` future drops the connection, which is safe.
 - Statistics are in-memory only — no persistence needed.
 - Concurrency limit configurable via `AppConfig`.

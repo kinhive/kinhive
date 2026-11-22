@@ -17,20 +17,20 @@ Redefine `/docs` as **process and contributor documentation only**.
 
 ### Migration Plan
 
-| File                                     | Action | Destination                                    |
-| ---------------------------------------- | ------ | ---------------------------------------------- |
-| `01-content-sharing.md`                  | Move   | `spdd/analysis/` (unimplemented design)        |
-| `02-backup-space.md`                     | Move   | `spdd/analysis/` (unimplemented design)        |
-| `03-connection-security.md`              | Merge  | `specs/authorization.md` (implemented spec)    |
-| `04-iroh-worklog.md`                     | Delete | Historical, no ongoing value                   |
-| `05-project-structure-and-guidelines.md` | Keep   | Process doc ✓                                  |
-| `06-openapi-frontend-discovery.md`       | Keep   | Process doc ✓                                  |
-| `07-testing-strategy.md`                 | Keep   | Process doc ✓                                  |
-| `08-ticket-architecture.md`              | Merge  | `specs/ticket-lifecycle.md` (implemented spec) |
-| `e2e-sync-flow-diagram.md`               | Keep   | Process/reference doc ✓                        |
-| `p2p-media.sharing-architecture.md`      | Move   | `spdd/analysis/` (design exploration)          |
-| `spdd-migration.md`                      | Keep   | Process doc ✓                                  |
-| `spdd-workflow-reference.md`             | Keep   | Process doc ✓                                  |
+| File | Action | Destination |
+| --- | --- | --- |
+| `01-content-sharing.md` | Move | `spdd/analysis/` (unimplemented design) |
+| `02-backup-space.md` | Move | `spdd/analysis/` (unimplemented design) |
+| `03-connection-security.md` | Merge | `specs/authorization.md` (implemented spec) |
+| `04-iroh-worklog.md` | Delete | Historical, no ongoing value |
+| `05-project-structure-and-guidelines.md` | Keep | Process doc ✓ |
+| `06-openapi-frontend-discovery.md` | Keep | Process doc ✓ |
+| `07-testing-strategy.md` | Keep | Process doc ✓ |
+| `08-ticket-architecture.md` | Merge | `specs/ticket-lifecycle.md` (implemented spec) |
+| `e2e-sync-flow-diagram.md` | Keep | Process/reference doc ✓ |
+| `p2p-media.sharing-architecture.md` | Move | `spdd/analysis/` (design exploration) |
+| `spdd-migration.md` | Keep | Process doc ✓ |
+| `spdd-workflow-reference.md` | Keep | Process doc ✓ |
 
 ### Post-migration
 

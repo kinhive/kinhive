@@ -1,7 +1,6 @@
 # E2E Sync Flow: Owner-to-Joiner File Sync via Space Invite
 
-> Full operational trace of sync between two peers (Node A = owner, Node B = joiner via Space Invite).
-> Updated: November 2026 — refreshed against the iroh 1.4 interim stack (ALPN name, watcher/read-sync timers, snapshot schema, and claim events).
+> Full operational trace of sync between two peers (Node A = owner, Node B = joiner via Space Invite). Updated: November 2026 — refreshed against the iroh 1.4 interim stack (ALPN name, watcher/read-sync timers, snapshot schema, and claim events).
 
 ## Overview
 
@@ -250,13 +249,13 @@ sequenceDiagram
 
 **Protocol stack:**
 
-| Layer     | Protocol         | Purpose                                              |
-| --------- | ---------------- | ---------------------------------------------------- |
-| Transport | QUIC (UDP)       | Reliable, multiplexed, encrypted connections         |
-| Identity  | iroh 1.x         | Node IDs (Ed25519 public keys), relay discovery      |
-| Documents | iroh-docs (CRDT) | Replicate key-value namespace entries                |
-| Blobs     | iroh-blobs       | Content-addressed blob transfer (hash → bytes)       |
-| Auth      | Custom ALPN      | `/kinhive/entitlement-claim/1` handshake before join |
+| Layer | Protocol | Purpose |
+| --- | --- | --- |
+| Transport | QUIC (UDP) | Reliable, multiplexed, encrypted connections |
+| Identity | iroh 1.x | Node IDs (Ed25519 public keys), relay discovery |
+| Documents | iroh-docs (CRDT) | Replicate key-value namespace entries |
+| Blobs | iroh-blobs | Content-addressed blob transfer (hash → bytes) |
+| Auth | Custom ALPN | `/kinhive/entitlement-claim/1` handshake before join |
 
 ---
 

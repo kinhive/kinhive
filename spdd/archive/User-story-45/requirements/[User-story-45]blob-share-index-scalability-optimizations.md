@@ -9,9 +9,7 @@
 
 ## Story
 
-As a user with large or numerous shares,
-I want the blob authorization index to remain memory-efficient as my content grows,
-so that the backend does not consume excessive RAM or degrade in performance.
+As a user with large or numerous shares, I want the blob authorization index to remain memory-efficient as my content grows, so that the backend does not consume excessive RAM or degrade in performance.
 
 ## Problem
 

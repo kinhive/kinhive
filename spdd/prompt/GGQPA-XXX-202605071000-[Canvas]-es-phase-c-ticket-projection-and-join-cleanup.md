@@ -1,12 +1,12 @@
 # REASONS Canvas — ES Phase C Follow-on: Ticket Projection and Join Cleanup
 
-| Field      | Value                                                                                     |
-| ---------- | ----------------------------------------------------------------------------------------- |
-| Canvas ID  | GGQPA-XXX-202605071000-[Canvas]-es-phase-c-ticket-projection-and-join-cleanup             |
-| Story      | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` |
-| Status     | Completed                                                                                 |
-| Norms      | `spdd/template/backend-norms.md`                                                          |
-| Safeguards | `spdd/template/global-safeguards.md`                                                      |
+| Field | Value |
+| --- | --- |
+| Canvas ID | GGQPA-XXX-202605071000-[Canvas]-es-phase-c-ticket-projection-and-join-cleanup |
+| Story | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` |
+| Status | Completed |
+| Norms | `spdd/template/backend-norms.md` |
+| Safeguards | `spdd/template/global-safeguards.md` |
 
 ---
 

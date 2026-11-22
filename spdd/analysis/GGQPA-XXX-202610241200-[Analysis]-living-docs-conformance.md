@@ -104,9 +104,7 @@ Required deliverables (from the business request):
 
 ### Recommendation
 
-**Candidate 3 — decided by the maintainer (2026-10-24 review):** deliverables plus code
-enforcement fixes, executed in parts. The audit runs first (findings only), then a
-planned hard gate fixes everything the audit finds, in sequenced parts.
+**Candidate 3 — decided by the maintainer (2026-10-24 review):** deliverables plus code enforcement fixes, executed in parts. The audit runs first (findings only), then a planned hard gate fixes everything the audit finds, in sequenced parts.
 
 ### Rationale
 

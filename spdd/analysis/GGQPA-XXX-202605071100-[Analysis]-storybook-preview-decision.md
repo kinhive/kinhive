@@ -1,11 +1,11 @@
 # Analysis — Storybook Component Preview Decision
 
-| Field  | Value                                                                                            |
-| ------ | ------------------------------------------------------------------------------------------------ |
-| ID     | GGQPA-XXX-202605071100-[Analysis]-storybook-preview-decision                                     |
-| Story  | `spdd/archive/User-story-4/requirements/[User-story-4]component-preview-environment-for-tsrx.md` |
-| Status | Decision recorded — Storybook selected                                                           |
-| Author | Sisyphus                                                                                         |
+| Field | Value |
+| --- | --- |
+| ID | GGQPA-XXX-202605071100-[Analysis]-storybook-preview-decision |
+| Story | `spdd/archive/User-story-4/requirements/[User-story-4]component-preview-environment-for-tsrx.md` |
+| Status | Decision recorded — Storybook selected |
+| Author | Sisyphus |
 
 ---
 

@@ -152,12 +152,12 @@ Design decisions should favor clean trait boundaries between protocol logic and 
 
 ## Risk Assessment
 
-| Risk                                                    | Severity | Mitigation                                                     |
-| ------------------------------------------------------- | -------- | -------------------------------------------------------------- |
-| iroh-blobs API may not support multi-provider retrieval | High     | Verify iroh-blobs API in Stage 2 before committing to Stage 3  |
-| Content hash mismatch from malicious provider           | Medium   | BLAKE3 verification on all downloads; ban provider on mismatch |
-| Provider registry memory growth with large Spaces       | Low      | Evict providers not seen recently; cap registry size           |
-| iroh 0.98 API may change in future versions             | Medium   | Pin iroh version; isolate provider logic behind trait boundary |
+| Risk | Severity | Mitigation |
+| --- | --- | --- |
+| iroh-blobs API may not support multi-provider retrieval | High | Verify iroh-blobs API in Stage 2 before committing to Stage 3 |
+| Content hash mismatch from malicious provider | Medium | BLAKE3 verification on all downloads; ban provider on mismatch |
+| Provider registry memory growth with large Spaces | Low | Evict providers not seen recently; cap registry size |
+| iroh 0.98 API may change in future versions | Medium | Pin iroh version; isolate provider logic behind trait boundary |
 
 ## SPDD Gate
 

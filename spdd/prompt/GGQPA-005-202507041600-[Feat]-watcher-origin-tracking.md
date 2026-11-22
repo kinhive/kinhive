@@ -1,12 +1,12 @@
 # REASONS Canvas — Watcher Origin Tracking for Bidirectional Sync
 
-| Field       | Value                                                                                                 |
-| ----------- | ----------------------------------------------------------------------------------------------------- |
-| **Feature** | [User-story-5] Watcher Origin Tracking for Bidirectional Sync                                         |
-| **Scope**   | Watcher persists locally-pushed file state into mirror_state to prevent redundant read-sync downloads |
-| **Owner**   | Agent                                                                                                 |
-| **Status**  | Implemented                                                                                           |
-| **Created** | 2025-07-04                                                                                            |
+| Field | Value |
+| --- | --- |
+| **Feature** | [User-story-5] Watcher Origin Tracking for Bidirectional Sync |
+| **Scope** | Watcher persists locally-pushed file state into mirror_state to prevent redundant read-sync downloads |
+| **Owner** | Agent |
+| **Status** | Implemented |
+| **Created** | 2025-07-04 |
 
 ---
 
@@ -26,13 +26,13 @@ Source: `spdd/archive/User-story-5/requirements/[User-story-5]watcher-origin-tra
 
 ## E — Entry Points
 
-| Layer   | File                           | Change                                                                                                                                                                                                              |
-| ------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Watcher | `src/fs/watcher.rs`            | Added `mirror_state: Arc<MirrorStateStore>` to `WatcherManager`; created `WatcherWriteCtx` struct; updated `ingest_file`, `remove_from_doc`, `ingest_single_path`, `full_scan`, `incremental_scan`, `start_watcher` |
-| App     | `src/lib.rs`                   | Updated `WatcherManager::new()` call to pass `mirror_state`                                                                                                                                                         |
-| Test    | `tests/join_pipeline_tests.rs` | Updated `WatcherManager::new()` call to pass `mirror_state`                                                                                                                                                         |
-| Spec    | `specs/watcher-behavior.md`    | Added § Watcher Origin Tracking                                                                                                                                                                                     |
-| Spec    | `specs/sync-reconciliation.md` | Updated § Bidirectional Sync with cross-reference                                                                                                                                                                   |
+| Layer | File | Change |
+| --- | --- | --- |
+| Watcher | `src/fs/watcher.rs` | Added `mirror_state: Arc<MirrorStateStore>` to `WatcherManager`; created `WatcherWriteCtx` struct; updated `ingest_file`, `remove_from_doc`, `ingest_single_path`, `full_scan`, `incremental_scan`, `start_watcher` |
+| App | `src/lib.rs` | Updated `WatcherManager::new()` call to pass `mirror_state` |
+| Test | `tests/join_pipeline_tests.rs` | Updated `WatcherManager::new()` call to pass `mirror_state` |
+| Spec | `specs/watcher-behavior.md` | Added § Watcher Origin Tracking |
+| Spec | `specs/sync-reconciliation.md` | Updated § Bidirectional Sync with cross-reference |
 
 ---
 

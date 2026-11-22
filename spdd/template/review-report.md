@@ -1,7 +1,6 @@
 # Code Review: [Canvas Name]
 
-> Template for `/spdd-code-review` output. Copy this file with proper naming:
-> `spdd/review/{ID}-{TIMESTAMP}-[Review]-{description}.md`
+> Template for `/spdd-code-review` output. Copy this file with proper naming: `spdd/review/{ID}-{TIMESTAMP}-[Review]-{description}.md`
 
 ## Metadata
 

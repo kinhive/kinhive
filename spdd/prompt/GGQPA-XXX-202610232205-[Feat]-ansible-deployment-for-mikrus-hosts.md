@@ -182,8 +182,7 @@ Infrastructure automation rather than application methods; the operations are th
    (Codename comes from the Ansible fact for the target's Ubuntu release — same value `chce_dockera.sh` substitutes.)
 5. Install `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin` (apt cache updated when the source changes — handler-driven).
 6. Enable + start service `docker`.
-7. Verify `docker info` (`changed_when: false`).
-   Error modes: any failed step aborts the play before the stack is touched; an existing Docker install from another source is removed by step 1 first.
+7. Verify `docker info` (`changed_when: false`). Error modes: any failed step aborts the play before the stack is touched; an existing Docker install from another source is removed by step 1 first.
 
 **Role `kinhive`** (preconditions: role `docker` succeeded; `mikrus_id` defined in inventory; `ghcr_pat_file` exists on the operator host):
 
@@ -198,8 +197,7 @@ Infrastructure automation rather than application methods; the operations are th
    ```
 4. GHCR login: read the PAT from `ghcr_pat_file` (default `<private-secrets>/ghcr_pat`, outside the repo) on the operator host and run `docker login ghcr.io` on the target — **`no_log: true` on the task**; guarded so re-login is not reported as a change (idempotence). Error modes: missing PAT file fails with a clear message; login failure aborts before pull.
 5. `docker compose pull` + `docker compose up -d` in `/opt/kinhive`.
-6. Verify both services' healthchecks are green (backend `/usr/local/bin/health-probe`, web node fetch per `docker-compose.prod.yml`); fail the play otherwise.
-   Side effects: the `backend-data` volume is created on first `up` (holds Iroh data + Story 64's `secret.key` — never deleted by this role).
+6. Verify both services' healthchecks are green (backend `/usr/local/bin/health-probe`, web node fetch per `docker-compose.prod.yml`); fail the play otherwise. Side effects: the `backend-data` volume is created on first `up` (holds Iroh data + Story 64's `secret.key` — never deleted by this role).
 
 Call sequence (operator): copy/point at the real inventory (`<private-inventory>`) → `ansible-playbook infra/playbooks/site.yml` → re-run to confirm zero changes. Live gate (Story 66 Verification): 2 Ubuntu 24.04 hosts healthy, `20000+mikrus_id` UDP and `30000+mikrus_id` TCP listening, direct QUIC between hosts.
 

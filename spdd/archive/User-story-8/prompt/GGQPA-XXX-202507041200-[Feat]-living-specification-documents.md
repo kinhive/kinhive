@@ -1,10 +1,10 @@
 # REASONS Canvas — Living Specification Documents
 
-| Field         | Value                                                                                    |
-| ------------- | ---------------------------------------------------------------------------------------- |
-| **Canvas ID** | GGQPA-XXX-202507041200                                                                   |
-| **Story**     | `spdd/archive/User-story-8/requirements/[User-story-8]living-specification-documents.md` |
-| **Status**    | Phase 1–3 implemented                                                                    |
+| Field | Value |
+| --- | --- |
+| **Canvas ID** | GGQPA-XXX-202507041200 |
+| **Story** | `spdd/archive/User-story-8/requirements/[User-story-8]living-specification-documents.md` |
+| **Status** | Phase 1–3 implemented |
 
 ## R — Requirements
 
@@ -29,13 +29,13 @@ Prior to this change:
 
 ### Spec Files Created
 
-| File                           | Domain                                                     | Source                |
-| ------------------------------ | ---------------------------------------------------------- | --------------------- |
-| `specs/space-identity.md`      | Space creation, identity, listing, removal, capabilities   | docs/01, docs/02      |
-| `specs/authorization.md`       | TLS identity, whitelist, tickets, entitlements, revocation | docs/03, User-story-6 |
-| `specs/sync-reconciliation.md` | Mirror sync, bidirectional sync, LWW, progress             | docs/04               |
-| `specs/ticket-lifecycle.md`    | Ticket issuance, statuses, constraints, entitlements       | docs/08               |
-| `specs/watcher-behavior.md`    | File watching, ignore patterns, mount validation           | inline code           |
+| File | Domain | Source |
+| --- | --- | --- |
+| `specs/space-identity.md` | Space creation, identity, listing, removal, capabilities | docs/01, docs/02 |
+| `specs/authorization.md` | TLS identity, whitelist, tickets, entitlements, revocation | docs/03, User-story-6 |
+| `specs/sync-reconciliation.md` | Mirror sync, bidirectional sync, LWW, progress | docs/04 |
+| `specs/ticket-lifecycle.md` | Ticket issuance, statuses, constraints, entitlements | docs/08 |
+| `specs/watcher-behavior.md` | File watching, ignore patterns, mount validation | inline code |
 
 ### Test Annotation Format
 

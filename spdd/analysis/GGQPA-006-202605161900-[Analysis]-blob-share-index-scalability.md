@@ -1,7 +1,6 @@
 # Analysis: BlobShareIndex Scalability and Memory Pressure
 
-**Date**: 2026-05-16
-**Context**: Story 6 Phase 3 introduced `BlobShareIndex` — an in-memory `HashMap<Hash, HashSet<String>>` mapping blob hashes to share IDs. This analysis evaluates memory consumption, indexing time, and proposes mitigations.
+**Date**: 2026-05-16 **Context**: Story 6 Phase 3 introduced `BlobShareIndex` — an in-memory `HashMap<Hash, HashSet<String>>` mapping blob hashes to share IDs. This analysis evaluates memory consumption, indexing time, and proposes mitigations.
 
 ## Current Design
 
@@ -20,22 +19,22 @@ pub struct BlobShareIndex {
 
 ### Per-Entry Cost (64-bit platform)
 
-| Component                          | Size                                                            |
-| ---------------------------------- | --------------------------------------------------------------- |
-| HashMap bucket overhead            | ~64 bytes (key + value + metadata)                              |
-| Hash key                           | 32 bytes (inline in bucket)                                     |
-| HashSet<String> (1 share)          | 56 bytes (HashSet struct) + 1 heap String (~52 + 24 = 76 bytes) |
-| **Total per unique hash, 1 share** | **~228 bytes**                                                  |
-| Each additional share per hash     | +76 bytes (String in HashSet)                                   |
+| Component | Size |
+| --- | --- |
+| HashMap bucket overhead | ~64 bytes (key + value + metadata) |
+| Hash key | 32 bytes (inline in bucket) |
+| HashSet<String> (1 share) | 56 bytes (HashSet struct) + 1 heap String (~52 + 24 = 76 bytes) |
+| **Total per unique hash, 1 share** | **~228 bytes** |
+| Each additional share per hash | +76 bytes (String in HashSet) |
 
 ### Scaling Scenarios
 
-| Scenario                               | Hashes    | Shares/hash | Estimated RAM |
-| -------------------------------------- | --------- | ----------- | ------------- |
-| Small (1 share, 1K files)              | 1,000     | 1           | ~228 KB       |
-| Medium (5 shares, 10K files each)      | 50,000    | 1.2 avg     | ~12 MB        |
-| Large (20 shares, 100K files each)     | 2,000,000 | 1.5 avg     | ~570 MB       |
-| Dedup-heavy (shared media, 50K unique) | 50,000    | 5 avg       | ~17 MB        |
+| Scenario | Hashes | Shares/hash | Estimated RAM |
+| --- | --- | --- | --- |
+| Small (1 share, 1K files) | 1,000 | 1 | ~228 KB |
+| Medium (5 shares, 10K files each) | 50,000 | 1.2 avg | ~12 MB |
+| Large (20 shares, 100K files each) | 2,000,000 | 1.5 avg | ~570 MB |
+| Dedup-heavy (shared media, 50K unique) | 50,000 | 5 avg | ~17 MB |
 
 ### Key Observations
 

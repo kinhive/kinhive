@@ -21,14 +21,9 @@ pnpm test:backend:integ
 WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh pnpm dev:backend
 ```
 
-Optional: `IROH_BIND_PORT=<port>` pins the Iroh QUIC/UDP socket to a fixed port (see
-`specs/endpoint-runtime.md` § "UDP Bind Port Pinning") — needed when the host only forwards
-specific UDP ports (shared-IPv4 VPS hosting).
+Optional: `IROH_BIND_PORT=<port>` pins the Iroh QUIC/UDP socket to a fixed port (see `specs/endpoint-runtime.md` § "UDP Bind Port Pinning") — needed when the host only forwards specific UDP ports (shared-IPv4 VPS hosting).
 
-The HTTP API binds `127.0.0.1` and `::1` at `BACKEND_STATS_PORT` by default
-(`BACKEND_STATS_HOST` overrides with a comma-separated list) and every route requires the admin bearer token from
-`<IROH_DATA_DIR>/admin.token` or `BACKEND_ADMIN_TOKEN`
-(`specs/operator-auth.md`).
+The HTTP API binds `127.0.0.1` and `::1` at `BACKEND_STATS_PORT` by default (`BACKEND_STATS_HOST` overrides with a comma-separated list) and every route requires the admin bearer token from `<IROH_DATA_DIR>/admin.token` or `BACKEND_ADMIN_TOKEN` (`specs/operator-auth.md`).
 
 ## Architecture
 
@@ -36,17 +31,17 @@ The backend is organized into specialized modules, each with clear responsibilit
 
 ### Core Modules
 
-| Module                 | Purpose                                                                  | Location                        |
-| ---------------------- | ------------------------------------------------------------------------ | ------------------------------- |
-| **`sync`**             | Read-only mirror sync lifecycle (progress tracking, task management)     | `src/sync/`                     |
-| **`fs`**               | Filesystem watching and operations                                       | `src/fs/`                       |
-| **`reconciler`**       | Sort-merge reconciliation engine (diff + apply planning)                 | `src/reconciler.rs`             |
-| **`mirror_state`**     | SQLite persistence for mirror entries, conflicts, local configs, authors | `src/store/mirror_state/`       |
-| **`auth`**             | Endpoint authentication hooks and in-memory whitelist                    | `src/auth.rs`                   |
-| **`event_store`**      | Append-only domain event log and snapshots                               | `src/store/event_store.rs`      |
-| **`projection_cache`** | Event-sourced ticket and peer access read models                         | `src/store/projection_cache.rs` |
-| **`ticket_policy`**    | Cedar Policy authorization engine for ticket/entitlement constraints     | `src/domain/ticket_policy.rs`   |
-| **`ticket_store`**     | SQLite migration framework plus local joined-ticket records              | `src/store/ticket_store.rs`     |
+| Module | Purpose | Location |
+| --- | --- | --- |
+| **`sync`** | Read-only mirror sync lifecycle (progress tracking, task management) | `src/sync/` |
+| **`fs`** | Filesystem watching and operations | `src/fs/` |
+| **`reconciler`** | Sort-merge reconciliation engine (diff + apply planning) | `src/reconciler.rs` |
+| **`mirror_state`** | SQLite persistence for mirror entries, conflicts, local configs, authors | `src/store/mirror_state/` |
+| **`auth`** | Endpoint authentication hooks and in-memory whitelist | `src/auth.rs` |
+| **`event_store`** | Append-only domain event log and snapshots | `src/store/event_store.rs` |
+| **`projection_cache`** | Event-sourced ticket and peer access read models | `src/store/projection_cache.rs` |
+| **`ticket_policy`** | Cedar Policy authorization engine for ticket/entitlement constraints | `src/domain/ticket_policy.rs` |
+| **`ticket_store`** | SQLite migration framework plus local joined-ticket records | `src/store/ticket_store.rs` |
 
 ### HTTP API
 
@@ -95,11 +90,11 @@ The `Kinhive` namespace defines `Ticket`, `Entitlement`, `Share`, and `Action::J
 
 **Constraints model** — All ticket behaviour is expressed through the `TicketConstraint` enum (`#[non_exhaustive]`):
 
-| Constraint                      | Effect                                                   |
-| ------------------------------- | -------------------------------------------------------- |
-| `MaxUses { max: 1 }`            | Single-use (default), denied once `use_count >= 1`       |
-| `MaxUses { max: N }`            | Limited to N joins                                       |
-| _(no MaxUses)_                  | Unlimited reuse                                          |
+| Constraint | Effect |
+| --- | --- |
+| `MaxUses { max: 1 }` | Single-use (default), denied once `use_count >= 1` |
+| `MaxUses { max: N }` | Limited to N joins |
+| _(no MaxUses)_ | Unlimited reuse |
 | `ExpiresAfter { durationSecs }` | Denied once current time exceeds `created_at + duration` |
 
 Future constraint types (IP allowlist, geo-restriction, pull-only) are added to the enum and evaluated by extending `generate_permit_policy()`. Old app instances ignore unknown variants silently (`#[allow(unreachable_patterns)]`).
@@ -297,26 +292,20 @@ for action in plan.actions {
 
 Tests are split into tiers so the inner-loop stays fast. Use the `pnpm` aliases:
 
-| Tier        | Command                     | What runs                                                            | Time    |
-| ----------- | --------------------------- | -------------------------------------------------------------------- | ------- |
-| Unit (fast) | `pnpm test:backend:fast`    | `cargo nextest run --lib` — pure logic in `src/` (~95 tests)         | ~1s     |
-| Integration | `pnpm test:backend:integ`   | `cargo nextest run --tests` — every binary in `tests/` (Iroh-backed) | ~60-90s |
-| Related     | `pnpm test:backend:related` | Unit + auto-selected integration tests based on changed file         | varies  |
-| All         | `pnpm test:backend`         | Library + every integration binary                                   | ~60-90s |
+| Tier | Command | What runs | Time |
+| --- | --- | --- | --- |
+| Unit (fast) | `pnpm test:backend:fast` | `cargo nextest run --lib` — pure logic in `src/` (~95 tests) | ~1s |
+| Integration | `pnpm test:backend:integ` | `cargo nextest run --tests` — every binary in `tests/` (Iroh-backed) | ~60-90s |
+| Related | `pnpm test:backend:related` | Unit + auto-selected integration tests based on changed file | varies |
+| All | `pnpm test:backend` | Library + every integration binary | ~60-90s |
 
 ### Unit tests (`pnpm test:backend:fast`)
 
-Pure logic in `packages/backend/src/`: reducers, the reconciler, auth hooks, config,
-ticket policy, watcher coalescing, mirror-state persistence, validation. No Iroh,
-no QUIC, no temp dirs that need cleanup. Designed for sub-second feedback during
-development.
+Pure logic in `packages/backend/src/`: reducers, the reconciler, auth hooks, config, ticket policy, watcher coalescing, mirror-state persistence, validation. No Iroh, no QUIC, no temp dirs that need cleanup. Designed for sub-second feedback during development.
 
 ### Integration tests (`pnpm test:backend:integ`)
 
-Each file under `packages/backend/tests/` builds as its own binary and exercises
-the full HTTP API surface. Most binaries spin up real Iroh endpoints (loopback,
-relay disabled) — see `tests/common/support.rs::TestNode`. Slowest binaries are
-`e2e_sync`, `e2e_backend_multi_app`, `api_grants`, and `api_authorization`.
+Each file under `packages/backend/tests/` builds as its own binary and exercises the full HTTP API surface. Most binaries spin up real Iroh endpoints (loopback, relay disabled) — see `tests/common/support.rs::TestNode`. Slowest binaries are `e2e_sync`, `e2e_backend_multi_app`, `api_grants`, and `api_authorization`.
 
 Run a single binary directly when iterating:
 

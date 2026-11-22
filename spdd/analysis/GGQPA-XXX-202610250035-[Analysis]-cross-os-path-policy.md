@@ -3,15 +3,8 @@
 ## Status
 
 - State: Closed
-- Readiness: Implemented as Story 71 (#186, closed) — the wire grammar, the producer encoder, the
-  per-OS name policy, the name map and the handle-bound containment layer all shipped, so the
-  record below is the design that produced them rather than a proposal. One rule was narrowed
-  after the fact: non-UTF-8 names are refused at the grammar instead of carried, so §1.1's W-b is
-  byte-based only over valid UTF-8.
-- Superseded rule: non-UTF-8 acceptance. Owner decision 2026-11-15, shipped in PR #490
-  (`a3b5009`), which closed #484 and its PR #487. The shipped rule is
-  `specs/sync-reconciliation.md` DOC-KEY-002, enforced by `SafePathError::NonUtf8` in
-  `packages/backend/src/sync/safe_path.rs`.
+- Readiness: Implemented as Story 71 (#186, closed) — the wire grammar, the producer encoder, the per-OS name policy, the name map and the handle-bound containment layer all shipped, so the record below is the design that produced them rather than a proposal. One rule was narrowed after the fact: non-UTF-8 names are refused at the grammar instead of carried, so §1.1's W-b is byte-based only over valid UTF-8.
+- Superseded rule: non-UTF-8 acceptance. Owner decision 2026-11-15, shipped in PR #490 (`a3b5009`), which closed #484 and its PR #487. The shipped rule is `specs/sync-reconciliation.md` DOC-KEY-002, enforced by `SafePathError::NonUtf8` in `packages/backend/src/sync/safe_path.rs`.
 - Source: GGQPA-XXX placeholder (no JIRA ticket); the story is #186.
 
 ## Business Input
@@ -70,15 +63,15 @@ Source: owner instruction for the tracker task, which is binding.
 
 ## Relevant Codebase Surface
 
-| Concept                       | Location                                                                                 | Notes                                  |
-| ----------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
-| Wire-path validator           | `sync/safe_path.rs` `SafeRelativePath::parse`                                            | See the validator row below.           |
-| Containment                   | `sync/safe_path.rs` `SafeRoot` (`walk_parents`, `verify_target`, `prepare_write_target`) | See the containment row below.         |
-| Consumer: apply               | `sync/apply.rs:127,163,194,239,243,300`                                                  | See the apply row below.               |
-| Consumer: index rebuild       | `services/share_service.rs:240-270`                                                      | See the index-rebuild row below.       |
-| Consumer: conflict resolution | `services/share_service.rs:1377-1391, 1440-1468`                                         | See the conflict-resolution row below. |
-| Producer: watcher             | `fs/watcher.rs:169` `normalize_relative_path`                                            | See the watcher row below.             |
-| Activity / conflicts          | `store/activity.rs` `ActivityEventKind`, `store/mirror_state.rs:355` `record_conflict`   | Existing surfaces for warnings.        |
+| Concept | Location | Notes |
+| --- | --- | --- |
+| Wire-path validator | `sync/safe_path.rs` `SafeRelativePath::parse` | See the validator row below. |
+| Containment | `sync/safe_path.rs` `SafeRoot` (`walk_parents`, `verify_target`, `prepare_write_target`) | See the containment row below. |
+| Consumer: apply | `sync/apply.rs:127,163,194,239,243,300` | See the apply row below. |
+| Consumer: index rebuild | `services/share_service.rs:240-270` | See the index-rebuild row below. |
+| Consumer: conflict resolution | `services/share_service.rs:1377-1391, 1440-1468` | See the conflict-resolution row below. |
+| Producer: watcher | `fs/watcher.rs:169` `normalize_relative_path` | See the watcher row below. |
+| Activity / conflicts | `store/activity.rs` `ActivityEventKind`, `store/mirror_state.rs:355` `record_conflict` | Existing surfaces for warnings. |
 
 **Validator (`SafeRelativePath::parse`):**
 
@@ -104,10 +97,7 @@ Source: owner instruction for the tracker task, which is binding.
 
 - It decodes the key with `String::from_utf8_lossy` (line 240), so non-UTF-8 keys alias through U+FFFD.
 - A parse failure produces a warning and a `record_conflict`.
-- **Resolved** (2026-11-15, PR #490): the canonical grammar rejects non-UTF-8 bytes before any
-  decode (`SafePathError::NonUtf8`), so no key reaches a lossy conversion on this path. What
-  remains is display-only — `SafeRelativePath::to_display()` and the truncated conflict detail —
-  and neither is fed back into key or path construction.
+- **Resolved** (2026-11-15, PR #490): the canonical grammar rejects non-UTF-8 bytes before any decode (`SafePathError::NonUtf8`), so no key reaches a lossy conversion on this path. What remains is display-only — `SafeRelativePath::to_display()` and the truncated conflict detail — and neither is fed back into key or path construction.
 
 **Consumer: conflict resolution (`share_service.rs:1377-1391`, `1440-1468`):**
 
@@ -119,56 +109,37 @@ Source: owner instruction for the tracker task, which is binding.
 
 ### Defects found while mapping the surface (verified by reading the code)
 
-All seven are closed by the shipped implementation; each entry records the defect as it stood and
-the mechanism that closed it.
+All seven are closed by the shipped implementation; each entry records the defect as it stood and the mechanism that closed it.
 
 - **D1. The producer aliases backslashes.**
   - On Linux, the legal file name `a\b` is emitted as key `file:a/b`, which is a different, nested path.
   - Two local files, `a\b` and `a/b`, collapse to one key and silently overwrite each other on peers.
   - Rejecting `\` on the consumer did not catch this, because the producer had already rewritten it.
-  - **Resolved:** `wire_path_from_local` carries name bytes verbatim — no backslash rewriting — and
-    `\` is an ordinary byte inside a segment.
+  - **Resolved:** `wire_path_from_local` carries name bytes verbatim — no backslash rewriting — and `\` is an ordinary byte inside a segment.
 - **D2. The producer is lossy for non-UTF-8 names.**
   - `to_string_lossy` maps every invalid byte to U+FFFD, so two distinct Linux files can produce one key.
   - The receiver then writes a file whose name differs from the original.
-  - **Resolved by refusal, not by encoding** (2026-11-15, PR #490): `wire_path_from_local`
-    returns `None` for a name that is not valid UTF-8, so the watcher publishes nothing and
-    reports the skip. No key is produced, so nothing can alias.
+  - **Resolved by refusal, not by encoding** (2026-11-15, PR #490): `wire_path_from_local` returns `None` for a name that is not valid UTF-8, so the watcher publishes nothing and reports the skip. No key is produced, so nothing can alias.
 - **D3. The consumer is lossy for non-UTF-8 keys.**
   - `from_utf8_lossy` in the index rebuild has the same aliasing on the receiving side, for keys crafted by a peer.
-  - **Resolved by refusal** (2026-11-15, PR #490): `SafeRelativePath::parse` rejects the bytes
-    with `SafePathError::NonUtf8` before any decode, so a crafted key becomes a conflict row and
-    never a filesystem write.
+  - **Resolved by refusal** (2026-11-15, PR #490): `SafeRelativePath::parse` rejects the bytes with `SafePathError::NonUtf8` before any decode, so a crafted key becomes a conflict row and never a filesystem write.
 - **D4. Normalization aliasing.**
   - `a/b`, `a//b`, `./a/b` and `a/b/` are distinct doc keys that resolve to one local file (from the previous analysis, still present).
-  - **Resolved:** the grammar is canonical-only — `parse` is the identity on success and rejects
-    a non-canonical payload instead of normalizing it (`SafePathError::EmptySegment`,
-    `CurrentDir`), so four spellings can no longer reach one file.
+  - **Resolved:** the grammar is canonical-only — `parse` is the identity on success and rejects a non-canonical payload instead of normalizing it (`SafePathError::EmptySegment`, `CurrentDir`), so four spellings can no longer reach one file.
 - **D5. Producer and consumer disagree on the grammar.**
   - The watcher emits `a:b` (legal on Linux and macOS), and every consumer rejects it as `Colon`.
   - Today, therefore, **a Linux user sharing `meeting 10:30.txt` silently fails to replicate it.** A conflict row is recorded on the receiver, but nothing is shown to the sharer.
   - This directly violates the owner goal.
-  - **Resolved:** `:` is legal on the wire; the consumer maps it per OS at materialization time
-    (`ForbiddenChar` on Windows-style targets, verbatim on POSIX). The grammar and the producer
-    now share one contract, enforced by
-    `sync::safe_path::tests::accepts_names_that_any_os_legitimately_allows` and
-    `sync::apply::tests::awkward_but_legal_names_materialize_verbatim`.
+  - **Resolved:** `:` is legal on the wire; the consumer maps it per OS at materialization time (`ForbiddenChar` on Windows-style targets, verbatim on POSIX). The grammar and the producer now share one contract, enforced by `sync::safe_path::tests::accepts_names_that_any_os_legitimately_allows` and `sync::apply::tests::awkward_but_legal_names_materialize_verbatim`.
 - **D6. Hardlink write-through.**
   - `std::fs::write` opens and truncates an existing file in place.
   - If the mirror root contains a hardlink to a file outside the root (planted locally, or present on a NAS share), a peer update overwrites the outside file.
   - The `SafeRoot` checks only look at symlinks.
   - The attacker needs local write access to the mirror, so this is a local-capability escalation and not remote-only. It still falls inside "redirection out of the root".
-  - **Resolved:** every write creates a fresh inode in a temp file and renames it into place, so
-    a hardlinked outside file keeps its content (DOC-KEY-007). Enforcing tests:
-    `sync::safe_root::tests::hardlinked_outside_files_are_never_written_through`,
-    `sync::apply::tests::hardlinks_to_outside_files_are_not_written_through`.
+  - **Resolved:** every write creates a fresh inode in a temp file and renames it into place, so a hardlinked outside file keeps its content (DOC-KEY-007). Enforcing tests: `sync::safe_root::tests::hardlinked_outside_files_are_never_written_through`, `sync::apply::tests::hardlinks_to_outside_files_are_not_written_through`.
 - **D7. TOCTOU.**
   - Between `prepare_write_target` and the by-path write, a local process can swap a checked directory for a symlink (from the previous analysis).
-  - **Resolved:** containment is handle-bound — every create, write, rename and delete resolves
-    relative to open directory handles (`openat2(RESOLVE_IN_ROOT | RESOLVE_NO_SYMLINKS)`, with an
-    `openat(O_NOFOLLOW)` walk as the fallback), so there is no check-then-use window
-    (DOC-KEY-006). Enforcing test:
-    `sync::apply::tests::symlink_race_cannot_redirect_writes_outside_the_root`.
+  - **Resolved:** containment is handle-bound — every create, write, rename and delete resolves relative to open directory handles (`openat2(RESOLVE_IN_ROOT | RESOLVE_NO_SYMLINKS)`, with an `openat(O_NOFOLLOW)` walk as the fallback), so there is no check-then-use window (DOC-KEY-006). Enforcing test: `sync::apply::tests::symlink_race_cannot_redirect_writes_outside_the_root`.
 
 ## Domain Concepts
 
@@ -206,12 +177,8 @@ the mechanism that closed it.
     - collision bookkeeping for case and Unicode collisions.
   - It is justified because no existing store records the local name ↔ key relationship. Without it, a mapped name would echo back to peers as a new file.
 - **`CompatWarning`.**
-  - A typed reason, shipped as `NameMappingReason` (`packages/backend/src/sync/name_policy.rs`):
-    `ReservedMarker`, `ReservedName`, `ForbiddenChar`, `TrailingDotOrSpace`, `CaseCollision`,
-    `NormalizationCollision`, `AliasNameCollision`, `ContainmentRefused`, `UnrepresentableName`.
-  - Length is not a reason code: a wire-bound overflow is refused by the grammar as
-    `SafePathError::TooLong`, and a filesystem refusal after mapping (`ENAMETOOLONG`) is
-    `UnrepresentableName`.
+  - A typed reason, shipped as `NameMappingReason` (`packages/backend/src/sync/name_policy.rs`): `ReservedMarker`, `ReservedName`, `ForbiddenChar`, `TrailingDotOrSpace`, `CaseCollision`, `NormalizationCollision`, `AliasNameCollision`, `ContainmentRefused`, `UnrepresentableName`.
+  - Length is not a reason code: a wire-bound overflow is refused by the grammar as `SafePathError::TooLong`, and a filesystem refusal after mapping (`ENAMETOOLONG`) is `UnrepresentableName`.
   - It surfaces as activity events and as a per-share "compatibility" list.
 
 ### Business rules (invariants)
@@ -232,25 +199,18 @@ the mechanism that closed it.
 
 ### 1.1 Candidate wire encodings
 
-| Option                                          | Description                                                                                                                                                                                         | Pros                                                                   | Cons                                                                                                                                                                                  |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **W-a: UTF-8 only**                             | The segment must be valid UTF-8.                                                                                                                                                                    | Simple, human-readable keys; every OS can display them.                | Linux names that are not UTF-8 (legacy Latin-1 trees, common on old NAS shares) cannot be shared. That violates "share anything the OS allows" unless the producer escapes them.      |
-| **W-b: raw bytes**                              | The segment is any bytes except `/` and NUL. **Scope narrowed 2026-11-15 by the owner decision in PR #490: valid UTF-8 only — `\`, `:` and control characters stay legal, non-UTF-8 bytes do not.** | Lossless for Linux, which is the native model for ext4, btrfs and ZFS. | Windows and macOS receivers must decode the bytes. Keys may not be printable. Every consumer must stop using `String`. The non-UTF-8 half of this column is moot after the narrowing. |
-| **W-c: UTF-8 plus an escape for invalid bytes** | For example, percent-encode or use a PEP 383 style escape for bytes that are invalid UTF-8.                                                                                                         | Printable, lossless and still a `String`.                              | An escaping layer on the wire creates its _own_ aliasing problem: a literal `%41` versus an escaped one. It needs an escape for the escape character, and it is easy to get wrong.    |
+| Option | Description | Pros | Cons |
+| --- | --- | --- | --- |
+| **W-a: UTF-8 only** | The segment must be valid UTF-8. | Simple, human-readable keys; every OS can display them. | Linux names that are not UTF-8 (legacy Latin-1 trees, common on old NAS shares) cannot be shared. That violates "share anything the OS allows" unless the producer escapes them. |
+| **W-b: raw bytes** | The segment is any bytes except `/` and NUL. **Scope narrowed 2026-11-15 by the owner decision in PR #490: valid UTF-8 only — `\`, `:` and control characters stay legal, non-UTF-8 bytes do not.** | Lossless for Linux, which is the native model for ext4, btrfs and ZFS. | Windows and macOS receivers must decode the bytes. Keys may not be printable. Every consumer must stop using `String`. The non-UTF-8 half of this column is moot after the narrowing. |
+| **W-c: UTF-8 plus an escape for invalid bytes** | For example, percent-encode or use a PEP 383 style escape for bytes that are invalid UTF-8. | Printable, lossless and still a `String`. | An escaping layer on the wire creates its _own_ aliasing problem: a literal `%41` versus an escaped one. It needs an escape for the escape character, and it is easy to get wrong. |
 
 - **Recommendation: W-b with a UTF-8 expectation — narrowed by the owner on 2026-11-15 (PR #490).**
   - On the wire, a segment is bytes, so the grammar is byte-based.
   - Producers emit UTF-8 whenever the local name is UTF-8, which is the case for all Windows and macOS names and nearly all Linux names.
-  - **The narrowing turned the expectation into the rule.** A name that is not valid UTF-8 has
-    no wire form at all: the producer does not publish it and the grammar refuses such a key.
-    Such a name can only be created on a byte-name filesystem (APFS accepts only valid UTF-8,
-    NTFS stores UTF-16), and both surfaces that address a path here are UTF-8 — the JSON API's
-    `relativePath` and the text `.kinhive-select` — so replicating one would produce a file no
-    client could select, free, restore or resolve.
+  - **The narrowing turned the expectation into the rule.** A name that is not valid UTF-8 has no wire form at all: the producer does not publish it and the grammar refuses such a key. Such a name can only be created on a byte-name filesystem (APFS accepts only valid UTF-8, NTFS stores UTF-16), and both surfaces that address a path here are UTF-8 — the JSON API's `relativePath` and the text `.kinhive-select` — so replicating one would produce a file no client could select, free, restore or resolve.
   - iroh-docs keys are already bytes, so this costs nothing on the wire. The cost falls on the consumer code: replace `from_utf8_lossy` (D3) with a byte path type.
-  - Display uses lossy UTF-8 for logs and UI only (`SafeRelativePath::to_display`), never for key
-    or path construction. There is no warning to attach to such a name: nothing is accepted, so
-    there is nothing to warn about.
+  - Display uses lossy UTF-8 for logs and UI only (`SafeRelativePath::to_display`), never for key or path construction. There is no warning to attach to such a name: nothing is accepted, so there is nothing to warn about.
 - **Windows producers** encode UTF-16 as UTF-8. Unpaired surrogates, which NTFS allows, use WTF-8 so they round-trip. This is how Rust's `OsStr` on Windows behaves internally (verified via std docs: `OsStrExt::encode_wide`/WTF-8 is the documented internal representation; exposing it requires `os_str_bytes`-style handling — **to verify** which stable API to use).
 
 ### 1.2 Separators
@@ -282,19 +242,19 @@ the mechanism that closed it.
 
 ### 1.4 Per-OS unrepresentable names and the reversible mapping
 
-| Wire segment                                                                           | Linux                       | macOS                                           | Windows / NTFS / exFAT / SMB to a Windows server            | Mapping on an incapable receiver                                                                                                                                                                                                                                                                                               |
-| -------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `a:b`                                                                                  | OK                          | OK, though Finder shows `/` and `:` swapped     | **Unsafe.** It opens NTFS ADS `a`, stream `b`.              | `a\u{F03A}b` (PUA)                                                                                                                                                                                                                                                                                                             |
-| `a\b`                                                                                  | OK                          | OK                                              | **Unsafe.** It is a separator.                              | `a\u{F05C}b`                                                                                                                                                                                                                                                                                                                   |
-| `*?"<>\|`                                                                              | OK                          | OK                                              | Invalid                                                     | `U+F000 + byte` (see note on the Cygwin/WSL scheme below)                                                                                                                                                                                                                                                                      |
-| Control characters 0x01-0x1F                                                           | OK                          | OK                                              | Invalid                                                     | `U+F000 + byte`                                                                                                                                                                                                                                                                                                                |
-| A trailing `.` or ` `                                                                  | OK                          | OK                                              | Silently stripped by Win32, which **aliases** `a.` with `a` | The last char is mapped to `U+F02E` / `U+F020`                                                                                                                                                                                                                                                                                 |
-| `CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`, also with any extension, also `COM¹²³` | OK                          | OK                                              | A device name. Writing it opens the device.                 | The first char is mapped to its PUA form; see the open question on the encoding below                                                                                                                                                                                                                                          |
-| Case-variant siblings (`A.txt`, `a.txt`)                                               | OK                          | Collides on case-insensitive APFS (the default) | Collides                                                    | Alias the second one: `a (case conflict 1).txt` plus a table row                                                                                                                                                                                                                                                               |
-| NFC/NFD-variant siblings                                                               | OK                          | Collides                                        | OK on NTFS, which is not normalization-insensitive          | Alias as above                                                                                                                                                                                                                                                                                                                 |
-| Path longer than 260 UTF-16 units                                                      | OK up to PATH_MAX 4096      | OK up to 1024                                   | Fails without the `\\?\` prefix or `LongPathsEnabled`       | Use `\\?\`-prefixed APIs internally. Rust std handles this for absolute paths (to verify for our call sites). If it still fails, record it as not materialized with reason `UnrepresentableName`.                                                                                                                              |
-| Segment longer than 255 bytes, or 255 UTF-16 units                                     | ext4 has a 255-_byte_ limit | 255 UTF-16 units                                | 255 UTF-16 units                                            | The grammar refuses a segment over 1020 bytes as `SafePathError::TooLong` before materialization (DOC-KEY-003); a shorter wire segment the local filesystem still refuses (`ENAMETOOLONG`) is `UnrepresentableName`. The raised limit is what makes a 255-UTF-16-unit Windows name — up to 765 UTF-8 bytes — shareable at all. |
-| Non-UTF-8 bytes                                                                        | Refused at the wire         | Refused at the wire                             | Refused at the wire                                         | Not a per-OS mapping at all: the grammar rejects the bytes with `SafePathError::NonUtf8` (2026-11-15, PR #490), so no receiver ever sees them and the per-OS columns are moot.                                                                                                                                                 |
+| Wire segment | Linux | macOS | Windows / NTFS / exFAT / SMB to a Windows server | Mapping on an incapable receiver |
+| --- | --- | --- | --- | --- |
+| `a:b` | OK | OK, though Finder shows `/` and `:` swapped | **Unsafe.** It opens NTFS ADS `a`, stream `b`. | `a\u{F03A}b` (PUA) |
+| `a\b` | OK | OK | **Unsafe.** It is a separator. | `a\u{F05C}b` |
+| `*?"<>\|` | OK | OK | Invalid | `U+F000 + byte` (see note on the Cygwin/WSL scheme below) |
+| Control characters 0x01-0x1F | OK | OK | Invalid | `U+F000 + byte` |
+| A trailing `.` or ` ` | OK | OK | Silently stripped by Win32, which **aliases** `a.` with `a` | The last char is mapped to `U+F02E` / `U+F020` |
+| `CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`, also with any extension, also `COM¹²³` | OK | OK | A device name. Writing it opens the device. | The first char is mapped to its PUA form; see the open question on the encoding below |
+| Case-variant siblings (`A.txt`, `a.txt`) | OK | Collides on case-insensitive APFS (the default) | Collides | Alias the second one: `a (case conflict 1).txt` plus a table row |
+| NFC/NFD-variant siblings | OK | Collides | OK on NTFS, which is not normalization-insensitive | Alias as above |
+| Path longer than 260 UTF-16 units | OK up to PATH_MAX 4096 | OK up to 1024 | Fails without the `\\?\` prefix or `LongPathsEnabled` | Use `\\?\`-prefixed APIs internally. Rust std handles this for absolute paths (to verify for our call sites). If it still fails, record it as not materialized with reason `UnrepresentableName`. |
+| Segment longer than 255 bytes, or 255 UTF-16 units | ext4 has a 255-_byte_ limit | 255 UTF-16 units | 255 UTF-16 units | The grammar refuses a segment over 1020 bytes as `SafePathError::TooLong` before materialization (DOC-KEY-003); a shorter wire segment the local filesystem still refuses (`ENAMETOOLONG`) is `UnrepresentableName`. The raised limit is what makes a 255-UTF-16-unit Windows name — up to 765 UTF-8 bytes — shareable at all. |
+| Non-UTF-8 bytes | Refused at the wire | Refused at the wire | Refused at the wire | Not a per-OS mapping at all: the grammar rejects the bytes with `SafePathError::NonUtf8` (2026-11-15, PR #490), so no receiver ever sees them and the per-OS columns are moot. |
 
 **PUA mapping prior art:**
 
@@ -374,26 +334,26 @@ The model has two layers.
 - **The wire layer (OS-independent, hard reject):** it rejects anything that is a traversal or an absolute path _in the generic `/` model_.
 - **The materialization layer (OS-specific, never hard reject except for genuine escapes):** it guarantees that the bytes handed to the OS cannot be _reinterpreted_ by that OS as anything other than "one plain component, under this directory handle".
 
-| Vector                                                                              | OS                                          | Layer           | Handling                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------------------------------------- | ------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `..` segment                                                                        | all                                         | wire            | Reject (R2).                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Leading `/`                                                                         | all                                         | wire            | Reject.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| NUL                                                                                 | all                                         | wire            | Reject (C APIs truncate at NUL).                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `C:foo`, `C:\x`, `\\server\share`, `\\?\C:\`, `\\.\PhysicalDrive0`                  | Windows                                     | materialization | On the wire these are legal single segments, because `\` and `:` are ordinary bytes. On Windows, `:` and `\` are **always PUA-mapped before reaching any Win32 or NT API**, so a drive, UNC or device prefix cannot form. They are not rejected, which keeps the owner goal: a Linux user may have a file literally named `C:foo`.                                                                                                                                            |
-| NTFS ADS `file:stream`, `file::$DATA`                                               | Windows                                     | materialization | `:` is mapped, so no ADS can be addressed.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Trailing dot or space (`a.` aliasing `a`; `.. ` aliasing `..`!)                     | Windows                                     | materialization | Mapped (`U+F02E`/`U+F020`). Note that `.. ` and `... ` are **traversal on Win32**, because the trailing dots and spaces are stripped to `..`. The mapping neutralises this; it is the most important Windows rule.                                                                                                                                                                                                                                                            |
-| DOS device names (`CON`, `NUL.txt`, `COM1`, `CONIN$`, `CONOUT$`)                    | Windows                                     | materialization | Mapped, so writes to devices are impossible.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 8.3 short names (`PROGRA~1`)                                                        | Windows                                     | materialization | A wire name `FOO~1` may alias an existing long name on volumes with 8.3 generation. Inside the root this is an integrity issue, not an escape. Mitigation: before creating `X~N` names on such volumes, check that an existing sibling's short name does not equal X~N. If one does, alias with a conflict suffix. cap-std rejects nothing here; the check is ours (**to verify** whether `GetShortPathNameW` is needed or whether `FILE_ID` comparison after open suffices). |
-| Junctions, reparse points, symlinks inside the root                                 | Windows                                     | materialization | Open every component with `FILE_FLAG_OPEN_REPARSE_POINT` and refuse to traverse reparse points. cap-std's Windows backend does this per component (to verify that its flag usage covers junctions and not only symlinks).                                                                                                                                                                                                                                                     |
-| Symlinks inside the root pointing out                                               | Linux, macOS                                | materialization | `openat2(RESOLVE_BENEATH)` on Linux, or cap-std's manual per-component resolution elsewhere.                                                                                                                                                                                                                                                                                                                                                                                  |
-| Symlinks inside the root pointing inside                                            | all                                         | materialization | **Decided (owner, 2026-11-12): do not follow any symlink during materialization** (`RESOLVE_NO_SYMLINKS`); an existing symlink at a target or parent is a conflict and warns. Not a containment call — the cage holds either way under DOC-KEY-007 — but a path-keyed mirror cannot carry two keys for one inode. Rationale and consequences: Open Questions 1.                                                                                                               |
-| Hardlinks to outside files (D6)                                                     | Linux, macOS, NTFS                          | materialization | Always write through a temp file in the same directory, `fsync`, and then `renameat` over the target, so the hardlinked inode is never modified. For deletes, an `unlinkat` of the link is harmless.                                                                                                                                                                                                                                                                          |
-| Case or Unicode folding making `A/x` land in an existing `a/`                       | macOS, Windows, case-insensitive SMB or ZFS | materialization | This is not an escape, because both are inside the root. It is handled as a collision alias. **R7** (no app state inside the mirror root) keeps this harmless.                                                                                                                                                                                                                                                                                                                |
-| HFS+ ignorable code points (U+200C etc.)                                            | macOS                                       | materialization | Same as above: integrity, not an escape, under R7.                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| TOCTOU (directory swapped for a symlink between check and use, D7)                  | all                                         | materialization | Eliminated by handle-relative operations (§4).                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Mount points or bind mounts inside the root                                         | Linux, NAS                                  | materialization | Crossing into another mount is not an escape _of the path namespace_, but it may surprise users, for example Docker volumes nested in the root. Optional `RESOLVE_NO_XDEV`; see Open Questions.                                                                                                                                                                                                                                                                               |
-| `@eaDir`, `#recycle`, `#snapshot`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `.zfs/` | NAS, desktops                               | producer and UX | These are not cage issues. Default producer-side ignore suggestions are shown at share creation, as a warning with one-click "exclude" (§5). On the **receiver**, writing into `.zfs/` or `#snapshot` would fail with read-only errors, which become warnings.                                                                                                                                                                                                                |
-| Very long or deeply nested paths (resource exhaustion)                              | all                                         | wire            | Wire bounds (total bytes, segment bytes, depth). A depth limit is new; propose 256.                                                                                                                                                                                                                                                                                                                                                                                           |
+| Vector | OS | Layer | Handling |
+| --- | --- | --- | --- |
+| `..` segment | all | wire | Reject (R2). |
+| Leading `/` | all | wire | Reject. |
+| NUL | all | wire | Reject (C APIs truncate at NUL). |
+| `C:foo`, `C:\x`, `\\server\share`, `\\?\C:\`, `\\.\PhysicalDrive0` | Windows | materialization | On the wire these are legal single segments, because `\` and `:` are ordinary bytes. On Windows, `:` and `\` are **always PUA-mapped before reaching any Win32 or NT API**, so a drive, UNC or device prefix cannot form. They are not rejected, which keeps the owner goal: a Linux user may have a file literally named `C:foo`. |
+| NTFS ADS `file:stream`, `file::$DATA` | Windows | materialization | `:` is mapped, so no ADS can be addressed. |
+| Trailing dot or space (`a.` aliasing `a`; `.. ` aliasing `..`!) | Windows | materialization | Mapped (`U+F02E`/`U+F020`). Note that `.. ` and `... ` are **traversal on Win32**, because the trailing dots and spaces are stripped to `..`. The mapping neutralises this; it is the most important Windows rule. |
+| DOS device names (`CON`, `NUL.txt`, `COM1`, `CONIN$`, `CONOUT$`) | Windows | materialization | Mapped, so writes to devices are impossible. |
+| 8.3 short names (`PROGRA~1`) | Windows | materialization | A wire name `FOO~1` may alias an existing long name on volumes with 8.3 generation. Inside the root this is an integrity issue, not an escape. Mitigation: before creating `X~N` names on such volumes, check that an existing sibling's short name does not equal X~N. If one does, alias with a conflict suffix. cap-std rejects nothing here; the check is ours (**to verify** whether `GetShortPathNameW` is needed or whether `FILE_ID` comparison after open suffices). |
+| Junctions, reparse points, symlinks inside the root | Windows | materialization | Open every component with `FILE_FLAG_OPEN_REPARSE_POINT` and refuse to traverse reparse points. cap-std's Windows backend does this per component (to verify that its flag usage covers junctions and not only symlinks). |
+| Symlinks inside the root pointing out | Linux, macOS | materialization | `openat2(RESOLVE_BENEATH)` on Linux, or cap-std's manual per-component resolution elsewhere. |
+| Symlinks inside the root pointing inside | all | materialization | **Decided (owner, 2026-11-12): do not follow any symlink during materialization** (`RESOLVE_NO_SYMLINKS`); an existing symlink at a target or parent is a conflict and warns. Not a containment call — the cage holds either way under DOC-KEY-007 — but a path-keyed mirror cannot carry two keys for one inode. Rationale and consequences: Open Questions 1. |
+| Hardlinks to outside files (D6) | Linux, macOS, NTFS | materialization | Always write through a temp file in the same directory, `fsync`, and then `renameat` over the target, so the hardlinked inode is never modified. For deletes, an `unlinkat` of the link is harmless. |
+| Case or Unicode folding making `A/x` land in an existing `a/` | macOS, Windows, case-insensitive SMB or ZFS | materialization | This is not an escape, because both are inside the root. It is handled as a collision alias. **R7** (no app state inside the mirror root) keeps this harmless. |
+| HFS+ ignorable code points (U+200C etc.) | macOS | materialization | Same as above: integrity, not an escape, under R7. |
+| TOCTOU (directory swapped for a symlink between check and use, D7) | all | materialization | Eliminated by handle-relative operations (§4). |
+| Mount points or bind mounts inside the root | Linux, NAS | materialization | Crossing into another mount is not an escape _of the path namespace_, but it may surprise users, for example Docker volumes nested in the root. Optional `RESOLVE_NO_XDEV`; see Open Questions. |
+| `@eaDir`, `#recycle`, `#snapshot`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `.zfs/` | NAS, desktops | producer and UX | These are not cage issues. Default producer-side ignore suggestions are shown at share creation, as a warning with one-click "exclude" (§5). On the **receiver**, writing into `.zfs/` or `#snapshot` would fail with read-only errors, which become warnings. |
+| Very long or deeply nested paths (resource exhaustion) | all | wire | Wire bounds (total bytes, segment bytes, depth). A depth limit is new; propose 256. |
 
 - **"Dangerous to other peers"** means only: making a peer write outside its root, or making it address a device or stream. Every such vector is either a wire reject (`..`, `/`, NUL) or neutralised by mandatory mapping on the OS where it is meaningful (`:`, `\`, trailing dot or space, device names).
 - **No legitimate name on any OS is hard-rejected.** A Windows user can create none of the rejected forms; a Linux or macOS user can create none of `..`, `/`-in-name or NUL.
@@ -452,14 +412,11 @@ The model has two layers.
      - names that will be aliased on Windows or macOS;
      - case and normalization groups;
      - paths over 260 characters;
-     - NAS metadata dirs (`@eaDir`, `#recycle`, `.DS_Store`, `Thumbs.db`), with one-click "exclude".
-       Action: "Share anyway" (default), with optional rename suggestions. Nothing is blocked.
+     - NAS metadata dirs (`@eaDir`, `#recycle`, `.DS_Store`, `Thumbs.db`), with one-click "exclude". Action: "Share anyway" (default), with optional rename suggestions. Nothing is blocked.
   2. **Ongoing (sharer side).** New incompatible names produce a low-severity activity event `PortabilityWarning`, rate-limited and aggregated per directory.
   3. **Joiner side, at materialization.**
      - Each alias creates an activity event `MaterializedWithAlias { wire, local, reason }` and a row in a per-share **"Compatibility"** list. The list is persistent (fixing Nextcloud's missed-toast problem) and shows the original name, the local name and the reason.
-     - Unmaterializable entries appear as `NameNotMaterialized { wire, reason }` in the same
-       list, with `reason` one of `ContainmentRefused` or `UnrepresentableName`; a wire-bound
-       overflow never reaches this list because the grammar refuses it first. The data stays in the doc and blob store, so another replica can still get it, and the file can be downloaded via the UI or API.
+     - Unmaterializable entries appear as `NameNotMaterialized { wire, reason }` in the same list, with `reason` one of `ContainmentRefused` or `UnrepresentableName`; a wire-bound overflow never reaches this list because the grammar refuses it first. The data stays in the doc and blob store, so another replica can still get it, and the file can be downloaded via the UI or API.
   4. **Joiner side, at join time.** Before the first sync, the join pipeline (`handlers/join_pipeline.rs`) shows a summary such as "N files will be stored under different local names on this system", based on the probe and the manifest.
 - **Accepting risk:**
   - Accepting per share ("accept aliases for this share") hides the per-file events. The list stays available.
@@ -529,9 +486,7 @@ The model has two layers.
   - Add a one-time startup audit: scan `file:` keys, count v2 rejects per share, and log and record them as conflicts. Do not delete anything.
 - **Keys rejected today but valid in v2** (`a:b`, `a\b` written by a future fixed producer):
   - On upgraded receivers they start materializing. On non-upgraded receivers they keep being skipped with a conflict row, which is today's behavior. There is no data loss and no new hazard.
-- **Non-UTF-8 names are not in that set** (2026-11-15, PR #490): they never reached the old
-  parser at all — the producer's `to_string_lossy` had already replaced their bytes — and v2
-  refuses them at the grammar, so they have no wire form to migrate.
+- **Non-UTF-8 names are not in that set** (2026-11-15, PR #490): they never reached the old parser at all — the producer's `to_string_lossy` had already replaced their bytes — and v2 refuses them at the grammar, so they have no wire form to migrate.
 - **Producer change D1** (`a\b` was emitted as `a/b`):
   - An existing replica may hold `file:a/b` for a Linux file that is really named `a\b`.
   - After the upgrade, the producer emits `file:a\b` and deletes nothing, so `a/b` becomes orphaned on peers.

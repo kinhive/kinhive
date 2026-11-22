@@ -15,8 +15,7 @@ flowchart LR
     S --> I["Infrastructure\niroh, fs, sync"]
 ```
 
-Handlers own **protocol concerns** (request parsing, response building, status codes).
-Services own **business rules** (validation, orchestration, domain logic).
+Handlers own **protocol concerns** (request parsing, response building, status codes). Services own **business rules** (validation, orchestration, domain logic).
 
 ## Rules
 

@@ -7,9 +7,7 @@
 
 ## Story
 
-As a developer writing integration tests for multi-source download and content announcement,
-I want a reusable multi-peer test harness that stands up N in-process Iroh nodes with trust grants,
-so that tests can verify actual blob transfers between peers without mocking the network layer.
+As a developer writing integration tests for multi-source download and content announcement, I want a reusable multi-peer test harness that stands up N in-process Iroh nodes with trust grants, so that tests can verify actual blob transfers between peers without mocking the network layer.
 
 ## Problem
 

@@ -213,13 +213,7 @@ Call sequence (idle path): `IdleDetector::tick` (on a timer) → `run_compaction
 
 ## Implementation Outcome — Phase 3 (non-terminal snapshot fold)
 
-- `compact_active_streams` folds old pre-snapshot events of active streams into the
-  surviving snapshot; `compact_streams` runs it after the terminal pass, and
-  `run_compaction` (idle loop and `POST /api/admin/compact`) calls that.
-- `CompactionStats.streams_folded` reports the fold pass beside the terminal
-  `streams_compacted` count.
-- The "Out of Scope" line and the "deferred" consistency finding above describe the
-  Phase 1–2 increment only; Phase 3 is implemented, gated on
-  `EVENT_STREAM_RETENTION_DAYS` and the strict `> 200` old-pre-snapshot-event threshold.
-- Safeguard delivered: `packages/backend/tests/event_compaction.rs` proves folded-stream
-  replay equality with full replay and measures the retention/threshold gates.
+- `compact_active_streams` folds old pre-snapshot events of active streams into the surviving snapshot; `compact_streams` runs it after the terminal pass, and `run_compaction` (idle loop and `POST /api/admin/compact`) calls that.
+- `CompactionStats.streams_folded` reports the fold pass beside the terminal `streams_compacted` count.
+- The "Out of Scope" line and the "deferred" consistency finding above describe the Phase 1–2 increment only; Phase 3 is implemented, gated on `EVENT_STREAM_RETENTION_DAYS` and the strict `> 200` old-pre-snapshot-event threshold.
+- Safeguard delivered: `packages/backend/tests/event_compaction.rs` proves folded-stream replay equality with full replay and measures the retention/threshold gates.

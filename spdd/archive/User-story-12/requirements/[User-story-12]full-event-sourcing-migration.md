@@ -221,12 +221,12 @@ The event-sourcing infrastructure (domain reducers, `EventStore`, `DomainEvent` 
 
 ## Risk Assessment
 
-| Risk                                             | Mitigation                                                                                             |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| Data loss during migration                       | Phase D drops only legacy mutable access tables and tests fresh plus existing database migration paths |
-| Performance regression (event replay on startup) | Snapshot optimization in Phase B                                                                       |
-| Consistency bugs during cutover                  | Phase C moved production paths to strict event emission before Phase D table removal                   |
-| Event schema evolution                           | Append-only log with versioned `event_type` strings enables backward-compatible evolution              |
+| Risk | Mitigation |
+| --- | --- |
+| Data loss during migration | Phase D drops only legacy mutable access tables and tests fresh plus existing database migration paths |
+| Performance regression (event replay on startup) | Snapshot optimization in Phase B |
+| Consistency bugs during cutover | Phase C moved production paths to strict event emission before Phase D table removal |
+| Event schema evolution | Append-only log with versioned `event_type` strings enables backward-compatible evolution |
 
 ## Related Stories
 

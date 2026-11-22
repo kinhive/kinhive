@@ -1,11 +1,11 @@
 # Analysis — Self-Hosted Agentic Project Management
 
-| Field  | Value                                                                          |
-| ------ | ------------------------------------------------------------------------------ |
-| ID     | GGQPA-XXX-202605101330-[Analysis]-self-hosted-agentic-project-management       |
-| Story  | Self-hosted AI-first project management for SPDD and requirements backlog work |
-| Status | Analysis                                                                       |
-| Author | Sisyphus                                                                       |
+| Field | Value |
+| --- | --- |
+| ID | GGQPA-XXX-202605101330-[Analysis]-self-hosted-agentic-project-management |
+| Story | Self-hosted AI-first project management for SPDD and requirements backlog work |
+| Status | Analysis |
+| Author | Sisyphus |
 
 ---
 
@@ -45,16 +45,16 @@ The agent-management tool should therefore treat markdown requirements and SPDD 
 
 ## Evaluation Criteria
 
-| Criterion                 | Meaning                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------ |
-| Self-hosted/free platform | Can run without mandatory hosted subscription for the platform itself.               |
-| Provider flexibility      | Can use OpenAI/Codex, GitHub Copilot, OpenCode, Gemini, Claude Code, or custom CLIs. |
-| Backlog fit               | Can map tasks to requirements, GitHub issues, PRDs, local plans, or SPDD artifacts.  |
-| Isolation                 | Supports git worktrees, Docker, pods, or remote sandboxes for parallel work.         |
-| Progress visibility       | Shows logs, status, diffs, branches, PRs, or timelines.                              |
-| Human feedback            | Supports review, comments, reruns, or iterative task refinement.                     |
-| Operational weight        | Amount of infrastructure and workflow migration required.                            |
-| SPDD alignment            | Encourages plan, implementation, review, and prompt-artifact traceability.           |
+| Criterion | Meaning |
+| --- | --- |
+| Self-hosted/free platform | Can run without mandatory hosted subscription for the platform itself. |
+| Provider flexibility | Can use OpenAI/Codex, GitHub Copilot, OpenCode, Gemini, Claude Code, or custom CLIs. |
+| Backlog fit | Can map tasks to requirements, GitHub issues, PRDs, local plans, or SPDD artifacts. |
+| Isolation | Supports git worktrees, Docker, pods, or remote sandboxes for parallel work. |
+| Progress visibility | Shows logs, status, diffs, branches, PRs, or timelines. |
+| Human feedback | Supports review, comments, reruns, or iterative task refinement. |
+| Operational weight | Amount of infrastructure and workflow migration required. |
+| SPDD alignment | Encourages plan, implementation, review, and prompt-artifact traceability. |
 
 ## Comparison
 
@@ -332,15 +332,15 @@ Success criteria:
 
 ## Risks
 
-| Risk                      | Impact                                                                  | Mitigation                                                                   |
-| ------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Tool maturity             | Fast-moving tools may break or change agent integrations.               | Pilot with disposable tasks before adopting.                                 |
-| Hidden provider cost      | Free self-hosted platforms still consume model/API credits.             | Track model usage per run and prefer small tasks first.                      |
-| Weak task prompts         | Agents fail or make broad changes when requirements are underspecified. | Generate task prompts from SPDD artifacts with explicit acceptance criteria. |
-| Parallel branch conflicts | Multiple agents may touch the same files.                               | Use worktrees, one backlog item per branch, and avoid overlapping stories.   |
-| Review fatigue            | More agent PRs can overload human review.                               | Limit concurrency and require draft PRs until trust improves.                |
-| Secret exposure           | Agent containers may receive too many credentials.                      | Use least-privilege tokens and per-task credential injection.                |
-| SPDD drift                | Agent changes may bypass prompt/canvas updates.                         | Require SPDD sync in task completion criteria when behavior changes.         |
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Tool maturity | Fast-moving tools may break or change agent integrations. | Pilot with disposable tasks before adopting. |
+| Hidden provider cost | Free self-hosted platforms still consume model/API credits. | Track model usage per run and prefer small tasks first. |
+| Weak task prompts | Agents fail or make broad changes when requirements are underspecified. | Generate task prompts from SPDD artifacts with explicit acceptance criteria. |
+| Parallel branch conflicts | Multiple agents may touch the same files. | Use worktrees, one backlog item per branch, and avoid overlapping stories. |
+| Review fatigue | More agent PRs can overload human review. | Limit concurrency and require draft PRs until trust improves. |
+| Secret exposure | Agent containers may receive too many credentials. | Use least-privilege tokens and per-task credential injection. |
+| SPDD drift | Agent changes may bypass prompt/canvas updates. | Require SPDD sync in task completion criteria when behavior changes. |
 
 ## Recommendation
 
