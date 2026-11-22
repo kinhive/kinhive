@@ -3,30 +3,47 @@
 # top of the release this host records, write the new images into the
 # deployment's .env and recreate the stack from them.
 #
-# Both production services run on a read-only root filesystem
+# The production services run on a read-only root filesystem
 # (specs/deployment-security.md § "Container Surface", CONTAINER-003), so a
 # deploy cannot write a file into a running container. It replaces the image
 # instead: `FROM <recorded release digest>` plus the artifacts the operator
 # machine built, which keeps the entrypoint, the healthcheck and the base's
-# library set from the release the host already ran.
+# library set from the release the host already ran. A stack that is not the
+# read-only pair deploys the same way — the image replace path writes nothing
+# into a container either.
 #
 # Inputs (environment, set by scripts/hot-patch.sh):
 #   KINHIVE_HOTPATCH_STAGE   directory holding backend/{kinhive-backend,sql} and web/{src,public}
 #   KINHIVE_BUILD_SHA        commit the staged artifacts were built from
 #   KINHIVE_MIGRATIONS_DEST  absolute path the backend binary resolves SQL migrations from
 #   KINHIVE_DEPLOY_DIR       deployment directory (default /opt/kinhive)
+#   KINHIVE_COMPOSE_FILE     compose file the stack runs (default
+#                            docker-compose.prod.yml; relative to the deployment
+#                            directory, or absolute)
+#   KINHIVE_DOCKER           docker invocation prefix, split on whitespace
+#                            (default docker). A packaged docker may accept only
+#                            its absolute binary path under `sudo -n`, so the
+#                            value is a whole argv prefix such as
+#                            "sudo -n /usr/local/bin/docker".
+#   KINHIVE_ALLOW_TAG_BASE   =1 lets a non-:latest tag pinned in .env be the
+#                            build base when the image is present on this host
 #
 # The recorded base is the release digest from deploy-state.json, or a digest in
-# .env when the record has none. A host that records no digest refuses the
-# deploy: basing on `:latest` or on the previous hot-patch image would silently
-# change what runs.
+# .env when the record has none. A host that records neither refuses the deploy:
+# basing on `:latest` or on the previous hot-patch image would silently change
+# what runs. A stack that pins locally built images by tag has no digest record
+# at all; KINHIVE_ALLOW_TAG_BASE=1 is the explicit opt-in that accepts its
+# pinned non-:latest tag instead.
 set -euo pipefail
 
 DEPLOY_DIR="${KINHIVE_DEPLOY_DIR:-/opt/kinhive}"
 STAGE="${KINHIVE_HOTPATCH_STAGE:-/tmp/kinhive-hotpatch}"
 SHA="${KINHIVE_BUILD_SHA:?KINHIVE_BUILD_SHA is required}"
 MIGRATIONS_DEST="${KINHIVE_MIGRATIONS_DEST:?KINHIVE_MIGRATIONS_DEST is required}"
-COMPOSE_FILE="$DEPLOY_DIR/docker-compose.prod.yml"
+case "${KINHIVE_COMPOSE_FILE:-docker-compose.prod.yml}" in
+    /*) COMPOSE_FILE="$KINHIVE_COMPOSE_FILE" ;;
+    *) COMPOSE_FILE="$DEPLOY_DIR/${KINHIVE_COMPOSE_FILE:-docker-compose.prod.yml}" ;;
+esac
 ENV_FILE="$DEPLOY_DIR/.env"
 STATE_FILE="$DEPLOY_DIR/deploy-state.json"
 SHORT="${SHA:0:12}"
@@ -36,6 +53,11 @@ die() {
     exit 1
 }
 
+# Split once: the value is an argv prefix (e.g. "sudo -n /usr/local/bin/docker"),
+# so every call site below quotes "${DOCKER[@]}".
+read -r -a DOCKER <<< "${KINHIVE_DOCKER:-docker}"
+[ "${#DOCKER[@]}" -gt 0 ] || die "KINHIVE_DOCKER must name a docker invocation"
+
 [ -f "$COMPOSE_FILE" ] || die "$COMPOSE_FILE not found (wrong deployment directory?)"
 [ -f "$ENV_FILE" ] || die "$ENV_FILE not found — deploy the host with scripts/release.sh first"
 [ -x "$STAGE/backend/kinhive-backend" ] || die "no backend binary in $STAGE/backend"
@@ -43,12 +65,16 @@ die() {
 case "$MIGRATIONS_DEST" in
     *[[:space:]]*) die "KINHIVE_MIGRATIONS_DEST must not contain whitespace ($MIGRATIONS_DEST)" ;;
 esac
-command -v docker >/dev/null 2>&1 || die "docker is not installed on this host"
+docker_bin="${DOCKER[${#DOCKER[@]} - 1]}"
+case "$docker_bin" in
+    */*) [ -x "$docker_bin" ] || die "$docker_bin is not executable on this host (KINHIVE_DOCKER=${DOCKER[*]})" ;;
+    *) command -v "$docker_bin" >/dev/null 2>&1 || die "$docker_bin is not installed on this host" ;;
+esac
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-compose() { (cd "$DEPLOY_DIR" && docker compose -f "$COMPOSE_FILE" "$@"); }
+compose() { (cd "$DEPLOY_DIR" && "${DOCKER[@]}" compose -f "$COMPOSE_FILE" "$@"); }
 
 env_value() { # <name> — the value of KEY in the deployment .env, empty when absent
     sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$ENV_FILE" | tail -n1 |
@@ -70,8 +96,9 @@ print((record.get("current") or {}).get(sys.argv[2]) or "")
 PY
 }
 
-recorded_digest() { # <backend|web> — the release digest this host runs
-    local service="$1" var field candidate absent=""
+recorded_base() { # <backend|web> — the release digest this host runs; under
+                  # KINHIVE_ALLOW_TAG_BASE=1, a pinned non-:latest tag from .env
+    local service="$1" var field candidate absent="" tag_hint=""
     case "$service" in
         backend) var=KINHIVE_BACKEND_IMAGE ; field=backend_image ;;
         web) var=KINHIVE_WEB_IMAGE ; field=web_image ;;
@@ -81,7 +108,7 @@ recorded_digest() { # <backend|web> — the release digest this host runs
         [ -n "$candidate" ] || continue
         case "$candidate" in
             *@sha256:*)
-                if docker image inspect "$candidate" >/dev/null 2>&1; then
+                if "${DOCKER[@]}" image inspect "$candidate" >/dev/null 2>&1; then
                     printf '%s' "$candidate"
                     return 0
                 fi
@@ -89,12 +116,34 @@ recorded_digest() { # <backend|web> — the release digest this host runs
                 ;;
         esac
     done
-    die "$service: the host records no release digest that is present on this host${absent:+ (the record names $absent, which was not pulled)} — deploy a release with scripts/release.sh first"
+    if [ "${KINHIVE_ALLOW_TAG_BASE:-0}" = 1 ]; then
+        candidate="$(env_value "$var")"
+        if [ -n "$candidate" ]; then
+            # The tag sits after the last ':' of the last path segment; a bare
+            # name resolves to :latest. A moving tag changes what runs under an
+            # unchanged record — the property the digest buys — so only a pinned
+            # tag that exists on this host is an acceptable base.
+            local leaf="${candidate##*/}"
+            case "$leaf" in
+                *:*) leaf="${leaf##*:}" ;;
+                *) leaf=latest ;;
+            esac
+            if [ "$leaf" = latest ]; then
+                tag_hint="$var pins $candidate — KINHIVE_ALLOW_TAG_BASE accepts only a pinned non-:latest tag"
+            elif "${DOCKER[@]}" image inspect "$candidate" >/dev/null 2>&1; then
+                printf '%s' "$candidate"
+                return 0
+            else
+                tag_hint="$var pins $candidate, which is not present on this host"
+            fi
+        fi
+    fi
+    die "$service: the host records no release digest that is present on this host${absent:+ (the record names $absent, which was not pulled)}${tag_hint:+; $tag_hint} — the record lives in $STATE_FILE and the image pins in $ENV_FILE; deploy a release with scripts/release.sh first"
 }
 
 build_backend_image() {
     local base ctx tag
-    base=$(recorded_digest backend) || exit 1
+    base=$(recorded_base backend) || exit 1
     ctx="$WORK/backend"
     mkdir -p "$ctx"
     cp "$STAGE/backend/kinhive-backend" "$ctx/kinhive-backend"
@@ -108,14 +157,14 @@ build_backend_image() {
         printf 'COPY migrations %s\n' "$MIGRATIONS_DEST"
     } >"$ctx/Dockerfile"
     tag="kinhive-backend:hotpatch-$SHORT"
-    echo "==> building $tag from ${base##*/}"
-    docker build --quiet --tag "$tag" "$ctx" >/dev/null
-    BACKEND_IMAGE=$(docker inspect -f '{{.Id}}' "$tag")
+    echo "==> building $tag from $base"
+    "${DOCKER[@]}" build --quiet --tag "$tag" "$ctx" >/dev/null
+    BACKEND_IMAGE=$("${DOCKER[@]}" inspect -f '{{.Id}}' "$tag")
 }
 
 build_web_image() {
     local base ctx tag
-    base=$(recorded_digest web) || exit 1
+    base=$(recorded_base web) || exit 1
     ctx="$WORK/web"
     mkdir -p "$ctx"
     cp -r "$STAGE/web/src" "$STAGE/web/public" "$ctx/"
@@ -125,9 +174,9 @@ build_web_image() {
         printf 'COPY public /app/packages/web/public\n'
     } >"$ctx/Dockerfile"
     tag="kinhive-web:hotpatch-$SHORT"
-    echo "==> building $tag from ${base##*/}"
-    docker build --quiet --tag "$tag" "$ctx" >/dev/null
-    WEB_IMAGE=$(docker inspect -f '{{.Id}}' "$tag")
+    echo "==> building $tag from $base"
+    "${DOCKER[@]}" build --quiet --tag "$tag" "$ctx" >/dev/null
+    WEB_IMAGE=$("${DOCKER[@]}" inspect -f '{{.Id}}' "$tag")
 }
 
 record_image() { # <var> <image id> — update the key in place, or append it
@@ -144,7 +193,7 @@ wait_healthy() { # <service> — poll the compose healthcheck, dump logs on fail
     for i in $(seq 1 90); do
         cid=$(compose ps -q "$service" 2>/dev/null | head -n1) || cid=""
         if [ -n "$cid" ]; then
-            status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null) || status=""
+            status=$("${DOCKER[@]}" inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null) || status=""
             [ "$status" = healthy ] && {
                 echo "OK: $service healthy"
                 return 0
@@ -152,7 +201,7 @@ wait_healthy() { # <service> — poll the compose healthcheck, dump logs on fail
         fi
         sleep 2
     done
-    [ -n "$cid" ] && docker logs --tail 20 "$cid" >&2 2>&1
+    [ -n "$cid" ] && "${DOCKER[@]}" logs --tail 20 "$cid" >&2 2>&1
     die "$service did not become healthy within 180s (last status: ${status:-unknown})"
 }
 
@@ -178,7 +227,7 @@ probe_api() {
     # daemon). Ask the web container itself — the same route the deploy gate uses.
     cid=$(compose ps -q web 2>/dev/null | head -n1) || cid=""
     if [ -n "$cid" ]; then
-        code=$(docker exec "$cid" "${KINHIVE_NODE_BIN:-/nodejs/bin/node}" -e '
+        code=$("${DOCKER[@]}" exec "$cid" "${KINHIVE_NODE_BIN:-/nodejs/bin/node}" -e '
 fetch(`http://127.0.0.1:${process.env.WEB_PORT}/api/nodeInfo`)
     .then((res) => process.stdout.write(String(res.status)))
     .catch(() => process.stdout.write("0"));
@@ -194,8 +243,8 @@ prune_previous_tags() {
     local repo="$1" keep="$2" ref
     while read -r ref; do
         [ "$ref" = "$keep" ] && continue
-        docker image rm "$ref" >/dev/null 2>&1 || true
-    done < <(docker images --format '{{.Repository}}:{{.Tag}}' "$repo" 2>/dev/null | grep ':hotpatch-' || true)
+        "${DOCKER[@]}" image rm "$ref" >/dev/null 2>&1 || true
+    done < <("${DOCKER[@]}" images --format '{{.Repository}}:{{.Tag}}' "$repo" 2>/dev/null | grep ':hotpatch-' || true)
 }
 
 build_backend_image

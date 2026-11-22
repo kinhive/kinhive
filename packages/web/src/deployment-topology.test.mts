@@ -405,10 +405,19 @@ describe("container surface", () => {
 	it("deploys a host-built image instead of writing into a container", () => {
 		const hotPatch = readRepoFile("scripts/hot-patch.sh");
 		const remote = readRepoFile("scripts/hot-patch-remote.sh");
+		// Docker may be addressed through the KINHIVE_DOCKER argv prefix (a
+		// packaged docker accepts only its absolute path under `sudo -n`), so the
+		// host-side call sites read `"${DOCKER[@]}" <verb>`. Normalise the prefix
+		// back to `docker`, or neither the prohibitions below nor the build would
+		// see a call made through it.
+		const commands = `${hotPatch}\n${remote}`.replaceAll(
+			'"${DOCKER[@]}"',
+			"docker",
+		);
 		// A read-only rootfs refuses the write the previous hot-patch made.
-		expect(`${hotPatch}\n${remote}`).not.toMatch(/docker cp/);
-		expect(`${hotPatch}\n${remote}`).not.toMatch(/docker restart/);
-		expect(remote).toMatch(/docker build/);
+		expect(commands).not.toMatch(/docker cp/);
+		expect(commands).not.toMatch(/docker restart/);
+		expect(commands).toMatch(/docker build/);
 		// The base is the release digest the host records, never a tag.
 		expect(remote).toMatch(/@sha256:/);
 		// The binary reports the commit it was built from through /api/nodeInfo.

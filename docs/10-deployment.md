@@ -478,7 +478,7 @@ The loop:
 4. writes the two image IDs into the deployment's `.env` and runs `docker compose up -d`;
 5. waits for both compose healthchecks, probes `/api/nodeInfo` through the web port, and runs `deploy-gate.sh`.
 
-No step writes into a running container — a read-only rootfs refuses that write, and the gate's `binary` check now compares the running binary with an image that contains it. The base is always the recorded release digest (`deploy-state.json`, or a digest in `.env`), never `:latest` and never the previous hot-patch image; a host that records no digest refuses the loop. The loop is about two minutes with a warm cargo cache.
+No step writes into a running container — a read-only rootfs refuses that write, and the gate's `binary` check now compares the running binary with an image that contains it. The base is always the recorded release digest (`deploy-state.json`, or a digest in `.env`), never `:latest` and never the previous hot-patch image; a host that records no digest refuses the loop unless it opted in to a pinned tag base (`KINHIVE_ALLOW_TAG_BASE`, below). The loop is about two minutes with a warm cargo cache.
 
 `.env` holds `sha256:<image id>` after a hot-patch, because a locally built image carries no `RepoDigests`. `deploy-state.json` is left alone: it still describes the last released deploy, which is what `scripts/release.sh status` reports and what a rollback returns to. A full deploy re-resolves a released tag and overwrites `.env` with its digests (§ Releasing images), which returns the host to a released image.
 
@@ -492,4 +492,12 @@ rustup target add x86_64-unknown-linux-musl
 
 `HOTPATCH_TARGET=gnu` switches to a libc-linked build (only works when the container glibc is new enough).
 
-Host data is read from the private inventory (`<private-inventory>`, override with `MIKRUS_INVENTORY`); nothing in this repository names a host.
+### A stack that is not the production pair
+
+A target that does not run the read-only pair — for example a writable-rootfs stack with its own compose file and images pinned by tag — hot-patches through three host-side knobs, which `scripts/hot-patch.sh` forwards to the remote run and to `--local` when set:
+
+- `KINHIVE_COMPOSE_FILE` — the compose file the stack runs (default `docker-compose.prod.yml`, relative to the deployment directory; absolute paths work too).
+- `KINHIVE_DOCKER` — the docker invocation prefix, split on whitespace (default `docker`). A packaged docker may accept only its absolute binary path under `sudo -n`, so the value is a whole argv prefix such as `sudo -n /usr/local/bin/docker`.
+- `KINHIVE_ALLOW_TAG_BASE=1` — accepts a tag pinned in `.env` as the build base when the image is present on the host and the tag is not `:latest`. The digest rule stays the default: it is what keeps a moved tag from silently changing what runs, so the tag path is an explicit opt-in rather than a fallback. `deploy-state.json` is untouched either way — the hot-patch stays the last writer of `.env`.
+
+Host data is read from the private inventory (`<private-inventory>`, override with `MIKRUS_INVENTORY`); nothing in this repository names a host. The disclosure policy behind that rule (owner decision): the repository, its issues and its PRs may say that deployments run on mikr.us VPS hosts and on a Synology NAS owner node, and may state a rationale tied to a product condition — "a packaged docker accepts only its absolute binary path under `sudo -n`" is the reason `KINHIVE_DOCKER` takes a whole argv prefix. They never carry host names, public IPs, domain names, OS build identifiers or package versions tied to one machine; LAN IPs are permitted but not needed.
