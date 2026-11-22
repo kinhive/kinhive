@@ -10,6 +10,9 @@ this file uses that vocabulary without restating it.
 
 ## What a backup peer may hold and re-offer
 
+Two uses drive the pull-only level: a copy kept for safekeeping on a trusted
+peer, and an extra place to pull the same bytes from on an untrusted one.
+
 - **Bytes, not keys.** A backup peer holds ciphertext it cannot read. No
   authority ever passes through it — it can grant nothing, in the Space it
   mirrors or anywhere else.
@@ -17,6 +20,10 @@ this file uses that vocabulary without restating it.
   safekeeping is not a lesser read and not a permission asked for each time: a
   peer may fetch the bytes and keep them without ever receiving what decrypts
   them.
+- **Pull-only holding is a choice, not a ceiling.** A peer that could read may
+  still keep and offer a copy as bytes alone — the whole Space or pieces of it
+  — without ever using what decrypts it: pull-only says what a peer does, not
+  what it may.
 - **The copy is a copy.** Holding a Space's bytes brings nothing of the Space
   with them: not membership — that still begins with an invitation — not a say
   in its history, not a share of its owner's authority.
@@ -24,23 +31,31 @@ this file uses that vocabulary without restating it.
   serve them onward; whether it actually serves is its own switch — a choice it
   makes and can unmake — never a second permission the owner grants.
 - **A copy has no guest list.** Serving checks no grant: whoever holds bytes may
-  offer them to whoever asks, and the only gate on a copy's onward flow is
-  refusal — the deny entries a holder has seen — never a permission each server
-  must hold. _(derived — needs owner confirmation)_
+  offer them to whoever asks, and which requests it answers is its own choice,
+  made on the same basis a reader's is. The only gate on a copy's onward flow
+  is refusal — the deny entries a holder has seen — never a permission each
+  server must hold.
 - **A copy can come home.** The same offer that carried the bytes out can carry
   them back: a backup peer can serve the owner's own side again, and needs
-  nothing extra to do it. _(derived — needs owner confirmation)_
+  nothing extra to do it.
 - **Holding never becomes sharing.** A pull-only peer can mirror its copy but
-  cannot pass the content on as a share: starting a new Space needs read, and
-  holding ciphertext is not read.
+  cannot pass the content on as a share: sharing content needs read, and
+  holding ciphertext is not read. The most it could seed a new Space with is
+  the same ciphertext as an unnamed blob — a mirror under a new name, never a
+  share of the content.
+- **A backup is offered, not asked for.** A copy arrangement starts with the
+  peer that will hold it offering space — "you may keep bytes with me" — never
+  with the owner requesting it; the consent is the holder's either way.
 
 ## How availability survives the owner's absence
 
 - **In an owned Space, availability is the owner's policy.** A grant renews at a
-  bounded interval while the owner's side answers for it; when the owner's side
-  stops answering, the holder lets the grant go — it stops using it, serving it
-  and renewing it — and a mirrored copy stops being served. An owned Space's
-  reachability ends with the side that answered for it.
+  bounded interval while the owner's side answers for it; the bound doubles as
+  the signal of absence — a lapse is how a holder learns the side answering may
+  be gone. On it the holder lets the grant go — it stops using it, serving it
+  and renewing it — a mirrored copy stops being served, and what it still holds
+  is its own to keep or clear. An owned Space's reachability ends with the side
+  that answered for it.
 - **Holding a copy never stands in for the owner.** Backup peers keep bytes
   alive; they cannot keep an owned Space governed. When the owner is gone for
   good, the Space's only path is the succession the kit was made for: authority
@@ -63,6 +78,9 @@ this file uses that vocabulary without restating it.
 - **No holder can be made to delete.** When a grant ends the bytes stay on the
   peer's disk, and what happens to them is the holder's own storage decision —
   permission reaches the wire, never the disk.
+- **[client] A copy kept for backup outlives the grant that carried it.** Our
+  software does not free a held copy when its grant lapses; freeing it stays
+  the holder's own choice, never automatic.
 - **[client] Our software stops serving a lapsed grant; a stranger's copy may
   still move.** Our holder honours the lapse and stops offering the copy.
   Whether any other holder stops is out of protocol reach — a copy that exists
@@ -107,8 +125,10 @@ stays open:
   standing constraint: a peer that keeps a piece can only ever pass on that
   piece, and the coverage limit above only sharpens as copies get more partial.
 - **Proof of possession.** Whether a peer must ever prove it really holds what
-  it declares stays shelved — kept implementable, designed nowhere. The standing
-  constraint: a claim to hold is a claim, and clients treat it as one.
+  it declares — a whole Space, a fragment of one, a single file — stays
+  shelved: kept implementable, designed nowhere, wanted most where no owner
+  remains to answer. The standing constraint: a claim to hold is a claim, and
+  clients treat it as one.
 - **The replica.** Whether owner-side peers can hold and serve a Space as one
   recognised set stays deferred in the detail layer, which names the four
   questions it must answer. The standing constraint: today every node is a peer
@@ -117,37 +137,27 @@ stays open:
   holder never does. Whether anything else ever holds the Space's own secret
   stays open. The standing constraint: whoever holds it is a reader — it must
   never reach a peer that was only asked to keep bytes.
-- **Coverage as a product feature.** Whether copy-count or coverage is ever
-  measured and shown stays open. The standing constraint: until it is measured,
-  nothing may display it — the never-list above already holds.
+- **Coverage as a product feature.** Coverage and copy-count become something
+  the software shows — decided — but only once they are honestly measured; how
+  to measure them stays open (the proof-of-possession door). The standing
+  constraint: until it is measured, nothing may display it — the never-list
+  above already holds.
+- **Asking a friend for space.** Whether the owner may ever initiate a backup
+  arrangement — asking a peer to keep a copy as a friendly favour — stays open;
+  today the initiative sits only with the peer offering its space. The standing
+  constraint: the holder consents either way, and serving stays its own switch.
+- **The owner hinting where a copy re-serves.** Whether the granting owner may
+  suggest peers a holder could serve to — an application-level courtesy, never
+  a protocol gate, meant only to add a download source — stays open. The
+  standing constraint: serving checks no grant, and whom a copy answers is the
+  holder's choice.
+- **The lapse default as a client setting.** Whether our software ever exposes
+  what a lapse does to a held copy as a configurable default stays open. The
+  standing constraint: freeing stays the holder's own choice, never automatic.
 - **Storage pooling.** Contributed disk between strangers — quotas, accounting,
   rented space — is a different future area. It shares this file's
   ciphertext-only boundary and nothing else; it is not another name for partial
   holding.
-
-## Open questions (owner)
-
-1. **May the owner ask a peer to keep a copy, or only let it happen?** Options:
-   (a) **recommended** — the owner may express backup intent to a peer, always
-   with that peer's consent; the serve switch stays its own either way;
-   (b) backup stays purely holder-chosen and the owner never expresses intent. A
-   copy the owner can ask for turns backup from accident into intent.
-2. **What does our software do with a copy kept for backup whose grant has
-   lapsed?** Options: (a) **recommended** — a copy held for backup's sake
-   outlives the grant by default; freeing it stays the holder's choice, never
-   automatic; (b) no special treatment — a lapsed copy is a lapsed copy,
-   whatever it was kept for. A backup copy that evaporates on lapse defeats the
-   reason it was kept.
-3. **Should backup coverage ever become something the software shows?** Options:
-   (a) **recommended** — yes, once coverage is measurable, and nothing is shown
-   before then; (b) never — coverage stays unmeasured by design. "The copy lives
-   on" is only worth showing if it is measured; the never-list already bars
-   faking it meanwhile.
-4. **The statements marked `derived` above** — confirm them or keep them marked?
-   Options: (a) **recommended** — confirm; both follow from pull and re-offer as
-   already settled; (b) keep them marked until the detail layer lands the pieces
-   they rest on. They are consequences rather than new decisions, so confirming
-   records what the settled rules already imply.
 
 ---
 
