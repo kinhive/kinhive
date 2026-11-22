@@ -1,13 +1,13 @@
 # Analysis: The frozen ownerless Space — freeze semantics, availability and invariants
 
-| Field      | Value                                                                                                                     |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
-| ID         | GH-539-202611210430                                                                                                       |
-| Date       | 2026-11-21                                                                                                                |
-| Type       | Analysis — design record only (docs, no code, no `specs/` rules, nothing compiles)                                        |
-| Title      | Frozen ownerless Space — freeze semantics, availability and invariants                                                    |
-| Status     | Active — a draft for owner review, not a settled spec                                                                     |
-| Stacked on | R8 (`GGQPA-XXX-202610300057`, PR #523), the immortality analysis § 8.3 owner decision (#525), the idea layer (#556, #562) |
+| Field      | Value                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| ID         | GH-539-202611210430                                                                                                             |
+| Date       | 2026-11-21                                                                                                                      |
+| Type       | Analysis — design record only (docs, no code, no `specs/` rules, nothing compiles)                                              |
+| Title      | Frozen ownerless Space — freeze semantics, availability and invariants                                                          |
+| Status     | Active — a draft for owner review, not a settled spec                                                                           |
+| Stacked on | R8 (`GGQPA-XXX-202610300057`, PR #523), the immortality analysis § 8.3 owner decision (#525), the idea layer (#527, #556, #562) |
 
 ## Status
 
@@ -31,13 +31,13 @@
 
 > **Proof of possession stays on the shelf**, as a further extension: a peer may eventually have to prove it holds the fragments it declares. Keep it implementable; do not design it here.
 
-_In the first two quotes, `this PR` is #525; the mechanics the decision routes are this record._
+_In the first quote, `this PR` is #525; the mechanics the decision routes are this record._
 
 The issue adds the freeze semantics: a Space is **born** owned or frozen; there is no transition in either direction, and a re-publication is a new Space under a new secret; a frozen Space has no head chain — its published root is the whole history and verifies once, offline.
 
 ### 1.2 The base statements the record must not contradict
 
-From `idea/` (merged on `main`: #556, #562):
+From `idea/` (merged on `main`: #527, #556, #562):
 
 - `idea/protocol.md` — "**A Space is born owned or frozen, and keeps the shape it was born with.** An owned Space is governed: its owner orders change, its grants refresh, and revocation ends future access. A frozen Space is published once — its keys handed to a fixed set of holders — after which nothing needs an owner: every holder is an equal seed of ciphertext, the content never changes, and its grants never expire. The price is named, not hidden: after the freeze there is no revocation, no membership control and no purge. Changing a Space's shape means publishing its content as a new Space."
 - `idea/app.md` — "A frozen Space keeps no owner role after publication: its holders are equal seeds, and readers and providers work there exactly as they do in an owned Space."
@@ -58,16 +58,16 @@ This card must not: edit `specs/`, coin normative IDs outside this analysis, pro
 
 ## 2. Linked work
 
-| Item                                                     | Relevance                                                                                                                                                                                                                                                    |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Immortality analysis (`GGQPA-XXX-202611180050`, PR #525) | The decision record this card inherits: § 8.1 open questions, § 8.2 unverified items, § 8.3 the owner pick quoted above                                                                                                                                      |
-| R8 (`GGQPA-XXX-202610300057`, PR #523)                   | The substrate: `K` identity (§ 14.1), manifest pages and blobs (§ 6.5.3), key hierarchy (§ 6.5.4), acceptance leases (§ 6.5.14), hash-is-capability fetch (§ 14.7), growth laws (§ 7.9), the four replica questions and the coverage-signal opening (§ 14.8) |
-| Invariant layers (`GGQPA-XXX-20261118`, PR #556)         | O17 (the frozen-Space decision), O9b (silence ends the grant, scoped to owned Spaces), roadmap step (c) which this card feeds                                                                                                                                |
-| `idea/protocol.md`, `idea/app.md`, `idea/read.md` (#556) | The base statements quoted in § 1.2                                                                                                                                                                                                                          |
-| `idea/backup.md` (#562)                                  | Frozen continuity, the coverage-display gate and the secret-holder door the record maps onto (§ 4, § 7, § 10 Q3)                                                                                                                                             |
-| Story 99 — issue #213                                    | Provider persistence after the origin departs; the frozen Space is its strongest form — the lease no longer bounds it                                                                                                                                        |
-| Story 86 — issue #200, Story 91 — issue #205             | Purge consent and peer-side policy for destructive operations — the costs the freeze forgoes                                                                                                                                                                 |
-| `specs/authorization.md`, `specs/space-identity.md`      | Today's enforced gates the design maps onto (§ 4, § 6, § 9)                                                                                                                                                                                                  |
+| Item                                                                            | Relevance                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Immortality analysis (`GGQPA-XXX-202611180050`, PR #525)                        | The decision record this card inherits: § 8.1 open questions, § 8.2 unverified items, § 8.3 the owner pick quoted above                                                                                                                                      |
+| R8 (`GGQPA-XXX-202610300057`, PR #523)                                          | The substrate: `K` identity (§ 14.1), manifest pages and blobs (§ 6.5.3), key hierarchy (§ 6.5.4), acceptance leases (§ 6.5.14), hash-is-capability fetch (§ 14.7), growth laws (§ 7.9), the four replica questions and the coverage-signal opening (§ 14.8) |
+| Invariant layers (`GGQPA-XXX-20261118`, PR #556)                                | O17 (the frozen-Space decision), O9b (silence ends the grant, scoped to owned Spaces), roadmap step (c) which this card feeds                                                                                                                                |
+| `idea/protocol.md`, `idea/app.md`, `idea/read.md`, `idea/write.md` (#527, #556) | The base statements quoted in § 1.2                                                                                                                                                                                                                          |
+| `idea/backup.md` (#562)                                                         | Frozen continuity, the coverage-display gate and the secret-holder door the record maps onto (§ 4, § 7, § 10 Q3)                                                                                                                                             |
+| Story 99 — issue #213                                                           | Provider persistence after the origin departs; the frozen Space is its strongest form — the lease no longer bounds it                                                                                                                                        |
+| Story 86 — issue #200, Story 91 — issue #205                                    | Purge consent and peer-side policy for destructive operations — the costs the freeze forgoes                                                                                                                                                                 |
+| `specs/authorization.md`, `specs/space-identity.md`                             | Today's enforced gates the design maps onto (§ 4, § 6, § 9)                                                                                                                                                                                                  |
 
 ## 3. The frozen artefact
 
@@ -103,7 +103,7 @@ flowchart LR
 
 **The equivocation residual.** If two frozen bundles ever exist under one `K` — the publisher signed twice, or `K` leaked before destruction — they are two publications, not two versions. The receipt binds `root` (§ 4), so membership is in the `(K, root)` pair, not in `K` alone; a holder treats a second bundle under the same `K` as a different Space sharing an identity key — detectable, reportable, never merged.
 
-**Easier start.** The artefact is the immortality analysis's Option B formalised: the cheap first phase is the export/verify tooling — a signed bundle plus a verifier — which proves the format and the verification path before the born-frozen creation path exists. The cheap phase costs only the tooling; migration to the target costs holders nothing (verified bytes do not change) and the publisher only the new creation path — an exported bundle is not a frozen Space and cannot become one, because freezing is a birth property, not a state.
+**Easier start.** The artefact is the immortality analysis's Option B with its head slot closed: the cheap first phase is the export/verify tooling — a signed bundle plus a verifier — which proves the format and the verification path before the born-frozen creation path exists. The cheap phase costs only the tooling; migration to the target costs holders nothing (verified bytes do not change) and the publisher only the new creation path — an exported bundle is not a frozen Space and cannot become one, because freezing is a birth property, not a state.
 
 ## 4. The termless receipt
 
@@ -142,7 +142,7 @@ The termlessness is **structural**: the object carries no expiry, no window, no 
 
 **The final epoch.** Exactly one epoch exists — the publication epoch. Epoch rotation exists to protect content sequenced after a revocation (P-CAP-07), and nothing is ever sequenced and nothing is ever revoked, so rotation has no trigger: P-CAP-07 and P-CAP-23's retention rule keep their scope on owned Spaces. The release bundle a reader holds is therefore final in both senses: `{receipt, epoch key}` opens the manifest, and the manifest's entries carry every content key.
 
-**Secret state.** Whether the Space secret joins the release bundle is § 10 Q3. The minimal bundle is the epoch key alone: the entries already carry the content keys, so the secret buys a reader nothing it needs — its only extra power is arithmetic re-derivation from a plaintext hash, which is the residue R5 already concedes.
+**Secret state.** Whether the Space secret joins the release bundle is § 10 Q3. The minimal bundle is the epoch key alone: the entries already carry the content keys, so the secret buys a reader nothing it needs — its only extra power is arithmetic re-derivation from a plaintext hash, which is the residue invariant R5 already concedes.
 
 **Publisher-side key state after release** belongs to the detach (§ 9) and to Q2: whether the `K` private key, every `K`-certified publisher device key (which mints receipts and envelopes indistinguishably from `K` itself), and the publisher's own copies of the epoch key and secret are destroyed as part of it.
 
@@ -169,13 +169,13 @@ sequenceDiagram
 
 **The receipt binds consent, not access.** An honest client consults the receipt to decide its own behaviour — hold, serve, decrypt, join the coverage exchange — and the acceptance record is what tells it the grant is real and standing. A hostile fork needs nothing: re-serving bytes is not something the protocol can prevent, which the idea layer already accepts ("an onward recipient gains bytes, not keys" — and a recipient who also obtained keys has the whole of it, which is the same boundary stated from the other side).
 
-**No deny list.** The frozen artefact carries no `denied` register and nobody can ever publish one: there is no sequencer, and a `K`-signed deny list is exactly the post-freeze authority the decision removes. The owned-Space fetch rule — serve unless the requester's NodeId is on the newest held head's deny list (R8 § 14.7) — therefore has no register to consult here, and the frozen fetch rule reduces to: **serve if you hold the hash and your own policy allows** (quota, per-NodeId rate limits, a local refusal). Scope of the retirement: the deny list and its pruning rules (P-CAP-13, P-CAP-22, P-CAP-28) stay on owned Spaces; only the frozen object kind carries none.
+**No deny list.** The frozen artefact carries no `denied` register and nobody can ever publish one: there is no sequencer, and a `K`-signed deny list is exactly the post-freeze authority the decision removes. The owned-Space fetch rule — serve unless the requester's NodeId is on the newest held head's deny list (R8 § 14.7) — therefore has no register to consult here, and the frozen fetch rule reduces to: **serve if you hold the hash and your own policy allows** (quota, per-NodeId rate limits, a local refusal). Scope of the retirement: the deny list and its rules (P-CAP-13, P-CAP-22, P-CAP-28) stay on owned Spaces; only the frozen object kind carries none.
 
 **A provider may always refuse locally.** Its store, its quota, its own refusal list — self-defence, never propagated, and never a revocation: there is no granting side left to revoke, and a local refusal writes no entry anywhere (P-CAP-16's separation, taken to its limit). The polite-peer rule (O18) is the whole of the serving contract.
 
 ### Mapping onto today's gates
 
-Under `specs/authorization.md` § "Blob-Level Authorization", a blob fetch is allowed only when the requester holds a projected grant for a share referencing the hash (AUTH-006, AUTH-007): under today's code a frozen holder could fetch nothing, because no grant projection exists for it. The frozen profile therefore lands together with the R6 fetch-rule change (hash-is-capability) — same phase boundary, not a special case. `specs/authorization.md` § "Revocation Boundary" (AUTH-042) carries over in form, not content: enforcement stays per-request and server-side, and no notice channel exists — here because there is nothing left to announce.
+Under `specs/authorization.md` § "Blob-Level Authorization", a blob fetch is allowed only when the requester holds a projected grant for a share referencing the hash (AUTH-006, AUTH-007): under today's code a frozen holder could fetch nothing, because no grant projection exists for it. The frozen profile therefore lands together with the § 14.7 fetch-rule change (hash-is-capability, invariant R6) — same phase boundary, not a special case. `specs/authorization.md` § "Revocation Boundary" (AUTH-042) carries over in form, not content: enforcement stays per-request and server-side, and no notice channel exists — here because there is nothing left to announce.
 
 ## 7. Coverage per piece and the sole-holder alert
 
@@ -185,11 +185,11 @@ Under `specs/authorization.md` § "Blob-Level Authorization", a blob fetch is al
 
 1. The artefact never expires and nothing in the protocol can turn it off: verification is offline and permanent, so a holder can always prove the bytes it holds are the genuine `(K, R)` publication.
 2. Advertised coverage is **measured**: a holder's node reports, per piece, how many distinct reachable serving holders advertise it.
-3. The sole-holder alert fires when a piece's advertised-holder count drops to one, or when the count of full-copy holders drops below the configured threshold — the test that sets the default: a controlled swarm where holders abandon one by one and the alert is asserted at each step. The threshold is **to be measured**, not guessed.
+3. The sole-holder alert fires when a piece's advertised-holder count drops to one, or when the count of full-copy serving holders drops below the configured threshold — the test that sets the default: a controlled swarm where holders abandon one by one and the alert is asserted at each step. The threshold is **to be measured**, not guessed.
 
 **Soft — the tiered goal, with the residue named:** the Space survives while at least one reachable serving holder keeps each piece. The residue, in the owner's own boundary: "the protocol guarantees no expiry and no off switch — exactly what a torrent gives — not physical persistence; a holder may abandon the Space at will and the receipt binds honest clients, not a stranger's disk." A Space whose holders all abandon it is dead, and nothing prevents that. Partial coverage (union below 100%) is a degraded Space: reported, never prevented.
 
-**Mechanics (FRZ-2, proposal).** A coverage exchange inside the fixed holder set, gated by receipts: each participating holder periodically emits a holder-signed report `{holder, root, piece bitmap, serving, issued_at}` over the exchange, and the union of live reports gives the per-piece counts. A piece counts when at least one reachable holder advertises _serving_ it — holding without serving contributes nothing to availability, which is the honest metric. Reports are latest-wins per holder: a holder that stops emitting simply ages out of the union. Silence is counted as nothing — the honest side of the error, since the union is a lower bound on serving availability; a non-participating holder that still serves is a blind spot (the easier start below), not a non-server. Reports are live for a configured window (a small multiple of the emission interval — the exchange's one clock-dependent parameter). A report is a claim: a holder may advertise pieces it does not hold, so the union measures advertised serving reachability, not verified possession — the residue the shelved proof-of-possession door covers; the alert warns of thinning coverage and never claims "safely seeded" (`idea/backup.md`: the never-list and "a claim to hold is a claim").
+**Mechanics (FRZ-2, proposal).** A coverage exchange inside the fixed holder set, gated by receipts: each participating holder periodically emits a holder-signed report `{holder, root, piece bitmap, serving, issued_at}` over the exchange, and the union of live reports gives the per-piece counts. A piece counts when at least one reachable holder advertises _serving_ it — holding without serving contributes nothing to availability, which is the honest metric. Reports are latest-wins per holder: a holder that stops emitting simply ages out of the union. Silence is counted as nothing — the honest side of the error, since a silent server's piece is only ever missed, never invented; a non-participating holder that still serves is a blind spot (the easier start below), not a non-server. Reports are live for a configured window (a small multiple of the emission interval — the exchange's one clock-dependent parameter). A report is a claim: a holder may advertise pieces it does not hold, so the union measures advertised serving reachability, not verified possession — the residue the shelved proof-of-possession door covers; the alert warns of thinning coverage and never claims "safely seeded" (`idea/backup.md`: the never-list and "a claim to hold is a claim").
 
 ```mermaid
 flowchart LR
@@ -245,7 +245,7 @@ For the owner. Each names a fork the record cannot settle alone; the recommended
    - Named consequence of (a): any future re-identification of this Space is a re-publication — consistent with "no transition", but the owner should confirm he wants no escape hatch.
 
 3. **Does the Space secret join the release bundle?**
-   - (a) Epoch key only — **recommended**: the entries already carry every content key, so the secret buys a reader nothing it needs; its only extra power — re-deriving a content key from a plaintext hash forever — makes the residue R5 concedes fully concrete for no gain.
+   - (a) Epoch key only — **recommended**: the entries already carry every content key, so the secret buys a reader nothing it needs; its only extra power — re-deriving a content key from a plaintext hash forever — makes the residue invariant R5 concedes fully concrete for no gain.
    - (b) Epoch key + secret — the torrent-purist bundle: a holder then re-derives keys without trusting the manifest entries, a use nobody has named; the residue stays inside the set that already reads the plaintext.
 
 4. **Coverage exchange admission: receipt-gated, or open to any hash-knower?**
