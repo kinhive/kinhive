@@ -11,8 +11,8 @@ Nothing here cites a source. Provenance runs the other way: the detail layer tra
 - **Helpers stay blind.** Peers that store or re-serve content hold ciphertext only: they must not be able to read it, and no authority ever passes through them — only an owner decision can bind a capability. Re-serving the bytes themselves is not something the protocol can prevent, and that is accepted: an onward recipient gains bytes, not keys.
 - **Holding implies the right to re-offer.** Anyone who holds content may serve it; whether they actually do is their own switch, not a second permission.
 - **Grants last, the wire refreshes.** In an owned Space a grant can be for any length of time to the user, but underneath it renews at a bounded interval; when the owner's side stops answering, the holder lets the grant go — it stops using it, serving it and renewing it.
-- <!-- prettier-ignore -->
-  **A Space is born owned or frozen, and keeps the shape it was born with.** An owned Space is governed: its owner orders change, its grants refresh, and revocation ends future access. A frozen Space is published once — its keys handed to a fixed set of holders — after which nothing needs an owner: every holder is an equal seed of ciphertext, the content never changes, and its grants never expire.
+- **A Space is born owned or frozen, and keeps the shape it was born with.** An owned Space is governed: its owner orders change, its grants refresh, and revocation ends future access. A frozen Space is published once — its keys handed to a fixed set of holders — after which nothing needs an owner: every holder is an equal seed of ciphertext, the content never changes, and its grants never expire.
+
   The price is named, not hidden: after the freeze there is no revocation, no membership control and no purge. Changing a Space's shape means publishing its content as a new Space.
 
 ## Privacy

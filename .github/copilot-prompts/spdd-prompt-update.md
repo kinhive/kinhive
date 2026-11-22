@@ -41,18 +41,16 @@ Update Safeguards section to add rate limiting constraints
 
 2. **Read and analyze the existing prompt**
 
-   <!-- prettier-ignore -->
-   a. Read the entire SPDD prompt file
-   b. Identify all existing REASONS sections:
-   - Requirements
-   - Entities
-   - Approach
-   - Structure
-   - Operations
-   - Norms
-   - <!-- prettier-ignore -->
-     Safeguards
-     c. Understand the current architecture, entities, and constraints
+   1. Read the entire SPDD prompt file
+   2. Identify all existing REASONS sections:
+      - Requirements
+      - Entities
+      - Approach
+      - Structure
+      - Operations
+      - Norms
+      - Safeguards
+   3. Understand the current architecture, entities, and constraints
 
 3. **Analyze the update request**
 
@@ -78,11 +76,10 @@ Update Safeguards section to add rate limiting constraints
 
    For each affected section:
 
-   <!-- prettier-ignore -->
-   a. **Preserve unchanged content** - Do NOT rewrite sections that don't need changes
-   b. **Integrate changes coherently** - Ensure new content fits with existing content
-   c. **Maintain consistency** - Cross-check that changes are reflected across related sections
-   d. **Follow REASONS construction guidance** - Apply the same quality standards as initial generation
+   1. **Preserve unchanged content** - Do NOT rewrite sections that don't need changes
+   2. **Integrate changes coherently** - Ensure new content fits with existing content
+   3. **Maintain consistency** - Cross-check that changes are reflected across related sections
+   4. **Follow REASONS construction guidance** - Apply the same quality standards as initial generation
 
    **Section-specific guidance**:
    - **Requirements**: Update if business goal changes
@@ -103,9 +100,8 @@ Update Safeguards section to add rate limiting constraints
 
 7. **Write the updated prompt file**
 
-   <!-- prettier-ignore -->
-   a. Overwrite the existing file with the updated content
-   b. Preserve the original filename (do NOT rename)
+   1. Overwrite the existing file with the updated content
+   2. Preserve the original filename (do NOT rename)
 
 8. **Show update summary**
 

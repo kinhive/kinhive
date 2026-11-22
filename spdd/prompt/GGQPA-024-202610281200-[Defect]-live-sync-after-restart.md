@@ -1,10 +1,11 @@
 # GGQPA-024 — [Defect] Live sync for existing shares never resumes after a backend restart
 
-<!-- prettier-ignore -->
-Date: 2026-10-28
-State: implemented
-Supersedes: none
-Spun off from: none
+## Status
+
+- Date: 2026-10-28
+- State: implemented
+- Supersedes: none
+- Spun off from: none
 
 ## Defect report
 

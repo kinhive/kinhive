@@ -1,7 +1,7 @@
 # E2E Sync Flow: Owner-to-Joiner File Sync via Space Invite
 
-<!-- prettier-ignore -->
 > Full operational trace of sync between two peers (Node A = owner, Node B = joiner via Space Invite).
+>
 > Updated: November 2026 — refreshed against the iroh 1.4 interim stack (ALPN name, watcher/read-sync timers, snapshot schema, and claim events).
 
 ## Overview

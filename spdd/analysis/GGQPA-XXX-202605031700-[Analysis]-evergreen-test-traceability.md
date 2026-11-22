@@ -1,8 +1,9 @@
 # Analysis: Evergreen Test–Requirement Traceability
 
-<!-- prettier-ignore -->
-> Date: 2026-05-03
-> Trigger: Need for tests to point to "source of truth" that remains correct even as user stories supersede each other
+## Status
+
+- Date: 2026-05-03
+- Trigger: Need for tests to point to "source of truth" that remains correct even as user stories supersede each other
 
 ---
 

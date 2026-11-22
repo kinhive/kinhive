@@ -1,8 +1,9 @@
 # GGQPA-026 — [Analysis] Re-share window reset on `TicketReIssued`
 
-<!-- prettier-ignore -->
-Date: 2026-10-30
-Story: [User Story 87](../../requirements/%5BUser-story-87%5Dreissued-entitlement-expiry-projection.md)
+## Status
+
+- Date: 2026-10-30
+- Story: [User Story 87](../../requirements/%5BUser-story-87%5Dreissued-entitlement-expiry-projection.md)
 
 ## Decision
 

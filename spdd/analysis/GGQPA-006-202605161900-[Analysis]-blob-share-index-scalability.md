@@ -1,8 +1,9 @@
 # Analysis: BlobShareIndex Scalability and Memory Pressure
 
-<!-- prettier-ignore -->
-**Date**: 2026-05-16
-**Context**: Story 6 Phase 3 introduced `BlobShareIndex` — an in-memory `HashMap<Hash, HashSet<String>>` mapping blob hashes to share IDs. This analysis evaluates memory consumption, indexing time, and proposes mitigations.
+## Status
+
+- **Date**: 2026-05-16
+- **Context**: Story 6 Phase 3 introduced `BlobShareIndex` — an in-memory `HashMap<Hash, HashSet<String>>` mapping blob hashes to share IDs. This analysis evaluates memory consumption, indexing time, and proposes mitigations.
 
 ## Current Design
 

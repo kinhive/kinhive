@@ -1,10 +1,11 @@
 # GH-436 — [Feat] Selection UI: manifest tree with the folder states
 
-<!-- prettier-ignore -->
-Date: 2026-11-13
-State: implemented
-Story: [User Story 436](https://github.com/kinhive/kinhive/issues/436)
-Analysis: [GH-436 analysis](../analysis/GH-436-202611131400-%5BAnalysis%5D-selection-tree-manifest-payload.md)
+## Status
+
+- Date: 2026-11-13
+- State: implemented
+- Story: [User Story 436](https://github.com/kinhive/kinhive/issues/436)
+- Analysis: [GH-436 analysis](../analysis/GH-436-202611131400-%5BAnalysis%5D-selection-tree-manifest-payload.md)
 
 ## R — Requirements
 

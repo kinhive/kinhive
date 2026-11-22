@@ -1,8 +1,9 @@
 # GGQPA-025 — [Analysis] Cross-ticket entitlement rejection depends on the ticket lookup path
 
-<!-- prettier-ignore -->
-Date: 2026-10-29
-Story: [User Story 101](../../requirements/%5BUser-story-101%5Dcross-ticket-entitlement-rejection-deterministic.md)
+## Status
+
+- Date: 2026-10-29
+- Story: [User Story 101](../../requirements/%5BUser-story-101%5Dcross-ticket-entitlement-rejection-deterministic.md)
 
 ## Observation
 

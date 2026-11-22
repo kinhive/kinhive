@@ -412,8 +412,8 @@ The model has two layers.
      - names that will be aliased on Windows or macOS;
      - case and normalization groups;
      - paths over 260 characters;
-     - <!-- prettier-ignore -->
-       NAS metadata dirs (`@eaDir`, `#recycle`, `.DS_Store`, `Thumbs.db`), with one-click "exclude".
+     - NAS metadata dirs (`@eaDir`, `#recycle`, `.DS_Store`, `Thumbs.db`), with one-click "exclude".
+
        Action: "Share anyway" (default), with optional rename suggestions. Nothing is blocked.
 
   2. **Ongoing (sharer side).** New incompatible names produce a low-severity activity event `PortabilityWarning`, rate-limited and aggregated per directory.

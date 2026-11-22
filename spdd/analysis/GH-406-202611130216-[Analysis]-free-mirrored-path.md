@@ -65,6 +65,6 @@ Two facts make the missing surface cheap:
 
 ## Verification
 
-<!-- prettier-ignore -->
 The contract is Rust tests and runs unattended: `cargo nextest run --manifest-path packages/backend/Cargo.toml`. No mount and no root needed — every case drives a temp mirror root.
+
 Bound tests: `packages/backend/tests/mirror_free.rs` (eight cases), `reconciler::plan::tests` (`a_freed_path_is_not_replanned`, `a_freed_path_that_disappears_is_forgotten`), `services::mirror_free::tests` (the note and its byte formatting).

@@ -1,10 +1,11 @@
 # GGQPA-025 — [Fix] Deterministic 403 for an entitlement from another space
 
-<!-- prettier-ignore -->
-Date: 2026-10-29
-State: implemented
-Story: [User Story 101](../../requirements/%5BUser-story-101%5Dcross-ticket-entitlement-rejection-deterministic.md)
-Analysis: [GGQPA-025 analysis](../analysis/GGQPA-025-202610291400-%5BAnalysis%5D-cross-ticket-entitlement-rejection.md)
+## Status
+
+- Date: 2026-10-29
+- State: implemented
+- Story: [User Story 101](../../requirements/%5BUser-story-101%5Dcross-ticket-entitlement-rejection-deterministic.md)
+- Analysis: [GGQPA-025 analysis](../analysis/GGQPA-025-202610291400-%5BAnalysis%5D-cross-ticket-entitlement-rejection.md)
 
 ## R — Requirements
 

@@ -1,12 +1,10 @@
 # Analysis: FE API-response validation method (Story 78)
 
-<!-- prettier-ignore -->
-Status: Analysis (method selection for Story 78; no implementation yet)
-Scope: `packages/web` only. Inputs: `requirements/[User-story-78]fe-api-response-validation.md`,
-`packages/web/src/client/{api-rest,api-data,api-contracts}.mts`, `cache/mutationPolicies.mts`,
-`generated/openapi.{json,d.ts}`, root `package.json`, `scripts/check-openapi-generated.sh`.
-Honesty markers: [verified] = read in code at HEAD of `fix/hotpatch-health-check-401`;
-[unverified] = claim about a third-party tool not checked in this run.
+## Status
+
+- Status: Analysis (method selection for Story 78; no implementation yet)
+- Scope: `packages/web` only. Inputs: `requirements/[User-story-78]fe-api-response-validation.md`, `packages/web/src/client/{api-rest,api-data,api-contracts}.mts`, `cache/mutationPolicies.mts`, `generated/openapi.{json,d.ts}`, root `package.json`, `scripts/check-openapi-generated.sh`.
+- Honesty markers: [verified] = read in code at HEAD of `fix/hotpatch-health-check-401`; [unverified] = claim about a third-party tool not checked in this run.
 
 ## 1. Where remote data actually enters the UI
 

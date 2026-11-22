@@ -1,10 +1,11 @@
 # GGQPA-027 — [Feat] Per-share `.kinhiveignore` (Story 109, variant 3)
 
-<!-- prettier-ignore -->
-Date: 2026-10-31
-State: implemented
-Story: [User Story 109](../../requirements/%5BUser-story-109%5Dwatcher-ignore-patterns-decision.md)
-Analysis: [GGQPA-027 analysis](../analysis/GGQPA-027-202610310005-%5BAnalysis%5D-kinhiveignore-ignore-patterns.md)
+## Status
+
+- Date: 2026-10-31
+- State: implemented
+- Story: [User Story 109](../../requirements/%5BUser-story-109%5Dwatcher-ignore-patterns-decision.md)
+- Analysis: [GGQPA-027 analysis](../analysis/GGQPA-027-202610310005-%5BAnalysis%5D-kinhiveignore-ignore-patterns.md)
 
 ## R — Requirements
 

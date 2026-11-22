@@ -1,8 +1,9 @@
 # Part 3: Connection Security
 
-<!-- prettier-ignore -->
-> **Status:** Implemented for current scope. The `EndpointHooks` whitelist (`auth.rs`) is live.
-> Authorization uses a two-layer model: Iroh tickets for transport bootstrap, entitlements for per-node authorization with Cedar policy evaluation.
+## Status
+
+- **Status:** Implemented for current scope. The `EndpointHooks` whitelist (`auth.rs`) is live.
+- Authorization uses a two-layer model: Iroh tickets for transport bootstrap, entitlements for per-node authorization with Cedar policy evaluation.
 
 ---
 

@@ -113,10 +113,9 @@ Input can be provided in two ways:
 
 4. **Number the story from its issue**
 
-   <!-- prettier-ignore -->
-   a. A story card is a GitHub issue: create it with labels `type:story` and `state:draft`
-   b. The issue number IS the story number — title it `User Story <issue>: <title>`
-   c. Never pick a number by hand; GitHub allocates it
+   1. A story card is a GitHub issue: create it with labels `type:story` and `state:draft`
+   2. The issue number IS the story number — title it `User Story <issue>: <title>`
+   3. Never pick a number by hand; GitHub allocates it
 
 5. **Generate stories following the standard structure**
 
