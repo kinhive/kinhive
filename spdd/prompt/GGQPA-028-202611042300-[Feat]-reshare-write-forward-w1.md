@@ -1,6 +1,10 @@
 # GGQPA-028 — [Feat] Re-share write forward (W1) for Story 79
 
-Date: 2026-11-04 State: implemented Story: [User Story 79](https://github.com/kinhive/kinhive/issues/193) Analysis: [GGQPA-028 analysis](../analysis/GGQPA-028-202611042300-%5BAnalysis%5D-reshare-write-forward-w1.md)
+<!-- prettier-ignore -->
+Date: 2026-11-04
+State: implemented
+Story: [User Story 79](https://github.com/kinhive/kinhive/issues/193)
+Analysis: [GGQPA-028 analysis](../analysis/GGQPA-028-202611042300-%5BAnalysis%5D-reshare-write-forward-w1.md)
 
 ## R — Requirements
 

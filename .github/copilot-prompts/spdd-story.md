@@ -182,26 +182,35 @@ Input can be provided in two ways:
 
    **a. Happy path ACs** — Core business scenarios with concrete examples:
 
+   <!-- prettier-ignore -->
    ```markdown
    #### AC{N}: {Business Scenario Description}
 
-   **Given** {business precondition with concrete values/examples} **When** {user action in business language} **Then** {expected business outcome with specific numbers}
+   **Given** {business precondition with concrete values/examples}
+   **When** {user action in business language}
+   **Then** {expected business outcome with specific numbers}
    ```
 
    **b. Validation and business rule ACs** — Input validation and business constraints, expressed as user-facing behavior:
 
+   <!-- prettier-ignore -->
    ```markdown
    #### AC{N}: {Validation Scenario}
 
-   **Given** {invalid or edge-case input condition} **When** {user attempts the action} **Then** {system rejects with clear user-facing message}
+   **Given** {invalid or edge-case input condition}
+   **When** {user attempts the action}
+   **Then** {system rejects with clear user-facing message}
    ```
 
    **c. Error condition ACs** — Expected failure scenarios from the user's perspective:
 
+   <!-- prettier-ignore -->
    ```markdown
    #### AC{N}: {Error Scenario}
 
-   **Given** {condition that causes failure, e.g., resource does not exist} **When** {user attempts the action} **Then** {system responds with appropriate error and HTTP status}
+   **Given** {condition that causes failure, e.g., resource does not exist}
+   **When** {user attempts the action}
+   **Then** {system responds with appropriate error and HTTP status}
    ```
 
    **d. Non-functional expectations** (optional, only if relevant to the business):

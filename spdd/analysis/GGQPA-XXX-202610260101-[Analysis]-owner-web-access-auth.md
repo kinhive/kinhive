@@ -1,6 +1,10 @@
 # Analysis: Owner-only web access to both mikr.us hosts (Story 72)
 
-Scope: pick and shape the gate that lets only the owner reach the Kinhive web UI on host-a / host-b. Grounded in repo state at `3958b54` and the Story 72 host recon. Honesty markers: [verified] = read in code/infra or recorded recon; [unverified] = needs a check on the host before/at implementation.
+<!-- prettier-ignore -->
+Scope: pick and shape the gate that lets only the owner reach the Kinhive web UI on
+host-a / host-b. Grounded in repo state at `3958b54` and the Story 72 host recon.
+Honesty markers: [verified] = read in code/infra or recorded recon; [unverified] = needs a
+check on the host before/at implementation.
 
 ## 1. Ground truth (what the code and infra actually do today)
 

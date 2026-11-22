@@ -1,6 +1,10 @@
 # Analysis: Cross-Version Enum Compatibility for Peer Communication
 
-**ID**: GGQPA-XXX-202605101200-[Analysis]-cross-version-enum-compatibility **Date**: 2026-05-10 **Scope**: packages/backend/src/domain/, packages/backend/src/store/, packages/backend/src/handlers/ **Related Stories**: Story 3 (non-exhaustive enums, to be created)
+<!-- prettier-ignore -->
+**ID**: GGQPA-XXX-202605101200-[Analysis]-cross-version-enum-compatibility
+**Date**: 2026-05-10
+**Scope**: packages/backend/src/domain/, packages/backend/src/store/, packages/backend/src/handlers/
+**Related Stories**: Story 3 (non-exhaustive enums, to be created)
 
 ## Context
 

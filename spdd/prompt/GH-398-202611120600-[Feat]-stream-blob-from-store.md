@@ -1,6 +1,9 @@
 # Canvas: Stream a stored blob straight into its destination
 
-Story: GH-398. Analysis: `spdd/analysis/GH-398-202611120600-[Analysis]-stream-blob-from-store.md`. Snapshot: `main` @ `f7d3c3a`; anchors are repo-relative. `sync/staging.rs` is the file this change deletes and `tests/blob_write_amplification.rs` the test it adds.
+<!-- prettier-ignore -->
+Story: GH-398. Analysis: `spdd/analysis/GH-398-202611120600-[Analysis]-stream-blob-from-store.md`.
+Snapshot: `main` @ `f7d3c3a`; anchors are repo-relative. `sync/staging.rs` is the file this change
+deletes and `tests/blob_write_amplification.rs` the test it adds.
 
 ## R — Requirements
 

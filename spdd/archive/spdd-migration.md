@@ -167,14 +167,26 @@ Each `.prompt.md` file in `.github/copilot-prompts/` contains the full command d
 
 Edit the "Project fingerprint" step (Step 2a) to:
 
+<!-- prettier-ignore -->
 ```markdown
-a. Project fingerprint (lightweight bootstrap — always do first): ◦ Read `Cargo.toml` (root) and `packages/backend/Cargo.toml` to detect Rust dependencies and features ◦ Read `package.json` (root) and `packages/web/package.json` to detect frontend stack ◦ List the top-level directory structure and `packages/backend/src/` + `packages/web/src/` module layouts ◦ Read `.github/copilot-instructions.md` for project conventions and module boundaries ◦ Read `packages/backend/README.md` for backend architecture and API surface ◦ This step should touch 4-5 files maximum
+a. Project fingerprint (lightweight bootstrap — always do first):
+◦ Read `Cargo.toml` (root) and `packages/backend/Cargo.toml` to detect Rust dependencies and features
+◦ Read `package.json` (root) and `packages/web/package.json` to detect frontend stack
+◦ List the top-level directory structure and `packages/backend/src/` + `packages/web/src/` module layouts
+◦ Read `.github/copilot-instructions.md` for project conventions and module boundaries
+◦ Read `packages/backend/README.md` for backend architecture and API surface
+◦ This step should touch 4-5 files maximum
 ```
 
 Edit "Targeted schema exploration" (Step 2c) to:
 
+<!-- prettier-ignore -->
 ```markdown
-c. Targeted schema exploration (scoped by concepts): ◦ Search for SQLite migration files or schema definitions (this project uses inline SQLite via rusqlite) ◦ Search `mirror_state.rs`, `ticket_store.rs`, `entitlement_store.rs` for table definitions ◦ Read matched persistence modules to understand existing data model ◦ For frontend state, search for `track<T>` reactive state definitions
+c. Targeted schema exploration (scoped by concepts):
+◦ Search for SQLite migration files or schema definitions (this project uses inline SQLite via rusqlite)
+◦ Search `mirror_state.rs`, `ticket_store.rs`, `entitlement_store.rs` for table definitions
+◦ Read matched persistence modules to understand existing data model
+◦ For frontend state, search for `track<T>` reactive state definitions
 ```
 
 ### 1.3 Customize `spdd-reasons-canvas.prompt.md`
@@ -207,7 +219,13 @@ StructName "1" -- "*" RelatedStruct : relationship
 ```
 ````
 
-Construction Guidance: ◦ Use Rust naming conventions: snake_case fields, PascalCase types ◦ For backend: model with structs, enums, and trait interfaces ◦ For frontend: model with TypeScript interfaces and reactive state shapes ◦ Include both backend and frontend entities when feature spans the stack ◦ Mark persistence types vs. API types vs. domain types
+<!-- prettier-ignore -->
+Construction Guidance:
+◦ Use Rust naming conventions: snake_case fields, PascalCase types
+◦ For backend: model with structs, enums, and trait interfaces
+◦ For frontend: model with TypeScript interfaces and reactive state shapes
+◦ Include both backend and frontend entities when feature spans the stack
+◦ Mark persistence types vs. API types vs. domain types
 
 ````
 
@@ -249,6 +267,7 @@ Construction Guidance:
 
 **O — Operations section**: Replace Java method format with Rust/TS:
 
+<!-- prettier-ignore -->
 ```markdown
 ### O - Operations
 
@@ -264,7 +283,11 @@ Construction Guidance:
 4. Derive macros / traits: [Debug, Clone, Serialize, Deserialize, etc.]
 5. Constraints: [Validation rules, invariants]
 
-Construction Guidance: ◦ Rust functions use `async fn` with `Result<T, AppError>` returns ◦ Frontend functions use TypeScript async/await ◦ Use ? operator for error propagation, not try/catch in Rust ◦ Group operations by module boundary
+Construction Guidance:
+◦ Rust functions use `async fn` with `Result<T, AppError>` returns
+◦ Frontend functions use TypeScript async/await
+◦ Use ? operator for error propagation, not try/catch in Rust
+◦ Group operations by module boundary
 ```
 
 **N — Norms section**: Replace Java norms with project-specific:
@@ -322,26 +345,45 @@ Construction Guidance: ◦ Rust functions use `async fn` with `Result<T, AppErro
 
 Edit Step 3 (Analyze project context) to:
 
+<!-- prettier-ignore -->
 ```markdown
 3. Analyze project context
 
-Before generating code: ◦ Determine if changes are backend (Rust), frontend (TSRX/MTS), or both ◦ For Rust: identify existing module structure in `packages/backend/src/` ◦ For frontend: identify component tree in `packages/web/src/client/` ◦ Locate existing similar patterns for reference (check patterns-inventory.md) ◦ Read `.github/instructions/backend.instructions.md` or `web.instructions.md` as appropriate ◦ Check for existing base types, error enums, and shared utilities to reuse
+Before generating code:
+◦ Determine if changes are backend (Rust), frontend (TSRX/MTS), or both
+◦ For Rust: identify existing module structure in `packages/backend/src/`
+◦ For frontend: identify component tree in `packages/web/src/client/`
+◦ Locate existing similar patterns for reference (check patterns-inventory.md)
+◦ Read `.github/instructions/backend.instructions.md` or `web.instructions.md` as appropriate
+◦ Check for existing base types, error enums, and shared utilities to reuse
 
-IMPORTANT: Generated code MUST align with existing project conventions. ◦ Rust: run `cargo clippy` and `cargo fmt --check` after generation ◦ Frontend: run `pnpm exec prettier --check` and `pnpm exec eslint` after generation
+IMPORTANT: Generated code MUST align with existing project conventions.
+◦ Rust: run `cargo clippy` and `cargo fmt --check` after generation
+◦ Frontend: run `pnpm exec prettier --check` and `pnpm exec eslint` after generation
 ```
 
 Edit Step 6 (Batch validation) to:
 
+<!-- prettier-ignore -->
 ```markdown
 6. Batch validation after generation
 
-a. Compilation check: ◦ Rust: `cargo check --manifest-path packages/backend/Cargo.toml` ◦ Frontend: `pnpm exec tsc --noEmit` (if applicable) ◦ Fix any type mismatches or missing imports
+a. Compilation check:
+◦ Rust: `cargo check --manifest-path packages/backend/Cargo.toml`
+◦ Frontend: `pnpm exec tsc --noEmit` (if applicable)
+◦ Fix any type mismatches or missing imports
 
-b. Lint check: ◦ Rust: `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings` ◦ Frontend: `pnpm exec eslint packages/web/src/`
+b. Lint check:
+◦ Rust: `cargo clippy --manifest-path packages/backend/Cargo.toml -- -D warnings`
+◦ Frontend: `pnpm exec eslint packages/web/src/`
 
-c. Format check: ◦ Rust: `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check` ◦ Frontend: `pnpm exec prettier --check packages/web/src/`
+c. Format check:
+◦ Rust: `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check`
+◦ Frontend: `pnpm exec prettier --check packages/web/src/`
 
-d. Test check: ◦ Rust: `cargo test --manifest-path packages/backend/Cargo.toml` ◦ Frontend: `pnpm test:frontend`
+d. Test check:
+◦ Rust: `cargo test --manifest-path packages/backend/Cargo.toml`
+◦ Frontend: `pnpm test:frontend`
 ```
 
 ### 1.5 Checkpoint
@@ -694,7 +736,10 @@ spdd/review/{ID}-{TIMESTAMP}-[Review]-{description}.md
 requirements/[User-story-{N}]{kebab-case-title}.md
 ```
 
-**ID**: Use GitHub issue number if available (e.g., `GH-42`), otherwise `GGQPA-XXX`. **TIMESTAMP**: `YYYYMMDDHHmm` format. **ACTION**: `[Feat]`, `[Fix]`, `[Refactor]`, `[Test]`, `[Docs]`.
+<!-- prettier-ignore -->
+**ID**: Use GitHub issue number if available (e.g., `GH-42`), otherwise `GGQPA-XXX`.
+**TIMESTAMP**: `YYYYMMDDHHmm` format.
+**ACTION**: `[Feat]`, `[Fix]`, `[Refactor]`, `[Test]`, `[Docs]`.
 
 ### 5.2 File Lifecycle
 
@@ -977,7 +1022,20 @@ Potential future enhancements (not in initial migration scope):
 
 Since the vanilla templates use Java class diagrams, here is the mapping for Rust:
 
-| Java Concept | Rust Equivalent | Mermaid Notation | | --------------------- | ----------------------------------- | ---------------------------------------- | ------------------------- | | `class` | `struct` | `class StructName { ... }` | | `interface` | `trait` | `class TraitName { <<trait>> ... }` | | `enum` | `enum` | `class EnumName { <<enumeration>> ... }` | | `extends` | (not applicable) | Use composition or trait impls | | `implements` | `impl Trait for Struct` | `StructName ..                           | > TraitName : implements` | | `@Annotation` | `#[derive(Macro)]` | Note in attributes | | Constructor injection | Function parameters | Document in Operations | | `@Transactional` | SQLite connection/transaction scope | Document in Operations | | `Optional<T>` | `Option<T>` | Type in attributes | | `List<T>` | `Vec<T>` | Type in attributes | | `Map<K,V>` | `HashMap<K,V>` / `BTreeMap<K,V>` | Type in attributes |
+<!-- prettier-ignore -->
+| Java Concept | Rust Equivalent | Mermaid Notation |
+| --------------------- | ----------------------------------- | ---------------------------------------- | ------------------------- |
+| `class` | `struct` | `class StructName { ... }` |
+| `interface` | `trait` | `class TraitName { <<trait>> ... }` |
+| `enum` | `enum` | `class EnumName { <<enumeration>> ... }` |
+| `extends` | (not applicable) | Use composition or trait impls |
+| `implements` | `impl Trait for Struct` | `StructName ..                           | > TraitName : implements` |
+| `@Annotation` | `#[derive(Macro)]` | Note in attributes |
+| Constructor injection | Function parameters | Document in Operations |
+| `@Transactional` | SQLite connection/transaction scope | Document in Operations |
+| `Optional<T>` | `Option<T>` | Type in attributes |
+| `List<T>` | `Vec<T>` | Type in attributes |
+| `Map<K,V>` | `HashMap<K,V>` / `BTreeMap<K,V>` | Type in attributes |
 
 ## Appendix C: Adapting REASONS Canvas for TSRX Components
 
