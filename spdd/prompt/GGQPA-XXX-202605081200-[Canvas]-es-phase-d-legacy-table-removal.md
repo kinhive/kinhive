@@ -13,9 +13,7 @@
 
 ## R — Requirement
 
-Complete Phase D after Phase C moved production reads and writes to events and projections.
-The legacy mutable access tables must be physically removed by migration, and runtime trust
-state must come from `PeerEvent` streams instead of `trusted_peers.json`.
+Complete Phase D after Phase C moved production reads and writes to events and projections. The legacy mutable access tables must be physically removed by migration, and runtime trust state must come from `PeerEvent` streams instead of `trusted_peers.json`.
 
 Required invariants:
 
@@ -48,8 +46,7 @@ Add a post-Phase-C migration that uses dependency-safe `DROP TABLE IF EXISTS` st
 3. `entitlements`
 4. `issued_tickets`
 
-Keep old migrations intact for migration history; fresh databases create then immediately drop the legacy tables.
-Existing databases at schema version 3 apply only the drop migration and keep all event/projection/joined state.
+Keep old migrations intact for migration history; fresh databases create then immediately drop the legacy tables. Existing databases at schema version 3 apply only the drop migration and keep all event/projection/joined state.
 
 ### Runtime and Store Cleanup
 
@@ -66,8 +63,7 @@ Existing databases at schema version 3 apply only the drop migration and keep al
 
 ### Documentation
 
-Update living specs and backend architecture docs to describe the event log/projection caches as authoritative for ticket/access state.
-Mark Phase D acceptance complete only after verification commands pass, then regenerate the requirements dashboard.
+Update living specs and backend architecture docs to describe the event log/projection caches as authoritative for ticket/access state. Mark Phase D acceptance complete only after verification commands pass, then regenerate the requirements dashboard.
 
 ---
 

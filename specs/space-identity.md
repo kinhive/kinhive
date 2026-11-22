@@ -1,7 +1,6 @@
 # Spec: Space Identity
 
-> Living specification — always reflects current expected behavior.
-> Updated in the same PR that changes behavior.
+> Living specification — always reflects current expected behavior. Updated in the same PR that changes behavior.
 
 ## § Space Is the Core Domain Unit
 
@@ -135,8 +134,7 @@ Two capability levels exist:
 
 <!-- Informed by: [User-story-3] -->
 
-Root paths are validated before use (`POST /api/validatePath` reports the verdict for a
-candidate path):
+Root paths are validated before use (`POST /api/validatePath` reports the verdict for a candidate path):
 
 - System mount points (e.g., `/`, `/boot`, `/proc`) are rejected for share source
 - System mount points are rejected for download targets

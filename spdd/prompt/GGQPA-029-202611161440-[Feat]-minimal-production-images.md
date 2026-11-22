@@ -5,30 +5,21 @@
 - #513 — this story (`type:story`, `verify:live`).
 - #502 / #508 — the non-zero uid this one builds on.
 - `specs/deployment-security.md` § "Container Runtime Identity", § "Container Surface" (CONTAINER-002).
-- `spdd/analysis/GGQPA-029-202611161440-[Analysis]-minimal-production-images.md` — the measured
-  surface and the forks.
+- `spdd/analysis/GGQPA-029-202611161440-[Analysis]-minimal-production-images.md` — the measured surface and the forks.
 
 ## R — Requirements
 
 ### Goal
 
-The production pair carries only what the application needs, and the test rig runs a flavor it can
-inspect — so code execution in the internet-facing web server finds no shell and no setuid binary,
-while the dev/test loop keeps the tools it needs and a test still exercises the production images.
+The production pair carries only what the application needs, and the test rig runs a flavor it can inspect — so code execution in the internet-facing web server finds no shell and no setuid binary, while the dev/test loop keeps the tools it needs and a test still exercises the production images.
 
 ### In Scope
 
-- Web production image on `gcr.io/distroless/nodejs26-debian13:nonroot`; `runtime-dev` on
-  `node:${NODE_VERSION}-slim`.
-- Backend `runtime-dev` on `gcr.io/distroless/cc-debian13:debug-nonroot`; `runtime` unchanged and
-  last.
-- `docker-compose.prod.yml`: `no-new-privileges`, `cap_drop: [ALL]`, `pids_limit: 256` on both
-  application services; web command `["src/server.mts"]`; exec-form healthcheck on
-  `/nodejs/bin/node`; `KINHIVE_WEB_UID` default 65532 (compose and the `kinhive` role).
-- `scripts/deploy-gate.sh`: the in-container API probe reads the node path from `KINHIVE_NODE_BIN`
-  (default `/nodejs/bin/node`).
-- `scripts/smoke-prod-images.sh`: build both production images, boot the pair, assert health and
-  `/api/nodeInfo` 401 through the web port.
+- Web production image on `gcr.io/distroless/nodejs26-debian13:nonroot`; `runtime-dev` on `node:${NODE_VERSION}-slim`.
+- Backend `runtime-dev` on `gcr.io/distroless/cc-debian13:debug-nonroot`; `runtime` unchanged and last.
+- `docker-compose.prod.yml`: `no-new-privileges`, `cap_drop: [ALL]`, `pids_limit: 256` on both application services; web command `["src/server.mts"]`; exec-form healthcheck on `/nodejs/bin/node`; `KINHIVE_WEB_UID` default 65532 (compose and the `kinhive` role).
+- `scripts/deploy-gate.sh`: the in-container API probe reads the node path from `KINHIVE_NODE_BIN` (default `/nodejs/bin/node`).
+- `scripts/smoke-prod-images.sh`: build both production images, boot the pair, assert health and `/api/nodeInfo` 401 through the web port.
 - Spec invariant CONTAINER-002, the topology-test assertions that pin it, and the runbooks.
 
 ### Out of Scope
@@ -54,10 +45,7 @@ while the dev/test loop keeps the tools it needs and a test still exercises the 
 
 ## A — Approach
 
-Production is the LAST stage so an untargeted build keeps producing the release image; the dev
-flavor is a sibling that copies the same `/out`, so the two flavors differ only in their base.
-The web file layout stays at `/app/packages/web` because `scripts/hot-patch.sh` ships into that
-path.
+Production is the LAST stage so an untargeted build keeps producing the release image; the dev flavor is a sibling that copies the same `/out`, so the two flavors differ only in their base. The web file layout stays at `/app/packages/web` because `scripts/hot-patch.sh` ships into that path.
 
 ## S — Structure
 
@@ -68,24 +56,18 @@ builder ──┬─> runtime-dev  (node:26-slim | cc-debian13:debug-nonroot)   
 
 ## N — Norms
 
-- `specs/deployment-security.md` CONTAINER-001/002 are the contract; the topology test and
-  `scripts/smoke-prod-images.sh` are what enforce it.
+- `specs/deployment-security.md` CONTAINER-001/002 are the contract; the topology test and `scripts/smoke-prod-images.sh` are what enforce it.
 - Repository text is English; the Polish joiner guide mirrors the English one.
 
 ## S — Safeguards
 
-- AC9 mutation check: reverting the web base, the `cap_drop` block or the healthcheck path each
-  fails the topology test (2 / 1 / 1 failing tests respectively).
-- The smoke script fails when a production image cannot boot or answer, and dumps `compose ps` plus
-  both log tails so the failure names the missing piece.
+- AC9 mutation check: reverting the web base, the `cap_drop` block or the healthcheck path each fails the topology test (2 / 1 / 1 failing tests respectively).
+- The smoke script fails when a production image cannot boot or answer, and dumps `compose ps` plus both log tails so the failure names the missing piece.
 - `pnpm check:image-pins` stays green: no digest was added; the Caddy pin is untouched.
 
 ## Acceptance
 
 1. `pnpm --filter @kinhive/web exec vitest run src/deployment-topology.test.mts` green.
 2. `bash scripts/smoke-prod-images.sh` green: production pair healthy, `/api/nodeInfo` 401, `/` 200.
-3. `pnpm check:spec-links`, `node scripts/check-invariants.mjs --check`, `pnpm check:image-pins`,
-   `pnpm check:compose-logging`, `pnpm test:scripts` green.
-4. Live (after merge, on a real host): `docker inspect` shows the flags; healthcheck green with no
-   `node` on PATH; `scripts/deploy-gate.sh` passes; `scripts/hot-patch.sh` still replaces the
-   backend binary; the node keeps the identity in `data/secret.key`.
+3. `pnpm check:spec-links`, `node scripts/check-invariants.mjs --check`, `pnpm check:image-pins`, `pnpm check:compose-logging`, `pnpm test:scripts` green.
+4. Live (after merge, on a real host): `docker inspect` shows the flags; healthcheck green with no `node` on PATH; `scripts/deploy-gate.sh` passes; `scripts/hot-patch.sh` still replaces the backend binary; the node keeps the identity in `data/secret.key`.

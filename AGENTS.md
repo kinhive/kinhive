@@ -13,28 +13,20 @@
 
 ## SPDD workflow (enforced by lefthook — never `--no-verify`)
 
-Story cards are GitHub issues: label `type:story` plus exactly one `state:*` label.
-The issue number IS the story number, and the Projects v2 board is the backlog view.
-A new card starts as an issue, not as a file.
-A card that cannot proceed without baterja's pick carries `needs:decision` and a
-`## Open questions` section (options + recommendation) — never a buried `Readiness:` line.
+Story cards are GitHub issues: label `type:story` plus exactly one `state:*` label. The issue number IS the story number, and the Projects v2 board is the backlog view. A new card starts as an issue, not as a file. A card that cannot proceed without baterja's pick carries `needs:decision` and a `## Open questions` section (options + recommendation) — never a buried `Readiness:` line.
+
 Filter: `gh issue list --label needs:decision --state open`.
-`state:in-progress` is a lease: the queue drainer sets it when it creates the card and
-releases it when no card and no open PR claim the issue any more (48 h for a hand-set
-claim). Never leave it on a story you stopped working on.
 
-Every non-merge commit needs whole-line trailers:
-`SPDD: full|lightweight` and `Instructions-Read: <files you read>`.
+`state:in-progress` is a lease: the queue drainer sets it when it creates the card and releases it when no card and no open PR claim the issue any more (48 h for a hand-set claim). Never leave it on a story you stopped working on.
 
-- Full: new features / cross-module logic — stage `spdd/analysis` + `spdd/prompt` and
-  reference the card with `Story: #<issue>` in the commit message.
+Every non-merge commit needs whole-line trailers: `SPDD: full|lightweight` and `Instructions-Read: <files you read>`.
+
+- Full: new features / cross-module logic — stage `spdd/analysis` + `spdd/prompt` and reference the card with `Story: #<issue>` in the commit message.
 - Lightweight: bugfix/docs/deps — dated entry file in `spdd/review/waivers/`.
-- A commit touching `packages/*/src/`, `packages/backend/tests/` or `tests/e2e/` is
-  rejected unless it carries a `Story: #<issue>` line, stages analysis/Canvas
-  artifacts, or stages a lightweight waiver entry.
-  Canonical spec: `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md`.
-- Diagrams are encouraged where they beat prose (flows, state machines, comparisons,
-  measurements); the author decides. See `docs/spdd-workflow-reference.md` § Visuals.
+- A commit touching `packages/*/src/`, `packages/backend/tests/` or `tests/e2e/` is rejected unless it carries a `Story: #<issue>` line, stages analysis/Canvas artifacts, or stages a lightweight waiver entry.
+- Canonical spec: `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md`.
+- Diagrams are encouraged where they beat prose (flows, state machines, comparisons, measurements); the author decides. See `docs/spdd-workflow-reference.md` § Visuals.
+- Markdown: a line break that carries meaning gets structure — bound tests are nested `- Bound test:` bullets, `Date:`/`State:`/`Story:` headers are real bullets under `## Status` (the GH-406 pattern). See `docs/spdd-workflow-reference.md` § "Living Spec Conventions".
 
 ## Commands
 

@@ -9,9 +9,7 @@
 
 ## Story
 
-As a backend maintainer,
-I want to remove the polling fallback from the file watcher,
-so that the application does not silently degrade to a resource-intensive polling loop on filesystems that don't support OS-native watching.
+As a backend maintainer, I want to remove the polling fallback from the file watcher, so that the application does not silently degrade to a resource-intensive polling loop on filesystems that don't support OS-native watching.
 
 ## Problem
 

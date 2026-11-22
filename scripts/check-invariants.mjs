@@ -143,7 +143,8 @@ function blockAt(lines, lineNumber) {
 // The statement after its bold ID span, cut at the first sentence that ends
 // outside a code span. Returns the whole text when no such boundary exists.
 function statement(text) {
-	let s = text.replace(MARKER, "").replace(/^\s*(?:[-*]|\d+\.)\s+/, "");
+	let s = text.replace(MARKER, "").trim();
+	s = s.replace(/^(?:[-*]|\d+\.)\s+/, "");
 	s = s.replace(/^\*\*[^*]+\*\*\s*/, "").trim();
 	let span = false;
 	for (let i = 0; i < s.length - 1; i++) {
@@ -651,12 +652,19 @@ function insertMarkers(root, defs) {
 		for (const def of list) {
 			const [start, end] = blockRange(lines, def.line);
 			if (start < 0 || start >= lines.length) continue;
-			if (new RegExp(`<!--\\s*invariant:\\s*${def.id}\\s*-->`).test(lines[end]))
-				continue;
+			// The marker convention places `<!-- invariant: ID -->` on the
+			// statement line, but a hand-placed one can sit on an indented
+			// continuation or a nested `  - Bound test:` bullet below it —
+			// lines blockRange does not reach. Scan the whole item so --write
+			// never doubles a marker.
+			let last = end;
+			while (last + 1 < lines.length && /^\s+\S/.test(lines[last + 1])) last++;
+			const marker = new RegExp(`<!--\\s*invariant:\\s*${def.id}\\s*-->`);
+			if (lines.slice(start, last + 1).some((l) => marker.test(l))) continue;
 			const definedHere = DEFINED_ID.exec(lines[start].replace(/`[^`]*`/g, ""));
 			if (!definedHere || definedHere[1] !== def.id) continue;
-			lines[end] =
-				`${lines[end].replace(/\s+$/, "")} <!-- invariant: ${def.id} -->`;
+			lines[start] =
+				`${lines[start].replace(/\s+$/, "")} <!-- invariant: ${def.id} -->`;
 			changed = true;
 		}
 		if (changed) {
@@ -795,6 +803,22 @@ function selfTest() {
 		},
 		"has a row but no <!-- invariant: DEMO-002 --> marker",
 	);
+
+	// A bound-test clause nested under its statement (`  - Bound test:`) ends
+	// the statement block, so the index row is built from the statement line
+	// alone and the nested text never enters it.
+	const nested = [
+		"- **DEMO-001 (MUST).** A statement that must hold. <!-- invariant: DEMO-001 -->",
+		"  - Bound test: `demo_one_holds`.",
+	];
+	cases.push({
+		name: "a nested bound-test bullet stays out of the statement",
+		ok:
+			blockAt(nested, 1) === nested[0] &&
+			statement(blockAt(nested, 1)) === "A statement that must hold.",
+		findings: [statement(blockAt(nested, 1))],
+		expect: "A statement that must hold.",
+	});
 
 	console.log("=== Invariant Index Self-Test ===");
 	let failed = 0;

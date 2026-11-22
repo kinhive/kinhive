@@ -12,9 +12,7 @@
 
 ## R — Requirement
 
-Every state-changing mutation in the backend emits a domain event so the event
-log becomes a complete audit trail. Phase A closes all emission gaps — after
-this change, no event type in any reducer is "defined but never emitted".
+Every state-changing mutation in the backend emits a domain event so the event log becomes a complete audit trail. Phase A closes all emission gaps — after this change, no event type in any reducer is "defined but never emitted".
 
 ### Scope
 
@@ -43,9 +41,7 @@ this change, no event type in any reducer is "defined but never emitted".
 
 ## A — Approach
 
-Add dual-write event emissions at every mutation call site. Events are appended
-alongside existing mutations (non-fatal). No behavior change — the event log
-is an audit/replay facility.
+Add dual-write event emissions at every mutation call site. Events are appended alongside existing mutations (non-fatal). No behavior change — the event log is an audit/replay facility.
 
 ### Call site inventory
 
@@ -64,8 +60,7 @@ is an audit/replay facility.
 
 ## S — Structure
 
-No new modules or types. Changes are purely additive emit calls at existing
-mutation sites in:
+No new modules or types. Changes are purely additive emit calls at existing mutation sites in:
 
 - `handlers/join_pipeline.rs`
 - `handlers/tickets.rs`
@@ -97,7 +92,6 @@ Tests added in `tests/reducer_tests.rs` (15 new tests in `event_emission_coverag
 
 ## S — Safeguards
 
-- Events are appended via the existing `emit()`/`emit_one()` helpers which log
-  errors non-fatally — no risk of blocking the mutation path.
+- Events are appended via the existing `emit()`/`emit_one()` helpers which log errors non-fatally — no risk of blocking the mutation path.
 - No new dependencies or API changes.
 - All pre-existing tests continue to pass (243+ backend tests).

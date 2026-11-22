@@ -9,9 +9,7 @@
 
 ## Story
 
-As a backend operator,
-I want all diagnostic output to flow through `tracing` with structured fields,
-so that I can filter logs by level, module, and context without parsing free-text println output.
+As a backend operator, I want all diagnostic output to flow through `tracing` with structured fields, so that I can filter logs by level, module, and context without parsing free-text println output.
 
 ## Problem
 

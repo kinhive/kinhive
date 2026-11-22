@@ -184,11 +184,7 @@ Tickety i zaufanie peerów są oparte na event sourcingu. Wydane tickety, uprawn
 
 ## HTTP API
 
-Backend serwuje endpointy REST na `BACKEND_STATS_PORT` (domyślnie na dual-stack loopback
-`127.0.0.1` oraz `::1`) i udostępnia OpenAPI pod `/api/openapi.json`. Serwer web proxyuje każde
-żądanie `/api/*` do backendu. Każda trasa — łącznie z dokumentem OpenAPI — wymaga tokena admina
-węzła w nagłówku `Authorization: Bearer <token>` (`specs/operator-auth.md`); token leży
-w `<IROH_DATA_DIR>/admin.token` (albo w `BACKEND_ADMIN_TOKEN`), a UI web pyta o niego przy wejściu.
+Backend serwuje endpointy REST na `BACKEND_STATS_PORT` (domyślnie na dual-stack loopback `127.0.0.1` oraz `::1`) i udostępnia OpenAPI pod `/api/openapi.json`. Serwer web proxyuje każde żądanie `/api/*` do backendu. Każda trasa — łącznie z dokumentem OpenAPI — wymaga tokena admina węzła w nagłówku `Authorization: Bearer <token>` (`specs/operator-auth.md`); token leży w `<IROH_DATA_DIR>/admin.token` (albo w `BACKEND_ADMIN_TOKEN`), a UI web pyta o niego przy wejściu.
 
 Główne grupy endpointów:
 

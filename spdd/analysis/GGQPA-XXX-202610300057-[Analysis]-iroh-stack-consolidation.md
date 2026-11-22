@@ -1,12 +1,6 @@
 # [Analysis] Iroh stack consolidation — should kinhive build its own iroh-based protocol layer?
 
-> **Revision R8 (2026-11-16):** **the read path is settled** (§ 14). Space identity is decoupled from
-> the owner's root and shares a single seeded ceremony; sharing granularity is **one Space per share**
-> and `path scope` leaves the read vocabulary (it survives only for Write and Delete, where the sequencer checks
-> it); the `Mint` right is removed; dedup is decided (keyed-convergent, per-Space); freshness becomes a
-> quorum head read instead of owner contact; and the read/pull invariant set R1–R14 and M1a is recorded.
-> The replica, and with it `S`, is **deferred by the owner until the read definition is settled**. Write
-> stays out of scope.
+> **Revision R8 (2026-11-16):** **the read path is settled** (§ 14). Space identity is decoupled from the owner's root and shares a single seeded ceremony; sharing granularity is **one Space per share** and `path scope` leaves the read vocabulary (it survives only for Write and Delete, where the sequencer checks it); the `Mint` right is removed; dedup is decided (keyed-convergent, per-Space); freshness becomes a quorum head read instead of owner contact; and the read/pull invariant set R1–R14 and M1a is recorded. The replica, and with it `S`, is **deferred by the owner until the read definition is settled**. Write stays out of scope.
 >
 > **Revision R7 (2026-11-13):** **A2 re-decided — Serve is implied by Fetch, hence by Read** (§ 13). The R3 argument for minting Serve separately was about provider visibility, and visibility is already controlled by the holder-side activation toggle, so the separate grant bought no privacy. Serve leaves the rights vocabulary; a store contract, not a narrower read grant, bounds a storage pool. See § 13 for the reasoning, the rejected `no-serve` caveat, and the consequences for the Phase 2 canvas.
 >
@@ -60,32 +54,18 @@
 
 > ### How to read this document after R8
 >
-> This analysis is a **revision log**, not a single current statement. § 9–§ 13 are the records of R2,
-> R3, R4, R6 and R7 and are kept exactly as written; § 14 is R8, the current word on the read path.
+> This analysis is a **revision log**, not a single current statement. § 9–§ 13 are the records of R2, R3, R4, R6 and R7 and are kept exactly as written; § 14 is R8, the current word on the read path.
 >
-> **R8 supersedes `Mint` everywhere in the live text, and the live text was not rewritten wholesale.**
-> Roughly forty passages in § 5–§ 8 still describe delegated minting, the `Mint` right, the A14 fallback,
-> A11 (mint depth) and the delegated re-share mode. They are retained as the reasoning trail for R2's
-> decision. **Read every one of them as history. The protocol has no delegation at all** (§ 14.3): a peer
-> that passes content on shares its own Space.
+> **R8 supersedes `Mint` everywhere in the live text, and the live text was not rewritten wholesale.** Roughly forty passages in § 5–§ 8 still describe delegated minting, the `Mint` right, the A14 fallback, A11 (mint depth) and the delegated re-share mode. They are retained as the reasoning trail for R2's decision. **Read every one of them as history. The protocol has no delegation at all** (§ 14.3): a peer that passes content on shares its own Space.
 >
-> Where a passage is a _recommendation_ rather than reasoning — the summary at the top, § 5.3, § 5.4,
-> § 5.5, § 6.5.2, § 6.5.4, § 6.5.13, § 6.12, § 7.1, § 7.6 and § 8 — R8 edited it directly or marked it.
-> Everywhere else, apply the rule above.
+> Where a passage is a _recommendation_ rather than reasoning — the summary at the top, § 5.3, § 5.4, § 5.5, § 6.5.2, § 6.5.4, § 6.5.13, § 6.12, § 7.1, § 7.6 and § 8 — R8 edited it directly or marked it. Everywhere else, apply the rule above.
 >
 > **The three things a reader most often gets wrong:**
 >
-> 1. `Mint` is gone, so there is no capability chain beyond an owner key. A capability's only ancestor is
->    an owner key.
+> 1. `Mint` is gone, so there is no capability chain beyond an owner key. A capability's only ancestor is an owner key.
 > 2. `path scope` is a **Write-only** field (§ 14.2). It is not on a Read or Fetch capability.
-> 3. The chain top is **`K`**, not the Space root. See the hierarchy in § 14.1 before reading any sentence
->    that says "verifies up to the Space root", "root-certified device key" or "the root key is the
->    Space's identity". Devices are certified by `K`, not by `root_i`.
-> 4. **A fetch carries no capability, and it checks no grant** (R6, § 14.7). The single test is the deny
->    list in the newest head the provider holds. Passages that describe the blob gate "authorised per
->    `(Space, hash)` from the session's capability" — § 6.5.1, § 6.5.4, § 6.5.13, § 6.12 and the § 6.5.2
->    verifier diagram — describe a design R8 rejects as a regression. So does the current grant check: the
->    hash is the capability, because it cannot be computed without the Space secret.
+> 3. The chain top is **`K`**, not the Space root. See the hierarchy in § 14.1 before reading any sentence that says "verifies up to the Space root", "root-certified device key" or "the root key is the Space's identity". Devices are certified by `K`, not by `root_i`.
+> 4. **A fetch carries no capability, and it checks no grant** (R6, § 14.7). The single test is the deny list in the newest head the provider holds. Passages that describe the blob gate "authorised per `(Space, hash)` from the session's capability" — § 6.5.1, § 6.5.4, § 6.5.13, § 6.12 and the § 6.5.2 verifier diagram — describe a design R8 rejects as a regression. So does the current grant check: the hash is the capability, because it cannot be computed without the Space secret.
 
 ---
 
@@ -490,17 +470,16 @@ sequenceDiagram
 | P-CAP-21 | **Moot since R8 (§ 14.3): the A14 fallback depends on a delegated chain, and there is none.** _Previously:_ the A14 fallback is an opt-in that a re-sharer chooses when it mints on the origin Space by delegation. It stays dormant until the re-sharer signs its activation after the delegated chain is revoked, and the activation is recorded. It carries Read-family rights only (Read and the Fetch it implies), on a Space the re-sharer owns, frozen at the revocation instant, and grants nothing the re-sharer did not hold.                                                                                                                                                                                                                                                                                                    |
 | P-CAP-22 | **Narrowed in R8:** with no delegation the only "descendants" of a revoked key are the capabilities issued by a revoked **device**, which P-CAP-13 already cascades to. _Previously, in full:_ a deny-list entry is pruned once every descendant capability has expired: at the revoked capability's expiry plus the allowed clock skew, because every descendant's window is a subset of its parent's (P-CAP-03). No capability is issued without an expiry (P-CAP-24), so every entry qualifies.                                                                                                                                                                                                                                                                                                                                         |
 | P-CAP-23 | An epoch key is retained while content sequenced under that epoch exists, and is destroyed by purge (crypto-shredding).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-
-| P-CAP-24 | No capability is ever issued without an expiry. The maximum window is three months by default, configurable per Space and per grant between 7 days and 12 months, and never above the protocol maximum of 12 months. "No expiry" is a policy of the grant line, never a token without a window (A17, § 6.5.17). |
-| P-CAP-25 | A grant is a line: a stable line id carried by every window, a cycle number and an optional predecessor link, and a renewal policy of `perpetual` or `until <date>`. Renewal issues a new window in the same line, automatically on any authenticated contact with an owner device and proactively after two thirds of the window. While contact exists the holder takes no action. |
-| P-CAP-26 | A line is dormant when its last window has expired and no successor was issued within the configured grace period. Dormancy is not revocation: there is no deny-list entry, the holder stops using, serving and renewing the grant and drops the acceptance lease (the mirrored bytes stay; freeing them is the holder's own decision), and the owner's app offers an extension. |
-| P-CAP-27 | Extending a dormant line takes the owner's explicit action and the holder's consent: the new window carries the last expired cycle, a holder-signed nonce and a `resumed` marker, and the extension is recorded as an event. A closed line is never extended (P-CAP-28). |
-| P-CAP-28 | Revoking a grant closes its line. The deny-list entry names the line id, and a verifier rejects any window whose line id, capability id or ancestor id is listed. No further window can be issued for a closed line, so the entry is pruned once the last issued window has expired (P-CAP-22). A closed line never reopens. |
-| P-CAP-29 | No grant state is stored. `active`, `dormant` and `closed` are derived from the windows and the deny list. Expired windows are kept for a configured retention (90 days by default) so that the extension path and the audit still work, then archived out of the hot state; after retention the line is forgotten and only a fresh grant replaces it. |
-| P-CAP-30 | The key-release role is a bounded capability: 90 days by default and never longer than the maximum window. Only the current sequencer issues or renews it, under its live term, to a certified owner device and never to itself. It is never delegable through Mint, every issuance and renewal is an event, and any owner device holding a live role may release keys whichever device sequences. A confirmation prompt at renewal is recommended application policy, not a protocol guarantee. |
-| P-CAP-31 | A certificate for an owner device does not expire; it is revoked explicitly. The trade-off is recorded: fewer root ceremonies, and a stolen certificate lives until it is revoked, bounded only by the maximum window of what it can mint. |
-| P-CAP-32 | **Rewritten in R8 (§ 14.1): one ceremony, not one per Space.** The _owner seed_ is held on no online device and lives on a single offline medium; each Space's `root_i` is derived from it, so adding a Space needs no new ceremony. _Previously:_ the Space root key is held on no online device. By default it lives on a single offline medium and is used only in a ceremony: certifying a device or certifying a term. A split root (k-of-n) and a hardware key are recorded as future options and are not planned. Losing the medium is survivable while a certified device remains, but it freezes device onboarding and term changes. |
-| P-CAP-33 | **Rewritten in R8 (§ 14.1): the kit is per owner, not per Space.** One kit holds the owner seed plus the key-service snapshots of every Space, each sealed under a key derived from that Space's secret. _Previously, per Space:_ the Space recovery kit is the root seed plus a snapshot of the key service, sealed under a key derived from the seed. Recovery is a ceremony: a new device is certified with the seed, the snapshot is opened and the epoch keys restored. The kit is permanent, cannot be regenerated, and is never revocable. |
+| P-CAP-24 | No capability is ever issued without an expiry. The maximum window is three months by default, configurable per Space and per grant between 7 days and 12 months, and never above the protocol maximum of 12 months. "No expiry" is a policy of the grant line, never a token without a window (A17, § 6.5.17).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| P-CAP-25 | A grant is a line: a stable line id carried by every window, a cycle number and an optional predecessor link, and a renewal policy of `perpetual` or `until <date>`. Renewal issues a new window in the same line, automatically on any authenticated contact with an owner device and proactively after two thirds of the window. While contact exists the holder takes no action.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| P-CAP-26 | A line is dormant when its last window has expired and no successor was issued within the configured grace period. Dormancy is not revocation: there is no deny-list entry, the holder stops using, serving and renewing the grant and drops the acceptance lease (the mirrored bytes stay; freeing them is the holder's own decision), and the owner's app offers an extension.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| P-CAP-27 | Extending a dormant line takes the owner's explicit action and the holder's consent: the new window carries the last expired cycle, a holder-signed nonce and a `resumed` marker, and the extension is recorded as an event. A closed line is never extended (P-CAP-28).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| P-CAP-28 | Revoking a grant closes its line. The deny-list entry names the line id, and a verifier rejects any window whose line id, capability id or ancestor id is listed. No further window can be issued for a closed line, so the entry is pruned once the last issued window has expired (P-CAP-22). A closed line never reopens.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| P-CAP-29 | No grant state is stored. `active`, `dormant` and `closed` are derived from the windows and the deny list. Expired windows are kept for a configured retention (90 days by default) so that the extension path and the audit still work, then archived out of the hot state; after retention the line is forgotten and only a fresh grant replaces it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| P-CAP-30 | The key-release role is a bounded capability: 90 days by default and never longer than the maximum window. Only the current sequencer issues or renews it, under its live term, to a certified owner device and never to itself. It is never delegable through Mint, every issuance and renewal is an event, and any owner device holding a live role may release keys whichever device sequences. A confirmation prompt at renewal is recommended application policy, not a protocol guarantee.                                                                                                                                                                                                                                                                                                                                           |
+| P-CAP-31 | A certificate for an owner device does not expire; it is revoked explicitly. The trade-off is recorded: fewer root ceremonies, and a stolen certificate lives until it is revoked, bounded only by the maximum window of what it can mint.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| P-CAP-32 | **Rewritten in R8 (§ 14.1): one ceremony, not one per Space.** The _owner seed_ is held on no online device and lives on a single offline medium; each Space's `root_i` is derived from it, so adding a Space needs no new ceremony. _Previously:_ the Space root key is held on no online device. By default it lives on a single offline medium and is used only in a ceremony: certifying a device or certifying a term. A split root (k-of-n) and a hardware key are recorded as future options and are not planned. Losing the medium is survivable while a certified device remains, but it freezes device onboarding and term changes.                                                                                                                                                                                              |
+| P-CAP-33 | **Rewritten in R8 (§ 14.1): the kit is per owner, not per Space.** One kit holds the owner seed plus the key-service snapshots of every Space, each sealed under a key derived from that Space's secret. _Previously, per Space:_ the Space recovery kit is the root seed plus a snapshot of the key service, sealed under a key derived from the seed. Recovery is a ceremony: a new device is certified with the seed, the snapshot is opened and the epoch keys restored. The kit is permanent, cannot be regenerated, and is never revocable.                                                                                                                                                                                                                                                                                          |
 
 **Proposals, not rules (R4).** These stay proposals until their decisions are made: a mint-depth cap (A11, deferred behind A6, § 10.12) and a mandatory grant-log check at every verifier (pending prototype 16 and trigger 10, § 6.5.15). Device-certificate and key-release-role lifetimes, open in R3, are settled in R4 (P-CAP-30, P-CAP-31, § 6.5.15); a split root stays an unplanned option (P-CAP-32).
 
@@ -922,12 +901,7 @@ D is a disruptive option: it changes the identity, authority and encryption mode
   - the **manifest log** (owner sequencer, signed heads, paged encrypted snapshot);
   - the **key service** (epochs, wrapping, release);
   - a **Space ALPN session** that handles subscribe, head and page fetch, key release, write submission and catalog. Its ALPN name, for example `/kinhive/space/1`, is a proposal.
-  - a **blob gate** that decides a blob fetch. **It carries no capability, and it checks no grant** (§ 14.7):
-    the rule is _serve unless the requester's NodeId is on the deny list of the newest head held_, identical
-    for the owner, a Fetch holder serving onwards, a former holder and (later) a replica member. The hash is the
-    capability, because a peer cannot name a hash from a Space it is not a member of. Today's gate instead
-    allows when any share referencing the hash has a grant for that peer (`blob_auth.rs:342-358`); that check
-    is what § 14.7 removes, and the deny list is what replaces it.
+  - a **blob gate** that decides a blob fetch. **It carries no capability, and it checks no grant** (§ 14.7): the rule is _serve unless the requester's NodeId is on the deny list of the newest head held_, identical for the owner, a Fetch holder serving onwards, a former holder and (later) a replica member. The hash is the capability, because a peer cannot name a hash from a Space it is not a member of. Today's gate instead allows when any share referencing the hash has a grant for that peer (`blob_auth.rs:342-358`); that check is what § 14.7 removes, and the deny list is what replaces it.
 - **iroh-blobs** stays as a ciphertext-only transport. Push stays disabled, as today (`blob_auth.rs:428`).
 - **iroh 1.x Endpoint**: `after_handshake` remains a coarse pre-filter, and `disconnect_peer` enforces revocation immediately.
 
@@ -975,11 +949,7 @@ flowchart TB
 
 #### 6.5.2 Capabilities
 
-> **Superseded in part by R8 (§ 14).** Every passage in this subsection that presents `Mint`, delegated
-> minting, `path scope` on a Read or Fetch capability, or a chain that "verifies up to the Space root" is
-> superseded: `Mint` is removed (§ 14.3), `path scope` survives only for Write and Delete (§ 14.2), and the chain
-> top is `K`, not the root (§ 14.1). Read the subsection as the reasoning trail for the capability model;
-> take the settled shape from § 14. (P1)
+> **Superseded in part by R8 (§ 14).** Every passage in this subsection that presents `Mint`, delegated minting, `path scope` on a Read or Fetch capability, or a chain that "verifies up to the Space root" is superseded: `Mint` is removed (§ 14.3), `path scope` survives only for Write and Delete (§ 14.2), and the chain top is `K`, not the root (§ 14.1). Read the subsection as the reasoning trail for the capability model; take the settled shape from § 14. (P1)
 
 **Token.** A capability carries:
 
@@ -1067,11 +1037,7 @@ flowchart LR
 - **Head acceptance.** Peers accept the highest valid (term, epoch, seq), and reject heads whose term is lower than the highest they have seen (P-CAP-17). A frozen Space has no head chain: its published root is the whole history and verifies once (§ 14.2). Two different signed heads with the same (term, epoch, seq) are proof of equivocation: sync for that Space halts and the user is alerted.
 - **Subscription replaces gossip.**
   - Holders with a live capability keep a stream open on the Space ALPN, and the owner pushes new heads.
-  - Providers relay signed heads. They cannot forge heads, but they can withhold them. **R8 replaces the
-    owner-contact mitigation with a quorum head read**: ask up to `T=8` serving peers, take the highest
-    valid `seq` (§ 14.5). The reason is not that a _holder_ cannot reach the owner — a subscription pushes
-    heads from the owner to its own grantees — but that a holder deeper in the chain has no owner address
-    to ask, and asking would require learning who the owner is (§ 14.1).
+  - Providers relay signed heads. They cannot forge heads, but they can withhold them. **R8 replaces the owner-contact mitigation with a quorum head read**: ask up to `T=8` serving peers, take the highest valid `seq` (§ 14.5). The reason is not that a _holder_ cannot reach the owner — a subscription pushes heads from the owner to its own grantees — but that a holder deeper in the chain has no owner address to ask, and asking would require learning who the owner is (§ 14.1).
   - The 3 s loop (`config.rs:149`) remains a polling fallback.
 - **Two layers.**
   - The storage layer is what Fetch and Serve holders see: ciphertext hashes, sizes and signed heads.
@@ -1099,10 +1065,7 @@ flowchart LR
 **Renames and deduplication.**
 
 - A rename or move changes only the manifest; content keys and ciphertext stay as they are.
-- Deduplication inside a Space: **decided in R8 — keyed-convergent content keys**, derived from the
-  Space secret and the plaintext hash. This reveals equality inside the Space to Read holders, which is
-  accepted: a Read holder can decrypt both files anyway, so the "leak" tells it nothing it could not
-  compute itself. Random keys are no longer an option.
+- Deduplication inside a Space: **decided in R8 — keyed-convergent content keys**, derived from the Space secret and the plaintext hash. This reveals equality inside the Space to Read holders, which is accepted: a Read holder can decrypt both files anyway, so the "leak" tells it nothing it could not compute itself. Random keys are no longer an option.
 - There is **no deduplication across Spaces in the blob store**, because cross-Space equality would be a content oracle (M1a). The client still recognises identical content across Spaces from the manifests and need not download it twice — see the three levels in § 14.4.
 - The manifest maps each path to its content key and ciphertext hashes. It is the "indirection layer" that the trusted-peer analysis anticipated (line 289).
 
@@ -1506,10 +1469,7 @@ flowchart LR
 
 #### 6.5.13 Transitive re-share without origin disclosure
 
-> **Superseded in part by R8 (§ 14).** With `Mint` removed (§ 14.3) there is no delegated re-share mode:
-> a peer that passes content on shares **its own** Space, which is what this subsection calls the
-> _isolated_ mode. The delegated half, the fallback capability and the A14 fallback are retained as the
-> rationale for why isolated is the default.
+> **Superseded in part by R8 (§ 14).** With `Mint` removed (§ 14.3) there is no delegated re-share mode: a peer that passes content on shares **its own** Space, which is what this subsection calls the _isolated_ mode. The delegated half, the fallback capability and the A14 fallback are retained as the rationale for why isolated is the default.
 
 Review point 3: A shares with B (Read), and B re-shares to C with any rights. C must see only B's share and learn nothing about A, unless C knows A through other trust relationships. Review point 4 asks for the opposite in some cases: A lets B mint rights on A's Space. These are two different modes, and the re-sharer chooses one per share.
 
@@ -2180,10 +2140,12 @@ Several R3 decisions set a hard target. This table shows, for each one, the chea
 | **Upstream engagement** (§ 6.15)                   | Issues, reviews and spec-level requirements; the iroh-docs fixes carried as a git patch                                                                                        | Merged iroh and QUIC-stack changes for existence privacy; Willow stays spec-level only (§ 10.2) | Contributor time only. Dropping the git patch once a release ships is a dependency bump                                                                                                                                                                                                                                                       |
 | **Grant-log check** (§ 6.5.15, open)               | Every mint logged; checked at owner devices and at lease refresh                                                                                                               | A mandatory check at every verifier, if prototype 16 supports it                                | A verifier fleet upgrade that overlaps with L2 receipts. Whether to take the step at all is open (§ 7.7, trigger 10)                                                                                                                                                                                                                          |
 
-| **Capability windows** (§ 6.5.17) | Windows bounded by a three-month default and renewed automatically on contact; a grant reads as perpetual at the interface | A shorter maximum per Space, or an offline bundle where contact cannot be assumed | No data migration: a shorter maximum means more renewals and shorter retention. The protocol maximum of 12 months cannot be raised later without widening the deny-list pruning horizon and the dormant-device window |
-| **Root storage and ceremony** (§ 6.5.15) | A single offline medium, used only when the sequencing device changes or a device is onboarded | A split root (k-of-n) or a hardware key | Operations only: a new runbook and new media, with no protocol or data change. Both are recorded as options and are not planned |
-| **Recovery kit** (§ 6.5.15, P-CAP-33) | The seed plus a sealed key-service snapshot, shown once at creation | Full recovery of authority and content keys after total device loss | Rebuild the kit when the key service rotates; the snapshot format is versioned, so a kit from an older version is upgraded on open, not migrated in bulk |
-| **Key-release issuance** (§ 6.5.15, P-CAP-30) | The current sequencer issues bounded role windows, never to itself | An application-level auto-renewal policy for trusted devices | Policy-only: the protocol and the format stay as they are, and the audit already records every renewal |
+| Decision                                      | Cheap start                                                                                                                | Target                                                                            | What the migration costs                                                                                                                                                                                              |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Capability windows** (§ 6.5.17)             | Windows bounded by a three-month default and renewed automatically on contact; a grant reads as perpetual at the interface | A shorter maximum per Space, or an offline bundle where contact cannot be assumed | No data migration: a shorter maximum means more renewals and shorter retention. The protocol maximum of 12 months cannot be raised later without widening the deny-list pruning horizon and the dormant-device window |
+| **Root storage and ceremony** (§ 6.5.15)      | A single offline medium, used only when the sequencing device changes or a device is onboarded                             | A split root (k-of-n) or a hardware key                                           | Operations only: a new runbook and new media, with no protocol or data change. Both are recorded as options and are not planned                                                                                       |
+| **Recovery kit** (§ 6.5.15, P-CAP-33)         | The seed plus a sealed key-service snapshot, shown once at creation                                                        | Full recovery of authority and content keys after total device loss               | Rebuild the kit when the key service rotates; the snapshot format is versioned, so a kit from an older version is upgraded on open, not migrated in bulk                                                              |
+| **Key-release issuance** (§ 6.5.15, P-CAP-30) | The current sequencer issues bounded role windows, never to itself                                                         | An application-level auto-renewal policy for trusted devices                      | Policy-only: the protocol and the format stay as they are, and the audit already records every renewal                                                                                                                |
 
 ### 6.17 What this design shares with a blockchain, and what it does not
 
@@ -2226,9 +2188,11 @@ The owner asked in R4 whether this is drifting towards a private blockchain betw
 | A15 | **Co-ownership between people — deferred to a gate in R4.** Can several people own one Space?                                                                                                                                                                                                                                                             | A Space has one root owner with several certified devices. True co-ownership would need a threshold root (MPC or Shamir secret sharing), which is new design work.                                                                      | **Closed in R6 (§ 12): not a requirement.** Superseded R4 text: deferred to a gate before the Phase 4 canvas (§ 6.5.2, § 8, § 11). The analysis of a threshold root, and of whether co-ownership is a requirement at all, must precede that canvas because Phase 4 re-identifies Spaces and so fixes the root model. Nothing is built now, and no story or card for co-ownership exists until then.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | A16 | **Ending long-lived grants — raised by the owner in R3.** How does a long-lived grant end when nobody revokes it?                                                                                                                                                                                                                                         | User-facing grants are long-lived on purpose. Without another rule, a holder keeps mirroring a Space whose owner is gone, and nothing tells it to stop.                                                                                 | **Approved in R3: a holder-side acceptance lease** (§ 6.5.14, § 10.16, P-CAP-15, P-CAP-16). The holder re-accepts at an interval it configures (default 7–30 days, plus grace) through a liveness receipt from any owner device, and otherwise drops the grant — stopping use, service and renewal — while the synced bytes stay. Dropping is not revocation, and freeing the storage is the holder's own decision.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
+| #   | Ambiguity                                                                                                                                                                                                                                              | Why it matters                                                                                | Decision or default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A17 | **Capability windows and what "no expiry" means — raised and settled in R4.** A grant with no expiry leaves a deny-list entry that never prunes, gives the dormant-device threat no horizon, and makes "perpetual" indistinguishable from "forgotten". | Every artefact that lives forever is both a growth law and a zombie window (§ 7.9, § 6.5.15). | **Decided in R4: bounded windows under a perpetual line policy** (§ 6.5.17, P-CAP-24…P-CAP-29). Three-month default maximum, configurable between 7 days and 12 months, 12 months as the protocol maximum; automatic renewal on contact and proactively at two thirds of a window; dormancy after a window expires without contact; extension only by an explicit owner action with a holder nonce; revocation closes the line and is prunable after the last window; no stored grant state, a 90-day retention of expired windows, and an optional offline bundle of at most four windows. |
-| A18 | **Lifetimes of device certificates and of the key-release role — left open in R3, settled in R4.** | Every root ceremony is an operational cost; every long-lived authority is an exposure. | **Decided in R4** (§ 6.5.15, P-CAP-30, P-CAP-31). A device certificate does not expire and is revoked explicitly; the key-release role is a bounded capability of 90 days by default, never longer than a window, issued and renewed only by the current sequencer, never to itself and never through Mint. A confirmation prompt is recommended application policy, not a protocol guarantee, because no protocol can verify a human. |
-| A19 | **Root storage and recovery — raised and settled in R4.** Where the root lives, and what "recovery code" means for an end-to-end-encrypted Space. | The root is the trust anchor, and a seed alone recovers authority but not content. | **Decided in R4** (§ 6.5.15, P-CAP-32, P-CAP-33). The root is held on no online device and, by default, on a single offline medium used only in a ceremony; a split root (k-of-n) and a hardware key are recorded as future options and are not planned. The recovery kit is the seed plus a key-service snapshot sealed under a key derived from the seed, shown once, permanent and non-regenerable. |
+| A18 | **Lifetimes of device certificates and of the key-release role — left open in R3, settled in R4.**                                                                                                                                                     | Every root ceremony is an operational cost; every long-lived authority is an exposure.        | **Decided in R4** (§ 6.5.15, P-CAP-30, P-CAP-31). A device certificate does not expire and is revoked explicitly; the key-release role is a bounded capability of 90 days by default, never longer than a window, issued and renewed only by the current sequencer, never to itself and never through Mint. A confirmation prompt is recommended application policy, not a protocol guarantee, because no protocol can verify a human.                                                                                                                                                      |
+| A19 | **Root storage and recovery — raised and settled in R4.** Where the root lives, and what "recovery code" means for an end-to-end-encrypted Space.                                                                                                      | The root is the trust anchor, and a seed alone recovers authority but not content.            | **Decided in R4** (§ 6.5.15, P-CAP-32, P-CAP-33). The root is held on no online device and, by default, on a single offline medium used only in a ceremony; a split root (k-of-n) and a hardware key are recorded as future options and are not planned. The recovery kit is the seed plus a key-service snapshot sealed under a key derived from the seed, shown once, permanent and non-regenerable.                                                                                                                                                                                      |
 
 Implicit assumptions in the brief, checked:
 
@@ -2450,9 +2414,11 @@ Every artefact that this design accumulates is paid for by someone, in disk, mem
 | Manifest log                          | One signed head and one writer-signed operation (P-CAP-18) per sequenced change; history pages are kept for earlier versions and undelete                          | **Open.** Snapshot compaction (current pages plus a checkpointed head chain) is the candidate. How much history undelete, audit and Story 91 need is a Phase 4 canvas decision. Purge removes the content keys (P-CAP-23)                                                                                                                                                                                                                                                                          | Yes, a Write holder: many small operations within its scope, each a head and a log entry. Create-only writers can create many paths                                    | The owner checks every operation when sequencing it (P-CAP-11), so per-writer quotas and rate limits fit there: **Open**. Store quotas bound the ciphertext but not the log                                                                                                                                                                              |
 | Audit and event store                 | One domain event per mint, renewal, revocation, term change, fallback activation and sequenced write                                                               | **Open.** Event sourcing keeps every event; projection snapshots with archival are the candidate                                                                                                                                                                                                                                                                                                                                                                                                   | Partly: every remote action that ends in an event, such as reported mints and writes. Lease refreshes would add one event per refresh if they were recorded            | Per-peer rate limits at the Space ALPN; snapshots and archival: **Open**. Whether lease refreshes are recorded at all: **Open**; a repeated refresh within a receipt's validity can be answered with the same receipt                                                                                                                                    |
 
-| Capability windows | One record per issued window per grant line: about four a year at the three-month default, more with a shorter maximum | **Decided (P-CAP-29):** expired windows are kept for 90 days, then archived out of the hot state, and the line is forgotten after that | Yes, an owner or a Mint holder: every renewal it triggers writes a record | Renewals are records, not domain events; only issuance, extension, dormancy and revocation are events (**decided in R4**). Per-grant renewal quotas: **Open** |
-| Window-renewal traffic | One renewal per window per grant, plus proactive renewals at two thirds while the holder stays online | Nothing accumulates at the owner beyond the window records; at the holder the current window replaces the previous | Not really: a holder renews only what it already holds | Batched renewals on contact, where one round trip returns lease, window and receipt together (§ 6.5.14) |
-| Offline bundles | Up to four pre-issued windows per grant when the owner opts in | **Decided:** a bundle is consumed in order and pruned as it is used, and it cannot be topped up without contact | Yes, an owner: issuing a bundle is a local action | The bundle size is capped, four by default, and a bundle moves the dormancy horizon out without removing it (**decided in R4**, § 6.5.17) |
+| Artefact               | Growth law                                                                                                             | Pruning or compaction rule                                                                                                             | Can one actor force unbounded growth cheaply?                             | Mitigation                                                                                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Capability windows     | One record per issued window per grant line: about four a year at the three-month default, more with a shorter maximum | **Decided (P-CAP-29):** expired windows are kept for 90 days, then archived out of the hot state, and the line is forgotten after that | Yes, an owner or a Mint holder: every renewal it triggers writes a record | Renewals are records, not domain events; only issuance, extension, dormancy and revocation are events (**decided in R4**). Per-grant renewal quotas: **Open** |
+| Window-renewal traffic | One renewal per window per grant, plus proactive renewals at two thirds while the holder stays online                  | Nothing accumulates at the owner beyond the window records; at the holder the current window replaces the previous                     | Not really: a holder renews only what it already holds                    | Batched renewals on contact, where one round trip returns lease, window and receipt together (§ 6.5.14)                                                       |
+| Offline bundles        | Up to four pre-issued windows per grant when the owner opts in                                                         | **Decided:** a bundle is consumed in order and pruned as it is used, and it cannot be topped up without contact                        | Yes, an owner: issuing a bundle is a local action                         | The bundle size is capped, four by default, and a bundle moves the dormancy horizon out without removing it (**decided in R4**, § 6.5.17)                     |
 
 Ciphertext itself is bounded by Store quotas (P-CAP-10) and is not repeated here. The property tests in § 7.5 check that the deny list and the set of live grants stay bounded under churn. § 8 assigns every **Open** rule to a canvas.
 
@@ -3229,15 +3195,11 @@ Two structural properties were carried by the separate grant. Neither needs it:
 
 ## 14. R8 — the read path: identity, granularity and invariants (2026-11-16)
 
-**Scope.** This revision settles **read and pull only**. Write, sequencing, term certificates, conflicts
-and `WriteOp`s are explicitly out of scope and get their own round. Everything below is decided; the
-open items are listed in § 14.7.
+**Scope.** This revision settles **read and pull only**. Write, sequencing, term certificates, conflicts and `WriteOp`s are explicitly out of scope and get their own round. Everything below is decided; the open items are listed in § 14.7.
 
 ### 14.1 Space identity: a seed, a root, an identity key, device keys — and `S`, deferred
 
-R3 left `SpaceId` as the Space root public key (§ 6.5.9). That makes the owner identifiable by anyone
-who knows the Space, which the owner rejected: a peer that holds a Space through a chain should not be
-able to learn who owns it without effort — no wire artifact names the owner.
+R3 left `SpaceId` as the Space root public key (§ 6.5.9). That makes the owner identifiable by anyone who knows the Space, which the owner rejected: a peer that holds a Space through a chain should not be able to learn who owns it without effort — no wire artifact names the owner.
 
 ```
 seed                    offline, one ceremony, never on the wire
@@ -3247,116 +3209,51 @@ seed                    offline, one ceremony, never on the wire
                  └─ a term-certified device signs heads and grants
 ```
 
-**The replica is deferred (owner decision 2026-11-16).** The owner will not fix what a replica is until the
-read definition is settled, so **v1 has no replicas**: every node is a peer, some peers hold owner keys, and
-two owner devices serving the same Space are simply two providers that may hold different snapshots. There
-is no shared signing key, no group that produces one head, and nothing to recognise or hide.
+**The replica is deferred (owner decision 2026-11-16).** The owner will not fix what a replica is until the read definition is settled, so **v1 has no replicas**: every node is a peer, some peers hold owner keys, and two owner devices serving the same Space are simply two providers that may hold different snapshots. There is no shared signing key, no group that produces one head, and nothing to recognise or hide.
 
-What that leaves in place is the slot `S` would occupy. A head is signed by "a device certified up to `K`",
-and a capability is issued by "a device certified up to `K`" — the same chain shape that already carries
-capabilities. Whether `S` ever gets inserted into that slot is a later decision and changes the _contents_
-of the chain, not its form.
+What that leaves in place is the slot `S` would occupy. A head is signed by "a device certified up to `K`", and a capability is issued by "a device certified up to `K`" — the same chain shape that already carries capabilities. Whether `S` ever gets inserted into that slot is a later decision and changes the _contents_ of the chain, not its form.
 
-- **Grants and heads are both signed by certified devices in v1.** That keeps P-CAP-13's cascade (revoking a
-  device revokes everything that device signed) and P-CAP-20's re-mint-then-revoke retirement meaningful,
-  and it removes the tension of a head signer that is neither an owner device nor a grantee.
-- **`K` is the chain top for grants and heads.** Everywhere the plan says a capability "verifies up to
-  the Space root" (§ 6.5.2 step 1, P-CAP-17), that phrase now means `K`.
-- **`root_i` is a second-level authority** whose only jobs are certifying `K` and re-establishing `S`
-  after a total device loss. It is public as a verification target and never signs a peer's wire.
-- **One ceremony instead of N.** Deriving `root_i` from one owner seed removes the per-Space offline
-  ceremony and the per-Space recovery kit (P-CAP-32/33), which at one Space per share would otherwise
-  mean forty ceremonies for forty shares.
-- **Blast radius, stated accurately.** seed + kit → authority _and_ content. seed alone → authority but
-  not historical content (epoch keys are random and live in the key service). But the seed alone can
-  **certify a device in any Space, become the sequencer and mint new epochs**, which is to say it reads
-  **all future content everywhere**. That cost is inherent to any seeded design, not a consequence of
-  this choice.
-- **What the deferral means for the invariants.** R3 closes at its plain reading — a capability is usable
-  only by the node it names — because there is no shape that needs an exception. MIR-1..4 do not constrain
-  v1, since nothing in v1 can be a replica; they move to § 14.8 as deferred design, not as invariant rows.
-  R2 has no subject at all in v1 and is stated as forward-looking.
-- **Owner anonymity, stated accurately.** No wire artifact names the owner: `K` is random, `root_i` only
-  certifies `K`, and the seed never leaves the offline medium. Two channels remain, and both
-  are accepted rather than mitigated: every head is signed by a term-certified device key (P-CAP-17), so
-  the sequencer's device key is public by construction — a pseudonym, not a person or a NodeId; and an
-  observer of head propagation order can statistically single out owner devices, because the sequencer
-  always holds the freshest `(term, seq)` first.
+- **Grants and heads are both signed by certified devices in v1.** That keeps P-CAP-13's cascade (revoking a device revokes everything that device signed) and P-CAP-20's re-mint-then-revoke retirement meaningful, and it removes the tension of a head signer that is neither an owner device nor a grantee.
+- **`K` is the chain top for grants and heads.** Everywhere the plan says a capability "verifies up to the Space root" (§ 6.5.2 step 1, P-CAP-17), that phrase now means `K`.
+- **`root_i` is a second-level authority** whose only jobs are certifying `K` and re-establishing `S` after a total device loss. It is public as a verification target and never signs a peer's wire.
+- **One ceremony instead of N.** Deriving `root_i` from one owner seed removes the per-Space offline ceremony and the per-Space recovery kit (P-CAP-32/33), which at one Space per share would otherwise mean forty ceremonies for forty shares.
+- **Blast radius, stated accurately.** seed + kit → authority _and_ content. seed alone → authority but not historical content (epoch keys are random and live in the key service). But the seed alone can **certify a device in any Space, become the sequencer and mint new epochs**, which is to say it reads **all future content everywhere**. That cost is inherent to any seeded design, not a consequence of this choice.
+- **What the deferral means for the invariants.** R3 closes at its plain reading — a capability is usable only by the node it names — because there is no shape that needs an exception. MIR-1..4 do not constrain v1, since nothing in v1 can be a replica; they move to § 14.8 as deferred design, not as invariant rows. R2 has no subject at all in v1 and is stated as forward-looking.
+- **Owner anonymity, stated accurately.** No wire artifact names the owner: `K` is random, `root_i` only certifies `K`, and the seed never leaves the offline medium. Two channels remain, and both are accepted rather than mitigated: every head is signed by a term-certified device key (P-CAP-17), so the sequencer's device key is public by construction — a pseudonym, not a person or a NodeId; and an observer of head propagation order can statistically single out owner devices, because the sequencer always holds the freshest `(term, seq)` first.
 
 ### 14.2 Sharing granularity: one Space per share
 
-The owner's model, and it matches how the product is used: a user first picks what Kinhive may see at
-all (no grants involved), then picks a file, folder or drive to **share**. **Each share is a Space.**
+The owner's model, and it matches how the product is used: a user first picks what Kinhive may see at all (no grants involved), then picks a file, folder or drive to **share**. **Each share is a Space.**
 
-**This needs a change to the code.** `validate_root_path` rejects anything that is not a directory
-(`fs/validation.rs:110-111`, "path must be a directory"), so single-file shares do not work today. The
-empty-key rejection (`sync/wire_path.rs:239`, `is_rejected_wire_key(&file_key_bytes(b""))`) means a file's
-manifest key is its basename, so no new key shape is needed once directories stop being mandatory.
+**This needs a change to the code.** `validate_root_path` rejects anything that is not a directory (`fs/validation.rs:110-111`, "path must be a directory"), so single-file shares do not work today. The empty-key rejection (`sync/wire_path.rs:239`, `is_rejected_wire_key(&file_key_bytes(b""))`) means a file's manifest key is its basename, so no new key shape is needed once directories stop being mandatory.
 
-**Why this is forced rather than preferred:** every boundary in the read path is already per-Space — the
-epoch key (§ 6.5.4), the head and quorum read, the dedup domain, the grant projection that authorises a
-fetch (`blob_auth.rs:332`), and purge (P-CAP-23). A per-path grant that was actually enforced would have
-to rebuild all five for each scope, and that reconstruction _is_ a Space.
+**Why this is forced rather than preferred:** every boundary in the read path is already per-Space — the epoch key (§ 6.5.4), the head and quorum read, the dedup domain, the grant projection that authorises a fetch (`blob_auth.rs:332`), and purge (P-CAP-23). A per-path grant that was actually enforced would have to rebuild all five for each scope, and that reconstruction _is_ a Space.
 
-**Why "one Space per root with selective grants inside" fails even with per-subtree keys:** one head and
-one `seq` per Space means a peer granted only `docs/` still **sees every change outside `docs/`**. Giving
-each share point its own head, secret and grant set fixes that, and that is a child Space.
+**Why "one Space per root with selective grants inside" fails even with per-subtree keys:** one head and one `seq` per Space means a peer granted only `docs/` still **sees every change outside `docs/`**. Giving each share point its own head, secret and grant set fixes that, and that is a child Space.
 
-**Consequence: `path scope` leaves Fetch and Read and survives only for Write.** On the read path
-nothing can enforce it — one epoch key opens every content key, and a provider sees only hashes, sizes
-and heads. On the write path the sequencer holds the keys and checks the scope when it orders an
-operation (§ 6.5.5 step 1), so the field is meaningful there. The field was never dead; it was a _write_
-concept that had been copied into the read vocabulary.
+**Consequence: `path scope` leaves Fetch and Read and survives only for Write.** On the read path nothing can enforce it — one epoch key opens every content key, and a provider sees only hashes, sizes and heads. On the write path the sequencer holds the keys and checks the scope when it orders an operation (§ 6.5.5 step 1), so the field is meaningful there. The field was never dead; it was a _write_ concept that had been copied into the read vocabulary.
 
-**Owner decision, 2026-11-19:** Write keeps a path scope. The scope bounds what a holder may change,
-not what it may know — a scoped writer still reads the whole Space, and a boundary that hides content is
-a second Space. A move inside the scope is a create at the destination plus a tombstone at the source.
+**Owner decision, 2026-11-19:** Write keeps a path scope. The scope bounds what a holder may change, not what it may know — a scoped writer still reads the whole Space, and a boundary that hides content is a second Space. A move inside the scope is a create at the destination plus a tombstone at the source.
 
 **A Space is born owned or frozen.** The kind is fixed at birth and is part of what a holder verifies before it accepts a grant: an owned Space carries a head chain, term certificates, leases and a deny list; a frozen Space has no head chain at all — its published root is final, its grants are termless, and the deny list, epochs, purge and quorum freshness do not exist there. Changing the kind is publishing the content as a new Space under a new secret; nothing converts in place.
 
-**Overlap is allowed, independent, and a trap unless named.** `photos` and `photos/2026` may both be
-shared as separate Spaces, and nothing polices it: `validate_root_path` (`fs/validation.rs:64-125`) checks
-that the path is non-empty, resolves it against the nearest existing ancestor, and rejects an unsupported system mount type — but never asks whether it overlaps another share. A
-read-only mount is a **supported** source (`RootPathPurpose::ShareSource` allows it; only
-`DownloadTarget` requires writable), so "the publisher's layout is invisible" does not depend on it. Consequences: revoking a peer from `photos` does **not** stop
-it receiving new files through `photos/2026`; purging `photos/2026` does **not** make those bytes
-undecryptable; and a peer holding both has two heads with no ordering between them.
+**Overlap is allowed, independent, and a trap unless named.** `photos` and `photos/2026` may both be shared as separate Spaces, and nothing polices it: `validate_root_path` (`fs/validation.rs:64-125`) checks that the path is non-empty, resolves it against the nearest existing ancestor, and rejects an unsupported system mount type — but never asks whether it overlaps another share. A read-only mount is a **supported** source (`RootPathPurpose::ShareSource` allows it; only `DownloadTarget` requires writable), so "the publisher's layout is invisible" does not depend on it. Consequences: revoking a peer from `photos` does **not** stop it receiving new files through `photos/2026`; purging `photos/2026` does **not** make those bytes undecryptable; and a peer holding both has two heads with no ordering between them.
 
 ### 14.3 The `Mint` right is removed
 
-`Mint` (delegated minting, P-CAP-04) existed to let a holder bind authority for a third party. Every
-reason for it fails under the settled model: an HA cluster's device key **is** an owner key (P-CAP-01);
-delegated re-share presupposes a shared origin, and sharing is always between two peers; Mint does not
-help a pool join while the owner is offline, because key release still waits for an owner device; and a
-peer group is owner-local, with each member getting its own capability.
+`Mint` (delegated minting, P-CAP-04) existed to let a holder bind authority for a third party. Every reason for it fails under the settled model: an HA cluster's device key **is** an owner key (P-CAP-01); delegated re-share presupposes a shared origin, and sharing is always between two peers; Mint does not help a pool join while the owner is offline, because key release still waits for an owner device; and a peer group is owner-local, with each member getting its own capability.
 
-**One consequence to state, because the sentence above assumes it:** passing content on requires **Read**,
-not Fetch. A Fetch-only holder has ciphertext and cannot derive the new Space's content keys, which are
-`KDF(secret, plaintext hash)` (§ 14.4) — it has neither the plaintext nor the secret. So "a peer that passes
-content on shares its own Space" is true only for readers, and a Fetch-only peer can mirror but never
-re-share.
+**One consequence to state, because the sentence above assumes it:** passing content on requires **Read**, not Fetch. A Fetch-only holder has ciphertext and cannot derive the new Space's content keys, which are `KDF(secret, plaintext hash)` (§ 14.4) — it has neither the plaintext nor the secret. So "a peer that passes content on shares its own Space" is true only for readers, and a Fetch-only peer can mirror but never re-share.
 
-Removing it retires A1 (holder delegation), A11 (mint depth), A14 (fallback on chain revocation), most of
-A6's ladder (the chain is always `owner key → grant`), the cascade machinery of P-CAP-13, and the
-delegation-graph row of § 6.5.8.
+Removing it retires A1 (holder delegation), A11 (mint depth), A14 (fallback on chain revocation), most of A6's ladder (the chain is always `owner key → grant`), the cascade machinery of P-CAP-13, and the delegation-graph row of § 6.5.8.
 
-**Owner decision, 2026-11-19 (chat review of the write area): there is no delegation of `Write`.** A
-write grant is given by the owner of the Space to the peer it names, and the holder never passes it on
-or binds authority for a third party. This is the settled shape of the write path.
+**Owner decision, 2026-11-19 (chat review of the write area): there is no delegation of `Write`.** A write grant is given by the owner of the Space to the peer it names, and the holder never passes it on or binds authority for a third party. This is the settled shape of the write path.
 
 ### 14.4 Deduplication is decided: keyed-convergent, per-Space
 
-Content keys are derived from the **Space secret** and the plaintext hash, not random. The Space secret
-is a symmetric secret fixed when the Space is created, wrapped to `K`-certified devices alongside the
-epoch keys, and never rotated — rotating it would break every dedup reference in the Space at once. It is
-**not** the epoch key: epochs rotate (P-CAP-07), the secret does not. Who may hold it is listed as an open question in § 14.8; it gates R1 (a Fetch holder with the secret is a
-reader) and R5 (purge cannot unsay it). Identical files inside
-one Space share one blob. Equality of content is **not** revealed outside the Space it occurs in: a
-different Space secret yields a different key, a different ciphertext and a different hash.
+Content keys are derived from the **Space secret** and the plaintext hash, not random. The Space secret is a symmetric secret fixed when the Space is created, wrapped to `K`-certified devices alongside the epoch keys, and never rotated — rotating it would break every dedup reference in the Space at once. It is **not** the epoch key: epochs rotate (P-CAP-07), the secret does not. Who may hold it is listed as an open question in § 14.8; it gates R1 (a Fetch holder with the secret is a reader) and R5 (purge cannot unsay it). Identical files inside one Space share one blob. Equality of content is **not** revealed outside the Space it occurs in: a different Space secret yields a different key, a different ciphertext and a different hash.
 
-The leak this accepts — equality inside the Space is visible to Read holders — is empty, because a Read
-holder can decrypt both files and compute the equality itself. This closes the prototype item that § 6.5.4
-had left open.
+The leak this accepts — equality inside the Space is visible to Read holders — is empty, because a Read holder can decrypt both files and compute the equality itself. This closes the prototype item that § 6.5.4 had left open.
 
 **Three dedup levels, which the plan previously conflated:**
 
@@ -3366,32 +3263,21 @@ had left open.
 | Download                     | Yes                | the client holds the plaintext from one Space and need not fetch the other |
 | Materialised files           | Yes, if it chooses | it holds the plaintext and knows the two are identical                     |
 
-Only a node holding **ciphertext** — a store holder or a Fetch-only peer — lacks cross-Space dedup, and
-that is unavoidable: a shared hash would be the content oracle M1a forbids.
+Only a node holding **ciphertext** — a store holder or a Fetch-only peer — lacks cross-Space dedup, and that is unavoidable: a shared hash would be the content oracle M1a forbids.
 
 ### 14.5 Freshness is a quorum head read, not a call to the owner
 
 A frozen Space has nothing to be fresh: its root verifies once, offline, against `K`, and no head exists to read.
 
-§ 6.5.3 mitigated head withholding with "head timestamps and direct owner contact when the owner is
-online". That mitigation only works for the owner's own grantees: a holder deeper in the chain has no owner
-address, and asking would require learning who the owner is (§ 14.1). Replaced with:
+§ 6.5.3 mitigated head withholding with "head timestamps and direct owner contact when the owner is online". That mitigation only works for the owner's own grantees: a holder deeper in the chain has no owner address, and asking would require learning who the owner is (§ 14.1). Replaced with:
 
-- **Quorum head read.** Ask up to `T = 8` serving peers for their head and take the highest one by
-  **`(term, seq)` lexicographically**, after verifying the signature chains to `K`. Term dominates, so a
-  head from an older term never wins on a larger `seq`. **Two heads with the same `(term, seq)` and
-  different roots are equivocation** — the reader halts that Space's sync, reports it, and refuses to pick
-  a winner. This keeps the rule § 6.5.3 already stated; R8 only removed the owner-contact fallback. Above eight, sample eight at random — the sample size equals the threshold, never
-  smaller, because a smaller sample makes detection collapse at the boundary.
-- **With one known source, nothing is claimed.** A peer that joined through one node has a one-element
-  quorum; the sync status reports how many serving peers were consulted, and freshness is declared
-  unguaranteed rather than faked.
+- **Quorum head read.** Ask up to `T = 8` serving peers for their head and take the highest one by **`(term, seq)` lexicographically**, after verifying the signature chains to `K`. Term dominates, so a head from an older term never wins on a larger `seq`. **Two heads with the same `(term, seq)` and different roots are equivocation** — the reader halts that Space's sync, reports it, and refuses to pick a winner. This keeps the rule § 6.5.3 already stated; R8 only removed the owner-contact fallback. Above eight, sample eight at random — the sample size equals the threshold, never smaller, because a smaller sample makes detection collapse at the boundary.
+- **With one known source, nothing is claimed.** A peer that joined through one node has a one-element quorum; the sync status reports how many serving peers were consulted, and freshness is declared unguaranteed rather than faked.
 - **Accepted cost:** a withholding node can hold such a peer on an old state undetected.
 
 ### 14.6 The read/pull invariant set
 
-Each invariant names its trust boundary, because an invariant without a boundary is unfalsifiable — the
-flaw in Inv1. `B1` owner→holder, `B2` holder→provider, `B3` provider→holder, `B4` holder↔holder.
+Each invariant names its trust boundary, because an invariant without a boundary is unfalsifiable — the flaw in Inv1. `B1` owner→holder, `B2` holder→provider, `B3` provider→holder, `B4` holder↔holder.
 
 | ID  | Invariant                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Bound |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
@@ -3413,60 +3299,26 @@ flaw in Inv1. `B1` owner→holder, `B2` holder→provider, `B3` provider→holde
 
 **Cross-cutting policies settled with the set:**
 
-- **Serving after a lapse (M2).** A former holder keeps its bytes and can still serve them, because bytes
-  cannot be unshared. It cannot serve anything newer: it cannot decrypt the manifest pages of a later epoch,
-  so it never learns the hashes of content produced after its revocation, and what it does serve is
-  re-verified against the head it presents. It cannot sign a head — in v1 heads are signed by `K`-certified devices, and this peer's capability is revoked, not some group key missing — so it can serve **content** but
-  not **as the same Space**, and a peer tells the difference from `seq` alone. Since § 14.7 the serving
-  decision is the same one test for everyone — deny list only, no grant — so a former holder needs no
-  special rule; the app default is to stop serving anyway, and the protocol is designed assuming that
-  default is ignored. No revocation notice and no epoch field are added to the **fetch**; the deny list
-  lives in the head, which every provider that subscribes already holds.
-- **Selection stays local (M3).** No mechanism exists to publish `.kinhive-select` and none is planned;
-  announcing it is not forbidden, so a later version may add one without repealing this. The residue is
-  named: selection **leaks through fetch patterns**, because a provider sees exactly which hashes are
-  requested. Selection decides what is _fetched_; free (#406) decides what is _kept_.
+- **Serving after a lapse (M2).** A former holder keeps its bytes and can still serve them, because bytes cannot be unshared. It cannot serve anything newer: it cannot decrypt the manifest pages of a later epoch, so it never learns the hashes of content produced after its revocation, and what it does serve is re-verified against the head it presents. It cannot sign a head — in v1 heads are signed by `K`-certified devices, and this peer's capability is revoked, not some group key missing — so it can serve **content** but not **as the same Space**, and a peer tells the difference from `seq` alone. Since § 14.7 the serving decision is the same one test for everyone — deny list only, no grant — so a former holder needs no special rule; the app default is to stop serving anyway, and the protocol is designed assuming that default is ignored. No revocation notice and no epoch field are added to the **fetch**; the deny list lives in the head, which every provider that subscribes already holds.
+- **Selection stays local (M3).** No mechanism exists to publish `.kinhive-select` and none is planned; announcing it is not forbidden, so a later version may add one without repealing this. The residue is named: selection **leaks through fetch patterns**, because a provider sees exactly which hashes are requested. Selection decides what is _fetched_; free (#406) decides what is _kept_.
 
 ### 14.7 Fetch authorisation: the hash _is_ the capability
 
-R6 as first written said the provider decides a fetch "from its own grant projection". That is only
-possible when the provider is the peer that issued the grant — the owner's own node. It does not hold for
-the three shapes the rest of this document creates: a Fetch holder serving onwards (P-CAP-14), a former
-holder (M2), and — once the replica is designed — a replica member. The provider-not-granter case had no
-rule at all.
+R6 as first written said the provider decides a fetch "from its own grant projection". That is only possible when the provider is the peer that issued the grant — the owner's own node. It does not hold for the three shapes the rest of this document creates: a Fetch holder serving onwards (P-CAP-14), a former holder (M2), and — once the replica is designed — a replica member. The provider-not-granter case had no rule at all.
 
-**The property that removes the need for one.** The blob is the **ciphertext**. Its hash covers the
-ciphertext. The content key is `KDF(Space secret, plaintext hash)` (§ 14.4). Therefore:
+**The property that removes the need for one.** The blob is the **ciphertext**. Its hash covers the ciphertext. The content key is `KDF(Space secret, plaintext hash)` (§ 14.4). Therefore:
 
-> A peer cannot **derive** a hash from content alone: without the Space secret there is no way to turn a
-> plaintext into the ciphertext whose hash the store is keyed by. So a peer that has never been a member
-> cannot name anything in the Space, and membership is a precondition for asking the first question.
+> A peer cannot **derive** a hash from content alone: without the Space secret there is no way to turn a plaintext into the ciphertext whose hash the store is keyed by. So a peer that has never been a member cannot name anything in the Space, and membership is a precondition for asking the first question.
 
-**What this does _not_ prove, and the document must say so.** A peer that _was_ a member keeps every hash
-it ever learned, and a manifest that leaks hands over hashes without keys. Against those two, the hash is
-**not** a capability: the only check left is the deny list. So the deny list is a **best-effort serving
-policy for old ciphertext**, not a security boundary. The read path's hard boundary is **epoch rotation**,
-which is what actually protects everything sequenced after a revocation (§ 14.5, R4).
+**What this does _not_ prove, and the document must say so.** A peer that _was_ a member keeps every hash it ever learned, and a manifest that leaks hands over hashes without keys. Against those two, the hash is **not** a capability: the only check left is the deny list. So the deny list is a **best-effort serving policy for old ciphertext**, not a security boundary. The read path's hard boundary is **epoch rotation**, which is what actually protects everything sequenced after a revocation (§ 14.5, R4).
 
-**The gap this leaves, stated plainly:** a revoked peer that knows a hash can still fetch that ciphertext
-from _any provider whose held head predates the denial_, and a provider that never held a head at all (a
-pure store node) serves it under quota alone. With the epoch key it already had, it can decrypt content it
-**never fetched before revocation**. That is a real confidentiality gap and it did not exist under a grant
-check.
+**The gap this leaves, stated plainly:** a revoked peer that knows a hash can still fetch that ciphertext from _any provider whose held head predates the denial_, and a provider that never held a head at all (a pure store node) serves it under quota alone. With the epoch key it already had, it can decrypt content it **never fetched before revocation**. That is a real confidentiality gap and it did not exist under a grant check.
 
-**Why the trade is still right:** the grant check only ever bound the node that _issued_ the grant. Every
-other provider had no rule at all, so a revoked peer could already fetch from any non-granter with a stale
-projection. The deny list is therefore not a regression against the grant check as it would actually have
-worked — it is a strict improvement over "no rule on most nodes", bought by giving up the hard stop at the
-granter's own node. Nothing here restores that hard stop; only epoch rotation does, and it does it for new
-content only.
+**Why the trade is still right:** the grant check only ever bound the node that _issued_ the grant. Every other provider had no rule at all, so a revoked peer could already fetch from any non-granter with a stale projection. The deny list is therefore not a regression against the grant check as it would actually have worked — it is a strict improvement over "no rule on most nodes", bought by giving up the hard stop at the granter's own node. Nothing here restores that hard stop; only epoch rotation does, and it does it for new content only.
 
-**Two evasions, named:** a peer can rotate its iroh NodeId and present as a new peer, and a NodeId entry
-has no capability to expire with. Both are bounded by the fact that a fresh NodeId knows no hashes and by
-per-NodeId rate limits, but neither is closed.
+**Two evasions, named:** a peer can rotate its iroh NodeId and present as a new peer, and a NodeId entry has no capability to expire with. Both are bounded by the fact that a fresh NodeId knows no hashes and by per-NodeId rate limits, but neither is closed.
 
-So the hash is a capability. Not a token that is checkable, but a value that cannot be produced without
-the material that membership confers.
+So the hash is a capability. Not a token that is checkable, but a value that cannot be produced without the material that membership confers.
 
 **The rule, therefore, is one test, identical for every provider shape:**
 
@@ -3475,81 +3327,46 @@ the material that membership confers.
 
 **Four consequences, each accepted deliberately:**
 
-- **Revocation latency becomes head-propagation latency, for everyone.** Under a grant check, the granter
-  stopped serving a revoked peer instantly. Now every provider waits for a head carrying the revocation
-  notice. In practice this costs one head, because the granter _is_ the sequencer and is the party writing
-  that notice.
-- **A pure store node has no head to check.** It holds ciphertext without keys and never subscribes, so it
-  cannot consult a deny list and serves under quota and rate limits alone. That is safe — it has no key to
-  protect and what it hands out is undecryptable — but it means a revoked peer keeps consuming its
-  bandwidth until the operator removes the bytes. Named, not hidden.
-- **A leaked manifest becomes bandwidth, not access.** If a manifest is backed up, exposed by a bug or
-  handed over by a compromised member, the attacker gains hashes but no keys, so it can fetch ciphertext
-  it cannot read. Under a grant check it would have been refused outright. The mitigation is rate limiting
-  per NodeId plus the Store quota, not an authorisation check: it is a waste problem, not a
-  confidentiality problem.
-- **The provider learns less than before.** It no longer learns that the requester holds a grant, only that
-  someone asked for a hash. That strengthens M1a rather than weakening it.
+- **Revocation latency becomes head-propagation latency, for everyone.** Under a grant check, the granter stopped serving a revoked peer instantly. Now every provider waits for a head carrying the revocation notice. In practice this costs one head, because the granter _is_ the sequencer and is the party writing that notice.
+- **A pure store node has no head to check.** It holds ciphertext without keys and never subscribes, so it cannot consult a deny list and serves under quota and rate limits alone. That is safe — it has no key to protect and what it hands out is undecryptable — but it means a revoked peer keeps consuming its bandwidth until the operator removes the bytes. Named, not hidden.
+- **A leaked manifest becomes bandwidth, not access.** If a manifest is backed up, exposed by a bug or handed over by a compromised member, the attacker gains hashes but no keys, so it can fetch ciphertext it cannot read. Under a grant check it would have been refused outright. The mitigation is rate limiting per NodeId plus the Store quota, not an authorisation check: it is a waste problem, not a confidentiality problem.
+- **The provider learns less than before.** It no longer learns that the requester holds a grant, only that someone asked for a hash. That strengthens M1a rather than weakening it.
 
-**What this retires:** the projected-grant query on the hot fetch path (`projected_peer_grants_for_node`,
-`blob_auth.rs:343`). `authorize_blob_access` loses its grant branch and keeps one question — is this NodeId
-denied — which is also what makes the current deny paths cost the same amount of work.
+**What this retires:** the projected-grant query on the hot fetch path (`projected_peer_grants_for_node`, `blob_auth.rs:343`). `authorize_blob_access` loses its grant branch and keeps one question — is this NodeId denied — which is also what makes the current deny paths cost the same amount of work.
 
-**What it does not retire:** the deny list itself, which now carries the whole weight of revocation on the
-read path, and therefore has to reach every provider that does hold a head.
+**What it does not retire:** the deny list itself, which now carries the whole weight of revocation on the read path, and therefore has to reach every provider that does hold a head.
 
 ### 14.8 What this revision leaves open
 
-- **Brokered introduction** for co-membership: a peer that is asked offers to introduce the asker to
-  other members, each side consenting. Not forwarding, because a third party must not reveal an identity.
-- **Tahoe-style child links** (a parent Space wrapping a child's key): deferred until duplication from
-  overlapping shares has been measured.
-- ~~A provider that is not the granter.~~ **Closed in § 14.7:** the fetch path checks no grant at all, so the
-  question "who issued the grant" never arises. A former holder, a Fetch holder serving onwards and a
-  replica member all authorise by the same one test.
-- **R2 has no subject in v1.** Kept in the table as forward-looking rather than deleted, so that
-  whatever the replica turns out to be inherits a statement to test against.
-- **The replica, in full (owner decision 2026-11-16: defer until the read definition is settled).** What
-  is deferred is not only recognition but the concept: in v1 every node is a peer and none is a replica
-  member. Four questions go with it —
-  (i) _recognition_: whether two NodeIds can be known to be the same set, and by whom;
-  (ii) _snapshot consistency_: whether members may serve different `seq` and how staleness is reported;
-  (iii) _convergence_: whether members reconcile among themselves and what they transfer;
-  (iv) _ejection_: how a member stops producing accepted heads without changing the Space's identity.
-  Also deferred with it: whether `S` exists at all as a layer, what a member may issue, and whether device
-  certificates ever travel — the last one is what decides if two members are linkable.
-- **Who holds the Space secret, and where.** § 14.4 defines content keys as `KDF(Space secret, plaintext
-hash)` but never says who holds the secret or where it lives. It gates three things at once: R1 (a Fetch
-  holder that has the secret is a reader, silently), R5 (purge cannot unsay a derivation), and re-sharing
-  (a Fetch-only peer holds ciphertext and cannot seed a new Space's content keys, so **passing content on
-  requires Read**). The natural answer is that the secret travels with the epoch key on the same release,
-  which would make Fetch-without-the-secret a property rather than an invariant — but that is a decision,
-  not a consequence.
-- **Coverage signal.** The owner cannot learn whether anyone mirrors a full Space, and selective sync
-  narrows what a peer can pass on without anyone being able to measure it. Belongs with the re-share work.
+- **Brokered introduction** for co-membership: a peer that is asked offers to introduce the asker to other members, each side consenting. Not forwarding, because a third party must not reveal an identity.
+- **Tahoe-style child links** (a parent Space wrapping a child's key): deferred until duplication from overlapping shares has been measured.
+- ~~A provider that is not the granter.~~ **Closed in § 14.7:** the fetch path checks no grant at all, so the question "who issued the grant" never arises. A former holder, a Fetch holder serving onwards and a replica member all authorise by the same one test.
+- **R2 has no subject in v1.** Kept in the table as forward-looking rather than deleted, so that whatever the replica turns out to be inherits a statement to test against.
+- **The replica, in full (owner decision 2026-11-16: defer until the read definition is settled).** What is deferred is not only recognition but the concept: in v1 every node is a peer and none is a replica member. Four questions go with it —
+  1. _recognition_: whether two NodeIds can be known to be the same set, and by whom;
+  2. _snapshot consistency_: whether members may serve different `seq` and how staleness is reported;
+  3. _convergence_: whether members reconcile among themselves and what they transfer;
+  4. _ejection_: how a member stops producing accepted heads without changing the Space's identity.
+
+  Also deferred with it: whether `S` exists at all as a layer, what a member may issue, and whether device certificates ever travel — the last one is what decides if two members are linkable.
+
+- **Who holds the Space secret, and where.** § 14.4 defines content keys as `KDF(Space secret, plaintext hash)` but never says who holds the secret or where it lives. It gates three things at once: R1 (a Fetch holder that has the secret is a reader, silently), R5 (purge cannot unsay a derivation), and re-sharing (a Fetch-only peer holds ciphertext and cannot seed a new Space's content keys, so **passing content on requires Read**). The natural answer is that the secret travels with the epoch key on the same release, which would make Fetch-without-the-secret a property rather than an invariant — but that is a decision, not a consequence.
+- **Coverage signal.** The owner cannot learn whether anyone mirrors a full Space, and selective sync narrows what a peer can pass on without anyone being able to measure it. Belongs with the re-share work.
 
 ### 14.9 What changed in this document
 
 **Edited directly, because they are recommendations or glossary rather than reasoning:**
 
-- **Before § 1:** a "How to read this document after R8" notice, because roughly forty passages in § 5–§ 8
-  still describe delegated minting as a live mechanism and were deliberately not rewritten (§ 14.3).
-- **Summary block at the top:** the rights bullet (no `Mint`, `path scope` Write-only), the Serve bullet
-  struck as withdrawn in R7, "mint policy" → "grant policy", the A11 bullet struck, and the R2 line
-  annotated.
-- § 5.3: the `Capability` and `Right` cells, the key-role row (seed/`root`/`K`/`S`/device), and the
-  re-share-mode row (delegated withdrawn).
-- § 5.4: P-CAP-01 (adds `S`), P-CAP-04 (superseded), P-CAP-13 (narrowed), P-CAP-21 (moot), P-CAP-32 and
-  P-CAP-33 (one seed and one kit instead of one per Space).
-- § 5.5: the `Mint` row removed from the table and from the mermaid diagram; the `Read` row notes no path
-  scope; a paragraph framing the remaining Mint text as a reasoning trail.
+- **Before § 1:** a "How to read this document after R8" notice, because roughly forty passages in § 5–§ 8 still describe delegated minting as a live mechanism and were deliberately not rewritten (§ 14.3).
+- **Summary block at the top:** the rights bullet (no `Mint`, `path scope` Write-only), the Serve bullet struck as withdrawn in R7, "mint policy" → "grant policy", the A11 bullet struck, and the R2 line annotated.
+- § 5.3: the `Capability` and `Right` cells, the key-role row (seed/`root`/`K`/`S`/device), and the re-share-mode row (delegated withdrawn).
+- § 5.4: P-CAP-01 (adds `S`), P-CAP-04 (superseded), P-CAP-13 (narrowed), P-CAP-21 (moot), P-CAP-32 and P-CAP-33 (one seed and one kit instead of one per Space).
+- § 5.5: the `Mint` row removed from the table and from the mermaid diagram; the `Read` row notes no path scope; a paragraph framing the remaining Mint text as a reasoning trail.
 - § 5.6: the delegated re-share row annotated.
-- § 6.5.1 and § 6.12: the blob-gate bullet and the transport item — no capability and no grant check on the
-  fetch; the deny list is the only test (§ 14.7).
+- § 6.5.1 and § 6.12: the blob-gate bullet and the transport item — no capability and no grant check on the fetch; the deny list is the only test (§ 14.7).
 - § 6.5.2 and § 6.5.13: supersession banners.
 - § 6.5.3: freshness moves from owner contact to a quorum head read, with the corrected reason.
-- § 6.5.4: the key-hierarchy table rebuilt for the seed/`root`/`K`/`S` shape; dedup decided
-  (keyed-convergent), closing the prototype item.
+- § 6.5.4: the key-hierarchy table rebuilt for the seed/`root`/`K`/`S` shape; dedup decided (keyed-convergent), closing the prototype item.
 - § 6.5.8: the delegation-graph row retired.
 - § 6.5.9: the `domain/space.rs` row says `id` becomes `K`, not the root public key.
 - § 6.12: the rights bullet and the "authorised per `(Space, hash)` from the session's capability" item.
@@ -3557,21 +3374,11 @@ hash)` but never says who holds the secret or where it lives. It gates three thi
 - § 7.1: A1, A11 and A14 marked moot.
 - § 7.6: the spec instructions for `specs/authorization.md` and `specs/space-identity.md`.
 - § 8: the items that kept `Mint` live, plus a new gate item saying R8 is not yet implemented.
-- **The grant-lapse consequence, wherever it appeared** (owner review #527): the summary
-  bullet, § 5.4 (P-CAP-15, P-CAP-26), § 6.5.7, § 6.5.14 (lapse, what the lapse ends, two clocks
-  and the DROP node), § 6.5.17, the Story 91 row of § 6.9, the A16 row of § 7.1 and the lease
-  test of § 7.5 now say a lapsed grant stops use, service and renewal but does not delete the
-  synced copy — freeing that storage is the holder's own decision. § 10.16 and § 11.2 keep the
-  R3/R4 records verbatim with the correction marked beside them.
+- **The grant-lapse consequence, wherever it appeared** (owner review #527): the summary bullet, § 5.4 (P-CAP-15, P-CAP-26), § 6.5.7, § 6.5.14 (lapse, what the lapse ends, two clocks and the DROP node), § 6.5.17, the Story 91 row of § 6.9, the A16 row of § 7.1 and the lease test of § 7.5 now say a lapsed grant stops use, service and renewal but does not delete the synced copy — freeing that storage is the holder's own decision. § 10.16 and § 11.2 keep the R3/R4 records verbatim with the correction marked beside them.
 
 **Not changed, deliberately:**
 
 - **§ 9–§ 13** are the records of R2, R3, R4, R6 and R7 and keep their reasoning intact.
-- **The remaining Mint passages** elsewhere in § 5–§ 8. They are covered by the notice before § 1. If this
-  document is ever promoted or superseded wholesale, they should be deleted rather than annotated.
+- **The remaining Mint passages** elsewhere in § 5–§ 8. They are covered by the notice before § 1. If this document is ever promoted or superseded wholesale, they should be deleted rather than annotated.
 
-**Not changed here: `specs/`.** `specs/` are living specifications and describe behaviour that exists. R8
-describes behaviour nothing implements, and § 5.4 already says proposed rules are "not normative until
-promoted into `specs/`". Promoting the invariant set now would make the specs describe unbuilt code. It
-belongs with the rung work, and #500 (an index of every invariant with link and completeness tests) is the
-vehicle.
+**Not changed here: `specs/`.** `specs/` are living specifications and describe behaviour that exists. R8 describes behaviour nothing implements, and § 5.4 already says proposed rules are "not normative until promoted into `specs/`". Promoting the invariant set now would make the specs describe unbuilt code. It belongs with the rung work, and #500 (an index of every invariant with link and completeness tests) is the vehicle.

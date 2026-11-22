@@ -8,12 +8,7 @@
 - Dependency: Story 70 (#185) — the three-peer test harness used by the rung 3 shadow-mode tests
 - Precondition: **R5 Phase 0 is done** before any rung here lands (the analysis Readiness line). Rung 3 additionally waits on the widened spike in Task 0.
 
-Path convention: every `file:line` reference is on `origin/main` at `3440e71`, relative to
-`packages/backend/src/` unless it starts with another top-level directory; test files are relative
-to `packages/backend/tests/`. Files under `packages/protocol/` do not exist yet — they are created
-by rung 2. `.github/workflows/ci.yml` has grown 8 lines since that snapshot (the same commands sit
-at `:80,338,340,352,528` on `4d7e533`), which matters for Task 4a: it is the one edit a human may
-apply by hand.
+Path convention: every `file:line` reference is on `origin/main` at `3440e71`, relative to `packages/backend/src/` unless it starts with another top-level directory; test files are relative to `packages/backend/tests/`. Files under `packages/protocol/` do not exist yet — they are created by rung 2. `.github/workflows/ci.yml` has grown 8 lines since that snapshot (the same commands sit at `:80,338,340,352,528` on `4d7e533`), which matters for Task 4a: it is the one edit a human may apply by hand.
 
 ## Requirements
 

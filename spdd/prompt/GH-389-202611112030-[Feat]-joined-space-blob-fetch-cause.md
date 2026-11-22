@@ -2,34 +2,23 @@
 
 ## Linked Work Items
 
-- Story: GH-389 — a joined Space downloads no blobs; the fetch reports a bare `Unable to download`
-  and `applying-plan` never advances.
-- Analysis: `spdd/analysis/GH-389-202611112030-[Analysis]-joined-space-blob-fetch-cause.md`
-  (§ Strategic Approach (a) and (d) are binding for this Canvas).
-- Specs touched by the implementation: `specs/sync-reconciliation.md` (§ "Multi-Source Download"
-  SYNC-003 … SYNC-008, § "Conflict Recording").
+- Story: GH-389 — a joined Space downloads no blobs; the fetch reports a bare `Unable to download` and `applying-plan` never advances.
+- Analysis: `spdd/analysis/GH-389-202611112030-[Analysis]-joined-space-blob-fetch-cause.md` (§ Strategic Approach (a) and (d) are binding for this Canvas).
+- Specs touched by the implementation: `specs/sync-reconciliation.md` (§ "Multi-Source Download" SYNC-003 … SYNC-008, § "Conflict Recording").
 
 ## R — Requirements
 
 ### Goal
 
-A joiner whose only path to the owner is a relay fetches its files, and a fetch that still fails
-tells the operator which provider failed and how, instead of leaving the share in a phase that
-never advances.
+A joiner whose only path to the owner is a relay fetches its files, and a fetch that still fails tells the operator which provider failed and how, instead of leaving the share in a phase that never advances.
 
 ### In Scope
 
-1. The provider loop moves into `sync::multi_source_download`: one `Remote::fetch` per trusted
-   provider over the node's blob connection pool, with the outcome classified
-   (`connect-timeout`, `connect`, `denied`, `rate-limited`, `provider-error`, `transfer`).
-2. `PROVIDER_CONNECT_TIMEOUT_MS` (default 30 s) replaces the hardcoded 1 s dial;
-   `CONTENT_FETCH_TIMEOUT_SECS` (default 600 s) bounds the whole fetch.
-3. A per-blob fetch failure becomes a `content_fetch_failed` conflict against its path; the rest
-   of the plan still applies.
-4. A cycle that could not fetch every blob reports `phase: error` with `isError: true`; the next
-   cycle's phase resets do not overwrite it, and real progress clears it.
-5. A relay-only regression test (`iroh::test_utils::run_relay_server` behind the `test-utils`
-   dev-dependency feature).
+1. The provider loop moves into `sync::multi_source_download`: one `Remote::fetch` per trusted provider over the node's blob connection pool, with the outcome classified (`connect-timeout`, `connect`, `denied`, `rate-limited`, `provider-error`, `transfer`).
+2. `PROVIDER_CONNECT_TIMEOUT_MS` (default 30 s) replaces the hardcoded 1 s dial; `CONTENT_FETCH_TIMEOUT_SECS` (default 600 s) bounds the whole fetch.
+3. A per-blob fetch failure becomes a `content_fetch_failed` conflict against its path; the rest of the plan still applies.
+4. A cycle that could not fetch every blob reports `phase: error` with `isError: true`; the next cycle's phase resets do not overwrite it, and real progress clears it.
+5. A relay-only regression test (`iroh::test_utils::run_relay_server` behind the `test-utils` dev-dependency feature).
 
 ### Out of Scope
 
@@ -40,15 +29,10 @@ never advances.
 
 ### Acceptance Criteria
 
-- [x] AC1 A failed attempt names the provider and the failure class in the fetch error
-      (`a_denied_fetch_names_the_provider_and_the_failure_class`,
-      `an_unreachable_provider_is_reported_as_a_connect_failure`,
-      `a_slow_dial_is_reported_as_a_connect_timeout`).
+- [x] AC1 A failed attempt names the provider and the failure class in the fetch error (`a_denied_fetch_names_the_provider_and_the_failure_class`, `an_unreachable_provider_is_reported_as_a_connect_failure`, `a_slow_dial_is_reported_as_a_connect_timeout`).
 - [x] AC2 A blob crosses a relay-only path (`a_blob_crosses_a_relay_only_path`).
-- [x] AC3 A cycle that cannot fetch one blob applies the others, records the conflict, and leaves
-      the share in `error` (`a_cycle_that_cannot_fetch_a_blob_records_it_and_keeps_the_rest`).
-- [x] AC4 The error survives the next cycle's phase reset and clears on real progress
-      (`a_failed_cycle_stays_visible_across_retries`).
+- [x] AC3 A cycle that cannot fetch one blob applies the others, records the conflict, and leaves the share in `error` (`a_cycle_that_cannot_fetch_a_blob_records_it_and_keeps_the_rest`).
+- [x] AC4 The error survives the next cycle's phase reset and clears on real progress (`a_failed_cycle_stays_visible_across_retries`).
 
 ## E — Entities
 
@@ -85,9 +69,7 @@ classDiagram
     ContentFetcher ..> ConflictKind : failure becomes conflict
 ```
 
-`ContentFetcher` owns the pool and the dial bound. `ProviderFailure` is the classification the
-caller sees. `SyncProgress.is_error` is the sticky failure flag; `ConflictKind::ContentFetchFailed`
-is the per-path record.
+`ContentFetcher` owns the pool and the dial bound. `ProviderFailure` is the classification the caller sees. `SyncProgress.is_error` is the sticky failure flag; `ConflictKind::ContentFetchFailed` is the per-path record.
 
 ## A — Approach
 
@@ -118,8 +100,7 @@ graph TD
     NEXT -->|exhausted| FAIL[fail: every provider named with its class]
 ```
 
-The pool is the same `iroh_util::connection_pool::ConnectionPool` the iroh-blobs `Downloader`
-wraps, so a provider already connected for docs or gossip is reused rather than re-dialled.
+The pool is the same `iroh_util::connection_pool::ConnectionPool` the iroh-blobs `Downloader` wraps, so a provider already connected for docs or gossip is reused rather than re-dialled.
 
 The cycle:
 
@@ -136,9 +117,7 @@ graph TD
     G -->|no| I[set_progress: completed]
 ```
 
-`set_progress_unless_error` is the piece that makes the failure visible: the loop retries every
-interval, so without it the next cycle's `applying-plan` reset would replace the error before
-anyone sampled it.
+`set_progress_unless_error` is the piece that makes the failure visible: the loop retries every interval, so without it the next cycle's `applying-plan` reset would replace the error before anyone sampled it.
 
 ## S — Structure
 
@@ -159,10 +138,8 @@ anyone sampled it.
 
 ## O — Operations
 
-- `PROVIDER_CONNECT_TIMEOUT_MS` (default 30000) and `CONTENT_FETCH_TIMEOUT_SECS` (default 600)
-  join the documented env table; both follow the existing silent-fallback convention.
-- A failed cycle logs one `provider download failed` WARN per attempt with `class` and `error`,
-  and the share's `message` names the missing count and the first cause.
+- `PROVIDER_CONNECT_TIMEOUT_MS` (default 30000) and `CONTENT_FETCH_TIMEOUT_SECS` (default 600) join the documented env table; both follow the existing silent-fallback convention.
+- A failed cycle logs one `provider download failed` WARN per attempt with `class` and `error`, and the share's `message` names the missing count and the first cause.
 - No new route, no migration, no event-shape change.
 
 ## N — Norms
@@ -173,9 +150,6 @@ anyone sampled it.
 
 ## S — Safeguards
 
-- FETCH-001 (trust filtering) and the blob-auth gate are untouched; the relay test proves the
-  allowed path, and the denied test proves the refusal still reports as a refusal.
-- The relay server is leaked for the test process on purpose: its drop guard would stop it while
-  the cluster is still dialling.
-- The new `ConflictKind` variant is additive; `from_str` still maps an unknown value to `Unknown`,
-  so a row written by a newer build does not fail an older one.
+- FETCH-001 (trust filtering) and the blob-auth gate are untouched; the relay test proves the allowed path, and the denied test proves the refusal still reports as a refusal.
+- The relay server is leaked for the test process on purpose: its drop guard would stop it while the cluster is still dialling.
+- The new `ConflictKind` variant is additive; `from_str` still maps an unknown value to `Unknown`, so a row written by a newer build does not fail an older one.

@@ -1,7 +1,6 @@
 # Spec: Sync and Reconciliation
 
-> Living specification — always reflects current expected behavior.
-> Updated in the same PR that changes behavior.
+> Living specification — always reflects current expected behavior. Updated in the same PR that changes behavior.
 
 ## § Read-Only Mirror Sync Lifecycle
 
@@ -19,11 +18,7 @@ Per-file errors are recorded as conflicts (fault-tolerant — sync continues for
 
 ### Share Sync Lifecycle Matrix
 
-A `live-sync` cycle runs the phases above; `completed` and `error` are per-cycle
-outcomes inside `live-sync`, and `resumed` is the state after a process restart
-re-enters `live-sync` from persisted state. The `restart` column states the
-resume behavior proven by `packages/backend/tests/joiner_restart.rs` and the
-startup restoration in § "Watcher Restoration on Startup" (SYNC-001).
+A `live-sync` cycle runs the phases above; `completed` and `error` are per-cycle outcomes inside `live-sync`, and `resumed` is the state after a process restart re-enters `live-sync` from persisted state. The `restart` column states the resume behavior proven by `packages/backend/tests/joiner_restart.rs` and the startup restoration in § "Watcher Restoration on Startup" (SYNC-001).
 
 | State       | `join`                                                                                                                                               | `restart`                                                                                                                      | `watcher-event`                                                                                                                                              |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -40,12 +35,7 @@ For Write-capable Spaces, bidirectional sync combines:
 1. **Watcher** (local→doc): monitors filesystem for changes, writes entries to the iroh document, and records each write in `mirror_state` to prevent read-sync from re-downloading its own writes (see `specs/watcher-behavior.md § Watcher Origin Tracking`)
 2. **Read-sync** (doc→local): pulls remote document changes to local filesystem
 
-When a Write-capable Space is created, joined, or restored at startup with a
-root path, the watcher starts first and reports when its initial baseline scan
-has completed. Read-sync is started only after that readiness signal succeeds,
-bounded by the configured watcher initial-scan timeout. This prevents read-sync
-from downloading files that already exist locally but have not yet been recorded
-in `mirror_state` by the watcher baseline.
+When a Write-capable Space is created, joined, or restored at startup with a root path, the watcher starts first and reports when its initial baseline scan has completed. Read-sync is started only after that readiness signal succeeds, bounded by the configured watcher initial-scan timeout. This prevents read-sync from downloading files that already exist locally but have not yet been recorded in `mirror_state` by the watcher baseline.
 
 Read-only Spaces are not gated because they do not run a local→doc watcher.
 
@@ -53,14 +43,7 @@ Read-only Spaces are not gated because they do not run a local→doc watcher.
 
 <!-- Informed by: [User-story-5], [User-story-11], [User-story-107] -->
 
-`SyncState`/`SyncEvent` (`packages/backend/src/domain/sync_reducer.rs`) track each share's sync
-activity: `Idle`, `Watching`, `ReadSyncing { processed_items, total_items }`, `Bidirectional`,
-`Stopped` (terminal), `Unknown` (forward-compat: an unknown event is skipped and an unknown
-state no-ops — UNBOUND on the sync side). Cells cite `reducer_tests::<test>`
-(`packages/backend/tests/reducer_tests.rs`) or read `UNBOUND`; the `restart` column is startup
-restoration (SYNC-001, § "Watcher Restoration on Startup") at pipeline level. Batch coverage:
-`full_lifecycle_batch`, `bidirectional_sync_emits_both_sync_events`, and the
-`*_event_has_correct_stream_and_type` shape tests.
+`SyncState`/`SyncEvent` (`packages/backend/src/domain/sync_reducer.rs`) track each share's sync activity: `Idle`, `Watching`, `ReadSyncing { processed_items, total_items }`, `Bidirectional`, `Stopped` (terminal), `Unknown` (forward-compat: an unknown event is skipped and an unknown state no-ops — UNBOUND on the sync side). Cells cite `reducer_tests::<test>` (`packages/backend/tests/reducer_tests.rs`) or read `UNBOUND`; the `restart` column is startup restoration (SYNC-001, § "Watcher Restoration on Startup") at pipeline level. Batch coverage: `full_lifecycle_batch`, `bidirectional_sync_emits_both_sync_events`, and the `*_event_has_correct_stream_and_type` shape tests.
 
 | State           | `watcher-start`                                    | `read-sync-start`                                  | `progress-update`                                   | `watcher-stop`                                                       | `read-sync-stop`                                                | `all-stop`                                            | `restart`                                                                                            |
 | --------------- | -------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -121,161 +104,35 @@ Flow: every manifest key is parsed into a validated relative path at ingestion (
 
 <!-- Informed by: [User-story-18] -->
 
-A read-mirror cycle compares its plan's byte total with the free space on the
-filesystems it writes to before it fetches anything. The total comes from the
-`meta:file:` size entries of the planned paths; `Create`, `Update` and `Rename`
-each contribute their content size, and a `Delete` contributes nothing.
+A read-mirror cycle compares its plan's byte total with the free space on the filesystems it writes to before it fetches anything. The total comes from the `meta:file:` size entries of the planned paths; `Create`, `Update` and `Rename` each contribute their content size, and a `Delete` contributes nothing.
 
-- **SYNC-011 (MUST).** A cycle whose plan cannot fit fails before the first blob
-  is fetched, with one error naming the required and the available bytes per
-  filesystem. The data dir (the blob store's copy) and the mirror root (each
-  destination's temporary file) are both measured; when they resolve to one
-  filesystem the requirement is twice the plan total, because both copies persist
-  after the cycle. A planned path with no `meta:file:` size entry is left out of
-  the total, so the total is a lower bound and an unknown size never fails a
-  cycle. The preflight reserves no blocks and the per-file `ENOSPC` path stays the
-  backstop. Bound tests: `a_plan_larger_than_the_shared_filesystem_fails_naming_both_numbers`,
-  `separate_filesystems_are_compared_individually`, `a_plan_with_no_size_entry_is_a_lower_bound`,
-  `a_cycle_whose_plan_cannot_fit_fails_before_fetching`,
-  `a_cycle_with_an_unknown_size_still_mirrors`. <!-- invariant: SYNC-011 -->
+- **SYNC-011 (MUST).** A cycle whose plan cannot fit fails before the first blob is fetched, with one error naming the required and the available bytes per filesystem. The data dir (the blob store's copy) and the mirror root (each destination's temporary file) are both measured; when they resolve to one filesystem the requirement is twice the plan total, because both copies persist after the cycle. A planned path with no `meta:file:` size entry is left out of the total, so the total is a lower bound and an unknown size never fails a cycle. The preflight reserves no blocks and the per-file `ENOSPC` path stays the backstop. Bound tests: `a_plan_larger_than_the_shared_filesystem_fails_naming_both_numbers`, `separate_filesystems_are_compared_individually`, `a_plan_with_no_size_entry_is_a_lower_bound`, `a_cycle_whose_plan_cannot_fit_fails_before_fetching`, `a_cycle_with_an_unknown_size_still_mirrors`. <!-- invariant: SYNC-011 -->
 
 ## § Selective Sync
 
 <!-- Informed by: https://github.com/kinhive/kinhive/issues/309 -->
 
-A read-mirror root may carry a `.kinhive-select` file. It is **local policy, not a right**: it
-decides which paths of a joined Space this node downloads, and it changes nothing about what the
-node is authorized to read. The name is deliberately not `.kinhiveignore`, which already means
-"do not publish" on a write-capable share; one word must not carry two meanings depending on
-capability. The file is an inclusion list (SYNC-015).
+A read-mirror root may carry a `.kinhive-select` file. It is **local policy, not a right**: it decides which paths of a joined Space this node downloads, and it changes nothing about what the node is authorized to read. The name is deliberately not `.kinhiveignore`, which already means "do not publish" on a write-capable share; one word must not carry two meanings depending on capability. The file is an inclusion list (SYNC-015).
 
-The file is re-read at the start of every cycle, so inclusion is decided from the current file
-each time — turning the selection off re-plans the paths from the document, with no cursor to
-rewind and no watermark to store.
+The file is re-read at the start of every cycle, so inclusion is decided from the current file each time — turning the selection off re-plans the paths from the document, with no cursor to rewind and no watermark to store.
 
-- **SYNC-012 (MUST).** A manifest path the selection does not include is never fetched and never
-  materialized, and its metadata still syncs: `mirror_entries` holds a row with the content
-  hash and revision under `PathKind::Available`, so "available, not on disk" is
-  distinguishable from "never selected" (`GET /api/shares/{id}/available`). Adding the
-  path to the selection materializes it on the next cycle. A path already mirrored when the selection
-  starts excluding it keeps its file and its row — nothing is deleted and no tombstone is
-  written — and a path that is absent because of the selection never produces a delete or a
-  tombstone, on a read share or a write share: a row with no local file behind it is dropped
-  (`ReconciliationAction::Forget`) rather than deleted. A blob shared by an included and a
-  selected-out path is fetched once. The selection file is never published and never mirrored:
-  it is a reserved local-only name at the share root (DOC-KEY-012) and appears in no document
-  key. Enforcing tests: `packages/backend/tests/selective_sync.rs`
-  (`a_selected_out_path_is_never_fetched`, `selection_metadata_stays_visible`,
-  `removing_a_pattern_materializes_the_path`, `ignoring_a_synced_path_keeps_the_file`,
-  `a_selected_out_path_produces_no_tombstone`, `a_shared_blob_is_fetched_once`,
-  `the_selection_file_is_never_published`), `fs::selection::tests`
-  (`an_empty_file_selects_nothing_but_a_missing_file_selects_all`,
-  `the_selection_file_is_never_selected`), `reconciler::plan::tests`
-  (`a_selected_out_manifest_path_is_marked_available`,
-  `an_available_path_is_fetched_once_the_selection_includes_it`,
-  `an_available_path_tracks_the_owner_version_without_fetching`,
-  `a_newly_excluded_mirrored_path_is_left_alone`,
-  `an_available_path_that_disappears_is_forgotten`,
-  `a_selected_out_path_is_never_renamed_into_place`). <!-- invariant: SYNC-012 -->
-- **SYNC-013 (MUST).** A provider that answers "I do not have this blob" is demoted for that
-  hash only, in a bounded `(provider, hash)` set with a TTL — never in the retry ledger, whose
-  SYNC-009 contract means "peer unreachable". The wire cannot say it directly: a missing entry
-  makes `export_bao_impl` answer `NotFound` and `HandleGetError::code()` maps every
-  non-`ClientError` to `ERR_INTERNAL`, so the signal is `ProviderError(3)`. The demoted pair is
-  skipped for the TTL and does not trigger repeated fetch attempts; a success on any hash
-  clears nothing for other hashes; the set holds at most 256 pairs, evicting the least recently
-  demoted at the cap. Because a granted peer holds the manifest without necessarily holding
-  every blob in it, provider registration is a candidate set: the first fetch for a hash falls
-  back to trying every trusted provider of the space once, and the demotion set narrows it.
-  Enforcing tests: `packages/backend/tests/selective_sync.rs`
-  (`a_missing_blob_demotes_one_hash_not_the_provider`, `the_demotion_set_is_bounded`,
-  `the_retry_ledger_still_means_unreachable`), `sync::blob_demotion::tests`
-  (`a_demoted_pair_expires_after_the_ttl`, `demotion_is_per_hash`,
-  `the_set_is_bounded_and_evicts_the_least_recent`). <!-- invariant: SYNC-013 -->
-- **SYNC-015 (MUST).** `.kinhive-select` is an inclusion list. `+ path` includes, `- path`
-  excludes, and the most specific matching rule wins — more matched path segments beats fewer,
-  and on a tie the later rule wins. No directory prunes its subtree, so a `-` below a `+` carves
-  out an exception and a `+` below a `-` restores one. A `+` naming a directory is recursive and
-  open-ended: it covers every path below it, including paths published after the selection was
-  written. A `+` naming a file is exact: a file published beside it is not selected. A path no
-  rule names is not selected. A rule without `+`/`-` is a parse error reported with the offending
-  line number. Blank lines and `#` comments are skipped; unescaped trailing spaces are stripped
-  while `\\ ` keeps one, and a `\\` inside a rule's path escapes the next character; a file that does not parse selects nothing — a typo must never fall back to
-  downloading the whole Space — while a missing file still selects everything and an empty file
-  selects nothing. The grammar is deliberately asymmetric with `.kinhiveignore`, which keeps
-  gitignore's subtree pruning: a negation below an excluded directory must not publish what the
-  owner considered hidden, while download selection has to express "this folder minus one
-  subfolder" and "exactly these files". Enforcing tests:
-  `packages/backend/tests/selective_sync.rs` (`a_folder_rule_picks_up_files_published_later`,
-  `a_file_rule_does_not_pick_up_new_siblings`,
-  `a_negation_inside_an_included_folder_carves_out_a_subtree`,
-  `an_unparseable_selection_downloads_nothing`), `fs::selection::tests`
-  (`a_folder_rule_is_recursive_and_a_file_rule_is_exact`,
-  `the_most_specific_rule_wins_without_pruning`, `malformed_files_name_the_offending_line`,
-  `an_escaped_space_is_part_of_the_path`,
-  `an_empty_file_selects_nothing_but_a_missing_file_selects_all`,
-  `the_selection_file_is_never_selected`,
-  `an_unparseable_file_selects_nothing_and_keeps_the_error`, `refresh_tracks_rule_changes`). <!-- invariant: SYNC-015 -->
-- **SYNC-016 (MUST).** The selection is readable and writable through the API, and the file stays
-  the source of truth: `GET /api/shares/{id}/selection` answers the stored text, one row per
-  rule with the number of manifest paths it matches and whether a later rule overrides it, and the
-  selected/excluded path counts of the effective selection — with no file present, every manifest
-  path counts as selected, because that is what the cycle downloads. `PUT /api/shares/{id}/selection` validates the submitted text before writing, writes it
-  atomically inside the mirror root through the containment-checked root handle, and answers the
-  same shape plus the paths the change starts and stops downloading. A rejected text writes
-  nothing. Enforcing tests: `packages/backend/tests/selection_api.rs`
-  (`selection_round_trips_through_the_api`,
-  `an_empty_selection_file_selects_nothing_but_a_missing_one_selects_all`,
-  `an_invalid_selection_is_rejected_without_writing`,
-  `a_share_without_a_mirror_root_answers_404`). <!-- invariant: SYNC-016 -->
+- **SYNC-012 (MUST).** A manifest path the selection does not include is never fetched and never materialized, and its metadata still syncs: `mirror_entries` holds a row with the content hash and revision under `PathKind::Available`, so "available, not on disk" is distinguishable from "never selected" (`GET /api/shares/{id}/available`). Adding the path to the selection materializes it on the next cycle. A path already mirrored when the selection starts excluding it keeps its file and its row — nothing is deleted and no tombstone is written — and a path that is absent because of the selection never produces a delete or a tombstone, on a read share or a write share: a row with no local file behind it is dropped (`ReconciliationAction::Forget`) rather than deleted. A blob shared by an included and a selected-out path is fetched once. The selection file is never published and never mirrored: it is a reserved local-only name at the share root (DOC-KEY-012) and appears in no document key. Enforcing tests: `packages/backend/tests/selective_sync.rs` (`a_selected_out_path_is_never_fetched`, `selection_metadata_stays_visible`, `removing_a_pattern_materializes_the_path`, `ignoring_a_synced_path_keeps_the_file`, `a_selected_out_path_produces_no_tombstone`, `a_shared_blob_is_fetched_once`, `the_selection_file_is_never_published`), `fs::selection::tests` (`an_empty_file_selects_nothing_but_a_missing_file_selects_all`, `the_selection_file_is_never_selected`), `reconciler::plan::tests` (`a_selected_out_manifest_path_is_marked_available`, `an_available_path_is_fetched_once_the_selection_includes_it`, `an_available_path_tracks_the_owner_version_without_fetching`, `a_newly_excluded_mirrored_path_is_left_alone`, `an_available_path_that_disappears_is_forgotten`, `a_selected_out_path_is_never_renamed_into_place`). <!-- invariant: SYNC-012 -->
+- **SYNC-013 (MUST).** A provider that answers "I do not have this blob" is demoted for that hash only, in a bounded `(provider, hash)` set with a TTL — never in the retry ledger, whose SYNC-009 contract means "peer unreachable". The wire cannot say it directly: a missing entry makes `export_bao_impl` answer `NotFound` and `HandleGetError::code()` maps every non-`ClientError` to `ERR_INTERNAL`, so the signal is `ProviderError(3)`. The demoted pair is skipped for the TTL and does not trigger repeated fetch attempts; a success on any hash clears nothing for other hashes; the set holds at most 256 pairs, evicting the least recently demoted at the cap. Because a granted peer holds the manifest without necessarily holding every blob in it, provider registration is a candidate set: the first fetch for a hash falls back to trying every trusted provider of the space once, and the demotion set narrows it. <!-- invariant: SYNC-013 -->
+  - Bound tests: `packages/backend/tests/selective_sync.rs` (`a_missing_blob_demotes_one_hash_not_the_provider`, `the_demotion_set_is_bounded`, `the_retry_ledger_still_means_unreachable`), `sync::blob_demotion::tests` (`a_demoted_pair_expires_after_the_ttl`, `demotion_is_per_hash`, `the_set_is_bounded_and_evicts_the_least_recent`).
+- **SYNC-015 (MUST).** `.kinhive-select` is an inclusion list. `+ path` includes, `- path` excludes, and the most specific matching rule wins — more matched path segments beats fewer, and on a tie the later rule wins. No directory prunes its subtree, so a `-` below a `+` carves out an exception and a `+` below a `-` restores one. A `+` naming a directory is recursive and open-ended: it covers every path below it, including paths published after the selection was written. A `+` naming a file is exact: a file published beside it is not selected. A path no rule names is not selected. A rule without `+`/`-` is a parse error reported with the offending line number. Blank lines and `#` comments are skipped; unescaped trailing spaces are stripped while `\\ ` keeps one, and a `\\` inside a rule's path escapes the next character; a file that does not parse selects nothing — a typo must never fall back to downloading the whole Space — while a missing file still selects everything and an empty file selects nothing. The grammar is deliberately asymmetric with `.kinhiveignore`, which keeps gitignore's subtree pruning: a negation below an excluded directory must not publish what the owner considered hidden, while download selection has to express "this folder minus one subfolder" and "exactly these files". Enforcing tests: `packages/backend/tests/selective_sync.rs` (`a_folder_rule_picks_up_files_published_later`, `a_file_rule_does_not_pick_up_new_siblings`, `a_negation_inside_an_included_folder_carves_out_a_subtree`, `an_unparseable_selection_downloads_nothing`), `fs::selection::tests` (`a_folder_rule_is_recursive_and_a_file_rule_is_exact`, `the_most_specific_rule_wins_without_pruning`, `malformed_files_name_the_offending_line`, `an_escaped_space_is_part_of_the_path`, `an_empty_file_selects_nothing_but_a_missing_file_selects_all`, `the_selection_file_is_never_selected`, `an_unparseable_file_selects_nothing_and_keeps_the_error`, `refresh_tracks_rule_changes`). <!-- invariant: SYNC-015 -->
+- **SYNC-016 (MUST).** The selection is readable and writable through the API, and the file stays the source of truth: `GET /api/shares/{id}/selection` answers the stored text, one row per rule with the number of manifest paths it matches and whether a later rule overrides it, and the selected/excluded path counts of the effective selection — with no file present, every manifest path counts as selected, because that is what the cycle downloads. `PUT /api/shares/{id}/selection` validates the submitted text before writing, writes it atomically inside the mirror root through the containment-checked root handle, and answers the same shape plus the paths the change starts and stops downloading. A rejected text writes nothing. Enforcing tests: `packages/backend/tests/selection_api.rs` (`selection_round_trips_through_the_api`, `an_empty_selection_file_selects_nothing_but_a_missing_one_selects_all`, `an_invalid_selection_is_rejected_without_writing`, `a_share_without_a_mirror_root_answers_404`). <!-- invariant: SYNC-016 -->
 
 ## § Freeing a Mirrored Path
 
 <!-- Informed by: https://github.com/kinhive/kinhive/issues/406 -->
 
-A read mirror may hold a path the user no longer needs on disk while still wanting it in the
-selection. Freeing is that action: it removes the local file and keeps the path in the manifest,
-so reclaiming disk does not mean dropping the path and re-fetching it later.
+A read mirror may hold a path the user no longer needs on disk while still wanting it in the selection. Freeing is that action: it removes the local file and keeps the path in the manifest, so reclaiming disk does not mean dropping the path and re-fetching it later.
 
-Freeing is a **local disk decision**, not a right: it changes nothing about what this node is
-authorized to read, and it needs no protocol permission. The Space's blob store is untouched — the
-projection row keeps its content hash, so the reclaim live set still counts the blob — and the row
-moves to `PathKind::Freed`, which keeps the content hash and revision without a local file behind
-it. `Freed` is an app-local projection kind, never a protocol type.
+Freeing is a **local disk decision**, not a right: it changes nothing about what this node is authorized to read, and it needs no protocol permission. The Space's blob store is untouched — the projection row keeps its content hash, so the reclaim live set still counts the blob — and the row moves to `PathKind::Freed`, which keeps the content hash and revision without a local file behind it. `Freed` is an app-local projection kind, never a protocol type.
 
-- **SYNC-017 (MUST).** `POST /api/shareFreePath` with `{shareId, relativePath}` removes the mirrored
-  file from the read-mirror root, leaves the Space's blob store untouched, and marks the row
-  `Freed`. The response states the bytes actually freed and whether this node still stores the
-  content, worded as a per-node consequence of serving being off by default — a read mirror serves
-  no content unless it activates serving, so the retained blob is a local fetch cache and a
-  possession proof, never a guarantee to other peers. The endpoint **refuses a write-capable share**
-  with one error naming why: the watcher on such a share watches the same root, and its full scan
-  treats "tracked but not on disk" as removed, so freeing there would publish a tombstone and
-  delete the path for the owner and every member. `WatcherManager::has_watcher` is the check, not
-  the presence of a read-mirror root, which `start_bidirectional_sync` persists too. Freeing a path
-  that is not mirrored, or whose file is already gone, succeeds idempotently and records no
-  conflict; freeing one path never touches another path that shares its content hash. <!-- invariant: SYNC-017 -->
-- **SYNC-018 (MUST).** A freed path is not re-materialized by a sync cycle: the reconciler emits no
-  `Create` for a `Freed` row, because `Create` is what a selection change uses to materialize an
-  `Available` row and reusing that kind would make the next cycle undo the free. An owner version
-  published while the path is freed refreshes the row's content hash and revision (a metadata-only
-  `MarkFreed` action) so a later restore materializes the current version; a path the owner stops
-  sharing is forgotten rather than deleted, exactly like an `Available` row. The path stays in the
-  manifest: `GET /api/shares/{id}/selection` counts it as selected, and
-  `GET /api/shares/{id}/freed` lists it with its content hash and revision, so a selection tree can
-  tell "freed" from "never selected". Restoring is explicit — `POST /api/shareRestorePath` flips
-  the row back to `Mirrored` and materializes the document's current version, and that restore
-  performs no network fetch while the blob is still in this node's store.
-  Enforcing tests: `packages/backend/tests/mirror_free.rs`
-  (`freeing_a_path_leaves_the_blob_in_the_store`, `a_freed_path_is_not_replanned`,
-  `restoring_a_freed_path_fetches_nothing`, `freeing_a_missing_path_is_idempotent`,
-  `freeing_a_path_on_a_write_share_is_refused`,
-  `freeing_a_path_does_not_touch_a_sibling_with_the_same_hash`,
-  `a_freed_path_stays_in_the_selection`,
-  `the_free_response_does_not_promise_a_protocol_guarantee`),
-  `reconciler::plan::tests` (`a_freed_path_is_not_replanned`),
-  `services::mirror_free::tests` (`the_free_note_states_the_disk_result_and_the_local_cache`,
-  `human_bytes_scales_to_the_unit_that_reads_best`). <!-- invariant: SYNC-018 -->
+- **SYNC-017 (MUST).** `POST /api/shareFreePath` with `{shareId, relativePath}` removes the mirrored file from the read-mirror root, leaves the Space's blob store untouched, and marks the row `Freed`. The response states the bytes actually freed and whether this node still stores the content, worded as a per-node consequence of serving being off by default — a read mirror serves no content unless it activates serving, so the retained blob is a local fetch cache and a possession proof, never a guarantee to other peers. The endpoint **refuses a write-capable share** with one error naming why: the watcher on such a share watches the same root, and its full scan treats "tracked but not on disk" as removed, so freeing there would publish a tombstone and delete the path for the owner and every member. `WatcherManager::has_watcher` is the check, not the presence of a read-mirror root, which `start_bidirectional_sync` persists too. Freeing a path that is not mirrored, or whose file is already gone, succeeds idempotently and records no conflict; freeing one path never touches another path that shares its content hash. <!-- invariant: SYNC-017 -->
+- **SYNC-018 (MUST).** A freed path is not re-materialized by a sync cycle: the reconciler emits no `Create` for a `Freed` row, because `Create` is what a selection change uses to materialize an `Available` row and reusing that kind would make the next cycle undo the free. An owner version published while the path is freed refreshes the row's content hash and revision (a metadata-only `MarkFreed` action) so a later restore materializes the current version; a path the owner stops sharing is forgotten rather than deleted, exactly like an `Available` row. The path stays in the manifest: `GET /api/shares/{id}/selection` counts it as selected, and `GET /api/shares/{id}/freed` lists it with its content hash and revision, so a selection tree can tell "freed" from "never selected". Restoring is explicit — `POST /api/shareRestorePath` flips the row back to `Mirrored` and materializes the document's current version, and that restore performs no network fetch while the blob is still in this node's store. <!-- invariant: SYNC-018 -->
+  - Bound tests: `packages/backend/tests/mirror_free.rs` (`freeing_a_path_leaves_the_blob_in_the_store`, `a_freed_path_is_not_replanned`, `restoring_a_freed_path_fetches_nothing`, `freeing_a_missing_path_is_idempotent`, `freeing_a_path_on_a_write_share_is_refused`, `freeing_a_path_does_not_touch_a_sibling_with_the_same_hash`, `a_freed_path_stays_in_the_selection`, `the_free_response_does_not_promise_a_protocol_guarantee`), `reconciler::plan::tests` (`a_freed_path_is_not_replanned`), `services::mirror_free::tests` (`the_free_note_states_the_disk_result_and_the_local_cache`, `human_bytes_scales_to_the_unit_that_reads_best`).
 
 ## § Zero-Byte File Handling
 
@@ -297,16 +154,8 @@ iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel 
 
 Returns 404 if no sync progress exists for the given share.
 
-- **SYNC-014 (MUST).** A share's progress snapshot and event-throttle state are
-  released when its sync stops, so the in-memory progress state is bounded by the
-  shares syncing now rather than by every share the process has ever synced.
-  Stopping a share's sync — including removing the share, and including a
-  read-only source root that never ran a sync task and only published a static
-  `Completed` snapshot — leaves no snapshot for it: `GET /api/shareSyncProgress`
-  answers 404 and both `/api/peers` and `/api/sharePeers` report `SyncState::Idle`
-  for that share. A share that starts syncing again repopulates its snapshot.
-  Enforcing test:
-  `packages/backend/tests/memory_budget.rs::memory_budget_read_sync_progress_released_on_stop`. <!-- invariant: SYNC-014 -->
+- **SYNC-014 (MUST).** A share's progress snapshot and event-throttle state are released when its sync stops, so the in-memory progress state is bounded by the shares syncing now rather than by every share the process has ever synced. Stopping a share's sync — including removing the share, and including a read-only source root that never ran a sync task and only published a static `Completed` snapshot — leaves no snapshot for it: `GET /api/shareSyncProgress` answers 404 and both `/api/peers` and `/api/sharePeers` report `SyncState::Idle` for that share. A share that starts syncing again repopulates its snapshot. <!-- invariant: SYNC-014 -->
+  - Bound test: `packages/backend/tests/memory_budget.rs::memory_budget_read_sync_progress_released_on_stop`.
 
 ## § Watcher Restoration on Startup
 
@@ -354,32 +203,20 @@ When the reconciler encounters a conflict during sync (e.g., a local file blocks
 
 <!-- Informed by: [User-story-108] -->
 
-- **CONF-001 (MUST).** `POST /api/conflicts/resolve-all` with `{shareId, strategy}` applies
-  the single-conflict resolution to every active conflict of the share in one run: each
-  conflict either resolves or is counted as failed without aborting the run, the response
-  reports `resolvedCount` and `failedCount`, and a conflict that failed stays active.
-  Enforcing test:
-  `packages/backend/tests/api_conflicts.rs::resolve_all_conflicts_reports_failed_count`. <!-- invariant: CONF-001 -->
+- **CONF-001 (MUST).** `POST /api/conflicts/resolve-all` with `{shareId, strategy}` applies the single-conflict resolution to every active conflict of the share in one run: each conflict either resolves or is counted as failed without aborting the run, the response reports `resolvedCount` and `failedCount`, and a conflict that failed stays active. <!-- invariant: CONF-001 -->
+  - Bound test: `packages/backend/tests/api_conflicts.rs::resolve_all_conflicts_reports_failed_count`.
 
-The `strategy` values are the single-conflict `ConflictResolveStrategy` spellings
-(`keep_local`, `keep_remote`, `keep_both`). A run over a share with no active conflicts
-answers `200` with `0`/`0` and the message `no active conflicts` (UNBOUND — no test covers
-the empty case).
+The `strategy` values are the single-conflict `ConflictResolveStrategy` spellings (`keep_local`, `keep_remote`, `keep_both`). A run over a share with no active conflicts answers `200` with `0`/`0` and the message `no active conflicts` (UNBOUND — no test covers the empty case).
 
 ## § Content Provider Registry
 
 <!-- Informed by: [User-story-14] Stage 3 -->
 
-The `ContentProviderRegistry` tracks which peers are known to have which content
-hashes for each Space. It is an in-memory data structure rebuilt from sync state
-on each sync cycle — no persistence required.
+The `ContentProviderRegistry` tracks which peers are known to have which content hashes for each Space. It is an in-memory data structure rebuilt from sync state on each sync cycle — no persistence required.
 
 ### Population
 
-During `sync_read_mirror_once()`, after fetching the manifest from the remote
-document, all peers with grants for the space are registered as providers for
-the manifest's content hashes. This uses `projected_peer_grants_for_share()` to
-identify granted peers.
+During `sync_read_mirror_once()`, after fetching the manifest from the remote document, all peers with grants for the space are registered as providers for the manifest's content hashes. This uses `projected_peer_grants_for_share()` to identify granted peers.
 
 ### Data Model
 
@@ -406,28 +243,14 @@ This endpoint is observability-only — it does not trigger any download behavio
 
 <!-- Informed by: [User-story-18], [User-story-108], [User-story-70], [User-story-55] -->
 
-Content fetch (`sync::multi_source_download::stage_blob_multi_source`) takes a blob from any
-provider registered in § "Content Provider Registry", trust-filtered per the directional
-trust model (`specs/authorization.md` § "Directional Trust Model"):
+Content fetch (`sync::multi_source_download::stage_blob_multi_source`) takes a blob from any provider registered in § "Content Provider Registry", trust-filtered per the directional trust model (`specs/authorization.md` § "Directional Trust Model"):
 
-- **FETCH-001 (MUST).** A remote provider is eligible for a blob fetch only when that
-  provider has granted this node `can_sync_from` for the space; providers with no trust
-  state or without `can_sync_from` are excluded, and an all-excluded provider set fails the
-  fetch with `no trusted providers` instead of contacting anyone. Enforcing tests:
-  `packages/backend/tests/multi_source_download.rs` (`untrusted_providers_are_filtered_out`,
-  `providers_without_trust_state_are_excluded`, `trusted_provider_passes_filter`). <!-- invariant: FETCH-001 -->
-- **FETCH-002 (MUST).** The local blob store is consulted first and a local hit returns the
-  content with no network access; with no provider registered for the blob the fetch fails
-  with `no providers known`. Enforcing tests: `packages/backend/tests/multi_source_download.rs`
-  (`local_store_hit_skips_providers`, `no_providers_returns_error`). <!-- invariant: FETCH-002 -->
+- **FETCH-001 (MUST).** A remote provider is eligible for a blob fetch only when that provider has granted this node `can_sync_from` for the space; providers with no trust state or without `can_sync_from` are excluded, and an all-excluded provider set fails the fetch with `no trusted providers` instead of contacting anyone. Enforcing tests: `packages/backend/tests/multi_source_download.rs` (`untrusted_providers_are_filtered_out`, `providers_without_trust_state_are_excluded`, `trusted_provider_passes_filter`). <!-- invariant: FETCH-001 -->
+- **FETCH-002 (MUST).** The local blob store is consulted first and a local hit returns the content with no network access; with no provider registered for the blob the fetch fails with `no providers known`. Enforcing tests: `packages/backend/tests/multi_source_download.rs` (`local_store_hit_skips_providers`, `no_providers_returns_error`). <!-- invariant: FETCH-002 -->
 
-Concurrency: the downloader's connection pool is bounded with a default of 3
-(`config_max_concurrent_downloads_defaults_to_3`) and per-attempt outcomes are recorded in
-the download stats (`download_stats_recording`) — both UNBOUND to a rule ID (config and
-telemetry, no contract claim).
+Concurrency: the downloader's connection pool is bounded with a default of 3 (`config_max_concurrent_downloads_defaults_to_3`) and per-attempt outcomes are recorded in the download stats (`download_stats_recording`) — both UNBOUND to a rule ID (config and telemetry, no contract claim).
 
-Read-sync owns blob content on joined spaces: the replica stages only metadata and
-read-sync fetches file content through the registry-backed downloader.
+Read-sync owns blob content on joined spaces: the replica stages only metadata and read-sync fetches file content through the registry-backed downloader.
 
 - **SYNC-002.** A joined replica carries the download policy `NothingExcept([Prefix("meta:")])`, set on import before live sync starts (`join_service::joined_space_policy`), so the iroh-docs downloader stages `meta:` entries and never file content. Read-sync fetches each file blob through `stage_blob_multi_source`, and the provider that served it is credited in `DownloadStatsTracker`. Bound tests: `redeemed_space_carries_the_joined_space_policy`, `joined_space_policy_stages_metadata_but_not_file_content`, `third_peer_downloads_from_two_registered_providers`. <!-- invariant: SYNC-002 -->
 - **SYNC-003.** When the local store lacks the blob, `stage_blob_multi_source` fetches it from the providers `RegistryDiscovery` offers — only providers registered for the space that granted `can_sync_from`, repopulated from the share's projected grants on every cycle. Providers are tried one at a time over the node's blob connection pool, a failed provider hands over to the next, and the pool is bounded by `MAX_CONCURRENT_DOWNLOADS` (default 3). Bound tests: `discovery_yields_only_providers_that_granted_sync_from`, `discovery_yields_nothing_when_no_provider_is_trusted`, `fetch_attributes_success_to_the_serving_provider`, `two_providers_one_consumer_downloads_real_bytes`, `failover_when_one_provider_is_down`, `untrusted_provider_skipped_trusted_provider_succeeds`. <!-- invariant: SYNC-003 -->

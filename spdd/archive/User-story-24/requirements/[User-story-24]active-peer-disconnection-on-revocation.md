@@ -10,9 +10,7 @@
 
 ## Story
 
-As a share owner,
-I want revoked peers to be immediately disconnected from my node,
-so that access revocation takes effect in real-time rather than waiting for the next connection attempt to be rejected.
+As a share owner, I want revoked peers to be immediately disconnected from my node, so that access revocation takes effect in real-time rather than waiting for the next connection attempt to be rejected.
 
 ## Problem
 

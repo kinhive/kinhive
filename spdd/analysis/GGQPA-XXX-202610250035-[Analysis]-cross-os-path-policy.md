@@ -3,15 +3,8 @@
 ## Status
 
 - State: Closed
-- Readiness: Implemented as Story 71 (#186, closed) — the wire grammar, the producer encoder, the
-  per-OS name policy, the name map and the handle-bound containment layer all shipped, so the
-  record below is the design that produced them rather than a proposal. One rule was narrowed
-  after the fact: non-UTF-8 names are refused at the grammar instead of carried, so §1.1's W-b is
-  byte-based only over valid UTF-8.
-- Superseded rule: non-UTF-8 acceptance. Owner decision 2026-11-15, shipped in PR #490
-  (`a3b5009`), which closed #484 and its PR #487. The shipped rule is
-  `specs/sync-reconciliation.md` DOC-KEY-002, enforced by `SafePathError::NonUtf8` in
-  `packages/backend/src/sync/safe_path.rs`.
+- Readiness: Implemented as Story 71 (#186, closed) — the wire grammar, the producer encoder, the per-OS name policy, the name map and the handle-bound containment layer all shipped, so the record below is the design that produced them rather than a proposal. One rule was narrowed after the fact: non-UTF-8 names are refused at the grammar instead of carried, so §1.1's W-b is byte-based only over valid UTF-8.
+- Superseded rule: non-UTF-8 acceptance. Owner decision 2026-11-15, shipped in PR #490 (`a3b5009`), which closed #484 and its PR #487. The shipped rule is `specs/sync-reconciliation.md` DOC-KEY-002, enforced by `SafePathError::NonUtf8` in `packages/backend/src/sync/safe_path.rs`.
 - Source: GGQPA-XXX placeholder (no JIRA ticket); the story is #186.
 
 ## Business Input
@@ -104,10 +97,7 @@ Source: owner instruction for the tracker task, which is binding.
 
 - It decodes the key with `String::from_utf8_lossy` (line 240), so non-UTF-8 keys alias through U+FFFD.
 - A parse failure produces a warning and a `record_conflict`.
-- **Resolved** (2026-11-15, PR #490): the canonical grammar rejects non-UTF-8 bytes before any
-  decode (`SafePathError::NonUtf8`), so no key reaches a lossy conversion on this path. What
-  remains is display-only — `SafeRelativePath::to_display()` and the truncated conflict detail —
-  and neither is fed back into key or path construction.
+- **Resolved** (2026-11-15, PR #490): the canonical grammar rejects non-UTF-8 bytes before any decode (`SafePathError::NonUtf8`), so no key reaches a lossy conversion on this path. What remains is display-only — `SafeRelativePath::to_display()` and the truncated conflict detail — and neither is fed back into key or path construction.
 
 **Consumer: conflict resolution (`share_service.rs:1377-1391`, `1440-1468`):**
 
@@ -119,56 +109,37 @@ Source: owner instruction for the tracker task, which is binding.
 
 ### Defects found while mapping the surface (verified by reading the code)
 
-All seven are closed by the shipped implementation; each entry records the defect as it stood and
-the mechanism that closed it.
+All seven are closed by the shipped implementation; each entry records the defect as it stood and the mechanism that closed it.
 
 - **D1. The producer aliases backslashes.**
   - On Linux, the legal file name `a\b` is emitted as key `file:a/b`, which is a different, nested path.
   - Two local files, `a\b` and `a/b`, collapse to one key and silently overwrite each other on peers.
   - Rejecting `\` on the consumer did not catch this, because the producer had already rewritten it.
-  - **Resolved:** `wire_path_from_local` carries name bytes verbatim — no backslash rewriting — and
-    `\` is an ordinary byte inside a segment.
+  - **Resolved:** `wire_path_from_local` carries name bytes verbatim — no backslash rewriting — and `\` is an ordinary byte inside a segment.
 - **D2. The producer is lossy for non-UTF-8 names.**
   - `to_string_lossy` maps every invalid byte to U+FFFD, so two distinct Linux files can produce one key.
   - The receiver then writes a file whose name differs from the original.
-  - **Resolved by refusal, not by encoding** (2026-11-15, PR #490): `wire_path_from_local`
-    returns `None` for a name that is not valid UTF-8, so the watcher publishes nothing and
-    reports the skip. No key is produced, so nothing can alias.
+  - **Resolved by refusal, not by encoding** (2026-11-15, PR #490): `wire_path_from_local` returns `None` for a name that is not valid UTF-8, so the watcher publishes nothing and reports the skip. No key is produced, so nothing can alias.
 - **D3. The consumer is lossy for non-UTF-8 keys.**
   - `from_utf8_lossy` in the index rebuild has the same aliasing on the receiving side, for keys crafted by a peer.
-  - **Resolved by refusal** (2026-11-15, PR #490): `SafeRelativePath::parse` rejects the bytes
-    with `SafePathError::NonUtf8` before any decode, so a crafted key becomes a conflict row and
-    never a filesystem write.
+  - **Resolved by refusal** (2026-11-15, PR #490): `SafeRelativePath::parse` rejects the bytes with `SafePathError::NonUtf8` before any decode, so a crafted key becomes a conflict row and never a filesystem write.
 - **D4. Normalization aliasing.**
   - `a/b`, `a//b`, `./a/b` and `a/b/` are distinct doc keys that resolve to one local file (from the previous analysis, still present).
-  - **Resolved:** the grammar is canonical-only — `parse` is the identity on success and rejects
-    a non-canonical payload instead of normalizing it (`SafePathError::EmptySegment`,
-    `CurrentDir`), so four spellings can no longer reach one file.
+  - **Resolved:** the grammar is canonical-only — `parse` is the identity on success and rejects a non-canonical payload instead of normalizing it (`SafePathError::EmptySegment`, `CurrentDir`), so four spellings can no longer reach one file.
 - **D5. Producer and consumer disagree on the grammar.**
   - The watcher emits `a:b` (legal on Linux and macOS), and every consumer rejects it as `Colon`.
   - Today, therefore, **a Linux user sharing `meeting 10:30.txt` silently fails to replicate it.** A conflict row is recorded on the receiver, but nothing is shown to the sharer.
   - This directly violates the owner goal.
-  - **Resolved:** `:` is legal on the wire; the consumer maps it per OS at materialization time
-    (`ForbiddenChar` on Windows-style targets, verbatim on POSIX). The grammar and the producer
-    now share one contract, enforced by
-    `sync::safe_path::tests::accepts_names_that_any_os_legitimately_allows` and
-    `sync::apply::tests::awkward_but_legal_names_materialize_verbatim`.
+  - **Resolved:** `:` is legal on the wire; the consumer maps it per OS at materialization time (`ForbiddenChar` on Windows-style targets, verbatim on POSIX). The grammar and the producer now share one contract, enforced by `sync::safe_path::tests::accepts_names_that_any_os_legitimately_allows` and `sync::apply::tests::awkward_but_legal_names_materialize_verbatim`.
 - **D6. Hardlink write-through.**
   - `std::fs::write` opens and truncates an existing file in place.
   - If the mirror root contains a hardlink to a file outside the root (planted locally, or present on a NAS share), a peer update overwrites the outside file.
   - The `SafeRoot` checks only look at symlinks.
   - The attacker needs local write access to the mirror, so this is a local-capability escalation and not remote-only. It still falls inside "redirection out of the root".
-  - **Resolved:** every write creates a fresh inode in a temp file and renames it into place, so
-    a hardlinked outside file keeps its content (DOC-KEY-007). Enforcing tests:
-    `sync::safe_root::tests::hardlinked_outside_files_are_never_written_through`,
-    `sync::apply::tests::hardlinks_to_outside_files_are_not_written_through`.
+  - **Resolved:** every write creates a fresh inode in a temp file and renames it into place, so a hardlinked outside file keeps its content (DOC-KEY-007). Enforcing tests: `sync::safe_root::tests::hardlinked_outside_files_are_never_written_through`, `sync::apply::tests::hardlinks_to_outside_files_are_not_written_through`.
 - **D7. TOCTOU.**
   - Between `prepare_write_target` and the by-path write, a local process can swap a checked directory for a symlink (from the previous analysis).
-  - **Resolved:** containment is handle-bound — every create, write, rename and delete resolves
-    relative to open directory handles (`openat2(RESOLVE_IN_ROOT | RESOLVE_NO_SYMLINKS)`, with an
-    `openat(O_NOFOLLOW)` walk as the fallback), so there is no check-then-use window
-    (DOC-KEY-006). Enforcing test:
-    `sync::apply::tests::symlink_race_cannot_redirect_writes_outside_the_root`.
+  - **Resolved:** containment is handle-bound — every create, write, rename and delete resolves relative to open directory handles (`openat2(RESOLVE_IN_ROOT | RESOLVE_NO_SYMLINKS)`, with an `openat(O_NOFOLLOW)` walk as the fallback), so there is no check-then-use window (DOC-KEY-006). Enforcing test: `sync::apply::tests::symlink_race_cannot_redirect_writes_outside_the_root`.
 
 ## Domain Concepts
 
@@ -206,12 +177,8 @@ the mechanism that closed it.
     - collision bookkeeping for case and Unicode collisions.
   - It is justified because no existing store records the local name ↔ key relationship. Without it, a mapped name would echo back to peers as a new file.
 - **`CompatWarning`.**
-  - A typed reason, shipped as `NameMappingReason` (`packages/backend/src/sync/name_policy.rs`):
-    `ReservedMarker`, `ReservedName`, `ForbiddenChar`, `TrailingDotOrSpace`, `CaseCollision`,
-    `NormalizationCollision`, `AliasNameCollision`, `ContainmentRefused`, `UnrepresentableName`.
-  - Length is not a reason code: a wire-bound overflow is refused by the grammar as
-    `SafePathError::TooLong`, and a filesystem refusal after mapping (`ENAMETOOLONG`) is
-    `UnrepresentableName`.
+  - A typed reason, shipped as `NameMappingReason` (`packages/backend/src/sync/name_policy.rs`): `ReservedMarker`, `ReservedName`, `ForbiddenChar`, `TrailingDotOrSpace`, `CaseCollision`, `NormalizationCollision`, `AliasNameCollision`, `ContainmentRefused`, `UnrepresentableName`.
+  - Length is not a reason code: a wire-bound overflow is refused by the grammar as `SafePathError::TooLong`, and a filesystem refusal after mapping (`ENAMETOOLONG`) is `UnrepresentableName`.
   - It surfaces as activity events and as a per-share "compatibility" list.
 
 ### Business rules (invariants)
@@ -241,16 +208,9 @@ the mechanism that closed it.
 - **Recommendation: W-b with a UTF-8 expectation — narrowed by the owner on 2026-11-15 (PR #490).**
   - On the wire, a segment is bytes, so the grammar is byte-based.
   - Producers emit UTF-8 whenever the local name is UTF-8, which is the case for all Windows and macOS names and nearly all Linux names.
-  - **The narrowing turned the expectation into the rule.** A name that is not valid UTF-8 has
-    no wire form at all: the producer does not publish it and the grammar refuses such a key.
-    Such a name can only be created on a byte-name filesystem (APFS accepts only valid UTF-8,
-    NTFS stores UTF-16), and both surfaces that address a path here are UTF-8 — the JSON API's
-    `relativePath` and the text `.kinhive-select` — so replicating one would produce a file no
-    client could select, free, restore or resolve.
+  - **The narrowing turned the expectation into the rule.** A name that is not valid UTF-8 has no wire form at all: the producer does not publish it and the grammar refuses such a key. Such a name can only be created on a byte-name filesystem (APFS accepts only valid UTF-8, NTFS stores UTF-16), and both surfaces that address a path here are UTF-8 — the JSON API's `relativePath` and the text `.kinhive-select` — so replicating one would produce a file no client could select, free, restore or resolve.
   - iroh-docs keys are already bytes, so this costs nothing on the wire. The cost falls on the consumer code: replace `from_utf8_lossy` (D3) with a byte path type.
-  - Display uses lossy UTF-8 for logs and UI only (`SafeRelativePath::to_display`), never for key
-    or path construction. There is no warning to attach to such a name: nothing is accepted, so
-    there is nothing to warn about.
+  - Display uses lossy UTF-8 for logs and UI only (`SafeRelativePath::to_display`), never for key or path construction. There is no warning to attach to such a name: nothing is accepted, so there is nothing to warn about.
 - **Windows producers** encode UTF-16 as UTF-8. Unpaired surrogates, which NTFS allows, use WTF-8 so they round-trip. This is how Rust's `OsStr` on Windows behaves internally (verified via std docs: `OsStrExt::encode_wide`/WTF-8 is the documented internal representation; exposing it requires `os_str_bytes`-style handling — **to verify** which stable API to use).
 
 ### 1.2 Separators
@@ -453,13 +413,13 @@ The model has two layers.
      - case and normalization groups;
      - paths over 260 characters;
      - NAS metadata dirs (`@eaDir`, `#recycle`, `.DS_Store`, `Thumbs.db`), with one-click "exclude".
+
        Action: "Share anyway" (default), with optional rename suggestions. Nothing is blocked.
+
   2. **Ongoing (sharer side).** New incompatible names produce a low-severity activity event `PortabilityWarning`, rate-limited and aggregated per directory.
   3. **Joiner side, at materialization.**
      - Each alias creates an activity event `MaterializedWithAlias { wire, local, reason }` and a row in a per-share **"Compatibility"** list. The list is persistent (fixing Nextcloud's missed-toast problem) and shows the original name, the local name and the reason.
-     - Unmaterializable entries appear as `NameNotMaterialized { wire, reason }` in the same
-       list, with `reason` one of `ContainmentRefused` or `UnrepresentableName`; a wire-bound
-       overflow never reaches this list because the grammar refuses it first. The data stays in the doc and blob store, so another replica can still get it, and the file can be downloaded via the UI or API.
+     - Unmaterializable entries appear as `NameNotMaterialized { wire, reason }` in the same list, with `reason` one of `ContainmentRefused` or `UnrepresentableName`; a wire-bound overflow never reaches this list because the grammar refuses it first. The data stays in the doc and blob store, so another replica can still get it, and the file can be downloaded via the UI or API.
   4. **Joiner side, at join time.** Before the first sync, the join pipeline (`handlers/join_pipeline.rs`) shows a summary such as "N files will be stored under different local names on this system", based on the probe and the manifest.
 - **Accepting risk:**
   - Accepting per share ("accept aliases for this share") hides the per-file events. The list stays available.
@@ -529,9 +489,7 @@ The model has two layers.
   - Add a one-time startup audit: scan `file:` keys, count v2 rejects per share, and log and record them as conflicts. Do not delete anything.
 - **Keys rejected today but valid in v2** (`a:b`, `a\b` written by a future fixed producer):
   - On upgraded receivers they start materializing. On non-upgraded receivers they keep being skipped with a conflict row, which is today's behavior. There is no data loss and no new hazard.
-- **Non-UTF-8 names are not in that set** (2026-11-15, PR #490): they never reached the old
-  parser at all — the producer's `to_string_lossy` had already replaced their bytes — and v2
-  refuses them at the grammar, so they have no wire form to migrate.
+- **Non-UTF-8 names are not in that set** (2026-11-15, PR #490): they never reached the old parser at all — the producer's `to_string_lossy` had already replaced their bytes — and v2 refuses them at the grammar, so they have no wire form to migrate.
 - **Producer change D1** (`a\b` was emitted as `a/b`):
   - An existing replica may hold `file:a/b` for a Linux file that is really named `a\b`.
   - After the upgrade, the producer emits `file:a\b` and deletes nothing, so `a/b` becomes orphaned on peers.

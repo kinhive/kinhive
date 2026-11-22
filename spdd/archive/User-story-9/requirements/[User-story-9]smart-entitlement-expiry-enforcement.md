@@ -11,9 +11,7 @@
 
 ## Story
 
-As a backend maintainer,
-I want entitlement expiry enforcement to be triggered by upcoming deadlines rather than a fixed polling interval,
-so that expired access is revoked precisely at expiry time without wasting cycles scanning all entitlements every 10 seconds.
+As a backend maintainer, I want entitlement expiry enforcement to be triggered by upcoming deadlines rather than a fixed polling interval, so that expired access is revoked precisely at expiry time without wasting cycles scanning all entitlements every 10 seconds.
 
 ## Problem
 
@@ -35,8 +33,8 @@ Maintain a "next expiry" timer that fires precisely when the earliest entitlemen
 3. When the timer fires, run `enforce_authorization_once`, then schedule the next-earliest deadline.
 4. Keep a fallback sweep interval (e.g., 5 minutes) as a safety net for clock drift or missed events.
 
-**Pros**: Near-zero latency, no wasted ticks, precise revocation.
-**Cons**: Requires notifying the enforcement task when entitlements change (channel or watch).
+- **Pros**: Near-zero latency, no wasted ticks, precise revocation.
+- **Cons**: Requires notifying the enforcement task when entitlements change (channel or watch).
 
 ### Approach B: Priority Queue with Batch Drain
 
@@ -46,8 +44,8 @@ Use a `BinaryHeap<(Instant, EntitlementId)>` sorted by `expires_at`:
 2. Background task peeks at the top, sleeps until that deadline, then drains all due entries.
 3. After drain, peeks at new top for next sleep.
 
-**Pros**: Efficient batch processing, natural ordering.
-**Cons**: Heap must be kept in sync with database state (revocations, manual expiry changes).
+- **Pros**: Efficient batch processing, natural ordering.
+- **Cons**: Heap must be kept in sync with database state (revocations, manual expiry changes).
 
 ### Approach C: Event-Driven (Post Event-Sourcing)
 
@@ -57,8 +55,8 @@ If event sourcing is adopted, entitlement expiry becomes an event-triggered side
 2. The state machine processes `EntitlementExpired` and emits `GrantRevoked` + `SyncStopped` effects.
 3. No polling needed — the scheduler is the source of truth.
 
-**Pros**: Cleanest architecture, testable, auditable.
-**Cons**: Requires event-sourcing infrastructure.
+- **Pros**: Cleanest architecture, testable, auditable.
+- **Cons**: Requires event-sourcing infrastructure.
 
 ## Acceptance Criteria
 

@@ -199,10 +199,8 @@ struct BackupAllocation {
 - **Quota enforcement** - Hard limits at application layer, not just soft
 - **Consumer-initiated growth** - Only consumer can request quota increase
 - **Immutable provider role** - Provider cannot modify/delete content
-- **Independent of content sharing** - Bob can back up with Alice even if Alice
-  doesn't read from Bob
-- **Multi-provider redundancy** - Bob can have same content backed up at Alice
-  and Carol
+- **Independent of content sharing** - Bob can back up with Alice even if Alice doesn't read from Bob
+- **Multi-provider redundancy** - Bob can have same content backed up at Alice and Carol
 
 ## Storage Organization
 

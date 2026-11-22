@@ -10,9 +10,7 @@
 
 ## Story
 
-As a backend maintainer,
-I want to upgrade from Iroh 0.98.x to v1.0.0-rc.0 (and related crates),
-so that we stay current with upstream, gain access to new connection lifecycle APIs, and avoid accumulating migration debt.
+As a backend maintainer, I want to upgrade from Iroh 0.98.x to v1.0.0-rc.0 (and related crates), so that we stay current with upstream, gain access to new connection lifecycle APIs, and avoid accumulating migration debt.
 
 ## Current Versions → Target Versions
 

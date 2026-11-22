@@ -16,9 +16,7 @@
 
 ## Story
 
-As a maintainer,
-I want all backward-compatibility shims removed from the codebase,
-so that the code reflects the current architecture without dead paths or stale re-exports.
+As a maintainer, I want all backward-compatibility shims removed from the codebase, so that the code reflects the current architecture without dead paths or stale re-exports.
 
 ## Problem
 

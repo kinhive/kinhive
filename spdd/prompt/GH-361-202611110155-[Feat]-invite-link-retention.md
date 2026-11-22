@@ -3,29 +3,22 @@
 ## Linked Work Items
 
 - Story: GH-361 — expired pending invite links are kept forever.
-- Analysis: `spdd/analysis/GH-361-202611110155-[Analysis]-invite-link-retention.md` (§ Strategic
-  Approach (a) is binding for this Canvas).
+- Analysis: `spdd/analysis/GH-361-202611110155-[Analysis]-invite-link-retention.md` (§ Strategic Approach (a) is binding for this Canvas).
 - Depends on: GH-365 — the `link_expires_at` clock, closed and verified.
-- Specs touched by the implementation: `specs/ticket-lifecycle.md` (§ "Expired Pending Link
-  Retention", TLC-005), `specs/api-surface.md` (§ "Route Coverage").
+- Specs touched by the implementation: `specs/ticket-lifecycle.md` (§ "Expired Pending Link Retention", TLC-005), `specs/api-surface.md` (§ "Route Coverage").
 
 ## R — Requirements
 
 ### Goal
 
-Bound the history of invitations nobody acted on, measured from the link clock, without touching a
-record that carries access or audit value.
+Bound the history of invitations nobody acted on, measured from the link clock, without touching a record that carries access or audit value.
 
 ### In Scope
 
-1. A retention window (`INVITE_LINK_RETENTION_DAYS`, default 30 days) measured from the
-   entitlement's own deadline: `link_expires_at`, else `expires_at`.
-2. A prune pass that deletes a prunable ticket's event log, snapshot and `ticket_state_cache` row in
-   one transaction.
-3. A background sweep (`INVITE_RETENTION_SWEEP_INTERVAL_SECS`, default 3600) plus
-   `POST /api/admin/prune-invites` for an on-demand pass.
-4. Observability: a `tracing::info!` line with the counts, and an `invite_links_pruned` activity
-   entry carrying both counts and its own timestamp.
+1. A retention window (`INVITE_LINK_RETENTION_DAYS`, default 30 days) measured from the entitlement's own deadline: `link_expires_at`, else `expires_at`.
+2. A prune pass that deletes a prunable ticket's event log, snapshot and `ticket_state_cache` row in one transaction.
+3. A background sweep (`INVITE_RETENTION_SWEEP_INTERVAL_SECS`, default 3600) plus `POST /api/admin/prune-invites` for an on-demand pass.
+4. Observability: a `tracing::info!` line with the counts, and an `invite_links_pruned` activity entry carrying both counts and its own timestamp.
 
 ### Out of Scope
 
@@ -37,8 +30,7 @@ record that carries access or audit value.
 
 ### Acceptance Criteria
 
-- [x] AC1 The retention window is written down in `specs/ticket-lifecycle.md` with a bound test
-      naming the prune path; `TLC-005` carries the statement ID.
+- [x] AC1 The retention window is written down in `specs/ticket-lifecycle.md` with a bound test naming the prune path; `TLC-005` carries the statement ID.
 - [x] AC2 A prune pass removes only pending, window-passed tickets and is idempotent.
 - [x] AC3 A test proves claimed and revoked records survive the prune.
 - [x] AC4 The pass logs/emits the number of pruned rows.
@@ -71,9 +63,7 @@ classDiagram
     InvitePruneStats ..> StoredIssuedTicket : counts removals
 ```
 
-`StoredIssuedTicket` and `StoredEntitlement` are projections, not rows: they are rebuilt from the
-event log on every read. `InvitePruneStats` is the pass's return value and the admin route's
-response body.
+`StoredIssuedTicket` and `StoredEntitlement` are projections, not rows: they are rebuilt from the event log on every read. `InvitePruneStats` is the pass's return value and the admin route's response body.
 
 ## A — Approach
 
@@ -81,12 +71,10 @@ response body.
 
 1. The ticket must be `Pending` — a `Claimed`, `Revoked` or `Expired` ticket is history.
 2. It must carry at least one entitlement — a ticket with none has no clock to measure.
-3. Every entitlement must be untouched: no grantee, no `Claimed`/`Revoked` status, no
-   `expiry_cascade_done` marker.
+3. Every entitlement must be untouched: no grantee, no `Claimed`/`Revoked` status, no `expiry_cascade_done` marker.
 4. Every entitlement's retention clock must be at or before `now - retention_days`.
 
-`prune_expired_pending_links` then drops the tickets a local join record still points at, and hands
-the rest to `delete_ticket_streams`, which removes the three row sets in one transaction.
+`prune_expired_pending_links` then drops the tickets a local join record still points at, and hands the rest to `delete_ticket_streams`, which removes the three row sets in one transaction.
 
 ## S — Structure
 
@@ -103,9 +91,7 @@ graph LR
     PRUNE --> ACT[record_activity]
 ```
 
-The loop and the route share one function, so the on-demand pass and the scheduled pass cannot
-diverge. `delete_ticket_streams` lives on the store beside the compaction deletes, because it is the
-same kind of operation on the same three tables.
+The loop and the route share one function, so the on-demand pass and the scheduled pass cannot diverge. `delete_ticket_streams` lives on the store beside the compaction deletes, because it is the same kind of operation on the same three tables.
 
 ## O — Operations
 
@@ -135,23 +121,17 @@ sequenceDiagram
 
 ## N — Norms
 
-- The retention clock is the entitlement's own deadline, never the ticket's `created_at`: a ticket
-  can carry links minted at different times.
+- The retention clock is the entitlement's own deadline, never the ticket's `created_at`: a ticket can carry links minted at different times.
 - A record with no clock is never pruned. Absence of a deadline is not "infinitely old".
-- The projected `Expired` status is not consulted for eligibility; the recorded markers
-  (`grantee_node_id`, `Claimed`/`Revoked`, `expiry_cascade_done`) are.
+- The projected `Expired` status is not consulted for eligibility; the recorded markers (`grantee_node_id`, `Claimed`/`Revoked`, `expiry_cascade_done`) are.
 - The three deletes share one transaction, so a snapshot never outlives its event log.
 - The window and the interval are configuration, not constants in the code.
 
 ## S — Safeguards
 
-- **Live access is unreachable.** A ticket is eligible only when every entitlement is unbound and
-  unclaimed, so no grant can hang off a pruned row.
+- **Live access is unreachable.** A ticket is eligible only when every entitlement is unbound and unclaimed, so no grant can hang off a pruned row.
 - **A live link protects its ticket.** One entitlement inside the window keeps the whole ticket.
 - **Join provenance survives.** A ticket a `joined_tickets` row references is never pruned.
-- **Rerun is safe.** Deleted rows are gone, so a second pass returns zero for the same store; the
-  bound test runs the pass twice and compares the surviving rows.
-- **Legacy stores are untouched.** Every event written before GH-355 carries no clock, so the
-  predicate is false and the sweep is a no-op on them.
-- **The sweep cannot wedge startup.** The loop skips the interval's immediate first tick, and a
-  failed pass logs and continues rather than aborting the task.
+- **Rerun is safe.** Deleted rows are gone, so a second pass returns zero for the same store; the bound test runs the pass twice and compares the surviving rows.
+- **Legacy stores are untouched.** Every event written before GH-355 carries no clock, so the predicate is false and the sweep is a no-op on them.
+- **The sweep cannot wedge startup.** The loop skips the interval's immediate first tick, and a failed pass logs and continues rather than aborting the task.

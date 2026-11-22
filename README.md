@@ -184,12 +184,7 @@ Tickets and peer trust are event-sourced. Issued tickets, entitlements, peer gra
 
 ## HTTP API
 
-The backend serves REST endpoints on `BACKEND_STATS_PORT` (bound to dual-stack loopback
-`127.0.0.1` and `::1` by default) and exposes OpenAPI at `/api/openapi.json`. The web server
-proxies every `/api/*` request to the backend. Every route — including the OpenAPI document —
-requires the node's admin token as `Authorization: Bearer <token>` (`specs/operator-auth.md`);
-the token lives in `<IROH_DATA_DIR>/admin.token` (or `BACKEND_ADMIN_TOKEN`) and the web UI
-prompts for it.
+The backend serves REST endpoints on `BACKEND_STATS_PORT` (bound to dual-stack loopback `127.0.0.1` and `::1` by default) and exposes OpenAPI at `/api/openapi.json`. The web server proxies every `/api/*` request to the backend. Every route — including the OpenAPI document — requires the node's admin token as `Authorization: Bearer <token>` (`specs/operator-auth.md`); the token lives in `<IROH_DATA_DIR>/admin.token` (or `BACKEND_ADMIN_TOKEN`) and the web UI prompts for it.
 
 Main endpoint groups:
 

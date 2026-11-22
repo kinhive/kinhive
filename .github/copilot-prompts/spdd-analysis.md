@@ -7,11 +7,7 @@ description: Analyze business requirements against codebase context at a strateg
 
 Analyze a business requirement document against the current codebase, producing a **strategic-level** enriched context that combines business information, domain concept identification, high-level approach decisions, and risk analysis — serving as high-quality input for `/spdd-reasons-canvas`. This phase focuses on the "What" and "Why", leaving the "How" to the REASONS Canvas phase.
 
-**Visuals** (optional): when the change has structure worth seeing, one current-state `graph`
-diagram of the components and data flow it touches (exact paths stay in the prose), and — when
-options are compared — one diagram per candidate, same layout for each. Skip it when the
-requirement is process or docs work with nothing structural to show. One idea per diagram,
-≤15 nodes. House style and platform limits: `docs/spdd-workflow-reference.md` § Visuals.
+**Visuals** (optional): when the change has structure worth seeing, one current-state `graph` diagram of the components and data flow it touches (exact paths stay in the prose), and — when options are compared — one diagram per candidate, same layout for each. Skip it when the requirement is process or docs work with nothing structural to show. One idea per diagram, ≤15 nodes. House style and platform limits: `docs/spdd-workflow-reference.md` § Visuals.
 
 **Input**: The argument after `/spdd-analysis` is a business requirement description or file reference.
 
@@ -69,8 +65,7 @@ Input can be provided in two ways:
    - Read `packages/backend/README.md` for backend architecture and API surface
    - This step should touch 4–5 files maximum
 
-   b. **Extract search concepts from business input**:
-   Before touching any domain code, analyze the business requirement from Step 1 to extract:
+   b. **Extract search concepts from business input**: Before touching any domain code, analyze the business requirement from Step 1 to extract:
    - **Domain nouns**: entity/concept names that likely map to code (e.g., "customer", "bill", "pricing plan", "subscription", "quota")
    - **Action verbs**: operations that likely map to endpoints or services (e.g., "submit usage", "calculate bill")
    - **API surfaces**: explicit paths, event names, or queue names mentioned (e.g., `POST /api/usage`)

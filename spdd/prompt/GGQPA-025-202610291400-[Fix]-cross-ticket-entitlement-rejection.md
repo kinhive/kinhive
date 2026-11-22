@@ -1,9 +1,11 @@
 # GGQPA-025 — [Fix] Deterministic 403 for an entitlement from another space
 
-Date: 2026-10-29
-State: implemented
-Story: [User Story 101](../../requirements/%5BUser-story-101%5Dcross-ticket-entitlement-rejection-deterministic.md)
-Analysis: [GGQPA-025 analysis](../analysis/GGQPA-025-202610291400-%5BAnalysis%5D-cross-ticket-entitlement-rejection.md)
+## Status
+
+- Date: 2026-10-29
+- State: implemented
+- Story: [User Story 101](../../requirements/%5BUser-story-101%5Dcross-ticket-entitlement-rejection-deterministic.md)
+- Analysis: [GGQPA-025 analysis](../analysis/GGQPA-025-202610291400-%5BAnalysis%5D-cross-ticket-entitlement-rejection.md)
 
 ## R — Requirements
 
@@ -15,9 +17,7 @@ Redeeming an invite whose entitlement belongs to another space returns 403 on ev
 
 ## A — Approach
 
-`validate_local_ticket(state, space_id, ticket_str, entitlement_id)` rejects a resolved record
-whose `share_id != space_id` with `AppError::forbidden("entitlement does not belong to this
-ticket")` before status/Cedar checks.
+`validate_local_ticket(state, space_id, ticket_str, entitlement_id)` rejects a resolved record whose `share_id != space_id` with `AppError::forbidden("entitlement does not belong to this ticket")` before status/Cedar checks.
 
 ## S — Structure
 

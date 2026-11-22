@@ -9,9 +9,7 @@
 
 ## Story
 
-As a backend operator,
-I want key timing, sizing, and threshold parameters to be configurable via environment variables,
-so that I can tune the application for different network conditions, hardware profiles, and dataset sizes without rebuilding.
+As a backend operator, I want key timing, sizing, and threshold parameters to be configurable via environment variables, so that I can tune the application for different network conditions, hardware profiles, and dataset sizes without rebuilding.
 
 ## Problem
 

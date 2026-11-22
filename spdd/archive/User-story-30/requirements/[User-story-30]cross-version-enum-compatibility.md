@@ -10,9 +10,7 @@
 
 ## Story
 
-As a peer running an older version of the application,
-I want unknown enum variants from a newer version to be handled gracefully,
-so that my application starts and functions for known operations instead of crashing.
+As a peer running an older version of the application, I want unknown enum variants from a newer version to be handled gracefully, so that my application starts and functions for known operations instead of crashing.
 
 ## Problem
 

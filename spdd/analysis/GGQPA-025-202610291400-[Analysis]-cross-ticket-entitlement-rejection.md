@@ -1,12 +1,13 @@
 # GGQPA-025 — [Analysis] Cross-ticket entitlement rejection depends on the ticket lookup path
 
-Date: 2026-10-29
-Story: [User Story 101](../../requirements/%5BUser-story-101%5Dcross-ticket-entitlement-rejection-deterministic.md)
+## Status
+
+- Date: 2026-10-29
+- Story: [User Story 101](../../requirements/%5BUser-story-101%5Dcross-ticket-entitlement-rejection-deterministic.md)
 
 ## Observation
 
-`share_join_rejects_entitlement_from_different_ticket` returned `400` instead of `403` in about
-one of ten full backend suite runs; it never fails standalone.
+`share_join_rejects_entitlement_from_different_ticket` returned `400` instead of `403` in about one of ten full backend suite runs; it never fails standalone.
 
 ## Lookup paths in `validate_local_ticket`
 
@@ -28,18 +29,13 @@ flowchart TD
 
 ## Mechanism
 
-- `share_service::issue_ticket` serializes the ticket via `doc.share(.., RelayAndAddresses)`,
-  embedding the endpoint address at that instant.
-- `invite_service::create_invite` takes a second `state.endpoint.addr()` snapshot for the
-  invite's source node. Under parallel load the relay URL or direct address set can change in
-  between; the joiner's rebuilt string then differs from the stored one.
-- Proven deterministically by appending a direct address to the invite: the swap then returns
-  `400 {"error":"cannot join your own share (self-join)"}` on master.
+- `share_service::issue_ticket` serializes the ticket via `doc.share(.., RelayAndAddresses)`, embedding the endpoint address at that instant.
+- `invite_service::create_invite` takes a second `state.endpoint.addr()` snapshot for the invite's source node. Under parallel load the relay URL or direct address set can change in between; the joiner's rebuilt string then differs from the stored one.
+- Proven deterministically by appending a direct address to the invite: the swap then returns `400 {"error":"cannot join your own share (self-join)"}` on master.
 
 ## Hypothesis check
 
-The card's hypothesis holds: the 400 is the self-join rejection reached via the fallback path.
-Projection staleness is not involved — the string comparison itself misses.
+The card's hypothesis holds: the 400 is the self-join rejection reached via the fallback path. Projection staleness is not involved — the string comparison itself misses.
 
 ## Options
 
@@ -49,8 +45,7 @@ Projection staleness is not involved — the string comparison itself misses.
 | B. Drop the fallback                                           | yes           | no (legit invites break)      | small       |
 | C. Match tickets by namespace instead of full string           | yes           | yes                           | larger      |
 
-Choice: A. Within one space a swapped entitlement is equivalent to presenting that
-entitlement's own invite, so the space is the identity that matters.
+Choice: A. Within one space a swapped entitlement is equivalent to presenting that entitlement's own invite, so the space is the identity that matters.
 
 ## Open Questions
 

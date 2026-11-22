@@ -8,9 +8,7 @@
 
 ## Story
 
-As a maintainer,
-I want repeatable memory-budget validation for core backend sync paths,
-so that regressions are detected early and sync remains stable on constrained machines.
+As a maintainer, I want repeatable memory-budget validation for core backend sync paths, so that regressions are detected early and sync remains stable on constrained machines.
 
 ## Scope
 

@@ -1,7 +1,6 @@
 # Query/index audit: `tickets.sqlite3` (kinhive @ `6580bf6`)
 
-Scope: `packages/backend` (`SqliteTicketStore`, opened at `src/lib.rs:444`). Schema: `src/sql/migrations/0000_init.sql`, `0001_trust_state_cache.sql`.
-Query plans were checked with `EXPLAIN QUERY PLAN` on an in-memory DB built from those migration files (SQLite 3.53.1). Connection pragmas are only `journal_mode=WAL` and `foreign_keys=ON` (`src/store/ticket_store.rs:191,193`). **`case_sensitive_like` is not set**, which is why the `LIKE` findings below apply.
+Scope: `packages/backend` (`SqliteTicketStore`, opened at `src/lib.rs:444`). Schema: `src/sql/migrations/0000_init.sql`, `0001_trust_state_cache.sql`. Query plans were checked with `EXPLAIN QUERY PLAN` on an in-memory DB built from those migration files (SQLite 3.53.1). Connection pragmas are only `journal_mode=WAL` and `foreign_keys=ON` (`src/store/ticket_store.rs:191,193`). **`case_sensitive_like` is not set**, which is why the `LIKE` findings below apply.
 
 ## 1. Schema/index inventory (HEAD)
 

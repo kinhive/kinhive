@@ -31,11 +31,7 @@ The same `author_id` was used for every document write on the node.
 
 ### Current Implementation
 
-Kinhive now creates a fresh iroh-docs `AuthorId` for every Space and persists
-the mapping in the local mirror-state SQLite database. Local metadata writes,
-write-capable joins, file watcher writes, and watcher deletes resolve the
-Space's stored author before writing to iroh-docs. Missing mappings are errors;
-there is no fallback to `author_default()` for Space writes.
+Kinhive now creates a fresh iroh-docs `AuthorId` for every Space and persists the mapping in the local mirror-state SQLite database. Local metadata writes, write-capable joins, file watcher writes, and watcher deletes resolve the Space's stored author before writing to iroh-docs. Missing mappings are errors; there is no fallback to `author_default()` for Space writes.
 
 ## Acceptance Criteria
 

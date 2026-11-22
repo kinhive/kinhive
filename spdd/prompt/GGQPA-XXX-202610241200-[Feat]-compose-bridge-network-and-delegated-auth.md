@@ -272,17 +272,7 @@ Topology/contract gates (runbook + Ansible, not CI — `ci.yml` untouched by sta
 
 This Canvas is the pre-implementation record; what shipped differs in four places:
 
-- **Bearer mode removed.** Every `/api/*` route already requires the mandatory admin token
-  (`specs/operator-auth.md`), so `BACKEND_API_TOKEN`, `api_bearer_token_from_env`, the bearer
-  layer, `packages/backend/tests/api_bearer_token.rs` and `§ "Optional Bearer Token"` were not
-  built. The spec sections that shipped are `§ "Network Perimeter"`, `§ "Delegated Auth
-Contract"`, `§ "Firewall Defaults"` and `§ "Live Direct-Path Gate"`.
-- **Network name and publish knob.** The network ships as `kinhive-net` (product rename);
-  `WEB_PUBLISH_HOST` (default `127.0.0.1`) is where the web port is published, and
-  `WEB_HOST=0.0.0.0` is only the in-container bind.
-- **Enforcement moved to the web test tree.** `packages/web/src/deployment-topology.test.mts`
-  asserts the compose topology and the base-role firewall ordering; `packages/web/src/server.test.mts`
-  asserts the verbatim header forwarding that motivates the proxy strip contract.
-- **Firewall was already shipped** in `infra/roles/base`; this change adds the ufw/Docker-bypass
-  statement to the guide and the ordering contract to the spec. The live direct-path gate stays
-  deferred to the rollout: no host was deployed or restarted by this change.
+- **Bearer mode removed.** Every `/api/*` route already requires the mandatory admin token (`specs/operator-auth.md`), so `BACKEND_API_TOKEN`, `api_bearer_token_from_env`, the bearer layer, `packages/backend/tests/api_bearer_token.rs` and `§ "Optional Bearer Token"` were not built. The spec sections that shipped are `§ "Network Perimeter"`, `§ "Delegated Auth Contract"`, `§ "Firewall Defaults"` and `§ "Live Direct-Path Gate"`.
+- **Network name and publish knob.** The network ships as `kinhive-net` (product rename); `WEB_PUBLISH_HOST` (default `127.0.0.1`) is where the web port is published, and `WEB_HOST=0.0.0.0` is only the in-container bind.
+- **Enforcement moved to the web test tree.** `packages/web/src/deployment-topology.test.mts` asserts the compose topology and the base-role firewall ordering; `packages/web/src/server.test.mts` asserts the verbatim header forwarding that motivates the proxy strip contract.
+- **Firewall was already shipped** in `infra/roles/base`; this change adds the ufw/Docker-bypass statement to the guide and the ordering contract to the spec. The live direct-path gate stays deferred to the rollout: no host was deployed or restarted by this change.

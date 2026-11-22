@@ -92,8 +92,8 @@ POST /api/shareTicket { docId, mode, entitlementCount: 3 }
 → Each record has independent entitlements and lifecycle
 ```
 
-**Pros**: Clean separation, no mutation of existing records.
-**Cons**: Multiple active tickets for the same share is confusing. List endpoints return duplicates. Which one does the user revoke?
+- **Pros**: Clean separation, no mutation of existing records.
+- **Cons**: Multiple active tickets for the same share is confusing. List endpoints return duplicates. Which one does the user revoke?
 
 ### Option C: Auto-Revoke-and-Replace
 
@@ -103,8 +103,8 @@ On re-share attempt against Claimed/Expired ticket:
 - Create a fresh ticket record
 - Old entitlements/grants remain valid (no disruption)
 
-**Pros**: Clean record per issuance cycle.
-**Cons**: "Revoked" status becomes ambiguous (manual vs auto). Grant cascade skip is a special case that complicates the revocation model.
+- **Pros**: Clean record per issuance cycle.
+- **Cons**: "Revoked" status becomes ambiguous (manual vs auto). Grant cascade skip is a special case that complicates the revocation model.
 
 ## Recommendation
 

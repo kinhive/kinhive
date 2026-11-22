@@ -9,9 +9,7 @@
 
 ## Story
 
-As a Space owner with bidirectional sync,
-I want read-sync to wait until the watcher completes its initial full scan,
-so that remotely-pushed files are not redundantly downloaded for content that already exists locally.
+As a Space owner with bidirectional sync, I want read-sync to wait until the watcher completes its initial full scan, so that remotely-pushed files are not redundantly downloaded for content that already exists locally.
 
 ## Problem
 
@@ -70,10 +68,7 @@ Instead of blocking read-sync startup, let it start but defer the `applying-plan
 - Only the `applying-plan` phase waits for watcher readiness.
 - This parallelizes manifest fetching with the watcher scan.
 
-This alternative can reduce total startup time for very large Spaces, but the
-implemented approach gates read-sync startup itself. That keeps the correctness
-boundary simpler: read-sync never observes a Write-capable Space until the
-watcher baseline has populated `mirror_state` or reported failure.
+This alternative can reduce total startup time for very large Spaces, but the implemented approach gates read-sync startup itself. That keeps the correctness boundary simpler: read-sync never observes a Write-capable Space until the watcher baseline has populated `mirror_state` or reported failure.
 
 ## Acceptance Criteria
 

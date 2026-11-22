@@ -8,9 +8,7 @@
 
 ## Story
 
-As a backend maintainer,
-I want the watcher to persist locally-pushed file state into `mirror_state`,
-so that read-sync avoids redundant first-cycle downloads in bidirectional Write mode.
+As a backend maintainer, I want the watcher to persist locally-pushed file state into `mirror_state`, so that read-sync avoids redundant first-cycle downloads in bidirectional Write mode.
 
 ## Problem
 

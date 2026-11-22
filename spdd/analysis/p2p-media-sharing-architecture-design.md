@@ -45,9 +45,7 @@ This architecture is split into three independent pillars, each documented separ
 
 ## Capability Model Location
 
-Capability invitation rules and capability-surface evolution are documented in
-[Part 1: Content Sharing](./01-content-sharing.md) and treated as the single
-source of truth.
+Capability invitation rules and capability-surface evolution are documented in [Part 1: Content Sharing](./01-content-sharing.md) and treated as the single source of truth.
 
 ## Transport Roles
 

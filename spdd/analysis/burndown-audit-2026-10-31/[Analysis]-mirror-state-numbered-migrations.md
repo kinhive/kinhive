@@ -1,7 +1,9 @@
 # Numbered migrations for `mirror_state.sqlite3` (finding 5)
 
-**Repo:** `baterja/kinhive` (`master`), read on 2026-10-31 through the GitHub API (read-only).
-**Patch sketch:** a draft, not compiled, proposed separately from this analysis.
+## Status
+
+- **Repo:** `baterja/kinhive` (`master`), read on 2026-10-31 through the GitHub API (read-only).
+- **Patch sketch:** a draft, not compiled, proposed separately from this analysis.
 
 ## 1. Current state (Obs.)
 

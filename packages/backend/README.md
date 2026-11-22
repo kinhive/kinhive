@@ -21,14 +21,9 @@ pnpm test:backend:integ
 WEB_PORT=3000 BACKEND_STATS_PORT=46815 IROH_DATA_DIR=.data/iroh pnpm dev:backend
 ```
 
-Optional: `IROH_BIND_PORT=<port>` pins the Iroh QUIC/UDP socket to a fixed port (see
-`specs/endpoint-runtime.md` § "UDP Bind Port Pinning") — needed when the host only forwards
-specific UDP ports (shared-IPv4 VPS hosting).
+Optional: `IROH_BIND_PORT=<port>` pins the Iroh QUIC/UDP socket to a fixed port (see `specs/endpoint-runtime.md` § "UDP Bind Port Pinning") — needed when the host only forwards specific UDP ports (shared-IPv4 VPS hosting).
 
-The HTTP API binds `127.0.0.1` and `::1` at `BACKEND_STATS_PORT` by default
-(`BACKEND_STATS_HOST` overrides with a comma-separated list) and every route requires the admin bearer token from
-`<IROH_DATA_DIR>/admin.token` or `BACKEND_ADMIN_TOKEN`
-(`specs/operator-auth.md`).
+The HTTP API binds `127.0.0.1` and `::1` at `BACKEND_STATS_PORT` by default (`BACKEND_STATS_HOST` overrides with a comma-separated list) and every route requires the admin bearer token from `<IROH_DATA_DIR>/admin.token` or `BACKEND_ADMIN_TOKEN` (`specs/operator-auth.md`).
 
 ## Architecture
 
@@ -306,17 +301,11 @@ Tests are split into tiers so the inner-loop stays fast. Use the `pnpm` aliases:
 
 ### Unit tests (`pnpm test:backend:fast`)
 
-Pure logic in `packages/backend/src/`: reducers, the reconciler, auth hooks, config,
-ticket policy, watcher coalescing, mirror-state persistence, validation. No Iroh,
-no QUIC, no temp dirs that need cleanup. Designed for sub-second feedback during
-development.
+Pure logic in `packages/backend/src/`: reducers, the reconciler, auth hooks, config, ticket policy, watcher coalescing, mirror-state persistence, validation. No Iroh, no QUIC, no temp dirs that need cleanup. Designed for sub-second feedback during development.
 
 ### Integration tests (`pnpm test:backend:integ`)
 
-Each file under `packages/backend/tests/` builds as its own binary and exercises
-the full HTTP API surface. Most binaries spin up real Iroh endpoints (loopback,
-relay disabled) — see `tests/common/support.rs::TestNode`. Slowest binaries are
-`e2e_sync`, `e2e_backend_multi_app`, `api_grants`, and `api_authorization`.
+Each file under `packages/backend/tests/` builds as its own binary and exercises the full HTTP API surface. Most binaries spin up real Iroh endpoints (loopback, relay disabled) — see `tests/common/support.rs::TestNode`. Slowest binaries are `e2e_sync`, `e2e_backend_multi_app`, `api_grants`, and `api_authorization`.
 
 Run a single binary directly when iterating:
 

@@ -13,8 +13,7 @@
 
 ## R - Requirement
 
-Redesign the shared-folder UI so non-technical users manage folder sharing from the folder context instead of a global ticket form.
-Folder details must combine metadata, sync status, people with access, and link generation in one cohesive flow.
+Redesign the shared-folder UI so non-technical users manage folder sharing from the folder context instead of a global ticket form. Folder details must combine metadata, sync status, people with access, and link generation in one cohesive flow.
 
 Required invariants:
 

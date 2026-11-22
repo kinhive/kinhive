@@ -1,23 +1,17 @@
 # idea/ — the idea layer
 
-The idea layer is the small set of owner-stated, stable, non-technical principles
-everything else is built on. It says **what must always be true**, never **how it
-is made true**. If a design choice would force one of these statements to change,
-the design is wrong — or the statement goes back to the owner.
+The idea layer is the small set of owner-stated, stable, non-technical principles everything else is built on. It says **what must always be true**, never **how it is made true**. If a design choice would force one of these statements to change, the design is wrong — or the statement goes back to the owner.
 
 ## The membership test
 
 A statement belongs here only when **all four** hold:
 
-1. **Owner-stated** — traceable to an owner quote or decision in the record, not
-   to analysis inference.
+1. **Owner-stated** — traceable to an owner quote or decision in the record, not to analysis inference.
 2. **Non-technical** — no mechanism, wire field, key shape or code identifier.
 3. **Stable** — still true if the stack, crypto or crate set changed tomorrow.
 4. **General** — applies to the product or a whole area, not to one flow.
 
-Anything failing a clause lives in the detail layer. A derived rule can be
-promoted only with the owner's confirmation and is marked
-`derived — needs owner confirmation` until then.
+Anything failing a clause lives in the detail layer. A derived rule can be promoted only with the owner's confirmation and is marked `derived — needs owner confirmation` until then.
 
 ## Files
 
@@ -33,19 +27,13 @@ promoted only with the owner's confirmation and is marked
 
 Derived rules, keyed to the ideas they serve:
 
-- `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md` —
-  the protocol decision record: R1–R14, M1a, M2/M3, P-CAP-01…35, the four replica questions of § 14.8.
-- `specs/` + `specs/invariants.md` — today's enforced, test-bound gates
-  (`AUTH-*`, `DOC-KEY-*`, `TRUST-*`, …).
+- `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md` — the protocol decision record: R1–R14, M1a, M2/M3, P-CAP-01…35, the four replica questions of § 14.8.
+- `specs/` + `specs/invariants.md` — today's enforced, test-bound gates (`AUTH-*`, `DOC-KEY-*`, `TRUST-*`, …).
 - `packages/protocol/WIRE.md` — the wire contract.
 
 ## House rules
 
 - Plain language. No cryptography, protocol internals or code identifiers.
-- No IDs with bound tests — test-binding is the detail layer's job and
-  `specs/invariants.md` enforces it there.
-- The base carries no citations. Provenance runs one way: the detail layer and the
-  analysis inventory trace back to these statements, never the reverse. Anything
-  inferred is marked `derived — needs owner confirmation`.
-- Proposal and rationale:
-  `spdd/analysis/GGQPA-XXX-20261118-[Analysis]-invariant-layers-and-idea-base.md`.
+- No IDs with bound tests — test-binding is the detail layer's job and `specs/invariants.md` enforces it there.
+- The base carries no citations. Provenance runs one way: the detail layer and the analysis inventory trace back to these statements, never the reverse. Anything inferred is marked `derived — needs owner confirmation`.
+- Proposal and rationale: `spdd/analysis/GGQPA-XXX-20261118-[Analysis]-invariant-layers-and-idea-base.md`.

@@ -1,9 +1,6 @@
 # Dependency & Upgrade Risk Plan: kinhive (kinhive)
 
-Snapshot: HEAD `6580bf6` (ci: quiet-window master batches and a cheap PR gate), 2026-10-31.
-Evidence came from repo files plus two read-only probes:
-`pnpm outdated -r` (run in the repo; it only reads the registry) and `cargo update --dry-run --verbose`
-(run on a **scratch copy** of `Cargo.toml`/`Cargo.lock` under opus-burn/, so the repo lockfile was never touched).
+Snapshot: HEAD `6580bf6` (ci: quiet-window master batches and a cheap PR gate), 2026-10-31. Evidence came from repo files plus two read-only probes: `pnpm outdated -r` (run in the repo; it only reads the registry) and `cargo update --dry-run --verbose` (run on a **scratch copy** of `Cargo.toml`/`Cargo.lock` under opus-burn/, so the repo lockfile was never touched).
 
 ## 1. Pinning posture (as found at HEAD)
 
@@ -52,8 +49,7 @@ Incompatible (requires a manifest edit):
 
 ## 3. Sequenced upgrade order with test gates
 
-Each step is a separate PR. "Full gate" = the master CI suite run locally or through `workflow_dispatch`:
-`pnpm lint && pnpm format:check && cargo clippy -- -D warnings && pnpm build:web && pnpm test:backend && cargo test -- --ignored memory_budget && pnpm test:ci` (`ci.yml:126-146`, `:218-222`), plus `test:e2e:docker` when runtime images change.
+Each step is a separate PR. "Full gate" = the master CI suite run locally or through `workflow_dispatch`: `pnpm lint && pnpm format:check && cargo clippy -- -D warnings && pnpm build:web && pnpm test:backend && cargo test -- --ignored memory_budget && pnpm test:ci` (`ci.yml:126-146`, `:218-222`), plus `test:e2e:docker` when runtime images change.
 
 | #   | Step                                                                                                                                                                                    | Gate (must pass before the next step)                                                                                                                                                      |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

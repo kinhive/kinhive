@@ -3,10 +3,7 @@
 ## Status
 
 - State: Superseded
-- Readiness: Historical record. The suite this analysis introduced has since grown
-  beyond its four components; current coverage and budget sources are documented in
-  `docs/07-testing-strategy.md`, and the configuration table it is measured against
-  lives in initiative #391.
+- Readiness: Historical record. The suite this analysis introduced has since grown beyond its four components; current coverage and budget sources are documented in `docs/07-testing-strategy.md`, and the configuration table it is measured against lives in initiative #391.
 - Superseded-by: `spdd/analysis/GH-153-202611120104-[Analysis]-memory-budget-coverage.md`
 - Source: Story 1 (archived)
 

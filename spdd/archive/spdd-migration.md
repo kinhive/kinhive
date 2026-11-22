@@ -1,12 +1,12 @@
 # SPDD Migration Plan — kinhive
 
 > Structured Prompt-Driven Development adoption plan.
+>
 > Source: [martinfowler.com/articles/structured-prompt-driven](https://martinfowler.com/articles/structured-prompt-driven/)
+>
 > Tool: [openspdd](https://github.com/gszhangwei/open-spdd) (v0.4.13+)
 
-> **Historical record.** This document captures the migration plan as it was written and is kept
-> for reference; paths it names may no longer exist. The current workflow lives in
-> [spdd-workflow-reference.md](../../docs/spdd-workflow-reference.md) and `AGENTS.md`.
+> **Historical record.** This document captures the migration plan as it was written and is kept for reference; paths it names may no longer exist. The current workflow lives in [spdd-workflow-reference.md](../../docs/spdd-workflow-reference.md) and `AGENTS.md`.
 
 ## Context
 
@@ -222,11 +222,12 @@ StructName "1" -- "*" RelatedStruct : relationship
 ````
 
 Construction Guidance:
-◦ Use Rust naming conventions: snake_case fields, PascalCase types
-◦ For backend: model with structs, enums, and trait interfaces
-◦ For frontend: model with TypeScript interfaces and reactive state shapes
-◦ Include both backend and frontend entities when feature spans the stack
-◦ Mark persistence types vs. API types vs. domain types
+
+- Use Rust naming conventions: snake_case fields, PascalCase types
+- For backend: model with structs, enums, and trait interfaces
+- For frontend: model with TypeScript interfaces and reactive state shapes
+- Include both backend and frontend entities when feature spans the stack
+- Mark persistence types vs. API types vs. domain types
 
 ````
 
@@ -734,9 +735,9 @@ spdd/review/{ID}-{TIMESTAMP}-[Review]-{description}.md
 requirements/[User-story-{N}]{kebab-case-title}.md
 ```
 
-**ID**: Use GitHub issue number if available (e.g., `GH-42`), otherwise `GGQPA-XXX`.
-**TIMESTAMP**: `YYYYMMDDHHmm` format.
-**ACTION**: `[Feat]`, `[Fix]`, `[Refactor]`, `[Test]`, `[Docs]`.
+- **ID**: Use GitHub issue number if available (e.g., `GH-42`), otherwise `GGQPA-XXX`.
+- **TIMESTAMP**: `YYYYMMDDHHmm` format.
+- **ACTION**: `[Feat]`, `[Fix]`, `[Refactor]`, `[Test]`, `[Docs]`.
 
 ### 5.2 File Lifecycle
 
@@ -1019,19 +1020,19 @@ Potential future enhancements (not in initial migration scope):
 
 Since the vanilla templates use Java class diagrams, here is the mapping for Rust:
 
-| Java Concept | Rust Equivalent | Mermaid Notation |
-| --------------------- | ----------------------------------- | ---------------------------------------- | ------------------------- |
-| `class` | `struct` | `class StructName { ... }` |
-| `interface` | `trait` | `class TraitName { <<trait>> ... }` |
-| `enum` | `enum` | `class EnumName { <<enumeration>> ... }` |
-| `extends` | (not applicable) | Use composition or trait impls |
-| `implements` | `impl Trait for Struct` | `StructName ..                           | > TraitName : implements` |
-| `@Annotation` | `#[derive(Macro)]` | Note in attributes |
-| Constructor injection | Function parameters | Document in Operations |
-| `@Transactional` | SQLite connection/transaction scope | Document in Operations |
-| `Optional<T>` | `Option<T>` | Type in attributes |
-| `List<T>` | `Vec<T>` | Type in attributes |
-| `Map<K,V>` | `HashMap<K,V>` / `BTreeMap<K,V>` | Type in attributes |
+| Java Concept          | Rust Equivalent                     | Mermaid Notation                            |
+| --------------------- | ----------------------------------- | ------------------------------------------- |
+| `class`               | `struct`                            | `class StructName { ... }`                  |
+| `interface`           | `trait`                             | `class TraitName { <<trait>> ... }`         |
+| `enum`                | `enum`                              | `class EnumName { <<enumeration>> ... }`    |
+| `extends`             | (not applicable)                    | Use composition or trait impls              |
+| `implements`          | `impl Trait for Struct`             | `StructName .. \| > TraitName : implements` |
+| `@Annotation`         | `#[derive(Macro)]`                  | Note in attributes                          |
+| Constructor injection | Function parameters                 | Document in Operations                      |
+| `@Transactional`      | SQLite connection/transaction scope | Document in Operations                      |
+| `Optional<T>`         | `Option<T>`                         | Type in attributes                          |
+| `List<T>`             | `Vec<T>`                            | Type in attributes                          |
+| `Map<K,V>`            | `HashMap<K,V>` / `BTreeMap<K,V>`    | Type in attributes                          |
 
 ## Appendix C: Adapting REASONS Canvas for TSRX Components
 

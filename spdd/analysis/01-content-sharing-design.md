@@ -20,8 +20,7 @@ This enables scenarios where:
 
 ## Capability Invitation Requirements
 
-The sharing model is ticket-first and does not require pre-registration of the
-invitee identity.
+The sharing model is ticket-first and does not require pre-registration of the invitee identity.
 
 1. **No pre-known invitee node ID for invites**
 
@@ -31,8 +30,7 @@ invitee identity.
 2. **Join-time identity discovery**
 
 - Peer node IDs are learned during/after successful join and connection.
-- Any local allowlists/audit records are post-join operational state, not a
-  prerequisite for issuing invitations.
+- Any local allowlists/audit records are post-join operational state, not a prerequisite for issuing invitations.
 
 ## Capability Surface (Current + Future)
 
@@ -41,15 +39,13 @@ At present, only two capability classes are defined:
 - **Read**: consume/sync shared state without write authority; owner-side deletes, edits, and renames propagate to the reader's mirrored view, while reader-local extra files remain local-only
 - **Write**: full write authority for the share
 
-This surface is intentionally extensible. Future capability variants may add
-finer restrictions, for example:
+This surface is intentionally extensible. Future capability variants may add finer restrictions, for example:
 
 - Expiring write capability (time-bounded)
 - Append-only capability (add allowed, edit/remove denied)
 - Policy-scoped write capability (limited paths, object classes, or operations)
 
-Design constraint: future capability variants must remain backward-compatible at
-the ticket and replication layers, with unsupported variants failing closed.
+Design constraint: future capability variants must remain backward-compatible at the ticket and replication layers, with unsupported variants failing closed.
 
 ## Content Sharing Diagram
 
@@ -172,9 +168,7 @@ Carol's Version (synced with Alice):
 
 ## Local Mirror File Conflict Rule
 
-Corner case: a Read-capability peer may keep local-only files in the same
-filesystem directory as the synchronized mirror. If the owner later publishes a
-shared file at the same relative path, the mirror cannot be updated safely.
+Corner case: a Read-capability peer may keep local-only files in the same filesystem directory as the synchronized mirror. If the owner later publishes a shared file at the same relative path, the mirror cannot be updated safely.
 
 Example:
 
@@ -199,8 +193,7 @@ Recommended resolution model:
 
 ### The Problem
 
-When multiple trusted peers add files with identical names to a shared
-directory, what does Alice see?
+When multiple trusted peers add files with identical names to a shared directory, what does Alice see?
 
 **Example Scenario:**
 
@@ -300,19 +293,14 @@ vec![
 
 For your use case (collaborative photo sharing):
 
-- **Use Option A (timestamp)** - Newest photo is primary, older moved to
-  `.conflicts/`
-- **Keep full history** - Users can browse `photo1.jpg~bob_1000` to see
-  alternatives
+- **Use Option A (timestamp)** - Newest photo is primary, older moved to `.conflicts/`
+- **Keep full history** - Users can browse `photo1.jpg~bob_1000` to see alternatives
 - **Warn on collision** - Notify Alice that multiple versions exist
-- **Deduplication** - If they're actually the same photo, Iroh's
-  content-addressing handles it automatically (single blob, multiple metadata
-  entries)
+- **Deduplication** - If they're actually the same photo, Iroh's content-addressing handles it automatically (single blob, multiple metadata entries)
 
 ### Special Case: Identical Content, Different Names
 
-If Bob uploads photo with hash `abc123...` as `photo.jpg` and Carol uploads the
-exact same file as `photo1.jpg`:
+If Bob uploads photo with hash `abc123...` as `photo.jpg` and Carol uploads the exact same file as `photo1.jpg`:
 
 - Only one blob stored (content-addressed deduplication)
 - Directory has two entries pointing to same hash:
@@ -372,8 +360,7 @@ exact same file as `photo1.jpg`:
 - **Reader-local extras stay local** - Extra files in the same directory do not sync upward through a Read capability, but they can block sync if they collide with an incoming shared path
 - **Path collisions are error-level conflicts** - If a local-only reader file and incoming shared file claim the same relative path, the app must surface a synchronization error instead of silently overwriting/renaming
 - **Per-author entry signing** - Proves who contributed what
-- **CRDT semantics** - Concurrent writes from different peers always merge
-  deterministically
+- **CRDT semantics** - Concurrent writes from different peers always merge deterministically
 - **Asymmetric visibility** - Alice doesn't see Bob's local-only extras
 
 ## Native Rust and Incremental/Differential Sync

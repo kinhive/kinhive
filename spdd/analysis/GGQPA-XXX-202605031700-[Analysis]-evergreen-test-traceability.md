@@ -1,7 +1,9 @@
 # Analysis: Evergreen Test–Requirement Traceability
 
-> Date: 2026-05-03
-> Trigger: Need for tests to point to "source of truth" that remains correct even as user stories supersede each other
+## Status
+
+- Date: 2026-05-03
+- Trigger: Need for tests to point to "source of truth" that remains correct even as user stories supersede each other
 
 ---
 
@@ -164,8 +166,7 @@ When a peer's grant is revoked:
 
 <!-- Informed by: [User-story-6] Phase 2 -->
 
-Before each sync cycle, the peer's Cedar policy MUST be re-evaluated.
-If the policy now denies access (e.g., ExpiresAfter elapsed):
+Before each sync cycle, the peer's Cedar policy MUST be re-evaluated. If the policy now denies access (e.g., ExpiresAfter elapsed):
 
 - The sync task stops itself
 - An EntitlementExpired activity event is recorded

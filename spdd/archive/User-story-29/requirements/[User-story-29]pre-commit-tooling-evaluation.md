@@ -10,9 +10,7 @@
 
 ## Story
 
-As a developer,
-I want to evaluate alternatives to the current lint-staged + husky pre-commit setup,
-so that I can choose a tool that reliably formats staged files without race conditions, patch-restore failures, or workarounds.
+As a developer, I want to evaluate alternatives to the current lint-staged + husky pre-commit setup, so that I can choose a tool that reliably formats staged files without race conditions, patch-restore failures, or workarounds.
 
 ## Problem
 

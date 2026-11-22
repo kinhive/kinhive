@@ -1,7 +1,6 @@
 # Spec: Ticket Lifecycle
 
-> Living specification — always reflects current expected behavior.
-> Updated in the same PR that changes behavior.
+> Living specification — always reflects current expected behavior. Updated in the same PR that changes behavior.
 
 ## § Ticket Issuance
 
@@ -17,19 +16,7 @@
 6. A `TicketIssued` activity event is recorded
 7. A `SpaceInvite` string is returned (`kinhive1_<BASE32(JSON)>`) containing `space_id`, `entitlement_id`, and `source_nodes`
 
-A Space has one ticket per doc+mode, so consecutive calls for the same `Pending` Space
-reuse the ticket string (§ "Ticket Determinism and Conflict Handling") and append to that
-ticket instead of issuing a new one. Each call still owns its own link: the ticket's
-`max_uses` is raised in the same event batch (`TicketEvent::ConstraintsUpdated {
-new_max_uses }`) to one claim per claimable entitlement, because the claim gate judges the
-ticket policy against the number of consumer bindings (`specs/authorization.md` § "Entitlement Claim Flow").
-Entitlements keep `max_uses: 1` so one link stays single-use,
-and they inherit the ticket's window — the projection rebuilds an entitlement's expiry
-from its ticket, so a link never outlives the ticket it belongs to. Reading existing links
-back is `GET /api/invites/list`, never a side effect of issuing. Bound tests:
-`api_tickets::create_invite_allocates_a_fresh_entitlement_per_call`,
-`claim_security::three_invites_for_one_space_admit_three_distinct_nodes`,
-`claim_security::invite_minted_after_a_claim_stays_claimable`.
+A Space has one ticket per doc+mode, so consecutive calls for the same `Pending` Space reuse the ticket string (§ "Ticket Determinism and Conflict Handling") and append to that ticket instead of issuing a new one. Each call still owns its own link: the ticket's `max_uses` is raised in the same event batch (`TicketEvent::ConstraintsUpdated { new_max_uses }`) to one claim per claimable entitlement, because the claim gate judges the ticket policy against the number of consumer bindings (`specs/authorization.md` § "Entitlement Claim Flow"). Entitlements keep `max_uses: 1` so one link stays single-use, and they inherit the ticket's window — the projection rebuilds an entitlement's expiry from its ticket, so a link never outlives the ticket it belongs to. Reading existing links back is `GET /api/invites/list`, never a side effect of issuing. Bound tests: `api_tickets::create_invite_allocates_a_fresh_entitlement_per_call`, `claim_security::three_invites_for_one_space_admit_three_distinct_nodes`, `claim_security::invite_minted_after_a_claim_stays_claimable`.
 
 Issued-ticket, entitlement, and consumer-binding reads come from event-log projections materialized in `ticket_state_cache`.
 
@@ -37,96 +24,33 @@ Issued-ticket, entitlement, and consumer-binding reads come from event-log proje
 
 <!-- Informed by: spdd/analysis/GH-355-202611101415-[Analysis]-invite-link-lifetime.md, [User-story-365] -->
 
-An invite is redeemable until its own deadline, independent of how long the access it grants
-lasts. `POST /api/invites/create` requires `linkTtlSecs` (integer ≥ 1): the issuer stores
-`link_expires_at = createdAt (whole seconds) + linkTtlSecs` on the ticket's `Issued` event and on the
-`EntitlementCreated` event of every invite minted on that ticket (both `#[serde(default)]`).
-There is no server-side default link lifetime. Two create-time rejections, verbatim:
+An invite is redeemable until its own deadline, independent of how long the access it grants lasts. `POST /api/invites/create` requires `linkTtlSecs` (integer ≥ 1): the issuer stores `link_expires_at = createdAt (whole seconds) + linkTtlSecs` on the ticket's `Issued` event and on the `EntitlementCreated` event of every invite minted on that ticket (both `#[serde(default)]`). There is no server-side default link lifetime. Two create-time rejections, verbatim:
 
-- `linkTtlSecs is required and must be a positive number of seconds` — the field is absent or
-  `0`; nothing is issued.
-- `invite link cannot outlive the access it grants` — `link_expires_at` falls after the effective
-  access deadline (the earlier of `expiresAt` and an `expires_after` constraint). Equal deadlines
-  are accepted, and a request with no access term has nothing to compare. Nothing is issued.
+- `linkTtlSecs is required and must be a positive number of seconds` — the field is absent or `0`; nothing is issued.
+- `invite link cannot outlive the access it grants` — `link_expires_at` falls after the effective access deadline (the earlier of `expiresAt` and an `expires_after` constraint). Equal deadlines are accepted, and a request with no access term has nothing to compare. Nothing is issued.
 
-**TLC-004.** An unbound pending entitlement whose `link_expires_at` has passed projects as
-`Expired` — it stays in the log as history, nothing is deleted or swept early — and a claim on it
-is denied with `invite link expired`; no `EntitlementClaimed` is written. Once the entitlement is
-bound, the link clock stops: a claimed or partially used entitlement ignores the link deadline and
-its access runs to `expires_at`, or forever with no access term. Bound tests:
-`protocol::entitlement_claim::tests::claim_after_link_deadline_is_denied`,
-`protocol::entitlement_claim::tests::claim_before_link_deadline_survives_the_deadline_once_claimed`,
-`protocol::entitlement_claim::tests::a_bound_multi_use_entitlement_keeps_its_access_after_the_link_lapses`,
-`api_invites::invite_create_requires_a_positive_link_ttl`,
-`api_invites::invite_create_rejects_a_link_outliving_its_access`,
-`api_invites::a_second_invite_cannot_outlive_a_constraint_only_access_window`,
-`join_pipeline_tests::step2_denies_a_lapsed_link_with_its_own_reason`,
-`api_invites::a_second_invite_cannot_outlive_the_ticket_it_joins`,
-`api_invites::invite_list_reports_a_lapsed_link_as_expired`,
-`api_grants::lapsed_link_leaves_the_ticket_and_its_access_alone`. <!-- invariant: TLC-004 -->
+**TLC-004.** An unbound pending entitlement whose `link_expires_at` has passed projects as `Expired` — it stays in the log as history, nothing is deleted or swept early — and a claim on it is denied with `invite link expired`; no `EntitlementClaimed` is written. Once the entitlement is bound, the link clock stops: a claimed or partially used entitlement ignores the link deadline and its access runs to `expires_at`, or forever with no access term. Bound tests: `protocol::entitlement_claim::tests::claim_after_link_deadline_is_denied`, `protocol::entitlement_claim::tests::claim_before_link_deadline_survives_the_deadline_once_claimed`, `protocol::entitlement_claim::tests::a_bound_multi_use_entitlement_keeps_its_access_after_the_link_lapses`, `api_invites::invite_create_requires_a_positive_link_ttl`, `api_invites::invite_create_rejects_a_link_outliving_its_access`, `api_invites::a_second_invite_cannot_outlive_a_constraint_only_access_window`, `join_pipeline_tests::step2_denies_a_lapsed_link_with_its_own_reason`, `api_invites::a_second_invite_cannot_outlive_the_ticket_it_joins`, `api_invites::invite_list_reports_a_lapsed_link_as_expired`, `api_grants::lapsed_link_leaves_the_ticket_and_its_access_alone`. <!-- invariant: TLC-004 -->
 
-`Issued` and `EntitlementCreated` events written before the field existed replay and claim
-unchanged (absent ⇒ no link limit):
-`domain::ticket_reducer::tests::issued_event_without_link_deadline_deserializes_from_old_payload`,
-`protocol::entitlement_claim::tests::legacy_issued_event_without_link_deadline_claims_unchanged`.
+`Issued` and `EntitlementCreated` events written before the field existed replay and claim unchanged (absent ⇒ no link limit): `domain::ticket_reducer::tests::issued_event_without_link_deadline_deserializes_from_old_payload`, `protocol::entitlement_claim::tests::legacy_issued_event_without_link_deadline_claims_unchanged`.
 
-The projected ticket carries the deadline of the invitation issued with it as the fallback for
-entitlement rows that have none; a lapsed link never expires the ticket itself, because one
-`Pending` ticket can carry several links with different deadlines. `GET /api/invites/list`
-reports `linkExpiresAt` next to `expiresAt`, so a client can tell which clock ran out, plus two
-per-row facts:
+The projected ticket carries the deadline of the invitation issued with it as the fallback for entitlement rows that have none; a lapsed link never expires the ticket itself, because one `Pending` ticket can carry several links with different deadlines. `GET /api/invites/list` reports `linkExpiresAt` next to `expiresAt`, so a client can tell which clock ran out, plus two per-row facts:
 
-- `createdAt` is the envelope time of that entitlement's own `EntitlementCreated` event, not the
-  ticket's creation time. Every invite on a shared ticket therefore reports its own creation, and
-  a client can relate a row's link deadline to the invite that carries it.
-- `bound` is true once the entitlement has a grantee. A partly used multi-use entitlement stays
-  `Pending`, so `bound` is what separates a live grant from an unredeemed link; the share panel
-  words the row's action by it — unbound `Revoke invite`, bound `Revoke access` — so revoking a
-  bound row is never presented as discarding an unused invite. Bound tests:
-  `projection_cache_tests::two_invites_on_one_ticket_project_their_own_event_times`,
-  `api_invites::invite_list_reports_whether_each_invite_was_redeemed`.
+- `createdAt` is the envelope time of that entitlement's own `EntitlementCreated` event, not the ticket's creation time. Every invite on a shared ticket therefore reports its own creation, and a client can relate a row's link deadline to the invite that carries it.
+- `bound` is true once the entitlement has a grantee. A partly used multi-use entitlement stays `Pending`, so `bound` is what separates a live grant from an unredeemed link; the share panel words the row's action by it — unbound `Revoke invite`, bound `Revoke access` — so revoking a bound row is never presented as discarding an unused invite. Bound tests: `projection_cache_tests::two_invites_on_one_ticket_project_their_own_event_times`, `api_invites::invite_list_reports_whether_each_invite_was_redeemed`.
 
-Revoking an unclaimed link is `POST /api/entitlements/revoke` on its entitlement: it writes
-`EntitlementRevoked` and touches no grant. Bound test:
-`api_entitlements::revoking_a_pending_invite_leaves_other_grants_intact`.
+Revoking an unclaimed link is `POST /api/entitlements/revoke` on its entitlement: it writes `EntitlementRevoked` and touches no grant. Bound test: `api_entitlements::revoking_a_pending_invite_leaves_other_grants_intact`.
 
 ## § Expired Pending Link Retention
 
 <!-- Informed by: [User-story-361] -->
 
-An invitation nobody acted on is kept for a retention window after its link clock runs out, then
-dropped. The window is `INVITE_LINK_RETENTION_DAYS` (default 30 days) and is measured from the
-entitlement's own deadline — `link_expires_at`, or `expires_at` for a link issued with no separate
-redeem deadline. A record carrying neither clock (an `Issued` event written before invites had a
-lifetime of their own) is never pruned: there is no window to measure.
+An invitation nobody acted on is kept for a retention window after its link clock runs out, then dropped. The window is `INVITE_LINK_RETENTION_DAYS` (default 30 days) and is measured from the entitlement's own deadline — `link_expires_at`, or `expires_at` for a link issued with no separate redeem deadline. A record carrying neither clock (an `Issued` event written before invites had a lifetime of their own) is never pruned: there is no window to measure.
 
-A prune pass deletes a ticket's whole history — its event log, its snapshot and its
-`ticket_state_cache` row, in one transaction — and only for a ticket that is still `Pending` whose
-every entitlement is an untouched invitation past the window. An untouched invitation is one with
-no grantee, no `Claimed` or `Revoked` status, and no terminal marker from the enforcement sweep;
-the projected `Expired` status alone is not disqualifying, because for an unbound row it is derived
-from the link clock rather than recorded. One live link keeps the whole ticket: a `Pending` ticket
-can carry several links with different deadlines. A ticket a local join record points at keeps its
-history, so a joined Space keeps its provenance.
+A prune pass deletes a ticket's whole history — its event log, its snapshot and its `ticket_state_cache` row, in one transaction — and only for a ticket that is still `Pending` whose every entitlement is an untouched invitation past the window. An untouched invitation is one with no grantee, no `Claimed` or `Revoked` status, and no terminal marker from the enforcement sweep; the projected `Expired` status alone is not disqualifying, because for an unbound row it is derived from the link clock rather than recorded. One live link keeps the whole ticket: a `Pending` ticket can carry several links with different deadlines. A ticket a local join record points at keeps its history, so a joined Space keeps its provenance.
 
-**TLC-005.** The prune removes only pending invitations past the retention window, is idempotent,
-never touches a claimed, revoked or swept record, and reports the rows it removed. Bound tests:
-`invite_retention::prune_removes_only_pending_links_past_the_retention_window`,
-`services::invite_retention::tests::the_link_clock_is_the_retention_clock`,
-`services::invite_retention::tests::a_row_without_a_clock_is_never_prunable`.
-`invite_retention::prune_keeps_claimed_and_revoked_records` proves claimed, revoked and swept rows
-survive; `invite_retention::prune_is_idempotent` proves a second pass removes nothing;
-`invite_retention::prune_reports_the_rows_it_removed` proves the counts match the rows deleted;
-`invite_retention::prune_leaves_a_ticket_with_one_live_link_alone` and
-`invite_retention::prune_skips_a_ticket_a_join_record_references` prove the two retention
-exceptions. <!-- invariant: TLC-005 -->
+**TLC-005.** The prune removes only pending invitations past the retention window, is idempotent, never touches a claimed, revoked or swept record, and reports the rows it removed. Bound tests: `invite_retention::prune_removes_only_pending_links_past_the_retention_window`, `services::invite_retention::tests::the_link_clock_is_the_retention_clock`, `services::invite_retention::tests::a_row_without_a_clock_is_never_prunable`. `invite_retention::prune_keeps_claimed_and_revoked_records` proves claimed, revoked and swept rows survive; `invite_retention::prune_is_idempotent` proves a second pass removes nothing; `invite_retention::prune_reports_the_rows_it_removed` proves the counts match the rows deleted; `invite_retention::prune_leaves_a_ticket_with_one_live_link_alone` and `invite_retention::prune_skips_a_ticket_a_join_record_references` prove the two retention exceptions. <!-- invariant: TLC-005 -->
 
-The pass is observable: `prune_expired_pending_links` logs one `tracing::info!` with the ticket and
-event counts when it removes anything, and the background loop records an `invite_links_pruned`
-activity entry carrying both counts, which is the "when it last ran" surface. The sweep runs every
-`INVITE_RETENTION_SWEEP_INTERVAL_SECS` (default 3600) and on demand through
-`POST /api/admin/prune-invites`, which returns `{ ticketsPruned, eventsDeleted }`. Bound test:
-`invite_retention::prune_records_an_activity_entry_with_its_counts`.
+The pass is observable: `prune_expired_pending_links` logs one `tracing::info!` with the ticket and event counts when it removes anything, and the background loop records an `invite_links_pruned` activity entry carrying both counts, which is the "when it last ran" surface. The sweep runs every `INVITE_RETENTION_SWEEP_INTERVAL_SECS` (default 3600) and on demand through `POST /api/admin/prune-invites`, which returns `{ ticketsPruned, eventsDeleted }`. Bound test: `invite_retention::prune_records_an_activity_entry_with_its_counts`.
 
 ## § Invite String Format
 
@@ -136,11 +60,7 @@ The API uses Space Invite strings as the user-facing sharing primitive: `kinhive
 
 **Structure**: `SpaceInvite { space_id, entitlement_id, source_nodes: [{ node_id, relay_url? }], link_expires_at? }`
 
-`link_expires_at` is an optional RFC 3339 UTC deadline with second precision (`2026-11-11T14:30:00Z`).
-It is display-only: the join form shows it before redeeming, and no issuer-side decision reads it —
-the issuer's stored `link_expires_at` (`§ Invite Link Lifetime`) is the only one the claim gate
-enforces. Older parsers ignore the field, a string written without it still parses, and the web
-decoder (`packages/web/src/client/invite-meta.mts`) returns no deadline for either case.
+`link_expires_at` is an optional RFC 3339 UTC deadline with second precision (`2026-11-11T14:30:00Z`). It is display-only: the join form shows it before redeeming, and no issuer-side decision reads it — the issuer's stored `link_expires_at` (`§ Invite Link Lifetime`) is the only one the claim gate enforces. Older parsers ignore the field, a string written without it still parses, and the web decoder (`packages/web/src/client/invite-meta.mts`) returns no deadline for either case.
 
 **Issuance**: `POST /api/invites/create` returns the invite string in the `invite` field. The owner copies this single string to share with a joiner.
 
@@ -188,27 +108,15 @@ This enables the owner to invite new peers without revoking existing peers' acce
 | `Revoked` | Manually revoked by owner                                                                                     |
 | `Expired` | Time-based constraint elapsed, or an unbound pending invite's link deadline passed (§ "Invite Link Lifetime") |
 
-Use-count exhaustion is not a status and not expiry — it gates new claims only
-and never cascades into grant revocation, while expiry additionally cascades
-into grant revocation at the enforcement sweep (AUTH-004 in
-`specs/authorization.md` § "Entitlement Claim Flow").
+Use-count exhaustion is not a status and not expiry — it gates new claims only and never cascades into grant revocation, while expiry additionally cascades into grant revocation at the enforcement sweep (AUTH-004 in `specs/authorization.md` § "Entitlement Claim Flow").
 
 ## § Ticket State Machine
 
 <!-- Informed by: [User-story-12], [User-story-87], [User-story-107] -->
 
-The event-sourced reducer (`packages/backend/src/domain/ticket_reducer.rs`) drives
-`TicketState`: `Pending { use_count, max_uses, entitlement_count }`,
-`Claimed { use_count, max_uses }`, `Revoked`, `Expired`. `ReIssued` is an event, not a
-persisted status: it lands the ticket in `Pending` with the re-share window applied
-(§ "Re-Issue State Transitions"), so the `ReIssued` row describes that post-event ticket.
-Cells cite `file::test` (tests live in `packages/backend/tests/` unless the cell names
-`domain::ticket_reducer`) or read `UNBOUND`. The `restart` column is the projection rebuild
-from the ticket event log.
+The event-sourced reducer (`packages/backend/src/domain/ticket_reducer.rs`) drives `TicketState`: `Pending { use_count, max_uses, entitlement_count }`, `Claimed { use_count, max_uses }`, `Revoked`, `Expired`. `ReIssued` is an event, not a persisted status: it lands the ticket in `Pending` with the re-share window applied (§ "Re-Issue State Transitions"), so the `ReIssued` row describes that post-event ticket. Cells cite `file::test` (tests live in `packages/backend/tests/` unless the cell names `domain::ticket_reducer`) or read `UNBOUND`. The `restart` column is the projection rebuild from the ticket event log.
 
-The transition graph below is the reducer's `reduce` match arms: every edge is an event that
-changes state, and an event that appears in neither the graph nor the matrix is a no-op (or a
-rejection, where the matrix says so).
+The transition graph below is the reducer's `reduce` match arms: every edge is an event that changes state, and an event that appears in neither the graph nor the matrix is a no-op (or a rejection, where the matrix says so).
 
 ```mermaid
 stateDiagram-v2
@@ -250,12 +158,7 @@ stateDiagram-v2
 
 <!-- Informed by: [User-story-12], [User-story-107] -->
 
-`TicketEvent` and `TicketState` deserialize forward-compatibly (`#[serde(other)]`): an event
-written by a newer version decodes as `TicketEvent::Unknown` and the reducer skips it without
-error, and a state from a newer version makes the reducer a no-op — an older instance can
-replay a newer event log. Bound tests (`packages/backend/src/domain/ticket_reducer.rs`):
-`unknown_event_deserializes_from_future_variant`, `unknown_state_deserializes_from_future_variant`,
-`reducer_skips_unknown_event_without_error`, `reducer_no_ops_on_unknown_state`.
+`TicketEvent` and `TicketState` deserialize forward-compatibly (`#[serde(other)]`): an event written by a newer version decodes as `TicketEvent::Unknown` and the reducer skips it without error, and a state from a newer version makes the reducer a no-op — an older instance can replay a newer event log. Bound tests (`packages/backend/src/domain/ticket_reducer.rs`): `unknown_event_deserializes_from_future_variant`, `unknown_state_deserializes_from_future_variant`, `reducer_skips_unknown_event_without_error`, `reducer_no_ops_on_unknown_state`.
 
 ## § Ticket Revocation
 
@@ -279,9 +182,7 @@ Tickets support composable constraints:
 
 - `{"type": "max_uses", "max": N}` — caps the claims that bind a new grantee; the already-bound node's re-claim is idempotent and never consumes use-count (CONFORM-003)
 - `{"type": "expires_after", "durationSecs": N}` — time-limited access from creation
-- **TLC-003.** An unknown constraint `type` is rejected at deserialization (the request fails);
-  there is no ignore-unknown fallback. Bound test:
-  `domain::ticket_policy::tests::unknown_constraint_type_is_rejected_at_deserialization`. <!-- invariant: TLC-003 -->
+- **TLC-003.** An unknown constraint `type` is rejected at deserialization (the request fails); there is no ignore-unknown fallback. Bound test: `domain::ticket_policy::tests::unknown_constraint_type_is_rejected_at_deserialization`. <!-- invariant: TLC-003 -->
 
 Constraints generate Cedar `when` clauses via `TicketPolicyEngine`.
 
@@ -333,15 +234,8 @@ Expired tickets are represented by events and projections:
 `POST /api/tickets/constraints` updates constraints on an existing ticket:
 
 - Appends a ticket constraint update event
-- **TLC-001.** The request's constraint list replaces the projected ticket constraint set exactly:
-  constraints omitted from the request are dropped from the projection and from the response. The
-  projected expiry follows the set's `expires_after` (`created_at + durationSecs`; absent → no
-  deadline), and the Cedar policies in the projected ticket state — the ticket's own and every
-  entitlement's, the latter being the claim gate — are regenerated from the new set.
-  ([User-story-105]) <!-- invariant: TLC-001 -->
-- **TLC-002.** A `ConstraintsUpdated` event written as a lone `new_max_uses` (the shape used before
-  the full-set payload) decodes and replays as a max-uses-only update: only the `max_uses`
-  constraint is replaced and the rest of the set is left untouched. ([User-story-105]) <!-- invariant: TLC-002 -->
+- **TLC-001.** The request's constraint list replaces the projected ticket constraint set exactly: constraints omitted from the request are dropped from the projection and from the response. The projected expiry follows the set's `expires_after` (`created_at + durationSecs`; absent → no deadline), and the Cedar policies in the projected ticket state — the ticket's own and every entitlement's, the latter being the claim gate — are regenerated from the new set. ([User-story-105]) <!-- invariant: TLC-001 -->
+- **TLC-002.** A `ConstraintsUpdated` event written as a lone `new_max_uses` (the shape used before the full-set payload) decodes and replays as a max-uses-only update: only the `max_uses` constraint is replaced and the rest of the set is left untouched. ([User-story-105]) <!-- invariant: TLC-002 -->
 - Only works on `Pending` tickets; any other status answers `400`
 
 ## § Space Removal Cascades to Tickets

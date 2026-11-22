@@ -1,16 +1,10 @@
 # Spec: Personas
 
-> Living specification — always reflects the audience the product is built for.
-> Updated when a decision changes who a surface serves.
+> Living specification — always reflects the audience the product is built for. Updated when a decision changes who a surface serves.
 
-This file records **who the interface is for** and what each surface may assume. It is
-context for UI decisions, not a test contract: it carries no `*-NNN` IDs and no bound
-tests. Behaviour lives in `specs/ui-components.md`; this file says which audience that
-behaviour has to serve.
+This file records **who the interface is for** and what each surface may assume. It is context for UI decisions, not a test contract: it carries no `*-NNN` IDs and no bound tests. Behaviour lives in `specs/ui-components.md`; this file says which audience that behaviour has to serve.
 
-Source: the persona analysis in `spdd/analysis/ui-redesign/` and the Opus 5 review
-(2026-11-03), condensed. Where the two disagree, this file wins and the analysis is
-historical.
+Source: the persona analysis in `spdd/analysis/ui-redesign/` and the Opus 5 review (2026-11-03), condensed. Where the two disagree, this file wins and the analysis is historical.
 
 ## § The Five Personas
 
@@ -32,16 +26,11 @@ Three levels, and a feature belongs to exactly one of them by default:
 - **Network** — on the object, behind `Szczegóły` on that folder or device. P3 territory.
 - **Operator** — behind `Tryb administratora`. P4 and P5 territory.
 
-The tiering of individual features is recorded in the analysis; the rule this file fixes is
-that **a power feature never changes a Basic surface silently**. When an operator turns on
-re-sharing, the affected folder carries a visible chip in Basic. When a grant widens access,
-Basic says so.
+The tiering of individual features is recorded in the analysis; the rule this file fixes is that **a power feature never changes a Basic surface silently**. When an operator turns on re-sharing, the affected folder carries a visible chip in Basic. When a grant widens access, Basic says so.
 
 ## § Feature Tiering
 
-Where each feature lives by default. A feature belongs to exactly one tier; the "surface"
-column names the place a user finds it, and the last column names what goes wrong when the
-tier is wrong.
+Where each feature lives by default. A feature belongs to exactly one tier; the "surface" column names the place a user finds it, and the last column names what goes wrong when the tier is wrong.
 
 | Feature                          | Tier                                                                        | Surface                                                          | Failure mode if wrong                                                      |
 | -------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -67,15 +56,12 @@ tier is wrong.
 
 Two rules follow from the table and are not negotiable:
 
-- **Promotion is a decision, not a default.** Moving a feature up a tier means a Basic
-  surface gains it; that is a product decision, recorded in the PR that does it.
-- **The device list is split, not moved.** Access and online state are Basic; transport
-  detail is Network. A single list serving both tiers shows P1 the raw fields.
+- **Promotion is a decision, not a default.** Moving a feature up a tier means a Basic surface gains it; that is a product decision, recorded in the PR that does it.
+- **The device list is split, not moved.** Access and online state are Basic; transport detail is Network. A single list serving both tiers shows P1 the raw fields.
 
 ## § Naming Rules
 
-One word per concept, in every level. Operator mode adds the API name in parentheses; it
-never swaps the word.
+One word per concept, in every level. Operator mode adds the API name in parentheses; it never swaps the word.
 
 | Concept           | UI (PL)                              | UI (EN)                | Never in Basic                  |
 | ----------------- | ------------------------------------ | ---------------------- | ------------------------------- |
@@ -94,34 +80,24 @@ never swaps the word.
 | Connection path   | bezpośrednie / przez przekaźnik      | direct / via relay     | "relay" as a noun in Basic      |
 | Attention list    | Wymaga uwagi                         | Needs attention        | —                               |
 
-Terms that never appear in Basic: peer, node, ticket, entitlement, trust, grant, relay,
-swarm, provider, mount, Space, ALPN, any hex ID.
+Terms that never appear in Basic: peer, node, ticket, entitlement, trust, grant, relay, swarm, provider, mount, Space, ALPN, any hex ID.
 
 ## § The Participant Is a Device
 
-The backend identity is a node: a device, not a person. The UI therefore says
-**Urządzenie**, never "Osoba". Revoking "Ania" would leave her phone with access, and a
-person-shaped label promises something the model cannot deliver.
+The backend identity is a node: a device, not a person. The UI therefore says **Urządzenie**, never "Osoba". Revoking "Ania" would leave her phone with access, and a person-shaped label promises something the model cannot deliver.
 
-A nickname is a display label on a device. Grouping several devices under one nickname is a
-UI affordance, and "Odbierz dostęp wszystkim urządzeniom Ani" is a loop over devices, not a
-person entity.
+A nickname is a display label on a device. Grouping several devices under one nickname is a UI affordance, and "Odbierz dostęp wszystkim urządzeniom Ani" is a loop over devices, not a person entity.
 
 ## § What Basic Must Never Claim
 
-- **Revocation is not deletion.** Copies already downloaded stay on the other device. Every
-  revoke and purge says so.
-- **A mirror is not a backup.** Deletes propagate. The words "kopia zapasowa" stay out of
-  the UI until a backup Space ships.
-- **No invented throughput.** Byte rates and ETAs appear only when the API carries byte
-  counters.
-- **No "Zaawansowane" junk drawer.** Detail lives on its object; the operator area has
-  fixed, named sections.
+- **Revocation is not deletion.** Copies already downloaded stay on the other device. Every revoke and purge says so.
+- **A mirror is not a backup.** Deletes propagate. The words "kopia zapasowa" stay out of the UI until a backup Space ships.
+- **No invented throughput.** Byte rates and ETAs appear only when the API carries byte counters.
+- **No "Zaawansowane" junk drawer.** Detail lives on its object; the operator area has fixed, named sections.
 
 ## § Attention Queue Thresholds
 
-The queue answers "does anything need me?" and stays empty when nothing does. To keep it
-from becoming noise:
+The queue answers "does anything need me?" and stays empty when nothing does. To keep it from becoming noise:
 
 - an offline device enters the queue after 24 hours, not after a missed poll;
 - an invite enters it when it expires within 48 hours;
@@ -131,8 +107,7 @@ from becoming noise:
 
 ## § Measuring Success
 
-The product is self-hosted and private, so there is no telemetry. Success is measured with
-moderated sessions and opt-in local counters:
+The product is self-hosted and private, so there is no telemetry. Success is measured with moderated sessions and opt-in local counters:
 
 | Metric                                                         | Target                                 |
 | -------------------------------------------------------------- | -------------------------------------- |
@@ -143,6 +118,4 @@ moderated sessions and opt-in local counters:
 
 ## § Using This File
 
-A UI change names the persona it serves in its PR body. A surface that serves none of the
-five is either a power feature that belongs in Operator, or it does not belong in the
-product.
+A UI change names the persona it serves in its PR body. A surface that serves none of the five is either a power feature that belongs in Operator, or it does not belong in the product.

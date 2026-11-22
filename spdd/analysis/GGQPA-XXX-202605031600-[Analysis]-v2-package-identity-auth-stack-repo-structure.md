@@ -1,8 +1,10 @@
 # Analysis V2: Package Identity, Mutable Multi-Source Sync, Auth Stack, and Repository Structure
 
-> Extends: `GGQPA-XXX-202605031500-[Analysis]-project-assessment-and-trusted-peer-design.md`
-> Date: 2026-05-03
-> Trigger: Deeper exploration of mutable package concept, continuous auth, and repo structure
+## Status
+
+- Extends: `GGQPA-XXX-202605031500-[Analysis]-project-assessment-and-trusted-peer-design.md`
+- Date: 2026-05-03
+- Trigger: Deeper exploration of mutable package concept, continuous auth, and repo structure
 
 ---
 
@@ -19,8 +21,7 @@ What you _do_ need is a **local content provider registry** — a mapping from `
 | **Provider tracking**     | Tracker announces    | Local provider registry (new — to build)   |
 | **Multi-source download** | Swarm / rarest-first | iroh-blobs Downloader with provider list   |
 
-**What to build instead of a DHT:**
-A `ContentProviderRegistry` — a local in-memory map maintained per-node:
+**What to build instead of a DHT:** A `ContentProviderRegistry` — a local in-memory map maintained per-node:
 
 ```rust
 struct ContentProviderRegistry {
@@ -212,8 +213,7 @@ iroh-docs actually stores **all author entries** for a key (not just the latest)
 
 ## Part 3: Continuous Authorization — Full Stack Requirement
 
-A detailed user story has been created at:
-`requirements/[User-story-6]continuous-authorization-enforcement.md`
+A detailed user story has been created at: `requirements/[User-story-6]continuous-authorization-enforcement.md`
 
 ### Authorization Gap Summary
 
