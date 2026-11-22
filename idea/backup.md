@@ -20,10 +20,11 @@ peer, and an extra place to pull the same bytes from on an untrusted one.
   safekeeping is not a lesser read and not a permission asked for each time: a
   peer may fetch the bytes and keep them without ever receiving what decrypts
   them.
-- **Pull-only holding is a choice, not a ceiling.** A peer that could read may
-  still keep and offer a copy as bytes alone — the whole Space or pieces of it
-  — without ever using what decrypts it: pull-only says what a peer does, not
-  what it may.
+- **Pull-only is a choice only for a peer that could do more.** A peer that
+  could read may still keep and offer a copy as bytes alone — the whole Space
+  or pieces of it — without ever using what decrypts it. A peer whose only
+  right is pull has no such choice: pull-only is its necessity, not a level it
+  picked — the only alternative is to ignore the grant.
 - **The copy is a copy.** Holding a Space's bytes brings nothing of the Space
   with them: not membership — that still begins with an invitation — not a say
   in its history, not a share of its owner's authority.
