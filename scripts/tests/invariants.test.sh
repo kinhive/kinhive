@@ -11,6 +11,7 @@
 #   - a row whose section link does not resolve fails
 #   - a row naming a test that does not exist fails
 #   - a row with no `<!-- invariant: ID -->` marker fails
+#   - a statement prettier kept behind `<!-- prettier-ignore -->` is read bare
 #
 #   bash scripts/tests/invariants.test.sh
 set -uo pipefail

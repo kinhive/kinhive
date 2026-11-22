@@ -143,7 +143,9 @@ function blockAt(lines, lineNumber) {
 // The statement after its bold ID span, cut at the first sentence that ends
 // outside a code span. Returns the whole text when no such boundary exists.
 function statement(text) {
-	let s = text.replace(MARKER, "").replace(/^\s*(?:[-*]|\d+\.)\s+/, "");
+	let s = text.replace(MARKER, "").trim();
+	s = s.replace(/^(?:[-*]|\d+\.)\s+/, "");
+	s = s.replace(/^(?:<!--[\s\S]*?-->\s*)*/, "");
 	s = s.replace(/^\*\*[^*]+\*\*\s*/, "").trim();
 	let span = false;
 	for (let i = 0; i < s.length - 1; i++) {
@@ -795,6 +797,21 @@ function selfTest() {
 		},
 		"has a row but no <!-- invariant: DEMO-002 --> marker",
 	);
+
+	// A definition whose line breaks prettier preserved sits in a list item
+	// (`- <!-- prettier-ignore -->`) and its statement is an indented
+	// continuation, so the block starts on the comment line. The ID still has
+	// to come off the statement, or every reflowed spec reads as changed.
+	const preserved = [
+		"- <!-- prettier-ignore -->",
+		"  **DEMO-001 (MUST).** A statement that must hold. <!-- invariant: DEMO-001 -->",
+	];
+	cases.push({
+		name: "a preserved-break list item yields the bare statement",
+		ok: statement(preserved.join(" ")) === "A statement that must hold.",
+		findings: [statement(preserved.join(" "))],
+		expect: "A statement that must hold.",
+	});
 
 	console.log("=== Invariant Index Self-Test ===");
 	let failed = 0;
