@@ -412,7 +412,10 @@ The model has two layers.
      - names that will be aliased on Windows or macOS;
      - case and normalization groups;
      - paths over 260 characters;
-     - NAS metadata dirs (`@eaDir`, `#recycle`, `.DS_Store`, `Thumbs.db`), with one-click "exclude". Action: "Share anyway" (default), with optional rename suggestions. Nothing is blocked.
+     - <!-- prettier-ignore -->
+       NAS metadata dirs (`@eaDir`, `#recycle`, `.DS_Store`, `Thumbs.db`), with one-click "exclude".
+       Action: "Share anyway" (default), with optional rename suggestions. Nothing is blocked.
+
   2. **Ongoing (sharer side).** New incompatible names produce a low-severity activity event `PortabilityWarning`, rate-limited and aggregated per directory.
   3. **Joiner side, at materialization.**
      - Each alias creates an activity event `MaterializedWithAlias { wire, local, reason }` and a row in a per-share **"Compatibility"** list. The list is persistent (fixing Nextcloud's missed-toast problem) and shows the original name, the local name and the reason.
