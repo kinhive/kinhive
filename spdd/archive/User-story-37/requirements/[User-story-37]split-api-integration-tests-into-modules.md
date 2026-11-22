@@ -13,20 +13,20 @@
 
 ## Proposed Modules
 
-| New File | Concern | Est. Tests |
-| --- | --- | --- |
-| `tests/api_node_info.rs` | Node identity and address shape | 6 |
-| `tests/api_shares.rs` | Share CRUD, mount listing, watcher gate | 8 |
-| `tests/api_peers.rs` | Peer list, revoke, share-peers | 4 |
-| `tests/api_tickets.rs` | Ticket issuance, revocation, expiry, join validation | 12 |
-| `tests/api_entitlements.rs` | Entitlement creation, idempotency, revocation, cascade | 8 |
-| `tests/api_grants.rs` | Peer grant updates, share revoke, expiry cascades | 7 |
-| `tests/api_authorization.rs` | Consumer binding, rejoin, read-only enforcement | 6 |
-| `tests/api_invites.rs` | Invite endpoints (create, list, redeem validation) | 4 |
-| `tests/api_sync.rs` | Background sync progress reporting | 1 |
-| `tests/api_share_removal.rs` | Share removal + cascading revocation | 6 |
-| `tests/api_activity.rs` | Activity log queries | 1 |
-| `tests/api_conflicts.rs` | Conflict detection | 1 |
+| New File                     | Concern                                                | Est. Tests |
+| ---------------------------- | ------------------------------------------------------ | ---------- |
+| `tests/api_node_info.rs`     | Node identity and address shape                        | 6          |
+| `tests/api_shares.rs`        | Share CRUD, mount listing, watcher gate                | 8          |
+| `tests/api_peers.rs`         | Peer list, revoke, share-peers                         | 4          |
+| `tests/api_tickets.rs`       | Ticket issuance, revocation, expiry, join validation   | 12         |
+| `tests/api_entitlements.rs`  | Entitlement creation, idempotency, revocation, cascade | 8          |
+| `tests/api_grants.rs`        | Peer grant updates, share revoke, expiry cascades      | 7          |
+| `tests/api_authorization.rs` | Consumer binding, rejoin, read-only enforcement        | 6          |
+| `tests/api_invites.rs`       | Invite endpoints (create, list, redeem validation)     | 4          |
+| `tests/api_sync.rs`          | Background sync progress reporting                     | 1          |
+| `tests/api_share_removal.rs` | Share removal + cascading revocation                   | 6          |
+| `tests/api_activity.rs`      | Activity log queries                                   | 1          |
+| `tests/api_conflicts.rs`     | Conflict detection                                     | 1          |
 
 Shared helpers (`with_app`, `with_app_state`, `json_body`) move to `tests/common/mod.rs` (already partially exists).
 

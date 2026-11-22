@@ -251,13 +251,13 @@ sequenceDiagram
 
 **Protocol stack:**
 
-| Layer | Protocol | Purpose |
-| --- | --- | --- |
-| Transport | QUIC (UDP) | Reliable, multiplexed, encrypted connections |
-| Identity | iroh 1.x | Node IDs (Ed25519 public keys), relay discovery |
-| Documents | iroh-docs (CRDT) | Replicate key-value namespace entries |
-| Blobs | iroh-blobs | Content-addressed blob transfer (hash → bytes) |
-| Auth | Custom ALPN | `/kinhive/entitlement-claim/1` handshake before join |
+| Layer     | Protocol         | Purpose                                              |
+| --------- | ---------------- | ---------------------------------------------------- |
+| Transport | QUIC (UDP)       | Reliable, multiplexed, encrypted connections         |
+| Identity  | iroh 1.x         | Node IDs (Ed25519 public keys), relay discovery      |
+| Documents | iroh-docs (CRDT) | Replicate key-value namespace entries                |
+| Blobs     | iroh-blobs       | Content-addressed blob transfer (hash → bytes)       |
+| Auth      | Custom ALPN      | `/kinhive/entitlement-claim/1` handshake before join |
 
 ---
 

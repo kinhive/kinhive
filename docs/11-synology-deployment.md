@@ -346,16 +346,16 @@ D="sudo -n /usr/local/bin/docker"
 cd <volume>/docker/kinhive
 ```
 
-| Check | Command | Expected |
-| --- | --- | --- |
-| Stack is up | `$D compose ps` | `backend` and `web` running, both healthy |
-| Web gate is on | `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/nodeInfo` | `401` — the web proxy reaches the backend and the admin token is enforced |
-| Backend API is not public | from another LAN machine, request the backend port | connection refused: no listener is reachable off-host |
-| Read-only mount is real | `$D inspect -f '{{range .Mounts}}{{.Source}} rw={{.RW}}{{"\n"}}{{end}}' $($D compose ps -q backend)` | every published folder listed with `rw=false`; `./data` with `rw=true` |
-| Container user | `$D inspect -f '{{.Config.User}}' $($D compose ps -q backend)` | `65532` (the image's `nonroot` uid) or your `KINHIVE_BACKEND_UID`; see § 4 |
-| Node identity persists | restart the stack, then compare `data/secret.key` before and after | identical file; peers keep their grants |
-| Publish works | add a file to the shared folder from your workstation, watch the peer | the file appears on the peer |
-| Source metadata unchanged | snapshot `stat -c '%n\|%s\|%Y\|%a\|%i'` over the source root, restart, repeat, `diff` | no difference |
+| Check                     | Command                                                                                              | Expected                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Stack is up               | `$D compose ps`                                                                                      | `backend` and `web` running, both healthy                                  |
+| Web gate is on            | `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/nodeInfo`                          | `401` — the web proxy reaches the backend and the admin token is enforced  |
+| Backend API is not public | from another LAN machine, request the backend port                                                   | connection refused: no listener is reachable off-host                      |
+| Read-only mount is real   | `$D inspect -f '{{range .Mounts}}{{.Source}} rw={{.RW}}{{"\n"}}{{end}}' $($D compose ps -q backend)` | every published folder listed with `rw=false`; `./data` with `rw=true`     |
+| Container user            | `$D inspect -f '{{.Config.User}}' $($D compose ps -q backend)`                                       | `65532` (the image's `nonroot` uid) or your `KINHIVE_BACKEND_UID`; see § 4 |
+| Node identity persists    | restart the stack, then compare `data/secret.key` before and after                                   | identical file; peers keep their grants                                    |
+| Publish works             | add a file to the shared folder from your workstation, watch the peer                                | the file appears on the peer                                               |
+| Source metadata unchanged | snapshot `stat -c '%n\|%s\|%Y\|%a\|%i'` over the source root, restart, repeat, `diff`                | no difference                                                              |
 
 The "Publish works" row needs a joined second peer and was not re-run against the real Space on the measured box; its half of the contract is covered by the tooling test below, which joins a real peer and asserts the content arrives. Every other row was executed there.
 
@@ -367,11 +367,11 @@ The automated proof of the "no write" guarantee is in this repository, not on th
 
 The two answers mean different things and both are correct:
 
-| Probe | Answer | What refused it |
-| --- | --- | --- |
-| off-LAN, through the perimeter hostname | `403` | the TLS edge's IP allowlist, before the app |
-| on-LAN, unauthenticated, to the web port | `401` | the app's admin-token gate |
-| loopback, unauthenticated, to the backend port | `401` | the app's admin-token gate |
+| Probe                                          | Answer | What refused it                             |
+| ---------------------------------------------- | ------ | ------------------------------------------- |
+| off-LAN, through the perimeter hostname        | `403`  | the TLS edge's IP allowlist, before the app |
+| on-LAN, unauthenticated, to the web port       | `401`  | the app's admin-token gate                  |
+| loopback, unauthenticated, to the backend port | `401`  | the app's admin-token gate                  |
 
 A `403` carries no `www-authenticate` header; a `401` carries `www-authenticate: Bearer realm="kinhive"`. If an off-LAN probe answers `401` instead of `403`, the allowlist is not in front of that route — fix that before reading the answer as a pass.
 

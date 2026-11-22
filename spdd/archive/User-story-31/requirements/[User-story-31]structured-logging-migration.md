@@ -61,14 +61,14 @@ The `tracing` crate is already a dependency and used in 6 domain reducer files f
 
 ## Mapping Convention
 
-| Current pattern | tracing level | When |
-| --- | --- | --- |
-| `println!("[module] Accepted/Whitelisted...")` | `tracing::info!` | Normal operation |
-| `println!("[config] ...")` | `tracing::info!` | Startup configuration |
-| `eprintln!("[module] Failed...")` | `tracing::error!` | Recoverable errors |
-| `eprintln!("[module] error: ...")` | `tracing::error!` | Operation failures |
-| `println!("[auth-enforce] Cascade-removed...")` | `tracing::info!` | Periodic enforcement results |
-| `println!("Backend API server listening...")` | `tracing::info!` | Server lifecycle |
+| Current pattern                                 | tracing level     | When                         |
+| ----------------------------------------------- | ----------------- | ---------------------------- |
+| `println!("[module] Accepted/Whitelisted...")`  | `tracing::info!`  | Normal operation             |
+| `println!("[config] ...")`                      | `tracing::info!`  | Startup configuration        |
+| `eprintln!("[module] Failed...")`               | `tracing::error!` | Recoverable errors           |
+| `eprintln!("[module] error: ...")`              | `tracing::error!` | Operation failures           |
+| `println!("[auth-enforce] Cascade-removed...")` | `tracing::info!`  | Periodic enforcement results |
+| `println!("Backend API server listening...")`   | `tracing::info!`  | Server lifecycle             |
 
 ## Acceptance Criteria
 

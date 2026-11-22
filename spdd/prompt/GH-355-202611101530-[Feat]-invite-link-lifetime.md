@@ -147,13 +147,13 @@ None.
 
 `POST /api/invites/create` request:
 
-| Field | Type | Required | Meaning |
-| --- | --- | --- | --- |
-| `spaceId` | string | yes | unchanged |
-| `linkTtlSecs` | integer ≥ 1 | **yes** | link deadline = `createdAt + linkTtlSecs` |
-| `expiresAt` | RFC 3339 | no | access deadline, unchanged |
-| `constraints` | constraint set | no | unchanged; `expires_after` also sets the access deadline |
-| `edgeCapability` | string | no | unchanged |
+| Field            | Type           | Required | Meaning                                                  |
+| ---------------- | -------------- | -------- | -------------------------------------------------------- |
+| `spaceId`        | string         | yes      | unchanged                                                |
+| `linkTtlSecs`    | integer ≥ 1    | **yes**  | link deadline = `createdAt + linkTtlSecs`                |
+| `expiresAt`      | RFC 3339       | no       | access deadline, unchanged                               |
+| `constraints`    | constraint set | no       | unchanged; `expires_after` also sets the access deadline |
+| `edgeCapability` | string         | no       | unchanged                                                |
 
 Responses: `InviteCreateResponse` and `InviteListItem` gain `linkExpiresAt: string | null` (always set for new invites). 400 reasons, verbatim:
 

@@ -134,12 +134,12 @@ Acceptance:
 
 ## Risk Assessment
 
-| Risk | Severity | Mitigation |
-| --- | --- | --- |
-| LEANN install pulls a heavy ML stack and bloats dev environment | Low | Uses `uv tool install` so it lives in an isolated tool venv; single uninstall reverses it. |
-| Index drifts from real code after edits, returning stale paths | Medium | Document the one-command rebuild + recommend running it after large changes (Phase 4). |
-| MCP server start-up adds latency to agent sessions | Low | LEANN's MCP server is `stdio`, so it's only spawned by clients that opt in. |
-| Embedding model choice locks us in | Low | `all-MiniLM-L6-v2` is small, well-known, and the build command can be re-run with a different `--embedding-model` cheaply. |
+| Risk                                                            | Severity | Mitigation                                                                                                                 |
+| --------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| LEANN install pulls a heavy ML stack and bloats dev environment | Low      | Uses `uv tool install` so it lives in an isolated tool venv; single uninstall reverses it.                                 |
+| Index drifts from real code after edits, returning stale paths  | Medium   | Document the one-command rebuild + recommend running it after large changes (Phase 4).                                     |
+| MCP server start-up adds latency to agent sessions              | Low      | LEANN's MCP server is `stdio`, so it's only spawned by clients that opt in.                                                |
+| Embedding model choice locks us in                              | Low      | `all-MiniLM-L6-v2` is small, well-known, and the build command can be re-run with a different `--embedding-model` cheaply. |
 
 ## SPDD Gate
 

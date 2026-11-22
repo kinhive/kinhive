@@ -1,13 +1,13 @@
 # REASONS Canvas - Shared Folder UI Flow Redesign Phase 2 and 3
 
-| Field | Value |
-| --- | --- |
-| Canvas ID | GGQPA-003-202605081230-[Canvas]-shared-folder-ui-flow-redesign-phase-2-and-3 |
-| Story | `spdd/archive/User-story-3/requirements/[User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md` |
-| Status | Implemented |
-| Norms | `spdd/template/frontend-norms.md` |
-| Safeguards | `spdd/template/global-safeguards.md` |
-| Predecessor | Phase 1 terminology cleanup already completed |
+| Field       | Value                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| Canvas ID   | GGQPA-003-202605081230-[Canvas]-shared-folder-ui-flow-redesign-phase-2-and-3                           |
+| Story       | `spdd/archive/User-story-3/requirements/[User-story-3]shared-folder-ui-flow-redesign-phase-2-and-3.md` |
+| Status      | Implemented                                                                                            |
+| Norms       | `spdd/template/frontend-norms.md`                                                                      |
+| Safeguards  | `spdd/template/global-safeguards.md`                                                                   |
+| Predecessor | Phase 1 terminology cleanup already completed                                                          |
 
 ---
 

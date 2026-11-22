@@ -188,80 +188,80 @@ The backend serves REST endpoints on `BACKEND_STATS_PORT` (bound to dual-stack l
 
 Main endpoint groups:
 
-| Area | Endpoints |
-| --- | --- |
-| System | `GET /api/openapi.json`, `GET /api/nodeInfo`, `GET /api/mounts`, `GET /api/contentProviders`, `GET /api/activity` |
-| Spaces | `GET /api/sharesList`, `POST /api/shareCreate`, `POST /api/shareRemove`, `GET /api/shareSyncProgress`, `GET /api/shares/{id}/available`, `GET /api/shares/{id}/freed`, `POST /api/shareFreePath`, `POST /api/shareRestorePath`, `GET /api/shares/{id}/compat`, `GET /api/shares/{id}/selection`, `PUT /api/shares/{id}/selection`, `POST /api/validatePath` |
-| Conflicts | `GET /api/shareConflicts`, `POST /api/conflicts/resolve`, `POST /api/conflicts/resolve-all` |
-| Invites | `POST /api/invites/create`, `GET /api/invites/list`, `POST /api/invites/redeem` |
-| Tickets | `GET /api/tickets/issued`, `GET /api/tickets/joined`, `POST /api/tickets/revoke`, `POST /api/tickets/constraints` |
-| Entitlements | `GET /api/entitlements`, `POST /api/entitlements/revoke` |
-| Peers | `GET /api/peers`, `POST /api/peers/label`, `POST /api/peers/grant`, `POST /api/peers/revoke`, `POST /api/peers/revokeShare`, `GET /api/sharePeers` |
-| Trust | `GET /api/trust/grants`, `POST /api/trust/grant`, `DELETE /api/trust/grant`, `GET /api/trust/peers`, `GET /api/trust/discoverable`, `POST /api/trust/new-space-default` |
-| Admin | `POST /api/admin/compact`, `POST /api/admin/prune-invites` |
-| Diagnostics | `GET /api/diagnostics/bundle`, `POST /api/diagnostics/client-event` |
+| Area         | Endpoints                                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| System       | `GET /api/openapi.json`, `GET /api/nodeInfo`, `GET /api/mounts`, `GET /api/contentProviders`, `GET /api/activity`                                                                                                                                                                                                                                           |
+| Spaces       | `GET /api/sharesList`, `POST /api/shareCreate`, `POST /api/shareRemove`, `GET /api/shareSyncProgress`, `GET /api/shares/{id}/available`, `GET /api/shares/{id}/freed`, `POST /api/shareFreePath`, `POST /api/shareRestorePath`, `GET /api/shares/{id}/compat`, `GET /api/shares/{id}/selection`, `PUT /api/shares/{id}/selection`, `POST /api/validatePath` |
+| Conflicts    | `GET /api/shareConflicts`, `POST /api/conflicts/resolve`, `POST /api/conflicts/resolve-all`                                                                                                                                                                                                                                                                 |
+| Invites      | `POST /api/invites/create`, `GET /api/invites/list`, `POST /api/invites/redeem`                                                                                                                                                                                                                                                                             |
+| Tickets      | `GET /api/tickets/issued`, `GET /api/tickets/joined`, `POST /api/tickets/revoke`, `POST /api/tickets/constraints`                                                                                                                                                                                                                                           |
+| Entitlements | `GET /api/entitlements`, `POST /api/entitlements/revoke`                                                                                                                                                                                                                                                                                                    |
+| Peers        | `GET /api/peers`, `POST /api/peers/label`, `POST /api/peers/grant`, `POST /api/peers/revoke`, `POST /api/peers/revokeShare`, `GET /api/sharePeers`                                                                                                                                                                                                          |
+| Trust        | `GET /api/trust/grants`, `POST /api/trust/grant`, `DELETE /api/trust/grant`, `GET /api/trust/peers`, `GET /api/trust/discoverable`, `POST /api/trust/new-space-default`                                                                                                                                                                                     |
+| Admin        | `POST /api/admin/compact`, `POST /api/admin/prune-invites`                                                                                                                                                                                                                                                                                                  |
+| Diagnostics  | `GET /api/diagnostics/bundle`, `POST /api/diagnostics/client-event`                                                                                                                                                                                                                                                                                         |
 
 ## Environment Variables
 
 ### Backend
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `BACKEND_STATS_PORT` | `46815` | HTTP API port for `kinhive-backend` |
-| `BACKEND_STATS_HOST` | `127.0.0.1,::1` | Comma-separated bind addresses for the HTTP API (`::` in containers) |
-| `BACKEND_ADMIN_TOKEN` | generated | Admin bearer token override (default: `<IROH_DATA_DIR>/admin.token`) |
-| `IROH_DATA_DIR` | `.data/iroh` | Backend state directory for Iroh and SQLite data |
-| `IROH_BIND_PORT` | unset (ephemeral) | Pin the Iroh QUIC/UDP socket port (for static port forwards) |
-| `IROH_PEER_WHITELIST` | open mode | Set to `strict` to reject non-whitelisted managed ALPN peers |
-| `RUST_LOG` | `kinhive_backend=info,warn` (`info` in compose) | Rust tracing filter |
-| `HEALTH_PROBE_HOST` | `127.0.0.1` | Target host probed by the `health-probe` binary |
-| `SYNC_LOOP_INTERVAL_SECS` | `3` | Main sync loop interval |
-| `SYNC_PROGRESS_THROTTLE_MS` | `750` | Minimum interval between progress updates |
-| `AUTH_ENFORCEMENT_INTERVAL_SECS` | `10` | Periodic entitlement expiry enforcement interval |
-| `SHARE_IMPORT_TIMEOUT_SECS` | `10` | Timeout for document import during invite redemption |
-| `SHARE_MANIFEST_TIMEOUT_SECS` | `2` | Timeout per manifest fetch attempt |
-| `SHARE_MANIFEST_MAX_ATTEMPTS` | `50` | Maximum manifest fetch attempts |
-| `MAX_CONCURRENT_DOWNLOADS` | `3` | Max concurrent provider download attempts per blob |
-| `PROVIDER_CONNECT_TIMEOUT_MS` | `30000` | Time allowed to connect to one blob provider before failing over |
-| `CONTENT_FETCH_TIMEOUT_SECS` | `600` | Upper bound on one blob fetch across all of its providers |
-| `APPLY_BATCH_BYTE_BUDGET_MIB` | `256` | Max MiB of staged content one apply batch holds |
-| `PROVIDER_FAILURE_THRESHOLD` | `3` | Consecutive provider failures before the provider is parked |
-| `STORE_MAX_ACTIVITY_EVENTS` | `200` | In-memory activity event cap |
-| `STORE_SNAPSHOT_THRESHOLD` | `100` | Events before projection snapshot |
-| `MIRROR_CURSOR_BATCH_SIZE` | `2048` | Mirror cursor page size |
-| `EVENT_STREAM_RETENTION_DAYS` | `90` | Min age before events become eligible for compaction |
-| `COMPACTION_IDLE_THRESHOLD_SECS` | `120` | Seconds of silence before the node counts as idle for compaction |
-| `COMPACTION_INTERVAL_DAYS` | `30` | Min days between automatic compactions |
-| `COMPACTION_EVENT_THRESHOLD` | `5000` | New events since last compaction that force an early pass |
-| `INVITE_LINK_RETENTION_DAYS` | `30` | Days an expired pending invite link is kept before its history is pruned |
-| `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | `3600` | Interval between expired invite-link prune passes |
-| `DIAGNOSTICS_MAX_CLIENT_EVENTS` | `100` | Max client error reports kept for the diagnostics bundle |
+| Variable                               | Default                                         | Purpose                                                                  |
+| -------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `BACKEND_STATS_PORT`                   | `46815`                                         | HTTP API port for `kinhive-backend`                                      |
+| `BACKEND_STATS_HOST`                   | `127.0.0.1,::1`                                 | Comma-separated bind addresses for the HTTP API (`::` in containers)     |
+| `BACKEND_ADMIN_TOKEN`                  | generated                                       | Admin bearer token override (default: `<IROH_DATA_DIR>/admin.token`)     |
+| `IROH_DATA_DIR`                        | `.data/iroh`                                    | Backend state directory for Iroh and SQLite data                         |
+| `IROH_BIND_PORT`                       | unset (ephemeral)                               | Pin the Iroh QUIC/UDP socket port (for static port forwards)             |
+| `IROH_PEER_WHITELIST`                  | open mode                                       | Set to `strict` to reject non-whitelisted managed ALPN peers             |
+| `RUST_LOG`                             | `kinhive_backend=info,warn` (`info` in compose) | Rust tracing filter                                                      |
+| `HEALTH_PROBE_HOST`                    | `127.0.0.1`                                     | Target host probed by the `health-probe` binary                          |
+| `SYNC_LOOP_INTERVAL_SECS`              | `3`                                             | Main sync loop interval                                                  |
+| `SYNC_PROGRESS_THROTTLE_MS`            | `750`                                           | Minimum interval between progress updates                                |
+| `AUTH_ENFORCEMENT_INTERVAL_SECS`       | `10`                                            | Periodic entitlement expiry enforcement interval                         |
+| `SHARE_IMPORT_TIMEOUT_SECS`            | `10`                                            | Timeout for document import during invite redemption                     |
+| `SHARE_MANIFEST_TIMEOUT_SECS`          | `2`                                             | Timeout per manifest fetch attempt                                       |
+| `SHARE_MANIFEST_MAX_ATTEMPTS`          | `50`                                            | Maximum manifest fetch attempts                                          |
+| `MAX_CONCURRENT_DOWNLOADS`             | `3`                                             | Max concurrent provider download attempts per blob                       |
+| `PROVIDER_CONNECT_TIMEOUT_MS`          | `30000`                                         | Time allowed to connect to one blob provider before failing over         |
+| `CONTENT_FETCH_TIMEOUT_SECS`           | `600`                                           | Upper bound on one blob fetch across all of its providers                |
+| `APPLY_BATCH_BYTE_BUDGET_MIB`          | `256`                                           | Max MiB of staged content one apply batch holds                          |
+| `PROVIDER_FAILURE_THRESHOLD`           | `3`                                             | Consecutive provider failures before the provider is parked              |
+| `STORE_MAX_ACTIVITY_EVENTS`            | `200`                                           | In-memory activity event cap                                             |
+| `STORE_SNAPSHOT_THRESHOLD`             | `100`                                           | Events before projection snapshot                                        |
+| `MIRROR_CURSOR_BATCH_SIZE`             | `2048`                                          | Mirror cursor page size                                                  |
+| `EVENT_STREAM_RETENTION_DAYS`          | `90`                                            | Min age before events become eligible for compaction                     |
+| `COMPACTION_IDLE_THRESHOLD_SECS`       | `120`                                           | Seconds of silence before the node counts as idle for compaction         |
+| `COMPACTION_INTERVAL_DAYS`             | `30`                                            | Min days between automatic compactions                                   |
+| `COMPACTION_EVENT_THRESHOLD`           | `5000`                                          | New events since last compaction that force an early pass                |
+| `INVITE_LINK_RETENTION_DAYS`           | `30`                                            | Days an expired pending invite link is kept before its history is pruned |
+| `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | `3600`                                          | Interval between expired invite-link prune passes                        |
+| `DIAGNOSTICS_MAX_CLIENT_EVENTS`        | `100`                                           | Max client error reports kept for the diagnostics bundle                 |
 
 Filesystem watcher tuning (`packages/backend/src/fs/watcher_config.rs`):
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `WATCHER_DEBOUNCE_TIME_MS` | `500` | Debounce window absorbing editor burst-writes |
-| `WATCHER_DEBOUNCE_MAX_EVENTS` | `100` | Event count that triggers a flush during bulk copies |
-| `WATCHER_POLL_MIN_SECS` | `10` | Polling fallback lower bound |
-| `WATCHER_POLL_MAX_SECS` | `120` | Polling fallback upper bound (idle backoff) |
-| `WATCHER_POLL_BACKOFF_FACTOR` | `2` | Exponential polling backoff factor |
-| `WATCHER_CACHE_MAX_FILES_PER_DIR` | `5000` | Per-directory watcher index size cap |
-| `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` | `524288` | Per-directory path byte budget |
-| `WATCHER_PHASE2_PARALLELISM` | `8` | Parallelism of the watcher's second phase (1–32) |
-| `WATCHER_LINUX_NICE_LEVEL` | `10` | Nice level for polling threads on Linux |
-| `WATCHER_FORCE_POLLING` | `false` | Skip notify and always use polling (tests/debugging) |
-| `WATCHER_INITIAL_SCAN_TIMEOUT_SECS` | `60` | Bounds read-sync gating during startup and write joins |
+| Variable                               | Default  | Purpose                                                |
+| -------------------------------------- | -------- | ------------------------------------------------------ |
+| `WATCHER_DEBOUNCE_TIME_MS`             | `500`    | Debounce window absorbing editor burst-writes          |
+| `WATCHER_DEBOUNCE_MAX_EVENTS`          | `100`    | Event count that triggers a flush during bulk copies   |
+| `WATCHER_POLL_MIN_SECS`                | `10`     | Polling fallback lower bound                           |
+| `WATCHER_POLL_MAX_SECS`                | `120`    | Polling fallback upper bound (idle backoff)            |
+| `WATCHER_POLL_BACKOFF_FACTOR`          | `2`      | Exponential polling backoff factor                     |
+| `WATCHER_CACHE_MAX_FILES_PER_DIR`      | `5000`   | Per-directory watcher index size cap                   |
+| `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` | `524288` | Per-directory path byte budget                         |
+| `WATCHER_PHASE2_PARALLELISM`           | `8`      | Parallelism of the watcher's second phase (1–32)       |
+| `WATCHER_LINUX_NICE_LEVEL`             | `10`     | Nice level for polling threads on Linux                |
+| `WATCHER_FORCE_POLLING`                | `false`  | Skip notify and always use polling (tests/debugging)   |
+| `WATCHER_INITIAL_SCAN_TIMEOUT_SECS`    | `60`     | Bounds read-sync gating during startup and write joins |
 
 ### Web
 
-| Variable | Default in scripts | Purpose |
-| --- | --- | --- |
-| `WEB_PORT` | `3000` | Web server port |
-| `WEB_HOST` | `127.0.0.1` | Bind address for the web server (unset = loopback, empty = all interfaces) |
-| `BACKEND_STATS_HOST` | `localhost` | Host the `/api` proxy forwards to |
-| `BACKEND_STATS_PORT` | `46815` | Backend API port used by the proxy |
-| `NODE_ENV` | unset | Uses `.env.test` when set to `test`, otherwise `.env.local` if `WEB_PORT` is not already set |
+| Variable             | Default in scripts | Purpose                                                                                      |
+| -------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
+| `WEB_PORT`           | `3000`             | Web server port                                                                              |
+| `WEB_HOST`           | `127.0.0.1`        | Bind address for the web server (unset = loopback, empty = all interfaces)                   |
+| `BACKEND_STATS_HOST` | `localhost`        | Host the `/api` proxy forwards to                                                            |
+| `BACKEND_STATS_PORT` | `46815`            | Backend API port used by the proxy                                                           |
+| `NODE_ENV`           | unset              | Uses `.env.test` when set to `test`, otherwise `.env.local` if `WEB_PORT` is not already set |
 
 ## Documentation Map
 

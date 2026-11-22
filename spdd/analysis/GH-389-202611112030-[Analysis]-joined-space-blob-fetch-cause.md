@@ -20,16 +20,16 @@ Three questions had to be settled: why the fetcher reports a bare `Unable to dow
 
 ## Current behavior (verified on `origin/main` @ `c1df31c`)
 
-| Concept | Location | Behavior |
-| --- | --- | --- |
-| Provider dial bound | `packages/backend/src/sync/multi_source_download.rs:28` | `PROVIDER_CONNECT_TIMEOUT` is **1 s**, passed to the downloader pool as `connect_timeout`. A relay handshake that takes longer fails as `ProviderFailed` before the provider answers. |
-| Cause recovery | `multi_source_download.rs:122` | `ProviderFailed` logs `provider download failed` with the provider id and records a failure in `DownloadStatsTracker`; the cause is dropped. |
-| Terminal error | `iroh-blobs-0.103.1/src/api/downloader.rs:554` | `execute_get` returns `anyerr!("Unable to download {}", request.hash)` after every provider failed, discarding the per-provider `_cause` it matched on. |
-| Abort code | `iroh-blobs-0.103.1/src/provider/events.rs`, `protocol.rs:399-403` | A provider that refuses a request resets the stream with `ERR_PERMISSION` (1); a throttled one with `ERR_LIMIT` (2); one that cannot read the blob with `ERR_INTERNAL` (3). The client's `GetError::iroh_error_code()` reads that code back. |
-| Cycle phase reset | `packages/backend/src/services/share_service.rs:462` | `ApplyingPlan` is set before the per-action fetch loop, on every cycle. |
-| First failure aborts the cycle | `share_service.rs:497` | The per-action fetch propagates with `?`, so one unfetchable blob abandons the whole plan — no file of the cycle is applied. |
-| Error overwritten | `share_service.rs:818-822` | The loop sets `error` after a failed cycle; the next tick's `set_progress(ApplyingPlan, …)` replaces it, so a sampler almost always sees `applying-plan` with `processedItems: 0`. |
-| Relay-only endpoint | `packages/backend/tests/common/test_download_cluster.rs` | The cluster binds loopback sockets and dials them directly; no test exercised a path with no IP transport. |
+| Concept                        | Location                                                           | Behavior                                                                                                                                                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider dial bound            | `packages/backend/src/sync/multi_source_download.rs:28`            | `PROVIDER_CONNECT_TIMEOUT` is **1 s**, passed to the downloader pool as `connect_timeout`. A relay handshake that takes longer fails as `ProviderFailed` before the provider answers.                                                        |
+| Cause recovery                 | `multi_source_download.rs:122`                                     | `ProviderFailed` logs `provider download failed` with the provider id and records a failure in `DownloadStatsTracker`; the cause is dropped.                                                                                                 |
+| Terminal error                 | `iroh-blobs-0.103.1/src/api/downloader.rs:554`                     | `execute_get` returns `anyerr!("Unable to download {}", request.hash)` after every provider failed, discarding the per-provider `_cause` it matched on.                                                                                      |
+| Abort code                     | `iroh-blobs-0.103.1/src/provider/events.rs`, `protocol.rs:399-403` | A provider that refuses a request resets the stream with `ERR_PERMISSION` (1); a throttled one with `ERR_LIMIT` (2); one that cannot read the blob with `ERR_INTERNAL` (3). The client's `GetError::iroh_error_code()` reads that code back. |
+| Cycle phase reset              | `packages/backend/src/services/share_service.rs:462`               | `ApplyingPlan` is set before the per-action fetch loop, on every cycle.                                                                                                                                                                      |
+| First failure aborts the cycle | `share_service.rs:497`                                             | The per-action fetch propagates with `?`, so one unfetchable blob abandons the whole plan — no file of the cycle is applied.                                                                                                                 |
+| Error overwritten              | `share_service.rs:818-822`                                         | The loop sets `error` after a failed cycle; the next tick's `set_progress(ApplyingPlan, …)` replaces it, so a sampler almost always sees `applying-plan` with `processedItems: 0`.                                                           |
+| Relay-only endpoint            | `packages/backend/tests/common/test_download_cluster.rs`           | The cluster binds loopback sockets and dials them directly; no test exercised a path with no IP transport.                                                                                                                                   |
 
 ## Requirements
 
@@ -62,12 +62,12 @@ A fetch failure is recorded as `ConflictKind::ContentFetchFailed` against the pa
 
 ### Comparison
 
-| Axis | (a) Own the loop | (b) Read the events | (c) Retry the 1 s dial |
-| --- | --- | --- | --- |
-| Cause reaches the caller | yes — class + provider id | no — the event has no cause | no |
-| Relay path works | yes — 30 s dial | no | no |
-| Pool reuse kept | yes — same pool type | yes | yes |
-| Code owned by us | the loop (~60 lines) | none | none |
+| Axis                     | (a) Own the loop          | (b) Read the events         | (c) Retry the 1 s dial |
+| ------------------------ | ------------------------- | --------------------------- | ---------------------- |
+| Cause reaches the caller | yes — class + provider id | no — the event has no cause | no                     |
+| Relay path works         | yes — 30 s dial           | no                          | no                     |
+| Pool reuse kept          | yes — same pool type      | yes                         | yes                    |
+| Code owned by us         | the loop (~60 lines)      | none                        | none                   |
 
 ## Risks & Gaps
 

@@ -18,13 +18,13 @@
 
 ## 2. Options compared
 
-| Option | Stops non-owner how | Before app? | RAM (1 GiB host) | Ops / lockout | Verdict |
-| --- | --- | --- | --- | --- | --- |
-| (a/e) Caddy + `basic_auth` (bcrypt) | password challenge on every request | yes | small, ~20-40 MB [unverified, measure] | 1 compose service + Caddyfile; break-glass = SSH tunnel | **Recommended** (owner already chose) |
-| (a) Caddy + mutual TLS | client cert | would be, but **impossible here**: mikr.us terminates TLS upstream, Caddy never sees the client cert | — | — | Rejected (topology) |
-| (b) custom token/cookie gate | login form + session cookie | in-app or custom sidecar | small | new auth code to own and test | Rejected: violates auth-minimalization |
-| (c) SSH tunnel / Tailscale only | no public port | yes | tailscaled ~30-50 MB [unverified] | needs client on every device | Keep SSH tunnel as **break-glass**, not primary |
-| (d) extend Story-68 token to the UI shell | bearer on static assets | in-app | 0 | token typed per browser; still served over plain HTTP if port is hit directly | Rejected: more app auth, no TLS guarantee |
+| Option                                    | Stops non-owner how                 | Before app?                                                                                          | RAM (1 GiB host)                       | Ops / lockout                                                                 | Verdict                                         |
+| ----------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------- |
+| (a/e) Caddy + `basic_auth` (bcrypt)       | password challenge on every request | yes                                                                                                  | small, ~20-40 MB [unverified, measure] | 1 compose service + Caddyfile; break-glass = SSH tunnel                       | **Recommended** (owner already chose)           |
+| (a) Caddy + mutual TLS                    | client cert                         | would be, but **impossible here**: mikr.us terminates TLS upstream, Caddy never sees the client cert | —                                      | —                                                                             | Rejected (topology)                             |
+| (b) custom token/cookie gate              | login form + session cookie         | in-app or custom sidecar                                                                             | small                                  | new auth code to own and test                                                 | Rejected: violates auth-minimalization          |
+| (c) SSH tunnel / Tailscale only           | no public port                      | yes                                                                                                  | tailscaled ~30-50 MB [unverified]      | needs client on every device                                                  | Keep SSH tunnel as **break-glass**, not primary |
+| (d) extend Story-68 token to the UI shell | bearer on static assets             | in-app                                                                                               | 0                                      | token typed per browser; still served over plain HTTP if port is hit directly | Rejected: more app auth, no TLS guarantee       |
 
 Mutual TLS is the one option that looks attractive on paper and is structurally unavailable: TLS ends at mikr.us, so Caddy only sees plain HTTP.
 

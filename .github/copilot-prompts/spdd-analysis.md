@@ -377,11 +377,11 @@ Raw business requirements describe **what** to build but lack the technical cont
 
 **Separation of Concerns with REASONS Canvas**:
 
-| Concern | `/spdd-analysis` (this phase) | `/spdd-reasons-canvas` (next phase) |
-| --- | --- | --- |
-| Thinking level | Strategic — "What" & "Why" | Tactical — "How" |
-| Domain | Conceptual identification | Detailed entity modeling (E) |
-| Solution | Direction & trade-offs | Concrete design & architecture (A, S) |
-| Implementation | Out of scope | Specific operations & tasks (O) |
-| Standards | Out of scope | Coding norms & safeguards (N, S) |
-| Risks | Identify & surface | Resolve via constraints |
+| Concern        | `/spdd-analysis` (this phase) | `/spdd-reasons-canvas` (next phase)   |
+| -------------- | ----------------------------- | ------------------------------------- |
+| Thinking level | Strategic — "What" & "Why"    | Tactical — "How"                      |
+| Domain         | Conceptual identification     | Detailed entity modeling (E)          |
+| Solution       | Direction & trade-offs        | Concrete design & architecture (A, S) |
+| Implementation | Out of scope                  | Specific operations & tasks (O)       |
+| Standards      | Out of scope                  | Coding norms & safeguards (N, S)      |
+| Risks          | Identify & surface            | Resolve via constraints               |

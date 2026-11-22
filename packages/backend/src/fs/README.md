@@ -134,12 +134,12 @@ loop {
 
 ### Performance characteristics
 
-| Aspect | Value | Notes |
-| --- | --- | --- |
-| **Polling interval** | adaptive 10–120 s | `WATCHER_POLL_*` env (`watcher_config.rs`) |
-| **Change detection latency** | ~2 seconds | Owner sees delay before sync hits peer |
-| **CPU cost** | Full tree scan | O(N) per interval; idle on no changes |
-| **Memory** | File state cache | O(N) where N = files in tree |
+| Aspect                       | Value             | Notes                                      |
+| ---------------------------- | ----------------- | ------------------------------------------ |
+| **Polling interval**         | adaptive 10–120 s | `WATCHER_POLL_*` env (`watcher_config.rs`) |
+| **Change detection latency** | ~2 seconds        | Owner sees delay before sync hits peer     |
+| **CPU cost**                 | Full tree scan    | O(N) per interval; idle on no changes      |
+| **Memory**                   | File state cache  | O(N) where N = files in tree               |
 
 ### Creating shares with write access
 

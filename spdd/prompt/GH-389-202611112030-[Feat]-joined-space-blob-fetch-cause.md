@@ -121,20 +121,20 @@ graph TD
 
 ## S — Structure
 
-| File | Change |
-| --- | --- |
-| `packages/backend/src/sync/multi_source_download.rs` | `ContentFetcher`, `ProviderFailure`, per-provider loop; the `Downloader` wrapper is gone |
-| `packages/backend/src/config.rs` | `provider_connect_timeout`, `content_fetch_timeout` and their env vars |
-| `packages/backend/src/app_state.rs` | `content_downloader: Downloader` → `content_fetcher: ContentFetcher` |
-| `packages/backend/src/startup.rs` | builds the fetcher |
-| `packages/backend/src/sync/progress.rs` | `set_progress_unless_error` |
-| `packages/backend/src/services/share_service.rs` | per-action failure → conflict; failed cycle → `error` |
-| `packages/backend/src/store/mirror_state/mod.rs` | `ConflictKind::ContentFetchFailed` |
-| `packages/backend/tests/common/test_download_cluster.rs` | `NodeTransport::RelayOnly`, `ingest_blob`, `grant_trust_from_absent` |
-| `packages/backend/tests/fetch_cause_and_relay.rs` | the fetch-cause and relay tests |
-| `packages/backend/tests/mirror_cycle_fetch_failure.rs` | the cycle-level test |
-| `packages/backend/Cargo.toml` | `iroh` with `test-utils` as a dev-dependency feature |
-| `packages/web/src/client/generated/openapi.*` | regenerated for the new conflict kind |
+| File                                                     | Change                                                                                   |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `packages/backend/src/sync/multi_source_download.rs`     | `ContentFetcher`, `ProviderFailure`, per-provider loop; the `Downloader` wrapper is gone |
+| `packages/backend/src/config.rs`                         | `provider_connect_timeout`, `content_fetch_timeout` and their env vars                   |
+| `packages/backend/src/app_state.rs`                      | `content_downloader: Downloader` → `content_fetcher: ContentFetcher`                     |
+| `packages/backend/src/startup.rs`                        | builds the fetcher                                                                       |
+| `packages/backend/src/sync/progress.rs`                  | `set_progress_unless_error`                                                              |
+| `packages/backend/src/services/share_service.rs`         | per-action failure → conflict; failed cycle → `error`                                    |
+| `packages/backend/src/store/mirror_state/mod.rs`         | `ConflictKind::ContentFetchFailed`                                                       |
+| `packages/backend/tests/common/test_download_cluster.rs` | `NodeTransport::RelayOnly`, `ingest_blob`, `grant_trust_from_absent`                     |
+| `packages/backend/tests/fetch_cause_and_relay.rs`        | the fetch-cause and relay tests                                                          |
+| `packages/backend/tests/mirror_cycle_fetch_failure.rs`   | the cycle-level test                                                                     |
+| `packages/backend/Cargo.toml`                            | `iroh` with `test-utils` as a dev-dependency feature                                     |
+| `packages/web/src/client/generated/openapi.*`            | regenerated for the new conflict kind                                                    |
 
 ## O — Operations
 

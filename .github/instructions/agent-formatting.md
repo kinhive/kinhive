@@ -90,16 +90,16 @@ This file defines formatting and linting standards that the AI agent should foll
 
 ## Files Requiring Formatting
 
-| Pattern | Tool | Auto-Fix | Check |
-| --- | --- | --- | --- |
-| `**/*.ts` | Prettier + ESLint | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
-| `**/*.tsx` | Prettier + ESLint | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
-| `**/*.mts` | Prettier + ESLint | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
-| `**/*.css` | Prettier | `prettier --write` | `prettier --check` |
-| `**/*.ripple` | N/A | N/A | N/A (migrated to .tsrx) |
-| `**/*.tsrx` | Prettier | `prettier --write` | `prettier --check` |
-| `**/*.md` | Prettier | `prettier --write` | `prettier --check` |
-| `packages/backend/src/**/*.rs` | cargo fmt + clippy | `cargo fmt` | `cargo clippy --` |
+| Pattern                        | Tool               | Auto-Fix                            | Check                         |
+| ------------------------------ | ------------------ | ----------------------------------- | ----------------------------- |
+| `**/*.ts`                      | Prettier + ESLint  | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
+| `**/*.tsx`                     | Prettier + ESLint  | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
+| `**/*.mts`                     | Prettier + ESLint  | `prettier --write` + `eslint --fix` | `prettier --check` + `eslint` |
+| `**/*.css`                     | Prettier           | `prettier --write`                  | `prettier --check`            |
+| `**/*.ripple`                  | N/A                | N/A                                 | N/A (migrated to .tsrx)       |
+| `**/*.tsrx`                    | Prettier           | `prettier --write`                  | `prettier --check`            |
+| `**/*.md`                      | Prettier           | `prettier --write`                  | `prettier --check`            |
+| `packages/backend/src/**/*.rs` | cargo fmt + clippy | `cargo fmt`                         | `cargo clippy --`             |
 
 ## Post-Session Verification
 

@@ -17,16 +17,16 @@
 
 ## 2. Options compared
 
-| Axis | 1 Hand zod | 2 Generated from spec | 3 Structural guard | 4 Typed-fetch wrapper |
-| --- | --- | --- | --- | --- |
-| Drift vs spec | High; needs conformance test | None by construction (CI regen check) | High, silent | High, implicit |
-| Authoring cost | ~26 response schemas + nested (~92 types) by hand | One generator script + config | Low per endpoint, grows ad hoc | Low, but per-call field lists |
-| Enums/unions/nullables | Full | Full (if tool handles 3.1 type arrays) | Degrades fast | Partial |
-| Error quality | Good (zod issue paths) | Good (zod issue paths) | Whatever we write | Whatever we write |
-| TS inference | `z.infer` forks openapi.d.ts | `z.infer` should equal openapi.d.ts; assertable | none | none |
-| zod dep | used | used | drop | drop |
-| Bundle | zod runtime | zod runtime + generated schemas | ~0 | ~0 |
-| Meets AC 2/3 (missing, wrong type, null, bad enum) | yes | yes | only where coded | only consumed fields |
+| Axis                                               | 1 Hand zod                                        | 2 Generated from spec                           | 3 Structural guard             | 4 Typed-fetch wrapper         |
+| -------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------- | ------------------------------ | ----------------------------- |
+| Drift vs spec                                      | High; needs conformance test                      | None by construction (CI regen check)           | High, silent                   | High, implicit                |
+| Authoring cost                                     | ~26 response schemas + nested (~92 types) by hand | One generator script + config                   | Low per endpoint, grows ad hoc | Low, but per-call field lists |
+| Enums/unions/nullables                             | Full                                              | Full (if tool handles 3.1 type arrays)          | Degrades fast                  | Partial                       |
+| Error quality                                      | Good (zod issue paths)                            | Good (zod issue paths)                          | Whatever we write              | Whatever we write             |
+| TS inference                                       | `z.infer` forks openapi.d.ts                      | `z.infer` should equal openapi.d.ts; assertable | none                           | none                          |
+| zod dep                                            | used                                              | used                                            | drop                           | drop                          |
+| Bundle                                             | zod runtime                                       | zod runtime + generated schemas                 | ~0                             | ~0                            |
+| Meets AC 2/3 (missing, wrong type, null, bad enum) | yes                                               | yes                                             | only where coded               | only consumed fields          |
 
 Notes:
 

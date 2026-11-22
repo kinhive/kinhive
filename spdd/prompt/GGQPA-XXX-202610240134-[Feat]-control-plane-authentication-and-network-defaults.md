@@ -37,17 +37,17 @@ See User Story 68 § "Acceptance Criteria" (single source of truth).
 
 ## E — Entities
 
-| Entity | Shape | Notes |
-| --- | --- | --- |
-| `admin_token` module | `load_or_create_admin_token(Path) -> String`, `admin_auth_layer(Router, Arc<str>) -> Router`, `ADMIN_TOKEN_FILE`, `ADMIN_TOKEN_ENV` | New, `packages/backend/src/admin_token.rs` |
-| Admin token value | 32 random bytes → 64 lowercase hex chars | Mirrors `secret.key` persistence (atomic write, `0600`) |
-| `stats_bind_host` | `Option<String> -> String` | `lib.rs`, default `127.0.0.1` |
-| Web token utility | `get/set/clearAdminToken`, `hasAdminToken`, `handleUnauthorized` | `localStorage` key `kinhive.adminToken` |
-| `AdminTokenGate` | Ripple component | Shown by `main.mts` when no token is stored |
-| `with_test_credentials` | `Router + Arc<str> -> Router` | Test-only outer layer; never overrides explicit headers |
-| `TestNode.app_unauthed` | `Router` | Raw production router for negative auth tests |
-| OpenAPI scheme | `adminToken` (HTTP bearer, opaque) | Global security requirement on all operations |
-| Ansible vars | `kinhive_firewall_enabled`, `kinhive_ssh_port`, `kinhive_web_port`, `kinhive_iroh_udp_port`, `kinhive_extra_allow_rules` | `infra/roles/base/defaults/main.yml` |
+| Entity                  | Shape                                                                                                                                   | Notes                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `admin_token` module    | `load_or_create_admin_token(Path) -> String`, `admin_auth_layer(Router, Arc<str>) -> Router`, `ADMIN_TOKEN_FILE`, `ADMIN_TOKEN_ENV`     | New, `packages/backend/src/admin_token.rs`              |
+| Admin token value       | 32 random bytes → 64 lowercase hex chars                                                                                                | Mirrors `secret.key` persistence (atomic write, `0600`) |
+| `stats_bind_host`       | `Option<String> -> String`                                                                                                              | `lib.rs`, default `127.0.0.1`                           |
+| Web token utility       | `get/set/clearAdminToken`, `hasAdminToken`, `handleUnauthorized`                                                                        | `localStorage` key `kinhive.adminToken`              |
+| `AdminTokenGate`        | Ripple component                                                                                                                        | Shown by `main.mts` when no token is stored             |
+| `with_test_credentials` | `Router + Arc<str> -> Router`                                                                                                           | Test-only outer layer; never overrides explicit headers |
+| `TestNode.app_unauthed` | `Router`                                                                                                                                | Raw production router for negative auth tests           |
+| OpenAPI scheme          | `adminToken` (HTTP bearer, opaque)                                                                                                      | Global security requirement on all operations           |
+| Ansible vars            | `kinhive_firewall_enabled`, `kinhive_ssh_port`, `kinhive_web_port`, `kinhive_iroh_udp_port`, `kinhive_extra_allow_rules` | `infra/roles/base/defaults/main.yml`                    |
 
 ## A — Approach
 

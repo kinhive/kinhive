@@ -344,21 +344,21 @@ sequenceDiagram
 
 ## Cross-section consistency check
 
-| Entity | Structure | Operations | Requirement |
-| --- | --- | --- | --- |
-| SpaceId | id module | 1, 3 | R1, R3 |
-| SpaceCapability | id module | 1, 3 | R1, R3 |
-| Space / Share | app, `From` conversion | 2 | R2 |
-| Capability | capability module | 5 | R5 |
-| CapabilityVerifier | capability module, app impl | 5, 6 | R5, R6 |
-| MintPolicy | capability module, app impl | 5, 6 | R5, R6 |
-| SpaceRequest / Mint | space module | 6 | R6 |
-| BoundedBytes / Vec | bounded module | 6 | R6 |
-| CapabilityEnvelope | space module | 6 | R6 |
-| StrikeBudget | space module | 6 | R6 |
-| SpaceProtocol | space module, router mount | 6 | R6 |
-| SessionCapabilityCache | blob_gate module | 7 | R7 |
-| BlobGate | blob_gate module | 7 | R7 |
+| Entity                 | Structure                   | Operations | Requirement |
+| ---------------------- | --------------------------- | ---------- | ----------- |
+| SpaceId                | id module                   | 1, 3       | R1, R3      |
+| SpaceCapability        | id module                   | 1, 3       | R1, R3      |
+| Space / Share          | app, `From` conversion      | 2          | R2          |
+| Capability             | capability module           | 5          | R5          |
+| CapabilityVerifier     | capability module, app impl | 5, 6       | R5, R6      |
+| MintPolicy             | capability module, app impl | 5, 6       | R5, R6      |
+| SpaceRequest / Mint    | space module                | 6          | R6          |
+| BoundedBytes / Vec     | bounded module              | 6          | R6          |
+| CapabilityEnvelope     | space module                | 6          | R6          |
+| StrikeBudget           | space module                | 6          | R6          |
+| SpaceProtocol          | space module, router mount  | 6          | R6          |
+| SessionCapabilityCache | blob_gate module            | 7          | R7          |
+| BlobGate               | blob_gate module            | 7          | R7          |
 
 | Task | Requirement |
 | ---- | ----------- |

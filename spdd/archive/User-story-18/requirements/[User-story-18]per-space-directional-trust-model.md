@@ -154,11 +154,11 @@ graph LR
 
 ## Risk Assessment
 
-| Risk | Severity | Mitigation |
-| --- | --- | --- |
-| Migration from global trust loses existing access | Medium | Generate grants for all shared spaces during migration; no-data-loss guarantee |
-| Trust negotiation ALPN adds connection overhead | Low | Cache trust state; negotiate lazily on first space interaction |
-| Per-space × per-peer grant matrix scales poorly | Low | Sparse representation; most peers share few spaces |
+| Risk                                              | Severity | Mitigation                                                                     |
+| ------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
+| Migration from global trust loses existing access | Medium   | Generate grants for all shared spaces during migration; no-data-loss guarantee |
+| Trust negotiation ALPN adds connection overhead   | Low      | Cache trust state; negotiate lazily on first space interaction                 |
+| Per-space × per-peer grant matrix scales poorly   | Low      | Sparse representation; most peers share few spaces                             |
 
 ## SPDD Gate
 

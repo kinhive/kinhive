@@ -1,13 +1,13 @@
 # REASONS Canvas — ES Phase A Completion: Remaining Emission Gaps
 
-| Field | Value |
-| --- | --- |
-| Canvas ID | GGQPA-XXX-202605060910-[Canvas]-es-phase-a-completion |
-| Story | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.4–A.6 |
-| Status | Implemented |
-| Norms | `spdd/template/backend-norms.md` |
-| Safeguards | `spdd/template/global-safeguards.md` |
-| Predecessor | `spdd/prompt/GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps.md` |
+| Field       | Value                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| Canvas ID   | GGQPA-XXX-202605060910-[Canvas]-es-phase-a-completion                                                   |
+| Story       | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.4–A.6 |
+| Status      | Implemented                                                                                             |
+| Norms       | `spdd/template/backend-norms.md`                                                                        |
+| Safeguards  | `spdd/template/global-safeguards.md`                                                                    |
+| Predecessor | `spdd/prompt/GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps.md`                               |
 
 ---
 
@@ -94,13 +94,13 @@ Insert those two lines immediately before the `// ── Dual-write:` block in e
 
 Files to modify:
 
-| File | Change |
-| --- | --- |
-| `packages/backend/src/services/share_service.rs` | Emit WatcherStopped + AllStopped after stop_watcher |
-| `packages/backend/src/protocol/entitlement_claim.rs` | Emit GrantCreated before/after upsert_peer_grant |
-| `packages/backend/src/services/peer_service.rs` | Dedup sync_stopped_shares before emit |
-| `packages/backend/src/handlers/tickets.rs` | Dedup sync_stopped_shares before emit |
-| `packages/backend/tests/reducer_tests.rs` | Extend event_emission_coverage_tests |
+| File                                                 | Change                                              |
+| ---------------------------------------------------- | --------------------------------------------------- |
+| `packages/backend/src/services/share_service.rs`     | Emit WatcherStopped + AllStopped after stop_watcher |
+| `packages/backend/src/protocol/entitlement_claim.rs` | Emit GrantCreated before/after upsert_peer_grant    |
+| `packages/backend/src/services/peer_service.rs`      | Dedup sync_stopped_shares before emit               |
+| `packages/backend/src/handlers/tickets.rs`           | Dedup sync_stopped_shares before emit               |
+| `packages/backend/tests/reducer_tests.rs`            | Extend event_emission_coverage_tests                |
 
 No new modules, no new types, no schema changes.
 

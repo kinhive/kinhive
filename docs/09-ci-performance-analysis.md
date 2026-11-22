@@ -6,13 +6,13 @@ Where each build-time lever lives in this repository, and which levers are not s
 
 `.github/workflows/ci.yml` runs five jobs:
 
-| Job | Trigger | Work |
-| --- | --- | --- |
-| `Lint And Format` | non-draft pull requests | eslint, prettier, `cargo fmt --check` |
-| `Quality And Unit Tests` | default-branch dispatch | lint, clippy, web build, `nextest --lib`, memory-budget tests |
-| `Integration And E2E Tests` | after `Quality And Unit Tests` | `nextest --profile ci --test '*'`, then `pnpm test:ci` |
-| `Docker Build And Compose E2E` | after `Quality And Unit Tests` | image builds, compose stack, `@docker` Playwright suite |
-| `Docker Image Publish` | after both heavy jobs, default branch only | tags and pushes `ghcr.io/<repo>-backend` and `-web` |
+| Job                            | Trigger                                    | Work                                                          |
+| ------------------------------ | ------------------------------------------ | ------------------------------------------------------------- |
+| `Lint And Format`              | non-draft pull requests                    | eslint, prettier, `cargo fmt --check`                         |
+| `Quality And Unit Tests`       | default-branch dispatch                    | lint, clippy, web build, `nextest --lib`, memory-budget tests |
+| `Integration And E2E Tests`    | after `Quality And Unit Tests`             | `nextest --profile ci --test '*'`, then `pnpm test:ci`        |
+| `Docker Build And Compose E2E` | after `Quality And Unit Tests`             | image builds, compose stack, `@docker` Playwright suite       |
+| `Docker Image Publish`         | after both heavy jobs, default branch only | tags and pushes `ghcr.io/<repo>-backend` and `-web`           |
 
 A pull request pays for the lint gate only (`ci.yml:30`), and a draft pull request runs nothing. Default-branch runs are dispatched once the branch has been quiet for three hours (`ci.yml:4-8`), so the batching wait costs no Actions minutes.
 

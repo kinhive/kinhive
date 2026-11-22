@@ -41,16 +41,16 @@ Measured on `main` @ `01d1500`:
 
 The file is one `impl`-free module of 31 top-level items. Grouping them by what they touch gives seven cohesive modules; the review's proposed six named `mod.rs`, `lifecycle`, `invites`, `access`, `sync_registration` and `queries`, and the sync cycle itself is large enough (563 lines) to be its own module rather than living in `sync_registration`.
 
-| Module | Items | Lines |
-| --- | --- | --- |
-| `queries.rs` | `read_meta`, `read_doc_string_key`, `fetch_meta_sizes`, `list_spaces`, `resolve_space_author`, `resolve_space_author_from` | 147 |
-| `lifecycle.rs` | `CreatedShare`, `create_share`, `remove_share`, `remove_materialized_mirror`, `release_share_storage`, `close_all_doc_handles`, `remove_materialized_files` | 419 |
-| `invites.rs` | `IssuedTicket`, `create_entitlement_batch`, `issue_ticket`, `extend_pending_ticket` | 448 |
-| `access.rs` | `is_share_still_authorized`, `evaluate_share_authorization` | 92 |
-| `sync_registration.rs` | `rebuild_blob_share_index`, `resume_local_doc_syncs`, `start_read_sync_background`, `start_bidirectional_sync` | 259 |
-| `mirror_sync.rs` | `record_unsafe_path_conflict`, `sync_read_mirror_once`, `flush_apply_batch`, `emit_sync_progress_updated_if_needed` | 666 |
-| `conflicts.rs` | `resolve_conflict`, `apply_remote_content`, `make_conflict_path`, `resolve_all_conflicts` | 270 |
-| `mod.rs` | module declarations plus the facade re-exports | 43 |
+| Module                 | Items                                                                                                                                                       | Lines |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `queries.rs`           | `read_meta`, `read_doc_string_key`, `fetch_meta_sizes`, `list_spaces`, `resolve_space_author`, `resolve_space_author_from`                                  | 147   |
+| `lifecycle.rs`         | `CreatedShare`, `create_share`, `remove_share`, `remove_materialized_mirror`, `release_share_storage`, `close_all_doc_handles`, `remove_materialized_files` | 419   |
+| `invites.rs`           | `IssuedTicket`, `create_entitlement_batch`, `issue_ticket`, `extend_pending_ticket`                                                                         | 448   |
+| `access.rs`            | `is_share_still_authorized`, `evaluate_share_authorization`                                                                                                 | 92    |
+| `sync_registration.rs` | `rebuild_blob_share_index`, `resume_local_doc_syncs`, `start_read_sync_background`, `start_bidirectional_sync`                                              | 259   |
+| `mirror_sync.rs`       | `record_unsafe_path_conflict`, `sync_read_mirror_once`, `flush_apply_batch`, `emit_sync_progress_updated_if_needed`                                         | 666   |
+| `conflicts.rs`         | `resolve_conflict`, `apply_remote_content`, `make_conflict_path`, `resolve_all_conflicts`                                                                   | 270   |
+| `mod.rs`               | module declarations plus the facade re-exports                                                                                                              | 43    |
 
 Cross-module calls are four and all one-directional, so no module needs a cycle:
 
@@ -67,12 +67,12 @@ The four helpers those edges name are private today, so they become `pub(super)`
 
 One `impl SqliteTicketStore` block of 50 methods plus 11 free functions. Three responsibilities: the schema row types and the rebuild path, the read queries, and the event-replay materializers that turn stored events into cache rows.
 
-| Module | Contents |
-| --- | --- |
-| `mod.rs` | row structs, `ProjectionRebuildStats`, module declarations, shared helpers |
-| `rebuild.rs` | `rebuild_projection_caches` and the three per-stream rebuild entry points |
-| `queries.rs` | the `projected_*` and `load_*_cache` read surface |
-| `replay.rs` | `project_*_stream`, `replay_*_stream`, `materialize_*`, `upsert_*` |
+| Module       | Contents                                                                   |
+| ------------ | -------------------------------------------------------------------------- |
+| `mod.rs`     | row structs, `ProjectionRebuildStats`, module declarations, shared helpers |
+| `rebuild.rs` | `rebuild_projection_caches` and the three per-stream rebuild entry points  |
+| `queries.rs` | the `projected_*` and `load_*_cache` read surface                          |
+| `replay.rs`  | `project_*_stream`, `replay_*_stream`, `materialize_*`, `upsert_*`         |
 
 A Rust `impl` block cannot span files, so each module declares its own `impl SqliteTicketStore { … }` — the type is unchanged and every call site keeps working.
 

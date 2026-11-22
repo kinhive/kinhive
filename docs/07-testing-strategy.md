@@ -111,11 +111,11 @@ Each test holds a process-wide lock, because `RssSampler` reads `VmRSS` from `/p
 
 **Configuration tests** — one per row of the 512 MB initiative's budget table that has a test:
 
-| Configuration | Test | Workload | Budget |
-| --- | --- | --- | --- |
-| C3 — joined space, M ≤ 100k files, metadata only | `memory_budget_c3_manifest_reconcile_100k_entries` | 100k-entry manifest through the read-mirror cycle | peak ≤ 256 MiB |
-| C4 — one blob of S ≤ 2 GB | `memory_budget_c4_blob_fetch_growth_is_flat_in_blob_size` | 32 MiB and 256 MiB blobs, fetch + apply | growth flat in blob size, peak ≤ 256 MiB |
-| C5 — K ≤ 50 unreachable peers | `memory_budget_c5_unreachable_peers_stay_bounded` | 50 parked peers, 6 fetch cycles | peak ≤ 256 MiB, later cycles dial nobody |
+| Configuration                                    | Test                                                      | Workload                                          | Budget                                   |
+| ------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------- |
+| C3 — joined space, M ≤ 100k files, metadata only | `memory_budget_c3_manifest_reconcile_100k_entries`        | 100k-entry manifest through the read-mirror cycle | peak ≤ 256 MiB                           |
+| C4 — one blob of S ≤ 2 GB                        | `memory_budget_c4_blob_fetch_growth_is_flat_in_blob_size` | 32 MiB and 256 MiB blobs, fetch + apply           | growth flat in blob size, peak ≤ 256 MiB |
+| C5 — K ≤ 50 unreachable peers                    | `memory_budget_c5_unreachable_peers_stay_bounded`         | 50 parked peers, 6 fetch cycles                   | peak ≤ 256 MiB, later cycles dial nobody |
 
 C2 (idle node, N ≤ 50 spaces from distinct peers) is **not** in this file: its shape is 50 peer processes plus the node under test, so it is measured on a node process rather than in the test process. It runs through the process harness, on demand:
 
@@ -127,21 +127,21 @@ That scenario prints the node's baseline, peak and per-space growth. It needs ~3
 
 **Component growth tests** — one per structure that grows with an input the configurations do not bound:
 
-| Component | Test | Workload | Budget |
-| --- | --- | --- | --- |
-| Reconciler rename buffer | `memory_budget_reconciler_rename_heavy` | 10k files, 20% renames | peak ≤ 150 MiB |
-| Reconciler low-memory config | `memory_budget_reconciler_low_memory_bounded` | bounded rename buffer | peak ≤ 150 MiB |
-| Mirror-state cursor | `memory_budget_mirror_cursor_flat` | 100k entries | growth ≤ 20 MiB |
-| Reconciler from-cursor | `memory_budget_reconciler_cursor_growth` | 10k entries | growth ≤ 30 MiB |
-| `BlobShareIndex` | `memory_budget_blob_share_index_100k` | 100k hashes | growth ≤ 40 MiB |
-| `BlobShareIndex` replacement | `memory_budget_blob_share_index_replace_no_leak` | 50k → 50k replace | growth ≤ 15 MiB |
-| `BlobShareIndex` multi-share | `memory_budget_blob_share_index_multi_share` | 10k hashes × 5 shares | growth ≤ 25 MiB |
-| Name-map index | `memory_budget_name_map_index_many_tiny_files` | 100k aliased names | growth ≤ 30 MiB |
-| Name-map cache | `memory_budget_name_map_cache_prime_many_tiny_files` | 100k aliased names | growth ≤ 32 MiB |
-| Sync-session progress maps | `memory_budget_read_sync_progress_released_on_stop` | 50 shares started and stopped | growth ≤ 8 MiB |
-| Projection-cache rebuild | `memory_budget_projection_cache_rebuild_many_streams` | 2k streams per kind | growth ≤ 64 MiB |
-| Whole-stream event replay | `memory_budget_event_replay_long_non_terminal_stream` | 20k events per stream, 5k edge streams | growth ≤ 64 MiB |
-| Trust discoverable corpus | `memory_budget_trust_discoverable_many_grants` | 50 rows × 200 grants | growth ≤ 32 MiB |
+| Component                    | Test                                                  | Workload                               | Budget          |
+| ---------------------------- | ----------------------------------------------------- | -------------------------------------- | --------------- |
+| Reconciler rename buffer     | `memory_budget_reconciler_rename_heavy`               | 10k files, 20% renames                 | peak ≤ 150 MiB  |
+| Reconciler low-memory config | `memory_budget_reconciler_low_memory_bounded`         | bounded rename buffer                  | peak ≤ 150 MiB  |
+| Mirror-state cursor          | `memory_budget_mirror_cursor_flat`                    | 100k entries                           | growth ≤ 20 MiB |
+| Reconciler from-cursor       | `memory_budget_reconciler_cursor_growth`              | 10k entries                            | growth ≤ 30 MiB |
+| `BlobShareIndex`             | `memory_budget_blob_share_index_100k`                 | 100k hashes                            | growth ≤ 40 MiB |
+| `BlobShareIndex` replacement | `memory_budget_blob_share_index_replace_no_leak`      | 50k → 50k replace                      | growth ≤ 15 MiB |
+| `BlobShareIndex` multi-share | `memory_budget_blob_share_index_multi_share`          | 10k hashes × 5 shares                  | growth ≤ 25 MiB |
+| Name-map index               | `memory_budget_name_map_index_many_tiny_files`        | 100k aliased names                     | growth ≤ 30 MiB |
+| Name-map cache               | `memory_budget_name_map_cache_prime_many_tiny_files`  | 100k aliased names                     | growth ≤ 32 MiB |
+| Sync-session progress maps   | `memory_budget_read_sync_progress_released_on_stop`   | 50 shares started and stopped          | growth ≤ 8 MiB  |
+| Projection-cache rebuild     | `memory_budget_projection_cache_rebuild_many_streams` | 2k streams per kind                    | growth ≤ 64 MiB |
+| Whole-stream event replay    | `memory_budget_event_replay_long_non_terminal_stream` | 20k events per stream, 5k edge streams | growth ≤ 64 MiB |
+| Trust discoverable corpus    | `memory_budget_trust_discoverable_many_grants`        | 50 rows × 200 grants                   | growth ≤ 32 MiB |
 
 Every budget is a round MiB ceiling above a measured value, and the measured value is recorded in the constant's comment. There is no fixed tolerance factor: a constant is set from its own measurement, and a measurement that sits well under its ceiling is a guard against a future regression rather than slack to spend.
 
@@ -207,11 +207,11 @@ Default-branch runs are batched: an external dispatcher fires one `workflow_disp
 
 A batch provisions the heavy suite only when its diff can affect it. `scripts/ci-changed-scopes.sh` classifies a run's changed paths — for a batch, everything merged since the last successful run on the branch; for a pull request, the diff against its base branch — into four scopes:
 
-| Scope | Covers | Provisions |
-| --- | --- | --- |
-| `backend` | Rust workspace sources, `Cargo.toml`/`Cargo.lock`, `rust-toolchain.toml`, `.cargo/` | integration leg + images |
-| `web` | the web package, `tests/`, the root package and lockfiles, node/turbo/ts/Playwright configs | integration leg + images |
-| `runtime` | compose files, `compose-e2e.env`, `packages/*/Dockerfile`, `.dockerignore` | docker leg only |
+| Scope       | Covers                                                                                                                                             | Provisions                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `backend`   | Rust workspace sources, `Cargo.toml`/`Cargo.lock`, `rust-toolchain.toml`, `.cargo/`                                                                | integration leg + images       |
+| `web`       | the web package, `tests/`, the root package and lockfiles, node/turbo/ts/Playwright configs                                                        | integration leg + images       |
+| `runtime`   | compose files, `compose-e2e.env`, `packages/*/Dockerfile`, `.dockerignore`                                                                         | docker leg only                |
 | `generated` | crate manifests and `Cargo.lock`, the committed OpenAPI files, `scripts/generate-openapi*` and the check's own scripts, root package and lockfiles | the pull-request artifact gate |
 
 `generated` is deliberately narrower than `backend`: proving the document stale costs a cold release build of the backend (9m 45s measured on the first pull-request run), so the pull request pays it only where the drift originates — crate metadata, the dependency resolution, the artifacts themselves, the generator and the check — and a source-only change stays with the batch, which runs the same check for the price of its own compile.
@@ -295,11 +295,11 @@ scripts/e2e-peers.sh run all
 
 Files: `scripts/e2e-peers.sh`
 
-| Command | What it covers |
-| --- | --- |
-| `run transitivity` | A owns a space, B joins read-only, B's re-share stays at the Read ceiling |
-| `run swarm` | A publishes, B mirrors, C joins both and downloads through the share stack |
-| `run all` | both scenarios; sizes the run to the peers they need |
+| Command                  | What it covers                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `run transitivity`       | A owns a space, B joins read-only, B's re-share stays at the Read ceiling       |
+| `run swarm`              | A publishes, B mirrors, C joins both and downloads through the share stack      |
+| `run all`                | both scenarios; sizes the run to the peers they need                            |
 | `up` / `status` / `down` | leave N peers running for manual poking, then stop them and verify the teardown |
 
 Each peer gets its own data directory, share/mirror root, HTTP port, Iroh UDP port and admin bearer token under one run root (`<root>/peers/<name>/{data,mirror}`). `down` sends SIGTERM, escalates to SIGKILL after `E2E_PEERS_SHUTDOWN_GRACE`, reports how many processes exited and how many still carry the run root in `/proc/<pid>/environ`, then removes the run root — a non-zero survivor or stray count fails the command. `--keep` keeps the run root for inspection, and `E2E_PEERS_BIN` points the harness at a static musl build to exercise the exact binary a hot-patch deploy ships.
@@ -421,12 +421,12 @@ pnpm test:e2e -- --trace on
 
 The vitest setup (`environment: "node"`) supports testing pure TypeScript logic:
 
-| Category | Example Files | What to Test |
-| --- | --- | --- |
-| API clients | `api.test.ts`, `api-rest.test.ts` | Request/response mapping, error handling |
-| Utilities | `formatters.test.ts`, `polling.test.ts` | Pure functions, timer behavior |
-| Cache logic | `cacheUtils.test.ts`, `mutationPolicies.test.ts` | Invalidation rules, optimistic updates |
-| Mount utils | `mountUtils.test.ts` | Path resolution, filtering |
+| Category    | Example Files                                    | What to Test                             |
+| ----------- | ------------------------------------------------ | ---------------------------------------- |
+| API clients | `api.test.ts`, `api-rest.test.ts`                | Request/response mapping, error handling |
+| Utilities   | `formatters.test.ts`, `polling.test.ts`          | Pure functions, timer behavior           |
+| Cache logic | `cacheUtils.test.ts`, `mutationPolicies.test.ts` | Invalidation rules, optimistic updates   |
+| Mount utils | `mountUtils.test.ts`                             | Path resolution, filtering               |
 
 ### Hook Testing Pattern
 
@@ -457,8 +457,8 @@ describe("useShares logic", () => {
 
 ### Naming Conventions
 
-| Pattern | Location |
-| --- | --- |
-| `*.test.ts` | Co-located with source: `src/client/utils/formatters.test.ts` |
+| Pattern               | Location                                                      |
+| --------------------- | ------------------------------------------------------------- |
+| `*.test.ts`           | Co-located with source: `src/client/utils/formatters.test.ts` |
 | `__tests__/*.test.ts` | Subdirectory: `src/client/utils/__tests__/mountUtils.test.ts` |
-| `*.spec.ts` | Root-level E2E: `test_search_ui.spec.ts` |
+| `*.spec.ts`           | Root-level E2E: `test_search_ui.spec.ts`                      |

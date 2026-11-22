@@ -20,14 +20,14 @@ The name is `.kinhive-select`, not `.kinhiveignore`. That file already means "do
 
 ## Current behavior (verified on `main` @ `eba657b`)
 
-| Concept | Location | Behavior |
-| --- | --- | --- |
-| Ignore parser | `packages/backend/src/fs/ignore_patterns.rs:56` | `IgnoreRules::parse` — gitignore syntax, reused verbatim for the selection. |
-| Projection kinds | `packages/backend/src/store/mirror_state/mod.rs:19` | `Mirrored`, `LocalExtra`, `Unknown`. The cursor reads `path_kind = 'mirrored'` only (`:160`, `:188`). |
-| Plan | `packages/backend/src/services/share_service.rs:447` | Rebuilt from the document every cycle, so inclusion can be decided from the current file with no cursor to rewind. |
-| Provider registration | `packages/backend/src/services/share_service.rs:415` | `register_batch` registers every manifest hash for every granted peer — "has the manifest ⇒ has the blob". |
-| Fetch | `packages/backend/src/sync/multi_source_download.rs:181` | Providers from the registry, trust-filtered; a failure is recorded in the per-provider retry ledger. |
-| Missing-entry answer | iroh-blobs 0.103.1 `provider.rs:412-424` | `export_bao_impl` answers `NotFound`; `HandleGetError::code()` maps everything but `ClientError` to `ERR_INTERNAL`. |
+| Concept               | Location                                                 | Behavior                                                                                                            |
+| --------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Ignore parser         | `packages/backend/src/fs/ignore_patterns.rs:56`          | `IgnoreRules::parse` — gitignore syntax, reused verbatim for the selection.                                         |
+| Projection kinds      | `packages/backend/src/store/mirror_state/mod.rs:19`      | `Mirrored`, `LocalExtra`, `Unknown`. The cursor reads `path_kind = 'mirrored'` only (`:160`, `:188`).               |
+| Plan                  | `packages/backend/src/services/share_service.rs:447`     | Rebuilt from the document every cycle, so inclusion can be decided from the current file with no cursor to rewind.  |
+| Provider registration | `packages/backend/src/services/share_service.rs:415`     | `register_batch` registers every manifest hash for every granted peer — "has the manifest ⇒ has the blob".          |
+| Fetch                 | `packages/backend/src/sync/multi_source_download.rs:181` | Providers from the registry, trust-filtered; a failure is recorded in the per-provider retry ledger.                |
+| Missing-entry answer  | iroh-blobs 0.103.1 `provider.rs:412-424`                 | `export_bao_impl` answers `NotFound`; `HandleGetError::code()` maps everything but `ClientError` to `ERR_INTERNAL`. |
 
 ## Requirements
 

@@ -21,15 +21,15 @@ Both vectors are the same shape — a per-item structure with no maximum — and
 
 ## Current behavior (verified on `fix/389-fetch-cause-and-error-phase` @ `7ea20ad`)
 
-| Concept | Location | Behavior |
-| --- | --- | --- |
-| Whole-blob materialisation | `packages/backend/src/sync/multi_source_download.rs:170` | `get_bytes_multi_source` returns the blob as `Bytes` after the fetch, so the store's copy is read back into RAM a second time. |
-| Batch accumulation | `packages/backend/src/services/share_service.rs:475` | Every fetched file is pushed into `apply_batch: Vec<FsApplyWork>` before one blocking apply; the batch is bounded by item count only, never by bytes. |
-| Apply payload | `packages/backend/src/sync/apply.rs:21` | `FsApplyWork { bytes: Option<Bytes> }` holds the whole file in the work item, so peak = sum of the batch's file sizes. |
-| Write path | `packages/backend/src/sync/safe_root.rs:200` | `write_atomic` takes `&[u8]`; there is no streaming variant, so even a single large file is written from a fully resident buffer. |
-| Per-provider retry state | `packages/backend/src/store/content_provider_registry.rs:180` | `DownloadStatsTracker` keeps one `ProviderStatsInner` per provider id forever, with no cap and no eviction. |
-| Provider redial | `packages/backend/src/sync/multi_source_download.rs:229` | `fetch` walks every trusted provider on every cycle with no memory of previous failures, so a dead peer is dialled again on the next tick. |
-| Supervisor redial | `packages/backend/src/handlers/join_pipeline.rs:517` | The doc-sync supervisor re-dials ticket peers on a backoff capped at 60 s, per Space, forever. |
+| Concept                    | Location                                                      | Behavior                                                                                                                                              |
+| -------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Whole-blob materialisation | `packages/backend/src/sync/multi_source_download.rs:170`      | `get_bytes_multi_source` returns the blob as `Bytes` after the fetch, so the store's copy is read back into RAM a second time.                        |
+| Batch accumulation         | `packages/backend/src/services/share_service.rs:475`          | Every fetched file is pushed into `apply_batch: Vec<FsApplyWork>` before one blocking apply; the batch is bounded by item count only, never by bytes. |
+| Apply payload              | `packages/backend/src/sync/apply.rs:21`                       | `FsApplyWork { bytes: Option<Bytes> }` holds the whole file in the work item, so peak = sum of the batch's file sizes.                                |
+| Write path                 | `packages/backend/src/sync/safe_root.rs:200`                  | `write_atomic` takes `&[u8]`; there is no streaming variant, so even a single large file is written from a fully resident buffer.                     |
+| Per-provider retry state   | `packages/backend/src/store/content_provider_registry.rs:180` | `DownloadStatsTracker` keeps one `ProviderStatsInner` per provider id forever, with no cap and no eviction.                                           |
+| Provider redial            | `packages/backend/src/sync/multi_source_download.rs:229`      | `fetch` walks every trusted provider on every cycle with no memory of previous failures, so a dead peer is dialled again on the next tick.            |
+| Supervisor redial          | `packages/backend/src/handlers/join_pipeline.rs:517`          | The doc-sync supervisor re-dials ticket peers on a backoff capped at 60 s, per Space, forever.                                                        |
 
 The measured climb is the sum of those: each cycle creates a fresh connection attempt and a fresh `Bytes` buffer per unreachable peer, and nothing in the fetch path remembers that the peer failed.
 

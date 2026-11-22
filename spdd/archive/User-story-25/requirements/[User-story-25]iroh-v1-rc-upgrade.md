@@ -54,14 +54,14 @@ As a backend maintainer, I want to upgrade from Iroh 0.98.x to v1.0.0-rc.0 (and 
 
 ## Affected Files
 
-| File | APIs Used |
-| --- | --- |
-| `src/auth.rs` | `EndpointHooks`, `ConnectionInfo`→`Connection`, `AfterHandshakeOutcome` |
-| `src/lib.rs` | `Endpoint::builder(presets::N0)`, `Router`, ALPN constants, `FsStore`, `Docs::persistent`, `Gossip::builder` |
-| `src/fs/watcher.rs` | `iroh_docs::{NamespaceId, AuthorId, api::DocsApi, api::Doc, store::Query}` |
-| `src/services/peer_service.rs` | `iroh::EndpointId::from_str`, `iroh_docs::NamespaceId::from_str` |
-| `src/services/share_service.rs` | `iroh_blobs::{api::Store, Hash}`, `iroh_docs::{api::DocsApi, api::Doc, store::Query}` |
-| `src/protocol/entitlement_claim.rs` | `Connection`, ALPN handling |
+| File                                | APIs Used                                                                                                    |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `src/auth.rs`                       | `EndpointHooks`, `ConnectionInfo`→`Connection`, `AfterHandshakeOutcome`                                      |
+| `src/lib.rs`                        | `Endpoint::builder(presets::N0)`, `Router`, ALPN constants, `FsStore`, `Docs::persistent`, `Gossip::builder` |
+| `src/fs/watcher.rs`                 | `iroh_docs::{NamespaceId, AuthorId, api::DocsApi, api::Doc, store::Query}`                                   |
+| `src/services/peer_service.rs`      | `iroh::EndpointId::from_str`, `iroh_docs::NamespaceId::from_str`                                             |
+| `src/services/share_service.rs`     | `iroh_blobs::{api::Store, Hash}`, `iroh_docs::{api::DocsApi, api::Doc, store::Query}`                        |
+| `src/protocol/entitlement_claim.rs` | `Connection`, ALPN handling                                                                                  |
 
 ## Implementation Plan
 

@@ -1,12 +1,12 @@
 # REASONS Canvas — Continuous Authorization Enforcement (Phase 2)
 
-| Field | Value |
-| --- | --- |
-| **Feature** | [User-story-6] Continuous Authorization Enforcement — Phase 2 |
-| **Scope** | Periodic re-validation: automatic entitlement expiry cascade via background enforcement loop |
-| **Owner** | Agent |
-| **Status** | Implemented |
-| **Created** | 2025-07-04 |
+| Field       | Value                                                                                        |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| **Feature** | [User-story-6] Continuous Authorization Enforcement — Phase 2                                |
+| **Scope**   | Periodic re-validation: automatic entitlement expiry cascade via background enforcement loop |
+| **Owner**   | Agent                                                                                        |
+| **Status**  | Implemented                                                                                  |
+| **Created** | 2025-07-04                                                                                   |
 
 ---
 
@@ -25,14 +25,14 @@ Source: `requirements/[User-story-6]continuous-authorization-enforcement.md`
 
 ## E — Entry Points
 
-| Layer | File | Change |
-| --- | --- | --- |
-| Store | `src/store/entitlement_store.rs` | Added `expire_due_entitlements_returning_ids()` — returns IDs of expired entitlements |
-| Store | `src/store/activity.rs` | Added `EntitlementExpired` variant to `ActivityEventKind` |
-| Service | `src/services/peer_service.rs` | Added `enforce_authorization_once()` + `start_authorization_enforcement_loop()` |
-| App | `src/lib.rs` | Wires enforcement loop into `ServerHandles`; aborts on shutdown |
-| Tests | `tests/api.rs` | Added `entitlement_expiry_cascades_grants_via_enforcement` |
-| Spec | `specs/authorization.md` | Added § Periodic Authorization Enforcement |
+| Layer   | File                             | Change                                                                                |
+| ------- | -------------------------------- | ------------------------------------------------------------------------------------- |
+| Store   | `src/store/entitlement_store.rs` | Added `expire_due_entitlements_returning_ids()` — returns IDs of expired entitlements |
+| Store   | `src/store/activity.rs`          | Added `EntitlementExpired` variant to `ActivityEventKind`                             |
+| Service | `src/services/peer_service.rs`   | Added `enforce_authorization_once()` + `start_authorization_enforcement_loop()`       |
+| App     | `src/lib.rs`                     | Wires enforcement loop into `ServerHandles`; aborts on shutdown                       |
+| Tests   | `tests/api.rs`                   | Added `entitlement_expiry_cascades_grants_via_enforcement`                            |
+| Spec    | `specs/authorization.md`         | Added § Periodic Authorization Enforcement                                            |
 
 ---
 

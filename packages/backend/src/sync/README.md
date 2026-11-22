@@ -131,13 +131,13 @@ if let Some(progress) = state.read_sync.get_progress(&share_id).await {
 
 Each sync cycle goes through well-defined phases:
 
-| Phase | Purpose | Duration | Notes |
-| --- | --- | --- | --- |
-| `discovering-local-state` | Scan local files to detect pre-existing collisions | ~10ms–1s | Sync blocks here if tree is large |
-| `fetching-manifest` | Fetch shared file list from peer | ~100ms–10s | Network I/O; May retry if peer slow |
-| `applying-plan` | Execute reconciliation plan (FS ops) | ~100ms–30s | Single `spawn_blocking` call |
-| `completed` | Sync succeeded | (final state) | Can return to start on next interval |
-| `error` | Fatal error occurred | (final state) | Logged; next interval will retry |
+| Phase                     | Purpose                                            | Duration      | Notes                                |
+| ------------------------- | -------------------------------------------------- | ------------- | ------------------------------------ |
+| `discovering-local-state` | Scan local files to detect pre-existing collisions | ~10ms–1s      | Sync blocks here if tree is large    |
+| `fetching-manifest`       | Fetch shared file list from peer                   | ~100ms–10s    | Network I/O; May retry if peer slow  |
+| `applying-plan`           | Execute reconciliation plan (FS ops)               | ~100ms–30s    | Single `spawn_blocking` call         |
+| `completed`               | Sync succeeded                                     | (final state) | Can return to start on next interval |
+| `error`                   | Fatal error occurred                               | (final state) | Logged; next interval will retry     |
 
 ## Error Handling
 

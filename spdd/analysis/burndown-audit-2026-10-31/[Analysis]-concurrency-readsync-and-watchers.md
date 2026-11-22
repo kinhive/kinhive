@@ -4,12 +4,12 @@ Repo: `<data-dir>/home/kinhive` (HEAD, read-only). Paths relative to `packages/b
 
 ## 1. Lock inventory and ordering (summary)
 
-| Lock | Defined | Held across `.await`? | Nested with |
-| --- | --- | --- | --- |
-| `ReadSyncManager.tasks` / `.progress` / `.event_progress` (tokio Mutex) | `sync/progress.rs:49-56` | No (each method takes exactly one, short) | none |
-| `WatcherManager.watchers` (tokio Mutex) | `fs/watcher.rs:424-429` | **Yes**: `create_dir_all().await` + blocking notify setup (`fs/watcher.rs:482-505`) | none |
-| `AppState.activity_store` (tokio Mutex) | `lib.rs:117`, used only `lib.rs:265,272` | No | none |
-| `claim_locks` map + per-ticket `Mutex<()>` | `protocol/entitlement_claim.rs:103,130-137,164-165` | Per-ticket guard held across SQLite awaits (intended) | map lock released before ticket lock is taken (guard dies inside `claim_lock`) |
+| Lock                                                                    | Defined                                             | Held across `.await`?                                                               | Nested with                                                                    |
+| ----------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `ReadSyncManager.tasks` / `.progress` / `.event_progress` (tokio Mutex) | `sync/progress.rs:49-56`                            | No (each method takes exactly one, short)                                           | none                                                                           |
+| `WatcherManager.watchers` (tokio Mutex)                                 | `fs/watcher.rs:424-429`                             | **Yes**: `create_dir_all().await` + blocking notify setup (`fs/watcher.rs:482-505`) | none                                                                           |
+| `AppState.activity_store` (tokio Mutex)                                 | `lib.rs:117`, used only `lib.rs:265,272`            | No                                                                                  | none                                                                           |
+| `claim_locks` map + per-ticket `Mutex<()>`                              | `protocol/entitlement_claim.rs:103,130-137,164-165` | Per-ticket guard held across SQLite awaits (intended)                               | map lock released before ticket lock is taken (guard dies inside `claim_lock`) |
 
 **Verdict on deadlocks:** no lock-ordering cycle exists at HEAD. Nothing acquires two of these locks at once: `record_activity` (lib.rs:258-268) takes only `activity_store`; `EntitlementClaimHandler` has no `AppState` and never touches `activity_store`; ReadSyncManager methods never nest their three mutexes. Invariant to keep: **L1 — never hold `activity_store`, `watchers`, `tasks`, or a claim guard while acquiring another of these.** The real problems are races and lifecycle leaks, below.
 

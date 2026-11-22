@@ -150,13 +150,13 @@ When a joiner calls `shareJoin` with an `entitlementId`:
 
 `exhausted` is a derived predicate (`use_count >= max_uses`), not a `TicketStatus` variant. The exhaustion-vs-expiry rule (AUTH-004): exhaustion gates new claims only; expiry additionally cascades into grant revocation. The `restart` column restores state by event replay (§ "Whitelist and Trust Persistence"; `rebuild_blob_share_index` in `packages/backend/src/services/share_service/sync_registration.rs`).
 
-| State | `claim` | `sweep-tick` | `restart` | `grant-lookup` |
-| --- | --- | --- | --- | --- |
-| `pending` | First claim binds the grantee and emits a grant for the binding winner — `claim_security.rs`, `entitlement_tests.rs` | An unbound row waits for its link deadline, which only reads as expired; a bound row's lapsed `ExpiresAfter` cascades once — `api_grants::bound_pending_entitlement_past_access_window_cascades_once`, `api_invites.rs` | Rebuilt verbatim by replay — `api_authorization.rs`, `entitlement_tests.rs` | No grant exists, so the blob is denied — `blob_auth_security.rs` |
-| `claimed` | A claim by another node is rejected (AUTH-002); the bound grantee rejoins — `claim_security.rs`, `api_authorization.rs` | Nothing until the deadline; then the expiry cascade — `api_grants.rs` | Grant and whitelist rebuilt from events — `api_authorization.rs` | Allowed while the projected grant survives — `blob_auth_security.rs` |
-| `exhausted` | An unbound node is denied at the policy gate (AUTH-004); the bound grantee's rejoin passes uncapped (CONFORM-003) — `claim_security.rs` | Nothing: exhaustion is not expiry (AUTH-004) — `domain::ticket_policy::tests` | `use_count` survives replay, still exhausted — `entitlement_tests.rs` | Existing grants stay valid — `blob_auth_security.rs` |
-| `expired` | Denied (AUTH-001) — `claim_security.rs`, `join_pipeline_tests.rs` | An elapsed access deadline is swept and its grants revoked; a lapsed link writes nothing — `api_grants.rs` | Replayed as `expired`, grants stay revoked — `api_authorization.rs` | Denied once the sweep revoked the grant — `api_grants.rs` |
-| `revoked` | Denied (AUTH-001) — `api_authorization.rs`, `e2e_sync.rs` | Owner-driven; the sweep enforces the pending grant revocations — `api_grants.rs` | `Revoked` and `GrantRevoked` survive replay — `api_authorization.rs` | Denied — the grant was revoked with it — `api_grants.rs` |
+| State       | `claim`                                                                                                                                 | `sweep-tick`                                                                                                                                                                                                            | `restart`                                                                   | `grant-lookup`                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `pending`   | First claim binds the grantee and emits a grant for the binding winner — `claim_security.rs`, `entitlement_tests.rs`                    | An unbound row waits for its link deadline, which only reads as expired; a bound row's lapsed `ExpiresAfter` cascades once — `api_grants::bound_pending_entitlement_past_access_window_cascades_once`, `api_invites.rs` | Rebuilt verbatim by replay — `api_authorization.rs`, `entitlement_tests.rs` | No grant exists, so the blob is denied — `blob_auth_security.rs`     |
+| `claimed`   | A claim by another node is rejected (AUTH-002); the bound grantee rejoins — `claim_security.rs`, `api_authorization.rs`                 | Nothing until the deadline; then the expiry cascade — `api_grants.rs`                                                                                                                                                   | Grant and whitelist rebuilt from events — `api_authorization.rs`            | Allowed while the projected grant survives — `blob_auth_security.rs` |
+| `exhausted` | An unbound node is denied at the policy gate (AUTH-004); the bound grantee's rejoin passes uncapped (CONFORM-003) — `claim_security.rs` | Nothing: exhaustion is not expiry (AUTH-004) — `domain::ticket_policy::tests`                                                                                                                                           | `use_count` survives replay, still exhausted — `entitlement_tests.rs`       | Existing grants stay valid — `blob_auth_security.rs`                 |
+| `expired`   | Denied (AUTH-001) — `claim_security.rs`, `join_pipeline_tests.rs`                                                                       | An elapsed access deadline is swept and its grants revoked; a lapsed link writes nothing — `api_grants.rs`                                                                                                              | Replayed as `expired`, grants stay revoked — `api_authorization.rs`         | Denied once the sweep revoked the grant — `api_grants.rs`            |
+| `revoked`   | Denied (AUTH-001) — `api_authorization.rs`, `e2e_sync.rs`                                                                               | Owner-driven; the sweep enforces the pending grant revocations — `api_grants.rs`                                                                                                                                        | `Revoked` and `GrantRevoked` survive replay — `api_authorization.rs`        | Denied — the grant was revoked with it — `api_grants.rs`             |
 
 ## § Self-Join Rejection
 
@@ -170,17 +170,17 @@ Self-join rejection is the check named by the AUTH-014 order of checks below. A 
 
 <!-- Informed by: spdd/analysis/03-connection-security-design.md -->
 
-| Property | Guarantee |
-| --- | --- |
-| Node binding | Entitlement binds to exactly one nodeId on first claim |
-| Claim atomicity | Concurrent claims for one issued ticket serialize; only the binding winner gets a grant |
-| Replay resistance | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse |
-| Independent revocation | Each entitlement can be revoked individually |
-| Cascade revocation | Revoking a ticket cascades to all its entitlements |
-| Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement |
-| Cedar policy scoping | Each entitlement carries its own Cedar policy, evaluated per-join |
-| Ticket policy gating | The issued ticket's own policy gates every claim on both entry points, judged against the projected consumer count (AUTH-019) |
-| Ticket binding | Entitlement is verified to belong to the ticket being joined |
+| Property               | Guarantee                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Node binding           | Entitlement binds to exactly one nodeId on first claim                                                                        |
+| Claim atomicity        | Concurrent claims for one issued ticket serialize; only the binding winner gets a grant                                       |
+| Replay resistance      | Same nodeId can rejoin (within max_uses); different nodeId cannot reuse                                                       |
+| Independent revocation | Each entitlement can be revoked individually                                                                                  |
+| Cascade revocation     | Revoking a ticket cascades to all its entitlements                                                                            |
+| Transport independence | Raw ticket duplication is harmless — authorization requires a valid entitlement                                               |
+| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join                                                             |
+| Ticket policy gating   | The issued ticket's own policy gates every claim on both entry points, judged against the projected consumer count (AUTH-019) |
+| Ticket binding         | Entitlement is verified to belong to the ticket being joined                                                                  |
 
 - **AUTH-014.** Redeeming a local invite MUST reject, with `403 entitlement does not belong to this ticket`, any ticket record whose space differs from the invite's `spaceId` — whether the record was resolved by the rebuilt ticket string or through the invite's entitlement — before any ticket-status, Cedar or self-join check. Bound tests: `share_join_rejects_entitlement_from_different_ticket`, `share_join_rejects_entitlement_from_different_space_when_ticket_string_differs` (`packages/backend/tests/api_authorization.rs`), `step1_rejects_entitlement_fallback_for_another_space` (`packages/backend/tests/join_pipeline_tests.rs`). <!-- invariant: AUTH-014 -->
 

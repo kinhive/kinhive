@@ -199,14 +199,14 @@ Every test prints its measurement to stderr (`eprintln!`), which nextest surface
 
 ### Measured on this branch (debug binary)
 
-| Area | Workload | Measured | Budget |
-| --- | --- | --- | --- |
-| C3 manifest | 100k entries, matching tracked state | peak 131 MB, growth 20.3 MB | peak 256 MB, growth 96 MB |
-| C2 idle node | 50 spaces from 50 distinct peers | peak 89.5 MB, growth 24.1 MB (494 KiB/space) | peak 128 MB, 1 MB/space |
-| Sync progress maps | 50 shares started and stopped | growth 5.5 MB, both maps still 50 entries | growth 8 MB |
-| Projection rebuild | 2k streams per kind, 4 events each | growth 5.9 MB | growth 64 MB |
-| Event replay | 20k events per stream, 5k edge streams | growth 10.8 MB | growth 64 MB |
-| Trust discoverable | 50 rows × 200 grants | growth 1.6 MB | growth 32 MB |
+| Area               | Workload                               | Measured                                     | Budget                    |
+| ------------------ | -------------------------------------- | -------------------------------------------- | ------------------------- |
+| C3 manifest        | 100k entries, matching tracked state   | peak 131 MB, growth 20.3 MB                  | peak 256 MB, growth 96 MB |
+| C2 idle node       | 50 spaces from 50 distinct peers       | peak 89.5 MB, growth 24.1 MB (494 KiB/space) | peak 128 MB, 1 MB/space   |
+| Sync progress maps | 50 shares started and stopped          | growth 5.5 MB, both maps still 50 entries    | growth 8 MB               |
+| Projection rebuild | 2k streams per kind, 4 events each     | growth 5.9 MB                                | growth 64 MB              |
+| Event replay       | 20k events per stream, 5k edge streams | growth 10.8 MB                               | growth 64 MB              |
+| Trust discoverable | 50 rows × 200 grants                   | growth 1.6 MB                                | growth 32 MB              |
 
 The sync-progress measurement is the one area that reproduces the analysis's finding: `stop_doc` releases the task handle and leaves both per-share maps populated, so a node that joins and leaves spaces keeps one entry per share it has ever synced. The test bounds the residual growth and prints the map sizes; the pruning fix is a linked follow-up issue, not part of this PR.
 

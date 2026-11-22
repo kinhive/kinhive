@@ -20,12 +20,12 @@ Resolution: the 15 s tier sweeps a bounded set of folders — the rendered rows 
 
 Request budget at 20 folders, worst case:
 
-| Tier | Requests per tick | Interval | Rate |
-| --- | --- | --- | --- |
-| fast: nodeInfo, peers, activity, sharesList | 4 | 5 s | 0.80 req/s |
-| slow: issued + joined invites | 2 | 15 s | 0.13 req/s |
-| slow: sweep, 6 folders × 3 endpoints | 18 | 15 s | 1.20 req/s |
-| **total** |  |  | **≈ 2.13 req/s** |
+| Tier                                        | Requests per tick | Interval | Rate             |
+| ------------------------------------------- | ----------------- | -------- | ---------------- |
+| fast: nodeInfo, peers, activity, sharesList | 4                 | 5 s      | 0.80 req/s       |
+| slow: issued + joined invites               | 2                 | 15 s     | 0.13 req/s       |
+| slow: sweep, 6 folders × 3 endpoints        | 18                | 15 s     | 1.20 req/s       |
+| **total**                                   |                   |          | **≈ 2.13 req/s** |
 
 Under the ~3 req/s bound with headroom. `useMounts` keeps its own 15 s poll (0.07 req/s) because the share and join forms need it and it is not a home-page concern.
 
@@ -66,11 +66,11 @@ The network view's "role" column (shared by me / joined) has no field on `Share`
 
 ## Files
 
-| Area | File |
-| --- | --- |
-| derivation, pure | `packages/web/src/client/home/attentionQueue.mts`, `home/swarmSummary.mts` |
-| polling owner | `packages/web/src/client/home/homeSummaryStore.mts` |
-| components | `components/AttentionQueue.tsrx`, `components/SwarmChip.tsrx`, `components/NetworkView.tsrx` |
-| wiring | `App.tsrx`, `OverviewTab.tsrx`, `navigation.mts`, `types.mts`, `i18n/{en,pl}.mts` |
+| Area             | File                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| derivation, pure | `packages/web/src/client/home/attentionQueue.mts`, `home/swarmSummary.mts`                    |
+| polling owner    | `packages/web/src/client/home/homeSummaryStore.mts`                                           |
+| components       | `components/AttentionQueue.tsrx`, `components/SwarmChip.tsrx`, `components/NetworkView.tsrx`  |
+| wiring           | `App.tsrx`, `OverviewTab.tsrx`, `navigation.mts`, `types.mts`, `i18n/{en,pl}.mts`             |
 | shared component | `SharePeerList.tsrx` — `onRevoke` becomes optional so the network view can reuse it read-only |
-| contract | `specs/ui-components.md` § "Attention Queue", § "Swarm Chip", § "Network View" |
+| contract         | `specs/ui-components.md` § "Attention Queue", § "Swarm Chip", § "Network View"                |

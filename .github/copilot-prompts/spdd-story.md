@@ -447,13 +447,13 @@ High-level feature requirements often describe complex capabilities that cannot 
 
 **Separation of Concerns across the SPDD Pipeline**:
 
-| Concern | `/spdd-story` | `/spdd-analysis` | `/spdd-reasons-canvas` |
-| --- | --- | --- | --- |
-| Audience | PO, Scrum Master, QA | Dev Team, Architect | Dev Team |
-| Language | Business language | Strategic / conceptual | Technical / implementation |
-| Focus | "What to build & for whom" | "What & Why in codebase context" | "How to build it" |
-| Scope | Feature decomposition, story boundaries | Domain concepts, design direction, risks | Entity models, architecture, operations |
-| ACs | Business scenarios with concrete data | AC coverage & gap analysis | Safeguards with specific metrics |
-| Technical depth | None — out of scope | Strategic (trade-offs, approach) | Full (code structure, error formats, P99) |
-| Codebase access | None (only reads the issue backlog) | Deep concept-driven exploration | Full exploration for implementation |
-| Output | `type:story` issue | `spdd/analysis/*-[Analysis]-*.md` | `spdd/prompt/*.md` (REASONS Canvas) |
+| Concern         | `/spdd-story`                           | `/spdd-analysis`                         | `/spdd-reasons-canvas`                    |
+| --------------- | --------------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| Audience        | PO, Scrum Master, QA                    | Dev Team, Architect                      | Dev Team                                  |
+| Language        | Business language                       | Strategic / conceptual                   | Technical / implementation                |
+| Focus           | "What to build & for whom"              | "What & Why in codebase context"         | "How to build it"                         |
+| Scope           | Feature decomposition, story boundaries | Domain concepts, design direction, risks | Entity models, architecture, operations   |
+| ACs             | Business scenarios with concrete data   | AC coverage & gap analysis               | Safeguards with specific metrics          |
+| Technical depth | None — out of scope                     | Strategic (trade-offs, approach)         | Full (code structure, error formats, P99) |
+| Codebase access | None (only reads the issue backlog)     | Deep concept-driven exploration          | Full exploration for implementation       |
+| Output          | `type:story` issue                      | `spdd/analysis/*-[Analysis]-*.md`        | `spdd/prompt/*.md` (REASONS Canvas)       |

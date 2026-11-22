@@ -22,10 +22,10 @@ flowchart TD
   C2 --> SJ[400 self-join / continue join]
 ```
 
-| Path | When | Record | Cross-ticket check | Outcome (test) |
-| --- | --- | --- | --- | --- |
-| by-string | issuance and invite address snapshots match | ticket B | effective | 403 |
-| fallback | snapshots differ (address set changed) | ticket A | vacuous | 400 self-join |
+| Path      | When                                        | Record   | Cross-ticket check | Outcome (test) |
+| --------- | ------------------------------------------- | -------- | ------------------ | -------------- |
+| by-string | issuance and invite address snapshots match | ticket B | effective          | 403            |
+| fallback  | snapshots differ (address set changed)      | ticket A | vacuous            | 400 self-join  |
 
 ## Mechanism
 
@@ -39,11 +39,11 @@ The card's hypothesis holds: the 400 is the self-join rejection reached via the 
 
 ## Options
 
-| Option | Deterministic | Keeps address-drift tolerance | Change size |
-| --- | --- | --- | --- |
-| A. Compare the resolved record's `share_id` to invite space_id | yes | yes | small |
-| B. Drop the fallback | yes | no (legit invites break) | small |
-| C. Match tickets by namespace instead of full string | yes | yes | larger |
+| Option                                                         | Deterministic | Keeps address-drift tolerance | Change size |
+| -------------------------------------------------------------- | ------------- | ----------------------------- | ----------- |
+| A. Compare the resolved record's `share_id` to invite space_id | yes           | yes                           | small       |
+| B. Drop the fallback                                           | yes           | no (legit invites break)      | small       |
+| C. Match tickets by namespace instead of full string           | yes           | yes                           | larger      |
 
 Choice: A. Within one space a swapped entitlement is equivalent to presenting that entitlement's own invite, so the space is the identity that matters.
 

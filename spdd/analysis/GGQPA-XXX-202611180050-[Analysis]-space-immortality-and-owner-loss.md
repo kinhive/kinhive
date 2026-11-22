@@ -1,13 +1,13 @@
 # Analysis: Space immortality and owner loss — torrent-style availability vs owner-rooted authority
 
-| Field | Value |
-| --- | --- |
-| ID | GGQPA-XXX-202611180050 |
-| Date | 2026-11-18 |
-| Type | Analysis |
-| Title | Space immortality and owner loss — torrent-style availability vs owner-rooted Space |
-| Status | Active — owner picked the frozen Space; details deferred to #539 |
-| Stacked on | R8 (`GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md`, PR #523) |
+| Field      | Value                                                                               |
+| ---------- | ----------------------------------------------------------------------------------- |
+| ID         | GGQPA-XXX-202611180050                                                              |
+| Date       | 2026-11-18                                                                          |
+| Type       | Analysis                                                                            |
+| Title      | Space immortality and owner loss — torrent-style availability vs owner-rooted Space |
+| Status     | Active — owner picked the frozen Space; details deferred to #539                    |
+| Stacked on | R8 (`GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md`, PR #523)       |
 
 ## Status
 
@@ -36,29 +36,29 @@ Code citations are `file:line` in this worktree. BitTorrent claims cite BEP numb
 
 ## 2. Linked Work
 
-| Item | Relevance |
-| --- | --- |
-| R8 (PR #523, this branch) | The owner-rooted plan this analysis stresses: § 5.3–5.4 concepts & P-CAP rules, § 6.5.15 owner devices, § 10.18 loss/destruction matrix, § 11.5 root & recovery kit, § 12 co-ownership rejection, § 14.1/14.6/14.7 identity, fetch rule, invariants, § 14.8 deferred replica |
-| Story 99 — issue #213 (`state:draft`) | Provider persistence when the origin departs; "Chorrent" — every downloader becomes a seeder |
-| Story 86 — issue #200 | Purge end-to-end (Stories 86/91 settle purge consent with #213) |
-| Story 91 — issue #205 | Peer-side policy for propagated destructive operations |
-| Story 17 — issue #135 | Backup Space model |
-| Story 70 — issue #185 | Three-peer swarm scenarios |
-| Story 251 — issue #251 | Blob GC after purge |
-| R6 (in R8 § 12) | Split kit already named a **succession tool**; co-ownership rejected as a requirement, gated before Phase 4 |
-| P2/P3 (R8 § 6.7, § 14.8) | E2EE plans and deferred replica work |
+| Item                                  | Relevance                                                                                                                                                                                                                                                                    |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R8 (PR #523, this branch)             | The owner-rooted plan this analysis stresses: § 5.3–5.4 concepts & P-CAP rules, § 6.5.15 owner devices, § 10.18 loss/destruction matrix, § 11.5 root & recovery kit, § 12 co-ownership rejection, § 14.1/14.6/14.7 identity, fetch rule, invariants, § 14.8 deferred replica |
+| Story 99 — issue #213 (`state:draft`) | Provider persistence when the origin departs; "Chorrent" — every downloader becomes a seeder                                                                                                                                                                                 |
+| Story 86 — issue #200                 | Purge end-to-end (Stories 86/91 settle purge consent with #213)                                                                                                                                                                                                              |
+| Story 91 — issue #205                 | Peer-side policy for propagated destructive operations                                                                                                                                                                                                                       |
+| Story 17 — issue #135                 | Backup Space model                                                                                                                                                                                                                                                           |
+| Story 70 — issue #185                 | Three-peer swarm scenarios                                                                                                                                                                                                                                                   |
+| Story 251 — issue #251                | Blob GC after purge                                                                                                                                                                                                                                                          |
+| R6 (in R8 § 12)                       | Split kit already named a **succession tool**; co-ownership rejected as a requirement, gated before Phase 4                                                                                                                                                                  |
+| P2/P3 (R8 § 6.7, § 14.8)              | E2EE plans and deferred replica work                                                                                                                                                                                                                                         |
 
 ## 3. What BitTorrent actually guarantees
 
 ### 3.1 Protocol facts
 
-| Fact | BEP |
-| --- | --- |
-| v1 infohash = SHA-1 over the **bencoded `info` dict** only — `piece length`, `pieces` (concatenated per-piece SHA-1), `name`, and `length`/`files`. The announce URL, announce-list, comment, created-by and `url-list` live in the metainfo file **outside** `info` — they are not covered by the infohash and can change without renaming the torrent | BEP 3 |
-| v2: SHA-256 infohash; per-file Merkle trees over 16 KiB blocks; `piece layers` delivered by peers; hybrid torrents carry both formats and join **two swarms** under two infohashes | BEP 52 |
-| DHT is a Kademlia **rendezvous** — it maps infohash → peer addresses. It stores pointers, not bytes; it is not a persistence layer | BEP 5 |
-| Mutable torrents exist: BEP 44 DHT mutable items (Ed25519 `k` + `salt` + `seq` + `sig`, ≤ ~1 KB) hold `{"ih": infohash}` — a signed, monotonically-versioned **pointer** whose content the holder's key alone can update. BEP 39 did the same over an HTTP feed | BEP 44, 46, 39 |
-| Webseeds are transport accelerants outside the identity | BEP 17, 19 |
+| Fact                                                                                                                                                                                                                                                                                                                                                    | BEP            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| v1 infohash = SHA-1 over the **bencoded `info` dict** only — `piece length`, `pieces` (concatenated per-piece SHA-1), `name`, and `length`/`files`. The announce URL, announce-list, comment, created-by and `url-list` live in the metainfo file **outside** `info` — they are not covered by the infohash and can change without renaming the torrent | BEP 3          |
+| v2: SHA-256 infohash; per-file Merkle trees over 16 KiB blocks; `piece layers` delivered by peers; hybrid torrents carry both formats and join **two swarms** under two infohashes                                                                                                                                                                      | BEP 52         |
+| DHT is a Kademlia **rendezvous** — it maps infohash → peer addresses. It stores pointers, not bytes; it is not a persistence layer                                                                                                                                                                                                                      | BEP 5          |
+| Mutable torrents exist: BEP 44 DHT mutable items (Ed25519 `k` + `salt` + `seq` + `sig`, ≤ ~1 KB) hold `{"ih": infohash}` — a signed, monotonically-versioned **pointer** whose content the holder's key alone can update. BEP 39 did the same over an HTTP feed                                                                                         | BEP 44, 46, 39 |
+| Webseeds are transport accelerants outside the identity                                                                                                                                                                                                                                                                                                 | BEP 17, 19     |
 
 ### 3.2 Folklore corrections
 
@@ -71,44 +71,44 @@ Code citations are `file:line` in this worktree. BitTorrent claims cite BEP numb
 
 ### 4.1 Today's code — the owner node is the only mint, arbiter and sequencer
 
-| Operation | Evidence |
-| --- | --- |
+| Operation                                                                                                                | Evidence                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | Mint invites / tickets (always Read at transport; write is an app-level edge — `invite_service.rs:105`, comment 102–103) | `services/invite_service.rs:105` → `services/share_service/invites.rs:80`, `doc.share(share_mode,…)` at `invites.rs:129–138` |
-| Serve entitlement claims to joiners (`/kinhive/entitlement-claim/1`) | `protocol/entitlement_claim.rs:49`, validation at 166–249 |
-| Record peer grants; grants are projected per node | `join_service.rs:541`; `trust_service.rs:72` |
-| Gate blob fetches: a peer may fetch a hash only if the serving node has projected **that peer's** grant | `blob_auth.rs:332–364` (`DenyNoGrant` at 363) |
-| Author all writes (per-space `AuthorId`) | `fs/watcher.rs:215,233,303`; author per space in `space_authors` (`store/mirror_state/mod.rs:734`) |
-| Revoke peers and disconnect them | `revocation_service.rs:273`, `auth.rs:137` (called at `revocation_service.rs:257`) |
-| Remove shares / purge (storage release, staged hash reclamation, optional purge) | `share_service/lifecycle.rs:126–129`, purge semantics 244–266 |
-| Remember providers — **in-memory only**, rebuilt from grants+manifest, dropped on disconnect | `store/content_provider_registry.rs:19–20`, populated at `mirror_sync.rs:245–248` |
-| Re-register every local Space into the docs sync set at boot; 3 s sync loop | `startup.rs:327,333`; `config.rs:119` |
+| Serve entitlement claims to joiners (`/kinhive/entitlement-claim/1`)                                                     | `protocol/entitlement_claim.rs:49`, validation at 166–249                                                                    |
+| Record peer grants; grants are projected per node                                                                        | `join_service.rs:541`; `trust_service.rs:72`                                                                                 |
+| Gate blob fetches: a peer may fetch a hash only if the serving node has projected **that peer's** grant                  | `blob_auth.rs:332–364` (`DenyNoGrant` at 363)                                                                                |
+| Author all writes (per-space `AuthorId`)                                                                                 | `fs/watcher.rs:215,233,303`; author per space in `space_authors` (`store/mirror_state/mod.rs:734`)                           |
+| Revoke peers and disconnect them                                                                                         | `revocation_service.rs:273`, `auth.rs:137` (called at `revocation_service.rs:257`)                                           |
+| Remove shares / purge (storage release, staged hash reclamation, optional purge)                                         | `share_service/lifecycle.rs:126–129`, purge semantics 244–266                                                                |
+| Remember providers — **in-memory only**, rebuilt from grants+manifest, dropped on disconnect                             | `store/content_provider_registry.rs:19–20`, populated at `mirror_sync.rs:245–248`                                            |
+| Re-register every local Space into the docs sync set at boot; 3 s sync loop                                              | `startup.rs:327,333`; `config.rs:119`                                                                                        |
 
 Consequence already visible: a joiner node only projects **its own** grant, so it cannot authoritatively serve a third peer (`blob_auth.rs:354–358` checks the requester's grant). Provider hints are session-scoped. This is exactly the gap Story 99 names.
 
 ### 4.2 R8 — the owner role carries eight exclusive functions
 
-| Function | R8 basis |
-| --- | --- |
-| Mint & renew capabilities, finite windows | P-CAP-01, -24/25 |
-| Sequence writes; sign heads under a term certificate (one sequencer at a time) | P-CAP-17/18, § 14.1 |
-| Release epoch keys (separate key-release role, bounded 90 d, sequencer-issued) | P-CAP-19, -30; § 14.4 |
-| Revoke: deny-list entries sequenced into heads + epoch rotation | P-CAP-13, -28; § 14.7 |
-| Purge: crypto-shredding — destroys content keys, not derivability | P-CAP-23; R5 |
-| Emit liveness receipts that refresh holder acceptance leases | P-CAP-15 |
-| Certify devices, terms, key-release grants — root ceremonies (root offline) | P-CAP-31/32 |
-| Recovery kit: seed + sealed key-service snapshot; split kit = succession tool | P-CAP-33; § 11.5, § 12 |
+| Function                                                                       | R8 basis               |
+| ------------------------------------------------------------------------------ | ---------------------- |
+| Mint & renew capabilities, finite windows                                      | P-CAP-01, -24/25       |
+| Sequence writes; sign heads under a term certificate (one sequencer at a time) | P-CAP-17/18, § 14.1    |
+| Release epoch keys (separate key-release role, bounded 90 d, sequencer-issued) | P-CAP-19, -30; § 14.4  |
+| Revoke: deny-list entries sequenced into heads + epoch rotation                | P-CAP-13, -28; § 14.7  |
+| Purge: crypto-shredding — destroys content keys, not derivability              | P-CAP-23; R5           |
+| Emit liveness receipts that refresh holder acceptance leases                   | P-CAP-15               |
+| Certify devices, terms, key-release grants — root ceremonies (root offline)    | P-CAP-31/32            |
+| Recovery kit: seed + sealed key-service snapshot; split kit = succession tool  | P-CAP-33; § 11.5, § 12 |
 
 ### 4.3 Five owner states against those functions
 
-| Function | (a) offline | (b) one device lost | (c) all devices + offline medium lost | (d) dead | (e) malicious |
-| --- | --- | --- | --- | --- | --- |
-| Grants / new joins | paused; existing caps work to window end | same; lost cert is dormant authority (P-CAP-20) | dead | dead | can mint for anyone |
-| Sequencing / heads | frozen at last head; quorum reads still check freshness (§ 14.5) | same until re-certified | dead | dead | equivocates, rewrites freshness |
-| Epoch-key release | paused — no new readers | same | dead (keys live only in released copies + kit) | dead | hands keys to enemies |
-| Revocation / deny list | paused — M2 residue serves old ciphertext | same | dead | dead | revokes everyone |
-| Purge | unavailable (or unverifiable) | same | impossible | impossible | purges everything |
-| Liveness receipts | leases run out → holders may drop (P-CAP-15) | same | leases expire globally | same | receipts keep leases alive |
-| Recovery / succession | n/a | kit restores authority on a new device | kit is the only path — if kit lost too, total | kit/succession is the only path | kit in owner hands changes nothing |
+| Function               | (a) offline                                                      | (b) one device lost                             | (c) all devices + offline medium lost          | (d) dead                        | (e) malicious                      |
+| ---------------------- | ---------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- | ------------------------------- | ---------------------------------- |
+| Grants / new joins     | paused; existing caps work to window end                         | same; lost cert is dormant authority (P-CAP-20) | dead                                           | dead                            | can mint for anyone                |
+| Sequencing / heads     | frozen at last head; quorum reads still check freshness (§ 14.5) | same until re-certified                         | dead                                           | dead                            | equivocates, rewrites freshness    |
+| Epoch-key release      | paused — no new readers                                          | same                                            | dead (keys live only in released copies + kit) | dead                            | hands keys to enemies              |
+| Revocation / deny list | paused — M2 residue serves old ciphertext                        | same                                            | dead                                           | dead                            | revokes everyone                   |
+| Purge                  | unavailable (or unverifiable)                                    | same                                            | impossible                                     | impossible                      | purges everything                  |
+| Liveness receipts      | leases run out → holders may drop (P-CAP-15)                     | same                                            | leases expire globally                         | same                            | receipts keep leases alive         |
+| Recovery / succession  | n/a                                                              | kit restores authority on a new device          | kit is the only path — if kit lost too, total  | kit/succession is the only path | kit in owner hands changes nothing |
 
 Offline and dead are **indistinguishable to the network** (R8 § 6.5.14 calls this the honest cost). Any mechanism that reacts to "death" must first define it — that is the recurring hard sub-problem of options C/E/F.
 
@@ -138,11 +138,11 @@ flowchart LR
 
 The question conflates three separable properties:
 
-| # | Immortality | Torrent mechanism | Kinhive status |
-| --- | --- | --- | --- |
-| (i) | **Byte availability** — ciphertext is fetchable | swarm + content addressing + voluntary seeding | partially built: `P-CAP-14` makes Serve follow Fetch; § 14.7 makes the hash the capability; Story 99 closes the discovery/retention gap |
-| (ii) | **Content identity / verifiability** — "this is the real content" | infohash over content | built-in: signed heads + manifest root + ciphertext hashes; any holder can verify a snapshot against `K` without the owner |
-| (iii) | **Authority continuity** — the Space keeps being _this_ Space | **absent by design** — nothing needs it | irreducibly owner-held: heads, keys, deny lists are signatures |
+| #     | Immortality                                                       | Torrent mechanism                              | Kinhive status                                                                                                                          |
+| ----- | ----------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| (i)   | **Byte availability** — ciphertext is fetchable                   | swarm + content addressing + voluntary seeding | partially built: `P-CAP-14` makes Serve follow Fetch; § 14.7 makes the hash the capability; Story 99 closes the discovery/retention gap |
+| (ii)  | **Content identity / verifiability** — "this is the real content" | infohash over content                          | built-in: signed heads + manifest root + ciphertext hashes; any holder can verify a snapshot against `K` without the owner              |
+| (iii) | **Authority continuity** — the Space keeps being _this_ Space     | **absent by design** — nothing needs it        | irreducibly owner-held: heads, keys, deny lists are signatures                                                                          |
 
 (i) and (ii) are adoptable wholesale: the R8 fetch rule already says "anyone who can name a ciphertext hash may fetch it" — a swarm, minus the public rendezvous. (iii) cannot be adopted because BitTorrent never had it; you cannot inherit a property the donor lacks. Making (iii) ownerless does not remove the owner — it relocates ownership into whoever holds the successor/threshold/committee keys. The only honest choices are _who_ the owner is after the first owner (succession), _how many_ owners there are (co-ownership), or _whether the role lapses_ (mortality/archive).
 
@@ -322,25 +322,25 @@ This is not a new option — it is the correct _name_ for the R8 design: BEP 46 
 
 ### 7.1 The conflict table
 
-| Tension | Resolution sketch |
-| --- | --- |
-| Immortality vs purge (R5) | Purge destroys the stored path and the keys, never the arithmetic — snapshots (B) and key escrow (E) both make the residue explicit. Choose per Space: _ephemeral_ (no bundles, no escrow) vs _archival_ (bundles + succession). One flag, two honest products. |
-| Revocation vs re-seeding (M2) | A lapsed holder may serve ciphertext it holds — immortality amplifies this into permanence once the deny list freezes. Mitigation stays R4's: epoch rotation protects the future; deny lists protect the present while a sequencer lives. |
-| Privacy default vs public swarm (R7, M1a) | Swarm yes, _public_ rendezvous never. Discovery stays capability-gated (provider hints inside invites, not DHT). |
-| Equality vs access control (R1/R6) | "Everyone is a seed" maps to Fetch-only holders — equal at the ciphertext layer, deliberately unequal at the key layer. That asymmetry is the design, not a defect. |
-| Ownerless writes vs one sequencer (P-CAP-17) | Impossible without a successor: a head is a signature, and a dead key signs nothing. No swarm fixes this. |
-| Storage cost & free-riding (A5) | Kinhive has no tit-for-tat; retention is voluntary, bounded by leases/quotas — same economic reality as torrents, minus public advertising. Measure Story 99 before assuming the pool forms. |
-| Consent for destructive ops (Stories 86/91) | The same acceptance-lease machinery that bounds immortality is where purge consent lands — solve once, in #200/#205. |
-| **The dead-man problem** | Offline vs dead is unobservable. Every option C/E/F variant needs a death definition chosen by the owner _in life_: explicit custodian release is the only safe default — liveness-based auto-handover will eventually fire on a long offline. |
+| Tension                                      | Resolution sketch                                                                                                                                                                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Immortality vs purge (R5)                    | Purge destroys the stored path and the keys, never the arithmetic — snapshots (B) and key escrow (E) both make the residue explicit. Choose per Space: _ephemeral_ (no bundles, no escrow) vs _archival_ (bundles + succession). One flag, two honest products. |
+| Revocation vs re-seeding (M2)                | A lapsed holder may serve ciphertext it holds — immortality amplifies this into permanence once the deny list freezes. Mitigation stays R4's: epoch rotation protects the future; deny lists protect the present while a sequencer lives.                       |
+| Privacy default vs public swarm (R7, M1a)    | Swarm yes, _public_ rendezvous never. Discovery stays capability-gated (provider hints inside invites, not DHT).                                                                                                                                                |
+| Equality vs access control (R1/R6)           | "Everyone is a seed" maps to Fetch-only holders — equal at the ciphertext layer, deliberately unequal at the key layer. That asymmetry is the design, not a defect.                                                                                             |
+| Ownerless writes vs one sequencer (P-CAP-17) | Impossible without a successor: a head is a signature, and a dead key signs nothing. No swarm fixes this.                                                                                                                                                       |
+| Storage cost & free-riding (A5)              | Kinhive has no tit-for-tat; retention is voluntary, bounded by leases/quotas — same economic reality as torrents, minus public advertising. Measure Story 99 before assuming the pool forms.                                                                    |
+| Consent for destructive ops (Stories 86/91)  | The same acceptance-lease machinery that bounds immortality is where purge consent lands — solve once, in #200/#205.                                                                                                                                            |
+| **The dead-man problem**                     | Offline vs dead is unobservable. Every option C/E/F variant needs a death definition chosen by the owner _in life_: explicit custodian release is the only safe default — liveness-based auto-handover will eventually fire on a long offline.                  |
 
 ### 7.2 Verdict
 
-| Claim | Achievable? |
-| --- | --- |
-| **Bytes stay fetchable** | Yes — A + B + the existing Serve-follows-Fetch rule; bounded by the retention valves the owner chose in life. |
-| **Space stays readable** | Yes for existing key holders, automatically; for new readers after death, only via key escrow (E/F) — someone must hold keys to release them. |
+| Claim                                                 | Achievable?                                                                                                                                                                                                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Bytes stay fetchable**                              | Yes — A + B + the existing Serve-follows-Fetch rule; bounded by the retention valves the owner chose in life.                                                                                                                                                                        |
+| **Space stays readable**                              | Yes for existing key holders, automatically; for new readers after death, only via key escrow (E/F) — someone must hold keys to release them.                                                                                                                                        |
 | **Space keeps working** (writes, grants, key release) | **Impossible without a successor.** Structurally, not economically: every continuation function is a signature from a dead key. Any mechanism that lets another party sign _is_ succession (C/D/F). Consensus does not remove the owner — it makes the committee the owner (§ 6.17). |
-| **All three together, ownerless** | Structurally impossible: it requires a mutable authority that no key controls — a signature with no signer. |
+| **All three together, ownerless**                     | Structurally impossible: it requires a mutable authority that no key controls — a signature with no signer.                                                                                                                                                                          |
 
 ```mermaid
 flowchart LR

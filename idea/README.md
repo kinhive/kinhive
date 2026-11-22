@@ -15,13 +15,13 @@ Anything failing a clause lives in the detail layer. A derived rule can be promo
 
 ## Files
 
-| File | Contents |
-| --- | --- |
-| `protocol.md` | The structural base: trust, authority, privacy and access that hold against a fork |
-| `app.md` | The product model, product facts, and the `[client]` promises our software makes |
-| `read.md` | Read-area ideas: what a member gets, and what must never happen on the read path |
-| `write.md` | Write-area ideas: who may change a Space, and what must never happen on the write path |
-| `backup.md` | Backup-area ideas: what a backup peer may hold and re-offer, and the honest limits of copies |
+| File          | Contents                                                                                     |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `protocol.md` | The structural base: trust, authority, privacy and access that hold against a fork           |
+| `app.md`      | The product model, product facts, and the `[client]` promises our software makes             |
+| `read.md`     | Read-area ideas: what a member gets, and what must never happen on the read path             |
+| `write.md`    | Write-area ideas: who may change a Space, and what must never happen on the write path       |
+| `backup.md`   | Backup-area ideas: what a backup peer may hold and re-offer, and the honest limits of copies |
 
 ## The detail layer (lives elsewhere, unchanged)
 

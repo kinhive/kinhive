@@ -32,17 +32,17 @@ Two facts make the missing surface cheap:
 
 ## Current behavior (verified on `main` @ `01d1500`)
 
-| Concept | Location | Behavior |
-| --- | --- | --- |
-| Projection kinds | `packages/backend/src/store/mirror_state/mod.rs:19` | `Mirrored`, `LocalExtra`, `Available`, `Unknown`; the cursor reads `mirrored` and `available`. |
-| Selection plan | `packages/backend/src/reconciler/engine.rs:281` | `(Available, true) => Create` — the arm that would undo a free if `Available` were reused. |
-| Apply dispatch | `packages/backend/src/sync/apply/dispatch.rs:114` | `MarkAvailable` is a metadata-only success; `Forget` drops the row. |
-| Watcher start | `packages/backend/src/services/share_service.rs:994` | `start_bidirectional_sync` starts the watcher and persists the read-mirror root. |
-| Read join | `packages/backend/src/handlers/join_pipeline.rs:651` | A `Read` join goes to `start_read_sync_background` and gets no watcher. |
-| Watcher scan | `packages/backend/src/fs/scan.rs:390` | "Tracked but not on disk" becomes a removal, which is why a write share must refuse a free. |
-| Blob liveness | `packages/backend/src/store/mirror_state/mod.rs:487` | `list_referenced_hashes` feeds the reclaim live set; a row keeps its blob alive. |
-| Local-hit path | `packages/backend/src/sync/multi_source_download.rs:193` | `stored_blob_source` answers from the local store before any provider is dialled. |
-| Mirror root | `packages/backend/src/store/mirror_state/mod.rs:356` | `get_read_mirror_root` — present for owned Spaces too, so it is not the read/write discriminator. |
+| Concept          | Location                                                 | Behavior                                                                                          |
+| ---------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Projection kinds | `packages/backend/src/store/mirror_state/mod.rs:19`      | `Mirrored`, `LocalExtra`, `Available`, `Unknown`; the cursor reads `mirrored` and `available`.    |
+| Selection plan   | `packages/backend/src/reconciler/engine.rs:281`          | `(Available, true) => Create` — the arm that would undo a free if `Available` were reused.        |
+| Apply dispatch   | `packages/backend/src/sync/apply/dispatch.rs:114`        | `MarkAvailable` is a metadata-only success; `Forget` drops the row.                               |
+| Watcher start    | `packages/backend/src/services/share_service.rs:994`     | `start_bidirectional_sync` starts the watcher and persists the read-mirror root.                  |
+| Read join        | `packages/backend/src/handlers/join_pipeline.rs:651`     | A `Read` join goes to `start_read_sync_background` and gets no watcher.                           |
+| Watcher scan     | `packages/backend/src/fs/scan.rs:390`                    | "Tracked but not on disk" becomes a removal, which is why a write share must refuse a free.       |
+| Blob liveness    | `packages/backend/src/store/mirror_state/mod.rs:487`     | `list_referenced_hashes` feeds the reclaim live set; a row keeps its blob alive.                  |
+| Local-hit path   | `packages/backend/src/sync/multi_source_download.rs:193` | `stored_blob_source` answers from the local store before any provider is dialled.                 |
+| Mirror root      | `packages/backend/src/store/mirror_state/mod.rs:356`     | `get_read_mirror_root` — present for owned Spaces too, so it is not the read/write discriminator. |
 
 ## Requirements
 

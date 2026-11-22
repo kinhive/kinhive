@@ -32,11 +32,11 @@ After a peer downloads a blob, it announces content availability to connected pe
 
 ## Alternatives Considered
 
-| Option | Pros | Cons | Decision |
-| --- | --- | --- | --- |
-| Custom ALPN | Simple, follows existing pattern, targeted delivery | One connection per peer | **Selected** |
-| iroh-gossip | Fan-out built-in, low latency | Harder to filter by trust, adds complexity | Deferred |
-| Piggyback on docs sync | No new protocol | Delayed discovery, couples sync and announcement | Rejected |
+| Option                 | Pros                                                | Cons                                             | Decision     |
+| ---------------------- | --------------------------------------------------- | ------------------------------------------------ | ------------ |
+| Custom ALPN            | Simple, follows existing pattern, targeted delivery | One connection per peer                          | **Selected** |
+| iroh-gossip            | Fan-out built-in, low latency                       | Harder to filter by trust, adds complexity       | Deferred     |
+| Piggyback on docs sync | No new protocol                                     | Delayed discovery, couples sync and announcement | Rejected     |
 
 ---
 

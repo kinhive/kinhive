@@ -19,17 +19,17 @@ Source: GitHub issue GH-361. GH-355 gave an unredeemed invite link its own clock
 
 ## Current behavior (verified on `origin/main` @ `e9ee08d`)
 
-| Concept | Location | Behavior |
-| --- | --- | --- |
-| Link clock | `packages/backend/src/domain/ticket_reducer.rs:56-59,70-72` | `Issued.link_expires_at` and `EntitlementCreated.link_expires_at`, both `#[serde(default)] Option<String>`. Absent in events written before the field existed. |
-| Projection | `packages/backend/src/store/projection_cache.rs:582-631` | The ticket carries the deadline of the invitation issued with it; each entitlement falls back to it (`link_expires_at.or_else(ticket_ref.link_expires_at)`). |
-| Derived expiry | `packages/backend/src/store/projection_cache.rs:765-773` | A `Pending` entitlement reads as `Expired` when past `expires_at`, or — unbound only — past `link_expires_at`. Nothing is written; the status is recomputed on every projection. |
-| Storage shape | `packages/backend/src/sql/migrations/0000_init.sql` | Tickets and entitlements are event-replay projections. There is **no** ticket or entitlement table: the log lives in `events`, the replay baseline in `snapshots`, the cache in `ticket_state_cache`. |
-| Compaction | `packages/backend/src/store/event_store.rs:288-420` | Terminal streams lose pre-snapshot events older than `EVENT_STREAM_RETENTION_DAYS`; active streams are snapshot-folded. A `Pending` ticket is non-terminal, so it is never compacted away. |
-| Enforcement sweep | `packages/backend/src/services/peer_service.rs:300-520` | A lapsed link deadline cascades to nothing; only an elapsed access window expires an entitlement and revokes grants. |
-| Join provenance | `packages/backend/src/handlers/join_pipeline.rs:694-703` | `joined_tickets.issued_ticket_id` points at the issuer-side ticket of a Space this node joined. |
-| Admin surface | `packages/backend/src/handlers/admin.rs` | `POST /api/admin/compact` is the only admin route; the pattern for a new one is established. |
-| Activity feed | `packages/backend/src/store/activity.rs:12-30` | `ActivityEventKind` is a serialized enum rendered generically by the web client (`formatTelemetryLabel`), so a new variant needs no web change. |
+| Concept           | Location                                                    | Behavior                                                                                                                                                                                              |
+| ----------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Link clock        | `packages/backend/src/domain/ticket_reducer.rs:56-59,70-72` | `Issued.link_expires_at` and `EntitlementCreated.link_expires_at`, both `#[serde(default)] Option<String>`. Absent in events written before the field existed.                                        |
+| Projection        | `packages/backend/src/store/projection_cache.rs:582-631`    | The ticket carries the deadline of the invitation issued with it; each entitlement falls back to it (`link_expires_at.or_else(ticket_ref.link_expires_at)`).                                          |
+| Derived expiry    | `packages/backend/src/store/projection_cache.rs:765-773`    | A `Pending` entitlement reads as `Expired` when past `expires_at`, or — unbound only — past `link_expires_at`. Nothing is written; the status is recomputed on every projection.                      |
+| Storage shape     | `packages/backend/src/sql/migrations/0000_init.sql`         | Tickets and entitlements are event-replay projections. There is **no** ticket or entitlement table: the log lives in `events`, the replay baseline in `snapshots`, the cache in `ticket_state_cache`. |
+| Compaction        | `packages/backend/src/store/event_store.rs:288-420`         | Terminal streams lose pre-snapshot events older than `EVENT_STREAM_RETENTION_DAYS`; active streams are snapshot-folded. A `Pending` ticket is non-terminal, so it is never compacted away.            |
+| Enforcement sweep | `packages/backend/src/services/peer_service.rs:300-520`     | A lapsed link deadline cascades to nothing; only an elapsed access window expires an entitlement and revokes grants.                                                                                  |
+| Join provenance   | `packages/backend/src/handlers/join_pipeline.rs:694-703`    | `joined_tickets.issued_ticket_id` points at the issuer-side ticket of a Space this node joined.                                                                                                       |
+| Admin surface     | `packages/backend/src/handlers/admin.rs`                    | `POST /api/admin/compact` is the only admin route; the pattern for a new one is established.                                                                                                          |
+| Activity feed     | `packages/backend/src/store/activity.rs:12-30`              | `ActivityEventKind` is a serialized enum rendered generically by the web client (`formatTelemetryLabel`), so a new variant needs no web change.                                                       |
 
 The consequence: a lapsed invitation is denied at claim time and reads as `expired` in listings, but its event log, snapshot and cache row persist indefinitely. Nothing measures retention from the link clock, and no sweep exists that could.
 
@@ -76,13 +76,13 @@ Deleting `EntitlementCreated` for one lapsed entitlement inside a ticket that st
 
 ### Comparison
 
-| Axis | (a) Ticket-level prune | (b) Entitlement-event delete | (c) Compaction only |
-| --- | --- | --- | --- |
-| Storage actually reclaimed | events + snapshot + cache | events only | pre-snapshot events only |
-| Replay stays faithful | yes — whole stream removed | no — rewritten log | yes |
-| Needs a lifecycle change | no | no | yes (lapsed link ⇒ Expired) |
-| Idempotent | yes (rows gone ⇒ zero) | no (log rewritten each pass) | yes |
-| Risk to live access | none (untouched-only gate) | medium | medium (status change) |
+| Axis                       | (a) Ticket-level prune     | (b) Entitlement-event delete | (c) Compaction only         |
+| -------------------------- | -------------------------- | ---------------------------- | --------------------------- |
+| Storage actually reclaimed | events + snapshot + cache  | events only                  | pre-snapshot events only    |
+| Replay stays faithful      | yes — whole stream removed | no — rewritten log           | yes                         |
+| Needs a lifecycle change   | no                         | no                           | yes (lapsed link ⇒ Expired) |
+| Idempotent                 | yes (rows gone ⇒ zero)     | no (log rewritten each pass) | yes                         |
+| Risk to live access        | none (untouched-only gate) | medium                       | medium (status change)      |
 
 ## Risks & Gaps
 

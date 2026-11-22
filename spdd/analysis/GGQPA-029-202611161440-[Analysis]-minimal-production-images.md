@@ -10,12 +10,12 @@
 
 The uid moved; the surface did not. Measured inside `ghcr.io/kinhive/kinhive-web:sha-d95bb33` (the image the `latest` tag resolved to before this change):
 
-| Question | Answer |
-| --- | --- |
-| Base of the production web image | `node:26-slim` — a full Debian userland |
-| Base of the production backend image | `gcr.io/distroless/cc-debian13:nonroot` — no shell |
+| Question                                | Answer                                                                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base of the production web image        | `node:26-slim` — a full Debian userland                                                                                                                              |
+| Base of the production backend image    | `gcr.io/distroless/cc-debian13:nonroot` — no shell                                                                                                                   |
 | setuid/setgid binaries in the web image | **11** (`find / -xdev \( -perm -4000 -o -perm -2000 \) -type f`): `/usr/bin/{su,mount,umount,passwd,chsh,chfn,chage,gpasswd,newgrp,expiry}`, `/usr/sbin/unix_chkpwd` |
-| Runtime flags on either service | none — no `no-new-privileges`, no `cap_drop`, no `pids_limit` |
+| Runtime flags on either service         | none — no `no-new-privileges`, no `cap_drop`, no `pids_limit`                                                                                                        |
 
 `su` and `mount` are the two that matter: with the default capability set and no privilege guard, code execution inside the internet-facing web container starts a `su` binary away from a second identity, and a fork bomb has nothing bounding it.
 

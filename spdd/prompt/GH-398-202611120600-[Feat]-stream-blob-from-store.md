@@ -11,16 +11,16 @@ Remove the store→staging→destination copy of a fetched blob, so the apply ph
 
 ## E — Entities
 
-| Entity | Kind | Change |
-| --- | --- | --- |
-| `BlobStaging` | struct, deleted | The `data/staging` directory and its startup clear. |
-| `StagedBlob` | struct, deleted | A staged file's path plus size, removed on drop. |
-| `BlobSource` | struct, added | A blob in the local store, read on demand: `store`, `hash`, `size`, and the open export stream. |
-| `ChunkSource` | trait, added | `expected_len`, `next_chunk`, `rewind` — a synchronous byte source for `SafeRoot`. |
-| `FsApplyContent` | enum, changed | `Staged(PathBuf)` becomes `Blob(Box<dyn ChunkSource>)`. |
-| `SafeRoot` | struct, extended | `write_atomic_from_chunks(rel, source, mode)` beside the existing path and byte variants. |
-| `AppState` | struct, changed | `blob_staging` removed. |
-| `stage_blob_multi_source` | fn, renamed | `fetch_blob_multi_source`, returning `(BlobSource, bool)`. |
+| Entity                    | Kind             | Change                                                                                          |
+| ------------------------- | ---------------- | ----------------------------------------------------------------------------------------------- |
+| `BlobStaging`             | struct, deleted  | The `data/staging` directory and its startup clear.                                             |
+| `StagedBlob`              | struct, deleted  | A staged file's path plus size, removed on drop.                                                |
+| `BlobSource`              | struct, added    | A blob in the local store, read on demand: `store`, `hash`, `size`, and the open export stream. |
+| `ChunkSource`             | trait, added     | `expected_len`, `next_chunk`, `rewind` — a synchronous byte source for `SafeRoot`.              |
+| `FsApplyContent`          | enum, changed    | `Staged(PathBuf)` becomes `Blob(Box<dyn ChunkSource>)`.                                         |
+| `SafeRoot`                | struct, extended | `write_atomic_from_chunks(rel, source, mode)` beside the existing path and byte variants.       |
+| `AppState`                | struct, changed  | `blob_staging` removed.                                                                         |
+| `stage_blob_multi_source` | fn, renamed      | `fetch_blob_multi_source`, returning `(BlobSource, bool)`.                                      |
 
 ## A — Approach
 
@@ -51,13 +51,13 @@ share_service::sync_read_mirror_once
 
 ## O — Operations
 
-| Operation | Trigger | Effect |
-| --- | --- | --- |
-| `BlobSource::next_chunk` | apply phase, per stream block | Blocks for the next coalesced block; spawns the reader on the first call. |
-| `BlobSource::rewind` | start of each write pass | Reopens the export stream from offset 0. |
-| `write_atomic_from_chunks` | one file's content write | Temp file through the parent dirfd, streamed, renamed into place. |
-| `fetch_blob_multi_source` | one planned file with content | Store hit returns a source; a miss fetches from trusted providers first. |
-| `write_and_sync_from_chunks` | inside the temp-file write | Writes each block, then compares the total against `expected_len`. |
+| Operation                    | Trigger                       | Effect                                                                    |
+| ---------------------------- | ----------------------------- | ------------------------------------------------------------------------- |
+| `BlobSource::next_chunk`     | apply phase, per stream block | Blocks for the next coalesced block; spawns the reader on the first call. |
+| `BlobSource::rewind`         | start of each write pass      | Reopens the export stream from offset 0.                                  |
+| `write_atomic_from_chunks`   | one file's content write      | Temp file through the parent dirfd, streamed, renamed into place.         |
+| `fetch_blob_multi_source`    | one planned file with content | Store hit returns a source; a miss fetches from trusted providers first.  |
+| `write_and_sync_from_chunks` | inside the temp-file write    | Writes each block, then compares the total against `expected_len`.        |
 
 ## N — Norms
 
@@ -69,14 +69,14 @@ share_service::sync_read_mirror_once
 
 ## S — Safeguards
 
-| Risk | Guard |
-| --- | --- |
-| A truncated blob is renamed into place | `write_and_sync_from_chunks` compares the byte count against `expected_len`; the temp file is removed. |
-| A store error aborts the whole cycle | The error surfaces as a failing chunk, which fails that file's write; the cycle records a conflict and continues. |
-| Blocking on a runtime worker stalls the reactor | Both call sites run on the blocking pool; a misuse panics with tokio's own message. |
-| A retried write (case-fold alias) reads a consumed source | `rewind` reopens the stream instead of buffering the file. |
-| The batch budget stops bounding anything | `batch_bytes` is fed from `BlobSource::size()`, read from `BlobStatus::Complete`. |
-| The fix hard-codes an upstream layout | `export_ranges` only; no path into the store's `data/` directory. |
+| Risk                                                      | Guard                                                                                                             |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A truncated blob is renamed into place                    | `write_and_sync_from_chunks` compares the byte count against `expected_len`; the temp file is removed.            |
+| A store error aborts the whole cycle                      | The error surfaces as a failing chunk, which fails that file's write; the cycle records a conflict and continues. |
+| Blocking on a runtime worker stalls the reactor           | Both call sites run on the blocking pool; a misuse panics with tokio's own message.                               |
+| A retried write (case-fold alias) reads a consumed source | `rewind` reopens the stream instead of buffering the file.                                                        |
+| The batch budget stops bounding anything                  | `batch_bytes` is fed from `BlobSource::size()`, read from `BlobStatus::Complete`.                                 |
+| The fix hard-codes an upstream layout                     | `export_ranges` only; no path into the store's `data/` directory.                                                 |
 
 ## Verification
 

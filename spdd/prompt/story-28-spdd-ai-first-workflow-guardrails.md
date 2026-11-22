@@ -67,14 +67,14 @@ Phase 6: Guidance Pruning (docs consolidation)
 
 ### File Changes per Phase
 
-| Phase | Files Modified | Files Created |
-| --- | --- | --- |
-| 1 | `docs/spdd-workflow-reference.md` | — |
-| 2 | `docs/spdd-workflow-reference.md` | `spdd/template/review-report.md` |
-| 3 | `docs/spdd-workflow-reference.md` | — |
-| 4 | `scripts/hooks/commitmsg-spdd-instruction-gate.sh` | — |
-| 5 | `lefthook.yml` | `scripts/hooks/advisory-spdd-lint.sh` |
-| 6 | `.github/copilot-instructions.md` | — |
+| Phase | Files Modified                                     | Files Created                         |
+| ----- | -------------------------------------------------- | ------------------------------------- |
+| 1     | `docs/spdd-workflow-reference.md`                  | —                                     |
+| 2     | `docs/spdd-workflow-reference.md`                  | `spdd/template/review-report.md`      |
+| 3     | `docs/spdd-workflow-reference.md`                  | —                                     |
+| 4     | `scripts/hooks/commitmsg-spdd-instruction-gate.sh` | —                                     |
+| 5     | `lefthook.yml`                                     | `scripts/hooks/advisory-spdd-lint.sh` |
+| 6     | `.github/copilot-instructions.md`                  | —                                     |
 
 ## Spec References
 

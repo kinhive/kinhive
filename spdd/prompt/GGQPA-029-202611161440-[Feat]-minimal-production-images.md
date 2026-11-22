@@ -30,18 +30,18 @@ The production pair carries only what the application needs, and the test rig ru
 
 ## E — Entities
 
-| Entity | Change |
-| --- | --- |
-| `packages/web/Dockerfile` | `builder` gains `pnpm deploy --prod /out`; `runtime-dev` (node slim) + `runtime` (distroless, last) |
-| `packages/backend/Dockerfile` | `runtime-dev` (debug distroless) beside `runtime` (nonroot, last) |
-| `docker-compose.prod.yml` | flags, web command, healthcheck path, web uid default |
-| `docker-compose.yml` (e2e rig) | `target: runtime-dev` on all four services |
-| `infra/roles/kinhive/defaults/main.yml` | `kinhive_web_uid: 65532` |
-| `scripts/deploy-gate.sh` | `KINHIVE_NODE_BIN` path variable for the API probe |
-| `scripts/smoke-prod-images.sh` | new production smoke |
-| `specs/deployment-security.md`, `specs/invariants.md` | CONTAINER-002 and its index row |
-| `packages/web/src/deployment-topology.test.mts` | `container surface` assertions; web uid/base tests updated |
-| `docs/10`, `docs/11`, `docs/12` (+ `pl`) | images, uid, healthcheck path, flags |
+| Entity                                                | Change                                                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `packages/web/Dockerfile`                             | `builder` gains `pnpm deploy --prod /out`; `runtime-dev` (node slim) + `runtime` (distroless, last) |
+| `packages/backend/Dockerfile`                         | `runtime-dev` (debug distroless) beside `runtime` (nonroot, last)                                   |
+| `docker-compose.prod.yml`                             | flags, web command, healthcheck path, web uid default                                               |
+| `docker-compose.yml` (e2e rig)                        | `target: runtime-dev` on all four services                                                          |
+| `infra/roles/kinhive/defaults/main.yml`               | `kinhive_web_uid: 65532`                                                                            |
+| `scripts/deploy-gate.sh`                              | `KINHIVE_NODE_BIN` path variable for the API probe                                                  |
+| `scripts/smoke-prod-images.sh`                        | new production smoke                                                                                |
+| `specs/deployment-security.md`, `specs/invariants.md` | CONTAINER-002 and its index row                                                                     |
+| `packages/web/src/deployment-topology.test.mts`       | `container surface` assertions; web uid/base tests updated                                          |
+| `docs/10`, `docs/11`, `docs/12` (+ `pl`)              | images, uid, healthcheck path, flags                                                                |
 
 ## A — Approach
 

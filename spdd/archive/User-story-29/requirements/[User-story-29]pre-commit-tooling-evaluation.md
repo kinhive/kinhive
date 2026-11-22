@@ -100,16 +100,16 @@ The replacement must support:
 
 ### Comparison Table
 
-| Criterion | lint-staged (current) | nano-staged | lefthook | pre-commit (Python) | git-format-staged | custom script |
-| --- | --- | --- | --- | --- | --- | --- |
-| Correct partial staging | ⚠ Patch race | ⚠ Same arch | ✅ stage_fixed | ✅ Stash-based | ✅ Index-native | ❌ Manual |
-| Prettier race-free | ❌ Known bug | ❌ Same bug | ✅ No patches | ✅ No patches | ✅ Index-native | ⚠ Fragile |
-| Setup simplicity | ✅ Already setup | ✅ Drop-in | ✅ Single YAML | ⚠ Python dep | ⚠ Format only | ⚠ Custom code |
-| Performance | ✅ Fast | ✅ Fast | ✅ Go binary | ⚠ Python startup | ✅ Fast | ✅ Fast |
-| Multi-tool pipelines | ✅ Yes | ✅ Yes | ✅ Yes | ✅ Yes | ❌ Format only | ✅ Yes |
-| Ecosystem maturity | ✅ 13k stars | ⚠ 800 stars | ✅ 5k stars | ✅ 13k stars | ⚠ 350 stars | N/A |
-| Non-JS tool support | ⚠ Shell commands | ⚠ Shell | ✅ Native | ✅ Native | ❌ No | ✅ Shell |
-| pnpm monorepo | ✅ Yes | ✅ Yes | ✅ Yes | ✅ Yes | ✅ Yes | ✅ Yes |
+| Criterion               | lint-staged (current) | nano-staged | lefthook       | pre-commit (Python) | git-format-staged | custom script |
+| ----------------------- | --------------------- | ----------- | -------------- | ------------------- | ----------------- | ------------- |
+| Correct partial staging | ⚠ Patch race          | ⚠ Same arch | ✅ stage_fixed | ✅ Stash-based      | ✅ Index-native   | ❌ Manual     |
+| Prettier race-free      | ❌ Known bug          | ❌ Same bug | ✅ No patches  | ✅ No patches       | ✅ Index-native   | ⚠ Fragile     |
+| Setup simplicity        | ✅ Already setup      | ✅ Drop-in  | ✅ Single YAML | ⚠ Python dep        | ⚠ Format only     | ⚠ Custom code |
+| Performance             | ✅ Fast               | ✅ Fast     | ✅ Go binary   | ⚠ Python startup    | ✅ Fast           | ✅ Fast       |
+| Multi-tool pipelines    | ✅ Yes                | ✅ Yes      | ✅ Yes         | ✅ Yes              | ❌ Format only    | ✅ Yes        |
+| Ecosystem maturity      | ✅ 13k stars          | ⚠ 800 stars | ✅ 5k stars    | ✅ 13k stars        | ⚠ 350 stars       | N/A           |
+| Non-JS tool support     | ⚠ Shell commands      | ⚠ Shell     | ✅ Native      | ✅ Native           | ❌ No             | ✅ Shell      |
+| pnpm monorepo           | ✅ Yes                | ✅ Yes      | ✅ Yes         | ✅ Yes              | ✅ Yes            | ✅ Yes        |
 
 ### Recommendation: **lefthook**
 

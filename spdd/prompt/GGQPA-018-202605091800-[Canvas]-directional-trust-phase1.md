@@ -1,13 +1,13 @@
 # REASONS Canvas — Story 18 Phase 1: Directional Trust Domain Model
 
-| Field | Value |
-| --- | --- |
-| Canvas ID | GGQPA-018-202605091800-[Canvas]-directional-trust-phase1 |
-| Story | `spdd/archive/User-story-18/requirements/[User-story-18]per-space-directional-trust-model.md` Phase 1 |
-| Status | Implemented |
-| Norms | `spdd/template/backend-norms.md` |
-| Safeguards | `spdd/template/global-safeguards.md` |
-| Analysis | `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md` |
+| Field      | Value                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------- |
+| Canvas ID  | GGQPA-018-202605091800-[Canvas]-directional-trust-phase1                                              |
+| Story      | `spdd/archive/User-story-18/requirements/[User-story-18]per-space-directional-trust-model.md` Phase 1 |
+| Status     | Implemented                                                                                           |
+| Norms      | `spdd/template/backend-norms.md`                                                                      |
+| Safeguards | `spdd/template/global-safeguards.md`                                                                  |
+| Analysis   | `spdd/analysis/GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives.md`           |
 
 ---
 
@@ -94,12 +94,12 @@ Follows the peer_state_cache pattern exactly:
 
 ## S — Summary of Changes
 
-| File | Change |
-| --- | --- |
-| `src/domain/trust_reducer.rs` | NEW: TrustCaps, TrustGrant, TrustState, TrustEvent, TrustEffect, TrustReducer + 7 unit tests |
-| `src/domain/mod.rs` | Add `pub mod trust_reducer` |
-| `src/domain/events.rs` | Add `Trust` variant to `DomainEvent` + stream_id/event_type/payload_json arms |
-| `src/domain/event_emitter.rs` | Add `trust_event()` builder |
-| `src/store/projection_cache.rs` | Add TrustStateCacheRow, trust projection/replay/cache methods, routing for `"trust:"` prefix, `trust_caps_for_space()` and `is_discoverable_by()` query API |
-| `src/sql/migrations/0001_trust_state_cache.sql` | NEW: trust_state_cache table + index |
-| `specs/authorization.md` | Add § Directional Trust Model section |
+| File                                            | Change                                                                                                                                                      |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domain/trust_reducer.rs`                   | NEW: TrustCaps, TrustGrant, TrustState, TrustEvent, TrustEffect, TrustReducer + 7 unit tests                                                                |
+| `src/domain/mod.rs`                             | Add `pub mod trust_reducer`                                                                                                                                 |
+| `src/domain/events.rs`                          | Add `Trust` variant to `DomainEvent` + stream_id/event_type/payload_json arms                                                                               |
+| `src/domain/event_emitter.rs`                   | Add `trust_event()` builder                                                                                                                                 |
+| `src/store/projection_cache.rs`                 | Add TrustStateCacheRow, trust projection/replay/cache methods, routing for `"trust:"` prefix, `trust_caps_for_space()` and `is_discoverable_by()` query API |
+| `src/sql/migrations/0001_trust_state_cache.sql` | NEW: trust_state_cache table + index                                                                                                                        |
+| `specs/authorization.md`                        | Add § Directional Trust Model section                                                                                                                       |

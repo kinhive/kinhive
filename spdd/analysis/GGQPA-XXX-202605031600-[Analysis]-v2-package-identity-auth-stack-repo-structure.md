@@ -14,12 +14,12 @@
 
 What you _do_ need is a **local content provider registry** — a mapping from `BLAKE3 hash → Vec<NodeId>` that tracks which of your _already-connected_ peers can serve a given blob. This is closer to BitTorrent's _tracker_ concept (a known set of peers for specific content) than to a DHT (a distributed lookup table across strangers).
 
-| Concept | BitTorrent | kinhive-tracker |
-| --- | --- | --- |
-| **Discovery** | DHT / tracker (open) | Ticket exchange (closed, invitation-only) |
-| **Content identity** | SHA-256 piece hashes | BLAKE3 blob hashes (already in iroh-blobs) |
-| **Provider tracking** | Tracker announces | Local provider registry (new — to build) |
-| **Multi-source download** | Swarm / rarest-first | iroh-blobs Downloader with provider list |
+| Concept                   | BitTorrent           | kinhive-tracker                             |
+| ------------------------- | -------------------- | ------------------------------------------ |
+| **Discovery**             | DHT / tracker (open) | Ticket exchange (closed, invitation-only)  |
+| **Content identity**      | SHA-256 piece hashes | BLAKE3 blob hashes (already in iroh-blobs) |
+| **Provider tracking**     | Tracker announces    | Local provider registry (new — to build)   |
+| **Multi-source download** | Swarm / rarest-first | iroh-blobs Downloader with provider list   |
 
 **What to build instead of a DHT:** A `ContentProviderRegistry` — a local in-memory map maintained per-node:
 
@@ -42,15 +42,15 @@ Populated by: scanning iroh-docs entries from each share → extracting content 
 
 The BitTorrent analogy is "torrent" — an immutable content bundle. We need a term for a **mutable** content bundle with access control. Candidates:
 
-| Name | Pros | Cons |
-| --- | --- | --- |
-| **Package** | Familiar (npm, cargo), implies bundling | Implies immutability (versioned releases) |
-| **Vault** | Implies security/access control, unique | Implies encryption (conflicts with read-only shares) |
-| **Space** | Broad, extensible, no immutability assumption | Too generic, confusable with disk space |
-| **Channel** | Implies ongoing updates, mutable by nature | Implies linear stream, not tree structure |
-| **Collection** | Already used in iroh-blobs for hash sequences | Confusing overlap with existing iroh concept |
-| **Archive** | Familiar for file bundles | Implies finality/immutability |
-| **Capsule** | Unique, implies contained + protected | Unfamiliar, no existing mental model |
+| Name           | Pros                                          | Cons                                                 |
+| -------------- | --------------------------------------------- | ---------------------------------------------------- |
+| **Package**    | Familiar (npm, cargo), implies bundling       | Implies immutability (versioned releases)            |
+| **Vault**      | Implies security/access control, unique       | Implies encryption (conflicts with read-only shares) |
+| **Space**      | Broad, extensible, no immutability assumption | Too generic, confusable with disk space              |
+| **Channel**    | Implies ongoing updates, mutable by nature    | Implies linear stream, not tree structure            |
+| **Collection** | Already used in iroh-blobs for hash sequences | Confusing overlap with existing iroh concept         |
+| **Archive**    | Familiar for file bundles                     | Implies finality/immutability                        |
+| **Capsule**    | Unique, implies contained + protected         | Unfamiliar, no existing mental model                 |
 
 **Recommendation: "Space"** — it's the term already used in the backup space concept (`spdd/analysis/02-backup-space-design.md`), suggests an area that can grow/change, and maps naturally to "Alice's Space", "shared Space", "backup Space". It's deliberately broad enough to cover both sharing and backup use cases without implying immutability.
 
@@ -86,12 +86,12 @@ graph TD
 
 The critical insight is that **iroh-docs already provides exactly the mutable-torrent abstraction**:
 
-| Torrent property | iroh-docs equivalent | How it works |
-| --- | --- | --- |
-| **Immutable identity** (info-hash) | **NamespaceId** | Derived from the namespace keypair; never changes regardless of content mutations |
-| **Piece hashes** | **BLAKE3 entry hashes** | Each `file:` entry's value is a blob hash — content-addressed, verifiable |
-| **Swarm** | **Set of peers with capability** | Only peers holding Read or Write capability key can participate |
-| **Seeder** | **Any peer with blob data** | Any peer that has downloaded a blob can serve it to others |
+| Torrent property                   | iroh-docs equivalent             | How it works                                                                      |
+| ---------------------------------- | -------------------------------- | --------------------------------------------------------------------------------- |
+| **Immutable identity** (info-hash) | **NamespaceId**                  | Derived from the namespace keypair; never changes regardless of content mutations |
+| **Piece hashes**                   | **BLAKE3 entry hashes**          | Each `file:` entry's value is a blob hash — content-addressed, verifiable         |
+| **Swarm**                          | **Set of peers with capability** | Only peers holding Read or Write capability key can participate                   |
+| **Seeder**                         | **Any peer with blob data**      | Any peer that has downloaded a blob can serve it to others                        |
 
 The key difference from BitTorrent: the manifest (list of files + hashes) is **mutable** via the CRDT. Alice can add files, Bob (with Write capability) can edit files, and the NamespaceId stays the same throughout. This is exactly what we need.
 
@@ -235,13 +235,13 @@ graph LR
     end
 ```
 
-| Layer | Current | Gap | Phase |
-| --- | --- | --- | --- |
-| **Connection** | Whitelist check once | No re-check, no disconnect on revoke | P1 |
-| **Sync cycle** | No auth | Cedar policy not re-evaluated | P2 |
-| **Blob serving** | No share context | Any peer gets any blob | P3 |
-| **HTTP API** | No auth | All endpoints open | P4 |
-| **Entry writes** | iroh-docs crypto only | No app-layer author validation | P5 |
+| Layer            | Current               | Gap                                  | Phase |
+| ---------------- | --------------------- | ------------------------------------ | ----- |
+| **Connection**   | Whitelist check once  | No re-check, no disconnect on revoke | P1    |
+| **Sync cycle**   | No auth               | Cedar policy not re-evaluated        | P2    |
+| **Blob serving** | No share context      | Any peer gets any blob               | P3    |
+| **HTTP API**     | No auth               | All endpoints open                   | P4    |
+| **Entry writes** | iroh-docs crypto only | No app-layer author validation       | P5    |
 
 **Critical path:** Phase 1 (revocation takes effect) should ship before any public deployment. Phase 2 (periodic re-validation) completes the policy lifecycle. Phases 3-5 are defense-in-depth hardening.
 
@@ -373,15 +373,15 @@ packages/backend/src/
 
 ### Key Changes Explained
 
-| Change | Why | Effort |
-| --- | --- | --- |
-| **Add `domain/`** | Core concepts (Space, Entitlement, Content) get proper types instead of being scattered across stores | Medium |
-| **Add `services/`** | Extract business logic from handlers; enables reuse from background tasks and protocol handlers | Medium |
-| **Consolidate `auth/`** | Single place for all authorization decisions; enables the continuous auth requirement | Medium |
-| **Add `protocol/`** | Non-HTTP protocol handlers (ALPN, blob auth) get their own home | Low |
-| **Move stores to `store/`** | Persistence layer is clearly separated from business logic | Low |
-| **Slim `lib.rs`** | App factory + routing only; no business logic leaks | Low |
-| **Slim `handlers/shares.rs`** | From 1000 lines to ~200; sync orchestration moves to `sync_service` | Medium |
+| Change                        | Why                                                                                                   | Effort |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------- | ------ |
+| **Add `domain/`**             | Core concepts (Space, Entitlement, Content) get proper types instead of being scattered across stores | Medium |
+| **Add `services/`**           | Extract business logic from handlers; enables reuse from background tasks and protocol handlers       | Medium |
+| **Consolidate `auth/`**       | Single place for all authorization decisions; enables the continuous auth requirement                 | Medium |
+| **Add `protocol/`**           | Non-HTTP protocol handlers (ALPN, blob auth) get their own home                                       | Low    |
+| **Move stores to `store/`**   | Persistence layer is clearly separated from business logic                                            | Low    |
+| **Slim `lib.rs`**             | App factory + routing only; no business logic leaks                                                   | Low    |
+| **Slim `handlers/shares.rs`** | From 1000 lines to ~200; sync orchestration moves to `sync_service`                                   | Medium |
 
 ### Migration Strategy
 
@@ -482,34 +482,34 @@ Carol has **one Space X** (single iroh-docs document, merged via CRDT) with **tw
 
 ### New Artifacts Created
 
-| Artifact | Path | Purpose |
-| --- | --- | --- |
+| Artifact         | Path                                                                 | Purpose                                         |
+| ---------------- | -------------------------------------------------------------------- | ----------------------------------------------- |
 | Auth requirement | `requirements/[User-story-6]continuous-authorization-enforcement.md` | 5-phase auth hardening with acceptance criteria |
-| This analysis | `spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-...` | Package concept, auth stack, repo structure |
+| This analysis    | `spdd/analysis/GGQPA-XXX-202605031600-[Analysis]-v2-...`             | Package concept, auth stack, repo structure     |
 
 ### Recommended Execution Order
 
-| Priority | Item | Blocks |
-| --- | --- | --- |
-| **P0** | Continuous auth Phase 1 (revocation takes effect) | Secure deployment |
-| **P0** | Extract `services/auth_service.rs` | Repo structure + auth requirement |
-| **P1** | Define Space domain type | Package concept + multi-source |
-| **P1** | Build ContentProviderRegistry | Multi-source download |
-| **P1** | Continuous auth Phase 2 (periodic re-validation) | Time-bounded entitlements |
-| **P2** | Extract `services/sync_service.rs` from shares.rs | Code health |
-| **P2** | Multi-provider blob downloads | Failover + speed |
-| **P3** | Conflict detection (multi-author same key) | Data safety |
-| **P3** | Blob-level share ACL (auth Phase 3) | Defense in depth |
+| Priority | Item                                              | Blocks                            |
+| -------- | ------------------------------------------------- | --------------------------------- |
+| **P0**   | Continuous auth Phase 1 (revocation takes effect) | Secure deployment                 |
+| **P0**   | Extract `services/auth_service.rs`                | Repo structure + auth requirement |
+| **P1**   | Define Space domain type                          | Package concept + multi-source    |
+| **P1**   | Build ContentProviderRegistry                     | Multi-source download             |
+| **P1**   | Continuous auth Phase 2 (periodic re-validation)  | Time-bounded entitlements         |
+| **P2**   | Extract `services/sync_service.rs` from shares.rs | Code health                       |
+| **P2**   | Multi-provider blob downloads                     | Failover + speed                  |
+| **P3**   | Conflict detection (multi-author same key)        | Data safety                       |
+| **P3**   | Blob-level share ACL (auth Phase 3)               | Defense in depth                  |
 
 ### Rejected Approaches
 
-| Approach | Why Rejected |
-| --- | --- |
-| **DHT for peer discovery** | Invitation-only model eliminates need; local registry sufficient |
-| **New identity scheme** | NamespaceId already provides stable, cryptographic identity |
+| Approach                               | Why Rejected                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| **DHT for peer discovery**             | Invitation-only model eliminates need; local registry sufficient             |
+| **New identity scheme**                | NamespaceId already provides stable, cryptographic identity                  |
 | **Immutable packages with versioning** | Adds complexity without benefit — iroh-docs CRDT handles mutability natively |
-| **Shared AuthorId for privacy** | Sacrifices per-author attribution; AuthorId→NodeId mapping is already opaque |
-| **Big-bang repo restructure** | Risk of regression; incremental 5-phase migration is safer |
+| **Shared AuthorId for privacy**        | Sacrifices per-author attribution; AuthorId→NodeId mapping is already opaque |
+| **Big-bang repo restructure**          | Risk of regression; incremental 5-phase migration is safer                   |
 
 ---
 

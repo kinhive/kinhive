@@ -163,13 +163,13 @@ The queue above the folder list answers "does anything need me?" and stays empty
 
 The queue's windows come from `specs/personas.md` § "Attention Queue Thresholds" and `specs/sync-reconciliation.md` § "Watcher Restoration on Startup", never from a local constant chosen at the call site:
 
-| Cause | Enters the queue | Source |
-| --- | --- | --- |
-| Conflict | immediately, one row per folder with the count | personas § "Attention Queue Thresholds" |
-| Sync error (`isError`) | immediately, with the backend message | personas § "Attention Queue Thresholds" |
-| Stall | when a non-terminal phase's `updatedAt` is older than 300 s — the supervisor's own rebuild ceiling, past which recovery has been attempted | sync-reconciliation § "Watcher Restoration on Startup" |
-| Invite | when it expires within 48 h; an invite with no expiry never enters | personas § "Attention Queue Thresholds" |
-| Row cap | five rows plus `+N` | personas § "Attention Queue Thresholds" |
+| Cause                  | Enters the queue                                                                                                                           | Source                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Conflict               | immediately, one row per folder with the count                                                                                             | personas § "Attention Queue Thresholds"                |
+| Sync error (`isError`) | immediately, with the backend message                                                                                                      | personas § "Attention Queue Thresholds"                |
+| Stall                  | when a non-terminal phase's `updatedAt` is older than 300 s — the supervisor's own rebuild ceiling, past which recovery has been attempted | sync-reconciliation § "Watcher Restoration on Startup" |
+| Invite                 | when it expires within 48 h; an invite with no expiry never enters                                                                         | personas § "Attention Queue Thresholds"                |
+| Row cap                | five rows plus `+N`                                                                                                                        | personas § "Attention Queue Thresholds"                |
 
 An offline device does not enter the queue in phase 1: the API carries no last-seen timestamp, so the 24 h rule in the personas spec waits for the overview endpoint.
 

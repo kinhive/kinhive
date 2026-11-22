@@ -73,29 +73,29 @@ These are complementary, not competing. The Canvas implements the spec; tests ve
 
 Based on existing `docs/` content and domain boundaries:
 
-| Spec File | Source | Domain |
-| --- | --- | --- |
-| `space-identity.md` | spdd/analysis/01-content-sharing-design.md, spdd/analysis/02-backup-space-design.md | Space creation, identity, naming |
-| `authorization.md` | spdd/analysis/03-connection-security-design.md, User-story-6 | Auth, grants, revocation, Cedar |
-| `sync-reconciliation.md` | reconciler.rs (historical) (behavioral parts) | Entry sync, conflict resolution |
-| `ticket-lifecycle.md` | spdd/analysis/08-ticket-architecture-design.md | Ticket creation, constraints, consumption |
-| `watcher-behavior.md` | (inline in code) | File watching, ignore patterns, debounce |
+| Spec File                | Source                                                                              | Domain                                    |
+| ------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------- |
+| `space-identity.md`      | spdd/analysis/01-content-sharing-design.md, spdd/analysis/02-backup-space-design.md | Space creation, identity, naming          |
+| `authorization.md`       | spdd/analysis/03-connection-security-design.md, User-story-6                        | Auth, grants, revocation, Cedar           |
+| `sync-reconciliation.md` | reconciler.rs (historical) (behavioral parts)                                       | Entry sync, conflict resolution           |
+| `ticket-lifecycle.md`    | spdd/analysis/08-ticket-architecture-design.md                                      | Ticket creation, constraints, consumption |
+| `watcher-behavior.md`    | (inline in code)                                                                    | File watching, ignore patterns, debounce  |
 
 ## docs/ Migration Plan
 
-| Current File | Action | Rationale |
-| --- | --- | --- |
-| `01-content-sharing.md` | Migrate behavioral parts → `specs/space-identity.md` | Contains "current expected behavior" mixed with design rationale |
-| `02-backup-space.md` | Migrate behavioral parts → `specs/space-identity.md` | Backup space is a space variant |
-| `03-connection-security.md` | Migrate behavioral parts → `specs/authorization.md` | Security model = authorization spec |
-| `04-iroh-worklog.md` | Keep in `docs/` | Historical worklog, not behavioral spec |
-| `05-project-structure-and-guidelines.md` | Keep in `docs/` | Process/structure, not behavior |
-| `06-openapi-frontend-discovery.md` | Keep in `docs/` | Process/workflow, not behavior |
-| `07-testing-strategy.md` | Keep in `docs/` | Process, not behavior |
-| `08-ticket-architecture.md` | Migrate behavioral parts → `specs/ticket-lifecycle.md` | Contains testable behavior |
-| `p2p-media.sharing-architecture.md` | Keep in `docs/` | Architecture overview |
-| `spdd-migration.md` | Keep in `docs/` | Process |
-| `spdd-workflow-reference.md` | Keep in `docs/` | Process |
+| Current File                             | Action                                                 | Rationale                                                        |
+| ---------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------- |
+| `01-content-sharing.md`                  | Migrate behavioral parts → `specs/space-identity.md`   | Contains "current expected behavior" mixed with design rationale |
+| `02-backup-space.md`                     | Migrate behavioral parts → `specs/space-identity.md`   | Backup space is a space variant                                  |
+| `03-connection-security.md`              | Migrate behavioral parts → `specs/authorization.md`    | Security model = authorization spec                              |
+| `04-iroh-worklog.md`                     | Keep in `docs/`                                        | Historical worklog, not behavioral spec                          |
+| `05-project-structure-and-guidelines.md` | Keep in `docs/`                                        | Process/structure, not behavior                                  |
+| `06-openapi-frontend-discovery.md`       | Keep in `docs/`                                        | Process/workflow, not behavior                                   |
+| `07-testing-strategy.md`                 | Keep in `docs/`                                        | Process, not behavior                                            |
+| `08-ticket-architecture.md`              | Migrate behavioral parts → `specs/ticket-lifecycle.md` | Contains testable behavior                                       |
+| `p2p-media.sharing-architecture.md`      | Keep in `docs/`                                        | Architecture overview                                            |
+| `spdd-migration.md`                      | Keep in `docs/`                                        | Process                                                          |
+| `spdd-workflow-reference.md`             | Keep in `docs/`                                        | Process                                                          |
 
 ## Out of Scope
 

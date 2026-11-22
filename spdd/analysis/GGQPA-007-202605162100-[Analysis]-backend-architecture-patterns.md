@@ -47,64 +47,64 @@ graph TB
 
 ### Boundary Assessment
 
-| Layer | Status | Notes |
-| --- | --- | --- |
-| Handler → Service | ✅ Clean | Handlers are thin Axum adapters |
-| Service → Domain | ✅ Clean | Services use reducers and emit events |
-| Service → Store | ⚠ Mixed | Services call `projected_*()` directly |
-| Handler → Store | ⚠ Leaky | `ticket_revoke`, `join_pipeline` bypass service layer |
-| Domain (pure) | ✅ Clean | No I/O, no infrastructure dependencies |
+| Layer             | Status   | Notes                                                 |
+| ----------------- | -------- | ----------------------------------------------------- |
+| Handler → Service | ✅ Clean | Handlers are thin Axum adapters                       |
+| Service → Domain  | ✅ Clean | Services use reducers and emit events                 |
+| Service → Store   | ⚠ Mixed  | Services call `projected_*()` directly                |
+| Handler → Store   | ⚠ Leaky  | `ticket_revoke`, `join_pipeline` bypass service layer |
+| Domain (pure)     | ✅ Clean | No I/O, no infrastructure dependencies                |
 
 ## Design Patterns Found
 
 ### Behavioral Patterns
 
-| Pattern | Location | Quality |
-| --- | --- | --- |
-| **Event Sourcing** | `event_store`, `event_emitter`, all reducers | ✅ Core architecture |
-| **CQRS** | Events (write) vs projection caches (read) | ✅ Clean separation |
-| **State Machine** | `DomainReducer` trait — 4 implementations | ✅ Pure, testable |
-| **Observer/Watcher** | `fs/watcher.rs` (notify crate) | ✅ Solid |
-| **Strategy** | `ConflictResolveStrategy` enum | ✅ Clean |
-| **Command** | `FsApplyWork` / `SyncAction` | ✅ Side-effect descriptors |
-| **Template Method** | `join_pipeline` decomposed steps | ✅ Good |
+| Pattern              | Location                                     | Quality                    |
+| -------------------- | -------------------------------------------- | -------------------------- |
+| **Event Sourcing**   | `event_store`, `event_emitter`, all reducers | ✅ Core architecture       |
+| **CQRS**             | Events (write) vs projection caches (read)   | ✅ Clean separation        |
+| **State Machine**    | `DomainReducer` trait — 4 implementations    | ✅ Pure, testable          |
+| **Observer/Watcher** | `fs/watcher.rs` (notify crate)               | ✅ Solid                   |
+| **Strategy**         | `ConflictResolveStrategy` enum               | ✅ Clean                   |
+| **Command**          | `FsApplyWork` / `SyncAction`                 | ✅ Side-effect descriptors |
+| **Template Method**  | `join_pipeline` decomposed steps             | ✅ Good                    |
 
 ### Structural Patterns
 
-| Pattern | Location | Quality |
-| --- | --- | --- |
-| **Adapter** | HTTP handlers wrap services | ✅ Thin |
-| **Facade** | `lib.rs` re-exports | ✅ Convenience API |
-| **Proxy** | `AuthHook` intercepts connections | ✅ Clean |
-| **Newtype** | `ShareId([u8; 32])` in blob_auth | ✅ Memory-efficient |
-| **Repository** | MISSING — services access caches directly | ⚠ Gap |
+| Pattern        | Location                                  | Quality             |
+| -------------- | ----------------------------------------- | ------------------- |
+| **Adapter**    | HTTP handlers wrap services               | ✅ Thin             |
+| **Facade**     | `lib.rs` re-exports                       | ✅ Convenience API  |
+| **Proxy**      | `AuthHook` intercepts connections         | ✅ Clean            |
+| **Newtype**    | `ShareId([u8; 32])` in blob_auth          | ✅ Memory-efficient |
+| **Repository** | MISSING — services access caches directly | ⚠ Gap               |
 
 ### Concurrency Patterns
 
-| Pattern | Location | Quality |
-| --- | --- | --- |
-| **Actor Model** (implicit) | 1 task per document (watcher + sync) | ✅ No contention |
-| **Sharded Lock** | `BlobShareIndex` (16 shards) | ✅ Low contention |
-| **Message Passing** | `DomainEvent` enums | ✅ Clean |
-| **Task Lifecycle** | `ReadSyncManager`, `WatcherManager` | ✅ Clean spawn/abort |
+| Pattern                    | Location                             | Quality              |
+| -------------------------- | ------------------------------------ | -------------------- |
+| **Actor Model** (implicit) | 1 task per document (watcher + sync) | ✅ No contention     |
+| **Sharded Lock**           | `BlobShareIndex` (16 shards)         | ✅ Low contention    |
+| **Message Passing**        | `DomainEvent` enums                  | ✅ Clean             |
+| **Task Lifecycle**         | `ReadSyncManager`, `WatcherManager`  | ✅ Clean spawn/abort |
 
 ### Rust-Specific Patterns
 
-| Pattern | Location | Quality |
-| --- | --- | --- |
-| **Typestate** | `TicketStatus` lifecycle enforcement | ✅ Compile-time safety |
-| **Error Chain** | `anyhow::Result` + `AppError` | ✅ Good ergonomics |
-| **RAII** | Tokio task handles, SQLite connections | ✅ Automatic cleanup |
-| **`#[serde(other)]`** | All event enums for forward compat | ✅ Extensible |
+| Pattern               | Location                               | Quality                |
+| --------------------- | -------------------------------------- | ---------------------- |
+| **Typestate**         | `TicketStatus` lifecycle enforcement   | ✅ Compile-time safety |
+| **Error Chain**       | `anyhow::Result` + `AppError`          | ✅ Good ergonomics     |
+| **RAII**              | Tokio task handles, SQLite connections | ✅ Automatic cleanup   |
+| **`#[serde(other)]`** | All event enums for forward compat     | ✅ Extensible          |
 
 ## Event Sourcing Consistency
 
 ### Emission Modes
 
-| Mode | Usage | Risk |
-| --- | --- | --- |
+| Mode            | Usage                                  | Risk                 |
+| --------------- | -------------------------------------- | -------------------- |
 | `emit_strict()` | Critical paths (revoke, grant, create) | ✅ Propagates errors |
-| `emit()` | Secondary paths (activity, progress) | ⚠ Silent failures |
+| `emit()`        | Secondary paths (activity, progress)   | ⚠ Silent failures    |
 
 ### Critical Issue: Dual Emission Modes
 
@@ -123,42 +123,42 @@ pub async fn emit(store, events) {
 
 ## Module Size and Cohesion
 
-| Module | LOC | Complexity | Cohesion | Action |
-| --- | --- | --- | --- | --- |
-| `ticket_store.rs` | ~800 | High | Medium | **Split**: repository + migration |
-| `reconciler.rs` | ~800 | High | High | Monitor |
-| `handlers/shares.rs` | ~700 | Medium | High | OK |
-| `handlers/peer_api.rs` | ~600 | Medium | High | OK |
-| `fs/watcher.rs` | ~600 | High | High | Monitor |
-| `projection_cache.rs` | ~500 | Medium | Low | **Refactor**: abstraction layer |
-| `services/share_service.rs` | ~500 | Medium | High | OK |
-| `protocol/entitlement_claim.rs` | ~500 | Medium | High | OK |
+| Module                          | LOC  | Complexity | Cohesion | Action                            |
+| ------------------------------- | ---- | ---------- | -------- | --------------------------------- |
+| `ticket_store.rs`               | ~800 | High       | Medium   | **Split**: repository + migration |
+| `reconciler.rs`                 | ~800 | High       | High     | Monitor                           |
+| `handlers/shares.rs`            | ~700 | Medium     | High     | OK                                |
+| `handlers/peer_api.rs`          | ~600 | Medium     | High     | OK                                |
+| `fs/watcher.rs`                 | ~600 | High       | High     | Monitor                           |
+| `projection_cache.rs`           | ~500 | Medium     | Low      | **Refactor**: abstraction layer   |
+| `services/share_service.rs`     | ~500 | Medium     | High     | OK                                |
+| `protocol/entitlement_claim.rs` | ~500 | Medium     | High     | OK                                |
 
 ## Critical Gaps
 
 ### Priority 1: Production Reliability
 
-| Gap | Risk | Fix | Story |
-| --- | --- | --- | --- |
-| Event log grows unbounded | Projection rebuild degrades | Event compaction | Story 23 |
-| Mixed `emit()`/`emit_strict()` | Silent data loss | Standardize on strict | New |
-| Non-atomic multi-event batches | Partial revocations | DB transaction wrapping | New |
+| Gap                            | Risk                        | Fix                     | Story    |
+| ------------------------------ | --------------------------- | ----------------------- | -------- |
+| Event log grows unbounded      | Projection rebuild degrades | Event compaction        | Story 23 |
+| Mixed `emit()`/`emit_strict()` | Silent data loss            | Standardize on strict   | New      |
+| Non-atomic multi-event batches | Partial revocations         | DB transaction wrapping | New      |
 
 ### Priority 2: Maintainability
 
-| Gap | Risk | Fix | Story |
-| --- | --- | --- | --- |
-| Services access projection cache directly | Infrastructure leaks into business logic | Extract repository abstraction | New |
-| Revocation logic scattered | Inconsistent event emission | Consolidate to service layer | New |
-| No event schema versioning | Forward compatibility breaks | Add version field | New |
+| Gap                                       | Risk                                     | Fix                            | Story |
+| ----------------------------------------- | ---------------------------------------- | ------------------------------ | ----- |
+| Services access projection cache directly | Infrastructure leaks into business logic | Extract repository abstraction | New   |
+| Revocation logic scattered                | Inconsistent event emission              | Consolidate to service layer   | New   |
+| No event schema versioning                | Forward compatibility breaks             | Add version field              | New   |
 
 ### Priority 3: Nice-to-Have
 
-| Gap | Risk | Fix | Story |
-| --- | --- | --- | --- |
-| Mirror state accessed directly by sync | Coupling | Extract repository | New |
-| Reconciler is procedural | Hard to test intermediate steps | State machine extraction | New |
-| Conflict records accumulate | Unbounded storage | TTL-based cleanup | New |
+| Gap                                    | Risk                            | Fix                      | Story |
+| -------------------------------------- | ------------------------------- | ------------------------ | ----- |
+| Mirror state accessed directly by sync | Coupling                        | Extract repository       | New   |
+| Reconciler is procedural               | Hard to test intermediate steps | State machine extraction | New   |
+| Conflict records accumulate            | Unbounded storage               | TTL-based cleanup        | New   |
 
 ## Dependency Health
 

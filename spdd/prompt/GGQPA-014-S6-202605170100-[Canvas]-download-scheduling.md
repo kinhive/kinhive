@@ -31,11 +31,11 @@ Optimize multi-source downloads for throughput by racing multiple providers conc
 
 ## Alternatives Considered
 
-| Option | Pros | Cons | Decision |
-| --- | --- | --- | --- |
-| Race all providers | Simplest, fastest first-byte | Wastes bandwidth | **Selected** (with concurrency cap) |
-| Chunk-level parallel (BitTorrent) | Best throughput for large files | Complex, needs iroh-blobs chunked API | Deferred to future stage |
-| Priority queue scheduler | Optimal resource use | Over-engineered for current scale | Deferred |
+| Option                            | Pros                            | Cons                                  | Decision                            |
+| --------------------------------- | ------------------------------- | ------------------------------------- | ----------------------------------- |
+| Race all providers                | Simplest, fastest first-byte    | Wastes bandwidth                      | **Selected** (with concurrency cap) |
+| Chunk-level parallel (BitTorrent) | Best throughput for large files | Complex, needs iroh-blobs chunked API | Deferred to future stage            |
+| Priority queue scheduler          | Optimal resource use            | Over-engineered for current scale     | Deferred                            |
 
 ---
 

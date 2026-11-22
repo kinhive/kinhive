@@ -95,10 +95,10 @@ or make both packages public (package settings → Change visibility) and skip a
 
 The backend persists everything under `/data/iroh`: the SQLite event store (`tickets.sqlite3`), the mirror state, the Iroh blob/doc stores, `secret.key` (the node identity) and `admin.token`. The compose file mounts **one** named volume at exactly that path — `<project>_backend-data`, whose root holds the tree directly:
 
-| Container path | Host path | Content |
-| --- | --- | --- |
-| `/data/iroh` | `/var/lib/docker/volumes/<project>_backend-data/_data` | event store + node identity |
-| `/data` | container layer, reset when the container is recreated | nothing persistent |
+| Container path | Host path                                              | Content                     |
+| -------------- | ------------------------------------------------------ | --------------------------- |
+| `/data/iroh`   | `/var/lib/docker/volumes/<project>_backend-data/_data` | event store + node identity |
+| `/data`        | container layer, reset when the container is recreated | nothing persistent          |
 
 `<project>` is the compose project name, i.e. the name of the directory the compose file is deployed from (`/opt/kinhive` → `kinhive_backend-data`). Keep deploying a host from the directory it was first deployed from, or set `kinhive_dir` in the private inventory: a second directory means a second compose project with its own empty volume (and the same ports).
 
@@ -143,12 +143,12 @@ mikr.us VPSes share one public IPv4 across many hosts and forward per-user ports
 
 For a host with ID `123` on `srvNN.mikr.us`:
 
-| Purpose | Env var | Value | Public endpoint |
-| --- | --- | --- | --- |
-| Iroh QUIC (UDP) | `IROH_BIND_PORT` | `20123` | `srvNN.mikr.us:20123` (UDP) |
-| Caddy login challenge + `/api` proxy (TCP) | `WEB_PORT` | `30123` | `https://serwer-30123.mikrus.cloud` |
-| Web UI (published on loopback) | `WEB_PORT` | `3000` | proxied by Caddy; SSH-tunnel target |
-| SSH | — | `10123` | `ssh root@srvNN.mikr.us -p10123` |
+| Purpose                                    | Env var          | Value   | Public endpoint                     |
+| ------------------------------------------ | ---------------- | ------- | ----------------------------------- |
+| Iroh QUIC (UDP)                            | `IROH_BIND_PORT` | `20123` | `srvNN.mikr.us:20123` (UDP)         |
+| Caddy login challenge + `/api` proxy (TCP) | `WEB_PORT`       | `30123` | `https://serwer-30123.mikrus.cloud` |
+| Web UI (published on loopback)             | `WEB_PORT`       | `3000`  | proxied by Caddy; SSH-tunnel target |
+| SSH                                        | —                | `10123` | `ssh root@srvNN.mikr.us -p10123`    |
 
 `IROH_BIND_PORT` pins the QUIC/UDP socket to the forwarded port (see `specs/endpoint-runtime.md` § "UDP Bind Port Pinning") so peers connect directly instead of hole punching or relaying. `BACKEND_STATS_PORT` stays at its default (`46815`) and is reachable from inside `kinhive-net` only: the backend publishes no TCP port, so nothing on the host or on the network can open it, and every `/api` route additionally requires the admin token (`specs/operator-auth.md`). Reach the API on a host through the container (`docker compose exec backend …`) or through the web UI — there is no host port to curl.
 
@@ -160,10 +160,10 @@ The app performs **no user authentication** by default: there are no accounts, s
 
 ### Postures
 
-| Posture | Who authenticates | What reaches `WEB_PORT` |
-| --- | --- | --- |
-| External auth proxy | nginx `auth_request`, traefik `ForwardAuth`, or the shipped Caddy login challenge | the proxy only, on loopback |
-| LAN-only | the network itself | hosts on the LAN, no proxy in path |
+| Posture             | Who authenticates                                                                 | What reaches `WEB_PORT`            |
+| ------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
+| External auth proxy | nginx `auth_request`, traefik `ForwardAuth`, or the shipped Caddy login challenge | the proxy only, on loopback        |
+| LAN-only            | the network itself                                                                | hosts on the LAN, no proxy in path |
 
 TLS termination and rate limiting are the proxy's (or the hosting provider's) job; the app assumes both are in place. Neither replaces the admin-token gate: behind the shipped Caddy the owner authenticates once and Caddy injects the pinned token upstream.
 
@@ -171,12 +171,12 @@ TLS termination and rate limiting are the proxy's (or the hosting provider's) jo
 
 `packages/web/src/server.mts` forwards request headers to the backend verbatim, so a client that can reach `WEB_PORT` can supply any header. The proxy therefore owns header hygiene:
 
-| The proxy must set | The proxy must strip from the client request first |
-| --- | --- |
-| `X-Forwarded-Proto` | `X-Forwarded-User` |
-| `X-Forwarded-For` | `Remote-User` |
-| `X-Forwarded-Host` | `X-Auth-*` (every header of that family) |
-| `X-Forwarded-User` (after auth) |  |
+| The proxy must set              | The proxy must strip from the client request first |
+| ------------------------------- | -------------------------------------------------- |
+| `X-Forwarded-Proto`             | `X-Forwarded-User`                                 |
+| `X-Forwarded-For`               | `Remote-User`                                      |
+| `X-Forwarded-Host`              | `X-Auth-*` (every header of that family)           |
+| `X-Forwarded-User` (after auth) |                                                    |
 
 The app never reads these headers for an authorization decision — they are operator signals for the proxy and its access log.
 
@@ -325,13 +325,13 @@ relay          PASS https://euc1-1.relay.n0.iroh.link./; no iroh-canary lines si
 connectionpath WARN 2 peer(s): 1 direct, 0 relay, 1 unknown; syncState completed=1, idle=1
 ```
 
-| Gate | Measures |
-| --- | --- |
-| `images` | the reference the container runs against the one the host recorded in `.env` (or in `deploy-state.json` when `.env` has none): a release digest or the image ID a hot-patch built; a tag or a missing record fails |
-| `binary` | the container's `kinhive-backend` against the recorded image's — a hot-patch records an image that contains the binary, so a difference means the container is not the image the host recorded |
-| `data` | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container |
-| `relay` | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started |
-| `connectionpath` | each peer's `connectionPath` and `syncState`; `WARN` on `unknown` (an idle peer) or a relay-only set, `FAIL` when a peer reports `syncState: error`, `SKIP` while no peer has joined |
+| Gate             | Measures                                                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `images`         | the reference the container runs against the one the host recorded in `.env` (or in `deploy-state.json` when `.env` has none): a release digest or the image ID a hot-patch built; a tag or a missing record fails |
+| `binary`         | the container's `kinhive-backend` against the recorded image's — a hot-patch records an image that contains the binary, so a difference means the container is not the image the host recorded                     |
+| `data`           | § Data volume: one named volume at `/data/iroh`, no anonymous volume, state readable from the container                                                                                                            |
+| `relay`          | `nodeInfo.relayUrl` is the production n0 relay set and no `iroh-canary` line appeared since the container started                                                                                                  |
+| `connectionpath` | each peer's `connectionPath` and `syncState`; `WARN` on `unknown` (an idle peer) or a relay-only set, `FAIL` when a peer reports `syncState: error`, `SKIP` while no peer has joined                               |
 
 `connectionPath` is advisory: it names the path a live connection selected, and falls back to the peer's open addresses, so a peer that is idle at probe time reports `unknown` (`specs/endpoint-runtime.md` § Connection Path Reporting, CONNPATH-003) — the normal state seconds after a restart. The gate therefore reports it and does not fail on it. The transport is judged by the peer's own `syncState` instead: `error` means the content this peer should have replicated could not be fetched, which is a broken transport whatever the path says. A relay-only peer set is a warning — a degraded path, not a broken one (§ Live direct-path gate).
 
@@ -389,12 +389,12 @@ Open `https://<host-name>/` (the host's mikr.us subdomain). The browser challeng
 
 ### Secrets (operator host, never in git)
 
-| File under `<private-secrets>/` | Content |
-| --- | --- |
-| `web_basic_auth_user_<host>` | login user (single line) |
-| `web_basic_auth_hash_<host>` | bcrypt hash from `caddy hash-password` |
-| `web_basic_auth_extra_<host>` | extra logins (optional, below) |
-| `backend_admin_token_<host>` | pinned admin token (§ Admin token) |
+| File under `<private-secrets>/` | Content                                |
+| ------------------------------------ | -------------------------------------- |
+| `web_basic_auth_user_<host>`         | login user (single line)               |
+| `web_basic_auth_hash_<host>`         | bcrypt hash from `caddy hash-password` |
+| `web_basic_auth_extra_<host>`        | extra logins (optional, below)         |
+| `backend_admin_token_<host>`         | pinned admin token (§ Admin token)     |
 
 `<host>` is the Ansible inventory hostname of the host. Generate the hash without ever storing the password:
 

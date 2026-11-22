@@ -22,15 +22,15 @@ The owner's framing: "Ej jak to jeden blob istnieje w 3 miejscach na raz? Brzmi 
 
 ## Current behavior (verified on `main` @ `f7d3c3a`)
 
-| Concept | Location | Behavior |
-| --- | --- | --- |
-| Staging export | `packages/backend/src/sync/staging.rs:57` | `stage_from_store` calls `blobs.export(hash, &path)`, which uses `ExportMode::Copy` — a full byte copy of a blob that is already on this disk. |
-| Staging lifetime | `packages/backend/src/sync/staging.rs:34` | `StagedBlob` removes its file on drop, so the copy is short-lived but fully materialized while it exists. |
-| Startup clear | `packages/backend/src/startup.rs:270` | A crashed cycle leaves staging files behind; startup deletes the directory. |
-| Batch byte accounting | `packages/backend/src/services/share_service.rs:523` | `batch_bytes` accumulates `StagedBlob::size()`, so the budget bounds staged bytes. |
-| Apply content | `packages/backend/src/sync/apply.rs:31` | `FsApplyContent::Staged(PathBuf)` carries a path; the apply phase reads it back through `write_atomic_from_path`. |
-| Sync/async bridge | `packages/backend/src/services/share_service.rs:739` | `apply_batch_with_names` is synchronous and runs inside `spawn_blocking`, while the store's API is asynchronous — the staging path is the bridge. |
-| Store version | `packages/backend/src/startup.rs:179` | The fs store's options are built here; the raw bytes live at `<blobs>/data/<hex>.data` per `iroh-blobs`' own layout. |
+| Concept               | Location                                             | Behavior                                                                                                                                          |
+| --------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Staging export        | `packages/backend/src/sync/staging.rs:57`            | `stage_from_store` calls `blobs.export(hash, &path)`, which uses `ExportMode::Copy` — a full byte copy of a blob that is already on this disk.    |
+| Staging lifetime      | `packages/backend/src/sync/staging.rs:34`            | `StagedBlob` removes its file on drop, so the copy is short-lived but fully materialized while it exists.                                         |
+| Startup clear         | `packages/backend/src/startup.rs:270`                | A crashed cycle leaves staging files behind; startup deletes the directory.                                                                       |
+| Batch byte accounting | `packages/backend/src/services/share_service.rs:523` | `batch_bytes` accumulates `StagedBlob::size()`, so the budget bounds staged bytes.                                                                |
+| Apply content         | `packages/backend/src/sync/apply.rs:31`              | `FsApplyContent::Staged(PathBuf)` carries a path; the apply phase reads it back through `write_atomic_from_path`.                                 |
+| Sync/async bridge     | `packages/backend/src/services/share_service.rs:739` | `apply_batch_with_names` is synchronous and runs inside `spawn_blocking`, while the store's API is asynchronous — the staging path is the bridge. |
+| Store version         | `packages/backend/src/startup.rs:179`                | The fs store's options are built here; the raw bytes live at `<blobs>/data/<hex>.data` per `iroh-blobs`' own layout.                              |
 
 Measured cost: for a blob of size S, a cycle writes 3·S. Measured on the branch: an 8 MiB blob moved 24 MiB of writes through the staging path and 16 MiB through the streaming path (see `packages/backend/tests/blob_write_amplification.rs`).
 

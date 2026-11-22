@@ -144,10 +144,10 @@ sudo chown -R 65532 data sync
 
 Muszą istnieć wcześniej. Docker sam tworzy brakujące źródło bind-mountu, ale tworzy je jako `root` i wtedy ani Ty, ani kontener nie możecie do niego pisać — a tego właśnie wymaga dołączenie. Obraz backendu działa jako uid 65532, o ile `KINHIVE_BACKEND_UID` nie mówi inaczej, a ten uid to jedyna tożsamość kontenera: nie dziedziczy grup Twojego konta.
 
-| Ścieżka | Co zawiera |
-| --- | --- |
+| Ścieżka  | Co zawiera                                                         |
+| -------- | ------------------------------------------------------------------ |
 | `./data` | Tożsamość węzła, event store, store blobów i token administratora. |
-| `./sync` | Dołączone Space, po jednym podkatalogu na Space. |
+| `./sync` | Dołączone Space, po jednym podkatalogu na Space.                   |
 
 `./data` to węzeł. Jego `secret.key` to tożsamość, po której peery znają ten węzeł, a `admin.token` to poświadczenie, o które pyta UI. Kopiuj katalog jako jedną całość, jeśli robisz kopię zapasową; odtworzony `secret.key` zachowuje tę samą tożsamość węzła, a tickety i granty są z nią związane.
 

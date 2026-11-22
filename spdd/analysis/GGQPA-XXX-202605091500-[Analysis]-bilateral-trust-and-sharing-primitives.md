@@ -1,11 +1,11 @@
 # Analysis — Bilateral Trust Model and Protocol-Layer Sharing Primitives
 
-| Field | Value |
-| --- | --- |
-| ID | GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives |
-| Story | Supersedes portions of Story 13, informs Stories 14, 17 |
-| Status | Active analysis |
-| Author | Sisyphus |
+| Field  | Value                                                                    |
+| ------ | ------------------------------------------------------------------------ |
+| ID     | GGQPA-XXX-202605091500-[Analysis]-bilateral-trust-and-sharing-primitives |
+| Story  | Supersedes portions of Story 13, informs Stories 14, 17                  |
+| Status | Active analysis                                                          |
+| Author | Sisyphus                                                                 |
 
 ---
 
@@ -52,12 +52,12 @@ Peer has content → decides independently whether to share it
 
 ### What Iroh DocTickets actually provide
 
-| Capability | Provided by DocTicket | Needed long-term? |
-| --- | --- | --- |
-| Document identity (NamespaceId) | Yes | Yes — but can be communicated separately |
-| Cryptographic capability (Read/Write key) | Yes | Yes — fundamental to iroh-docs |
-| Node addresses of issuer | Yes | **No** — any trusted peer could provide these |
-| Deterministic per (doc, mode, node) | Yes | **Harmful** — prevents distinct invitations |
+| Capability                                | Provided by DocTicket | Needed long-term?                             |
+| ----------------------------------------- | --------------------- | --------------------------------------------- |
+| Document identity (NamespaceId)           | Yes                   | Yes — but can be communicated separately      |
+| Cryptographic capability (Read/Write key) | Yes                   | Yes — fundamental to iroh-docs                |
+| Node addresses of issuer                  | Yes                   | **No** — any trusted peer could provide these |
+| Deterministic per (doc, mode, node)       | Yes                   | **Harmful** — prevents distinct invitations   |
 
 ### Recommendation: Decouple invitation from transport
 
@@ -168,10 +168,10 @@ Alice (the original sharer) could:
 
 Bob subscribes to Alice's Spaces X, Y, and Z. Carol joins Space X.
 
-| Bob's trust config | Effect |
-| --- | --- |
-| `TrustGrant { grantee: Carol, space: X, can_sync_from: true }` | Carol can sync Space X from Bob |
-| No grant for Space Y | Carol doesn't know Bob has Space Y |
+| Bob's trust config                                                                  | Effect                                                  |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `TrustGrant { grantee: Carol, space: X, can_sync_from: true }`                      | Carol can sync Space X from Bob                         |
+| No grant for Space Y                                                                | Carol doesn't know Bob has Space Y                      |
 | `TrustGrant { grantee: Carol, space: Z, can_discover: true, can_sync_from: false }` | Carol knows Bob has Space Z but can't download from him |
 
 ### Event-sourced trust state
@@ -266,12 +266,12 @@ The protocol layer naturally supports backup: a storage provider is just a peer 
 
 ## Risks
 
-| Risk | Severity | Mitigation |
-| --- | --- | --- |
-| Bilateral trust negotiation adds latency to peer discovery | Medium | Cache trust state; announce asynchronously; directional model reduces round-trips vs bilateral |
-| Per-space trust matrix grows with N peers × M spaces | Low | Sparse representation; most peers share few spaces |
-| Protocol extraction delays application features | Medium | Build protocol concepts inside the app first, extract later |
-| Iroh API changes break protocol layer | Medium | Isolate behind trait boundaries now |
+| Risk                                                       | Severity | Mitigation                                                                                     |
+| ---------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| Bilateral trust negotiation adds latency to peer discovery | Medium   | Cache trust state; announce asynchronously; directional model reduces round-trips vs bilateral |
+| Per-space trust matrix grows with N peers × M spaces       | Low      | Sparse representation; most peers share few spaces                                             |
+| Protocol extraction delays application features            | Medium   | Build protocol concepts inside the app first, extract later                                    |
+| Iroh API changes break protocol layer                      | Medium   | Isolate behind trait boundaries now                                                            |
 
 ## Recommended Sequencing
 

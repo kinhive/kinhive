@@ -99,15 +99,15 @@ Carol uses E2:  ✅ E2 binds to Carol's nodeId
 
 ### Security Properties
 
-| Property | Guarantee |
-| --- | --- |
-| Node binding | Entitlement binds to exactly one `nodeId` on first claim |
-| Replay resistance | Same `nodeId` can rejoin (within `max_uses`); different `nodeId` cannot reuse |
-| Independent revocation | Each entitlement can be revoked individually via `POST /api/entitlements/revoke` |
-| Cascade revocation | Revoking or deleting a ticket cascades to all its entitlements |
-| Transport independence | Raw Iroh ticket duplication is harmless — authorization requires a valid entitlement |
-| Cedar policy scoping | Each entitlement carries its own Cedar policy, evaluated per-join |
-| Ticket binding | Entitlement is verified to belong to the ticket being joined (cross-ticket reuse blocked) |
+| Property               | Guarantee                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| Node binding           | Entitlement binds to exactly one `nodeId` on first claim                                  |
+| Replay resistance      | Same `nodeId` can rejoin (within `max_uses`); different `nodeId` cannot reuse             |
+| Independent revocation | Each entitlement can be revoked individually via `POST /api/entitlements/revoke`          |
+| Cascade revocation     | Revoking or deleting a ticket cascades to all its entitlements                            |
+| Transport independence | Raw Iroh ticket duplication is harmless — authorization requires a valid entitlement      |
+| Cedar policy scoping   | Each entitlement carries its own Cedar policy, evaluated per-join                         |
+| Ticket binding         | Entitlement is verified to belong to the ticket being joined (cross-ticket reuse blocked) |
 
 ### Identical Tickets and Security
 
@@ -145,14 +145,14 @@ Scenario: Alice issues two invites for the same share.
 
 **Threat model summary:**
 
-| Threat | Mitigation |
-| --- | --- |
-| Peer replays the same ticket | Must present a valid, unclaimed entitlement |
+| Threat                                        | Mitigation                                                             |
+| --------------------------------------------- | ---------------------------------------------------------------------- |
+| Peer replays the same ticket                  | Must present a valid, unclaimed entitlement                            |
 | Peer intercepts another peer's entitlement ID | Entitlement binds to first claimer's `nodeId`; second peer is rejected |
-| Peer uses entitlement from a different ticket | `issued_ticket_id` binding check returns 403 |
-| Peer brute-forces entitlement IDs | UUIDs (128-bit random); ~$3.4 \times 10^{38}$ possibilities |
-| Ticket string duplicates across invocations | UNIQUE constraint prevents duplicate ticket rows |
-| Revoked ticket reuse | Ticket status check + cascade revocation of all entitlements |
+| Peer uses entitlement from a different ticket | `issued_ticket_id` binding check returns 403                           |
+| Peer brute-forces entitlement IDs             | UUIDs (128-bit random); ~$3.4 \times 10^{38}$ possibilities            |
+| Ticket string duplicates across invocations   | UNIQUE constraint prevents duplicate ticket rows                       |
+| Revoked ticket reuse                          | Ticket status check + cascade revocation of all entitlements           |
 
 ### Relationship to Iroh Tickets
 
@@ -181,13 +181,13 @@ When direct connectivity is not immediately possible, relay-assisted discovery i
 
 ### Out-of-Band Exchange Methods
 
-| Method | Security | Convenience | Best For |
-| --- | --- | --- | --- |
-| **QR Code (in person)** | ✅ High (visual) | ✅ Easy | New friend, photo sharing |
-| **Signal/WhatsApp** | ✅ High (E2E encrypted) | ✅ Easy | Existing contact |
-| **PGP Email** | ✅ High (signed) | ⚠️ Complex | Key infrastructure users |
-| **Print on paper** | ✅ Very High | ⚠️ Low | Paranoid setup, offline-first |
-| **Phone call (read aloud)** | ✅ Medium (voice verification) | ⚠️ Tedious | Emergency access |
+| Method                      | Security                       | Convenience | Best For                      |
+| --------------------------- | ------------------------------ | ----------- | ----------------------------- |
+| **QR Code (in person)**     | ✅ High (visual)               | ✅ Easy     | New friend, photo sharing     |
+| **Signal/WhatsApp**         | ✅ High (E2E encrypted)        | ✅ Easy     | Existing contact              |
+| **PGP Email**               | ✅ High (signed)               | ⚠️ Complex  | Key infrastructure users      |
+| **Print on paper**          | ✅ Very High                   | ⚠️ Low      | Paranoid setup, offline-first |
+| **Phone call (read aloud)** | ✅ Medium (voice verification) | ⚠️ Tedious  | Emergency access              |
 
 ### Discovery of Alice's Node ID
 

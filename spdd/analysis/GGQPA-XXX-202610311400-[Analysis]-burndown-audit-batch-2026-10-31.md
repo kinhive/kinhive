@@ -10,23 +10,23 @@ The sessions ran before the process was grounded properly, so the batch is a mix
 
 ## Published reports
 
-| Report | Question it answers | Evidence strength |
-| --- | --- | --- |
-| [Cedar and AuthHook security review](burndown-audit-2026-10-31/[Analysis]-cedar-authhook-security-review.md) | Where can the capability policy be wider than intended, and which emitter call sites bypass strict emission? | Read from HEAD at `6580bf6`; findings carry `file:line` and a proposed test each |
-| [Concurrency: read sync and watchers](burndown-audit-2026-10-31/[Analysis]-concurrency-readsync-and-watchers.md) | Can two read-sync loops or two watchers overlap for one document, and what happens to them at shutdown? | Read from HEAD; a patch sketch is proposed separately |
-| [Query and index audit of tickets.sqlite3](burndown-audit-2026-10-31/[Analysis]-query-and-index-audit-tickets-sqlite3.md) | Which request paths scan more than they need, and which indexes earn their write cost? | Read from HEAD; N+1 shapes proven at `file:line` |
-| [Numbered migrations for mirror_state.sqlite3](burndown-audit-2026-10-31/[Analysis]-mirror-state-numbered-migrations.md) | How does a schema change reach an existing mirror database? | Read from HEAD through the GitHub API; schema mechanism compared with the ticket store |
-| [Dependency and upgrade risk plan](burndown-audit-2026-10-31/[Analysis]-dependency-and-upgrade-risk-plan.md) | In what order can the dependency surface move, and what gates each step? | Read from HEAD manifests; ordering is a proposal, not a test result |
-| [Story backlog candidates](burndown-audit-2026-10-31/[Analysis]-story-backlog-candidates.md) | Which of the findings are worth a card, and what would each card contain? | Derived from the reports above; numbers not claimed |
+| Report                                                                                                                    | Question it answers                                                                                          | Evidence strength                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [Cedar and AuthHook security review](burndown-audit-2026-10-31/[Analysis]-cedar-authhook-security-review.md)              | Where can the capability policy be wider than intended, and which emitter call sites bypass strict emission? | Read from HEAD at `6580bf6`; findings carry `file:line` and a proposed test each       |
+| [Concurrency: read sync and watchers](burndown-audit-2026-10-31/[Analysis]-concurrency-readsync-and-watchers.md)          | Can two read-sync loops or two watchers overlap for one document, and what happens to them at shutdown?      | Read from HEAD; a patch sketch is proposed separately                                  |
+| [Query and index audit of tickets.sqlite3](burndown-audit-2026-10-31/[Analysis]-query-and-index-audit-tickets-sqlite3.md) | Which request paths scan more than they need, and which indexes earn their write cost?                       | Read from HEAD; N+1 shapes proven at `file:line`                                       |
+| [Numbered migrations for mirror_state.sqlite3](burndown-audit-2026-10-31/[Analysis]-mirror-state-numbered-migrations.md)  | How does a schema change reach an existing mirror database?                                                  | Read from HEAD through the GitHub API; schema mechanism compared with the ticket store |
+| [Dependency and upgrade risk plan](burndown-audit-2026-10-31/[Analysis]-dependency-and-upgrade-risk-plan.md)              | In what order can the dependency surface move, and what gates each step?                                     | Read from HEAD manifests; ordering is a proposal, not a test result                    |
+| [Story backlog candidates](burndown-audit-2026-10-31/[Analysis]-story-backlog-candidates.md)                              | Which of the findings are worth a card, and what would each card contain?                                    | Derived from the reports above; numbers not claimed                                    |
 
 ## What was discarded, and why
 
-| Report | Why it is not here |
-| --- | --- |
-| Prod web → backend proxy bug | Already fixed at HEAD. `docker-compose.prod.yml:58` sets a single host, `server.mts:60` validates it with `parseBackendStatsHost`, `server.test.mts:227` covers it, and the Ansible verify step probes `/api/nodeInfo` expecting 401 |
-| SIGTERM graceful shutdown | Already implemented. `lib.rs:784-798` selects on SIGINT and SIGTERM. The genuine remainder — no deadline on the serve-task join (`lib.rs:768-774`) or on `handles.close()` (`:777`) — is a separate item, not this report |
-| Startup-ordering test, ALPN wire formats, spec-vs-code rounds 1-2 | Written from the October 25 transcript after the sessions failed to read the tree; anchors could not be checked against HEAD |
-| Ops runbook draft | Withheld: it quotes deployment specifics that must not enter a repository artifact |
+| Report                                                            | Why it is not here                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Prod web → backend proxy bug                                      | Already fixed at HEAD. `docker-compose.prod.yml:58` sets a single host, `server.mts:60` validates it with `parseBackendStatsHost`, `server.test.mts:227` covers it, and the Ansible verify step probes `/api/nodeInfo` expecting 401 |
+| SIGTERM graceful shutdown                                         | Already implemented. `lib.rs:784-798` selects on SIGINT and SIGTERM. The genuine remainder — no deadline on the serve-task join (`lib.rs:768-774`) or on `handles.close()` (`:777`) — is a separate item, not this report            |
+| Startup-ordering test, ALPN wire formats, spec-vs-code rounds 1-2 | Written from the October 25 transcript after the sessions failed to read the tree; anchors could not be checked against HEAD                                                                                                         |
+| Ops runbook draft                                                 | Withheld: it quotes deployment specifics that must not enter a repository artifact                                                                                                                                                   |
 
 ## How to use this
 

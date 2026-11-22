@@ -89,11 +89,11 @@ Test to add: `evaluate_join_rejects_unscoped_policy`. Pass `"permit(principal, a
 
 ## Non-strict emit call sites (errors swallowed: `domain/event_emitter.rs:27-49`)
 
-| # | Site | Event | Security relevance |
-| --- | --- | --- | --- |
-| 1 | `src/services/share_service.rs:662` | `SyncEvent::ProgressUpdated` | None (telemetry) |
-| 2 | `src/services/share_service.rs:772` | `SyncEvent::ReadSyncStarted` | Low: audit gap only |
-| 3 | `src/services/share_service.rs:864` | `SyncEvent::WatcherStarted` | Low: audit gap only |
+| #   | Site                                | Event                        | Security relevance  |
+| --- | ----------------------------------- | ---------------------------- | ------------------- |
+| 1   | `src/services/share_service.rs:662` | `SyncEvent::ProgressUpdated` | None (telemetry)    |
+| 2   | `src/services/share_service.rs:772` | `SyncEvent::ReadSyncStarted` | Low: audit gap only |
+| 3   | `src/services/share_service.rs:864` | `SyncEvent::WatcherStarted`  | Low: audit gap only |
 
 None of the authz-relevant events (Whitelisted, GrantCreated, EntitlementClaimed, ConsumerBound, revocations, trust) go through non-strict emit. They all use `emit_strict`/`emit_one_strict`: `join_pipeline.rs:277,406,493,522`, `entitlement_claim.rs:312`, `tickets.rs:130,196`, `entitlements.rs:33`, `peer_service.rs:121,211,242,444`, `trust_service.rs:56,97`, `trust_announce.rs:164`, `share_service.rs:978,1338,1425`.
 

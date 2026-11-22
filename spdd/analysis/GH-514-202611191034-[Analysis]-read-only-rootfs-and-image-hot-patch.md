@@ -24,15 +24,15 @@ Source: GitHub issue #514, "read-only root filesystems for the application conta
 
 ## Relevant Codebase Surface
 
-| Concept | Location | Current behavior |
-| --- | --- | --- |
-| Backend service flags | `docker-compose.prod.yml` `services.backend` | `user: 65532`, `no-new-privileges`, `cap_drop: ALL`, `pids_limit: 256`, writable rootfs |
-| Web service flags | `docker-compose.prod.yml` `services.web` | same set, distroless entrypoint, absolute-path healthcheck |
-| Hot-patch | `scripts/hot-patch.sh` | builds locally, `docker cp` binary + migrations (backend) and `src`/`public` (web), `docker restart` |
-| Deploy gate | `scripts/deploy-gate.sh` | `images` requires `repo@sha256:…` and compares `RepoDigests`; `binary` compares the running file with the recorded image |
-| Release record | `scripts/release-state.sh`, `infra/roles/kinhive/templates/env.j2` | `.env` holds the resolved digests, `deploy-state.json` the same pair plus tag/timestamps |
-| Smoke | `scripts/smoke-prod-images.sh` | builds both `runtime` stages, boots on an empty volume, asserts entrypoint/command/health/API |
-| Spec | `specs/deployment-security.md` § Container Surface | CONTAINER-001 (uid) and CONTAINER-002 (image stages + surface flags) |
+| Concept               | Location                                                           | Current behavior                                                                                                         |
+| --------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Backend service flags | `docker-compose.prod.yml` `services.backend`                       | `user: 65532`, `no-new-privileges`, `cap_drop: ALL`, `pids_limit: 256`, writable rootfs                                  |
+| Web service flags     | `docker-compose.prod.yml` `services.web`                           | same set, distroless entrypoint, absolute-path healthcheck                                                               |
+| Hot-patch             | `scripts/hot-patch.sh`                                             | builds locally, `docker cp` binary + migrations (backend) and `src`/`public` (web), `docker restart`                     |
+| Deploy gate           | `scripts/deploy-gate.sh`                                           | `images` requires `repo@sha256:…` and compares `RepoDigests`; `binary` compares the running file with the recorded image |
+| Release record        | `scripts/release-state.sh`, `infra/roles/kinhive/templates/env.j2` | `.env` holds the resolved digests, `deploy-state.json` the same pair plus tag/timestamps                                 |
+| Smoke                 | `scripts/smoke-prod-images.sh`                                     | builds both `runtime` stages, boots on an empty volume, asserts entrypoint/command/health/API                            |
+| Spec                  | `specs/deployment-security.md` § Container Surface                 | CONTAINER-001 (uid) and CONTAINER-002 (image stages + surface flags)                                                     |
 
 ## Domain Concepts
 
@@ -90,16 +90,16 @@ flowchart LR
 
 ## Risks and Mitigations
 
-| Risk | Mitigation |
-| --- | --- |
-| A base reference that is a tag or a previous hot-patch image | Base must be `@sha256:` from the record and present locally; otherwise the script refuses |
-| Cargo reuses a binary built without the stamp | Stamp check on the binary + forced rebuild of `build_info.rs` |
-| The locally built binary cannot find migrations | Copy them to the compiled `CARGO_MANIFEST_DIR` path inside the image |
-| Compose cannot run an image reference that is an ID | Measured: `image: sha256:<id>` starts the container (no pull attempted) |
-| `.env` disagrees with the Ansible template | The template re-renders `.env` on the next full deploy; documented in § Fast iteration |
-| A failed recreate leaves the stack on the new image | Healthchecks, `/api/nodeInfo` probe and the gate all run before the script reports success |
-| Old hot-patch images accumulate on hosts | Previous `hotpatch-*` tags are removed after a successful deploy, never forcibly |
-| Read-only breaks a runtime path not covered by a volume | The smoke boots the pair on an empty volume under the flag; the live Verify card repeats it on a host |
+| Risk                                                         | Mitigation                                                                                            |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| A base reference that is a tag or a previous hot-patch image | Base must be `@sha256:` from the record and present locally; otherwise the script refuses             |
+| Cargo reuses a binary built without the stamp                | Stamp check on the binary + forced rebuild of `build_info.rs`                                         |
+| The locally built binary cannot find migrations              | Copy them to the compiled `CARGO_MANIFEST_DIR` path inside the image                                  |
+| Compose cannot run an image reference that is an ID          | Measured: `image: sha256:<id>` starts the container (no pull attempted)                               |
+| `.env` disagrees with the Ansible template                   | The template re-renders `.env` on the next full deploy; documented in § Fast iteration                |
+| A failed recreate leaves the stack on the new image          | Healthchecks, `/api/nodeInfo` probe and the gate all run before the script reports success            |
+| Old hot-patch images accumulate on hosts                     | Previous `hotpatch-*` tags are removed after a successful deploy, never forcibly                      |
+| Read-only breaks a runtime path not covered by a volume      | The smoke boots the pair on an empty volume under the flag; the live Verify card repeats it on a host |
 
 ## Out of Scope
 

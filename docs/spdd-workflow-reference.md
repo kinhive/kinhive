@@ -28,15 +28,15 @@ Prose carries the reasoning; a visual carries structure, sequence, state, compar
 
 ## Artifact Roles
 
-| Artifact | Role | Mutability |
-| --- | --- | --- |
-| GitHub issues | Story cards (label `type:story`); business intent, backlog history | Append/supersede; don't rewrite historical intent |
-| `specs/` | Current observable behavior — test and review contract | Update in the same change as behavior |
-| `spdd/analysis/` | Durable context, research, decision rationale | Add new analysis when assumptions change |
-| `spdd/prompt/` | REASONS Canvas — implementation contract for AI builders | Living; update via `/spdd-prompt-update` or `/spdd-sync` |
-| `spdd/review/` | Temporary alignment/drift review reports | Ephemeral; delete after findings resolved |
-| `spdd/archive/` | Inactive SPDD artifacts retained for audit | Never used for active truth |
-| `spdd/template/` | Reusable norms and safeguards for canvas generation | Update as conventions evolve |
+| Artifact         | Role                                                               | Mutability                                               |
+| ---------------- | ------------------------------------------------------------------ | -------------------------------------------------------- |
+| GitHub issues    | Story cards (label `type:story`); business intent, backlog history | Append/supersede; don't rewrite historical intent        |
+| `specs/`         | Current observable behavior — test and review contract             | Update in the same change as behavior                    |
+| `spdd/analysis/` | Durable context, research, decision rationale                      | Add new analysis when assumptions change                 |
+| `spdd/prompt/`   | REASONS Canvas — implementation contract for AI builders           | Living; update via `/spdd-prompt-update` or `/spdd-sync` |
+| `spdd/review/`   | Temporary alignment/drift review reports                           | Ephemeral; delete after findings resolved                |
+| `spdd/archive/`  | Inactive SPDD artifacts retained for audit                         | Never used for active truth                              |
+| `spdd/template/` | Reusable norms and safeguards for canvas generation                | Update as conventions evolve                             |
 
 ### Relationship between `specs/` and `spdd/prompt/`
 
@@ -111,10 +111,10 @@ flowchart TD
 
 `scripts/spdd-archive.sh` archives finished SPDD artifacts so the active directories stop growing monotonically. `spdd/archive/` is created lazily on the first archive and is permanent, read-only history.
 
-| Command | What it does |
-| --- | --- |
-| `spdd-archive.sh check [--quiet]` | List what is archivable; always exits 0 (pre-commit advisory nudge) |
-| `spdd-archive.sh file <path>` | Archive one analysis/Canvas/review into `spdd/archive/<type>/` |
+| Command                              | What it does                                                         |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| `spdd-archive.sh check [--quiet]`    | List what is archivable; always exits 0 (pre-commit advisory nudge)  |
+| `spdd-archive.sh file <path>`        | Archive one analysis/Canvas/review into `spdd/archive/<type>/`       |
 | `spdd-archive.sh waivers [--days N]` | Archive entry files older than N days into monthly logs (idempotent) |
 
 Thresholds (environment-overridable): `SPDD_ARCHIVE_AFTER_DAYS` (default 30) and `SPDD_WAIVER_MAX_ROWS` (default 20).
@@ -219,16 +219,16 @@ The `Readiness:` line repeats the question in one sentence (`Needs an owner deci
 
 ### Story states and transitions
 
-| State | Meaning | Leaves for |
-| --- | --- | --- |
-| `Draft` | Idea, needs refinement | `Defined` once scope and acceptance criteria exist |
-| `Defined` | Specified (scope + acceptance criteria), not started | `In Progress` |
-| `In Progress` | Implementation underway | `Partial`, `Implemented`, `Blocked` |
-| `Partial` | Some phases shipped, the rest deferred — say which in Readiness | `Implemented` once the remainder lands |
-| `Implemented` | Code merged and acceptance criteria ticked, not yet verified in real conditions | `Done` once Readiness records the evidence |
-| `Done` | Verified and closed — evidence recorded in Readiness | `Archived` via `spdd-archive.sh story` once past the archive cutoff |
-| `Blocked` | Cannot proceed — name the dependency in Readiness | the prior state once cleared |
-| `Deferred` | Intentionally postponed — say why in Readiness | `Draft`/`Defined` when revived |
+| State         | Meaning                                                                         | Leaves for                                                          |
+| ------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `Draft`       | Idea, needs refinement                                                          | `Defined` once scope and acceptance criteria exist                  |
+| `Defined`     | Specified (scope + acceptance criteria), not started                            | `In Progress`                                                       |
+| `In Progress` | Implementation underway                                                         | `Partial`, `Implemented`, `Blocked`                                 |
+| `Partial`     | Some phases shipped, the rest deferred — say which in Readiness                 | `Implemented` once the remainder lands                              |
+| `Implemented` | Code merged and acceptance criteria ticked, not yet verified in real conditions | `Done` once Readiness records the evidence                          |
+| `Done`        | Verified and closed — evidence recorded in Readiness                            | `Archived` via `spdd-archive.sh story` once past the archive cutoff |
+| `Blocked`     | Cannot proceed — name the dependency in Readiness                               | the prior state once cleared                                        |
+| `Deferred`    | Intentionally postponed — say why in Readiness                                  | `Draft`/`Defined` when revived                                      |
 
 - `Implemented` is a waiting room, not a resting place: a card may sit there only while its verification is genuinely pending. It carries exactly one `verify:*` label naming the surface its claim is proven on, plus a `## Verification` section naming the exact check. Older than `SPDD_ARCHIVE_AFTER_DAYS` it must get either the evidence (`Done`) or an explicit `Deferred`/`Blocked` with the reason in Readiness; the queue drainer reports it as `OVERDUE` rather than letting it rot silently.
 - Only a verification card moves `Implemented` → `Done`. The implementing card stops at `implemented`; close-out is a separate, independent check whose evidence lands on the issue (comment + `## Status`), not in a commit.
@@ -299,15 +299,15 @@ flowchart TD
 
 ### Retention Rules
 
-| Artifact | Retention | Notes |
-| --- | --- | --- |
-| `spdd/prompt/*.md` | Until its story is archived | Evolves with code — the primary SPDD artifact |
-| `spdd/analysis/*.md` | Until its story is archived | Strategic context for future reference |
-| `spdd/review/*.md` | **Ephemeral** | Delete after findings addressed and code merged |
-| GitHub issues | Closed at `Done`, after verification | `Implemented` issues stay open until a verification card closes them |
-| `spdd/template/*.md` | **Permanent** | Reusable norms/safeguards; update as conventions evolve |
-| `spdd/archive/` | **Permanent (read-only history)** | Where archived artifacts land; never used for active truth |
-| `specs/` | **Never archived** | Always current behavior |
+| Artifact             | Retention                            | Notes                                                                |
+| -------------------- | ------------------------------------ | -------------------------------------------------------------------- |
+| `spdd/prompt/*.md`   | Until its story is archived          | Evolves with code — the primary SPDD artifact                        |
+| `spdd/analysis/*.md` | Until its story is archived          | Strategic context for future reference                               |
+| `spdd/review/*.md`   | **Ephemeral**                        | Delete after findings addressed and code merged                      |
+| GitHub issues        | Closed at `Done`, after verification | `Implemented` issues stay open until a verification card closes them |
+| `spdd/template/*.md` | **Permanent**                        | Reusable norms/safeguards; update as conventions evolve              |
+| `spdd/archive/`      | **Permanent (read-only history)**    | Where archived artifacts land; never used for active truth           |
+| `specs/`             | **Never archived**                   | Always current behavior                                              |
 
 ## Git Commit Conventions
 

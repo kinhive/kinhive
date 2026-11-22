@@ -1,13 +1,13 @@
 # REASONS Canvas — ES Phase D: Legacy Table and Trusted Peer Removal
 
-| Field | Value |
-| --- | --- |
-| Canvas ID | GGQPA-XXX-202605081200-[Canvas]-es-phase-d-legacy-table-removal |
-| Story | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase D |
-| Status | Completed |
-| Norms | `spdd/template/backend-norms.md` |
-| Safeguards | `spdd/template/global-safeguards.md` |
-| Predecessor | `spdd/prompt/GGQPA-XXX-202605071000-[Canvas]-es-phase-c-ticket-projection-and-join-cleanup.md` |
+| Field       | Value                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| Canvas ID   | GGQPA-XXX-202605081200-[Canvas]-es-phase-d-legacy-table-removal                                   |
+| Story       | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase D |
+| Status      | Completed                                                                                         |
+| Norms       | `spdd/template/backend-norms.md`                                                                  |
+| Safeguards  | `spdd/template/global-safeguards.md`                                                              |
+| Predecessor | `spdd/prompt/GGQPA-XXX-202605071000-[Canvas]-es-phase-c-ticket-projection-and-join-cleanup.md`    |
 
 ---
 

@@ -17,13 +17,13 @@ So the story owns the payload as well as the surface. The alternative — a sibl
 
 `SelectionRules::decide` walks the leaf and every ancestor through the same `(specificity, rule index)` comparison that `selects` uses, so the answer to "is it selected" and the answer to "which rule decided it" cannot diverge. Four states fall out, plus one for the absence of a file:
 
-| State | Deciding rule | What it means for a file published later |
-| --- | --- | --- |
-| `whole` | a `+ folder/` naming an ancestor | lands on disk with no action |
-| `file` | a `+ path` naming the path itself | stays off disk |
-| `excluded` | a `- path` or `- folder/` | stays off disk |
-| `none` | no rule matches | stays off disk |
-| `unfiltered` | no file at all | lands on disk with no action |
+| State        | Deciding rule                     | What it means for a file published later |
+| ------------ | --------------------------------- | ---------------------------------------- |
+| `whole`      | a `+ folder/` naming an ancestor  | lands on disk with no action             |
+| `file`       | a `+ path` naming the path itself | stays off disk                           |
+| `excluded`   | a `- path` or `- folder/`         | stays off disk                           |
+| `none`       | no rule matches                   | stays off disk                           |
+| `unfiltered` | no file at all                    | lands on disk with no action             |
 
 `unfiltered` is separate from `whole` because the two are reached differently: deleting the file downloads everything, while a whole-folder tick writes one rule. The tree says which one it is.
 

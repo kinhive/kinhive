@@ -1,12 +1,12 @@
 # REASONS Canvas — ES Phase A: Close Emission Gaps
 
-| Field | Value |
-| --- | --- |
-| Canvas ID | GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps |
-| Story | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A |
-| Status | Implemented |
-| Norms | `spdd/template/backend-norms.md` |
-| Safeguards | `spdd/template/global-safeguards.md` |
+| Field      | Value                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| Canvas ID  | GGQPA-XXX-202605052130-[Canvas]-es-phase-a-emission-gaps                                          |
+| Story      | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A |
+| Status     | Implemented                                                                                       |
+| Norms      | `spdd/template/backend-norms.md`                                                                  |
+| Safeguards | `spdd/template/global-safeguards.md`                                                              |
 
 ---
 
@@ -45,16 +45,16 @@ Add dual-write event emissions at every mutation call site. Events are appended 
 
 ### Call site inventory
 
-| Event | Call sites |
-| --- | --- |
-| `Whitelisted` | `join_pipeline::import_and_start_sync`, `entitlement_claim::process` |
-| `WhitelistRevoked` | `peer_service::revoke_peer`, `revoke_peer_share`, `enforce_authorization_once`, `tickets::ticket_revoke` cascade |
-| `TrustAdded` | `join_pipeline::import_and_start_sync` |
-| `TrustRemoved` | `peer_service::revoke_peer` |
-| `ReadSyncStarted` | `share_service::start_read_sync_background` |
-| `WatcherStarted` | `share_service::start_bidirectional_sync` |
-| `ReadSyncStopped` | `peer_service::revoke_peer`, `revoke_peer_share`, `enforce_authorization_once`, `tickets::ticket_revoke` cascade |
-| `TicketEvent::Expired` | `peer_service::enforce_authorization_once` |
+| Event                  | Call sites                                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `Whitelisted`          | `join_pipeline::import_and_start_sync`, `entitlement_claim::process`                                             |
+| `WhitelistRevoked`     | `peer_service::revoke_peer`, `revoke_peer_share`, `enforce_authorization_once`, `tickets::ticket_revoke` cascade |
+| `TrustAdded`           | `join_pipeline::import_and_start_sync`                                                                           |
+| `TrustRemoved`         | `peer_service::revoke_peer`                                                                                      |
+| `ReadSyncStarted`      | `share_service::start_read_sync_background`                                                                      |
+| `WatcherStarted`       | `share_service::start_bidirectional_sync`                                                                        |
+| `ReadSyncStopped`      | `peer_service::revoke_peer`, `revoke_peer_share`, `enforce_authorization_once`, `tickets::ticket_revoke` cascade |
+| `TicketEvent::Expired` | `peer_service::enforce_authorization_once`                                                                       |
 
 ---
 

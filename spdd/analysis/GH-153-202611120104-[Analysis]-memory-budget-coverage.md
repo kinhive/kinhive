@@ -35,29 +35,29 @@ CI runs it as step `Rust Memory Budget Tests` (`.github/workflows/ci.yml:354-355
 
 The nine existing tests:
 
-| Test | Workload | Budget |
-| --- | --- | --- |
-| `memory_budget_reconciler_rename_heavy` | 10k files, 20% renames | peak ≤ 150 MB |
-| `memory_budget_reconciler_low_memory_bounded` | reconciler low-memory mode | peak ≤ 150 MB (same const) |
-| `memory_budget_mirror_cursor_flat` | 100k mirror entries | growth ≤ 20 MB |
-| `memory_budget_reconciler_cursor_growth` | 10k entries | growth ≤ 30 MB |
-| `memory_budget_blob_share_index_100k` | 100k index entries | growth ≤ 40 MB |
-| `memory_budget_blob_share_index_replace_no_leak` | index replacement | growth ≤ 15 MB (inline) |
-| `memory_budget_blob_share_index_multi_share` | several shares | growth ≤ 25 MB (inline) |
-| `memory_budget_name_map_index_many_tiny_files` | 100k tiny aliased names | growth ≤ 30 MB |
-| `memory_budget_name_map_cache_prime_many_tiny_files` | name-map cache prime, tiny files | growth ≤ 32 MB |
+| Test                                                 | Workload                         | Budget                     |
+| ---------------------------------------------------- | -------------------------------- | -------------------------- |
+| `memory_budget_reconciler_rename_heavy`              | 10k files, 20% renames           | peak ≤ 150 MB              |
+| `memory_budget_reconciler_low_memory_bounded`        | reconciler low-memory mode       | peak ≤ 150 MB (same const) |
+| `memory_budget_mirror_cursor_flat`                   | 100k mirror entries              | growth ≤ 20 MB             |
+| `memory_budget_reconciler_cursor_growth`             | 10k entries                      | growth ≤ 30 MB             |
+| `memory_budget_blob_share_index_100k`                | 100k index entries               | growth ≤ 40 MB             |
+| `memory_budget_blob_share_index_replace_no_leak`     | index replacement                | growth ≤ 15 MB (inline)    |
+| `memory_budget_blob_share_index_multi_share`         | several shares                   | growth ≤ 25 MB (inline)    |
+| `memory_budget_name_map_index_many_tiny_files`       | 100k tiny aliased names          | growth ≤ 30 MB             |
+| `memory_budget_name_map_cache_prime_many_tiny_files` | name-map cache prime, tiny files | growth ≤ 32 MB             |
 
 ## Relevant Codebase Surface
 
 The #391 configuration table that every area is placed against:
 
-| # | Configuration | Bound on the input | Budget |
-| --- | --- | --- | --- |
-| C1 | Idle node, no spaces | — | 64 MB |
-| C2 | Idle node, N spaces, all peers reachable | N ≤ 50 | 128 MB |
-| C3 | Node joined to a space with M files, metadata only (no transfer) | M ≤ 100k | 256 MB |
-| C4 | Active transfer of a single blob of size S | S ≤ 2 GB | 256 MB |
-| C5 | Node with K unreachable peers, retrying | K ≤ 50 | 256 MB |
+| #   | Configuration                                                    | Bound on the input | Budget |
+| --- | ---------------------------------------------------------------- | ------------------ | ------ |
+| C1  | Idle node, no spaces                                             | —                  | 64 MB  |
+| C2  | Idle node, N spaces, all peers reachable                         | N ≤ 50             | 128 MB |
+| C3  | Node joined to a space with M files, metadata only (no transfer) | M ≤ 100k           | 256 MB |
+| C4  | Active transfer of a single blob of size S                       | S ≤ 2 GB           | 256 MB |
+| C5  | Node with K unreachable peers, retrying                          | K ≤ 50             | 256 MB |
 
 Out of scope, in one sentence: the card's bullet "Blob download buffer sizing" is dropped because #390 owns C4/C5 and PR #393 already delivers it — the blob is staged to disk and streamed through a fixed buffer, the apply batch is flushed by staged bytes, the retry ledger is capped, and `memory_budget_c4_blob_fetch_growth_is_flat_in_blob_size` / `memory_budget_c5_unreachable_peers_stay_bounded` guard both (SYNC-009 / SYNC-010).
 
@@ -71,10 +71,10 @@ C2 is the configuration with no test at all, and the owner settled its shape: **
 
 **Measured** on the debug binary with the existing process harness (`scripts/e2e-peers.sh`, which already allocates per-peer ports, data dirs and tokens and drives the API over HTTP):
 
-| Shape | Baseline | After | Growth | Per space |
-| --- | --- | --- | --- | --- |
-| 50 spaces from **one** peer | 66.8 MB | 76.3 MB | 9.5 MB | 0.19 MB |
-| 10 spaces from **10 distinct** peers | 66.3 MB | 71.7 MB | 5.3 MB | 0.53 MB |
+| Shape                                | Baseline | After   | Growth | Per space |
+| ------------------------------------ | -------- | ------- | ------ | --------- |
+| 50 spaces from **one** peer          | 66.8 MB  | 76.3 MB | 9.5 MB | 0.19 MB   |
+| 10 spaces from **10 distinct** peers | 66.3 MB  | 71.7 MB | 5.3 MB | 0.53 MB   |
 
 The distinct-peer shape costs **~2.8× more per space** than the single-peer shape (more provider, trust and peer state per remote node), which is exactly why the owner's reading matters: measuring C2 the cheap way would have reported a number that is not the configuration's cost. Extrapolating the distinct-peer figure to the full bound: 50 × 0.53 MB ≈ **26.5 MB of growth, so ~93 MB peak — inside the 128 MB budget.** C2 passes today; the test is a guard, not a hunt for a defect, and that is worth knowing before someone treats a passing C2 as evidence of new work.
 
@@ -149,15 +149,15 @@ graph TD
 
 ## Coverage Matrix
 
-| Area | Configuration | Existing test | Gap | Proposed test | Budget source |
-| --- | --- | --- | --- | --- | --- |
-| A. Large manifest reconciliation | C3 (M ≤ 100k, metadata only) | `memory_budget_reconciler_rename_heavy`, `memory_budget_reconciler_cursor_growth` (10k entries) | Nothing at 100k; whole manifest resident as a `Vec` (`share_service.rs:298`–`:451`) | `memory_budget_c3_manifest_reconcile_100k_entries` | Peak ≤ 256 MB from #391 C3; growth constant to be measured |
-| C2 idle node, 50 distinct peers | C2 (N ≤ 50, peers reachable) | none | No configuration test; needs a process-level harness (50 peer processes), not an in-process one | `memory_budget_c2_idle_fifty_distinct_peers` | Peak ≤ 128 MB from #391 C2; measured ~93 MB, so the row is readable directly |
-| B. Sync session state growth | C2 | none | `progress` / `event_progress` never pruned (`progress.rs:49`, `:230`) | `memory_budget_read_sync_progress_released_on_stop` | To be measured: residual growth after start/stop of N ≤ 50 shares |
-| C. Projection cache rebuild | Boot path of every config | none | `list_stream_ids` materialises every id (`projection_cache.rs:1130`); per-stream `load_stream` (`event_store.rs:115`) | `memory_budget_projection_cache_rebuild_many_streams` | To be measured: boot rebuild growth over a seeded stream count; ≤ C2 headroom |
-| D. Event replay for large streams | C2 / C3 (long-lived node) | none | `load_stream(.., None)` on query paths (`:558`, `:1007`) and `edge_state()` full fold; compaction is age-bounded, not size-bounded | `memory_budget_event_replay_long_non_terminal_stream` | To be measured: growth for one stream well beyond `STORE_SNAPSHOT_THRESHOLD` |
-| E. Trust state cache, many pairs | C2 | none | Whole `trust_state_cache` decoded per `GET /api/trust/discoverable` (`projection_cache.rs:908`) | `memory_budget_trust_discoverable_many_grants` | To be measured: growth per request over 50 spaces × a Canvas-chosen grantee count |
-| Blob download buffer sizing | C4 | PR #393 | Delivered by #390 / PR #393 | — (out of scope) | #391 C4, owned by #390 |
+| Area                              | Configuration                | Existing test                                                                                   | Gap                                                                                                                                | Proposed test                                         | Budget source                                                                     |
+| --------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
+| A. Large manifest reconciliation  | C3 (M ≤ 100k, metadata only) | `memory_budget_reconciler_rename_heavy`, `memory_budget_reconciler_cursor_growth` (10k entries) | Nothing at 100k; whole manifest resident as a `Vec` (`share_service.rs:298`–`:451`)                                                | `memory_budget_c3_manifest_reconcile_100k_entries`    | Peak ≤ 256 MB from #391 C3; growth constant to be measured                        |
+| C2 idle node, 50 distinct peers   | C2 (N ≤ 50, peers reachable) | none                                                                                            | No configuration test; needs a process-level harness (50 peer processes), not an in-process one                                    | `memory_budget_c2_idle_fifty_distinct_peers`          | Peak ≤ 128 MB from #391 C2; measured ~93 MB, so the row is readable directly      |
+| B. Sync session state growth      | C2                           | none                                                                                            | `progress` / `event_progress` never pruned (`progress.rs:49`, `:230`)                                                              | `memory_budget_read_sync_progress_released_on_stop`   | To be measured: residual growth after start/stop of N ≤ 50 shares                 |
+| C. Projection cache rebuild       | Boot path of every config    | none                                                                                            | `list_stream_ids` materialises every id (`projection_cache.rs:1130`); per-stream `load_stream` (`event_store.rs:115`)              | `memory_budget_projection_cache_rebuild_many_streams` | To be measured: boot rebuild growth over a seeded stream count; ≤ C2 headroom     |
+| D. Event replay for large streams | C2 / C3 (long-lived node)    | none                                                                                            | `load_stream(.., None)` on query paths (`:558`, `:1007`) and `edge_state()` full fold; compaction is age-bounded, not size-bounded | `memory_budget_event_replay_long_non_terminal_stream` | To be measured: growth for one stream well beyond `STORE_SNAPSHOT_THRESHOLD`      |
+| E. Trust state cache, many pairs  | C2                           | none                                                                                            | Whole `trust_state_cache` decoded per `GET /api/trust/discoverable` (`projection_cache.rs:908`)                                    | `memory_budget_trust_discoverable_many_grants`        | To be measured: growth per request over 50 spaces × a Canvas-chosen grantee count |
+| Blob download buffer sizing       | C4                           | PR #393                                                                                         | Delivered by #390 / PR #393                                                                                                        | — (out of scope)                                      | #391 C4, owned by #390                                                            |
 
 ## Strategic Approach
 

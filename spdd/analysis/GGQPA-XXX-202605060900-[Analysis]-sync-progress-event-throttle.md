@@ -1,11 +1,11 @@
 # Analysis — Sync Progress Event Throttle Design
 
-| Field | Value |
-| --- | --- |
-| ID | GGQPA-XXX-202605060900-[Analysis]-sync-progress-event-throttle |
-| Story | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.7 |
-| Status | Decision recorded — ready for implementation |
-| Author | Copilot |
+| Field  | Value                                                                                               |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| ID     | GGQPA-XXX-202605060900-[Analysis]-sync-progress-event-throttle                                      |
+| Story  | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` Phase A.7 |
+| Status | Decision recorded — ready for implementation                                                        |
+| Author | Copilot                                                                                             |
 
 ---
 

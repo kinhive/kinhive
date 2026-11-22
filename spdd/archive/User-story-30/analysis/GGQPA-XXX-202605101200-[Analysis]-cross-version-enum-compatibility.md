@@ -17,14 +17,14 @@ All enum serialization in the backend uses **JSON via serde_json** — no bincod
 
 ### Where Enums Are Serialized
 
-| Surface | Format | Direction | Unknown Variant Result |
-| --- | --- | --- | --- |
-| Event store (`events` table, `payload` column) | serde_json externally-tagged | Write on emit, Read on replay | **Hard crash** (`serde_json::from_str` fails) |
-| State caches (`*_state_cache`, `state_json`) | serde_json | Write on projection, Read on startup | **Hard crash** |
-| Snapshots (`snapshots`, `data`) | serde_json | Write periodically, Read on startup | Returns `None`, falls back to replay → **crash** |
-| Mirror state (`PathKind`, `ConflictKind`) | Manual `as_str()` / `from_str()` | SQLite strings | **`bail!` on unknown** |
-| HTTP API responses | serde_json | Server → frontend only | **Graceful** (frontend ignores unknowns) |
-| ALPN entitlement protocol | JSON structs (no enums on wire) | Peer ↔ Peer | **Safe** (no enums) |
+| Surface                                        | Format                           | Direction                            | Unknown Variant Result                           |
+| ---------------------------------------------- | -------------------------------- | ------------------------------------ | ------------------------------------------------ |
+| Event store (`events` table, `payload` column) | serde_json externally-tagged     | Write on emit, Read on replay        | **Hard crash** (`serde_json::from_str` fails)    |
+| State caches (`*_state_cache`, `state_json`)   | serde_json                       | Write on projection, Read on startup | **Hard crash**                                   |
+| Snapshots (`snapshots`, `data`)                | serde_json                       | Write periodically, Read on startup  | Returns `None`, falls back to replay → **crash** |
+| Mirror state (`PathKind`, `ConflictKind`)      | Manual `as_str()` / `from_str()` | SQLite strings                       | **`bail!` on unknown**                           |
+| HTTP API responses                             | serde_json                       | Server → frontend only               | **Graceful** (frontend ignores unknowns)         |
+| ALPN entitlement protocol                      | JSON structs (no enums on wire)  | Peer ↔ Peer                          | **Safe** (no enums)                              |
 
 ### Key Insight: Event Store Replay Is the Critical Path
 

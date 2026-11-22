@@ -1,11 +1,11 @@
 # Analysis — Remove Ticket Payload Compatibility
 
-| Field | Value |
-| --- | --- |
-| ID | GGQPA-XXX-202605082321-[Analysis]-remove-ticket-payload-compatibility |
-| Story | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` |
-| Status | Implemented |
-| Author | Sisyphus |
+| Field  | Value                                                                                     |
+| ------ | ----------------------------------------------------------------------------------------- |
+| ID     | GGQPA-XXX-202605082321-[Analysis]-remove-ticket-payload-compatibility                     |
+| Story  | `spdd/archive/User-story-12/requirements/[User-story-12]full-event-sourcing-migration.md` |
+| Status | Implemented                                                                               |
+| Author | Sisyphus                                                                                  |
 
 ---
 

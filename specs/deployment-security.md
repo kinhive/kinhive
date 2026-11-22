@@ -43,10 +43,10 @@ The app performs no user authentication: no accounts, no sessions, no login flow
 
 Two postures are supported, both documented in `docs/10-deployment.md` § "Delegated Auth (Reverse-Proxy Integration Contract)":
 
-| Posture | Who authenticates | What reaches `WEB_PORT` |
-| --- | --- | --- |
+| Posture        | Who authenticates                                                        | What reaches `WEB_PORT`     |
+| -------------- | ------------------------------------------------------------------------ | --------------------------- |
 | External proxy | nginx `auth_request`, traefik `ForwardAuth`, the shipped Caddy challenge | the proxy only, on loopback |
-| LAN-only | the network | hosts on the LAN, no proxy |
+| LAN-only       | the network                                                              | hosts on the LAN, no proxy  |
 
 TLS termination and rate limiting belong to the proxy or the hosting provider's edge; the app assumes both are in place and neither replaces the admin-token gate. The shipped Caddy perimeter implements the external-proxy posture: it terminates the login challenge and injects the pinned admin token upstream, so the owner never types the token behind it.
 

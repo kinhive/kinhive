@@ -106,12 +106,12 @@ In the unified model each arrow C→B and B→A is the SAME mechanism: a write o
 
 ## §3 Variant comparison (write model)
 
-| Variant | Model | Revocable | Write convergence when owner offline | Effort | Verdict |
-| --- | --- | --- | --- | --- | --- |
-| W1 — uniform operations (recommended) | every write is a WriteOp to the space's write-domain owner | yes — event-store edge, deny-by-default | queued ops + retry; no divergence by construction | M | chosen — Story 79 is its transitive case |
-| W2 — Story-79-only forwarding, direct write with secret | downstream ops only; direct write = secret | no — secret leak needs namespace rotation | divergence possible (two writers with secret) | S | rejected under rule 5 + decision 3 |
-| W3 — per-writer write lanes | each writer publishes into own lane | yes | lane-local convergence; cross-lane merge app-side | L | rejected — duplicates key/manifest paths (the cost that killed Candidate C/D) |
-| W4 — shared writer secret | one secret for all writers | no | n/a | — | rejected (native-blobs analysis) |
+| Variant                                                 | Model                                                      | Revocable                                 | Write convergence when owner offline              | Effort | Verdict                                                                       |
+| ------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------- | ------ | ----------------------------------------------------------------------------- |
+| W1 — uniform operations (recommended)                   | every write is a WriteOp to the space's write-domain owner | yes — event-store edge, deny-by-default   | queued ops + retry; no divergence by construction | M      | chosen — Story 79 is its transitive case                                      |
+| W2 — Story-79-only forwarding, direct write with secret | downstream ops only; direct write = secret                 | no — secret leak needs namespace rotation | divergence possible (two writers with secret)     | S      | rejected under rule 5 + decision 3                                            |
+| W3 — per-writer write lanes                             | each writer publishes into own lane                        | yes                                       | lane-local convergence; cross-lane merge app-side | L      | rejected — duplicates key/manifest paths (the cost that killed Candidate C/D) |
+| W4 — shared writer secret                               | one secret for all writers                                 | no                                        | n/a                                               | —      | rejected (native-blobs analysis)                                              |
 
 Candidate A vs Candidate D (namespace-secret re-share) is settled in `GGQPA-XXX-202610251130-[Analysis]-transitive-reshare-privacy.md`: A wins on the owner's key security fact + rule 5; D remains the fallback if "normal write" UX is preferred over downstream-edge revocability. Not reopened here.
 

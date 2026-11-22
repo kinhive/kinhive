@@ -18,13 +18,13 @@ A joined Space's read-mirror cycle already knows its plan's true byte total: `fe
 
 ## Current behavior (verified on `main` @ `099e07f`)
 
-| Concept | Location | Behavior |
-| --- | --- | --- |
-| Plan byte total | `packages/backend/src/services/share_service.rs:457` | `fetch_meta_sizes` builds a `HashMap<String, u64>` from every `meta:file:` entry; the apply loop uses it for empty-file detection only. |
-| Store growth | `packages/backend/src/sync/multi_source_download.rs:181` | `fetch_blob_multi_source` fetches into the local store; the store grows by the blob's size, unchecked against free space. |
-| Destination write | `packages/backend/src/sync/safe_root.rs:257` | `write_atomic_from_chunks` creates a temp file with `openat(O_CREAT\|O_EXCL)`, streams 256 KiB chunks, renames over the target. |
-| Free-space probing | `packages/backend/src` | None. `grep -rn "statvfs\|f_bavail" packages/backend/src` returned nothing before this change. |
-| Peak copies of one blob | — | Two: the store's copy and the destination's temp file. The staging export that made it three was deleted by #398. |
+| Concept                 | Location                                                 | Behavior                                                                                                                                |
+| ----------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan byte total         | `packages/backend/src/services/share_service.rs:457`     | `fetch_meta_sizes` builds a `HashMap<String, u64>` from every `meta:file:` entry; the apply loop uses it for empty-file detection only. |
+| Store growth            | `packages/backend/src/sync/multi_source_download.rs:181` | `fetch_blob_multi_source` fetches into the local store; the store grows by the blob's size, unchecked against free space.               |
+| Destination write       | `packages/backend/src/sync/safe_root.rs:257`             | `write_atomic_from_chunks` creates a temp file with `openat(O_CREAT\|O_EXCL)`, streams 256 KiB chunks, renames over the target.         |
+| Free-space probing      | `packages/backend/src`                                   | None. `grep -rn "statvfs\|f_bavail" packages/backend/src` returned nothing before this change.                                          |
+| Peak copies of one blob | —                                                        | Two: the store's copy and the destination's temp file. The staging export that made it three was deleted by #398.                       |
 
 ## Requirements
 

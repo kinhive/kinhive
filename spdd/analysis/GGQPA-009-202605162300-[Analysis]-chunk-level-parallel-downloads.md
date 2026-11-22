@@ -123,15 +123,15 @@ This is directly analogous to BitTorrent's block-level requesting — we can req
 
 ### Terminology Translation
 
-| BitTorrent | Our System | Notes |
-| --- | --- | --- |
-| Piece | Chunk range | iroh-blobs uses 1024-byte chunks |
-| Block (16 KB) | Range request | Min unit: 1 chunk (1024 bytes), practical min: 64 KB |
-| Piece hash (SHA-1) | BLAKE3 tree node | Verified at any level of the tree |
-| Swarm | Trusted provider set | Filtered by can_sync_from |
-| Tracker | ContentProviderRegistry | Local, no global discovery |
-| Choking/unchoking | Trust capabilities | Access control is explicit |
-| Rarest first | N/A (owner has all) | Could optimize by peer availability |
+| BitTorrent         | Our System              | Notes                                                |
+| ------------------ | ----------------------- | ---------------------------------------------------- |
+| Piece              | Chunk range             | iroh-blobs uses 1024-byte chunks                     |
+| Block (16 KB)      | Range request           | Min unit: 1 chunk (1024 bytes), practical min: 64 KB |
+| Piece hash (SHA-1) | BLAKE3 tree node        | Verified at any level of the tree                    |
+| Swarm              | Trusted provider set    | Filtered by can_sync_from                            |
+| Tracker            | ContentProviderRegistry | Local, no global discovery                           |
+| Choking/unchoking  | Trust capabilities      | Access control is explicit                           |
+| Rarest first       | N/A (owner has all)     | Could optimize by peer availability                  |
 
 ### What iroh-blobs Already Provides
 
@@ -325,23 +325,23 @@ Files < 1 MB won't benefit from parallelism — the overhead exceeds the savings
 
 ## Cost-Benefit Analysis
 
-| File Size | Providers | Current (whole-blob) | Chunked (projected) | Improvement |
-| --- | --- | --- | --- | --- |
-| 100 KB | 3 | 0.05s | 0.06s (overhead) | -20% (worse) |
-| 10 MB | 3 | 2.0s | 0.8s | 60% faster |
-| 100 MB | 3 | 20s | 7.5s | 62% faster |
-| 1 GB | 5 | 200s | 45s | 77% faster |
+| File Size | Providers | Current (whole-blob) | Chunked (projected) | Improvement  |
+| --------- | --------- | -------------------- | ------------------- | ------------ |
+| 100 KB    | 3         | 0.05s                | 0.06s (overhead)    | -20% (worse) |
+| 10 MB     | 3         | 2.0s                 | 0.8s                | 60% faster   |
+| 100 MB    | 3         | 20s                  | 7.5s                | 62% faster   |
+| 1 GB      | 5         | 200s                 | 45s                 | 77% faster   |
 
 _Assumptions: 5 MB/s per provider, 50ms connection overhead_
 
 ## Comparison with Alternatives
 
-| Approach | Throughput | Complexity | Resume Support | Provider Failure Handling |
-| --- | --- | --- | --- | --- |
-| Whole-blob racing (current) | Single-provider speed | Low | None (restart from 0) | Cancel + retry another |
-| Chunked parallel (proposed) | Sum of provider speeds | High | Yes (per-range) | Reassign failed ranges |
-| HTTP Range + CDN | CDN speed | External | Yes | CDN handles internally |
-| IPFS Bitswap | Swarm speed | Very High | Yes (per-block) | Automatic redistribution |
+| Approach                    | Throughput             | Complexity | Resume Support        | Provider Failure Handling |
+| --------------------------- | ---------------------- | ---------- | --------------------- | ------------------------- |
+| Whole-blob racing (current) | Single-provider speed  | Low        | None (restart from 0) | Cancel + retry another    |
+| Chunked parallel (proposed) | Sum of provider speeds | High       | Yes (per-range)       | Reassign failed ranges    |
+| HTTP Range + CDN            | CDN speed              | External   | Yes                   | CDN handles internally    |
+| IPFS Bitswap                | Swarm speed            | Very High  | Yes (per-block)       | Automatic redistribution  |
 
 ## Implementation Phases
 
