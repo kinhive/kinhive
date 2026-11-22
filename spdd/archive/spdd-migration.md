@@ -170,7 +170,6 @@ Each `.prompt.md` file in `.github/copilot-prompts/` contains the full command d
 
 Edit the "Project fingerprint" step (Step 2a) to:
 
-<!-- prettier-ignore -->
 ```markdown
 a. Project fingerprint (lightweight bootstrap — always do first):
 ◦ Read `Cargo.toml` (root) and `packages/backend/Cargo.toml` to detect Rust dependencies and features
@@ -183,7 +182,6 @@ a. Project fingerprint (lightweight bootstrap — always do first):
 
 Edit "Targeted schema exploration" (Step 2c) to:
 
-<!-- prettier-ignore -->
 ```markdown
 c. Targeted schema exploration (scoped by concepts):
 ◦ Search for SQLite migration files or schema definitions (this project uses inline SQLite via rusqlite)
@@ -270,7 +268,6 @@ Construction Guidance:
 
 **O — Operations section**: Replace Java method format with Rust/TS:
 
-<!-- prettier-ignore -->
 ```markdown
 ### O - Operations
 
@@ -348,7 +345,6 @@ Construction Guidance:
 
 Edit Step 3 (Analyze project context) to:
 
-<!-- prettier-ignore -->
 ```markdown
 3. Analyze project context
 
@@ -367,7 +363,6 @@ IMPORTANT: Generated code MUST align with existing project conventions.
 
 Edit Step 6 (Batch validation) to:
 
-<!-- prettier-ignore -->
 ```markdown
 6. Batch validation after generation
 

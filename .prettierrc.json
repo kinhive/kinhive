@@ -9,7 +9,8 @@
 		{
 			"files": "**/*.md",
 			"options": {
-				"proseWrap": "never"
+				"proseWrap": "never",
+				"embeddedLanguageFormatting": "off"
 			}
 		},
 		{

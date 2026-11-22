@@ -97,7 +97,6 @@ Phase 6: Guidance Pruning (docs consolidation)
 
 1. Create `spdd/template/review-report.md`:
 
-   <!-- prettier-ignore -->
    ```markdown
    # Code Review: [Canvas Name]
 

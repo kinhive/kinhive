@@ -10,9 +10,8 @@ The web server serves static assets and proxies API requests to the backend.
 
 ### Bind Address
 
-- <!-- prettier-ignore -->
-  **WEBHOST-001 (MUST).** `WEB_HOST` selects the address the server binds: unset → `127.0.0.1` (loopback only); set but empty → all interfaces (the explicit opt-in for direct-serving deployments); any other value → the literal address to bind (a host name or IP literal; an IPv6 literal may arrive bracketed and is unbracketed for `listen`). A value that is not a host name or IP literal MUST fail startup with an actionable error.
-  Bound test: `packages/web/src/server.test.mts` § `parseWebHost` + § `web server bind default`. <!-- invariant: WEBHOST-001 -->
+- **WEBHOST-001 (MUST).** `WEB_HOST` selects the address the server binds: unset → `127.0.0.1` (loopback only); set but empty → all interfaces (the explicit opt-in for direct-serving deployments); any other value → the literal address to bind (a host name or IP literal; an IPv6 literal may arrive bracketed and is unbracketed for `listen`). A value that is not a host name or IP literal MUST fail startup with an actionable error. <!-- invariant: WEBHOST-001 -->
+  - Bound test: `packages/web/src/server.test.mts` § `parseWebHost` + § `web server bind default`.
 
 ### Static Assets
 
@@ -24,16 +23,14 @@ The web server serves static assets and proxies API requests to the backend.
 - Proxies all `/api/*` requests to the backend, including request body and HTTP method.
 - Preserves upstream HTTP status codes and response body.
 - Forwards the client's `Authorization` header verbatim; the proxy holds no credential of its own (see `specs/operator-auth.md` § "Trust Boundary").
-- <!-- prettier-ignore -->
-  **WEBPROXY-001 (MUST).** `BACKEND_STATS_HOST` names a single backend host. When it carries a list (the backend's bind-list syntax), the proxy MUST use the first entry and MUST NOT interpolate the raw value into the target URL. An entry that is not a host name or IP literal MUST fail server startup with an actionable error; an unset or empty value falls back to `localhost`. An IPv6 literal MUST be bracketed in the target URL.
-  Bound test: `packages/web/src/server.test.mts` § `parseBackendStatsHost`. <!-- invariant: WEBPROXY-001 -->
+- **WEBPROXY-001 (MUST).** `BACKEND_STATS_HOST` names a single backend host. When it carries a list (the backend's bind-list syntax), the proxy MUST use the first entry and MUST NOT interpolate the raw value into the target URL. An entry that is not a host name or IP literal MUST fail server startup with an actionable error; an unset or empty value falls back to `localhost`. An IPv6 literal MUST be bracketed in the target URL. <!-- invariant: WEBPROXY-001 -->
+  - Bound test: `packages/web/src/server.test.mts` § `parseBackendStatsHost`.
 - **WEBPROXY-002 (MUST).** A deployment MUST prove the `/api` proxy path after every deploy: an unauthenticated `GET /api/nodeInfo` on the web port MUST answer `401` (proxy reaches the backend and the admin-token gate is on). `5xx`/connection errors mean the proxy is dead; `200` means the gate is off. Bound test: `infra/roles/kinhive/tasks/main.yml` "Verify the web /api proxy reaches the backend" + `docker-compose.prod.yml` web healthcheck; the probe's mechanics (upstream status passes through) are covered by `packages/web/src/server.test.mts` § `passes through upstream status and body`. <!-- invariant: WEBPROXY-002 -->
 - **WEBPROXY-003 (MUST).** Non-`GET`/`HEAD` `/api/*` request bodies are buffered as raw bytes (never UTF-8-decoded) up to `MAX_PROXY_BODY_BYTES` (2 MiB, matching axum's default JSON limit) while stripping hop-by-hop request headers (`content-length`, `transfer-encoding`, `connection`, `host`, etc.) so non-UTF-8 bytes never corrupt `Content-Length` framing. A request body exceeding `MAX_PROXY_BODY_BYTES` MUST be rejected with HTTP `413` `{"error":"payload too large"}` before buffering unbounded bytes in memory. Bound tests: `packages/web/src/server.test.mts` § `preserves arbitrary non-UTF-8 bytes in proxied request bodies` <!-- invariant: WEBPROXY-003 -->
   - § `rejects oversized /api request bodies with 413 Payload Too Large`.
 
-- <!-- prettier-ignore -->
-  **WEBPROXY-004 (MUST).** When the upstream backend is unreachable or the proxy fetch throws before response headers are sent, the server logs the diagnostic server-side and answers HTTP `502` with `{"error":"bad gateway"}` — never exposing internal upstream hostnames, ports or raw error objects in the client response body. If the upstream stream fails after response headers have already been committed (`res.headersSent`), the proxy MUST destroy the downstream response socket (`res.destroy()`) rather than calling `res.writeHead(502, ...)` (which would throw an unhandled `ERR_HTTP_HEADERS_SENT` rejection and leave the downstream client socket hanging).
-  Bound tests: `packages/web/src/server.test.mts` § `returns generic 502 JSON without leaking upstream host/port when backend is unreachable` + § `destroys downstream response without unhandledRejection when upstream aborts mid-stream`. <!-- invariant: WEBPROXY-004 -->
+- **WEBPROXY-004 (MUST).** When the upstream backend is unreachable or the proxy fetch throws before response headers are sent, the server logs the diagnostic server-side and answers HTTP `502` with `{"error":"bad gateway"}` — never exposing internal upstream hostnames, ports or raw error objects in the client response body. If the upstream stream fails after response headers have already been committed (`res.headersSent`), the proxy MUST destroy the downstream response socket (`res.destroy()`) rather than calling `res.writeHead(502, ...)` (which would throw an unhandled `ERR_HTTP_HEADERS_SENT` rejection and leave the downstream client socket hanging). <!-- invariant: WEBPROXY-004 -->
+  - Bound tests: `packages/web/src/server.test.mts` § `returns generic 502 JSON without leaking upstream host/port when backend is unreachable` + § `destroys downstream response without unhandledRejection when upstream aborts mid-stream`.
 
 ### Unknown Routes
 
@@ -81,17 +78,14 @@ The API client provides typed methods for communicating with the backend.
 
 Startup screen selection between the admin-token gate and proxy-delegated auth (`specs/operator-auth.md` § "Admin Token").
 
-- <!-- prettier-ignore -->
-  **WEBGATE-001 (MUST).** With no stored admin token, the app probes `GET /api/nodeInfo` with no `Authorization` header of its own before enforcing the gate: `200` → delegated auth (an upstream proxy authenticated the request) → the app boots without the gate and attaches no `Authorization` header; `401` → the admin-token gate enforces → the gate boots; any other answer (including a network error) → the gate boots. A stored token boots the app immediately without probing.
-  Bound test: `packages/web/src/client/utils/__tests__/authProbe.test.mts`. <!-- invariant: WEBGATE-001 -->
+- **WEBGATE-001 (MUST).** With no stored admin token, the app probes `GET /api/nodeInfo` with no `Authorization` header of its own before enforcing the gate: `200` → delegated auth (an upstream proxy authenticated the request) → the app boots without the gate and attaches no `Authorization` header; `401` → the admin-token gate enforces → the gate boots; any other answer (including a network error) → the gate boots. A stored token boots the app immediately without probing. <!-- invariant: WEBGATE-001 -->
+  - Bound test: `packages/web/src/client/utils/__tests__/authProbe.test.mts`.
 
-- <!-- prettier-ignore -->
-  **WEBGATE-002 (MUST).** A `401` returns the app to the token gate only when the rejected request carried the stored admin token as its Bearer credential: the token is dropped and the app reloads. A `401` on a request that carried no Bearer credential MUST NOT reload — the reload would boot into the same `401` and loop behind a proxy that answers `401` itself.
-  Bound tests: `packages/web/src/client/utils/__tests__/adminToken.test.mts`, `packages/web/src/client/api-rest.test.mts`. <!-- invariant: WEBGATE-002 -->
+- **WEBGATE-002 (MUST).** A `401` returns the app to the token gate only when the rejected request carried the stored admin token as its Bearer credential: the token is dropped and the app reloads. A `401` on a request that carried no Bearer credential MUST NOT reload — the reload would boot into the same `401` and loop behind a proxy that answers `401` itself. <!-- invariant: WEBGATE-002 -->
+  - Bound tests: `packages/web/src/client/utils/__tests__/adminToken.test.mts`, `packages/web/src/client/api-rest.test.mts`.
 
-- <!-- prettier-ignore -->
-  **WEBGATE-003 (MUST).** The gate unlocks on `Enter` in the token field as well as through its button, and a rejected token never returns to the gate silently: the `401` path flags the rejection in `sessionStorage` before reloading, and the gate renders a one-shot rejection notice from that flag (consumed on that render, so a later clean boot shows nothing).
-  Bound tests: `packages/web/src/client/components/__tests__/AdminTokenGate.test.mts`, `packages/web/src/client/utils/__tests__/adminToken.test.mts`. <!-- invariant: WEBGATE-003 -->
+- **WEBGATE-003 (MUST).** The gate unlocks on `Enter` in the token field as well as through its button, and a rejected token never returns to the gate silently: the `401` path flags the rejection in `sessionStorage` before reloading, and the gate renders a one-shot rejection notice from that flag (consumed on that render, so a later clean boot shows nothing). <!-- invariant: WEBGATE-003 -->
+  - Bound tests: `packages/web/src/client/components/__tests__/AdminTokenGate.test.mts`, `packages/web/src/client/utils/__tests__/adminToken.test.mts`.
 
 ---
 

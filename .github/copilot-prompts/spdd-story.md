@@ -185,7 +185,6 @@ Input can be provided in two ways:
 
    **a. Happy path ACs** — Core business scenarios with concrete examples:
 
-   <!-- prettier-ignore -->
    ```markdown
    #### AC{N}: {Business Scenario Description}
 
@@ -196,7 +195,6 @@ Input can be provided in two ways:
 
    **b. Validation and business rule ACs** — Input validation and business constraints, expressed as user-facing behavior:
 
-   <!-- prettier-ignore -->
    ```markdown
    #### AC{N}: {Validation Scenario}
 
@@ -207,7 +205,6 @@ Input can be provided in two ways:
 
    **c. Error condition ACs** — Expected failure scenarios from the user's perspective:
 
-   <!-- prettier-ignore -->
    ```markdown
    #### AC{N}: {Error Scenario}
 

@@ -26,6 +26,7 @@ Every non-merge commit needs whole-line trailers: `SPDD: full|lightweight` and `
   A commit touching `packages/*/src/`, `packages/backend/tests/` or `tests/e2e/` is rejected unless it carries a `Story: #<issue>` line, stages analysis/Canvas artifacts, or stages a lightweight waiver entry.
   Canonical spec: `docs/spdd-workflow-reference.md` and `.github/copilot-instructions.md`.
 - Diagrams are encouraged where they beat prose (flows, state machines, comparisons, measurements); the author decides. See `docs/spdd-workflow-reference.md` § Visuals.
+- Markdown: a line break that carries meaning gets structure, not `<!-- prettier-ignore -->` — bound tests are nested `- Bound test:` bullets, `Date:`/`State:`/`Story:` headers are real bullets under `## Status` (the GH-406 pattern). The comment is for frozen `spdd/` artifacts only. See `docs/spdd-workflow-reference.md` § "Living Spec Conventions".
 
 ## Commands
 
