@@ -249,6 +249,10 @@ Finer merge strategies (block-level hashes, format-aware merging, CRDTs) are par
 
 **Recommendation: B.** The cost that motivates the question is the loop and the resident memory it holds (#390). Retention of the data is the owner's call, not a timer's. **Blocks:** W-10.
 
+**Recorded (2026-11-23): a slow ceiling, a stalled state, and a manual resume.** Re-dialing continues but decelerates far past the current 60 s cap — the floor and the deceleration are configuration, with the shipped default set at roughly one attempt per hour when a Space has been unreachable long enough. The Space is marked `stalled` once the effective delay (backoff plus jitter) passes a configurable threshold, five minutes by default; in that state the UI offers a forced resume, which resets the backoff and starts a round immediately. Data is untouched: files and rows stay, and the forced resume is a user action, not a retention policy.
+
+This also retires most of the churn that motivated the question: session rebuilds only happen for a round that started and stalled, and with the re-dial at an hourly floor there are far fewer rounds to stall. Anchors: `join_service.rs:420-470` (supervisor loop, `NEIGHBOR_REDIAL_MAX`), `:290-300` (timeouts).
+
 ### D-8. Are blobs held by a re-sharer encrypted at rest?
 
 **Today.** No: no crypto symbols in the backend; a re-sharer serves plaintext under the owner's gate (AUTH-017). P-CAP-14/23 (ciphertext re-offer, crypto-shredding) are proposed only (`specs/invariants.md:311`, `:320`).
@@ -261,6 +265,8 @@ Finer merge strategies (block-level hashes, format-aware merging, CRDTs) are par
 
 **Recommendation: A, stated in the spec; B only inside #572 with P-CAP.** None of the verified public findings covers encryption at rest. **Blocks:** #572 and any ciphertext re-offer item.
 
+**Recorded (2026-11-23): A.** Disk encryption is the host's concern; kinhive does not spend time on it. P-CAP-14/23 stay proposals: if ciphertext re-offer or crypto-shredding is ever needed, it enters through #572 with a P-CAP rather than as a silent change to the store.
+
 ### D-9. Is an unpurged removed Space user-managed or retention-swept?
 
 **Today.** User-managed by construction: `remove_share` needs the open document or returns 404 (`lifecycle.rs:126`), and `release_share_storage` drops it and purges the mirror rows (`:315-341`), so a later purge has nothing to act on (SPACE-005).
@@ -272,10 +278,6 @@ Finer merge strategies (block-level hashes, format-aware merging, CRDTs) are par
 - **C)** Keep a manifest so that purge stays available after removal, with no timer. Cost: S–M.
 
 **Recommendation: A**, with a removal-time notice. Choose C only if users ask for a late purge. **Blocks:** W-11.
-
-**Recorded (2026-11-23): a slow ceiling, a stalled state, and a manual resume.** Re-dialing continues but decelerates far past the current 60 s cap — the floor and the deceleration are configuration, with the shipped default set at roughly one attempt per hour when a Space has been unreachable long enough. The Space is marked `stalled` once the effective delay (backoff plus jitter) passes a configurable threshold, five minutes by default; in that state the UI offers a forced resume, which resets the backoff and starts a round immediately. Data is untouched: files and rows stay, and the forced resume is a user action, not a retention policy.
-
-This also retires most of the churn that motivated the question: session rebuilds only happen for a round that started and stalled, and with the re-dial at an hourly floor there are far fewer rounds to stall. Anchors: `join_service.rs:420-470` (supervisor loop, `NEIGHBOR_REDIAL_MAX`), `:290-300` (timeouts).
 
 ## Candidate work items
 
