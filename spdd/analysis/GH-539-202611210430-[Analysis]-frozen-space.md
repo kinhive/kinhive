@@ -12,7 +12,7 @@
 ## Status
 
 - State: Active
-- Readiness: nearly Canvas-ready — the 2026-11-23 owner review settled every § 10 fork but Q3 (whether the Space secret joins the release bundle) and reshaped the record on three points: the "fixed set" is a declared initial distribution, not a protocol object; the artefact must satisfy the isolated-reshare criterion (§ 3); and a frozen Space has no epochs — the pages' key is the manifest key (§ 5).
+- Readiness: Canvas-ready — the 2026-11-23 owner review settled every § 10 fork, Q3 included (the Space secret does not join the release bundle, § 10), and reshaped the record on three points: the "fixed set" is a declared initial distribution, not a protocol object; the artefact must satisfy the isolated-reshare criterion (§ 3); and a frozen Space has no epochs — the pages' key is the manifest key (§ 5).
 - Source: #539
 
 ## 1. Business input
@@ -153,7 +153,7 @@ The termlessness is **structural**: the object carries no expiry, no window, no 
 
 **One key, no epochs.** "Epoch" is owned-Space vocabulary: an epoch exists so a revocation can rotate it (P-CAP-07), and a frozen Space has no sequencing and no revocation, so there is exactly one manifest key and nothing to count — rotation has no trigger, and P-CAP-07 and P-CAP-23's retention rule keep their scope on owned Spaces. The release bundle a reader holds is therefore final in both senses: `{receipt, manifest key}` opens the manifest, and the manifest's entries carry every content key.
 
-**Secret state.** Whether the Space secret joins the release bundle is § 10 Q3. The minimal bundle is the manifest key alone: the entries already carry the content keys, so the secret buys a reader nothing it needs — its only extra power is arithmetic re-derivation from a plaintext hash, which is the residue invariant R5 already concedes.
+**Secret state.** The Space secret does not join the release bundle (§ 10 Q3, answered (a)). The bundle is the manifest key alone: the entries already carry the content keys, so the secret buys a reader nothing it needs — its only extra power is arithmetic re-derivation from a plaintext hash, which is the residue invariant R5 already concedes and which, because a frozen Space has no rotation, would be permanent for every holder. The publisher's own copy of the secret is the only one outside the read set; its fate at detach is § 9 work (Q2 settles `K` only).
 
 **Publisher-side key state after release** belongs to the detach (§ 9) and to Q2: whether the `K` private key — the only mint material a frozen Space has, since the artefact signs under `K` and certifies no devices — and the publisher's own copies of the manifest key and secret are destroyed as part of it.
 
@@ -247,7 +247,7 @@ The honest frame: a frozen Space's publisher does not "go offline" — it stops 
 
 ## 10. Open questions — owner picks (review 2026-11-23)
 
-The forks the record could not settle alone. The owner's picks are recorded inline; one question stays open (Q3).
+The forks the record could not settle alone. The owner's picks are recorded inline; every fork is answered.
 
 1. **The artefact's envelope: a distinct `frozen` object kind, or a head carrying a `final` marker?** — **Answered: (a), a distinct kind.** A head inherits acceptance rules a frozen Space cannot use (term/seq ordering, equivocation halts, freshness); a distinct kind makes "no successor exists" a type fact, and the verifier shares only the signature and Merkle steps with the owned path.
    - (b) `final` flag on a head — rejected: it kept head-shaped objects reading as heads and sat against the settled "no head chain at all" (issue #539, 2026-11-19; R8 § 14.2).
@@ -257,9 +257,9 @@ The forks the record could not settle alone. The owner's picks are recorded inli
    - (b) Retain it under the seed escrow — rejected: a capability with no named use whose leak mints forgeries and equivocating envelopes.
    - Named consequence of (a): any future re-identification of this Space is a re-publication, and no fresh receipts can ever be minted — later joiners arrive as bearer holders outside the coverage exchange (§ 5).
 
-3. **Does the Space secret join the release bundle?** — **Open.** With the epoch misnomer removed (the key is the manifest key, § 5) the question is bare:
-   - (a) Manifest key only — **recommended**: the entries already carry every content key, so the secret buys a reader nothing it needs; its only extra power — re-deriving a content key from a plaintext hash forever — makes the residue invariant R5 concedes fully concrete for no gain. If secrets are ever reused across publications (§ 1.1), holding the secret also enables cross-Space ciphertext dedup — a door § 8 names, not a reason to ship it in the bundle.
-   - (b) Manifest key + secret — the torrent-purist bundle: a holder then re-derives keys without trusting the manifest entries, a use nobody has named; the residue stays inside the set that already reads the plaintext.
+3. **Does the Space secret join the release bundle?** — **Answered: (a), the manifest key only.** With the epoch misnomer removed (the key is the manifest key, § 5) the entries already carry every content key, so the secret buys a reader nothing it needs; its only extra power — re-deriving a content key from a plaintext hash — is the residue invariant R5 already concedes, and with no epoch to rotate it would be permanent for every holder rather than bounded as it is in an owned Space. It also widens the content oracle: a holder with the secret and a guessed plaintext can name a ciphertext hash and probe any publication that reuses the secret (§ 1.1), which is the equality oracle M1a keeps out of the blob store. Same-secret re-publication stays the publisher's choice at publication and needs no secret in the bundle: identical plaintext already yields identical ciphertext and one blob.
+   - (b) Manifest key + secret — rejected: a capability with no named use; it makes the R5 residue permanent and hands every reader an oracle over same-secret publications. Its one live use — a holder re-publishing a successor with ciphertext dedup — belongs to the declared-successor door (§ 8), which can reopen the bundle as a versioned decision if that door is designed.
+   - Named residual: the publisher's own copy of the secret is the only one outside the read set; whether the detach destroys it is § 9 work — Q2 settles `K` only.
 
 4. **Coverage exchange admission: receipt-gated, or open to any hash-knower?** — **Answered: (a), receipt-gated.** Everything between trusted peers only, as everything in kinhive: "who holds what" is holder-set metadata, and an open exchange leaks the receipt set's existence to anyone who can name a hash. An optional open-exchange mode is not forbidden by this record — the default stays safe.
    - (b) Open — rejected as the default.
