@@ -2,329 +2,271 @@
 
 ## Business Input
 
-Source: GitHub issue #575. The owner pointed at the iroh community (showcases plus security and
-usage Q&A) and asked what from it is worth adapting here — methods and approaches, not only
-libraries. The community's main hub is its Discord, which is not publicly readable and cannot be
-reached by a bot this project may invite; the first pass therefore mines public sources only:
-`n0-computer/awesome-iroh`, the GitHub Discussions and issue trackers of `iroh`, `iroh-blobs`,
-`iroh-gossip` and `iroh-docs`, the documentation site, the project blog and its relay post-mortem,
-changelogs, Hacker News threads and the Rust subreddits. Research date 2026-11-23; 27 findings
-carried into this analysis, each with a public URL and a quoted date.
+Source: GitHub issue #575. The owner pointed at the iroh community (showcases plus security and usage Q&A) and asked what from it is worth adapting here — methods and approaches, not only libraries. The community's main hub is its Discord, which is not publicly readable and cannot be reached by a bot this project may invite; the first pass therefore mines public sources only: `n0-computer/awesome-iroh`, the GitHub Discussions and issue trackers of `iroh`, `iroh-blobs`, `iroh-gossip` and `iroh-docs`, the documentation site, the project blog and its relay post-mortem, changelogs, Hacker News threads and the Rust subreddits. Research date 2026-11-23. The external research report carried 27 findings and 15 candidate items; after validation 25 rows remain (seven folded into neighbours, two dropped as not re-verifiable, five new rows added from this tree). A row whose quote or date was not re-checked in this session carries `[from research report, not re-verified]`.
 
-Two limits are hard and shape everything below. Discord-only material — the showcases and the Q&A
-threads that motivated the request — is **not** covered. And the research is general to iroh: it was
-produced outside this workstream and says nothing trustworthy about our tree until it is checked
-against it. That check is this document. Every finding kept below was grepped against `HEAD`
-`f4372ddd`; anything the tree already does is recorded in **Already true here** with the line that
-refutes the research, and anything that could not be settled in two greps is marked `unverified`.
-Absence of a finding is not evidence the mechanism is unused — public sources over-represent what
-maintainers chose to write down and what somebody filed an issue about.
+Hard limit: Discord-only material — the showcases and Q&A threads that motivated the request — is **not** covered. The report was produced outside this workstream; this document validates it against `HEAD` `f4372ddd76a78d07556ecc0c808e08834d7e27b4`. What the tree already does is in **Already true here** with the refuting line; what the tree contradicts was dropped or narrowed; what two greps could not settle is `unverified`.
 
 ## Linked Work Items
 
 - #575 — this analysis; the decision list below is what the owner answers next, one at a time.
-- #170 — revocation service analysis: the grant-removal machinery `D-1` extends.
-- #309 — selective sync (`.kinhive-select`): the availability question in `F-19`.
-- #390 / #395 — memory bounds and download preflight: the budget rows in `F-23`.
-- #355 / #361 — invite lifetime and retention: adjacent to ticket semantics in `F-09`.
-- #406 / #436 — free-mirrored-path and selection-tree manifest: the mirror-row work `F-19` touches.
+- #170 — revocation service consolidation (`D-1`).
+- #309 — selective sync.
+- #390 / #395 — memory bounds and download preflight.
+- #355 / #361 — invite lifetime and retention (`F-09`).
+- #210 (deferred) relay choice, #400 (closed) relay throttle — `D-4`, `F-33`.
+- #504 (deferred) rate limits — `D-5`. #304 — blob requests name no Space (AUTH-031).
+- #572 (deferred), #451 (draft) — encryption and capability work behind `D-8`.
+- #570 — SPACE-001 overwrite, adjacent to `D-6`. #159 (draft) — metrics, adjacent to `F-34`.
 
 ## What the ecosystem converges on
 
-Six mechanisms recur across independent projects, and they recur because each one answers a failure
-somebody already paid for.
+Seven mechanisms recur across independent projects. Five already describe this tree, which is the main result of the validation.
 
-**Gate before transfer, not after.** `iroh-rings` puts a permission gate in front of the protocol
-handler and answers `DENIED` before a byte moves; implicit deny when a resource has no ring. Our
-`blob_auth` already works this way at the blob layer (`packages/backend/src/blob_auth.rs:476`), but
-the gate is narrow: it authorizes *this request for this hash*, not "this peer may still serve this
-Space". The distinction matters exactly where re-share lives.
+**Gate before transfer.** iroh-blobs moved client access control into provider events (`iroh-blobs#51`, 2025-01-31), with a mode per event type (`iroh-blobs#142`). `iroh-rings` and `ringdrop` deny before any data moves (`F-01`, `F-27`). Our `blob_auth` already intercepts every read mode and disables `push` (`blob_auth.rs:476`). The open hole is the gate's key: a blob request names no Space (AUTH-031, #304).
 
-**Removal must invalidate transitively.** `p2panda-auth`'s "strong removal" is explicit about it: a
-removal invalidates the member's *concurrent* actions and everything derived from them, rather than
-closing one edge and leaving the derived grants intact. Our re-share edge is an edge-local grant —
-`offer_reshare_edge` records who may write through whom, and `revoke_reshare_edge` closes that one
-edge — so the authority a re-sharer passed on does not die with the re-sharer's own grant. That is
-the single largest gap the research found, and it is a design fork, not a patch (`D-1`).
+**Removal and derived authority.** The external research report frames `p2panda`'s "strong removal" as a gap (`F-06`). The tree contradicts that: isolation of an issued re-share edge is a MUST (AUTH-037, AUTH-016). The issuing node already revokes its own edges in the same batch (`revocation_service.rs:210-235`, AUTH-043). The public alternatives are unsolved too: RCAN delegations are not yet revocable (`rcan#26`, `rcan#43`), and docs tickets cannot be revoked short of a new document (`iroh#2823`). This is `D-1`.
 
-**A ticket is a locator, not a credential.** Across the ecosystem tickets embed addresses, go stale,
-and are meant to be reusable; authority is checked at the protocol boundary on the peer and the
-request. Our ticket policy defaults to a single-use claim with no time limit
-(`packages/backend/src/domain/ticket_policy/mod.rs:53`), and invite-link lifetime is a separate
-concern (#355). That is a different (and defensible) shape, but it means a link and a serving
-permission have separate lifetimes; `D-2` decides whether that stays true.
+**A ticket is a locator, and the locator leaks.** Tickets package dialing information and "can grant ongoing access" (`F-09`), and maintainers say to authorize on the authenticated connection instead (`F-03`). The address part is treated as sensitive: iroh stopped publishing direct IPs (`iroh#4012`), Delta Chat leaves them out of tickets, and `sendme#130` calls a ticket "already sensitive information". Our invite link copies every local IP into unencrypted base32 JSON (`invite_service.rs:161-163`, `F-30`). This is the main new finding, and it feeds `D-3`.
 
-**Per-connection budgets, not per-IP.** Public relays token-bucket each connection because a
-source address is shared by a household, a NAT or a university; iroh itself does no per-IP limiting.
-Our node has no per-space or per-peer byte budget at all — `rg` for `quota|max_bytes_per` over the
-backend returns nothing — so a grant is an unbounded commitment to serve and to store (`D-5`).
+**Per-client budgets.** The relay token-buckets each client, and the iroh-blobs `limit` example caps by endpoint id (`F-24`). Our `Throttle` handler always accepts (`blob_auth.rs:613-615`). Conversely, when we are the throttled party, the downloader parks the provider as broken (`F-33`). This is `D-5`.
 
-**Last-writer-wins has a clock problem with no safe constant.** `iroh-docs#120` states it cleanly:
-with writer-stamped LWW plus a future-shift bound, a writer inside the bound keeps a key forever by
-re-stamping, while an honest clock correction of the same size locks the author out. Refusal is also
-silent, so the user sees a stale value and no reason. Our conflict enum has four kinds
-(`packages/backend/src/store/mirror_state/mod.rs:66`) and no writer-vs-writer case (`D-6`).
+**LWW's clock problem.** "Conflicts are resolved by the writer's own timestamp" (`iroh-docs#120`). Lag tracks skew (`iroh-docs#97`), and the store accepts a ten-minute future shift (`F-18`). Our reconciler overwrites the loser silently (`reconciler/mod.rs:12-14`). This is `D-6`.
 
-**GC is a traversal problem before it is a deletion problem.** A root tagged both `Raw` and
-`HashSeq` skipped traversal and untagged children were collected — data loss in an upstream store.
-Our reclaim path stages hashes at removal and clears them after reclamation
-(`packages/backend/src/services/blob_reclaim.rs:137`), which is the same class of code and deserves
-the same paranoia.
+**GC is a liveness problem first.** Upstream deleted HashSeq children (`iroh-blobs#314`, fixed), and its GC loop stops after one failed run (`iroh-blobs#291`, open). Our reclaim is liveness-first (`blob_reclaim.rs:1-31`) but cannot see the stall (`F-31`).
 
-## Relevant Codebase Surface
-
-| Concept | Location | Current behavior |
-| --- | --- | --- |
-| Incoming blob authorization | `packages/backend/src/blob_auth.rs:476` | `EventMask` intercepts `connected`, `get`, `get_many`, `observe`; `push` disabled. Per-request decision on (peer, hash). |
-| Live-connection revocation | `packages/backend/src/auth.rs:126` | `revoke` removes the peer from the allow-list; open mode logs that revocation leaves live connections up. |
-| Grant removal | `packages/backend/src/services/revocation_service.rs:29` | Every revocation path states which grants it removes and which projections it must invalidate. |
-| Re-share edge | `packages/backend/src/services/reshare_service.rs:180` | `offer_reshare_edge` records an edge; `revoke_reshare_edge` (`:234`) closes that edge. Write path is its own ALPN, `packages/backend/src/protocol/reshare_write.rs:32`. |
-| Edge projection | `packages/backend/src/store/edge_projection.rs:5` | A revoked edge is recorded as an event and never lost; projections are rebuilt from events. |
-| Provider discovery | `packages/backend/src/sync/content_discovery.rs:23` | `RegistryDiscovery` answers the downloader with trusted providers from our own registry, not relay/gossip lookup. |
-| Provider selection | `packages/backend/src/sync/multi_source_download.rs:203` | Trusted providers filtered by the retry ledger; "peer lacks it" demotes rather than fails. |
-| Retry bookkeeping | `packages/backend/src/sync/retry_ledger.rs:1` | Bounded map, cooldown doubling, cap on parked providers. |
-| Re-dial backoff | `packages/backend/src/services/join_service.rs:396` | Bounded backoff while a joined Space stays without neighbours. |
-| Conflict kinds | `packages/backend/src/store/mirror_state/mod.rs:66` | Four kinds: incoming path blocked, filesystem apply error, content fetch failed, unknown. |
-| Selective sync | `packages/backend/src/fs/selection.rs:30` | `.kinhive-select` parsed per mirror root; the file is local-only at the root (`packages/backend/src/sync/name_policy.rs:47`). |
-| GC and reclaim | `packages/backend/src/services/blob_reclaim.rs:82` | `GcConfig` from the reclaim service; pending reclaims staged per Space and cleared only after reclamation. |
-| Space removal | `packages/backend/src/services/share_service/lifecycle.rs:123` | Removal stages hashes; `purge` additionally deletes files (SPACE-005 keeps user files otherwise). |
-| Path containment | `packages/backend/src/sync/safe_root.rs:6` | `openat(O_NOFOLLOW)` walk; a symlink component is refused, not followed. |
-| Relay policy signal | `packages/backend/src/handlers/peer_api.rs:126` | Per-peer path classification (relay vs direct) surfaced to the UI. |
-| Endpoint construction | `packages/backend/src/startup.rs:136` | Production endpoint uses the `presets::N0` relay and discovery. |
+**Relays are shared and rate-limited.** The public relays are "for development and testing" (`F-16`). Relay-only runs in production through `clear_ip_transports` (`F-12`); the draft's "not shipped" was wrong. This is `D-4`.
 
 ## Findings by area
 
-Verdicts: `adopt` (mechanism worth taking), `consider` (depends on a decision), `already true`,
-`skip`, `unverified`.
+Verdicts: `adopt`, `consider` (depends on a decision), `already true`, `skip`, `unverified`. `(was: …)` marks a verdict the draft had wrong.
 
 ### Authorization and sharing models
 
-| id | Mechanism (what they do) | Evidence | Our code today | Verdict | Cost and risk |
-| --- | --- | --- | --- | --- | --- |
-| F-01 | Ring registry + gate: typed permissions per resource, implicit deny, additive union, expiring membership enforced at request time | github.com/rikettsie/iroh-rings (2026-11-23) | `blob_auth.rs:476` gates per (peer, hash); no resource-level membership with expiry | consider | S–M; needs `D-1` to know what a "resource" is here |
-| F-06 | "Strong removal": a removal invalidates the removed member's concurrent actions and everything derived from them | github.com/p2panda/p2panda (2026-11-23) | `revocation_service.rs:29` removes named grants; re-share edges are edge-local and not derived | adopt design goal | L with `D-1`; without it the re-share path outlives revocation |
-| F-07 | Authority graph of delegation and revocation certificates; audience-bound capability chains; tickets as locators | github.com/inkandswitch/keyhive (2026-11-23) | `edge_projection.rs:5` records edges and revocations as events — the same shape, one hop deep | consider | L; it is the alternative arm of `D-1` |
-| F-09 | Tickets are reusable locators; EndpointId is cached and looked up at runtime; publish carries only the relay URL | docs.iroh.computer/concepts/tickets (2026-11-23) | Ticket policy defaults to single-use with no time limit (`domain/ticket_policy/mod.rs:53`); `share_invite` carries an optional relay URL | already true (shape differs) | `D-2` decides whether single-use stays |
-| F-24 | Budget per connection rather than per IP; a public relay token-buckets every connection | docs.iroh.computer + maintainer thread (2026-11-23) | No per-space or per-peer byte budget (`rg quota` → empty) | adopt | M; `D-5` |
+| id   | Mechanism (what they do)                                                           | Evidence                                                                                                                                                                                               | Our code today                                                                                                                                                                                                          | Verdict                      | Cost and risk                                                      |
+| ---- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------ |
+| F-01 | Permission gate before the handler, with implicit deny and expiring membership     | github.com/rikettsie/iroh-rings, v0.8.2: "Implicit deny" (date [from research report, not re-verified])                                                                                                | `blob_auth.rs:476` intercepts every read mode; no grant → refused at gate and wire (AUTH-018, `specs/authorization.md:100`); no membership expiry                                                                       | already true                 | Residual: no membership expiry (D-2)                               |
+| F-06 | "Strong removal": a removal invalidates everything derived from the removed member | github.com/p2panda/p2panda [from research report, not re-verified]                                                                                                                                     | Isolation is specified: AUTH-037 (`authorization.md:114`), AUTH-016 (`:98`), bound by `revoking_the_upstream_peer_leaves_the_downstream_edge_active`; issuer's edges revoked in-batch (`revocation_service.rs:210-235`) | skip (was: adopt)            | Adopting it reverses a MUST and its bound tests; input to D-1 only |
+| F-07 | Signed delegation chains, with tickets as locators                                 | keyhive [from research report, not re-verified]; rcan#26 (2026-08-05): "RCAN delegations should be revokable"; rcan#43 (2026-09-07): "If only one of them is revoked, the other might still be valid." | `edge_projection.rs:5` is one hop deep. P-CAP-13 delegated mint is proposed (`specs/invariants.md:310`), not built.                                                                                                     | consider                     | L; option C of D-1; upstream revocation is still unsolved          |
+| F-09 | Tickets package dialing information and can grant ongoing access                   | docs.iroh.computer/concepts/tickets (2025-12-15)                                                                                                                                                       | Single-use claim with no time limit (`domain/ticket_policy/mod.rs:53`). The link has its own deadline (`invite_service.rs:175-178`).                                                                                    | already true (shape differs) | D-2                                                                |
+| F-24 | Budget per client or endpoint, not per IP                                          | iroh-blobs `limit.rs` example (v0.94.0, 2025-09-19); relay docs (2026-08-18): per-client token bucket                                                                                                  | `Throttle` always Ok (`blob_auth.rs:613-615`). AUTH-042 (`authorization.md:230`): no inbound rate limit or connection cap. #504 is deferred.                                                                            | consider (was: adopt)        | M; D-5                                                             |
 
 ### Identity and naming
 
-| id | Mechanism (what they do) | Evidence | Our code today | Verdict | Cost and risk |
-| --- | --- | --- | --- | --- | --- |
-| F-03 | Public keys are learnable (relays see endpoint ids, any dialer learns the server key); recommend an authorization layer on top, not secrecy of the key | iroh.computer/blog + docs security page (2026-11-23) | `SpaceId` is the owner key; tickets are the only admission test | consider | Design input for `D-1`/`D-3`; no standalone change |
-| F-10 | Confidential-topic rendezvous: topic key derived from a shared secret, signed announcements, clamped TTLs, server sees only a derived public key | github.com/Jezza/iroh-lighthouse (2026-11-23) | `content_discovery.rs:23` resolves providers from our own registry — no third party sees the space | already true (different mechanism) | None now; relevant only if discovery ever leaves the node |
+| id   | Mechanism (what they do)                                                             | Evidence                                                            | Our code today                                                                                                                                                                                                      | Verdict      | Cost and risk                                                                          |
+| ---- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------- |
+| F-03 | Authorize on top of the TLS-authenticated endpoint id; do not rely on ticket secrecy | iroh discussions 3168 (2025-02-05) and 4461 (2026-08-02)            | Gate and write-forward resolve the peer from QUIC/TLS (`blob_auth.rs:500-526`; AUTH-034, `authorization.md:111`). Admission defaults to Open (`lib.rs:97-105`); docs sync has no per-Space gate (AUTH-031, `:101`). | already true | Residual: AUTH-031 (#304); the draft's "tickets are the only admission test" was wrong |
+| F-28 | Persist the endpoint key; design so an id can be rotated                             | docs endpoints page (2026-06-09); iroh discussion 4532 (2026-09-14) | Key persisted at `startup.rs:73` with mode 0600 (`:115`). IROH-003/004 (`specs/endpoint-runtime.md:32-33`). Per-Space author (`lifecycle.rs:48-50`).                                                                | already true | Residual: no rotation path                                                             |
+
+### Discovery and addressing
+
+| id   | Mechanism (what they do)                                                                                                     | Evidence                                                                                                                                                                            | Our code today                                                                                                                                                                             | Verdict                  | Cost and risk                                                              |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ | -------------------------------------------------------------------------- |
+| F-29 | Address lookup publishes only the home relay URL; mDNS and DHT are opt-in; confidential rendezvous for third-party discovery | iroh#4012 (2026-03-12); docs dns-address-lookup (2026-06-15): "publishes only the home relay URL, not direct IP addresses"; iroh-lighthouse [from research report, not re-verified] | `presets::N0` (`startup.rs:146`), no lookup override, no mDNS/DHT symbol; providers from our registry (`content_discovery.rs:23`)                                                          | already true (inherited) | None                                                                       |
+| F-30 | Keep direct IPs out of shareable tickets                                                                                     | chatmail/core v2.69.0 `peer_channels.rs` (2026-11-09): "Direct IP address is not included as this information can be persisted by email providers."; sendme#130 (2026-06-08)        | **Contradicts the draft's "optional relay URL".** Invite copies every `ip_addrs()` (`invite_service.rs:161-163`, `:183-188`) into unencrypted base32 JSON (`domain/space_invite.rs:14-24`) | adopt                    | S; the redeemer already dials via relay (`invite_service.rs:228-240`); D-3 |
 
 ### Transport, NAT and relay policy
 
-| id | Mechanism (what they do) | Evidence | Our code today | Verdict | Cost and risk |
-| --- | --- | --- | --- | --- | --- |
-| F-02 | `EndpointHooks`: `before_connect` gates outgoing connections pre-packet; `after_handshake` sees remote id + ALPN and can reject with code and reason; hooks cannot dial | docs.iroh.computer/connecting/endpoint-hooks (2026-11-23) | `blob_auth.rs:476` gates `connected` at the blob layer; no outgoing dial gate | adopt | M; the substrate for `D-3`, and a trap: holding an Endpoint in a hook blocks shutdown |
-| F-11 | Deterministic NAT traversal: if a pair works once it keeps working; ~9/10 attempts go direct; relay introduces and falls back | docs.iroh.computer/concepts/nat-traversal (2026-11-23) | `startup.rs:136` relies on the default stack; `peer_api.rs:126` surfaces the outcome | already true | Support/docs only |
-| F-12 | "Relay for coordination only" is a recurring request that is not shipped; the shipped lever is app-level path inspection plus reject | iroh issues/threads (2026-11-23) | `peer_api.rs:126` classifies a peer's path; no policy that refuses payload over relay | consider | S–M; a product promise first (`D-3`) |
-| F-13 | Relay sees identities, IPs, timing and volume, never content; direct connections exchange peer IPs | docs.iroh.computer/concepts/security-privacy (2026-11-23) | Invitee and provider learn each other's addresses during hole punching | consider | Zero code; it is a statement we either make or do not (`D-3`) |
-| F-15 | CGNAT mapping lifetime (~50–75 s) re-binds the external tuple mid-transfer; the path drops and re-punches via relay (~26 s) | github.com/n0-computer/iroh/issues/4424 (2026-11-23) | No handling; a long transfer either rides it out or fails into the ordinary retry path | adopt (operational) | S: expect a relay window in long transfers; do not "fix" with keep-alives |
-| F-16 | The accept side persists only to its home relay; when that relay dies the endpoint is unreachable ~30 s even if dialers supply another URL | github.com/n0-computer/iroh/issues/4319 (2026-11-23) | Production uses the public relay preset, single relay | adopt | `D-4`; self-hosting or a second URL changes the availability story |
-| F-17 | Relay connection is HTTPS→WebSocket on 443; direct connections use OS ephemeral ports, so scoping UDP to 443 buys nothing; self-hosted relay needs a TLS cert | docs.iroh.computer/configuring-networks (2026-11-23) | Deployment docs assume the public relay | adopt (docs) | S: corrects a plausible-sounding firewall advice |
+| id   | Mechanism (what they do)                                                                          | Evidence                                                                                                                                                                                                                                                      | Our code today                                                                                                          | Verdict               | Cost and risk                                                   |
+| ---- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------- |
+| F-02 | `EndpointHooks` gate dials and handshakes; Router incoming-connection filter                      | iroh#3688 (2025-11-20); iroh blog 0.98 (2026-04-17)                                                                                                                                                                                                           | Absent: no hook or incoming filter in the backend. `ClientConnected` is always accepted (`blob_auth.rs:500-506`).       | consider (was: adopt) | M; substrate for option C of D-3                                |
+| F-11 | NAT traversal goes direct most of the time, with relay fallback                                   | docs (2026-03-05): about 9 in 10; blog (2026-06-18): 95–99%                                                                                                                                                                                                   | Default stack (`startup.rs:146`); outcome surfaced at `peer_api.rs:126-141`                                             | already true          | Support/docs only                                               |
+| F-12 | Relay-only operation is available in production; direct connections disclose IPs                  | iroh#3637 comment (2025-11-17): "This is now possible, even in production"; configuring-networks (2026-07-30): "No UDP at all: relay connections only."; security-privacy docs (2026-07-21); iroh#2957 comment (2025-02-05): no guarantee an IP is never sent | `clear_ip_transports` only rebinds for `IROH_BIND_PORT` (`startup.rs:152`). The path is observable (`peer_api.rs:126`). | consider              | S–M; D-3. The draft's "not shipped" was wrong (folds old F-13). |
+| F-16 | Public relays are for development, rate-limited, and a single home relay is a ~30 s outage window | add-a-relay docs (2026-09-03): "The public relays are for development and testing…"; public relays page (2026-03-05): "Traffic is rate-limited to prevent abuse"; iroh#4319; 443/TLS detail [from research report, not re-verified]                           | `presets::N0` with a single relay set (`startup.rs:146`); #210 deferred                                                 | consider (was: adopt) | D-4 (folds old F-17)                                            |
 
 ### Sync semantics and conflict handling
 
-| id | Mechanism (what they do) | Evidence | Our code today | Verdict | Cost and risk |
-| --- | --- | --- | --- | --- | --- |
-| F-18 | Writer-stamped LWW + future-shift bound has no safe constant; refusal is silent, so the loser never learns | github.com/n0-computer/iroh-docs/issues/120 (2026-11-23) | `mirror_state/mod.rs:66` has four conflict kinds, none writer-vs-writer; LWW resolves silently | adopt | M; `D-6` picks the shape (flag, copies, or per-entry token) |
-| F-19 | A peer that synced keys but lacks blobs poisons availability: sync never retries those hashes from other peers; a sweep over the whole store fixes reachability | github.com/n0-computer/iroh-docs/issues/82 (2026-11-23) | `multi_source_download.rs:203` demotes a provider that says "lacks it", so the next provider is tried; no sweep | already true (partial) | Residual: a demoted provider is not re-queried after it gains the blob — bounded by the ledger's cooldown |
+| id   | Mechanism (what they do)                                                                  | Evidence                                                                                                                                             | Our code today                                                                                                                                    | Verdict                       | Cost and risk                                                |
+| ---- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------ |
+| F-18 | Writer-stamped LWW: ties broken by hash, a ten-minute future cap, and the loser is silent | iroh-docs#120 (2026-09-09, open): "Conflicts are resolved by the writer's own timestamp"; iroh-docs#97 (2026-05-06); iroh-docs `sync.rs` at v0.100.0 | `reconciler/mod.rs:12-14` "silently overwritten". Four conflict kinds, none writer-vs-writer (`mirror_state/mod.rs:64-73`).                       | consider (was: adopt)         | S–M; D-6                                                     |
+| F-19 | Do not let one peer's "missing blob" poison availability; tell absence from failure       | iroh-docs#82, iroh-blobs#360 [from research report, not re-verified]                                                                                 | Absence is classified (`multi_source_download.rs:178`). Falls back to every trusted peer (`:203-216`), with a demoted/parked filter (`:220-236`). | already true (folds old F-20) | Residual: a demoted provider is re-asked only after cooldown |
 
 ### Storage lifecycle, dedupe and GC
 
-| id | Mechanism (what they do) | Evidence | Our code today | Verdict | Cost and risk |
-| --- | --- | --- | --- | --- | --- |
-| F-20 | A missing blob on a provider collapses into the same internal error as a genuine failure, so a scheduler cannot tell "peer lacks it" from "peer broke" | github.com/n0-computer/iroh-blobs/issues/360 (2026-11-23) | `multi_source_download.rs:178` classifies the absence separately and demotes instead of parking | already true | None |
-| F-21 | Partial-fetch state is only visible when a fetch ends: a killed process leaves verified bytes but `NotFound`; 27 MiB partial → 192 MiB re-fetch | iroh-blobs issue + changelog (2026-11-23) | Nothing special; we inherit whatever the pinned store does | unverified | Check the pinned behavior before spending anything here |
-| F-22 | GC correctness: dual-tag root skipped traversal and untagged children were collected; mark/protect races; writes during GC needed protection | iroh-blobs GC cluster (2026-11-23) | `blob_reclaim.rs:137` stages hashes and clears after reclamation; `lifecycle.rs:123` stages on removal | already true (shape) | Residual: a staged reclaim that never completes is not alarmed (`D-7` adjacent) |
-| F-23 | Re-importing present blobs was not O(1): RSS grew linearly, a production node hit 12.8 GB; small-blob workloads amplify it | github.com/n0-computer/iroh-blobs/issues/266 (2026-11-23) | Budget is 512 MB–1 GB; import paths are not instrumented | adopt | M; make import RSS a measured budget line, not a hope |
+| id   | Mechanism (what they do)                                                | Evidence                                                                                                                                          | Our code today                                                                                                                                                    | Verdict      | Cost and risk                     |
+| ---- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | --------------------------------- |
+| F-21 | Partial downloads lost on hard kill                                     | iroh-blobs#254 (2026-08-18, open)                                                                                                                 | Pinned store behaviour not tested here                                                                                                                            | unverified   | XS check before any spend         |
+| F-22 | GC must traverse HashSeq children; GC is opt-in with a protect callback | iroh-blobs#314 (2026-10-23, fixed by iroh-blobs#317); `gc.rs` at v0.104.1                                                                         | Liveness-first, staged only (`blob_reclaim.rs:1-31`); subtracts live doc hashes, tags, temp tags (`:276-317`); gate refuses HashSeq children (`blob_auth.rs:448`) | already true | None                              |
+| F-31 | Upstream GC loop stops for good after one failed run                    | iroh-blobs#291 (2026-10-17, open); the pinned `gc.rs` `run_gc` exits its loop after a failed `gc_run_once`                                        | GC is wired at `startup.rs:180-186`. No detection of a stopped loop.                                                                                              | adopt        | S; detect and surface it, no bump |
+| F-32 | Blobs not referenced from any doc or tag are collectable                | iroh-docs `api.rs` `drop_doc`: "Content blobs will be deleted through garbage collection unless they are referenced from another document or tag" | SPACE-009 (`specs/space-identity.md:118`): bytes orphaned by any path other than a removal are never reclaimed                                                    | consider     | M; D-5                            |
 
 ### Resource limits and abuse
 
-| id | Mechanism (what they do) | Evidence | Our code today | Verdict | Cost and risk |
-| --- | --- | --- | --- | --- | --- |
-| F-04 | Event-mask bug (0.94.0–0.103.0) let a default provider accept `push` from any connectable peer; fixed in 0.103.1, and after the fix `get_many`/`observe` follow their own modes | iroh.computer/blog/iroh-blobs-push-fix (2026-11-23) | Pinned **0.103.1** (fixed). Mask sets `get`/`get_many`/`observe` intercept, `push` disabled — `blob_auth.rs:476` | already true | None; the mask is already the post-fix shape |
-| F-25 | Unbounded-growth failures share a shape: a retry queue re-queued ~×C per 333 ms with no dedup or cap (24 GB), a gossip map leaked one connection per churned peer | iroh issue cluster (2026-11-23) | `retry_ledger.rs:16` caps parked providers; `join_service.rs:396` bounds re-dial backoff | already true (partial) | Residual: the ledger bounds providers, not queued work per provider |
+| id   | Mechanism (what they do)                                                                                       | Evidence                                                                                                   | Our code today                                                                                                                                                          | Verdict                | Cost and risk                                            |
+| ---- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------- |
+| F-04 | `push` accepted from any peer (0.94.0–0.103.0); after the fix, `get_many` and `observe` follow their own modes | iroh-blobs#270 (merged 2026-10-02); blog iroh-blobs-push-fix (2026-10-08): "But it can fill up your disk." | Pinned 0.103.1 is the fixed release; mask `blob_auth.rs:476-483`; push rejected `:588-591`; observe gated `:593-610`                                                    | already true           | Residual: no wire test for push or observe refusal       |
+| F-25 | Unbounded retry queues and leaked per-peer state                                                               | iroh issue cluster [from research report, not re-verified]                                                 | Bounded ledger (`retry_ledger.rs:16`) and bounded re-dial (`join_service.rs:395-397`)                                                                                   | already true (partial) | Residual: bounds providers, not queued work per provider |
+| F-33 | Being throttled is not being broken                                                                            | relay rate limiting (F-16); iroh-blobs `limit.rs` `ERR_LIMIT`                                              | `ERR_LIMIT` → `RateLimited` (`multi_source_download.rs:106-114`), yet `:316-321` records every non-`ProviderError` failure in the ledger, parking a throttling provider | adopt                  | S; residual of #400, no card yet                         |
 
-### Operations and UX
+### Observability and ops
 
-| id | Mechanism (what they do) | Evidence | Our code today | Verdict | Cost and risk |
-| --- | --- | --- | --- | --- | --- |
-| F-26 | The one serious n0 outage was not a protocol failure: unbounded log growth cascaded into a disk failure with ~12 h to detection | iroh.computer/blog/relay-down-a-post-mortem (2026-11-23) | Logs are plain tracing output; no size bound or rotation alarm in the app | adopt | S–M; a bound plus one alarm beats a post-mortem |
-| F-27 | Receive UX: write into a hidden temp dir, move into place on completion, resume verified chunks, closed-by-default networks with single-use invite codes | rayfish / ringdrop / teamtype (2026-11-23) | `sync/apply.rs` writes through `SafeRoot`; no visible "receiving" state | consider | S; a UI-facing improvement, not a protocol change |
+| id   | Mechanism (what they do)                                              | Evidence                                                                                              | Our code today                                                                                                  | Verdict               | Cost and risk      |
+| ---- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------ |
+| F-26 | Detect operational failure early; n0's relay outage was detected late | blog relay-down-a-post-mortem (2024-11-19); log-growth detail [from research report, not re-verified] | Diagnostics bundle (`diagnostics.rs:59-81`); no metrics (#159 draft)                                            | consider (was: adopt) | S–M                |
+| F-34 | Debug iroh with ERROR/WARN first, then the `iroh::_events` target     | iroh discussion 3079 (2025-01-08); iroh DEVELOPMENT.md                                                | `lib.rs:71-78` defaults to `kinhive_backend=info,warn`, so `_events` is off and there is no documented override | adopt                 | S; docs and bundle |
 
-Skipped: `F-08` (using the ALPN string as a secret — maintainers say authenticate inside the
-protocol; we already do), `F-14` (randomized port spraying for symmetric NAT — deliberately not
-done upstream, and not a promise we can make).
+### Sharing UX
+
+| id   | Mechanism (what they do)                                      | Evidence                                                                                                                                                                                                | Our code today                                                                                                                               | Verdict  | Cost and risk |
+| ---- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
+| F-27 | Single-use codes, deny before data, receive state, QR tickets | teamtype v0.9.3 (2026-10-28): "The code only works once."; ringdrop v0.22.1 (2026-09-25); tickets docs: "Tickets work well in QR codes"; temp-dir/resume detail [from research report, not re-verified] | Temp file then rename (`sync/apply.rs:1-6`); single-use claim (`ticket_policy/mod.rs:53`); no QR in web (grep); receive state not re-grepped | consider | S; UI only    |
+
+Dropped: `F-15` (CGNAT re-bind) and `F-23` (re-import RSS) could not be re-verified; #390 already tracks RSS. Folded: `F-10` into `F-29`, `F-13` into `F-12`, `F-17` into `F-16`, `F-20` into `F-19`. Skipped as before: `F-08` and `F-14`.
 
 ## Already true here
 
-These rows are the reason this analysis exists. Each one is a research item the tree already
-answers; the anchor is what closes it.
+Each item closes a research question. The anchor is the line that refutes the draft.
 
-1. **Per-request blob authorization with the post-fix mask** — `blob_auth.rs:476`. `get`,
-   `get_many` and `observe` are `Intercept`, `push` is `Disabled`, `connected` is `Intercept`. The
-   0.103.1 advisory's "a gate on `get` alone is bypassed" does not apply: all three read modes are
-   gated.
-2. **A revocation path that names its grants** — `revocation_service.rs:29`, with callers in
-   `peer_service.rs:98`, `share_service/lifecycle.rs:220` and `handlers/tickets.rs:65`. The
-   mechanism the research recommends (state what a revocation removes and which projections must
-   follow) is already the file's contract.
-3. **Revoked edges survive as records** — `edge_projection.rs:5`. The research's "capability chains
-   keep an auditable history" is true here for one hop.
-4. **Provider absence is not a failure** — `multi_source_download.rs:178`, `retry_ledger.rs:1`.
-   The upstream complaint (`iroh-blobs#360`) is answered by our own classification layer.
-5. **Bounded retry state** — `retry_ledger.rs:16` caps the map; `join_service.rs:396` caps re-dial
-   backoff. The "unbounded retry queue" family is not open here at the provider level.
-6. **Reclaim is staged, not fire-and-forget** — `blob_reclaim.rs:137` clears pending rows only
-   after reclamation, and `mirror_state` keeps them across a reload.
-7. **Removal without purge leaves user files alone** — `share_service/lifecycle.rs:268`
-   (SPACE-005), which is the safer half of upstream's "GC deletes children" failure.
-8. **Symlink-hostile writes** — `sync/safe_root.rs:6`: `openat(O_NOFOLLOW)` refuses a symlink
-   component instead of resolving it.
-9. **Relay path is observable** — `peer_api.rs:126` classifies each peer's current path, which is
-   the lever the research says exists for "relay for coordination only".
+1. **Post-fix blob mask.** `blob_auth.rs:476-483`, `:588-591`, `:593-610`. No iroh-blobs#270 work is needed. Gap: no wire test for push or observe (W-04).
+2. **Deny without a grant.** AUTH-018 (`authorization.md:100`); `tests/blob_auth_security.rs:63`. Gap: authorization is per hash, not per Space (AUTH-031).
+3. **One revocation service; issued edges revoked in the same batch.** `revocation_service.rs:29`, `:126`, `:210-235` (AUTH-043). On the issuing node, a revocation closes both the grant and the edges issued to that peer.
+4. **Edge isolation is specified, not missing.** AUTH-037 (`authorization.md:114`) and AUTH-016 (`:98`), both with bound tests. `F-06` is a design fork (D-1), not a bug.
+5. **Revoked edges survive as records.** `edge_projection.rs:5`.
+6. **Absence is not failure.** `multi_source_download.rs:178`, `:203-236`. Gap: `RateLimited` parks the provider (W-02).
+7. **Bounded retry state.** `retry_ledger.rs:16`; `join_service.rs:395-397`.
+8. **Liveness-first reclaim.** `blob_reclaim.rs:1-31`, `:137`, `:276-317`. The gate refuses HashSeq children (`blob_auth.rs:448`). Gaps: a stalled GC (W-03) and superseded blobs (SPACE-009).
+9. **Removal keeps user files.** `lifecycle.rs:268` (SPACE-005). Remaining question: D-9.
+10. **Containment, plus temp file and rename.** `sync/safe_root.rs:1-8`, `sync/apply.rs:1-6`. This already covers the "temp dir then move" half of `F-27`.
+11. **Path observability.** `peer_api.rs:126-141` (CONNPATH-001..003).
+12. **Persistent identity and per-Space author.** `startup.rs:73`, `:115`; `lifecycle.rs:48-50`.
+13. **Bounded custom ALPNs.** `reshare_write.rs:32` and `entitlement_claim.rs:49`; IROH-005 (`endpoint-runtime.md:59`).
+14. **No IPs in address lookup; no mDNS or DHT.** Inherited from `presets::N0` (`startup.rs:146`). Gap: the invite link re-exposes the IPs (`F-30`).
+15. **Disk preflight and selective sync.** `disk_space.rs:1-17` (SYNC-011); `fs/selection.rs:30`.
+16. **Single-use claim with its own link deadline.** `ticket_policy/mod.rs:53`; `invite_service.rs:175-178`.
 
 ## Decisions
 
 The owner decides these one at a time; each is phrased so that a card can be cut from the answer.
-`Recommendation` marks the mechanism this analysis would take, not a preference.
 
-### D-1. Is a re-share grant derived from the re-sharer's own grant, or an independent edge?
+### D-1. Re-share authority: isolated edge-local grants, or a derived or auditable capability chain?
 
-Today `offer_reshare_edge` (`reshare_service.rs:180`) records an edge authorized on its own terms;
-revoking the re-sharer closes their grants but not the edge they handed on.
+**Today.** Edges are edge-local (AUTH-032; `edge_reducer.rs:1-8`). The issuer revokes its own edges toward a removed peer (AUTH-043, `revocation_service.rs:210`), but an upstream revocation never reaches a downstream edge (AUTH-016, AUTH-037). It could not anyway: the edge lives in the re-sharer's store, revocation is not announced (AUTH-042), and a namespace key cannot be recalled (AUTH-022).
 
-- **A)** Keep edge-local authority; add a per-edge expiry and an explicit "revoke subtree" action on
-  the owner's side. Cheap, no protocol change, leaves a window where a revoked peer's grantee still
-  serves until the owner acts.
-- **B)** Derive edges: an edge is valid only while the grant that created it is valid, and a removal
-  invalidates the subtree (p2panda "strong removal"). Needs a derivation link on the edge and a
-  reducer rule; changes `edge_projection` and every revocation test.
-- **C)** Capability chain per edge (keyhive/UCAN shape): signed delegation with audience and caveats,
-  verified on presentation. Largest change; buys offline verification and auditability we do not
-  need yet.
+**Options.**
 
-`Recommendation:` **B**, scoped to the re-share path only — it answers the actual hole (authority
-outliving its source) without adopting a general capability system. Anchors: `reshare_service.rs:180`,
-`revocation_service.rs:29`, `edge_projection.rs:5`.
-Blocks: W-01, W-02. Does not block the rest.
+- **A)** Keep isolated edge-local grants. No code cost; the re-share UI must say that access survives revocation of the re-sharer.
+- **B)** Derived edges, valid only while the issuer's upstream grant is. Needs an upstream-revocation signal that does not exist, reverses AUTH-037, and binds only a cooperative re-sharer.
+- **C)** Signed capability chain (keyhive/RCAN, P-CAP-13 delegated mint). Auditable and verifiable offline, but L, and RCAN delegation revocation is still open.
 
-### D-2. Do invites stay claim-bounded, or become reusable locators with a separate admission test?
+**Recommendation: A.** Neither B nor C can bind a re-sharer that already holds the bytes and the namespace key. Revisit C only together with P-CAP-13.
 
-- **A)** Today: a single-use claim, no time bound by default. Predictable abuse surface; a link is
-a one-shot.
-- **B)** Reusable ticket + per-peer authorization at the gate (the ecosystem default). Fewer
-  support cases, but a leaked link is permanent until revoked.
+**Rests on:** F-06, F-07; AUTH-016/037/043; `revocation_service.rs:210`; `edge_projection.rs:5`; `specs/invariants.md:301-310`.
 
-`Recommendation:` **A** stays — a house-sharing app benefits more from link hygiene than from
-ticket reuse; the cost is that a re-invite is needed after a claim, which the UI should say.
-Anchors: `domain/ticket_policy/cedar.rs`, `invite_service.rs:162`.
-Blocks: nothing; it only closes a question the research raised.
+**Blocks:** any derived-edge or chain item. The draft's W-01/W-02 are withdrawn; W-02's assertion already exists as `revoking_the_middle_peer_does_not_cascade_to_third_peer`.
+
+### D-2. Do invites stay claim-bounded, or become reusable locators?
+
+- **A)** Keep today's shape: a single-use claim, no time bound by default, and a separate link deadline. A link is a one-shot.
+- **B)** Reusable ticket, with per-peer authorization at the gate (the ecosystem default). Fewer re-invites, but a leaked link stays valid until it is revoked.
+
+**Recommendation: A.** The link already leaks addresses (`F-30`), so it should not also be durable. **Anchors:** `domain/ticket_policy/mod.rs:53`, `invite_service.rs:175-178`. **Blocks:** nothing.
 
 ### D-3. Is "an unvetted invitee never learns our IP" a product promise?
 
-- **A)** No promise. Direct-first; the invitee learns the node's addresses during hole punching
-  (`security-privacy` doc). Zero work.
-- **B)** Promise for the first contact only: `after_handshake` rejects a non-invited peer, and an
-  invitee is served relay-only until the owner accepts (`F-02`, `F-12`). Needs an outgoing dial
-  gate and a relay-only policy path; costs relay bandwidth.
-- **C)** Promise always: relay-only for everyone. Simplest to state, worst to run.
+**Today.** The promise is broken before any connection: the link carries every local IP (`invite_service.rs:161-163`, `:183-188`). After a claim, direct connection exchanges addresses by design, and iroh does not guarantee an IP is never sent (iroh#2957).
 
-`Recommendation:` **B** if the product is aimed at people who share with strangers; **A** if the
-audience is a household. That is a positioning call, not an engineering one.
-Anchors: `auth.rs:126`, `blob_auth.rs:476`, `peer_api.rs:126`.
-Blocks: W-03.
+**Options.**
+
+- **A)** No promise; keep embedding IPs. First contact is fastest, and every link holder sees the addresses.
+- **B)** Ship node id plus relay URL only, as iroh's address lookup (iroh#4012) and Delta Chat do. The redeemer already dials via relay (`invite_service.rs:228-240`). Cost: S; first contact may start on the relay. Promise: "the link does not reveal your IP".
+- **C)** B plus relay-only until the claim succeeds, through an incoming filter or `EndpointHooks` (`F-02`, `F-12`). Promise: "an unvetted invitee never learns your IP". Cost: M, plus relay bandwidth under the public rate limit that already caused #400.
+
+**Recommendation: B, whatever the positioning** — the widest exposure, the cheapest to close. C only if the product promises non-disclosure to strangers. **Rests on:** F-02, F-12, F-29, F-30. **Blocks:** W-01 (B) and W-06 (C).
 
 ### D-4. Relay strategy: public preset, self-hosted, or both?
 
-- **A)** Keep `presets::N0` (`startup.rs:136`). Zero ops; a relay outage is a ~30 s stall per peer
-  (`iroh#4319`), and the relay sees our traffic metadata.
-- **B)** Self-host one relay (needs a TLS cert and 443/WebSocket — `configuring-networks`), keep the
-  public one as a second URL. Costs a service to run; buys an availability story we control.
-- **C)** Self-host only. Cheapest metadata story, worst reachability for peers behind a relay-hostile
-  network.
+- **A)** Keep `presets::N0` (`startup.rs:146`). Zero ops. The relays are documented for "development and testing", they are rate-limited, and a home-relay loss means roughly 30 s unreachable (iroh#4319).
+- **B)** Self-host one relay and keep the public one as a second URL. Costs a service to run; buys an availability story we control.
+- **C)** Self-host only. Best metadata story, weakest reachability.
 
-`Recommendation:` **B** once there is a second production host; **A** until then.
-Anchors: `startup.rs:136`, `config.rs:94`.
-Blocks: W-04 (deployment), not the code items.
+**Recommendation: A while #210 is deferred; B before any availability promise or before option C of D-3.** **Anchors:** `startup.rs:143-152`, `config.rs:94`. **Blocks:** W-07.
 
 ### D-5. Is a per-space or per-peer budget a commitment?
 
-- **A)** None (today). `rg quota` over the backend is empty. A grant is unbounded in bytes served
-  and stored.
-- **B)** Per-space stored-bytes cap enforced at apply time; served-bytes left unbounded.
-- **C)** Per-space cap plus a per-connection served budget in the blob gate
-  (`blob_auth.rs:476` already sees every request, so the counter has a natural home).
+**Today.** No budget: throttle none (`blob_auth.rs:613-615`), no rate limit (AUTH-042), superseded blobs never reclaimed (SPACE-009), #504 deferred.
 
-`Recommendation:` **B** first (storage is the scarce resource on the target host), **C** when a
-public relay or a stranger-invite flow exists.
-Anchors: `blob_auth.rs:476`, `blob_reclaim.rs:82`.
-Blocks: W-05.
+**Options.**
 
-### D-6. Conflicts: silent LWW plus a surfaced flag, conflict copies, or writer-vs-writer detection?
+- **A)** None (today).
+- **B)** A per-Space stored-bytes cap at apply time, plus reclaiming superseded blobs.
+- **C)** B plus a per-connection served budget in the blob gate, which sees every request.
 
-- **A)** Today: silent LWW, four conflict kinds that all describe a *failure to apply*, none that
-  describes *two writers* (`mirror_state/mod.rs:66`).
-- **B)** Keep LWW, add a `ConcurrentEdit` kind carrying both authors and the losing value, surfaced
-  in the UI. Small; the loser still loses the bytes but learns.
-- **C)** Conflict copies (`file (conflict from peer).ext`). Safe, noisy, and it changes the manifest
-  shape.
-- **D)** Per-entry edit token (compare-and-set) so a second writer's write is refused rather than
-  overwritten. Correct, but needs a round trip the current apply path does not have.
+**Recommendation: B.** Storage is the scarce resource on the target host. Add C only once stranger invites exist. **Rests on:** F-24, F-32, F-33. **Blocks:** W-08, W-09.
 
-`Recommendation:` **B**, then **D** only if multi-writer Spaces become real.
-Anchors: `mirror_state/mod.rs:66`, `services/share_service/conflicts.rs:15`.
-Blocks: W-06.
+### D-6. Conflicts: silent LWW, LWW plus a surfaced flag, or conflict copies?
+
+**Today.** LWW is silent (`reconciler/mod.rs:12-14`); all four `ConflictKind`s are failures to apply (`mirror_state/mod.rs:64-73`); `keep_both` exists only for local-vs-incoming (`conflicts.rs:22`). Upstream, the writer's timestamp decides (iroh-docs#120) and a skewed clock can win for up to ten minutes. #570 is adjacent.
+
+**Options.**
+
+- **A)** Silent LWW. Costs nothing; the loser never learns.
+- **B)** LWW plus a surfaced `ConcurrentEdit` kind with both authors and the losing hash. The losing blob already stays in the store (SPACE-009), so recovery needs no new retention. Entries carry no causal link, so detection is heuristic (different author within the skew window). Cost: S–M.
+- **C)** Automatic conflict copies via `keep_both`. Nothing lost, but noisy, and a copy syncs unless kept local. Cost: M.
+
+**Recommendation: B, with C left as the explicit user action that already exists.** **Rests on:** F-18. **Blocks:** W-05.
 
 ### D-7. What ends an inactive Space?
 
-- **A)** Nothing (today): a joined Space that stays without neighbours keeps its backoff loop and
-  its rows until the owner removes it.
-- **B)** Age out the *sync loop* after a bounded number of stalled rounds, keep the Space and its
-  files, surface it as "stalled".
-- **C)** Sweep the Space itself (rows + pending reclaims) after N days without a neighbour.
+**Today.** The supervisor re-dials at 5 s → 60 s with no end (`join_service.rs:395-397`). Proposed P-CAP-26 (dormancy) and P-CAP-15 (lease lapse) both keep the mirrored bytes (`specs/invariants.md:312`, `:323`).
 
-`Recommendation:` **B** — the cost that motivated the question is the retry loop and the RSS climb,
-not the disk rows. Retention of the data is the owner's call, not a timer's.
-Anchors: `join_service.rs:396`, `blob_reclaim.rs:137`.
-Blocks: W-07.
+**Options.**
+
+- **A)** Nothing ends it (today).
+- **B)** Age out the sync loop after N stalled rounds and surface the Space as "stalled". Files and rows stay.
+- **C)** Sweep the rows and pending reclaims after N days without a neighbour.
+
+**Recommendation: B.** The cost that motivates the question is the loop and the resident memory it holds (#390). Retention of the data is the owner's call, not a timer's. **Blocks:** W-10.
+
+### D-8. Are blobs held by a re-sharer encrypted at rest?
+
+**Today.** No: no crypto symbols in the backend; a re-sharer serves plaintext under the owner's gate (AUTH-017). P-CAP-14/23 (ciphertext re-offer, crypto-shredding) are proposed only (`specs/invariants.md:311`, `:320`).
+
+**Options.**
+
+- **A)** Plaintext; disk encryption is the host's concern. Costs nothing. A re-sharer can read everything it relays, and nothing can be shredded.
+- **B)** Per-Space content key; blobs stored and served as ciphertext (enables P-CAP-14/23). Cost: L — changes hashes, dedupe, the gate and the apply path.
+- **C)** Store-level encryption under a node key. Protects a stolen disk, not a curious re-sharer. Cost: M.
+
+**Recommendation: A, stated in the spec; B only inside #572 with P-CAP.** None of the verified public findings covers encryption at rest. **Blocks:** #572 and any ciphertext re-offer item.
+
+### D-9. Is an unpurged removed Space user-managed or retention-swept?
+
+**Today.** User-managed by construction: `remove_share` needs the open document or returns 404 (`lifecycle.rs:126`), and `release_share_storage` drops it and purges the mirror rows (`:315-341`), so a later purge has nothing to act on (SPACE-005).
+
+**Options.**
+
+- **A)** User-managed; say so at removal and in `specs/space-identity.md`. Cost: S.
+- **B)** Retention sweep: keep a manifest at removal and delete the files after N days. Cost: M. It deletes user-visible files on a timer.
+- **C)** Keep a manifest so that purge stays available after removal, with no timer. Cost: S–M.
+
+**Recommendation: A**, with a removal-time notice. Choose C only if users ask for a late purge. **Blocks:** W-11.
 
 ## Candidate work items
 
-Only survivors; each needs the listed decision (if any) before a card exists.
+Survivors only. Every work item that a decision gates waits for that decision before a card exists.
 
-| id | Item | Rationale | Evidence | Size | Gated by | Lands at |
-| --- | --- | --- | --- | --- | --- | --- |
-| W-01 | Derive re-share edges from their source grant; invalidate the subtree on removal | Authority currently outlives its source | F-06, F-07 | M | D-1 | `reshare_service.rs:180`, `edge_projection.rs:5` |
-| W-02 | Revocation reach: assert that a revoked re-sharer's grantee stops being served, on all four gates | The hole is stated (see D-1) but untested | F-06 | S | D-1 | `services/revocation_service.rs:29` |
-| W-03 | Outgoing dial gate + relay-only mode for an unaccepted invitee | Only if D-3 is a promise | F-02, F-12 | M | D-3 | `startup.rs:136`, new hook module |
-| W-04 | Deployment: self-host relay as a second URL, document the port/TLS reality | Availability and metadata | F-16, F-17 | S | D-4 | `infra/`, `docs/10-deployment.md` |
-| W-05 | Per-space stored-bytes cap | A grant is an unbounded storage commitment | F-24, F-04 | M | D-5 | `services/share_service/mirror_sync.rs`, `sync/apply.rs` |
-| W-06 | `ConcurrentEdit` conflict kind with both authors | The loser currently learns nothing | F-18 | S | D-6 | `store/mirror_state/mod.rs:66` |
-| W-07 | Bounded stalled-round counter for a Space with no neighbours | Retry loop outlives its usefulness | F-25 | S | D-7 | `join_service.rs:396` |
-| W-08 | Log-size bound plus one alarm on growth | The one real n0 outage was logs | F-26 | S | — | `startup.rs`, deploy config |
-| W-09 | Instrument blob import/apply RSS against the 512 MB budget | Re-import growth is a known upstream failure | F-23 | S–M | — | `services/blob_reclaim.rs`, metrics |
-| W-10 | Record the CGNAT relay window in the transfer docs and UI copy | Users will see it; better as a known behaviour | F-15 | XS | — | `docs/`, transfer UI |
-| W-11 | Receiving state in the UI (apply already writes a temp file plus rename — `sync/apply.rs:5`) | Perceived reliability | F-27 | S | — | web client |
-| W-12 | Re-check partial-fetch durability on the pinned store, then decide | Unverified; do not spend before checking | F-21 | XS | — | `sync/` |
+| id   | Item                                                            | Rationale                                                   | Evidence   | Size | Gated by | Lands at                                                    |
+| ---- | --------------------------------------------------------------- | ----------------------------------------------------------- | ---------- | ---- | -------- | ----------------------------------------------------------- |
+| W-01 | Omit direct addresses from invite links                         | The link discloses every local IP to whoever sees it        | F-30, F-12 | S    | D-3 (B)  | `invite_service.rs:161-163`, `domain/space_invite.rs:14-24` |
+| W-02 | Do not park a provider on `RateLimited`                         | Throttling is not failure; residual of #400                 | F-33, F-16 | S    | —        | `multi_source_download.rs:316-321`                          |
+| W-03 | Detect a stopped upstream GC loop and surface it                | One GC error stops reclamation silently until restart       | F-31, F-22 | S    | —        | `blob_reclaim.rs:82-91`, `startup.rs:180-186`               |
+| W-04 | Wire tests for push and observe refusal                         | The mask is right but only get and get_many are wire-tested | F-04       | S    | —        | `tests/blob_auth_security.rs`                               |
+| W-05 | `ConcurrentEdit` conflict kind                                  | The loser currently learns nothing                          | F-18       | S–M  | D-6      | `mirror_state/mod.rs:64-73`, `reconciler/mod.rs:12-14`      |
+| W-06 | Relay-only until the claim succeeds                             | Only if D-3 picks C                                         | F-02, F-12 | M    | D-3 (C)  | `startup.rs:143-152`                                        |
+| W-07 | Self-hosted relay as a second URL                               | Availability and metadata                                   | F-16       | S    | D-4      | `startup.rs:146`, `docs/10-deployment.md`                   |
+| W-08 | Per-Space stored-bytes cap                                      | A grant is an unbounded storage commitment                  | F-24       | M    | D-5      | `share_service/mirror_sync.rs`, `sync/apply.rs`             |
+| W-09 | Reclaim superseded blobs                                        | SPACE-009 gap                                               | F-32, F-22 | M    | D-5      | `blob_reclaim.rs:137`, `specs/space-identity.md:118`        |
+| W-10 | Stalled-round counter for a Space without neighbours            | The loop outlives its use                                   | F-25       | S    | D-7      | `join_service.rs:395-397`                                   |
+| W-11 | Removal notice: files left on disk are user-managed             | Make D-9 visible                                            | —          | S    | D-9      | `lifecycle.rs:315-341`, web                                 |
+| W-12 | Support docs and bundle: iroh warnings and the `_events` opt-in | Today they are hidden by default                            | F-34, F-26 | S    | —        | `lib.rs:71-78`, `diagnostics.rs:59-81`                      |
+| W-13 | Receiving state and an invite QR code in the UI                 | Perceived reliability; easier hand-off                      | F-27       | S    | —        | web client                                                  |
+| W-14 | Check partial-fetch durability on the pinned store              | Unverified; do not spend before checking                    | F-21       | XS   | —        | `sync/`                                                     |
 
-Not carried: F-08, F-14 (skip), F-10 (already true, different mechanism), F-03 (input to D-1/D-3,
-no work item of its own).
+Withdrawn from the draft: derived re-share edges (contradicted by AUTH-037, see D-1); the revocation reach test (it already exists); the CGNAT and RSS items (not re-verified); the log-size bound (folded into W-12).
 
 ## Limits
 
-- **Discord is not covered.** Showcases and the security/usage Q&A that motivated the request live
-  there; this document cannot see them. A later pass needs either an admin-invited bot or an export
-  the owner runs himself.
-- **Public sources are biased.** They over-represent maintainer positions and failures somebody
-  bothered to file. Silence about a mechanism is not evidence it is unused.
-- **Anchors drift.** Every `file:line` above is `f4372ddd`. Re-grep before implementing; a moved
-  line is not a moved rule.
-- **One row is unverified** (`F-21`): the pinned store's partial-fetch behaviour was not tested here.
-- **Version advice is out of scope by design.** The analysis treats 0.103.1 as the pinned base and
-  recommends no bumps; `F-04` is listed only to close the question, because the tree already carries
-  the fixed shape.
+- **Discord is not covered.** The showcases and the security and usage Q&A that motivated the request live there, and this document cannot see them.
+- **Public sources are biased.** They over-represent maintainer positions and failures that somebody filed. Silence about a mechanism is not evidence that it is unused.
+- **Anchors drift.** Every `file:line` above is at `f4372ddd76a78d07556ecc0c808e08834d7e27b4`. Re-grep before implementing.
+- **Not re-verified:** every cell marked [from research report, not re-verified]; the claim that the web client has no "receiving" state; and the pinned GC loop behaviour, which was read in source, not exercised. `F-21` is open.
+- **Version advice is out of scope.** The analysis treats the pinned crates as the base.
