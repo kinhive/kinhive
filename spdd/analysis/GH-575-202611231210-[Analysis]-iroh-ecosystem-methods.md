@@ -223,6 +223,16 @@ The consequences are properties, not defects:
 
 **Recommendation: B, with C left as the explicit user action that already exists.** **Rests on:** F-18. **Blocks:** W-05.
 
+**Recorded (2026-11-23): the earlier declared time wins; the later write is rejected, not merged.** The existing entry keeps the path. An incoming write that loses the comparison is not applied and raises a visible conflict on the writer's node, where that author decides: re-apply on top of the current entry, keep their version as a copy, or discard it. Nothing is overwritten silently and nothing is lost — the losing bytes are already local to the person who wrote them.
+
+**What the rule needs to be correct.** "Earlier declared time wins" only makes sense between _concurrent_ writes. Without a way to tell a next revision from a competing edit, the same author's second edit would also be rejected and a path could be written once and never updated. `ReshareWriteOp` carries `mtime_ms` and no base (`reshare_service.rs:56-68`), so today the receiver cannot tell the two apart. Three ways to give it that knowledge:
+
+- **(a)** Carry the base hash of the entry the writer edited. Exact, makes the conflict message specific ("your base is stale"), and lets the loser retry on the current entry. Protocol field; M.
+- **(b)** Same-author heuristic: same author may update, another author is rejected. Cheap, and it misfires the moment two people legitimately collaborate on one file.
+- **(c)** Per-path first-author ownership: any other author is always rejected. Simple and predictable, but it freezes collaboration at the path level.
+
+**Recommendation: (a).** It is the only shape where "reject the later write" does not also reject ordinary edits.
+
 ### D-7. What ends an inactive Space?
 
 **Today.** The supervisor re-dials at 5 s → 60 s with no end (`join_service.rs:395-397`). Proposed P-CAP-26 (dormancy) and P-CAP-15 (lease lapse) both keep the mirrored bytes (`specs/invariants.md:312`, `:323`).
