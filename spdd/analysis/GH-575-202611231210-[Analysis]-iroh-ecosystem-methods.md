@@ -137,21 +137,26 @@ Each item closes a research question. The anchor is the line that refutes the dr
 
 The owner decides these one at a time; each is phrased so that a card can be cut from the answer.
 
-### D-1. Re-share authority: isolated edge-local grants, or a derived or auditable capability chain?
+### D-1. Re-share authority: what the protocol enforces, and what good will may add
 
-**Today.** Edges are edge-local (AUTH-032; `edge_reducer.rs:1-8`). The issuer revokes its own edges toward a removed peer (AUTH-043, `revocation_service.rs:210`), but an upstream revocation never reaches a downstream edge (AUTH-016, AUTH-037). It could not anyway: the edge lives in the re-sharer's store, revocation is not announced (AUTH-042), and a namespace key cannot be recalled (AUTH-022).
+**Decided (2026-11-23).** Isolation stays — AUTH-037 and AUTH-016 are the rule — and the capability chain is out. A notice channel was already planned as best-effort, so what is left is not "derived edges or not" but **which layer carries which part**, and what a notice may be trusted to do.
 
-**Options.**
+**Two layers, and only one of them is enforceable.**
 
-- **A)** Keep isolated edge-local grants. No code cost; the re-share UI must say that access survives revocation of the re-sharer.
-- **B)** Derived edges, valid only while the issuer's upstream grant is. Needs an upstream-revocation signal that does not exist, reverses AUTH-037, and binds only a cooperative re-sharer.
-- **C)** Signed capability chain (keyhive/RCAN, P-CAP-13 delegated mint). Auditable and verifiable offline, but L, and RCAN delegation revocation is still open.
+- _Protocol, enforceable locally._ Every node decides for itself and needs nobody's cooperation. The issuer admits a downstream operation only against its own edge table (`protocol/reshare_write.rs:176`, deny-by-default, AUTH-034); the revoking node enforces revocation per request without any signal reaching the revoked peer (AUTH-042). Nothing in this layer waits for a message.
+- _Application, best-effort by nature._ That the re-sharer learns it was revoked, marks the edge, stops forwarding and purges its copy. AUTH-042 permits a future notice channel in as many words ("not transmitting it is a property of the current implementation, not a prohibition"), and the enforcement point for a courtesy cascade already exists: the same `write_edge_toward` lookup that refuses an inactive edge. What cannot be built is a _guarantee_: a modified re-sharer keeps serving what it holds, and no notice recalls bytes (SPACE-007 keeps removal local).
 
-**Recommendation: A.** Neither B nor C can bind a re-sharer that already holds the bytes and the namespace key. Revisit C only together with P-CAP-13.
+**The fork that remains is the notice design**, and three properties decide whether it is worth its surface:
 
-**Rests on:** F-06, F-07; AUTH-016/037/043; `revocation_service.rs:210`; `edge_projection.rs:5`; `specs/invariants.md:301-310`.
+1. **Authentication.** A notice that flips an edge must be signed by the node that issued the upstream grant, bound to (Space, edge, generation), and accepted only where the receiver already holds a trust row toward that node. Without it, any third peer can send "you were revoked" and cut a downstream's access — a cheap denial of service aimed at the re-sharer.
+2. **Delivery while the peer is offline.** Best-effort means drop, which only helps when the re-sharer is online at the moment of revocation. Anything stronger needs a mailbox: a new store and a new retention rule.
+3. **What the downstream sees.** A cascaded edge dies silently from the downstream's side; a reason code (`ReshareError::UpstreamRevoked`) turns a mystery failure into an explanation for the price of one variant.
 
-**Blocks:** any derived-edge or chain item. The draft's W-01/W-02 are withdrawn; W-02's assertion already exists as `revoking_the_middle_peer_does_not_cascade_to_third_peer`.
+**Recorded:** A stands; C is withdrawn; the notice channel proceeds as planned, explicitly best-effort, with the cascade implemented as local policy on the re-sharer — never as a promise the owner can enforce.
+
+**Rests on:** F-06, F-07; AUTH-016/037/042/043; `protocol/reshare_write.rs:176`; `revocation_service.rs:210`; `specs/authorization.md:230` (AUTH-042); SPACE-007.
+
+**Blocks:** W-15 (notice channel), W-16 (reason code). The draft's derived-edge items stay withdrawn; their assertion already exists as `revoking_the_middle_peer_does_not_cascade_to_third_peer`.
 
 ### D-2. Do invites stay claim-bounded, or become reusable locators?
 
@@ -261,7 +266,9 @@ Survivors only. Every work item that a decision gates waits for that decision be
 | W-13 | Receiving state and an invite QR code in the UI                 | Perceived reliability; easier hand-off                      | F-27       | S    | —        | web client                                                  |
 | W-14 | Check partial-fetch durability on the pinned store              | Unverified; do not spend before checking                    | F-21       | XS   | —        | `sync/`                                                     |
 
-Withdrawn from the draft: derived re-share edges (contradicted by AUTH-037, see D-1); the revocation reach test (it already exists); the CGNAT and RSS items (not re-verified); the log-size bound (folded into W-12).
+| W-15 | Revocation notice: signed, bound to (Space, edge, generation), consumed as a local edge state | The re-sharer can cut a branch before its next contact, without any guarantee | F-06 | M | D-1 | `protocol/`, `reshare_service.rs:180`, `write_edge_toward` | | W-16 | `ReshareError::UpstreamRevoked` surfaced to the downstream | A cascaded edge dies silently today | F-06 | XS | D-1 | `services/reshare_service.rs`, web client |
+
+Withdrawn from the draft: derived re-share edges as an enforced mechanism (contradicted by AUTH-037; replaced by the best-effort notice in W-15), the capability chain (C, D-1), the revocation reach test (it already exists), the CGNAT and RSS items (not re-verified), the log-size bound (folded into W-12).
 
 ## Limits
 
