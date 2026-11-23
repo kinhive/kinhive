@@ -1,5 +1,11 @@
 # Analysis: Methods worth adapting from the public iroh ecosystem
 
+## Status
+
+- **Decisions answered** on 2026-11-23: D-1 to D-9, each recorded in its own section. Nothing in those records is a card yet.
+- **Cards deferred.** Implementation waits until the application is brought in line with `idea/` and the owner's invariants, including the move to a custom protocol on top of iroh. Until that work lands, this analysis is input to that design — not a backlog — and several of its decisions (the base hash in a write, the revocation notice, the isolation of a re-share edge) are protocol-shaped questions that the new protocol will answer outright.
+- **Re-validate before cutting any card.** Every `file:line` here is pinned to `f4372ddd`. The protocol rework moves exactly the files the findings cite, so the verdicts — including the "already true" rows — must be re-checked against the new tree rather than trusted.
+
 ## Business Input
 
 Source: GitHub issue #575. The owner pointed at the iroh community (showcases plus security and usage Q&A) and asked what from it is worth adapting here — methods and approaches, not only libraries. The community's main hub is its Discord, which is not publicly readable and cannot be reached by a bot this project may invite; the first pass therefore mines public sources only: `n0-computer/awesome-iroh`, the GitHub Discussions and issue trackers of `iroh`, `iroh-blobs`, `iroh-gossip` and `iroh-docs`, the documentation site, the project blog and its relay post-mortem, changelogs, Hacker News threads and the Rust subreddits. Research date 2026-11-23. The external research report carried 27 findings and 15 candidate items; after validation 25 rows remain (seven folded into neighbours, two dropped as not re-verifiable, five new rows added from this tree). A row whose quote or date was not re-checked in this session carries `[from research report, not re-verified]`.
