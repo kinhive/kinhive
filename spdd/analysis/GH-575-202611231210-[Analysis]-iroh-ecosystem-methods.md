@@ -14,7 +14,7 @@ Hard limit: Discord-only material — the showcases and Q&A threads that motivat
 
 ## Linked Work Items
 
-- #575 — this analysis; the decision list below is what the owner answers next, one at a time.
+- #575 — this analysis; its decision list below was answered by the owner on 2026-11-23, one at a time (see Status).
 - #170 — revocation service consolidation (`D-1`).
 - #309 — selective sync.
 - #390 / #395 — memory bounds and download preflight.
