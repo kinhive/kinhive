@@ -1,0 +1,14 @@
+# Reviewed statements that mention an owned-kind word but hold for both kinds.
+# Format: <file> :: <clause prefix> — why it is not a false universal.
+# Editing the sentence changes its prefix; the waiver stops matching and the
+# check fails until someone reviews the new wording. Do not add a waiver for a
+# claim that is only true of an owned Space — name the kind in the sentence.
+
+idea/backup.md :: it can grant nothing, in the Space it mirrors or anywhere else. — a held copy carries no authority in either kind
+idea/backup.md :: Holding a Space's bytes for safekeeping is not a lesser read and not a permission asked for each time — keeping bytes is the same access level for both kinds
+idea/backup.md :: Holding a copy becomes permission in the Space it mirrors — the never-list holds for both kinds
+idea/backup.md :: a backup peer grants nothing, and its holding never widens into membership, authority or a say in the Space's history. — same never-list, both kinds
+idea/backup.md :: Whether owner-side peers can hold and serve a Space as one recognised set stays deferred — the replica question is posed about owner-side peers; no claim about frozen Spaces is made
+idea/protocol.md :: A Space's identity does not name its owner. — true of both kinds; a frozen Space has no owner to name
+idea/protocol.md :: Whoever holds the Space should not be able to learn who owns it without effort — same identity statement, both kinds
+idea/read.md :: A peer gives another peer permission in a Space it does not own. — the clause itself names ownership ("does not own"); permission exists only in owned Spaces

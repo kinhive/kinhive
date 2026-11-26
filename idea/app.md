@@ -8,9 +8,9 @@ Nothing here cites a source. Provenance runs the other way: the detail layer tra
 
 kinhive syncs folders between devices and people. An owner picks what may be shared at all, then shares it; other peers hold copies, read what they are allowed to, and may help carry bytes further. At the network level every node is a peer; the differences are in what each peer is allowed to hold and do.
 
-One share — a file, a folder or a drive — is one Space today, owned or frozen; whether a Space may grow beyond its first pick is an open door the write round must not forbid. A Space has its own members, its own history and its own secret: access to one Space says nothing about any other, and publishing the same content again does not connect the two.
+One share — a file, a folder or a drive — is one Space today, owned or frozen; whether a Space may grow beyond its first pick is an open door the write round must not forbid. Each Space has its own secret, and an owned Space its own members and its own history: access to one Space says nothing about any other, and publishing the same content again does not connect the two.
 
-- **Owner** — the person the Space belongs to. The only source of permission: grants, revocations, writes becoming official. Acts through their own devices.
+- **Owner** — the person an owned Space belongs to. The only source of permission: grants, revocations, writes becoming official. Acts through their own devices.
 - **Member (reader)** — a peer the owner granted read access to. Receives what decrypts the content, sees changes as they come, may re-offer the bytes it holds.
 - **Provider / pull holder** — a peer that stores or re-serves ciphertext: a backup peer, a mirror, a storage helper. Holds bytes it cannot read and can grant nothing.
 
@@ -23,9 +23,9 @@ A frozen Space keeps no owner role after publication: its holders are equal seed
 ## The product
 
 - **Continuous folder sync, shared as Spaces.** Invite-based sharing, read-only joins, revocable write edges.
-- **Co-ownership between people is not designed, and not forbidden.** Today one Space has one owner; what looks like sharing power is delegation the owner can take back — except recovery, which is succession, not shared governance.
-- **Losing every device does not lose a Space.** A recovery kit made once restores the owner's authority and the content, under the same identity; if the kit is gone too, nothing restores it and the Space must begin again.
-- **The master secret stays off anything that goes online.** One offline copy by default, custodian pieces when the Space is meant to outlive the owner, and it comes out only for a deliberate ceremony.
+- **Co-ownership between people is not designed, and not forbidden.** Today one owned Space has one owner; what looks like sharing power is delegation the owner can take back — except recovery, which is succession, not shared governance.
+- **Losing every device does not lose an owned Space.** A recovery kit made once restores the owner's authority and the content, under the same identity; if the kit is gone too, nothing restores it and the Space must begin again.
+- **The master secret stays off anything that goes online.** One offline copy by default, custodian pieces when an owned Space is meant to outlive the owner, and it comes out only for a deliberate ceremony.
 
 ## Privacy and behaviour
 

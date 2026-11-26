@@ -6,7 +6,7 @@ Nothing here cites a source. Provenance runs the other way: the detail layer tra
 
 ## Trust and authority
 
-- **Each Space's owner is the only source of permission for that Space.** "Permissions must NEVER propagate peer-to-peer. A grant is a local, owner-authored edge; revocation authority stays strictly on the granting side." An isolated re-share creates a new Space owned by the re-sharer, so the origin's grants and revocations never reach into it. Revocation ends future access; it does not take back what was already read.
+- **Each owned Space's owner is the only source of permission for that Space.** "Permissions must NEVER propagate peer-to-peer. A grant is a local, owner-authored edge; revocation authority stays strictly on the granting side." An isolated re-share creates a new Space owned by the re-sharer, so the origin's grants and revocations never reach into it. Revocation ends future access; it does not take back what was already read.
 - **Access is held, not asked for.** The owner compared the candidate models and confirmed the held-permission design: a member acts on what it was given rather than asking the owner each time.
 - **Helpers stay blind.** Peers that store or re-serve content hold ciphertext only: they must not be able to read it, and no authority ever passes through them — only an owner decision can bind a capability. Re-serving the bytes themselves is not something the protocol can prevent, and that is accepted: an onward recipient gains bytes, not keys.
 - **Holding implies the right to re-offer.** Anyone who holds content may serve it; whether they actually do is their own switch, not a second permission.

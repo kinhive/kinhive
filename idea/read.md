@@ -7,7 +7,7 @@ The model — what the app is, what a Space is, and the roles — opens `app.md`
 ## What a member gets
 
 - **A Space stays in step across the devices that hold it.** Every holder sees the same Space, kept current, with no server in the middle.
-- **Entry begins with an invitation.** A peer joins a Space because the owner's side invited it. Knowing a Space exists — or holding a piece of its bytes — is not membership.
+- **Entry begins with an invitation.** A peer joins an owned Space because the owner's side invited it. Knowing a Space exists — or holding a piece of its bytes — is not membership.
 - **Joining gives use, not authority.** An invitation grants pull at least and read at most; write is a separate grant the owner alone gives.
 - **Permission is held, not asked for.** A member acts on what it was given; it does not go back to the owner each time.
 - **Grants are given in pieces.** What the owner hands out is always a part of access — and a part once held can never make itself bigger.
