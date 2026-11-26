@@ -24,7 +24,6 @@ The model — what the app is, what a Space is, and the roles — opens `app.md`
 - A member of one share sees the owner's other shares, or learns who the owner is from the share itself.
 - A re-share exposes the origin: the recipient sees only the re-sharer's share.
 - A revoked member reads anything produced after the revocation. (Honest limit: bytes already held cannot be un-held — revocation is forward-looking, not a recall.)
-- Content arrives altered. What a peer fetches is checked against what the owner published.
 
 ## What it rests on
 
