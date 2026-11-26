@@ -84,6 +84,14 @@ Promotion waits for the round of the area a rule serves: the write round confirm
 | Determinism — same history, same state (`idea/read.md` § "What a member gets")  | O3              | the owner stated event sourcing; "holders that saw the same history arrive at the same result" is the analyst's reading of what it is for                                                      |
 | Stored-state minimisation: dormant/closed are derived, not recorded (R4 § 11.3) | — housekeeping  | an engineering convention, not a user-visible invariant; owner review #527 moved O10 here                                                                                                      |
 
+### 2.3 Moved down because they follow
+
+Statements that were in `idea/` but follow from confirmed ones. They leave the base — the idea layer holds roots, not consequences — and the detail layer keeps the rule where it is enforced. No O-row is added and no `derived` marker is written: these are not awaiting confirmation, they are results.
+
+| Statement, as it stood in `idea/`                                                                                   | Follows from                                                                       | Now stated in                                                                                                                                                                 | Decided    |
+| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| "Content arrives altered. What a peer fetches is checked against what the owner published." (`read.md`, never-list) | O20 — the owner's side orders history; O3 — the same history yields the same state | `specs/sync-reconciliation.md` § Multi-Source Download: the bytes are verified against the hash the Space's manifest carries, so a provider can withhold but never substitute | 2026-11-26 |
+
 ## 3. Proposed file layout and migration map
 
 A new top-level directory **`idea/`** is justified because no existing tree fits: `specs/` is gated to current behaviour with test-bound IDs (R8 § 14.9 keeps R8 out of it for the same reason); `docs/` declares itself process-only; `spdd/analysis/` holds dated decision records. It also closes the gap R8 recorded in § 7.6 — `spec/design-principles.md` is referenced but does not exist. Owner review #527 split the base by what holds structurally and what is a product fact: `idea/protocol.md` and `idea/app.md` replace the single `principles.md`.
