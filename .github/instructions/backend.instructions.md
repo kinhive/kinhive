@@ -44,6 +44,7 @@ Exceptions (not event-sourced by design):
 - Preserve resumable, idempotent behavior for sync operations.
 - Handle partial failures per file and continue processing where safe.
 - Treat disconnects and slow peers as normal operating conditions.
+- Every backoff delay — poll interval, re-dial, session rebuild, provider park — is jittered: the schedule stays deterministic, the sleep does not, so peers recovering from the same outage never retry in the same tick.
 
 ## API and Compatibility
 
