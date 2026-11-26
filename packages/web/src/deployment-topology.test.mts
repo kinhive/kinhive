@@ -430,7 +430,10 @@ describe("container surface", () => {
 		expect(serviceScalar(block, "command")).toBe('["src/server.mts"]');
 		const probe = sequenceEntries(block, "test");
 		expect(probe[0]).toBe("CMD");
-		expect(probe[1]).toBe("/nodejs/bin/node");
+		// PID 1 is the web server's own node on either base, so the probe names no
+		// base-specific path and stays overridable; a fixed absolute node path fails here.
+		expect(probe[1]).toBe("${KINHIVE_WEB_PROBE:-/proc/1/exe}");
+		expect(resolveInterpolation(probe[1] ?? "")).toBe("/proc/1/exe");
 		expect(probe).not.toContain("node");
 		expect(probe.join(" ")).toContain("/api/nodeInfo");
 	});
