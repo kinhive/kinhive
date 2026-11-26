@@ -66,11 +66,13 @@ STATE_FILE="$DIR/deploy-state.json"
 # rename; containers and images published before it still carry the old path.
 BIN_NAMES="/usr/local/bin/kinhive-backend /usr/local/bin/backend-rs"
 DEFAULT_API_PORT=46815
-# The node binary inside the web container. The production image is distroless:
-# it ships `/nodejs/bin/node` and puts no `node` on PATH, so the API probe names
-# the path instead of the command. A container running the dev flavor
-# (node:26-slim) answers to `node`; set KINHIVE_NODE_BIN=node for that one.
-NODE_BIN="${KINHIVE_NODE_BIN:-/nodejs/bin/node}"
+# The node binary inside the web container. Naming a base path tied the gate to
+# one image: distroless ships `/nodejs/bin/node`, node:26-slim ships
+# `/usr/local/bin/node`, and the image actually published was the slim one, so
+# the probe answered with an empty body (Story 557). PID 1 is the web server's
+# own node on either base, so the probe runs `/proc/1/exe`; set
+# KINHIVE_NODE_BIN when the container was started some other way.
+NODE_BIN="${KINHIVE_NODE_BIN:-/proc/1/exe}"
 
 GATES=0
 FAILURES=0
