@@ -8,7 +8,7 @@ Nothing here cites a source. Provenance runs the other way: the detail layer tra
 
 kinhive syncs folders between devices and people. An owner picks what may be shared at all, then shares it; other peers hold copies, read what they are allowed to, and may help carry bytes further. At the network level every node is a peer; the differences are in what each peer is allowed to hold and do.
 
-One share — a file, a folder or a drive — is one Space today, owned or frozen; whether a Space may grow beyond its first pick is an open door the write round must not forbid. A Space has its own members, its own history and its own secret: access to one Space says nothing about any other; two Spaces covering the same content share nothing, and the overlap can only be seen where both can be read.
+One share — a file, a folder or a drive — is one Space today, owned or frozen; whether a Space may grow beyond its first pick is an open door the write round must not forbid. A Space has its own members, its own history and its own secret: access to one Space says nothing about any other, and publishing the same content again does not connect the two.
 
 - **Owner** — the person the Space belongs to. The only source of permission: grants, revocations, writes becoming official. Acts through their own devices.
 - **Member (reader)** — a peer the owner granted read access to. Receives what decrypts the content, sees changes as they come, may re-offer the bytes it holds.
@@ -17,6 +17,8 @@ One share — a file, a folder or a drive — is one Space today, owned or froze
 One node can be several roles across different Spaces, and a member can choose to act as a provider — that choice is its own switch, not a permission.
 
 A frozen Space keeps no owner role after publication: its holders are equal seeds, and readers and providers work there exactly as they do in an owned Space.
+
+- **A re-publication may inherit the old one's readership, and only when the publisher chooses it.** A frozen Space published as the successor of another can carry the predecessor's readership forward — the people who could already read the old publication read the new one without being invited again. It never happens by itself and is never assumed. **[client]** Our software states the price at the moment that choice is made: the two publications then share their bytes, so whoever holds both can tell they carry the same content — without reading either.
 
 ## The product
 
