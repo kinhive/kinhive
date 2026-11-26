@@ -10,6 +10,14 @@ pre-commit:
     - name: advisory-spdd-lint
       run: bash scripts/hooks/advisory-spdd-lint.sh
 
+    # Read-only: idea/ may only use a bare "Space" for statements true of both kinds.
+    - name: idea-scope
+      glob:
+        - "idea/**/*.md"
+        - "scripts/idea-scope-allow.txt"
+      run: node scripts/check-idea-scope.mjs
+      fail_text: "A bare Space carries an owned-only claim; name the kind or add a reviewed waiver."
+
     # Writes only generated openapi files; no overlap with other jobs.
     - name: openapi-generate
       glob: "packages/backend/src/**/*.rs"

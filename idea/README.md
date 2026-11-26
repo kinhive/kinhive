@@ -35,6 +35,7 @@ Derived rules, keyed to the ideas they serve:
 ## House rules
 
 - Plain language. No cryptography, protocol internals or code identifiers.
+- **A bare _Space_ means both kinds, and only both.** An owned Space and a frozen Space behave in opposite ways; a claim that holds for one names that kind in the sentence. A file whose statements cannot hold for both says so at the top — `write.md` does.
 - No IDs with bound tests — test-binding is the detail layer's job and `specs/invariants.md` enforces it there.
 - The base carries no citations. Provenance runs one way: the detail layer and the analysis inventory trace back to these statements, never the reverse. Anything inferred is marked `derived — needs owner confirmation`.
 - Proposal and rationale: `spdd/analysis/GGQPA-XXX-20261118-[Analysis]-invariant-layers-and-idea-base.md`.
