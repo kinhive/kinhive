@@ -29,7 +29,7 @@ The model — what the app is, what a Space is, and the roles — opens `app.md`
 
 - **Our own protocol on iroh** — the owner's direction; other iroh-stack libraries only where they do not block these principles.
 - **Encryption is end-to-end, keys travel apart from bytes.** Transport never sees plaintext; permission to pull and permission to read are different things.
-- **An owned Space has an official history.** A holder can verify that what it sees is current and can spot an owner-side equivocation without calling the owner. A frozen Space has no history to keep current — its published snapshot is the whole of it.
+- **An owned Space has an official history.** A holder can tell that what it sees is signed by the owner, and can spot an owner-side equivocation when two conflicting signed versions reach it. A frozen Space has no history to keep current — its published snapshot is the whole of it.
 - **Deny-by-default, fail-closed.** Anything not granted is refused, and an error refuses rather than guesses.
 - **The owner's authority survives device loss.** A recovery kit made once restores authority and content under the same identity, and day-to-day devices can be replaced; the master secret itself stays offline and comes out only for a ceremony.
 
