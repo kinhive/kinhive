@@ -170,12 +170,16 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
-      # Exec form against the absolute binary: the production image has no shell
-      # to expand a command string and no `node` on PATH.
+      # The probe names no base-specific path: the published image is node:26-slim
+      # (`/usr/local/bin/node`) while the image this Dockerfile builds is
+      # distroless (`/nodejs/bin/node`, no shell), and one healthcheck has to
+      # serve both. PID 1 is the web server's own node on either base, so
+      # /proc/1/exe resolves wherever `node` lives; set KINHIVE_WEB_PROBE when a
+      # container is started some other way (Story 557).
       test:
         [
           "CMD",
-          "/nodejs/bin/node",
+          "${KINHIVE_WEB_PROBE:-/proc/1/exe}",
           "-e",
           "fetch('http://127.0.0.1:${WEB_PORT:-3000}/api/nodeInfo').then(r=>process.exit(r.status===401?0:1)).catch(()=>process.exit(1))",
         ]
