@@ -9,6 +9,7 @@ This area applies to owned Spaces. A frozen Space never changes; publishing new 
 ## Who may change a Space
 
 - **The owner, and anyone the owner gives write to.** Write is a grant of its own, separate from every other: read does not imply it, holding a copy of the content does not imply it. It is given directly, to the peer it names, and the holder never passes it on.
+- **A writer is also a reader.** There is no write-only role: whoever may change what a Space holds can also see it, so nothing is changed blind.
 - **Collaboration exists, and it is revocable.** The owner can let others write — that is sharing the work, not sharing ownership — and can take the grant back.
 
 ## How a change becomes official
