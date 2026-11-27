@@ -119,10 +119,11 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
+      # No base-specific node path: PID 1 is the web server's own node.
       test:
         [
           "CMD",
-          "/nodejs/bin/node",
+          "${KINHIVE_WEB_PROBE:-/proc/1/exe}",
           "-e",
           "fetch('http://127.0.0.1:3000/api/nodeInfo').then(r=>process.exit(r.status===401?0:1)).catch(()=>process.exit(1))",
         ]
