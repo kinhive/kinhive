@@ -1,6 +1,0 @@
-## 2026-10-27 — perf(spdd): read all stories with one awk call in the SPDD scripts
-
-- Scope: scripts/spdd-common.sh, scripts/hooks/story-status-check.sh, scripts/generate-requirements-dashboard.sh, scripts/spdd-archive.sh, docs/spdd-workflow-reference.md
-- Why lightweight: Tooling only. The status check, the dashboard generator and the archive nudge ran a grep/sed pipeline per field per story (about 20 processes per story in the generator); they now share one parser, `spdd_status_dump`, that reads every story with one awk call, plus one `git check-ignore --stdin` and one `realpath` call, and the generator calls the workspace prettier directly instead of through `pnpm exec`. No product code; hook output unchanged.
-- Risk check: 37 fixture scenarios (CRLF, missing/empty/duplicated Status fields, no H1, odd file names, ignored, symlinked and archived stories, Spec: variants, waiver variants, archive story/file moves, no node_modules, 200 extra stories) give identical stdout, stderr, exit codes, dashboard and git state with the old and the new scripts under mawk and gawk, plus four real `git commit` runs through lefthook. In the devcontainer image a story commit's requirements-dashboard job drops from 2.9-4.7 s to 0.4-0.7 s (78 stories).
-- Follow-up: none.
