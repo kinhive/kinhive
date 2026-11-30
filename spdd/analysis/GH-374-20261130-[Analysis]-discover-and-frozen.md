@@ -92,7 +92,8 @@ A second, adversarial review (claude-opus-5.5, 2026-11-30) put the owned half of
 
 Consequences:
 
-- **R8 § 5.5 is superseded on this row.** The owner-minted vocabulary is Fetch, Read and Write; `Store` stays provider-local. Catalog visibility is the serving node's policy, and the default rule above is what keeps it from becoming peer-to-peer metadata propagation.
+- **R8 § 5.5 is superseded on this row**, and so is the vocabulary bullet in R8's summary (`spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md:30`), which still lists five rights. The owner-minted vocabulary is Fetch, Read and Write. Catalog visibility is the serving node's policy, and the default rule above is what keeps it from becoming peer-to-peer metadata propagation.
+- **`Store` is not a grant and never enters an owned window.** It is a contract over the provider's own disk — quota, duration and audit terms — minted by the provider to the owner (P-CAP-10, `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md:459`, § 6.5.7 at `:1262-1274`). So the vocabulary now holds three owner-minted rights and one provider-minted contract; keeping them apart is what keeps storage pooling implementable later without teaching the grant model about disks.
 - **`can_discover` stays as it is** — a granter-side trust flag (`packages/backend/src/domain/trust_reducer.rs:23-28`), now documented as policy rather than as a Space right.
 - **#308** takes three answer sources: owned → the owner's own nodes only; frozen → the node's serve-list as a receipt-free offer (§ 6); who may ask → `can_discover` plus rate limiting.
 - **#212 Q4** cannot be gated by Discover any more; the direction is Fetch.
