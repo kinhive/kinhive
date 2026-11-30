@@ -12,7 +12,7 @@
 ## Status
 
 - State: Active
-- Readiness: analysis complete; one policy choice remains with the owner — whether frozen publications appear in the pull catalog (§ 4, § 5)
+- Readiness: analysis complete; the owner chose (b) on 2026-11-30 (§ 6). Catalog admission and default remain with #308
 - Source: #374 (owner question, 2026-11-30), after the owner chose the full rights vocabulary for the owned window
 
 ## 1. Definition
@@ -72,3 +72,11 @@ Choose **(b), narrowly**: keep owner-minted Discover scoped to owned Spaces, and
 If wrong, the cost is irreversible existence disclosure to peers the serving node chose to answer, plus a wire-entry shape that may need retirement. The reverse choice preserves privacy but gives up the frozen browse door.
 
 Rejecting generic frozen Discover follows from the frozen record. The positive policy does **not** fully follow: the frozen record keeps browsing implementable but does not define the trusted-peer anchor or default, and #308's trust-state admission is not yet translated into post-R8 rights. That needs owner/card confirmation: catalog admission/default in #308, provider reachability and T0 in #461, and the Discover-versus-Fetch content-catalog gate in #212.
+
+## 6. Owner answer
+
+**Chosen: (b), narrowly, on 2026-11-30.** A frozen Space may appear in the pull catalog as a distinct receipt-free `frozen offer` carrying the envelope, keyed by `(K, R)`. Owner-minted Discover stays scoped to owned Spaces, and no catalog is implemented in rung 3a.
+
+- **What it settles:** the frozen kind gets no Discover right. A frozen Space becomes findable through a node's local offer, not through a grant, and the envelope authenticates the publication while the hashes admit the fetches.
+- **What it leaves open, deliberately:** who may ask a node for its offers, and the default posture — off, trusted peers only, or an allowlist. That is #308's admission design, with #461 supplying provider reachability and the T0 meaning.
+- **Accepted cost:** existence disclosure is irreversible. A peer that has learned `(K, R)` cannot be made to forget it, so the boundary is who is allowed to query, not a recall mechanism. This is why the offer is a per-peer local policy and never a Space-wide broadcast.
