@@ -213,7 +213,7 @@ The generated row in the closed PR also showed why protocol-test ownership matte
 
 ## 7. Owner questions
 
-_Question 1 is answered in § 9 (2026-11-29); questions 2–3 remain open._
+_Questions 1 and 2 are answered in § 9; question 3 remains open._
 
 1. Should the strict quiet-connection permit invariant be treated as falsifying an unmodified `irpc` `read_request_raw` accept loop, making a phase-exposed or wire-compatible frame reader the rung-3a spike target? (yes/no; recommendation: yes)
 2. Should the owned window encode the full owner-minted rights vocabulary from the start — Discover/Fetch/Read/Write, with Write issued together with Read/Fetch and Store staying provider-local — or only the rights the first concrete operations use? (full vocabulary/operational subset; recommendation: full vocabulary, unused rights rejected at dispatch)
@@ -229,7 +229,7 @@ The counter-argument is real, and it is exactly what owner question 1 must settl
 
 ## 9. Owner answers
 
-Answered by the owner (baterja) on 2026-11-29.
+Answered by the owner (baterja) on 2026-11-29 and 2026-11-30.
 
 **Question 1 — answered: no fork and no local frame reader.** The `irpc` limitation is judged survivable: the frame cap already bounds a single allocation, and the maintainers know server-side admission control is missing — [n0-computer/irpc#93](https://github.com/n0-computer/irpc/issues/93) is open, and #28 introduced the 16 MiB cap in place of unbounded preallocation. Rung 3a therefore keeps `irpc` plus the external semaphore.
 
@@ -239,7 +239,9 @@ Consequences, recorded so the rebuilt loop is not measured against a rule it can
 - The starvation test changes accordingly: quiet connections may delay a valid request by at most one header/body deadline, never indefinitely. The loopback test asserts completion inside that bound instead of immediate admission.
 - The exposure stays `permits × 16 MiB`, and a quiet connection also holds one permit for up to the deadline. `permits` is sized against that product, and the fair queue is what keeps a legitimate peer from waiting behind every quiet one.
 
-**Questions 2–3 remain open**; neither blocks writing the rung-3a Canvas.
+**Question 2 — answered: the full vocabulary (option A), on 2026-11-30 — then narrowed the same day.** The owned window encodes Fetch/Read/Write from the start; a right that no implemented operation consumes is refused at dispatch instead of silently accepted, and `Store` stays provider-local. Discover was withdrawn from the owner-minted vocabulary after the analysis in `spdd/analysis/GH-374-20261130-[Analysis]-discover-and-frozen.md` (§ 7): catalog visibility is the serving node's policy, an owned Space is listed only by the owner's own nodes, and a holder does not list an owned Space it does not own. The frozen receipt is the other artefact: it may carry only Fetch, plus Read when key material was released; anything outside that set is rejected when a receipt is verified or published.
+
+**Question 3 remains open**; it does not block writing the rung-3a Canvas.
 
 ## 10. Upstream option — recorded, not filed
 
