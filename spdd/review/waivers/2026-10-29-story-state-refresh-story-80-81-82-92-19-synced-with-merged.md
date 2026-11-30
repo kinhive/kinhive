@@ -1,6 +1,0 @@
-## 2026-10-29 — story-state refresh: Story 80/81/82/92/19 synced with merged PRs
-
-- Scope: requirements/[User-story-80]web-ui-tokens-control-sizing-and-overflow.md, requirements/[User-story-81]web-ui-modal-dialog-wrapper.md, requirements/[User-story-82]web-ui-drawer-navigation.md, requirements/[User-story-92]living-docs-conformance.md, requirements/[User-story-19]dependabot-security-alert-triage.md, requirements/[User-story-100]story-80-closeout-header-nav-card-presentation.md (new follow-up card), spdd/review/lightweight-waiver.md (this entry).
-- Why lightweight: Requirements-only — State/Readiness refresh against the merged PRs (#64, #66, #67, #70, #82, #83) and live GitHub state (dependabot alerts), with first-hand verification evidence recorded in the cards, plus one new card for the Story 80 acceptance gaps the verification surfaced. No runtime code changes.
-- Risk check: Zero runtime impact. Pure documentation; every state change is backed by a dated measurement or a GitHub state read, and no card is closed without its evidence.
-- Follow-up: Story 100 carries the Story 80 acceptance gaps (mobile header height, desktop nav tap height, share-card path/ID presentation) to implementation; Story 19 keeps its GitHub alert-dismissal close-out (manual UI action).

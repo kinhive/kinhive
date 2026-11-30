@@ -1,6 +1,0 @@
-## 2026-10-30 — fix(tickets): Story 105 constraint update replaces the whole set
-
-- Scope: packages/backend/src/domain/ticket_reducer.rs, packages/backend/src/domain/ticket_policy.rs, packages/backend/src/store/projection_cache.rs, packages/backend/src/handlers/tickets.rs, packages/backend/tests/{api_tickets,claim_security,reducer_tests,projection_cache_tests}.rs, specs/ticket-lifecycle.md (TLC-001/TLC-002), requirements/[User-story-105]ticket-constraint-update-replaces-whole-set.md (State Defined -> Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
-- Why lightweight: Root-cause bugfix closing user story 105 acceptance criteria (constraint update dropped every non-max_uses constraint); no behavior beyond the story's stated criteria and its design section.
-- Risk check: TDD — acceptance tests red before the fix, green after; full backend gate green locally (fmt, clippy --tests -D warnings, all backend tests, check-spec-ids/check-spec-links). Event-log compatibility is load-bearing and covered: the legacy `new_max_uses` payload still decodes and replays as a max-uses-only update (decode + projection tests).
-- Follow-up: re-run the original live repro after the next deploy; close the card to Done with that evidence.

@@ -1,6 +1,0 @@
-## 2026-10-27 — feat(spdd): report duplicate, uncited and unknown spec IDs
-
-- Scope: scripts/check-spec-ids.sh, specs/conformance-audit.md
-- Why lightweight: Report-only tooling (Story 92 migration step 4, without the gate). check-spec-ids.sh keeps its coverage report and now also lists IDs defined twice, ID prefixes used in more than one spec file, IDs no `Spec:` test citation names (except **Not met:** statements) and citations of IDs no spec defines; code spans, fenced code and specs/conformance-audit.md are not scanned, and table rows count as separate statements. `--strict` exits 1 on any finding for the step 6 gate; nothing calls it yet. No product code.
-- Risk check: on master it reports 15/15 statements ID'd, no duplicates or shared prefixes, 4 IDs cited by tests and 11 uncited (bound only by the spec's "Bound test:" lines), no unknown citations; a fixture with a duplicate, a cross-file prefix, a **Not met:** statement, an unknown citation, a code-span and fenced keyword and table rows produced each expected line. Default exit code stays 0.
-- Follow-up: Story 92 step 4 — add `[ID]` lists to the tests that prove the 11 uncited IDs; step 6 — call `check-spec-ids.sh --strict` from `scripts/check-spec-links.sh`.
