@@ -12,12 +12,12 @@
 ## Status
 
 - State: Active
-- Readiness: analysis complete; the owner chose (b) on 2026-11-30 (§ 6). Catalog admission and default remain with #308
+- Readiness: analysis complete; the owner chose (b) for frozen offers on 2026-11-30 (§ 6) and withdrew Discover from the owner-minted vocabulary (§ 7). Catalog admission and default remain with #308
 - Source: #374 (owner question, 2026-11-30), after the owner chose the full rights vocabulary for the owned window
 
 ## 1. Definition
 
-The owner chose option A on 2026-11-30: the owned window encodes the full owner-minted vocabulary from the start, and a right that no implemented operation uses is refused at dispatch. Discover is the member of that vocabulary whose meaning is least settled, which is why it is analysed here.
+The owner chose option A on 2026-11-30: the owned window encodes the full owner-minted vocabulary from the start, and a right that no implemented operation uses is refused at dispatch. Discover is the member of that vocabulary whose meaning was least settled, which is why it is analysed here — and it was withdrawn from that vocabulary later the same day (§ 7); this record keeps the analysis that led there.
 
 The vocabulary row says **Discover** means "See that a Space exists and ask for access (catalog)"; it implies nothing, is minted by the **Owner**, usually held by a **trusted peer**, and releases no keys (`spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md:488-496`). The diagram calls it a "catalog entry" minted by the owner (`spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md:513-519`). Its nearest current analogue is per-Space `can_discover`: "grantee can learn about granter's existence on this space" (`packages/backend/src/domain/trust_reducer.rs:23-28`; `specs/authorization.md:326-329`).
 
@@ -67,7 +67,7 @@ A catalog key of `K` alone is insufficient. Membership is in `(K, R)`: two froze
 
 ## 5. Recommendation
 
-Choose **(b), narrowly**: keep owner-minted Discover scoped to owned Spaces, and let a frozen Space appear in the pull catalog as a distinct receipt-free **frozen offer** carrying the envelope, keyed by the `(K, R)` pair it commits to. The entry means "this node offers this publication," never "the publication granted you access." Implement no catalog in rung 3a (`spdd/analysis/GH-374-20261127-[Analysis]-rung-3a-planes-and-artefacts.md:44-54`).
+Choose **(b), narrowly** — _the owned half of this recommendation was superseded on 2026-11-30, see § 7_: keep the frozen half, and let a frozen Space appear in the pull catalog as a distinct receipt-free **frozen offer** carrying the envelope, keyed by the `(K, R)` pair it commits to. The entry means "this node offers this publication," never "the publication granted you access." Implement no catalog in rung 3a (`spdd/analysis/GH-374-20261127-[Analysis]-rung-3a-planes-and-artefacts.md:44-54`).
 
 If wrong, the cost is irreversible existence disclosure to peers the serving node chose to answer, plus a wire-entry shape that may need retirement. The reverse choice preserves privacy but gives up the frozen browse door.
 
@@ -75,8 +75,25 @@ Rejecting generic frozen Discover follows from the frozen record. The positive p
 
 ## 6. Owner answer
 
-**Chosen: (b), narrowly, on 2026-11-30.** A frozen Space may appear in the pull catalog as a distinct receipt-free `frozen offer` carrying the envelope, keyed by `(K, R)`. Owner-minted Discover stays scoped to owned Spaces, and no catalog is implemented in rung 3a.
+**Chosen: (b), narrowly, on 2026-11-30.** A frozen Space may appear in the pull catalog as a distinct receipt-free `frozen offer` carrying the envelope, keyed by `(K, R)`. The owned side was resolved separately in § 7, and no catalog is implemented in rung 3a.
 
 - **What it settles:** the frozen kind gets no Discover right. A frozen Space becomes findable through a node's local offer, not through a grant, and the envelope authenticates the publication while the hashes admit the fetches.
 - **What it leaves open, deliberately:** who may ask a node for its offers, and the default posture — off, trusted peers only, or an allowlist. That is #308's admission design, with #461 supplying provider reachability and the T0 meaning.
 - **Accepted cost:** existence disclosure is irreversible. A peer that has learned `(K, R)` cannot be made to forget it, so the boundary is who is allowed to query, not a recall mechanism. This is why the offer is a per-peer local policy and never a Space-wide broadcast.
+
+## 7. Owner decision — Discover withdrawn (2026-11-30)
+
+A second, adversarial review (claude-opus-5.5, 2026-11-30) put the owned half of the question directly: what does an owner-minted Discover stop that the serving node's own policy does not? Its answer was "nothing beyond a liberal honest holder", and the owner withdrew the right: "na razie wycofujemy".
+
+- **Issuer and verifier are the same party.** In the owned case the node answering the catalog belongs to the owner, so the grant is policy wearing a capability's shape.
+- **A third-party holder would have to enforce the owner's will** on a channel R8 never assumes; R8 does not let the owner forbid Serve either (`spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md:501`).
+- **The attacks are not stopped by the grant anyway.** A malicious or coerced holder ignores the check, revocation after `(K, R)` is known changes nothing operationally, and provider advertising is governed by the hash and the activation toggle.
+- **The one real case has a cheaper answer.** A liberal, honest holder listing everything it serves is stopped at zero cost by the default rule: an owned Space is listed only by the owner's own nodes, and a holder does not list an owned Space it does not own.
+
+Consequences:
+
+- **R8 § 5.5 is superseded on this row.** The owner-minted vocabulary is Fetch, Read and Write; `Store` stays provider-local. Catalog visibility is the serving node's policy, and the default rule above is what keeps it from becoming peer-to-peer metadata propagation.
+- **`can_discover` stays as it is** — a granter-side trust flag (`packages/backend/src/domain/trust_reducer.rs:23-28`), now documented as policy rather than as a Space right.
+- **#308** takes three answer sources: owned → the owner's own nodes only; frozen → the node's serve-list as a receipt-free offer (§ 6); who may ask → `can_discover` plus rate limiting.
+- **#212 Q4** cannot be gated by Discover any more; the direction is Fetch.
+- **Parked product question, for #308:** whether finding an owned Space through a third-party node _while the owner is offline_ is wanted at all. If it is, a narrow owner-signed Discover returns as a credential the asker presents and the holder only verifies — never as a right the holder enforces on the owner's behalf.
