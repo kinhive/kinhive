@@ -162,7 +162,9 @@ The closed PR's loop acquired a shared frame permit before `read_request_raw`, t
 
 **Invariant for a correct loop.** A connection that is merely waiting for peer input must never hold a shared frame-allocation permit. A permit may cover only bounded work: reading a frame whose size is already known, decoding it, and performing the authorization decision. No handler effect or response byte may precede that decision, and the permit must be released before spawning a long-lived handler or entering any wait whose duration the peer controls.
 
-**Mechanism.** Split the phases instead of wrapping all of `read_request_raw` in one permit:
+_Relaxed by the owner's answer in § 9 (2026-11-29): with `irpc` kept, the permit may be held across a peer-controlled wait only under a deadline that does not depend on `active_handlers`._
+
+**Mechanism (only with a phase-exposed reader).** Split the phases instead of wrapping all of `read_request_raw` in one permit; § 9 keeps `irpc`, so the fallback applies: one permit per request, bounded by a deadline, with a strike and a stream reset on timeout.
 
 1. Wait for a new stream with no frame permit held.
 2. Read the small length prefix with a fixed tiny buffer and a finite timeout, still without a frame permit.
@@ -211,6 +213,8 @@ The generated row in the closed PR also showed why protocol-test ownership matte
 
 ## 7. Owner questions
 
+_Question 1 is answered in § 9 (2026-11-29); questions 2–3 remain open._
+
 1. Should the strict quiet-connection permit invariant be treated as falsifying an unmodified `irpc` `read_request_raw` accept loop, making a phase-exposed or wire-compatible frame reader the rung-3a spike target? (yes/no; recommendation: yes)
 2. Should the owned window encode the full owner-minted rights vocabulary from the start — Discover/Fetch/Read/Write, with Write issued together with Read/Fetch and Store staying provider-local — or only the rights the first concrete operations use? (full vocabulary/operational subset; recommendation: full vocabulary, unused rights rejected at dispatch)
 3. Should byte-plane authorization migration stay in rung 3b only as shadow work until signed heads exist, with authoritative cutover after the head chain lands? (yes/no; recommendation: yes)
@@ -222,3 +226,33 @@ Rework fresh from `main`; do not rebase the closed PR. Land the independent tool
 The strongest counter-argument is not merely that the closed PR is faster to salvage. It is that the strict permit invariant may overcorrect the bug: `irpc` was chosen because streaming cancellation and error semantics are subtle (`spdd/analysis/GGQPA-XXX-202611102122-[Analysis]-protocol-and-module-split.md:141-155`), while a fair semaphore plus a finite timeout independent of active handlers could bound memory without forking or reimplementing any framing. That path carries less implementation risk today.
 
 The counter-argument is real, and it is exactly what owner question 1 must settle. It still does not make the closed loop satisfy the stated invariant: a permit remains held while the peer controls whether input arrives, and timeout cancellation can intersect a partial frame. Since no production Space ALPN is mounted on `main` (`packages/backend/src/startup.rs:236-258`), the cheapest time to measure the phase-exposed reader is before the first interoperable peer exists. If the spike shows that phase exposure is impractical, the owner should consciously relax the invariant and document the weaker bounded-wait guarantee rather than pretending the `read_request_raw` loop satisfies the stronger one.
+
+## 9. Owner answers
+
+Answered by the owner (baterja) on 2026-11-29.
+
+**Question 1 — answered: no fork and no local frame reader.** The `irpc` limitation is judged survivable: the frame cap already bounds a single allocation, and the maintainers know server-side admission control is missing — [n0-computer/irpc#93](https://github.com/n0-computer/irpc/issues/93) is open, and #28 introduced the 16 MiB cap in place of unbounded preallocation. Rung 3a therefore keeps `irpc` plus the external semaphore.
+
+Consequences, recorded so the rebuilt loop is not measured against a rule it cannot meet:
+
+- § 4's invariant is relaxed from "never while waiting" to: **a frame permit may be held across a peer-controlled wait only under a deadline that does not depend on `active_handlers`; a timeout must release the permit, reset the stream and count a strike.** The permit still covers the request read, the decode and the authorization decision, and it is still released before any long-lived handler.
+- The starvation test changes accordingly: quiet connections may delay a valid request by at most one header/body deadline, never indefinitely. The loopback test asserts completion inside that bound instead of immediate admission.
+- The exposure stays `permits × 16 MiB`, and a quiet connection also holds one permit for up to the deadline. `permits` is sized against that product, and the fair queue is what keeps a legitimate peer from waiting behind every quiet one.
+
+**Questions 2–3 remain open**; neither blocks writing the rung-3a Canvas.
+
+## 10. Upstream option — recorded, not filed
+
+The phase-boundary gap is real but was not filed, by the owner's decision of 2026-11-29. It is kept here as a future option; revisit if a production Space ALPN is mounted on a public endpoint, or if `irpc` ships an admission hook.
+
+Draft, unchanged and not posted:
+
+> **Title:** Expose accept/header/body phases, or a caller-provided max frame size, for server-side admission control
+>
+> `read_request_raw` / `read_request_frame` accept the stream, read the length prefix and allocate the body in one opaque call (`src/rpc.rs:1798-1912`). `MAX_MESSAGE_SIZE` is a 16 MiB const with no per-service override (`src/rpc.rs:149`).
+>
+> For a public server this leaves two options: hold a global allocation permit across the whole read — including the time the peer controls whether bytes arrive, which turns quiet connections into a starvation vector — or reimplement the frame reader. Neither is what a caller wants.
+>
+> Ask: either expose the phases (`accept_bi` → read size → hand back), or accept a caller-provided `max_message_size` / allocation hook. The second is enough to build admission control without forking. Per-connection serialization already bounds the default case; this is about bounding memory across connections.
+>
+> Related: #93, #28 (origin of the 16 MiB cap).
