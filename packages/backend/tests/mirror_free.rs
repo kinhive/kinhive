@@ -7,8 +7,6 @@
 //! plans nothing for the path until an explicit restore flips it back. A
 //! write-capable share is refused, because its watcher would publish a
 //! tombstone for the vanished path and delete it for every member.
-//!
-//! Spec: specs/sync-reconciliation.md § "Freeing a Mirrored Path" (SYNC-017)
 
 mod common;
 

@@ -6,7 +6,6 @@
 //! which the next tick overwrote with `applying-plan` before doing any work.
 //! A sampler saw `applying-plan` with `processedItems: 0` forever.
 //!
-//! Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-008]
 //! Spec: specs/sync-reconciliation.md § "Conflict Recording"
 
 mod common;
@@ -38,6 +37,8 @@ fn sync_only_caps() -> TrustCaps {
 /// Two shared files, one of whose blobs no provider can serve: the fetchable
 /// file is materialized, the other is recorded as a conflict, and the share
 /// reports `error` rather than a completed mirror.
+///
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-008]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cycle_that_cannot_fetch_a_blob_records_it_and_keeps_the_rest() -> Result<()> {
     let cluster = TestDownloadCluster::start(2).await?;

@@ -6,9 +6,6 @@
 //! selected-out path keeps its metadata (hash and revision) in the projection
 //! under `PathKind::Available`, so "available, not on disk" stays
 //! distinguishable from "never selected".
-//!
-//! Spec: specs/sync-reconciliation.md § "Selective Sync" (SYNC-012)
-//! Spec: specs/watcher-behavior.md § "Ignore Patterns" (WATCH-010)
 
 mod common;
 

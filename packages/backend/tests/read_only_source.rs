@@ -11,9 +11,6 @@
 //! touch the files) and zero mutating calls there, while the joining peer's
 //! writes appear under its own root: the probe is proven live in the same run
 //! instead of passing by silence.
-//!
-//! Spec: specs/watcher-behavior.md § "Read-Only Source Roots" [WATCH-008]
-//! Spec: specs/watcher-behavior.md § "Read-Only Source Roots" [WATCH-009]
 
 mod common;
 
@@ -45,6 +42,10 @@ const DANCE_END: &str = "HARNESS-DANCE-END";
 
 const CHILD_TEST: &str = "read_only_source_lifecycle_under_probe";
 
+/// A source root the process cannot write to receives no mutating call: the
+/// scan opens only.
+///
+/// Spec: specs/watcher-behavior.md § "Read-Only Source Roots" [WATCH-008]
 #[test]
 fn read_only_source_root_is_never_written() -> anyhow::Result<()> {
     let workspace = tempfile::tempdir()?;
@@ -125,6 +126,8 @@ fn read_only_source_root_is_never_written() -> anyhow::Result<()> {
 ///
 /// Returns immediately in a normal test run: the parent starts it by name with
 /// `CHILD_ENV=1`.
+///
+/// Spec: specs/watcher-behavior.md § "Read-Only Source Roots" [WATCH-009]
 #[tokio::test(flavor = "multi_thread")]
 async fn read_only_source_lifecycle_under_probe() -> anyhow::Result<()> {
     if std::env::var(CHILD_ENV).as_deref() != Ok("1") {

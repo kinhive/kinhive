@@ -1,7 +1,4 @@
 //! Diagnostics bundle and client-event ingest tests.
-//!
-//! Spec: specs/api-surface.md § "Diagnostics Bundle" [DIAG-001]
-//! Spec: specs/api-surface.md § "Diagnostics Bundle" [DIAG-002]
 
 mod common;
 

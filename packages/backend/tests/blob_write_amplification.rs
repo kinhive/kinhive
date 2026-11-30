@@ -4,8 +4,6 @@
 //! out to the mirror; nothing in between materializes a copy of the file on
 //! disk. The measurement is the process's own write counter, so the assertion
 //! is about bytes written rather than about wall-clock or a mount's free space.
-//!
-//! Spec: specs/sync-reconciliation.md § "Multi-Source Download" (SYNC-010)
 
 mod common;
 

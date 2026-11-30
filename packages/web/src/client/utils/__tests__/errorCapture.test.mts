@@ -7,8 +7,6 @@ import {
 	reportClientError,
 } from "../errorCapture.mts";
 
-// Spec: specs/api-surface.md § "Diagnostics Bundle" [DIAG-002]
-
 function stubLocation(pathname = "/folders", search = "?tab=all") {
 	vi.stubGlobal("location", { pathname, search });
 }
@@ -82,6 +80,7 @@ describe("errorCapture", () => {
 		expect(JSON.parse(String(init.body)).message).toBe("rejected");
 	});
 
+	// Spec: specs/api-surface.md § "Diagnostics Bundle" [DIAG-002]
 	it("posts to the diagnostics ingest, never the activity feed", async () => {
 		stubLocation();
 		const fetchMock = stubFetch();

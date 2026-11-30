@@ -48,7 +48,6 @@ function mountOverviewTab(props: {
 	return target;
 }
 
-// Spec: specs/ui-components.md § "Overview Tab" [HOME-001, HOME-002, HOME-003]
 describe("OverviewTab", () => {
 	const mockNodeInfo = {
 		nodeId: "a".repeat(64),

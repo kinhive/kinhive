@@ -7,10 +7,6 @@
 //! so a joiner whose only path to the owner was a relay could report nothing
 //! better than that bare string — and the connection pool it dialled through
 //! gave up after one second, which a relay handshake routinely exceeds.
-//!
-//! Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-003]
-//! Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-006]
-//! Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-007]
 
 mod common;
 
@@ -49,6 +45,8 @@ async fn relay_only_cluster(n: usize) -> Result<TestDownloadCluster> {
 /// gate no longer references the hash, so it answers `permission denied`. The
 /// error must carry that class and the provider's id — the downloader's
 /// terminal error names neither.
+///
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-006]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_denied_fetch_names_the_provider_and_the_failure_class() -> Result<()> {
     let cluster = TestDownloadCluster::start(2).await?;
@@ -86,6 +84,8 @@ async fn a_denied_fetch_names_the_provider_and_the_failure_class() -> Result<()>
 
 /// A provider that cannot be reached at all is reported as a connect failure,
 /// named by provider id.
+///
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-006]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unreachable_provider_is_reported_as_a_connect_failure() -> Result<()> {
     let cluster = TestDownloadCluster::start(2).await?;
@@ -126,6 +126,8 @@ async fn an_unreachable_provider_is_reported_as_a_connect_failure() -> Result<()
 ///
 /// Both endpoints clear their IP transports, so the relay server is the only
 /// path between them — the shape of a joiner on a different network.
+///
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-007]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_blob_crosses_a_relay_only_path() -> Result<()> {
     let cluster = relay_only_cluster(2).await?;
@@ -154,6 +156,8 @@ async fn a_blob_crosses_a_relay_only_path() -> Result<()> {
 /// The timeout is a configuration value, and the class it produces is what an
 /// operator reads: the pool's own `Timeout` used to be indistinguishable from
 /// any other failed attempt.
+///
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-006]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_slow_dial_is_reported_as_a_connect_timeout() -> Result<()> {
     let cluster = relay_only_cluster(2).await?;
@@ -254,6 +258,8 @@ async fn a_failed_cycle_stays_visible_across_retries() {
 
 /// The share-path fetch is bounded by the configured provider connect timeout,
 /// not by a hardcoded one-second dial.
+///
+/// Spec: specs/sync-reconciliation.md § "Multi-Source Download" [SYNC-006]
 #[test]
 fn the_provider_connect_timeout_is_configurable() {
     let config = kinhive_backend::config::AppConfig::default();

@@ -15,7 +15,10 @@
 //   completeness  every defined ID has a row, and every row names a defined ID
 //   ownership     a row's spec file and anchor are the file and section the ID
 //                 is defined in
-//   bound tests   every test named in a row exists in the tree
+//   bound tests   every test named in a row exists in the tree, and every
+//                 `Spec:` citation in a test file binds a test declaration —
+//                 a Rust fn under `#[test]`/`#[tokio::test]`, or an `it`/`test`
+//                 — never a helper fn and never the file as a whole
 //   markers       `<!-- invariant: ID -->` sits at every definition, and only
 //                 where a row exists
 //   freshness     the committed index equals a regeneration (`--write`)
@@ -208,47 +211,94 @@ function emitDefs(root) {
 	return defs;
 }
 
+// A test attribute — `#[test]`, `#[tokio::test]`, with or without arguments —
+// possibly stacked with others such as `#[ignore]`.
+const RUST_ATTR = /^\s*#\[([^\]]*)\]\s*$/;
+const RUST_TEST_ATTR = /^(?:[A-Za-z_]\w*::)*test\b/;
+
 function isTestFile(file) {
 	return (
 		file.startsWith("packages/backend/tests/") ||
+		file.startsWith("packages/protocol/tests/") ||
 		/\.test\.(mts|ts)$/.test(file) ||
 		/\.spec\.(mts|ts)$/.test(file) ||
 		file.endsWith("/tests.rs")
 	);
 }
 
-// Which test a `Spec:` citation binds: the declaration it documents, or — for
-// a citation inside a test body — the declaration that owns it.
+// A Rust `fn` declares a test when a test attribute sits on it or in the
+// contiguous attribute run above it. A plain helper `fn` does not, so a
+// citation next to one binds nothing.
+function isTestFn(lines, index) {
+	const beforeFn = lines[index].split(/\bfn\b/)[0];
+	for (const m of beforeFn.matchAll(/#\[([^\]]*)\]/g)) {
+		if (RUST_TEST_ATTR.test(m[1].trim())) return true;
+	}
+	for (let i = index - 1; i >= 0; i--) {
+		const text = lines[i].trim();
+		if (text === "" || text.startsWith("//")) continue;
+		const attr = RUST_ATTR.exec(text);
+		if (!attr) return false;
+		if (RUST_TEST_ATTR.test(attr[1].trim())) return true;
+	}
+	return false;
+}
+
+// Which test a `Spec:` citation binds: the test declaration it documents, or —
+// for a citation inside a test body — the declaration that owns it. Only a
+// test declaration counts: a helper `fn` or a file-wide header citation binds
+// nothing, and its ID is reported instead of credited to the helper or file.
 function boundTest(readLines, file, line) {
 	const lines = readLines(file);
 	const rust = file.endsWith(".rs");
-	const decl = rust ? RUST_FN : TS_TEST;
-	const name = (text) => {
-		const m = decl.exec(text);
-		return m ? (m[2] ?? m[1]) : null;
-	};
-	for (let i = line - 1; i < Math.min(line + 24, lines.length); i++) {
-		const n = name(lines[i]);
-		if (n) return n;
+	if (rust) {
+		for (let i = line - 1; i < Math.min(line + 24, lines.length); i++) {
+			const m = RUST_FN.exec(lines[i]);
+			if (m && isTestFn(lines, i)) return m[1];
+		}
+		for (let i = line - 2; i >= Math.max(line - 80, 0); i--) {
+			const m = RUST_FN.exec(lines[i]);
+			if (m && isTestFn(lines, i)) return m[1];
+		}
+		return null;
 	}
-	for (let i = line - 3; i >= Math.max(line - 80, 0); i--) {
-		const n = name(lines[i]);
-		if (n) return n;
+	for (let i = line - 1; i < Math.min(line + 24, lines.length); i++) {
+		const m = TS_TEST.exec(lines[i]);
+		if (m) return m[2];
+	}
+	for (let i = line - 2; i >= Math.max(line - 80, 0); i--) {
+		const m = TS_TEST.exec(lines[i]);
+		if (m) return m[2];
 	}
 	return null;
 }
 
-function collectCitations(root) {
-	let out = "";
-	try {
-		out = execFileSync(
-			"git",
-			["grep", "-n", "-E", "Spec:", "--", "packages", "tests"],
-			{ cwd: root, encoding: "utf8" },
-		);
-	} catch (error) {
-		// `git grep` exits 1 with no match; anything else is a real failure.
-		if (error.status !== 1) throw error;
+// Every `Spec:` citation in a test file that names at least one statement ID,
+// credited to the test declaration that owns it. A citation outside a test
+// file names its owning section instead (scripts/spec-owner.mjs) and binds no
+// test. `files` overrides the git-grep discovery so the self-test can scan a
+// fixture that is not a repository.
+function collectCitations(root, files = null) {
+	const records = [];
+	if (files) {
+		for (const file of files) {
+			read(root, file)
+				.split("\n")
+				.forEach((text, i) => records.push(`${file}:${i + 1}:${text}`));
+		}
+	} else {
+		try {
+			records.push(
+				...execFileSync(
+					"git",
+					["grep", "-n", "-E", "Spec:", "--", "packages", "tests"],
+					{ cwd: root, encoding: "utf8" },
+				).split("\n"),
+			);
+		} catch (error) {
+			// `git grep` exits 1 with no match; anything else is a real failure.
+			if (error.status !== 1) throw error;
+		}
 	}
 	const cache = new Map();
 	const readLines = (file) => {
@@ -256,7 +306,8 @@ function collectCitations(root) {
 		return cache.get(file);
 	};
 	const byId = new Map();
-	for (const record of out.split("\n")) {
+	const findings = [];
+	for (const record of records) {
 		const parts = record.split(":");
 		if (parts.length < 3 || !/^\d+$/.test(parts[1])) continue;
 		const [file, ln, ...rest] = parts;
@@ -265,13 +316,19 @@ function collectCitations(root) {
 		const ids = m[3].match(ID_TOKEN);
 		if (!ids || !isTestFile(file)) continue;
 		const test = boundTest(readLines, file, Number(ln));
-		const where = test ? `${file}::${test}` : file;
+		if (!test) {
+			findings.push(
+				`${file}:${ln} cites ${[...new Set(ids)].join(", ")} but no test declaration owns the citation — a helper fn or a file-wide header is never credited`,
+			);
+			continue;
+		}
+		const where = `${file}::${test}`;
 		for (const id of new Set(ids)) {
 			if (!byId.has(id)) byId.set(id, new Set());
 			byId.get(id).add(where);
 		}
 	}
-	return byId;
+	return { byId, findings };
 }
 
 // P-CAP rules proposed by the R5 analysis: not normative until promoted into
@@ -324,7 +381,7 @@ function buildIndex(root) {
 			"check-spec-ids.sh --emit-defs returned no definitions; refusing to write an empty index",
 		);
 	}
-	const citations = collectCitations(root);
+	const { byId: citations, findings } = collectCitations(root);
 	const byFile = new Map();
 	for (const def of defs) {
 		if (!byFile.has(def.file)) byFile.set(def.file, []);
@@ -461,7 +518,7 @@ function buildIndex(root) {
 	for (const item of brief.items)
 		out.push(`| ${item.label} | ${cell(item.text)} |`);
 	out.push("");
-	return out.join("\n");
+	return { text: out.join("\n"), findings };
 }
 
 function parseIndex(text) {
@@ -715,6 +772,35 @@ function selfTest() {
 		join(root, "packages/backend/tests/demo.rs"),
 		`#[test]\nfn demo_one_holds() {\n    // Spec: ${demoSpec} § "First Section" [DEMO-001]\n}\n`,
 	);
+	mkdirSync(join(root, "packages/protocol/tests"), { recursive: true });
+	// A protocol test with the helper `fn` right below it: the citation inside
+	// the test binds the test, never the declaration it sits next to.
+	writeFileSync(
+		join(root, "packages/protocol/tests/protocol_demo.rs"),
+		[
+			"#[test]",
+			"fn protocol_statement_holds() {",
+			`    // Spec: ${demoSpec} § "First Section" [DEMO-001]`,
+			"}",
+			"",
+			"fn helper_next_to_the_test() -> bool {",
+			"    true",
+			"}",
+			"",
+		].join("\n"),
+	);
+	// A citation whose only nearby declaration is a helper `fn`: it must be
+	// reported, never credited to the helper or to the file.
+	writeFileSync(
+		join(root, "packages/protocol/tests/helper_only.rs"),
+		[
+			`/// Spec: ${demoSpec} § "Second Section" [DEMO-002]`,
+			"fn helper_only() -> bool {",
+			"    true",
+			"}",
+			"",
+		].join("\n"),
+	);
 	const defs = [
 		{ id: "DEMO-001", file: "specs/demo.md", line: 5 },
 		{ id: "DEMO-002", file: "specs/demo.md", line: 9 },
@@ -804,6 +890,44 @@ function selfTest() {
 		"has a row but no <!-- invariant: DEMO-002 --> marker",
 	);
 
+	// Protocol tests: a citation binds a test declaration and nothing else.
+	// The credit is the test's own `file::fn`; the adjacent helper is never
+	// credited, and a citation that names only a helper is reported.
+	const protocolFiles = [
+		"packages/protocol/tests/protocol_demo.rs",
+		"packages/protocol/tests/helper_only.rs",
+	];
+	const cited = collectCitations(root, protocolFiles);
+	const credited = [...(cited.byId.get("DEMO-001") ?? [])];
+	cases.push({
+		name: "a protocol test credits its test fn",
+		ok:
+			credited.length === 1 &&
+			credited[0] ===
+				"packages/protocol/tests/protocol_demo.rs::protocol_statement_holds",
+		findings: credited,
+		expect:
+			"packages/protocol/tests/protocol_demo.rs::protocol_statement_holds",
+	});
+	cases.push({
+		name: "a helper fn next to a cited test is never credited",
+		ok: credited.every((entry) => !entry.includes("helper_next_to_the_test")),
+		findings: credited,
+		expect: "no credit naming a helper fn",
+	});
+	cases.push({
+		name: "a citation that names only a helper fn is reported",
+		ok:
+			!cited.byId.has("DEMO-002") &&
+			cited.findings.some(
+				(finding) =>
+					finding.startsWith("packages/protocol/tests/helper_only.rs:1 ") &&
+					finding.includes("DEMO-002"),
+			),
+		findings: cited.findings,
+		expect: "packages/protocol/tests/helper_only.rs:1 cites DEMO-002 …",
+	});
+
 	// A bound-test clause nested under its statement (`  - Bound test:`) ends
 	// the statement block, so the index row is built from the statement line
 	// alone and the nested text never enters it.
@@ -837,7 +961,7 @@ function selfTest() {
 		return 1;
 	}
 	console.log(
-		"✓ self-test passed: a new invariant, a broken link, a missing test and a missing marker each fail",
+		"✓ self-test passed: a new invariant, a broken link, a missing test, a missing marker, a protocol test and its adjacent helper each fail",
 	);
 	return 0;
 }
@@ -852,20 +976,25 @@ function main(argv) {
 
 	if (write) {
 		const touched = insertMarkers(root, emitDefs(root));
-		writeFileSync(join(root, INDEX_FILE), generated);
+		writeFileSync(join(root, INDEX_FILE), generated.text);
 		console.log(`✓ wrote ${INDEX_FILE}`);
 		if (touched.length > 0)
 			console.log(`✓ marked definitions in ${touched.join(", ")}`);
 		// Re-read after writing so the freshness check runs on what lands.
-		return report(
-			check(root, readFileSync(join(root, INDEX_FILE), "utf8"), emitDefs(root))
-				.findings,
-		);
+		return report([
+			...generated.findings,
+			...check(
+				root,
+				readFileSync(join(root, INDEX_FILE), "utf8"),
+				emitDefs(root),
+			).findings,
+		]);
 	}
 
 	const indexText = readFileSync(join(root, INDEX_FILE), "utf8");
 	const { findings } = check(root, indexText, emitDefs(root));
-	const fresh = generated === indexText;
+	findings.unshift(...generated.findings);
+	const fresh = generated.text === indexText;
 	if (!fresh) {
 		findings.push(`${INDEX_FILE} is stale: it differs from a regeneration`);
 	}
