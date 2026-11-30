@@ -13,7 +13,7 @@ The model — what the app is, what a Space is, and the roles — opens `app.md`
 - **Grants are given in pieces.** What the owner hands out is always a part of access — and a part once held can never make itself bigger.
 - **A grant belongs to the peer it was made for.** Copied into anyone else's hands it is nothing; the owner's permission reaches only the peer it names.
 - **Access can stop at pull.** Pull is a level of its own from the first release: a peer may hold a Space's bytes, and offer them onward, without ever receiving what decrypts them — and a reader pulls too, often from several holders at once.
-- **A Space's state follows from what happened to it.** Holders that saw the same history arrive at the same result. _(derived — needs owner confirmation)_
+- **A Space's state follows from what happened to it.** Holders that saw the same history arrive at the same result.
 - **A grant can be bounded** — by use, by time, or by taking it back — and a grant taken back ends whatever grew from it.
 
 ## What must never happen
