@@ -213,7 +213,7 @@ The generated row in the closed PR also showed why protocol-test ownership matte
 
 ## 7. Owner questions
 
-_Questions 1 and 2 are answered in § 9; question 3 remains open._
+_Questions 1–3 are answered in § 9._
 
 1. Should the strict quiet-connection permit invariant be treated as falsifying an unmodified `irpc` `read_request_raw` accept loop, making a phase-exposed or wire-compatible frame reader the rung-3a spike target? (yes/no; recommendation: yes)
 2. Should the owned window encode the full owner-minted rights vocabulary from the start — Discover/Fetch/Read/Write, with Write issued together with Read/Fetch and Store staying provider-local — or only the rights the first concrete operations use? (full vocabulary/operational subset; recommendation: full vocabulary, unused rights rejected at dispatch)
@@ -241,7 +241,9 @@ Consequences, recorded so the rebuilt loop is not measured against a rule it can
 
 **Question 2 — answered: the full vocabulary (option A), on 2026-11-30 — then narrowed the same day.** The owned window encodes Fetch/Read/Write from the start; a right that no implemented operation consumes is refused at dispatch instead of silently accepted, and `Store` stays provider-local. Discover was withdrawn from the owner-minted vocabulary after the analysis in `spdd/analysis/GH-374-20261130-[Analysis]-discover-and-frozen.md` (§ 7): catalog visibility is the serving node's policy, an owned Space is listed only by the owner's own nodes, and a holder does not list an owned Space it does not own. The frozen receipt is the other artefact: it may carry only Fetch, plus Read when key material was released; anything outside that set is rejected when a receipt is verified or published.
 
-**Question 3 remains open**; it does not block writing the rung-3a Canvas.
+**Question 3 — answered: yes, on 2026-11-30.** The byte-plane gate stays shadow work in rung 3b until signed heads exist: the new rule runs beside the projected-grant gate, records disagreements and blocks nothing, and the cutover becomes authoritative only after the head chain lands. Before signed heads, "the newest head" is not anyone's attested state, so enforcing would mean trusting an unsigned head or adding the central checker R8 rejects. The shadow must carry a written definition of what counts as a disagreement, where it is recorded, and the cutover criterion (bound tests with no unexplained denial, or a stated window), or it becomes permanent by inertia. Serving must also stay independent of control-plane liveness throughout: a fail-closed early cutover would break access for holders without a fresh head.
+
+**The derived sentence — confirmed as option A, on 2026-11-30.** `idea/read.md:16` loses its `derived — needs owner confirmation` marker: the same ordered history yields the same official state, and a deterministic read becomes part of rung-4 acceptance. Two scoping rules belong to the claim rather than being exceptions to it: "state" means the official state — manifest, names, tombstones, heads — never what a node materialised, because selective sync is local policy (`.kinhive-select`); and "the same history" means the same **ordered** history, because the model is owner-ordered, not CRDT. Byte availability is not part of state. If rung 4 finds an official-state divergence that these rules do not explain, the claim is revised with the input named, not weakened in advance.
 
 ## 10. Upstream option — recorded, not filed
 
