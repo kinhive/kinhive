@@ -1,4 +1,3 @@
-// Spec: specs/ui-components.md § "Peers Tab" [PEERTAB-001, PEERTAB-002]
 // @vitest-environment happy-dom
 import { flushSync } from "ripple";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -169,6 +168,7 @@ describe("PeersTab", () => {
 		expect(el.textContent).toContain(`1 ${t("peers.shareCount")}`);
 	});
 
+	// Spec: specs/ui-components.md § "Peers Tab" [PEERTAB-002]
 	it("renders the display name and falls back to the short id", () => {
 		const el = mountPeersTab({
 			peers: [{ ...mockPeers[0], displayName: "Laptop Ani" }, mockPeers[1]],
@@ -221,6 +221,7 @@ describe("PeersTab", () => {
 		expect(onRevoke).toHaveBeenCalledWith(PEER_A);
 	});
 
+	// Spec: specs/ui-components.md § "Peers Tab" [PEERTAB-002]
 	it("renames a peer without leaving the tab", async () => {
 		const el = mountHarness(mockPeers);
 

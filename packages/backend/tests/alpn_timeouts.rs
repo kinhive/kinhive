@@ -6,8 +6,6 @@
 //! Each accepted connection spawns a router task, so stream opening, request
 //! reading, response writing and post-reply close-grace waiting must all be
 //! bounded and close idle connections explicitly.
-//!
-//! Spec: specs/endpoint-runtime.md § "Custom ALPN Stream Timeouts" [IROH-005]
 
 mod common;
 

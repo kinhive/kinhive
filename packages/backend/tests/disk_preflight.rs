@@ -7,8 +7,6 @@
 //! the first blob is fetched. A declared size larger than the volume is the only
 //! lever a test has without a mount of its own, so the failing case declares one
 //! and asserts the cycle refused before touching the store or the destination.
-//!
-//! Spec: specs/sync-reconciliation.md § "Disk Preflight" [SYNC-011]
 
 mod common;
 
@@ -114,6 +112,8 @@ async fn wait_for_meta_size(
 /// A plan that cannot fit fails before the first fetch: the store gains no
 /// blob, the mirror root gains no file and no temporary file, and no per-file
 /// conflict is recorded.
+///
+/// Spec: specs/sync-reconciliation.md § "Disk Preflight" [SYNC-011]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cycle_whose_plan_cannot_fit_fails_before_fetching() -> Result<()> {
     let cluster = TestDownloadCluster::start(2).await?;
@@ -203,6 +203,8 @@ async fn a_cycle_whose_plan_cannot_fit_fails_before_fetching() -> Result<()> {
 
 /// A planned path with no `meta:file:` size entry leaves the total a lower bound
 /// and the cycle proceeds: the file is fetched and mirrored.
+///
+/// Spec: specs/sync-reconciliation.md § "Disk Preflight" [SYNC-011]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cycle_with_an_unknown_size_still_mirrors() -> Result<()> {
     let cluster = TestDownloadCluster::start(2).await?;

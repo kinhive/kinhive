@@ -5,7 +5,6 @@ import { t } from "../../i18n/index.mts";
 import { mountComponent } from "../../testUtils/mountComponent.mts";
 import { AdminTokenGate } from "../AdminTokenGate.tsrx";
 
-// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate" (WEBGATE-003)
 function memoryStorage() {
 	const store = new Map<string, string>();
 	return {
@@ -84,6 +83,7 @@ describe("AdminTokenGate", () => {
 		);
 	});
 
+	// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate" (WEBGATE-003)
 	it("unlocks on the form submit that Enter triggers", () => {
 		const { local } = stubStorages();
 		const reload = stubReload();
@@ -124,6 +124,7 @@ describe("AdminTokenGate", () => {
 		expect(reload).not.toHaveBeenCalled();
 	});
 
+	// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate" (WEBGATE-003)
 	it("explains a rejected token and clears the notice", () => {
 		const { session } = stubStorages();
 		stubReload();

@@ -11,6 +11,9 @@
 #   - a row whose section link does not resolve fails
 #   - a row naming a test that does not exist fails
 #   - a row with no `<!-- invariant: ID -->` marker fails
+#   - a protocol test's citation is credited to its test fn, and a helper `fn`
+#     sitting next to it is never credited
+#   - a citation whose only nearby declaration is a helper `fn` fails
 #   - a bound-test clause nested under its statement stays out of the row
 #
 #   bash scripts/tests/invariants.test.sh

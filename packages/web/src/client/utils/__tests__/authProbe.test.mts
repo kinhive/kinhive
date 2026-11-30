@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { probeAuthPlane, resolveStartupAuth } from "../authProbe.mts";
 
-// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate" (WEBGATE-001)
 function stubStorage(token?: string) {
 	const store = new Map<string, string>();
 	if (token !== undefined) {
@@ -29,6 +28,7 @@ describe("probeAuthPlane", () => {
 		vi.unstubAllGlobals();
 	});
 
+	// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate" (WEBGATE-001)
 	it("probes /api/nodeInfo without an Authorization header of its own", async () => {
 		const fetchMock = stubFetchStatus(200);
 
@@ -70,6 +70,7 @@ describe("resolveStartupAuth", () => {
 		vi.unstubAllGlobals();
 	});
 
+	// Spec: specs/web-infrastructure.md § "Probe-First Auth Gate" (WEBGATE-001)
 	it("boots the app without probing when a token is stored", async () => {
 		stubStorage("abc123");
 		const fetchMock = stubFetchStatus(401);
