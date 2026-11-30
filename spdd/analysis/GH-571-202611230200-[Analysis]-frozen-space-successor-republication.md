@@ -12,7 +12,7 @@
 ## Status
 
 - State: Active — published as the deliverable of [#571](https://github.com/kinhive/kinhive/issues/571), non-normative
-- Readiness: not Canvas-ready — the record maps the option space and states a recommendation (§ 8), but the owner has not picked a direction for this door. If the direction is accepted this record supersedes the § 8 door bullet of the GH-539 record rather than sitting beside it.
+- Readiness: partly answered — the acceptance model is settled (explicit acceptance, option B, § 9); the door's adoption is still the owner's open fork. If adopted, this record supersedes the § 8 door bullet of the GH-539 record rather than sitting beside it.
 - Source: owner review comment on PR #568 (`#discussion_r4660883891`), filed as #571 ("To załóż to issue"); the door text was staged in the GH-539 record § 8 bullet "Declared-successor re-publication".
 
 ## 1. Business input
@@ -167,3 +167,11 @@ The six questions, answered:
 This record is now the deliverable of #571; the direction itself stays the owner's open fork — accept it (the door graduates to a story), defer it, or reject it — and, if accepted, whether the envelope fields ship with the first successor implementation or the claim starts adjacent and migrates in. On acceptance this record supersedes the GH-539 § 8 bullet, which is this door's one-paragraph form.
 
 Nothing here makes a successor canonical: the mechanism standardises how a claim is carried and checked, and deliberately leaves "which claim is the upgrade" to the holder — the same place the frozen Space put everything else.
+
+## 9. Owner answer (2026-11-30)
+
+Asked whether a predecessor holder may ever treat a declared successor as the same thing, upgraded, the owner chose **B: every successor reader accepts explicitly**. The declaration, the readership-evidence tag and the manifest diff are inputs to that decision, never a substitute for it.
+
+- **What it settles:** there is no automatic inheritance of readership. A successor is a new Space with its own acceptance; a reader that never accepts simply keeps the predecessor, and nothing about the claim makes the successor canonical.
+- **What it parks, deliberately:** automatic acceptance and trust pre-authorisation naming `K_pred`, both listed in § 8 as opt-in-later. The owner deferred the question rather than refusing it: "Opcje automatycznej akceptacji do przemyślenia kiedy indziej." They are not designed.
+- **What stays open:** the door's adoption itself — accept it (the door graduates to a story), defer it, or reject it. This answer fixes the acceptance rule the door would use; it does not adopt the door.
