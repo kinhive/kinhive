@@ -1,6 +1,5 @@
 //! Space creation and removal, including storage release and materialized-file cleanup.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -14,7 +13,11 @@ use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
 use crate::store::event_emitter::sync_event;
 use crate::store::event_emitter::ticket_event;
+use crate::sync::safe_root::{ContainmentError, LocalRelPath, SafeRoot};
 use crate::ticket_policy::TicketStatus;
+
+#[cfg(test)]
+mod tests;
 
 /// Result of creating a new share (space).
 pub struct CreatedShare {
@@ -365,37 +368,62 @@ async fn close_all_doc_handles(
 /// emptied, and removes `root` itself when nothing else lives in it. Files
 /// the user keeps next to the mirror (see the local-mirror conflict rule) are
 /// left alone, so `root` survives in that case.
+///
+/// Every delete goes through [`SafeRoot`]'s handle-bound containment
+/// (DOC-KEY-006), so a symlink planted inside the root can never redirect a
+/// delete outside it: a mirrored path that resolves through a symlink is
+/// refused, logged and skipped rather than followed.
 async fn remove_materialized_files(
     root: PathBuf,
     relative_paths: Vec<String>,
 ) -> std::io::Result<()> {
-    use std::path::Component;
-
     tokio::task::spawn_blocking(move || {
         if !root.is_absolute() {
             return Err(std::io::Error::other("materialized root is not absolute"));
         }
-        let mut dirs = BTreeSet::new();
+        if !root.exists() {
+            return Ok(());
+        }
+        let root = SafeRoot::new(&root)?;
+        let mut dirs = Vec::new();
         for rel in relative_paths {
-            let rel = std::path::Path::new(&rel);
-            if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+            let Ok(rel) = LocalRelPath::parse(
+                rel.split('/')
+                    .filter(|segment| !segment.is_empty())
+                    .map(|segment| segment.as_bytes().to_vec())
+                    .collect(),
+            ) else {
                 continue;
-            }
-            match std::fs::remove_file(root.join(rel)) {
+            };
+            match root.remove_file(&rel) {
                 Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
+                Err(ContainmentError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err)
+                    if err.is_symlink_refusal()
+                        || matches!(err, ContainmentError::EscapesRoot(_)) =>
+                {
+                    tracing::warn!(
+                        root = %root.canonical().display(),
+                        path = %rel.as_pathbuf().display(),
+                        error = %err,
+                        "purge skipped a mirrored path that resolves through a symlink"
+                    );
+                }
+                Err(err) => return Err(containment_io(err)),
             }
             let mut parent = rel.parent();
-            while let Some(dir) = parent.filter(|p| !p.as_os_str().is_empty()) {
-                dirs.insert(root.join(dir));
+            while let Some(dir) = parent {
                 parent = dir.parent();
+                dirs.push(dir);
             }
         }
-        for dir in dirs.iter().rev() {
-            let _ = std::fs::remove_dir(dir);
+        // Deepest first: an emptied child must go before its parent.
+        dirs.sort_by_key(|dir| std::cmp::Reverse(dir.as_bytes()));
+        dirs.dedup();
+        for dir in dirs {
+            let _ = root.remove_dir(&dir);
         }
-        match std::fs::remove_dir(&root) {
+        match std::fs::remove_dir(root.canonical()) {
             Ok(()) => Ok(()),
             Err(e)
                 if matches!(
@@ -410,4 +438,11 @@ async fn remove_materialized_files(
     })
     .await
     .map_err(std::io::Error::other)?
+}
+
+fn containment_io(err: ContainmentError) -> std::io::Error {
+    match err {
+        ContainmentError::Io(err) => err,
+        err => std::io::Error::other(err),
+    }
 }

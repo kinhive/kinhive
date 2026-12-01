@@ -1,0 +1,6 @@
+## 2026-11-23 — fix(backend): purge skips mirrored paths that resolve through symlinks
+
+- Scope: `packages/backend/src/services/share_service/lifecycle.rs`, `packages/backend/src/services/share_service/lifecycle/tests.rs`, `packages/backend/src/sync/safe_root.rs`, `specs/invariants.md`, `spdd/review/waivers/2026-11-23-fix-purge-symlink-escape.md`.
+- Why lightweight: root-cause security bugfix for GitHub issue #558. `remove_materialized_files` deleted mirrored entries with plain `root.join(rel)` path operations, so a directory symlink planted inside the mirror root redirected deletes outside it. The fix routes purge deletes through the existing `SafeRoot` handle-bound containment (DOC-KEY-006): a mirrored path whose parent chain or target is a symlink is refused, logged and skipped. `SafeRoot` gains `remove_dir` (`unlinkat` with `AT_REMOVEDIR`) so the emptied-directory prune is bound to directory handles too. No API, schema or behavior contract changes.
+- Risk check: behavior change is confined to deletes that previously escaped the mirror root; verified via `cargo test --lib` with new regression tests covering the symlinked-parent and symlinked-target cases plus the unchanged SPACE-005 flow (files deleted, emptied dirs pruned, empty root removed, local-only files kept).
+- Follow-up: none.

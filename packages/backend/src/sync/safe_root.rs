@@ -303,6 +303,15 @@ impl SafeRoot {
         remove_at(&parent, name)
     }
 
+    /// Remove the empty directory at `rel`, bound to the parent's directory
+    /// handle. A symlink in the parent chain is refused, and a symlink at
+    /// the target is never followed (`unlinkat` with `AT_REMOVEDIR` rejects
+    /// it rather than unlinking the link).
+    pub fn remove_dir(&self, rel: &LocalRelPath) -> Result<(), ContainmentError> {
+        let parent = self.open_dir(&rel.parent().unwrap_or_default(), false)?;
+        remove_dir_at(&parent, rel.file_name())
+    }
+
     /// Rename `from` to `to`, both bound to directory handles. Neither the
     /// parent chains nor the targets may be symlinks.
     pub fn rename(&self, from: &LocalRelPath, to: &LocalRelPath) -> Result<(), ContainmentError> {
@@ -601,6 +610,16 @@ mod platform {
         Ok(())
     }
 
+    /// `unlinkat(AT_REMOVEDIR)` drops an empty directory entry; a symlink at
+    /// the target is rejected (ENOTDIR), never followed.
+    pub fn remove_dir_at(parent: &OwnedDirFd, name: &[u8]) -> Result<(), ContainmentError> {
+        let c = c_name(name)?;
+        if unsafe { libc::unlinkat(parent.0.as_raw_fd(), c.as_ptr(), libc::AT_REMOVEDIR) } < 0 {
+            return Err(io_err(io::Error::last_os_error(), name));
+        }
+        Ok(())
+    }
+
     pub fn rename_at(
         from_parent: &OwnedDirFd,
         from: &[u8],
@@ -808,6 +827,11 @@ mod platform {
     pub fn remove_at(parent: &OwnedDirFd, name: &[u8]) -> Result<(), ContainmentError> {
         let path = path_of(parent, name);
         std::fs::remove_file(&path).map_err(|err| io_err(err, path))
+    }
+
+    pub fn remove_dir_at(parent: &OwnedDirFd, name: &[u8]) -> Result<(), ContainmentError> {
+        let path = path_of(parent, name);
+        std::fs::remove_dir(&path).map_err(|err| io_err(err, path))
     }
 
     pub fn rename_at(
