@@ -322,6 +322,19 @@ impl SafeRoot {
         rename_at(&from_parent, from.file_name(), &to_parent, to.file_name())
     }
 
+    /// True when a directory occupies `rel`. Advisory input for create
+    /// collision handling — a failed `CreateNew` tells a local file blocking
+    /// the shared path apart from a directory the write cannot replace, and
+    /// the write that follows stays bound to directory handles.
+    pub fn is_dir(&self, rel: &LocalRelPath) -> Result<bool, ContainmentError> {
+        let path = self.canonical_root.join(rel.to_path());
+        match std::fs::symlink_metadata(&path) {
+            Ok(md) => Ok(md.is_dir()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(err) => Err(ContainmentError::Io(err)),
+        }
+    }
+
     /// Name bytes of the entries inside the directory `dir` (the empty path
     /// is the root itself). Advisory input for collision detection only —
     /// every write is still bound to its directory handle. A directory that

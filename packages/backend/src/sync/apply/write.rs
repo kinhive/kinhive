@@ -64,7 +64,7 @@ pub(super) fn write_mapped(
         Err(ContainmentError::AlreadyExists(_)) if mode == WriteMode::CreateNew => {
             // A fold-collision slipped past the sibling listing (raced local
             // create) or the name is genuinely occupied: alias the newcomer
-            // when a distinct name blocks it, otherwise update in place.
+            // when a distinct name blocks it, otherwise refuse to overwrite.
             let parent = local.parent().unwrap_or_default();
             let mut taken = root.list_dir(&parent)?;
             taken.extend(index.claimed_children(&parent));
@@ -73,8 +73,17 @@ pub(super) fn write_mapped(
                 .iter()
                 .find(|other| **other != name && policy.fold(other) == policy.fold(&name));
             let Some(blocking) = blocking else {
-                return write_content(root, &local, content, WriteMode::Replace)
-                    .map_err(Failure::from);
+                // The occupant carries the byte-identical name. A directory
+                // keeps the write-failure path; anything else is a local file
+                // created inside the discovery→apply window — the plan never
+                // saw it, so overwriting is never the fallback (SPACE-001).
+                if root.is_dir(&local)? {
+                    return write_content(root, &local, content, WriteMode::Replace)
+                        .map_err(Failure::from);
+                }
+                return Err(Failure::LocalPathBlocked(format!(
+                    "Local-only file blocks incoming shared path: {relative_path}"
+                )));
             };
             let reason = policy
                 .collision_reason(&name, blocking)

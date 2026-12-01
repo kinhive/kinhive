@@ -15,6 +15,9 @@ use super::{FsApplyContent, FsApplyResult, FsApplyResultKind};
 
 pub(super) enum Failure {
     UnsafeWirePath(String),
+    /// A local file sits at the create target's byte-identical name: the
+    /// shared path is blocked, never overwritten.
+    LocalPathBlocked(String),
     NotMaterialized {
         reason: NameMappingReason,
         message: String,
@@ -74,6 +77,9 @@ pub(super) fn apply_one(
             let kind = match failure {
                 Failure::UnsafeWirePath(message) | Failure::Io(message) => {
                     FsApplyResultKind::Error { message }
+                }
+                Failure::LocalPathBlocked(message) => {
+                    FsApplyResultKind::LocalPathBlocked { message }
                 }
                 Failure::NotMaterialized { reason, message } => {
                     if entries.is_empty() {

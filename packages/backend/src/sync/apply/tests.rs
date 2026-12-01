@@ -536,6 +536,7 @@ fn symlink_race_cannot_redirect_writes_outside_the_root() {
                     r.kind,
                     FsApplyResultKind::Success { .. }
                         | FsApplyResultKind::NotMaterialized { .. }
+                        | FsApplyResultKind::LocalPathBlocked { .. }
                         | FsApplyResultKind::Error { .. }
                 ),
                 "unexpected result kind"
@@ -711,6 +712,34 @@ fn startling_renames_do_not_touch_other_files() {
     let results = apply(dir.path(), vec![rename("evil", "evil2")]);
     assert!(matches!(results[0].kind, FsApplyResultKind::Success { .. }));
     assert_eq!(read(dir.path(), "safe.txt"), Some(b"payload".to_vec()));
+}
+
+/// A local file created between local-state discovery and plan apply is an
+/// occupant the reconciler never saw. A `Create` for the same wire path must
+/// not overwrite it: apply reports the path blocked, leaves the local bytes
+/// untouched, and still lands unrelated actions from the same batch.
+///
+/// Spec: specs/space-identity.md § "Local Mirror File Conflict Rule" [SPACE-001, SPACE-003]
+#[test]
+fn raced_local_file_blocks_incoming_create() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("notes.txt"), b"MINE").expect("seed local file");
+    let results = apply(
+        dir.path(),
+        vec![create("notes.txt", "h", 1), create("sibling.txt", "h", 1)],
+    );
+    assert!(
+        matches!(results[0].kind, FsApplyResultKind::LocalPathBlocked { .. }),
+        "a Create over a raced local file is blocked, not applied: {:?}",
+        results[0].kind
+    );
+    assert_eq!(read(dir.path(), "notes.txt"), Some(b"MINE".to_vec()));
+    assert!(
+        matches!(results[1].kind, FsApplyResultKind::Success { .. }),
+        "the unrelated create still materialized: {:?}",
+        results[1].kind
+    );
+    assert_eq!(read(dir.path(), "sibling.txt"), Some(b"payload".to_vec()));
 }
 
 /// The apply layer materializes the 0-byte null sentinel only at the wire
