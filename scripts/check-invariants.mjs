@@ -18,7 +18,9 @@
 //   bound tests   every test named in a row exists in the tree, and every
 //                 `Spec:` citation in a test file binds a test declaration —
 //                 a Rust fn under `#[test]`/`#[tokio::test]`, or an `it`/`test`
-//                 — never a helper fn and never the file as a whole
+//                 — never a helper fn. A citation in the file header binds
+//                 every test declaration in that file, expanded into concrete
+//                 `file::test_fn` names.
 //   markers       `<!-- invariant: ID -->` sits at every definition, and only
 //                 where a row exists
 //   freshness     the committed index equals a regeneration (`--write`)
@@ -246,10 +248,10 @@ function isTestFn(lines, index) {
 
 // Which test a `Spec:` citation binds: the test declaration it documents, or —
 // for a citation inside a test body — the declaration that owns it. Only a
-// test declaration counts: a helper `fn` or a file-wide header citation binds
-// nothing, and its ID is reported instead of credited to the helper or file.
-function boundTest(readLines, file, line) {
-	const lines = readLines(file);
+// test declaration counts: a helper `fn` binds nothing, and its ID is reported
+// instead of credited to the helper. File-header citations are expanded into
+// every test in the file before this resolver runs.
+function boundTest(lines, file, line) {
 	const rust = file.endsWith(".rs");
 	if (rust) {
 		for (let i = line - 1; i < Math.min(line + 24, lines.length); i++) {
@@ -271,6 +273,90 @@ function boundTest(readLines, file, line) {
 		if (m) return m[2];
 	}
 	return null;
+}
+
+// Every test declaration in a file, in document order: a Rust `fn` under a test
+// attribute, or a TS `it`/`test` call. Used only to expand a file-header
+// citation; a helper `fn` is never part of the set.
+function testDeclarations(lines, file) {
+	const rust = file.endsWith(".rs");
+	const names = [];
+	for (let i = 0; i < lines.length; i++) {
+		if (rust) {
+			const m = RUST_FN.exec(lines[i]);
+			if (m && isTestFn(lines, i)) names.push(m[1]);
+		} else {
+			const m = TS_TEST.exec(lines[i]);
+			if (m) names.push(m[2]);
+		}
+	}
+	return names;
+}
+
+// The declaration a citation documents when it sits in a comment or attribute
+// block directly above one. Blank lines and comments are part of such a block;
+// the first line of code must be the declaration, or nothing is attached.
+function declarationBelow(lines, file, line) {
+	const rust = file.endsWith(".rs");
+	for (let i = line; i < Math.min(line + 32, lines.length); i++) {
+		const text = lines[i].trim();
+		if (text === "" || text.startsWith("//")) continue;
+		if (rust && RUST_ATTR.test(text)) continue;
+		const m = rust ? RUST_FN.exec(lines[i]) : TS_TEST.exec(lines[i]);
+		if (!m) return null;
+		return {
+			name: rust ? m[1] : m[2],
+			test: rust ? isTestFn(lines, i) : true,
+		};
+	}
+	return null;
+}
+
+// A citation in the file's leading comment block — only blank lines and
+// comments above it — is a header citation: it covers every test declaration
+// in the file rather than the one below it.
+function isFileHeader(lines, line) {
+	for (let i = 0; i < line - 1; i++) {
+		const text = lines[i].trim();
+		if (
+			text === "" ||
+			text.startsWith("//") ||
+			text.startsWith("/*") ||
+			text.startsWith("*")
+		)
+			continue;
+		return false;
+	}
+	return true;
+}
+
+// The names a citation binds, or the finding that explains why it binds none.
+// A header citation expands to every test in its file, never to a helper; a
+// citation below the header binds the declaration it documents and nothing
+// else, so a helper `fn` is an error rather than a whole-file credit.
+function citationTargets(lines, file, line) {
+	if (isFileHeader(lines, line)) {
+		const tests = testDeclarations(lines, file);
+		return tests.length === 0
+			? {
+					finding:
+						"in the file header, but the file declares no test — a header citation covers every test in its file, and this file has none",
+				}
+			: { tests };
+	}
+	const below = declarationBelow(lines, file, line);
+	if (below && !below.test) {
+		return {
+			finding:
+				"from a helper fn — a helper fn is never credited; cite the statement from a test or from the file header",
+		};
+	}
+	const test = boundTest(lines, file, line);
+	if (test) return { tests: [test] };
+	return {
+		finding:
+			"but no test declaration owns the citation — a helper fn or a citation after the file header binds nothing",
+	};
 }
 
 // Every `Spec:` citation in a test file that names at least one statement ID,
@@ -315,17 +401,16 @@ function collectCitations(root, files = null) {
 		if (!m) continue;
 		const ids = m[3].match(ID_TOKEN);
 		if (!ids || !isTestFile(file)) continue;
-		const test = boundTest(readLines, file, Number(ln));
-		if (!test) {
+		const targets = citationTargets(readLines(file), file, Number(ln));
+		if (targets.finding) {
 			findings.push(
-				`${file}:${ln} cites ${[...new Set(ids)].join(", ")} but no test declaration owns the citation — a helper fn or a file-wide header is never credited`,
+				`${file}:${ln} cites ${[...new Set(ids)].join(", ")} ${targets.finding}`,
 			);
 			continue;
 		}
-		const where = `${file}::${test}`;
 		for (const id of new Set(ids)) {
 			if (!byId.has(id)) byId.set(id, new Set());
-			byId.get(id).add(where);
+			for (const test of targets.tests) byId.get(id).add(`${file}::${test}`);
 		}
 	}
 	return { byId, findings };
@@ -801,6 +886,75 @@ function selfTest() {
 			"",
 		].join("\n"),
 	);
+	// A file-header citation — in the leading comment block, before any code —
+	// covers every test in the file: both tests are credited and the helper
+	// `fn` between them is not.
+	writeFileSync(
+		join(root, "packages/backend/tests/header_coverage.rs"),
+		[
+			`// Spec: ${demoSpec} § "First Section" [DEMO-001]`,
+			"use std::fmt;",
+			"",
+			"#[test]",
+			"fn first_header_case() {",
+			'	assert!(fmt::format(format_args!("")).is_empty());',
+			"}",
+			"",
+			"fn helper_under_header() -> bool {",
+			"	true",
+			"}",
+			"",
+			"#[test]",
+			"fn second_header_case() {}",
+			"",
+		].join("\n"),
+	);
+	// A citation attached to one test below the header binds that test only.
+	writeFileSync(
+		join(root, "packages/backend/tests/one_citation.rs"),
+		[
+			"use std::fmt;",
+			"",
+			"#[test]",
+			"fn uncited_test_first() {",
+			'	assert!(fmt::format(format_args!("")).is_empty());',
+			"}",
+			"",
+			`/// Spec: ${demoSpec} § "Second Section" [DEMO-002]`,
+			"#[test]",
+			"fn cited_test_alone() {}",
+			"",
+		].join("\n"),
+	);
+	// A citation attached to a helper `fn` below the header is reported: it is
+	// neither a test-level citation nor a whole-file credit.
+	writeFileSync(
+		join(root, "packages/backend/tests/helper_cited.rs"),
+		[
+			"#[test]",
+			"fn a_test_comes_first() {}",
+			"",
+			`/// Spec: ${demoSpec} § "Second Section" [DEMO-002]`,
+			"fn helper_documents_nothing() -> bool {",
+			"	true",
+			"}",
+			"",
+		].join("\n"),
+	);
+	// A header citation in a file that declares no test has nothing to cover,
+	// so it is reported instead of crediting a helper or the file.
+	writeFileSync(
+		join(root, "packages/backend/tests/header_without_tests.rs"),
+		[
+			`//! Spec: ${demoSpec} § "Second Section" [DEMO-002]`,
+			"use std::fmt;",
+			"",
+			"fn helper_without_a_test() -> bool {",
+			"	true",
+			"}",
+			"",
+		].join("\n"),
+	);
 	const defs = [
 		{ id: "DEMO-001", file: "specs/demo.md", line: 5 },
 		{ id: "DEMO-002", file: "specs/demo.md", line: 9 },
@@ -892,7 +1046,7 @@ function selfTest() {
 
 	// Protocol tests: a citation binds a test declaration and nothing else.
 	// The credit is the test's own `file::fn`; the adjacent helper is never
-	// credited, and a citation that names only a helper is reported.
+	// credited, and a header citation in a helper-only file is reported.
 	const protocolFiles = [
 		"packages/protocol/tests/protocol_demo.rs",
 		"packages/protocol/tests/helper_only.rs",
@@ -916,16 +1070,74 @@ function selfTest() {
 		expect: "no credit naming a helper fn",
 	});
 	cases.push({
-		name: "a citation that names only a helper fn is reported",
+		name: "a header citation in a helper-only file is reported",
 		ok:
 			!cited.byId.has("DEMO-002") &&
 			cited.findings.some(
 				(finding) =>
 					finding.startsWith("packages/protocol/tests/helper_only.rs:1 ") &&
-					finding.includes("DEMO-002"),
+					finding.includes("DEMO-002") &&
+					finding.includes("declares no test"),
 			),
 		findings: cited.findings,
-		expect: "packages/protocol/tests/helper_only.rs:1 cites DEMO-002 …",
+		expect:
+			"packages/protocol/tests/helper_only.rs:1 cites DEMO-002 in the file header, but the file declares no test",
+	});
+
+	// Citation placement: a file-header citation covers every test in the file,
+	// a citation on one test binds that test only, and a citation with no test
+	// to cover is reported rather than credited to a helper or the file.
+	const headerFile = "packages/backend/tests/header_coverage.rs";
+	const headerCited = collectCitations(root, [headerFile]);
+	const headerCredits = [...(headerCited.byId.get("DEMO-001") ?? [])].sort();
+	cases.push({
+		name: "a file-header citation covers every test in its file",
+		ok:
+			headerCredits.length === 2 &&
+			headerCredits[0] === `${headerFile}::first_header_case` &&
+			headerCredits[1] === `${headerFile}::second_header_case` &&
+			headerCredits.every((entry) => !entry.includes("helper_under_header")),
+		findings: headerCredits,
+		expect: `${headerFile}::first_header_case and ${headerFile}::second_header_case, no helper`,
+	});
+	const singleFile = "packages/backend/tests/one_citation.rs";
+	const singleCited = collectCitations(root, [singleFile]);
+	const singleCredits = [...(singleCited.byId.get("DEMO-002") ?? [])];
+	cases.push({
+		name: "a citation on one test binds only that test",
+		ok:
+			singleCredits.length === 1 &&
+			singleCredits[0] === `${singleFile}::cited_test_alone`,
+		findings: singleCredits,
+		expect: `${singleFile}::cited_test_alone`,
+	});
+	const helperCitedFile = "packages/backend/tests/helper_cited.rs";
+	const helperCited = collectCitations(root, [helperCitedFile]);
+	cases.push({
+		name: "a citation attached to a helper fn is reported",
+		ok:
+			!helperCited.byId.has("DEMO-002") &&
+			helperCited.findings.some(
+				(finding) =>
+					finding.startsWith(`${helperCitedFile}:4 `) &&
+					finding.includes("helper fn"),
+			),
+		findings: helperCited.findings,
+		expect: `${helperCitedFile}:4 cites DEMO-002 from a helper fn …`,
+	});
+	const bareFile = "packages/backend/tests/header_without_tests.rs";
+	const bareCited = collectCitations(root, [bareFile]);
+	cases.push({
+		name: "a file-header citation in a file with no tests is reported",
+		ok:
+			!bareCited.byId.has("DEMO-002") &&
+			bareCited.findings.some(
+				(finding) =>
+					finding.startsWith(`${bareFile}:1 `) &&
+					finding.includes("declares no test"),
+			),
+		findings: bareCited.findings,
+		expect: `${bareFile}:1 cites DEMO-002 in the file header, but the file declares no test`,
 	});
 
 	// A bound-test clause nested under its statement (`  - Bound test:`) ends
@@ -961,7 +1173,7 @@ function selfTest() {
 		return 1;
 	}
 	console.log(
-		"✓ self-test passed: a new invariant, a broken link, a missing test, a missing marker, a protocol test and its adjacent helper each fail",
+		"✓ self-test passed: a new invariant, a broken link, a missing test, a missing marker, a header citation, a test-level citation, a helper citation and a protocol test each bind as specified",
 	);
 	return 0;
 }
