@@ -21,12 +21,13 @@ Each watcher attempts OS-native file watching first:
 1. Uses the `notify` crate for OS-level filesystem events
 2. Debounces events with a 500ms window
 3. If OS-native watching fails (unsupported filesystem, permission error), falls back to polling with a warning log
-4. Polling uses adaptive backoff: starts at 10 seconds (`WATCHER_POLL_MIN_SECS`), backs off to 120 seconds (`WATCHER_POLL_MAX_SECS`) when idle, resets to minimum on detected changes
+4. Polling uses adaptive backoff: starts at 10 seconds (`WATCHER_POLL_MIN_SECS`), backs off to 120 seconds (`WATCHER_POLL_MAX_SECS`) when idle, resets to minimum on detected changes, and draws a per-attempt jitter offset (WATCH-012) so watchers of different Spaces do not scan in the same phase
 5. Polling scans are serialized — the next poll waits for the previous scan to complete
 
 - **WATCH-004 (MUST).** A create, modify or delete on the watched root surfaces to the sync pipeline within the debounce window (`WATCHER_DEBOUNCE_TIME_MS`, default 500 ms). <!-- invariant: WATCH-004 -->
   - Bound test: `packages/backend/tests/notify_latency.rs::notify_create_modify_delete_detected_within_500ms`.
 - **WATCH-005 (MUST).** The watcher timing configuration is `WATCHER_DEBOUNCE_TIME_MS` (default 500), `WATCHER_POLL_MIN_SECS` (default 10), `WATCHER_POLL_MAX_SECS` (default 120) and `WATCHER_POLL_BACKOFF_FACTOR` (default 2), and out-of-range values clamp to the nearest documented bound. Enforcing tests: `fs::watcher_config::tests` (`from_env_uses_documented_defaults`, `from_env_clamps_invalid_values`). <!-- invariant: WATCH-005 -->
+- **WATCH-012 (MUST).** The polling backoff draws a per-attempt random offset. The base interval stays a deterministic function of the idle streak — `WATCHER_POLL_BACKOFF_FACTOR` growth capped at `WATCHER_POLL_MAX_SECS` — and the wait actually taken is that base ± `JITTER_RATIO` (0.1), floored at `WATCHER_POLL_MIN_SECS`; the cap applies to the base, so a draw may reach `WATCHER_POLL_MAX_SECS · (1 + JITTER_RATIO)`. Watchers of different Spaces therefore idle out of phase instead of scanning the same disk in one tick. A scan that detects a change returns to `WATCHER_POLL_MIN_SECS` exactly, with no draw, so jitter never delays the post-change scan. Enforcing tests: `backoff::tests` (`a_jittered_delay_stays_inside_the_ratio_band`, `a_jittered_delay_never_goes_below_its_floor`, `the_cap_applies_to_the_base_so_the_ceiling_is_cap_times_the_ratio`), `fs::watcher::tests` (`a_detected_change_schedules_the_next_scan_at_the_poll_minimum`, `the_poll_backoff_stays_inside_the_jitter_band`). <!-- invariant: WATCH-012 -->
 
 ## § Change Detection
 

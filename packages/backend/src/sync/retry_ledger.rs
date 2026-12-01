@@ -2,16 +2,21 @@
 //!
 //! A provider that keeps failing is parked after a configured number of
 //! consecutive failures and skipped for a cooldown that doubles up to
-//! [`PARK_MAX`]. The ledger holds at most [`MAX_TRACKED_PEERS`] entries: at the
-//! cap the entry with the oldest failure is dropped, so a node facing more
-//! unreachable providers than the cap keeps a bounded amount of retry state
-//! instead of one record per peer it has ever failed to reach.
+//! [`PARK_MAX`]. The cooldown table is deterministic; the deadline a park sets
+//! draws up to [`JITTER_RATIO`] above it, so nodes that failed against one
+//! provider do not unpark it in the same instant. The ledger holds at most
+//! [`MAX_TRACKED_PEERS`] entries: at the cap the entry with the oldest failure
+//! is dropped, so a node facing more unreachable providers than the cap keeps a
+//! bounded amount of retry state instead of one record per peer it has ever
+//! failed to reach.
 //!
 //! Spec: specs/sync-reconciliation.md § "Multi-Source Download" (SYNC-009)
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use crate::backoff::{JITTER_RATIO, Jitter, jittered_up, seed_from_key};
 
 /// Maximum number of providers the ledger keeps retry state for.
 ///
@@ -23,6 +28,9 @@ pub const MAX_TRACKED_PEERS: usize = 64;
 pub const PARK_INITIAL: Duration = Duration::from_secs(30);
 
 /// Upper bound of the park cooldown.
+///
+/// The bound applies to the base, so a jittered deadline may reach
+/// `PARK_MAX · (1 + JITTER_RATIO)`.
 pub const PARK_MAX: Duration = Duration::from_secs(600);
 
 /// Consecutive failures after which a provider is parked by default.
@@ -43,13 +51,31 @@ struct PeerRetryState {
 pub struct PeerRetryLedger {
     inner: Arc<Mutex<HashMap<String, PeerRetryState>>>,
     failure_threshold: u32,
+    /// Draws the per-park deadline offset; shared, because the ledger is cloned
+    /// into every fetch path.
+    jitter: Arc<Mutex<Jitter>>,
 }
 
 impl PeerRetryLedger {
     pub fn new(failure_threshold: u32) -> Self {
+        Self::with_jitter(
+            failure_threshold,
+            Jitter::for_task(seed_from_key("provider-park")),
+        )
+    }
+
+    /// Ledger whose draws come from a fixed seed, so a test can assert the
+    /// deadline band without waiting for a clock.
+    #[cfg(test)]
+    fn with_jitter_seed(failure_threshold: u32, seed: u64) -> Self {
+        Self::with_jitter(failure_threshold, Jitter::from_seed(seed))
+    }
+
+    fn with_jitter(failure_threshold: u32, jitter: Jitter) -> Self {
         Self {
             inner: Arc::new(Mutex::new(HashMap::new())),
             failure_threshold: failure_threshold.max(1),
+            jitter: Arc::new(Mutex::new(jitter)),
         }
     }
 
@@ -86,6 +112,11 @@ impl PeerRetryLedger {
     }
 
     fn record_failure_at(&self, provider: &str, now: Instant) {
+        let sample = self
+            .jitter
+            .lock()
+            .expect("retry ledger jitter poisoned")
+            .sample();
         let mut inner = self.inner.lock().expect("retry ledger poisoned");
         if !inner.contains_key(provider) && inner.len() >= MAX_TRACKED_PEERS {
             evict_oldest(&mut inner);
@@ -101,7 +132,10 @@ impl PeerRetryLedger {
         state.consecutive_failures = state.consecutive_failures.saturating_add(1);
         state.last_failure = now;
         if state.consecutive_failures >= self.failure_threshold {
-            state.parked_until = Some(now + state.park_duration);
+            // The doubling table stays deterministic; only the deadline the
+            // park sets carries the draw, so a node's own sequence of cooldowns
+            // is unchanged while two nodes' deadlines are not.
+            state.parked_until = Some(now + jittered_up(state.park_duration, JITTER_RATIO, sample));
             state.park_duration = (state.park_duration * 2).min(PARK_MAX);
         }
     }
@@ -151,8 +185,25 @@ fn evict_oldest(inner: &mut HashMap<String, PeerRetryState>) {
 mod tests {
     use super::*;
 
+    /// Seeded, so every deadline below is reproducible; the band assertions hold
+    /// for any draw.
     fn ledger(threshold: u32) -> PeerRetryLedger {
-        PeerRetryLedger::new(threshold)
+        PeerRetryLedger::with_jitter_seed(threshold, 7)
+    }
+
+    /// The instant a provider is eligible again, read without the clearing side
+    /// effect of `is_parked_at`.
+    fn deadline(ledger: &PeerRetryLedger, provider: &str) -> Option<Instant> {
+        ledger
+            .inner
+            .lock()
+            .expect("retry ledger poisoned")
+            .get(provider)
+            .and_then(|state| state.parked_until)
+    }
+
+    fn band(base: Duration) -> Duration {
+        base.mul_f64(1.0 + JITTER_RATIO)
     }
 
     #[test]
@@ -183,15 +234,22 @@ mod tests {
         ledger.record_failure_at("peer-a", now);
 
         assert!(ledger.is_parked_at("peer-a", now));
-        assert!(ledger.is_parked_at("peer-a", now + PARK_INITIAL - Duration::from_millis(1)));
-        assert!(!ledger.is_parked_at("peer-a", now + PARK_INITIAL));
+        let first = deadline(&ledger, "peer-a").expect("the first park sets a deadline");
+        let first_offset = first.duration_since(now);
+        assert!(
+            first_offset >= PARK_INITIAL && first_offset <= band(PARK_INITIAL),
+            "the first park deadline stays in [base, base·(1+r)], got {first_offset:?}"
+        );
 
         // The failure count survives the cooldown, so the next park is longer.
-        ledger.record_failure_at("peer-a", now + PARK_INITIAL);
-        assert!(ledger.is_parked_at("peer-a", now + PARK_INITIAL));
+        let after = first + Duration::from_millis(1);
+        ledger.record_failure_at("peer-a", after);
+        assert!(ledger.is_parked_at("peer-a", after));
+        let second = deadline(&ledger, "peer-a").expect("the second park sets a deadline");
+        let second_offset = second.duration_since(after);
         assert!(
-            ledger.is_parked_at("peer-a", now + PARK_INITIAL + PARK_INITIAL),
-            "the second park doubles the cooldown"
+            second_offset >= PARK_INITIAL * 2 && second_offset <= band(PARK_INITIAL * 2),
+            "the second park doubles the cooldown, got {second_offset:?}"
         );
     }
 
@@ -241,10 +299,43 @@ mod tests {
         }
 
         ledger.record_failure_at("peer-a", now);
+        let parked = deadline(&ledger, "peer-a").expect("the last park sets a deadline");
+        let offset = parked.duration_since(now);
         assert!(
-            ledger.is_parked_at("peer-a", now + PARK_MAX - Duration::from_millis(1)),
-            "the cooldown never exceeds PARK_MAX"
+            offset >= PARK_MAX && offset <= band(PARK_MAX),
+            "the cap applies to the base, so the deadline stays in [PARK_MAX, PARK_MAX·(1+r)], \
+             got {offset:?}"
         );
-        assert!(!ledger.is_parked_at("peer-a", now + PARK_MAX));
+    }
+
+    /// Eight providers parked in one instant draw eight deadlines, so a node
+    /// unparking them does not retry them in one burst.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" (SYNC-009)
+    #[test]
+    fn providers_parked_in_one_instant_do_not_share_a_deadline() {
+        let ledger = ledger(1);
+        let now = Instant::now();
+        let mut offsets = Vec::new();
+        for index in 0..8 {
+            let provider = format!("peer-{index}");
+            ledger.record_failure_at(&provider, now);
+            let parked = deadline(&ledger, &provider).expect("parked");
+            offsets.push(parked.duration_since(now));
+        }
+
+        assert!(
+            offsets
+                .iter()
+                .all(|offset| *offset >= PARK_INITIAL && *offset <= band(PARK_INITIAL)),
+            "every park deadline stays in [base, base·(1+r)], got {offsets:?}"
+        );
+        let mut distinct = offsets.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert!(
+            distinct.len() > 1,
+            "parks in one instant must not share one deadline, got {offsets:?}"
+        );
     }
 }

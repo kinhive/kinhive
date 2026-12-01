@@ -12,6 +12,7 @@ use iroh_docs::store::{DownloadPolicy, FilterKind};
 use crate::AppState;
 use crate::activity::ActivityEventKind;
 use crate::api_types::Share;
+use crate::backoff::{JITTER_RATIO, Jitter, jittered, seed_from_key};
 use crate::domain::ticket_reducer::TicketEvent;
 use crate::entitlement_store::StoredEntitlement;
 use crate::error::AppError;
@@ -404,6 +405,22 @@ const SESSION_REBUILD_MAX: std::time::Duration = std::time::Duration::from_secs(
 /// Period of the supervisor's housekeeping tick.
 const SUPERVISOR_TICK: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// Wait before the next re-dial of a joined Space without live neighbors.
+///
+/// `base` is the deterministic ladder; the draw separates joiners that lost the
+/// owner in the same instant. The floor is the first attempt's interval, so a
+/// draw never dials sooner than [`NEIGHBOR_REDIAL_INITIAL`].
+fn redial_wait(base: std::time::Duration, sample: f64) -> std::time::Duration {
+    jittered(base, NEIGHBOR_REDIAL_INITIAL, JITTER_RATIO, sample)
+}
+
+/// Wait before the next session rebuild of a stalled joined Space.
+///
+/// Same rule as [`redial_wait`], floored at [`SESSION_REBUILD_INITIAL`].
+fn rebuild_wait(base: std::time::Duration, sample: f64) -> std::time::Duration {
+    jittered(base, SESSION_REBUILD_INITIAL, JITTER_RATIO, sample)
+}
+
 /// Whether any ticket peer currently holds a live gossip connection to us.
 ///
 /// This is the supervisor's liveness input, and it is a *state* reading rather
@@ -462,6 +479,7 @@ pub fn spawn_sync_supervisor(
         let mut next_redial = Instant::now() + redial;
         let mut rebuild = SESSION_REBUILD_INITIAL;
         let mut next_rebuild = Instant::now() + rebuild;
+        let mut jitter = Jitter::for_task(seed_from_key(&doc.id().to_string()));
         let mut ticker = interval(SUPERVISOR_TICK);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
@@ -493,7 +511,7 @@ pub fn spawn_sync_supervisor(
                         // it growing, so a space that keeps failing to reach
                         // its peer does not dial every few seconds forever.
                         redial = NEIGHBOR_REDIAL_INITIAL;
-                        next_redial = now + redial;
+                        next_redial = now + redial_wait(redial, jitter.sample());
                     }
                     was_live = live;
 
@@ -509,8 +527,8 @@ pub fn spawn_sync_supervisor(
                                 tracing::warn!(share_id = %doc.id(), error = %err, "failed to restart doc sync");
                             }
                             round = Some(now);
-                            next_redial = now + redial;
-                            next_rebuild = now + rebuild;
+                            next_redial = now + redial_wait(redial, jitter.sample());
+                            next_rebuild = now + rebuild_wait(rebuild, jitter.sample());
                             rebuild = (rebuild * 2).min(SESSION_REBUILD_MAX);
                         }
                     } else if round.is_none() && !live && now >= next_redial {
@@ -519,7 +537,7 @@ pub fn spawn_sync_supervisor(
                             tracing::warn!(share_id = %doc.id(), error = %err, "failed to re-dial doc sync");
                         }
                         round = Some(now);
-                        next_redial = now + redial;
+                        next_redial = now + redial_wait(redial, jitter.sample());
                         redial = (redial * 2).min(NEIGHBOR_REDIAL_MAX);
                     }
                 }
@@ -1014,5 +1032,76 @@ mod tests {
         let event_json = serde_json::to_value(&events[0]).unwrap();
         assert_eq!(event_json["kind"], "share_joined");
         assert_eq!(event_json["shareId"], doc_id.to_string());
+    }
+
+    /// The re-dial wait draws around the deterministic ladder and never dials
+    /// sooner than the first attempt's interval.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup" (SYNC-019)
+    #[test]
+    fn the_redial_wait_stays_inside_the_jitter_band() {
+        let floor = NEIGHBOR_REDIAL_INITIAL;
+        let ceiling = NEIGHBOR_REDIAL_MAX.mul_f64(1.0 + JITTER_RATIO);
+        for sample in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let at_floor = redial_wait(floor, sample);
+            assert!(
+                at_floor >= floor && at_floor <= ceiling,
+                "sample {sample} at the first interval gave {at_floor:?}"
+            );
+            let at_cap = redial_wait(NEIGHBOR_REDIAL_MAX, sample);
+            assert!(
+                at_cap >= floor && at_cap <= ceiling,
+                "sample {sample} at the cap gave {at_cap:?}"
+            );
+        }
+        assert_eq!(
+            redial_wait(floor, 0.0),
+            floor,
+            "the downward draw is floored at the first interval"
+        );
+    }
+
+    /// The rebuild wait follows the same rule, floored at its own first interval.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup" (SYNC-019)
+    #[test]
+    fn the_rebuild_wait_stays_inside_the_jitter_band() {
+        let floor = SESSION_REBUILD_INITIAL;
+        let ceiling = SESSION_REBUILD_MAX.mul_f64(1.0 + JITTER_RATIO);
+        for sample in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let at_floor = rebuild_wait(floor, sample);
+            assert!(
+                at_floor >= floor && at_floor <= ceiling,
+                "sample {sample} at the first interval gave {at_floor:?}"
+            );
+            let at_cap = rebuild_wait(SESSION_REBUILD_MAX, sample);
+            assert!(
+                at_cap >= floor && at_cap <= ceiling,
+                "sample {sample} at the cap gave {at_cap:?}"
+            );
+        }
+        assert_eq!(
+            rebuild_wait(floor, 0.0),
+            floor,
+            "the downward draw is floored at the first interval"
+        );
+    }
+
+    /// Joiners that lost the owner in the same tick draw different waits, so
+    /// they do not re-dial in one burst.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Watcher Restoration on Startup" (SYNC-019)
+    #[test]
+    fn joiners_losing_the_owner_together_do_not_wait_the_same() {
+        let mut jitter = Jitter::from_seed(3);
+        let mut waits: Vec<std::time::Duration> = (0..8)
+            .map(|_| redial_wait(NEIGHBOR_REDIAL_MAX, jitter.sample()))
+            .collect();
+        waits.sort();
+        waits.dedup();
+        assert!(
+            waits.len() > 1,
+            "eight joiners must not share one re-dial wait, got {waits:?}"
+        );
     }
 }
