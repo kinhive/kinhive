@@ -1,0 +1,6 @@
+## 2026-12-01 — build(deps): pin minimatch 11.0.9 under bash-language-server
+
+- Scope: `pnpm-workspace.yaml` (scoped `overrides` entry), `pnpm-lock.yaml`.
+- Why lightweight: dependency resolution only. GHSA-g3hv-75wg-m249 (moderate) covers minimatch `>=7.0.0 <11.0.1`; the remaining path is `bash-language-server@5.8.1` (exact pin, latest release) → `editorconfig@3.0.2` (`~10.2.4`) → `minimatch@10.2.6`. No release on either level pulls a patched minimatch: editorconfig 4.x does, but bash-language-server pins 3.0.2, so the fix is a scoped override, not a bump.
+- Risk check: minimatch 11 still exports `Minimatch` and `escape`, the only APIs editorconfig 3.0.2 uses (`lib/index.js:179`, `:246`). The override names the parent version, so only the `editorconfig@3.0.2` edge moves and `@redocly/openapi-core` keeps its exact 5.1.9 pin. Verified on the new lockfile: `pnpm install` is clean, `editorconfig.parse()` on a sample file returns the expected `indent_size`, `bash-language-server --version` reports 5.8.1, and `prettier --check pnpm-workspace.yaml` is clean.
+- Follow-up: drop the override once bash-language-server moves to editorconfig 4.x (or stops depending on editorconfig); Dependabot alert #110 closes when the lockfile reaches `main`.
