@@ -11,6 +11,7 @@ pub mod admin_token;
 pub mod api_types;
 mod app_state;
 pub mod auth;
+pub mod backoff;
 pub mod blob_auth;
 pub mod build_info;
 pub mod config;

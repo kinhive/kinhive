@@ -1,0 +1,6 @@
+## 2026-12-01 — fix(sync): jitter the backoff delays that grow on failure
+
+- Scope: `packages/backend/src/backoff.rs`, `packages/backend/src/lib.rs`, `packages/backend/src/fs/watcher.rs`, `packages/backend/src/services/join_service.rs`, `packages/backend/src/sync/retry_ledger.rs`, `specs/watcher-behavior.md`, `specs/sync-reconciliation.md`, `specs/invariants.md`
+- Why lightweight: root-cause robustness fix for #581 — the four backend delays already existed and only their timing changes; the bounded schedule, retry counts, caps and reset points are untouched. The design (deterministic base, randomised sleep, per-park deadline draw) is the issue's Proposed approach, so no new REASONS canvas applies.
+- Risk check: no API, wire or persistence change. The pure computation is unit-tested for the band, the floor and the cap (`backoff::tests`, `fs::watcher::tests`, `services::join_service::tests`, `sync::retry_ledger::tests`); the join-supervisor behaviour is re-proven by the unmodified `sync_session_recovery.rs` and `joiner_restart.rs` suites. `mirror_sync.rs`'s fixed 200 ms manifest retry is out of scope: it does not grow.
+- Follow-up: the agent-guideline half landed in #582; nothing else is outstanding.

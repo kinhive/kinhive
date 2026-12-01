@@ -15,6 +15,7 @@ use super::ignore_patterns::{IGNORE_FILE_NAME, IgnoreMatcher};
 use super::notify_adapter;
 use super::scan::{CachedDir, full_scan, incremental_scan};
 use super::watcher_config::WatcherRuntimeConfig;
+use crate::backoff::{JITTER_RATIO, Jitter, jittered, seed_from_key};
 use crate::domain::space::SpaceId;
 use crate::mirror_state::{MirrorStateStore, PathKind};
 use iroh_docs::store::Query;
@@ -69,10 +70,35 @@ macro_rules! watcher_warn_global {
     };
 }
 
-fn next_poll_delay(current: Duration, cfg: &WatcherRuntimeConfig) -> Duration {
+/// Delay before the next poll scan of an idle Space.
+///
+/// The base grows by `poll_backoff_factor` and is capped at `poll_max_interval`;
+/// the cap applies to the base, so the draw may reach the cap plus its
+/// [`JITTER_RATIO`] and never falls below `poll_min_interval`. Watchers of
+/// different Spaces then idle out of phase instead of scanning in the same tick.
+fn next_poll_delay(current: Duration, cfg: &WatcherRuntimeConfig, jitter: &mut Jitter) -> Duration {
     let factor = cfg.poll_backoff_factor as f64;
     let scaled = Duration::from_secs_f64((current.as_secs_f64() * factor).max(1.0));
-    scaled.min(cfg.poll_max_interval)
+    let capped = scaled.min(cfg.poll_max_interval);
+    jittered(capped, cfg.poll_min_interval, JITTER_RATIO, jitter.sample())
+}
+
+/// Delay before the next poll scan.
+///
+/// A detected change schedules the next scan at `poll_min_interval` exactly: the
+/// reset is what keeps an active Space responsive, so it takes no draw and
+/// jitter can never delay the post-change scan past the minimum.
+fn next_delay_after_scan(
+    changed: bool,
+    current: Duration,
+    cfg: &WatcherRuntimeConfig,
+    jitter: &mut Jitter,
+) -> Duration {
+    if changed {
+        cfg.poll_min_interval
+    } else {
+        next_poll_delay(current, cfg, jitter)
+    }
 }
 
 fn set_low_priority_for_polling(doc_id: SpaceId, nice_level: i32) {
@@ -625,6 +651,7 @@ impl WatcherManager {
                     let mut file_states: HashMap<String, FileState> = HashMap::new();
                     let mut dir_cache: HashMap<PathBuf, CachedDir> = HashMap::new();
                     let mut next_delay = poll_cfg.poll_min_interval;
+                    let mut jitter = Jitter::for_task(seed_from_key(&doc_id.to_string()));
                     loop {
                         tokio::time::sleep(next_delay).await;
 
@@ -656,11 +683,12 @@ impl WatcherManager {
                                 if let Some(tx) = readiness.take() {
                                     let _ = tx.send(Ok(()));
                                 }
-                                next_delay = if outcome.changed_entries > 0 {
-                                    poll_cfg.poll_min_interval
-                                } else {
-                                    next_poll_delay(next_delay, &poll_cfg)
-                                };
+                                next_delay = next_delay_after_scan(
+                                    outcome.changed_entries > 0,
+                                    next_delay,
+                                    &poll_cfg,
+                                    &mut jitter,
+                                );
                                 watcher_log!(
                                     doc_id,
                                     scan_duration_ms = elapsed.as_millis() as u64,
@@ -729,8 +757,76 @@ impl WatcherManager {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::IgnoreMatcher;
     use super::normalize_relative_path;
+    use super::{JITTER_RATIO, Jitter, WatcherRuntimeConfig, next_delay_after_scan};
+
+    fn poll_config() -> WatcherRuntimeConfig {
+        WatcherRuntimeConfig {
+            debounce_ms: 500,
+            debounce_max_events: 100,
+            poll_min_interval: Duration::from_secs(10),
+            poll_max_interval: Duration::from_secs(120),
+            poll_backoff_factor: 2,
+            cache_max_files_per_dir: 1_000,
+            cache_max_path_bytes_per_dir: 4 * 1024,
+            phase2_parallelism: 8,
+            linux_nice_level: 10,
+            force_polling: false,
+            initial_scan_timeout: Duration::from_secs(60),
+        }
+    }
+
+    /// A detected change returns to the minimum with no draw, however many draws
+    /// the stream has served, so jitter never delays the post-change scan.
+    ///
+    /// Spec: specs/watcher-behavior.md § "OS-Native Watching with Polling Fallback" (WATCH-012)
+    #[test]
+    fn a_detected_change_schedules_the_next_scan_at_the_poll_minimum() {
+        let cfg = poll_config();
+        let mut jitter = Jitter::from_seed(11);
+        for _ in 0..16 {
+            let delay = next_delay_after_scan(true, cfg.poll_max_interval, &cfg, &mut jitter);
+            assert_eq!(
+                delay, cfg.poll_min_interval,
+                "a detected change must not keep any jitter"
+            );
+            assert!(
+                delay <= cfg.poll_min_interval,
+                "jitter must not push the post-change scan past the minimum"
+            );
+        }
+    }
+
+    /// An idle Space backs off and every drawn delay stays inside
+    /// `[poll_min_interval, poll_max_interval · (1 + JITTER_RATIO)]`.
+    ///
+    /// Spec: specs/watcher-behavior.md § "OS-Native Watching with Polling Fallback" (WATCH-012)
+    #[test]
+    fn the_poll_backoff_stays_inside_the_jitter_band() {
+        let cfg = poll_config();
+        let mut jitter = Jitter::from_seed(11);
+        let ceiling = cfg.poll_max_interval.mul_f64(1.0 + JITTER_RATIO);
+        let mut current = cfg.poll_min_interval;
+
+        for _ in 0..24 {
+            current = next_delay_after_scan(false, current, &cfg, &mut jitter);
+            assert!(
+                current >= cfg.poll_min_interval,
+                "an idle scan never waits less than the minimum, got {current:?}"
+            );
+            assert!(
+                current <= ceiling,
+                "a capped base may only draw up to the cap plus the ratio, got {current:?}"
+            );
+        }
+        assert!(
+            current > cfg.poll_min_interval,
+            "an idle Space still backs off, got {current:?}"
+        );
+    }
 
     /// The producer emits the exact local name bytes: `a\b` and `a/b` are
     /// different names and produce different keys, and colon names keep their
