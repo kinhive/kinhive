@@ -602,6 +602,13 @@ fn collect_sync_batch_ops(
                     relative_path: result.relative_path,
                 });
             }
+            FsApplyResultKind::LocalPathBlocked { message } => {
+                ops.push(MirrorStateBatchOp::RecordConflict {
+                    relative_path: result.relative_path,
+                    kind: ConflictKind::IncomingSharedPathBlocked,
+                    details: message,
+                });
+            }
             FsApplyResultKind::NotMaterialized { message, .. }
             | FsApplyResultKind::Error { message } => {
                 ops.push(MirrorStateBatchOp::RecordConflict {
@@ -718,6 +725,12 @@ mod tests {
                     message: "disk full".to_string(),
                 },
             },
+            FsApplyResult {
+                relative_path: "raced.txt".to_string(),
+                kind: FsApplyResultKind::LocalPathBlocked {
+                    message: "Local-only file blocks incoming shared path: raced.txt".to_string(),
+                },
+            },
         ];
 
         let new_conflicts = vec![SyncConflict {
@@ -761,6 +774,11 @@ mod tests {
                     relative_path: "ioerr.txt".to_string(),
                     kind: ConflictKind::FileSystemApplyError,
                     details: "disk full".to_string(),
+                },
+                MirrorStateBatchOp::RecordConflict {
+                    relative_path: "raced.txt".to_string(),
+                    kind: ConflictKind::IncomingSharedPathBlocked,
+                    details: "Local-only file blocks incoming shared path: raced.txt".to_string(),
                 },
                 MirrorStateBatchOp::RecordConflict {
                     relative_path: "blocked.txt".to_string(),
@@ -828,12 +846,14 @@ mod tests {
             .list_active_conflicts("share-1")
             .await
             .expect("list conflicts");
-        assert_eq!(conflicts.len(), 3);
+        assert_eq!(conflicts.len(), 4);
         assert_eq!(conflicts[0].relative_path, "blocked.txt");
         assert_eq!(conflicts[0].kind, ConflictKind::IncomingSharedPathBlocked);
         assert_eq!(conflicts[1].relative_path, "ioerr.txt");
         assert_eq!(conflicts[1].kind, ConflictKind::FileSystemApplyError);
-        assert_eq!(conflicts[2].relative_path, "symlink.txt");
-        assert_eq!(conflicts[2].kind, ConflictKind::FileSystemApplyError);
+        assert_eq!(conflicts[2].relative_path, "raced.txt");
+        assert_eq!(conflicts[2].kind, ConflictKind::IncomingSharedPathBlocked);
+        assert_eq!(conflicts[3].relative_path, "symlink.txt");
+        assert_eq!(conflicts[3].kind, ConflictKind::FileSystemApplyError);
     }
 }

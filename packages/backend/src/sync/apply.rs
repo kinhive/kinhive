@@ -71,6 +71,13 @@ pub enum FsApplyResultKind {
         reason: NameMappingReason,
         message: String,
     },
+    /// A local file occupies the create target under the byte-identical
+    /// name — a race the plan could not see (SPACE-001). The local file is
+    /// left untouched and the path is recorded as an
+    /// `incoming_shared_path_blocked` conflict.
+    LocalPathBlocked {
+        message: String,
+    },
     Error {
         message: String,
     },
