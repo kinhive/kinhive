@@ -1,0 +1,6 @@
+## 2026-12-03 — fix(sync): do not park a provider that answers rate-limited
+
+- Scope: `packages/backend/src/sync/multi_source_download.rs`, `packages/backend/src/sync/retry_ledger.rs`, `packages/backend/src/store/content_provider_registry.rs`, `specs/sync-reconciliation.md`
+- Why lightweight: root-cause bugfix for #615 — `get_failure` already classified `ERR_LIMIT` as `RateLimited`, but the failure-handling arm had no case for it, so a throttle counted as a peer failure and the park doubled. The classification table is untouched; one arm is added and the decision is lifted into a helper the fetch loop calls.
+- Risk check: no wire, API or persistence change. `ProviderDownloadStats` gains an additive `throttles` counter that is serialised only into the diagnostics archive, not into the OpenAPI document. Two unit tests assert the decision directly against a real `PeerRetryLedger`: `sync::multi_source_download::tests::a_rate_limited_answer_leaves_the_retry_ledger_unchanged` (failure count and park deadline unchanged across one and two throttles) and `failure_classes_keep_their_retry_consequence` (`ProviderError` still demotes one hash; `Denied`, `Connect`, `ConnectTimeout` and `Transfer` still park the peer). `specs/invariants.md` is regenerated from the SYNC-009 source line.
+- Follow-up: none.
