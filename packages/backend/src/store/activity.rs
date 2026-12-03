@@ -30,6 +30,8 @@ pub enum ActivityEventKind {
     PathFreed,
     /// A freed path was materialized on disk again.
     PathRestored,
+    /// A staged blob reclamation outlived its stall threshold without a sweep.
+    BlobReclaimStalled,
 }
 
 #[derive(Serialize, ToSchema, Clone)]

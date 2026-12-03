@@ -56,6 +56,9 @@ pub struct AppState {
     pub expiry_notify: Arc<tokio::sync::Notify>,
     /// Idle-detection state for the event-stream compaction loop.
     pub compaction_tracker: Arc<IdleTracker>,
+    /// Blob reclamation bookkeeping: the collector's protect callback and the
+    /// stall surface that reports a stopped collector.
+    pub blob_reclaim: Arc<crate::services::blob_reclaim::BlobReclaim>,
 }
 
 /// Handles returned from [`crate::create_app`] for graceful shutdown in the caller.
@@ -68,6 +71,7 @@ pub struct ServerHandles {
     pub(crate) blob_auth_handle: tokio::task::JoinHandle<()>,
     pub(crate) compaction_handle: tokio::task::JoinHandle<()>,
     pub(crate) invite_retention_handle: tokio::task::JoinHandle<()>,
+    pub(crate) blob_reclaim_stall_handle: tokio::task::JoinHandle<()>,
 }
 
 impl AppState {
@@ -97,6 +101,7 @@ impl ServerHandles {
         self.blob_auth_handle.abort();
         self.compaction_handle.abort();
         self.invite_retention_handle.abort();
+        self.blob_reclaim_stall_handle.abort();
         self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
         let _ = self.iroh_router.shutdown().await;

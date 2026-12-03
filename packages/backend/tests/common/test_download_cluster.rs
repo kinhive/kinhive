@@ -436,6 +436,7 @@ async fn spawn_cluster_node(
         blob_demotions: kinhive_backend::sync::BlobDemotionSet::new(),
         expiry_notify: Arc::new(Notify::new()),
         compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
+        blob_reclaim: Arc::new(kinhive_backend::services::blob_reclaim::BlobReclaim::new()),
     });
 
     Ok(ClusterNode {

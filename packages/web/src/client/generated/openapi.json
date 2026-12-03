@@ -1806,7 +1806,8 @@
           "name_not_materialized",
           "invite_links_pruned",
           "path_freed",
-          "path_restored"
+          "path_restored",
+          "blob_reclaim_stalled"
         ]
       },
       "AvailableEntryRecord": {

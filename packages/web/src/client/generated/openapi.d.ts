@@ -723,7 +723,7 @@ export interface components {
             ticketId?: string | null;
         };
         /** @enum {string} */
-        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved" | "materialized_with_alias" | "name_not_materialized" | "invite_links_pruned" | "path_freed" | "path_restored";
+        ActivityEventKind: "share_created" | "ticket_issued" | "ticket_revoked" | "share_joined" | "share_removed" | "peer_revoked" | "entitlement_expired" | "conflict_resolved" | "materialized_with_alias" | "name_not_materialized" | "invite_links_pruned" | "path_freed" | "path_restored" | "blob_reclaim_stalled";
         /**
          * @description One shared path this node holds metadata for and has not downloaded,
          *     because the local `.kinhive-select` excludes it.

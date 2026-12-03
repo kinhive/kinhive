@@ -298,6 +298,7 @@ pub async fn create_app_from_endpoint(
         blob_demotions: crate::sync::blob_demotion::BlobDemotionSet::new(),
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
         compaction_tracker: Arc::new(IdleTracker::new()),
+        blob_reclaim: blob_reclaim.clone(),
     });
     blob_reclaim.attach(&state);
 
@@ -396,6 +397,10 @@ pub async fn create_app_from_endpoint(
     let invite_retention_handle =
         services::invite_retention::start_invite_retention_loop(state.clone());
 
+    // Start the blob reclaimer's stall monitor: the collector's own callback
+    // cannot report the collector's absence.
+    let blob_reclaim_stall_handle = services::blob_reclaim::start_stall_monitor(state.clone());
+
     let app = routes::build_router(state.clone());
 
     let admin_token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(&data_dir)?);
@@ -412,6 +417,7 @@ pub async fn create_app_from_endpoint(
             blob_auth_handle,
             compaction_handle,
             invite_retention_handle,
+            blob_reclaim_stall_handle,
         },
         state,
     ))

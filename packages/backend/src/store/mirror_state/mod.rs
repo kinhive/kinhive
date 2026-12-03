@@ -560,6 +560,31 @@ impl MirrorStateStore {
         Ok(shares)
     }
 
+    /// Oldest staged timestamp per share with reclaim candidates, ordered by
+    /// share id.
+    ///
+    /// A share stages one batch per removal, so the oldest row is the age of the
+    /// plan as a whole.
+    pub async fn pending_reclaim_staged_at(&self) -> Result<Vec<(String, String)>> {
+        let connection = self.connection.lock().await;
+        let mut statement = connection.prepare(
+            "
+            SELECT share_id, MIN(staged_at)
+            FROM pending_blob_reclaims
+            GROUP BY share_id
+            ORDER BY share_id ASC
+            ",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut plans = Vec::new();
+        for row in rows {
+            plans.push(row?);
+        }
+        Ok(plans)
+    }
+
     pub async fn list_pending_reclaims(&self, share_id: &str) -> Result<Vec<String>> {
         let connection = self.connection.lock().await;
         let mut statement = connection.prepare(
