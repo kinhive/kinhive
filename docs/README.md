@@ -10,6 +10,7 @@ This directory contains documentation about _how to work on_ the project — not
 - Development workflow references (SPDD, OpenAPI, testing strategy)
 - E2E test flow diagrams and infrastructure docs
 - Deployment and operations guides (see `10-deployment.md`, `11-synology-deployment.md`)
+- Logging, diagnostics and support escalation (see `13-logging-and-diagnostics.md`)
 - Reader-facing guides for someone who is not working on the code (see `12-joiner-quickstart.md`)
 
 ## What belongs elsewhere
