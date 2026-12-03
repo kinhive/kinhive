@@ -81,7 +81,7 @@ A certificate binds a device key to a Space anchor `K`. Only `K` issues it.
 
 | Field        | Type          | Notes                                               |
 | ------------ | ------------- | --------------------------------------------------- |
-| `tag`        | bounded bytes | Always `kinhive/owner-device/v1` (24 bytes).        |
+| `tag`        | bounded bytes | Always `kinhive/owner-device/v1` (23 bytes).        |
 | `anchor`     | 32 bytes      | The Space id, which is `K`'s public key.            |
 | `device`     | 32 bytes      | The device's public key.                            |
 | `nonce`      | bounded bytes | The ceremony nonce, at most 32 bytes.               |
