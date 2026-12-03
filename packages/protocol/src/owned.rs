@@ -867,4 +867,14 @@ mod tests {
             Err(WindowError::WindowNotSignedByDevice)
         );
     }
+
+    #[test]
+    fn body_and_signature_encode_as_one_flat_struct() {
+        let keys = TestKeys::new();
+        let window = window(&keys);
+        let encoded = postcard::to_stdvec(&window).expect("encode window");
+        let body = postcard::to_stdvec(window.body()).expect("encode body");
+        assert_eq!(encoded.len(), body.len() + iroh::Signature::LENGTH);
+        assert_eq!(&encoded[..body.len()], body.as_slice());
+    }
 }
