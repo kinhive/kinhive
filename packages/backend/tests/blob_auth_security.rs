@@ -440,6 +440,151 @@ async fn get_with_child_offsets_is_denied() -> Result<()> {
     Ok(())
 }
 
+// ── Push and observe (AUTH-008, AUTH-018) ──────────────────────────────────
+
+/// A peer cannot seed a provider's store: `push` is refused for every peer.
+///
+/// Mutation check: `push: RequestMode::None` in the mask of
+/// `create_blob_auth_sender` processes the request without an event instead of
+/// rejecting it, so the pushed blob lands in the provider's store and the
+/// second status assertion fails.
+///
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-008, AUTH-018]
+#[tokio::test(flavor = "multi_thread")]
+async fn push_from_an_ungranted_peer_is_refused_on_the_wire() -> Result<()> {
+    use iroh_blobs::api::proto::BlobStatus;
+    use iroh_blobs::protocol::{ChunkRangesSeq, PushRequest};
+
+    // 0 = consumer with a grant, 1 = provider, 2 = trusted peer without one.
+    let cluster = TestDownloadCluster::start(3).await?;
+    cluster.grant_trust(1, 0, SPACE, sync_only_caps()).await?;
+    cluster.grant_trust(1, 2, SPACE, sync_only_caps()).await?;
+    let tracked = cluster
+        .ingest_blob_for(1, 0, SPACE, Bytes::from_static(b"payload tracked"))
+        .await?;
+
+    // The pushing node holds the payload locally; the provider does not.
+    let pushed = cluster
+        .ingest_blob(2, Bytes::from_static(b"payload pushed"))
+        .await?;
+    assert_eq!(
+        cluster.nodes[1].state.blobs.status(pushed).await?,
+        BlobStatus::NotFound,
+        "the provider must not hold the pushed blob before the attempt"
+    );
+
+    let connection = cluster.nodes[2]
+        .state
+        .endpoint
+        .connect(cluster.nodes[1].endpoint_addr(), iroh_blobs::ALPN)
+        .await?;
+    // Keep the connection alive past the transfer: the handle is the last one,
+    // so dropping it before the provider has read the bytes aborts the import
+    // and a wrongly accepted push would go unnoticed.
+    let push = cluster.nodes[2].state.blobs.remote().execute_push(
+        connection.clone(),
+        PushRequest::new(pushed, ChunkRangesSeq::root()),
+    );
+    // A refused push may surface as a client-side error or not at all, so the
+    // verdict is the provider's store. A wrongly accepted push leaves a full or
+    // partial blob within the transfer's own duration, so poll for that state
+    // over a bounded window before concluding that no byte was accepted.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(30), push.complete()).await;
+    for _ in 0..20 {
+        let status = cluster.nodes[1].state.blobs.status(pushed).await?;
+        if matches!(
+            status,
+            BlobStatus::Complete { .. } | BlobStatus::Partial { .. }
+        ) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+
+    assert_eq!(
+        cluster.nodes[1].state.blobs.status(pushed).await?,
+        BlobStatus::NotFound,
+        "a pushed blob must not be accepted by the provider"
+    );
+    assert!(
+        matches!(
+            cluster.nodes[1].state.blobs.status(tracked).await?,
+            BlobStatus::Complete { .. }
+        ),
+        "control: the provider still holds the blob it serves"
+    );
+
+    cluster.close().await;
+    Ok(())
+}
+
+/// `observe` carries the same grant policy as `get`: the bitfield is served to
+/// a granted peer and refused to a peer without a grant, revealing nothing.
+///
+/// Mutation check: `observe: ObserveMode::None` in the mask processes the
+/// request without an event, so the ungranted peer is served and the refusal
+/// arm below fails.
+///
+/// Spec: specs/authorization.md § "Blob-Level Authorization" [AUTH-018]
+#[tokio::test(flavor = "multi_thread")]
+async fn observe_follows_the_share_grant_on_the_wire() -> Result<()> {
+    use futures_util::StreamExt;
+    use iroh_blobs::protocol::ObserveRequest;
+
+    // 0 = consumer with a grant, 1 = provider, 2 = trusted peer without one.
+    let cluster = TestDownloadCluster::start(3).await?;
+    cluster.grant_trust(1, 0, SPACE, sync_only_caps()).await?;
+    cluster.grant_trust(1, 2, SPACE, sync_only_caps()).await?;
+    let tracked = cluster
+        .ingest_blob_for(1, 0, SPACE, Bytes::from_static(b"payload observed"))
+        .await?;
+
+    let connection = cluster.nodes[2]
+        .state
+        .endpoint
+        .connect(cluster.nodes[1].endpoint_addr(), iroh_blobs::ALPN)
+        .await?;
+    let mut denied = Box::pin(
+        cluster.nodes[2]
+            .state
+            .blobs
+            .remote()
+            .observe(connection, ObserveRequest::new(tracked)),
+    );
+    let verdict = tokio::time::timeout(std::time::Duration::from_secs(30), denied.next())
+        .await
+        .expect("an observe request must be answered")
+        .expect("the observe stream must yield a verdict");
+    assert!(
+        verdict.is_err(),
+        "an ungranted peer must not learn whether the provider holds the hash"
+    );
+
+    let connection = cluster.nodes[0]
+        .state
+        .endpoint
+        .connect(cluster.nodes[1].endpoint_addr(), iroh_blobs::ALPN)
+        .await?;
+    let mut served = Box::pin(
+        cluster.nodes[0]
+            .state
+            .blobs
+            .remote()
+            .observe(connection, ObserveRequest::new(tracked)),
+    );
+    let verdict = tokio::time::timeout(std::time::Duration::from_secs(30), served.next())
+        .await
+        .expect("an observe request must be answered")
+        .expect("the observe stream must yield a verdict");
+    assert!(
+        verdict.is_ok(),
+        "a granted peer must be served the bitfield"
+    );
+
+    cluster.close().await;
+    Ok(())
+}
+
 // ── Startup index rebuild ───────────────────────────────────────────────────
 
 async fn doc_entry_hash(
