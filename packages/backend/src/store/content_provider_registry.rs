@@ -174,8 +174,8 @@ impl Default for ContentProviderRegistry {
 
 /// Per-provider download statistics for scheduling decisions and observability.
 ///
-/// Tracks success/failure counts and average latency per provider. All fields
-/// are in-memory only — no persistence needed.
+/// Tracks success, failure and throttle counts and average latency per
+/// provider. All fields are in-memory only — no persistence needed.
 #[derive(Clone)]
 pub struct DownloadStatsTracker {
     inner: Arc<RwLock<HashMap<String, ProviderStatsInner>>>,
@@ -193,6 +193,10 @@ pub struct ProviderDownloadStats {
     pub provider_id: String,
     pub successes: u64,
     pub failures: u64,
+    /// Attempts the provider answered with `ERR_LIMIT`. A throttle says the
+    /// request was refused, not that the peer is broken, so it is counted
+    /// beside the failures rather than among them.
+    pub throttles: u64,
     pub avg_latency_ms: f64,
     pub last_success_ago_secs: Option<f64>,
     pub last_failure_ago_secs: Option<f64>,
@@ -203,6 +207,7 @@ pub struct ProviderDownloadStats {
 struct ProviderStatsInner {
     successes: u64,
     failures: u64,
+    throttles: u64,
     total_latency: Duration,
     last_success: Option<Instant>,
     last_failure: Option<Instant>,
@@ -213,6 +218,7 @@ impl Default for ProviderStatsInner {
         Self {
             successes: 0,
             failures: 0,
+            throttles: 0,
             total_latency: Duration::ZERO,
             last_success: None,
             last_failure: None,
@@ -248,6 +254,19 @@ impl DownloadStatsTracker {
         stats.last_failure = Some(Instant::now());
     }
 
+    /// Record a download attempt a provider answered with `ERR_LIMIT`.
+    ///
+    /// A throttle is a statement about the request, not about the peer, so it
+    /// does not increment `failures`: the archive shows a throttled provider as
+    /// throttled, not as broken.
+    pub async fn record_throttle(&self, provider_id: &str) {
+        let mut inner = self.inner.write().await;
+        let stats = inner
+            .entry(provider_id.to_owned())
+            .or_insert_with(ProviderStatsInner::default);
+        stats.throttles += 1;
+    }
+
     /// Get stats snapshot for a specific provider.
     pub async fn stats_for(&self, provider_id: &str) -> Option<ProviderDownloadStats> {
         let inner = self.inner.read().await;
@@ -278,6 +297,7 @@ impl ProviderStatsInner {
             provider_id: provider_id.to_owned(),
             successes: self.successes,
             failures: self.failures,
+            throttles: self.throttles,
             avg_latency_ms,
             last_success_ago_secs: self.last_success.map(|t| t.elapsed().as_secs_f64()),
             last_failure_ago_secs: self.last_failure.map(|t| t.elapsed().as_secs_f64()),
@@ -369,6 +389,7 @@ mod tests {
             .record_success("node-1", Duration::from_millis(200))
             .await;
         tracker.record_failure("node-1").await;
+        tracker.record_throttle("node-1").await;
         tracker
             .record_success("node-2", Duration::from_millis(50))
             .await;
@@ -376,6 +397,10 @@ mod tests {
         let s1 = tracker.stats_for("node-1").await.unwrap();
         assert_eq!(s1.successes, 2);
         assert_eq!(s1.failures, 1);
+        assert_eq!(
+            s1.throttles, 1,
+            "a throttle is counted beside the failures, not among them"
+        );
         assert!((s1.avg_latency_ms - 150.0).abs() < 1.0);
         assert!(s1.last_success_ago_secs.is_some());
         assert!(s1.last_failure_ago_secs.is_some());

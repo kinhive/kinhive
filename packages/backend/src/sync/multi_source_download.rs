@@ -35,8 +35,10 @@ use tracing::{debug, warn};
 use crate::AppState;
 use crate::config::AppConfig;
 use crate::store::content_provider_registry::DownloadStatsTracker;
+use crate::sync::blob_demotion::BlobDemotionSet;
 use crate::sync::blob_stream::BlobSource;
 use crate::sync::content_discovery::RegistryDiscovery;
+use crate::sync::retry_ledger::PeerRetryLedger;
 
 /// Why one provider attempt ended without the blob.
 ///
@@ -281,8 +283,9 @@ async fn stored_blob_source(state: &AppState, hash: Hash) -> Result<Option<BlobS
 ///
 /// A provider that accepted the request and answered that it cannot serve the
 /// blob is demoted for this hash only; a provider that could not be reached is
-/// recorded in the retry ledger instead. A success clears the demotion of the
-/// pair it served and leaves every other pair alone.
+/// recorded in the retry ledger instead; a provider that throttled the request
+/// is healthy and reaches neither. A success clears the demotion of the pair it
+/// served and leaves every other pair alone.
 async fn fetch(
     state: &AppState,
     hash: Hash,
@@ -310,20 +313,48 @@ async fn fetch(
                     error = %failure,
                     "provider download failed"
                 );
-                state.download_stats.record_failure(&provider_id).await;
-                match &failure {
-                    // The provider answered and does not hold this blob. That
-                    // is a statement about one hash, not about the peer.
-                    ProviderFailure::ProviderError(_) => {
-                        state.blob_demotions.demote(&provider_id, content_hash);
-                    }
-                    _ => state.retry_ledger.record_failure(&provider_id),
-                }
+                record_attempt_failure(
+                    &state.retry_ledger,
+                    &state.blob_demotions,
+                    &state.download_stats,
+                    &provider_id,
+                    content_hash,
+                    &failure,
+                )
+                .await;
                 failures.push((*provider, failure));
             }
         }
     }
     Err(failures)
+}
+
+/// Apply one failed provider attempt to the node's retry state and stats.
+///
+/// Only a class that says something about the peer reaches the retry ledger,
+/// whose SYNC-009 contract means "peer unreachable". A provider that answered
+/// "I do not hold this blob" is demoted for that hash only, and a provider that
+/// throttled the request is healthy and temporarily unwilling: neither raises
+/// its failure count or extends its park. Every other class counts toward it.
+async fn record_attempt_failure(
+    ledger: &PeerRetryLedger,
+    demotions: &BlobDemotionSet,
+    stats: &DownloadStatsTracker,
+    provider_id: &str,
+    content_hash: &str,
+    failure: &ProviderFailure,
+) {
+    match failure {
+        ProviderFailure::ProviderError(_) => {
+            stats.record_failure(provider_id).await;
+            demotions.demote(provider_id, content_hash);
+        }
+        ProviderFailure::RateLimited => stats.record_throttle(provider_id).await,
+        _ => {
+            stats.record_failure(provider_id).await;
+            ledger.record_failure(provider_id);
+        }
+    }
 }
 
 fn describe_failures(failures: &[(EndpointId, ProviderFailure)]) -> String {
@@ -344,7 +375,10 @@ fn human_duration(duration: Duration) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ProviderFailure, human_duration};
+    use super::{ProviderFailure, human_duration, record_attempt_failure};
+    use crate::store::content_provider_registry::DownloadStatsTracker;
+    use crate::sync::blob_demotion::BlobDemotionSet;
+    use crate::sync::retry_ledger::PeerRetryLedger;
     use std::time::Duration;
 
     #[test]
@@ -363,6 +397,145 @@ mod tests {
             missing.to_string(),
             "provider could not serve the blob (error code 3)"
         );
+    }
+
+    /// A throttled provider is healthy: its answer raises no ledger failure,
+    /// sets no park, and leaves a park already in effect exactly where it was.
+    /// The throttle is still visible beside the failures in the download stats.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" (SYNC-009)
+    #[tokio::test]
+    async fn a_rate_limited_answer_leaves_the_retry_ledger_unchanged() {
+        let ledger = PeerRetryLedger::new(3);
+        let demotions = BlobDemotionSet::new();
+        let stats = DownloadStatsTracker::new();
+
+        // Two genuine failures sit below the threshold. A throttle must not
+        // become the third.
+        for _ in 0..2 {
+            ledger.record_failure("peer-a");
+        }
+        let failures_before = ledger.failure_count("peer-a");
+        let deadline_before = ledger.park_deadline("peer-a");
+        record_attempt_failure(
+            &ledger,
+            &demotions,
+            &stats,
+            "peer-a",
+            "hash-1",
+            &ProviderFailure::RateLimited,
+        )
+        .await;
+        assert_eq!(
+            ledger.failure_count("peer-a"),
+            failures_before,
+            "a throttle adds no ledger failure (failures before {failures_before}, after {})",
+            ledger.failure_count("peer-a")
+        );
+        assert_eq!(
+            ledger.park_deadline("peer-a"),
+            deadline_before,
+            "a throttle sets no park (deadline before {deadline_before:?}, after {:?})",
+            ledger.park_deadline("peer-a")
+        );
+        assert!(!ledger.is_parked("peer-a"));
+        assert!(
+            !demotions.is_demoted("peer-a", "hash-1"),
+            "a throttle says nothing about whether the peer holds the blob"
+        );
+
+        // A genuine failure is still the third, so the arm is live rather than
+        // dropping every attempt.
+        record_attempt_failure(
+            &ledger,
+            &demotions,
+            &stats,
+            "peer-a",
+            "hash-1",
+            &ProviderFailure::Connect("connection refused".to_owned()),
+        )
+        .await;
+        assert_eq!(ledger.failure_count("peer-a"), 3);
+        let parked = ledger
+            .park_deadline("peer-a")
+            .expect("the third failure parks the provider");
+
+        // A throttle answered while parked neither deepens the count nor moves
+        // the deadline, so the park does not double on a throttled request.
+        record_attempt_failure(
+            &ledger,
+            &demotions,
+            &stats,
+            "peer-a",
+            "hash-1",
+            &ProviderFailure::RateLimited,
+        )
+        .await;
+        assert_eq!(
+            ledger.failure_count("peer-a"),
+            3,
+            "a throttle while parked does not deepen the park"
+        );
+        assert_eq!(
+            ledger.park_deadline("peer-a"),
+            Some(parked),
+            "a throttle does not move an existing deadline"
+        );
+
+        let download_stats = stats.stats_for("peer-a").await.expect("peer-a has stats");
+        assert_eq!(
+            download_stats.failures, 1,
+            "only the connect failure counts as a failure (failures={}, throttles={})",
+            download_stats.failures, download_stats.throttles
+        );
+        assert_eq!(
+            download_stats.throttles, 2,
+            "throttles are counted separately from failures (failures={}, throttles={})",
+            download_stats.failures, download_stats.throttles
+        );
+    }
+
+    /// The remaining classes keep their consequence: a provider that cannot
+    /// serve one hash is demoted for that hash, and every class that says the
+    /// attempt failed still parks the peer.
+    ///
+    /// Spec: specs/sync-reconciliation.md § "Multi-Source Download" (SYNC-009, SYNC-013)
+    #[tokio::test]
+    async fn failure_classes_keep_their_retry_consequence() {
+        let ledger = PeerRetryLedger::new(1);
+        let demotions = BlobDemotionSet::new();
+        let stats = DownloadStatsTracker::new();
+
+        record_attempt_failure(
+            &ledger,
+            &demotions,
+            &stats,
+            "peer-missing",
+            "hash-1",
+            &ProviderFailure::ProviderError(3),
+        )
+        .await;
+        assert!(demotions.is_demoted("peer-missing", "hash-1"));
+        assert_eq!(ledger.tracked(), 0, "a missing blob is not a failed peer");
+
+        for (index, failure) in [
+            ProviderFailure::Denied,
+            ProviderFailure::Connect("connection refused".to_owned()),
+            ProviderFailure::ConnectTimeout(Duration::from_secs(30)),
+            ProviderFailure::Transfer("connection reset".to_owned()),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let provider = format!("peer-{index}");
+            record_attempt_failure(&ledger, &demotions, &stats, &provider, "hash-1", failure).await;
+            assert!(
+                ledger.is_parked(&provider),
+                "{} must still park the peer (parked={})",
+                failure.class(),
+                ledger.is_parked(&provider)
+            );
+        }
     }
 
     #[test]

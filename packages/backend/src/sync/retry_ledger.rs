@@ -161,6 +161,29 @@ impl PeerRetryLedger {
             .filter(|state| state.parked_until.is_some_and(|until| until > now))
             .count()
     }
+
+    /// Consecutive failures recorded for `provider`, read without touching the
+    /// park state. Test-only: the park is the ledger's public behaviour.
+    #[cfg(test)]
+    pub(crate) fn failure_count(&self, provider: &str) -> u32 {
+        self.inner
+            .lock()
+            .expect("retry ledger poisoned")
+            .get(provider)
+            .map(|state| state.consecutive_failures)
+            .unwrap_or(0)
+    }
+
+    /// The instant `provider` becomes eligible again, read without the clearing
+    /// side effect of `is_parked`.
+    #[cfg(test)]
+    pub(crate) fn park_deadline(&self, provider: &str) -> Option<Instant> {
+        self.inner
+            .lock()
+            .expect("retry ledger poisoned")
+            .get(provider)
+            .and_then(|state| state.parked_until)
+    }
 }
 
 impl Default for PeerRetryLedger {
