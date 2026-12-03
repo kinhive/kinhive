@@ -1,7 +1,7 @@
 import type { InviteListItem, TicketStatus } from "./api-contracts.mts";
 
-/** Default link lifetime offered by the share panel: 24 hours. */
-export const DEFAULT_LINK_TTL_SECS = 24 * 60 * 60;
+/** Default link lifetime offered by the share panel: seven days. */
+export const DEFAULT_LINK_TTL_SECS = 7 * 24 * 60 * 60;
 /** Default access window offered by the share panel: one year. */
 export const DEFAULT_ACCESS_TTL_SECS = 365 * 24 * 60 * 60;
 /** Link lifetimes the share panel offers, in seconds. */

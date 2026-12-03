@@ -146,6 +146,21 @@ describe("ShareDetails", () => {
 		expect(target.textContent).toContain(t("details.createLink"));
 		expect(target.textContent).toContain(t("reuse.single"));
 		expect(target.textContent).toContain(t("details.copyLink"));
+
+		const linkLifetimeLabel = Array.from(target.querySelectorAll("label")).find(
+			(el) => el.textContent?.includes(t("details.linkLifetime")),
+		);
+		const linkLifetime = linkLifetimeLabel?.querySelector(
+			"select",
+		) as HTMLSelectElement | null;
+		expect(linkLifetime?.value).toBe(String(7 * 24 * 60 * 60));
+		const sevenDayOption = Array.from(linkLifetime?.options ?? []).find(
+			(option) => option.value === String(7 * 24 * 60 * 60),
+		);
+		expect(sevenDayOption?.selected).toBe(true);
+		expect(sevenDayOption?.textContent?.trim()).toBe(
+			tf("details.linkTtlHours", { count: 168 }),
+		);
 	});
 
 	it("issues a constrained folder link and copies the full generated token", async () => {
@@ -162,7 +177,7 @@ describe("ShareDetails", () => {
 		expect(mockApiDataClient.createInvite).toHaveBeenCalledWith(
 			expect.objectContaining({
 				spaceId: "share-1",
-				linkTtlSecs: 24 * 60 * 60,
+				linkTtlSecs: 7 * 24 * 60 * 60,
 				constraints: expect.arrayContaining([
 					expect.objectContaining({ type: "max_uses", max: 1 }),
 					expect.objectContaining({ type: "expires_after" }),
@@ -324,7 +339,7 @@ describe("ShareDetails", () => {
 			linkTtlSecs?: number;
 			constraints: Array<{ type: string }>;
 		};
-		expect(payload.linkTtlSecs).toBe(24 * 60 * 60);
+		expect(payload.linkTtlSecs).toBe(7 * 24 * 60 * 60);
 		expect(payload.expiresAt).toBeUndefined();
 		expect(
 			payload.constraints.some(

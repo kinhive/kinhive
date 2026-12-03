@@ -13,8 +13,8 @@ import {
 const MINUTE_MS = 60 * 1000;
 
 describe("invite lifetime", () => {
-	it("defaults to a 24 hour link and a one year access window", () => {
-		expect(DEFAULT_LINK_TTL_SECS).toBe(24 * 60 * 60);
+	it("defaults to a seven day link and a one year access window", () => {
+		expect(DEFAULT_LINK_TTL_SECS).toBe(7 * 24 * 60 * 60);
 
 		const now = Date.UTC(2026, 0, 15, 12, 0, 0);
 		const accessEnd = defaultAccessEnd(now);
