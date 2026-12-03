@@ -1,16 +1,33 @@
-# Space Protocol Wire Specification (Stub)
+# Space Protocol Wire Specification
 
-> Pre-release wire contract for `kinhive-protocol` (Story #374, Rung 2 stub; completed normatively in Rung 3 Task 8).
+Normative pre-release contract for `kinhive-protocol` on `/kinhive/space/0`.
+
+## Status
+
+This document is normative for what `kinhive-protocol` implements. The ALPN is pre-release: the request variants and their discriminants are reserved for the release that mounts the protocol in a production router, and this crate defines none of them.
+
+The contract below is append-only where it says so. A peer that implements it can frame, authenticate and verify everything this crate accepts, and can implement the framing from this text alone without depending on `irpc`.
+
+## Planes
+
+The Space protocol has two planes, and the words "capability" and "proof" belong to only one of them.
+
+- **Control plane** — the `/kinhive/space/0` ALPN. Its operations release keys, refresh authority, submit writes, admit a holder to coverage metadata, or expose heads and catalog metadata. Every control stream carries a proof in its first request message, and the proof is verified before any handler body runs or any response byte leaves.
+- **Byte plane** — `iroh-blobs`. It moves hash-addressed ciphertext: content blobs and encrypted manifest pages. **The byte plane carries no capability.** "The hash is the capability" applies to this plane only. A fetch is served unless the serving node's own per-request decision refuses it. For an owned Space that decision checks the deny list in the newest head the node holds. For a frozen Space there is no deny list, so the decision is local policy alone.
+
+A capability on the byte plane would put Space, rights, holder and freshness metadata on the hot path and would make every store node depend on control-plane state. It would also give a frozen Space a post-publication verifier role its design removes. Neither artefact defined here is ever presented on the byte plane.
+
+The byte-plane rule is the target contract. Until the control plane is mounted in a production router, a byte fetch is still authorized by the projected-grant gate described in `specs/authorization.md` § "Blob-Level Authorization"; that gate is byte-plane behaviour this crate does not implement and does not change.
 
 ## Profiles
 
 One protocol in three parts; a conformance claim names the parts it covers.
 
-- **CORE** — the ciphertext plane every profile imports: blobs and manifest pages, the hash-is-capability fetch test, key derivation, the dedup domain inside a Space, verification against a root, and polite refusal.
+- **CORE** — the ciphertext plane every profile imports: blobs and manifest pages, the hash-is-capability fetch test, key derivation, the dedup domain inside a Space, verification against a root, and polite refusal. The fetch test is a byte-plane rule; it says nothing about control streams.
 - **OWNED** — authority over a mutable Space: head chain and term certificates, grants and their refresh, epochs and key release, the deny hint, purge, write sequencing.
 - **FROZEN** — publication once: a genesis root that is the whole history, termless receipts, coverage signalling. No heads, no terms, no epochs, no deny list, no purge.
 
-An implementation may ship CORE plus either profile and still interoperate on the ciphertext plane. A Space's kind is carried in the artefact a peer accepts — never inferred from behaviour — so a client never has to guess what it joined.
+An implementation may ship CORE plus either profile and still interoperate on the ciphertext plane. A Space's kind is carried in the artefact a peer accepts — never inferred from behaviour — so a client never has to guess what it joined. A Space is born owned or frozen; nothing converts in place.
 
 ## ALPN
 
@@ -19,9 +36,140 @@ An implementation may ship CORE plus either profile and still interoperate on th
 
 ## Framing (`FRAME-1`)
 
-- Transport: `iroh` 1.x QUIC bidirectional streams framed via `irpc` 1.x (varint length-prefixed `postcard`).
-- **`FRAME-1` (birth-time rule):**
-  - Request enums are strictly append-only; positional `postcard` discriminants are never reordered or reused on a given ALPN.
-  - Unknown request discriminants (`DecodeFailed`) leave the QUIC connection open (`skip_bad_requests` semantics) and are tracked under a separate decode-failure budget from malformed/oversized frames and rejected capabilities.
-  - Every stream carries its authorization proof in its first request message, and the capability envelope verifies that proof before any handler body runs or any payload byte is sent.
-- Application error codes start at `16`.
+A non-`irpc` peer implements this section from the text.
+
+- **Transport.** One QUIC bidirectional stream pair per request on the `/kinhive/space/0` connection. The client sends the request body; the server sends the response on the return direction of the same stream.
+- **Frame layout.** A varint length prefix, then a `postcard` body of exactly that many bytes. The varint is the LEB128 encoding `postcard` uses for every unsigned integer.
+- **Ceiling.** A frame declares at most 16 777 216 bytes (16 MiB). A declaration above the ceiling is a protocol violation, and the receiver resets the stream without reading the body.
+- **Discriminants.** Request enums are strictly append-only: positional `postcard` discriminants are never reordered or reused on a given ALPN.
+- **Decode tolerance.** An unknown discriminant is a decode failure, not a malformed frame. The connection stays open and the failure counts against the separate decode-failure budget, so a peer that adds request types over time does not lose its connection to an older implementation.
+- **Proof rule (control streams only).** Every control stream carries its authorization proof in the first request message. The receiver verifies that proof before any handler body runs or any payload byte leaves. The rule does not apply to a byte-plane fetch, because a byte-plane fetch carries no capability.
+- **Empty streams.** A stream that ends before its declared frame is complete is malformed.
+
+## Admission
+
+One accept loop serves one connection. Each turn takes one shared frame permit, reads one request, decides authorization, and releases the permit before any long-lived handler runs.
+
+- **Shared permits.** One fair semaphore is shared by every connection the node serves. `tokio::sync::Semaphore` hands out permits in FIFO order, so a legitimate peer does not wait behind every quiet connection at once. The memory exposure is `permits × 16 MiB`, and the permit count is chosen against that product.
+- **One deadline, independent of handler count.** A permit may be held across a wait the peer controls only under a read deadline that does not depend on how many handlers are active. There is no code path that waits without a deadline and no branch on the number of active handlers.
+- **Timeout.** When the deadline elapses the read future is dropped, its permit is released, the stream ends, and one strike is recorded.
+- **Permit scope.** The permit covers the read, the decode and the authorization decision. A long-lived handler is spawned only after the permit is released, so a running handler never holds a frame permit.
+- **Refusal.** A refused request is reset with its error code before the permit is released and before any handler code runs. A refused request reaches no handler and sends no payload byte.
+- **Two budgets.** Oversize frames, malformed frames, read-deadline expiries and funnel refusals count against the strike budget. Decode failures count against a separate, larger decode budget. When either budget is exhausted the connection is closed with that budget's error code.
+
+## Error codes
+
+Application error codes start at 16 and are append-only: a value is assigned once and never reused. Every reset or close this protocol issues carries one of them.
+
+| Code | Name                      | Meaning                                                               |
+| ---- | ------------------------- | --------------------------------------------------------------------- |
+| 16   | `ProofRefused`            | The proof did not verify, or carried no right the operation requires. |
+| 17   | `OperationNotImplemented` | No implemented operation consumes the request, so no right admits it. |
+| 18   | `StrikeBudgetExhausted`   | The connection reached its strike limit.                              |
+| 19   | `DecodeBudgetExhausted`   | The connection reached its decode-failure limit.                      |
+| 20   | `ReadDeadlineElapsed`     | A read deadline elapsed.                                              |
+
+## Artefacts
+
+Both artefacts are control-plane objects. Neither is ever presented on the byte plane. Each signed object signs `tag || postcard(body without signature)`, and each kind has its own tag, so a signature made for one kind never verifies as another.
+
+`postcard` encodes a struct as its fields in declaration order, with no field names and no struct-level tag or length. Encoding and decoding therefore depend on field order, so a signed artefact carries its whole field set from its first release: adding a field later requires a new version.
+
+### Device certificate
+
+A certificate binds a device key to a Space anchor `K`. Only `K` issues it.
+
+| Field        | Type          | Notes                                               |
+| ------------ | ------------- | --------------------------------------------------- |
+| `tag`        | bounded bytes | Always `kinhive/owner-device/v1` (24 bytes).        |
+| `anchor`     | 32 bytes      | The Space id, which is `K`'s public key.            |
+| `device`     | 32 bytes      | The device's public key.                            |
+| `nonce`      | bounded bytes | The ceremony nonce, at most 32 bytes.               |
+| `possession` | 64 bytes      | The device's signature over the possession message. |
+| `signature`  | 64 bytes      | `K`'s signature over the certificate body.          |
+
+The **possession message** is `kinhive/owner-device/v1 || postcard((anchor, device, nonce))`, signed by the device key. Verifying a certificate checks the tag, `K`'s signature over the body and the possession signature in that order.
+
+### Owned capability window
+
+A window is finite, bound to one holder, and belongs to a grant line.
+
+| Field           | Type               | Notes                                                         |
+| --------------- | ------------------ | ------------------------------------------------------------- |
+| `version`       | `u8`               | Always 1.                                                     |
+| `anchor`        | 32 bytes           | The Space id, which is `K`'s public key.                      |
+| `certificate`   | device certificate | The device that issued this window.                           |
+| `holder`        | 32 bytes           | The peer this window is bound to.                             |
+| `rights`        | one byte           | A valid window rights set (see § Rights).                     |
+| `write_scope`   | optional sequence  | Path prefixes Write may touch; present exactly when Write is. |
+| `not_before`    | `u64` seconds      | First valid second, inclusive.                                |
+| `expiry`        | `u64` seconds      | First invalid second, exclusive.                              |
+| `capability_id` | 16 bytes           | The identifier of this window.                                |
+| `line_id`       | 16 bytes           | The grant line this window belongs to.                        |
+| `cycle`         | `u64`              | Zero for the first window of a line.                          |
+| `predecessor`   | optional 16 bytes  | The previous cycle's capability id.                           |
+| `extension`     | optional extension | Present when a line resumes after dormancy.                   |
+| `signature`     | 64 bytes           | The certified device's signature over the body.               |
+
+An **extension** carries `expired_cycle` (`u64`), `holder_nonce` (bounded bytes, at most 32) and `holder_signature` (64 bytes). The holder signs `kinhive/window-extension/v1 || postcard((line_id, expired_cycle, holder_nonce))`.
+
+Verifying a window checks, in order: the version; that the certificate's anchor equals the window's anchor; the certificate; that the window is signed by the certified device; that the holder equals the authenticated peer; that the current time lies in `[not_before - skew, expiry + skew)`; that the interval is non-empty and at most 31 622 400 seconds; that the line shape holds; that the scope is present exactly when Write is; that an extension's nonce is signed by the holder and names a lower cycle; and that none of the line id, the capability id and the device key is denied. Verification performs no I/O and reads no clock: the time, the skew allowance and the deny inputs are arguments.
+
+The line shape is: cycle zero carries no predecessor, every later cycle carries one, and an extension's expired cycle is below the window's cycle.
+
+### Frozen receipt
+
+A receipt binds one holder to one publication `(K, R)`. It is termless by type: it has no expiry, no window, no line and no issuance chain, and `K` signs it directly.
+
+| Field        | Type     | Notes                                              |
+| ------------ | -------- | -------------------------------------------------- |
+| `version`    | `u8`     | Always 1.                                          |
+| `space`      | 32 bytes | The publication key `K`.                           |
+| `root`       | 32 bytes | The publication root `R`.                          |
+| `holder`     | 32 bytes | The holder the receipt names.                      |
+| `rights`     | one byte | Fetch always; Read when key material was released. |
+| `receipt_id` | 16 bytes | The identifier of this receipt.                    |
+| `issued_at`  | `u64`    | The second at which `K` issued the receipt.        |
+| `signature`  | 64 bytes | `K`'s signature over the body.                     |
+
+Verifying a receipt checks the version, the `(K, R)` binding and the signature under `K`, and nothing else: no clock, no deny list, no holder check and no freshness. The holder field records consent and coverage; after publication the key material is bearer material, and no verifier role remains to enforce holder binding.
+
+Because a receipt binds `(K, R)`, a second frozen bundle under the same `K` is a different publication, never a new version of the first.
+
+## Rights
+
+Three rights are owner-minted. Catalog visibility and `Store` are not among them.
+
+| Right | Bit | Implies | What it authorizes                                                                        |
+| ----- | --- | ------- | ----------------------------------------------------------------------------------------- |
+| Fetch | 1   | —       | Learn heads, catalog entries and content hashes from which ciphertext is fetched by hash. |
+| Read  | 2   | Fetch   | Receive key material for the ciphertext the holder may fetch.                             |
+| Write | 4   | Read    | Submit changes, including tombstones, under the window's write scope.                     |
+
+The only valid window rights sets are `{Fetch}`, `{Fetch, Read}` and `{Fetch, Read, Write}`. The rights field is one bitfield byte, and decoding rejects any other pattern. Read without Fetch and Write without Read are refused rather than inferred, so a verifier never guesses what a combination means. The write scope is present if and only if Write is present.
+
+A receipt accepts only `{Fetch}` and `{Fetch, Read}`. It never carries Write, because a frozen Space never changes.
+
+A right that no implemented operation consumes is refused when a request tries to use it, never silently accepted. A verified right is never stored as session authority beyond the single request it admitted.
+
+- **Discover is not a right.** Catalog visibility is the serving node's policy: an owned Space is listed only by the owner's own nodes, and a holder does not list an owned Space it does not own. A frozen Space may appear as a distinct receipt-free offer keyed by `(K, R)`, which is a local offer and not a grant.
+- **Store is not a right.** It is a provider-minted contract over the provider's own disk, minted by the provider to the owner, and it never enters a window.
+
+## Bounds
+
+Every variable-length field is capped, and the cap is checked before the decoder reserves memory for the declared length. All caps below are the crate's constants.
+
+| Field                        | Bound                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| Frame body                   | 16 777 216 bytes (16 MiB).                                                                    |
+| Certificate `tag`            | 32 bytes.                                                                                     |
+| Certificate `nonce`          | 32 bytes.                                                                                     |
+| Extension `holder_nonce`     | 32 bytes.                                                                                     |
+| Write scope                  | 8 path prefixes.                                                                              |
+| One write-scope prefix       | 1 024 bytes.                                                                                  |
+| Capability, line, receipt id | 16 bytes.                                                                                     |
+| Space id, device key, holder | 32 bytes.                                                                                     |
+| Publication root             | 32 bytes.                                                                                     |
+| Signature                    | 64 bytes.                                                                                     |
+| Timestamp                    | `u64` seconds since the Unix epoch.                                                           |
+| Window interval              | 31 622 400 seconds (twelve months, expressed as 366 days so no calendar count can exceed it). |
