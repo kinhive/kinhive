@@ -1,0 +1,6 @@
+## 2026-12-03 — fix(web): open the share panel with a seven-day invite link
+
+- Scope: `packages/web/src/client/invite-lifetime.mts`, `packages/web/src/client/invite-lifetime.test.mts`, `packages/web/src/client/components/__tests__/ShareDetails.test.mts`
+- Why lightweight: default-value correction for #619 — the recorded decision is a one-week link against one-year access, and `DEFAULT_ACCESS_TTL_SECS` already matched while `DEFAULT_LINK_TTL_SECS` still offered 24 h. One constant and the tests that pin it change.
+- Risk check: no API, wire or persistence change. The backend takes `link_ttl_secs` from the client with no serde default (`packages/backend/src/api_types.rs:538`) and `link_deadline` rejects an absent or non-positive value with `LINK_TTL_REQUIRED` (`packages/backend/src/services/invite_service.rs:50-51`), so no server-side default contradicts the new value; `specs/ticket-lifecycle.md` § "Invite Link Lifetime" already states there is none. `LINK_TTL_CHOICES_SECS` keeps 1 h, 6 h and 24 h as offered choices. Tests: `invite-lifetime.test.mts > defaults to a seven day link and a one year access window`, `ShareDetails.test.mts > combines metadata, people, sync, and link controls` (the selected option renders `168 godz.`), and the two payload assertions in `ShareDetails.test.mts` now carry `linkTtlSecs: 7 * 24 * 60 * 60`.
+- Follow-up: none.
