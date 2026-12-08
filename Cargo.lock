@@ -2601,6 +2601,8 @@ dependencies = [
  "irpc 1.0.0",
  "postcard",
  "serde",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
