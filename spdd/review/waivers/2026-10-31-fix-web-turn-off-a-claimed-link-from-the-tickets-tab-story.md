@@ -1,6 +1,0 @@
-## 2026-10-31 — fix(web): turn off a claimed link from the tickets tab (Story 111)
-
-- Scope: packages/web/src/client/components/TicketsTab.tsrx (revoke gate: enabled for `pending` and `claimed`, disabled for `expired` and `revoked`), packages/web/src/client/components/**tests**/TicketsTab.test.mts (per-status revoke-button regression test), specs/ui-components.md (§ Tickets Tab — button availability restated with the states revocation is valid from), requirements/[User-story-111]ticket-revoke-ui-claimed.md (new card, State Implemented, criteria ticked), requirements/README.md (regenerated), spdd/review/lightweight-waiver.md (this entry).
-- Why lightweight: Root-cause bugfix closing the UI half of Story 89 — the backend `/api/tickets/revoke` gate and its cascade already accept `Pending | Claimed`; the change is one status predicate plus its test, with no new API surface, schema, policy or i18n string.
-- Risk check: TDD — the per-status test failed before the change (`claimed` rendered `disabled: true`) and passes after; the pre-existing pending-enabled and revoked-disabled expectations stay green; eslint, prettier, web unit and integration suites run locally.
-- Follow-up: none — the web UI now matches the documented revocation contract in both states.

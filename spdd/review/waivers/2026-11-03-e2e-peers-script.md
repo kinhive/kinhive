@@ -1,6 +1,0 @@
-## 2026-11-03 — feat(scripts): run the three-peer scenarios against real backend processes (Story 70, #185)
-
-- Scope: `scripts/e2e-peers.sh` (new), `docs/07-testing-strategy.md` (Tier 5 section).
-- Why lightweight: developer/test tooling only — no product behaviour, API surface, schema, config default or CI workflow change. The in-process scenarios it exercises already ship on `main`.
-- Risk check: the harness starts N backend binaries on ports it probes, drives them only through the authenticated HTTP API, and proves its own teardown (processes, `/proc/<pid>/environ` marker scan, run root removal). Exercised end to end: `run all` → transitivity PASS (11 checks), swarm PASS (15 checks) including a 1 MiB share-path download and a two-provider registry assertion, teardown 3/3 exited with 0 stray and the run root removed, ~9 s; `up`/`status`/`down`, `--peers 2|4`, `--keep` and a SIGTERM mid-run (no leftovers) also verified.
-- Follow-up: Migration Plan step 6 (spec updates for the observed transitivity and swarm rules) remains a separate card; the corrupt-provider, untrusted-provider and conflicting-write acceptance criteria stay deferred with their named dependencies (Stories 54, 57, 79).
