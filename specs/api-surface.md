@@ -67,15 +67,16 @@ A beta tester hands the owner one archive instead of a screenshot and a descript
 
 `GET /api/diagnostics/bundle` answers `application/zip` with these members, each serialised from the same value its endpoint serves:
 
-| Member                | Source                                       |
-| --------------------- | -------------------------------------------- |
-| `node-info.json`      | `GET /api/nodeInfo`                          |
-| `config.json`         | the effective configuration the process runs |
-| `activity.json`       | `GET /api/activity`                          |
-| `download-stats.json` | the per-provider download tracker            |
-| `provider-stats.json` | `GET /api/contentProviders`                  |
-| `client-events.json`  | the client error ring (DIAG-002)             |
-| `collectedAt.json`    | `{"collectedAt": "<RFC 3339, UTC>"}`         |
+| Member                | Source                                                                          |
+| --------------------- | ------------------------------------------------------------------------------- |
+| `node-info.json`      | `GET /api/nodeInfo`                                                             |
+| `config.json`         | the effective configuration the process runs                                    |
+| `activity.json`       | `GET /api/activity`                                                             |
+| `download-stats.json` | the per-provider download tracker                                               |
+| `provider-stats.json` | `GET /api/contentProviders`                                                     |
+| `client-events.json`  | the client error ring (DIAG-002)                                                |
+| `blob-reclaim.json`   | the reclaimer's last completed run and the oldest staged plan's age (SPACE-012) |
+| `collectedAt.json`    | `{"collectedAt": "<RFC 3339, UTC>"}`                                            |
 
 **DIAG-001 (MUST).** The bundle MUST carry no log content of any kind and MUST answer `413` naming its cap rather than stream an unbounded body. The subscriber writes to stdout, so the process cannot read its own history; the owner pairs the archive with `docker compose logs --since <collectedAt>`. The cap is 8 MiB. The response also carries `x-kinhive-collected-at` and a `content-disposition` filename of `kinhive-diagnostics-<short-sha>-<collectedAt>.zip`, so a caller can name what it saves. <!-- invariant: DIAG-001 -->
 
@@ -83,4 +84,4 @@ The cap is a defensive bound, not a limit a request reaches: the activity ring (
 
 **DIAG-002 (MUST).** `POST /api/diagnostics/client-event` MUST store one report in an in-memory ring capped by `DIAGNOSTICS_MAX_CLIENT_EVENTS` (default 100), dropping the oldest entry rather than growing, and MUST reject a body over 16 KiB with `413`. The ring MUST NOT feed the user-facing activity feed: the feed is a product surface, while a raw JavaScript stack trace is diagnostic material. <!-- invariant: DIAG-002 -->
 
-Bound tests: `packages/backend/tests/api_diagnostics.rs` (`bundle_contains_every_member`, `bundle_carries_no_log_and_a_collection_time`, `bundle_config_carries_no_secrets`, `client_event_ring_is_capped`, `client_event_body_over_the_cap_is_rejected`), `packages/backend/src/handlers/diagnostics.rs` (`bundle_cap_boundary_answers_413_naming_the_cap`, `bundle_cap_is_eight_mebibytes`), `packages/backend/tests/api_node_info.rs` (`node_info_reports_the_build_stamp`), `packages/web/src/client/utils/__tests__/errorCapture.test.mts`, `packages/web/src/client/components/__tests__/SettingsTab.test.mts`, `packages/web/src/client/components/__tests__/AppHeader.test.mts`.
+Bound tests: `packages/backend/tests/api_diagnostics.rs` (`bundle_contains_every_member`, `bundle_carries_no_log_and_a_collection_time`, `bundle_config_carries_no_secrets`, `api_diagnostics_bundle_carries_the_oldest_staged_plan_age`, `client_event_ring_is_capped`, `client_event_body_over_the_cap_is_rejected`), `packages/backend/src/handlers/diagnostics.rs` (`bundle_cap_boundary_answers_413_naming_the_cap`, `bundle_cap_is_eight_mebibytes`), `packages/backend/tests/api_node_info.rs` (`node_info_reports_the_build_stamp`), `packages/web/src/client/utils/__tests__/errorCapture.test.mts`, `packages/web/src/client/components/__tests__/SettingsTab.test.mts`, `packages/web/src/client/components/__tests__/AppHeader.test.mts`.

@@ -64,6 +64,10 @@ async fn bundle_members(state: &AppState, collected_at: &str) -> Result<Vec<Memb
     let download_stats = state.download_stats.all_stats().await;
     let client_events = state.diagnostics_client_events.list().await;
     let config = state.config.effective_values();
+    let blob_reclaim = state
+        .blob_reclaim
+        .status(state, std::time::SystemTime::now())
+        .await;
 
     Ok(vec![
         json_member("node-info.json", &node_info)?,
@@ -72,6 +76,7 @@ async fn bundle_members(state: &AppState, collected_at: &str) -> Result<Vec<Memb
         json_member("download-stats.json", &download_stats)?,
         json_member("provider-stats.json", &provider_stats)?,
         json_member("client-events.json", &client_events)?,
+        json_member("blob-reclaim.json", &blob_reclaim)?,
         json_member(
             "collectedAt.json",
             &serde_json::json!({ "collectedAt": collected_at }),

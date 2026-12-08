@@ -236,6 +236,7 @@ Main endpoint groups:
 | `INVITE_LINK_RETENTION_DAYS`           | `30`                                            | Days an expired pending invite link is kept before its history is pruned |
 | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | `3600`                                          | Interval between expired invite-link prune passes                        |
 | `DIAGNOSTICS_MAX_CLIENT_EVENTS`        | `100`                                           | Max client error reports kept for the diagnostics bundle                 |
+| `BLOB_RECLAIM_STALL_INTERVALS`         | `15`                                            | Sweep intervals before a stalled staged reclamation is reported          |
 
 Filesystem watcher tuning (`packages/backend/src/fs/watcher_config.rs`):
 

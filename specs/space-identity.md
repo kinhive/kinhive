@@ -119,6 +119,10 @@ Space removal (`POST /api/shareRemove`) ends a Space on this node: it stops sync
 
 **SPACE-010.** Reclamation is asynchronous and logged: it must not add a synchronous sweep to the removal request. The candidate set is persisted before the Space's local state is deleted, so a reclamation interrupted by a restart resumes on the next run. If the hashes surviving Spaces reference cannot be enumerated, the run deletes nothing and keeps the candidates for a later attempt — an incomplete protection map never reaches the sweep. <!-- invariant: SPACE-010 -->
 
+**SPACE-012.** A staged plan the collector never executes MUST become visible without an operator inspecting the store. The reclaimer records the timestamp of its last completed run and reads the age of the oldest staged plan; a plan older than `BLOB_RECLAIM_STALL_INTERVALS` sweep intervals (default 15) is reported as exactly one activity event per plan — never one per tick — and the diagnostics bundle carries the same age. Detection only: a reported stall MUST NOT change what a sweep does or delete anything. <!-- invariant: SPACE-012 -->
+
+Bound tests: `packages/backend/tests/blob_reclaim.rs` (`blob_reclaim_reports_a_stalled_plan_once_past_the_threshold`, `blob_reclaim_reports_each_stalled_plan_on_its_own`), `packages/backend/tests/api_diagnostics.rs` (`api_diagnostics_bundle_carries_the_oldest_staged_plan_age`), `packages/backend/src/services/blob_reclaim.rs` (`a_completed_run_records_its_timestamp`, `the_stall_threshold_is_counted_in_sweeps`).
+
 A removal therefore guarantees both halves: the Space's blobs are no longer indexed, authorised or served, and their bytes are removed from the store unless a surviving Space references them.
 
 ## § Capability Levels

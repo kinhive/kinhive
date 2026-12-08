@@ -236,6 +236,7 @@ Główne grupy endpointów:
 | `INVITE_LINK_RETENTION_DAYS`           | `30`                                           | Liczba dni, przez które wygasły niewykorzystany link zaproszenia jest zachowany |
 | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | `3600`                                         | Odstęp między przebiegami przycinania wygasłych linków zaproszeń                |
 | `DIAGNOSTICS_MAX_CLIENT_EVENTS`        | `100`                                          | Maks. liczba raportów błędów klienta zachowanych dla paczki diagnostycznej      |
+| `BLOB_RECLAIM_STALL_INTERVALS`         | `15`                                           | Interwały przed zgłoszeniem zastoju odzyskiwania blobów                         |
 
 Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`):
 

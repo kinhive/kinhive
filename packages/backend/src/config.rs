@@ -56,6 +56,7 @@ fn warn_unrepresentable(key: &str, value: u64, limit: u64) {
 /// | `INVITE_LINK_RETENTION_DAYS` | 30 | days | Retention of an expired pending invite link, measured from its redeem deadline |
 /// | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | 3600 | seconds | Interval between expired invite-link prune passes |
 /// | `DIAGNOSTICS_MAX_CLIENT_EVENTS` | 100 | count | Max client error reports kept for the diagnostics bundle |
+/// | `BLOB_RECLAIM_STALL_INTERVALS` | 15 | count | Sweep intervals a staged blob reclamation may wait before it is reported as stalled |
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     // ── Sync timing ──────────────────────────────────────────────────────
@@ -125,6 +126,11 @@ pub struct AppConfig {
     // ── Diagnostics ──────────────────────────────────────────────────────
     /// Max client error reports kept in memory for the diagnostics bundle.
     pub diagnostics_max_client_events: usize,
+
+    // ── Blob reclamation ─────────────────────────────────────────────────
+    /// Sweep intervals a staged reclamation may wait before it is reported as
+    /// stalled. One interval is the collector's own cadence.
+    pub blob_reclaim_stall_intervals: u32,
 }
 
 impl AppConfig {
@@ -167,6 +173,8 @@ impl AppConfig {
             env_parse::<u64>("INVITE_RETENTION_SWEEP_INTERVAL_SECS").unwrap_or(3600);
         let diagnostics_max_client_events =
             env_parse::<usize>("DIAGNOSTICS_MAX_CLIENT_EVENTS").unwrap_or(100);
+        let blob_reclaim_stall_intervals =
+            env_parse::<u32>("BLOB_RECLAIM_STALL_INTERVALS").unwrap_or(15);
 
         // Values the arithmetic below (and its callers) saturate rather than
         // represent exactly — flag them so the clamp is operator-visible.
@@ -228,6 +236,7 @@ impl AppConfig {
             invite_link_retention_days: invite_link_retention_days.max(1),
             invite_retention_sweep_interval_secs: invite_retention_sweep_interval_secs.max(1),
             diagnostics_max_client_events: diagnostics_max_client_events.max(1),
+            blob_reclaim_stall_intervals: blob_reclaim_stall_intervals.max(1),
         }
     }
 
@@ -254,6 +263,7 @@ impl AppConfig {
             compaction_event_threshold = self.compaction_event_threshold,
             invite_link_retention_days = self.invite_link_retention_days,
             invite_retention_sweep_interval_secs = self.invite_retention_sweep_interval_secs,
+            blob_reclaim_stall_intervals = self.blob_reclaim_stall_intervals,
             "effective configuration"
         );
     }
@@ -355,6 +365,10 @@ impl AppConfig {
             "DIAGNOSTICS_MAX_CLIENT_EVENTS",
             Value::from(self.diagnostics_max_client_events),
         );
+        put(
+            "BLOB_RECLAIM_STALL_INTERVALS",
+            Value::from(self.blob_reclaim_stall_intervals),
+        );
         values
     }
 }
@@ -383,6 +397,7 @@ impl Default for AppConfig {
             invite_link_retention_days: 30,
             invite_retention_sweep_interval_secs: 3600,
             diagnostics_max_client_events: 100,
+            blob_reclaim_stall_intervals: 15,
         }
     }
 }
@@ -442,6 +457,7 @@ mod tests {
         assert_eq!(cfg.invite_link_retention_days, 30);
         assert_eq!(cfg.invite_retention_sweep_interval_secs, 3600);
         assert_eq!(cfg.diagnostics_max_client_events, 100);
+        assert_eq!(cfg.blob_reclaim_stall_intervals, 15);
     }
 
     #[test]
@@ -469,6 +485,7 @@ mod tests {
                 ("INVITE_LINK_RETENTION_DAYS", "7"),
                 ("INVITE_RETENTION_SWEEP_INTERVAL_SECS", "600"),
                 ("DIAGNOSTICS_MAX_CLIENT_EVENTS", "25"),
+                ("BLOB_RECLAIM_STALL_INTERVALS", "4"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -493,6 +510,7 @@ mod tests {
                 assert_eq!(cfg.invite_link_retention_days, 7);
                 assert_eq!(cfg.invite_retention_sweep_interval_secs, 600);
                 assert_eq!(cfg.diagnostics_max_client_events, 25);
+                assert_eq!(cfg.blob_reclaim_stall_intervals, 4);
             },
         );
     }
@@ -539,6 +557,7 @@ mod tests {
                 ("INVITE_LINK_RETENTION_DAYS", "0"),
                 ("INVITE_RETENTION_SWEEP_INTERVAL_SECS", "0"),
                 ("DIAGNOSTICS_MAX_CLIENT_EVENTS", "0"),
+                ("BLOB_RECLAIM_STALL_INTERVALS", "0"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -563,6 +582,7 @@ mod tests {
                 assert_eq!(cfg.invite_link_retention_days, 1);
                 assert_eq!(cfg.invite_retention_sweep_interval_secs, 1);
                 assert_eq!(cfg.diagnostics_max_client_events, 1);
+                assert_eq!(cfg.blob_reclaim_stall_intervals, 1);
             },
         );
     }

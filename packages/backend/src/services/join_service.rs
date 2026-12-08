@@ -870,6 +870,7 @@ mod tests {
                 blob_demotions: crate::sync::BlobDemotionSet::new(),
                 expiry_notify: Arc::new(tokio::sync::Notify::new()),
                 compaction_tracker: Arc::new(crate::services::compaction::IdleTracker::new()),
+                blob_reclaim: Arc::new(crate::services::blob_reclaim::BlobReclaim::new()),
             });
 
             Self { state, data_dir }

@@ -7,16 +7,18 @@ use std::io::{Cursor, Read};
 use axum::body::Body;
 use common::support::{json_body, with_app, with_app_state};
 use http::{Request, StatusCode};
+use kinhive_backend::services::blob_reclaim::SWEEP_INTERVAL;
 use tower::ServiceExt;
 
 /// Member names the archive must carry, in the order the bundle writes them.
-const MEMBERS: [&str; 7] = [
+const MEMBERS: [&str; 8] = [
     "node-info.json",
     "config.json",
     "activity.json",
     "download-stats.json",
     "provider-stats.json",
     "client-events.json",
+    "blob-reclaim.json",
     "collectedAt.json",
 ];
 
@@ -157,6 +159,43 @@ async fn bundle_config_carries_no_secrets() -> anyhow::Result<()> {
                 "{name} must not carry the admin token"
             );
         }
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/api-surface.md § "Diagnostics Bundle" [DIAG-001]
+#[tokio::test]
+async fn api_diagnostics_bundle_carries_the_oldest_staged_plan_age() -> anyhow::Result<()> {
+    with_app_state(|app, state, _dir| async move {
+        // Nothing staged: the member says so instead of being absent.
+        let (bytes, _) = bundle_bytes(app.clone()).await?;
+        let mut archive = zip::ZipArchive::new(Cursor::new(&bytes))?;
+        let member: serde_json::Value =
+            serde_json::from_str(&read_member(&mut archive, "blob-reclaim.json")?)?;
+        assert!(
+            member["oldestStagedPlanAgeSeconds"].is_null(),
+            "nothing staged means no age, got {member}"
+        );
+        assert_eq!(member["sweepIntervalSeconds"], SWEEP_INTERVAL.as_secs());
+        assert_eq!(
+            member["stallThresholdSeconds"],
+            SWEEP_INTERVAL.as_secs() * u64::from(state.config.blob_reclaim_stall_intervals)
+        );
+
+        // A staged plan reports its age through the same member.
+        state
+            .mirror_state
+            .stage_blob_reclaim("share-doomed", &["hash-a".to_string()])
+            .await?;
+        let (bytes, _) = bundle_bytes(app).await?;
+        let mut archive = zip::ZipArchive::new(Cursor::new(&bytes))?;
+        let member: serde_json::Value =
+            serde_json::from_str(&read_member(&mut archive, "blob-reclaim.json")?)?;
+        assert!(
+            member["oldestStagedPlanAgeSeconds"].is_u64(),
+            "the staged plan's age reaches the bundle, got {member}"
+        );
         Ok(())
     })
     .await
