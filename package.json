@@ -21,6 +21,7 @@
 		"check:openapi:generated": "bash scripts/check-openapi-generated.sh",
 		"check:image-pins": "bash scripts/check-image-pins.sh",
 		"check:compose-logging": "bash scripts/check-compose-logging.sh",
+		"check:docs-parity": "node scripts/check-docs-parity.mjs",
 		"test:prod-images": "bash scripts/smoke-prod-images.sh",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
@@ -45,7 +46,7 @@
 		"test:backend:migrations": "cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migrations_are_tracked_in_schema_migrations_table && cargo test --manifest-path packages/backend/Cargo.toml --test ticket_store_tests migration_version_prefixes_are_unique",
 		"test:all": "pnpm test:backend && pnpm test:frontend",
 		"test:scripts": "for f in scripts/tests/*.test.sh; do bash \"$f\" || exit 1; done",
-		"test:ci": "pnpm check:image-pins && pnpm check:compose-logging && pnpm test:scripts && pnpm check:openapi:generated && pnpm check:idea-scope && pnpm check:spec-links && pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
+		"test:ci": "pnpm check:image-pins && pnpm check:compose-logging && pnpm check:docs-parity && pnpm test:scripts && pnpm check:openapi:generated && pnpm check:idea-scope && pnpm check:spec-links && pnpm --filter @kinhive/web test:unit && pnpm --filter @kinhive/web test:integration && pnpm test:e2e",
 		"check:idea-scope": "node scripts/check-idea-scope.mjs",
 		"check:spec-links": "bash scripts/check-spec-links.sh",
 		"prepare": "lefthook install"

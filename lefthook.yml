@@ -10,6 +10,15 @@ pre-commit:
     - name: advisory-spdd-lint
       run: bash scripts/hooks/advisory-spdd-lint.sh
 
+    # Read-only: keeps the English/Polish docs paired (README and docs/ pairs).
+    - name: docs-parity
+      glob:
+        - "README.md"
+        - "README.pl.md"
+        - "docs/**/*.md"
+      run: node scripts/check-docs-parity.mjs
+      fail_text: "English/Polish docs drift: update README.md and README.pl.md together."
+
     # Read-only: idea/ may only use a bare "Space" for statements true of both kinds.
     - name: idea-scope
       glob:
