@@ -14,7 +14,7 @@ data-encoding = "2.11"
 dotenvy = "0.15.7"
 futures = "0.3.32"
 futures-util = "0.3.32"
-iroh = "1.5.0"
+iroh = "1.6.0"
 kinhive-protocol = { path = "../protocol" }
 notify = "8.2"
 iroh-blobs = "0.103.1"
@@ -55,4 +55,4 @@ zip = { version = "9.5.1", default-features = false }
 # `iroh::test_utils::run_relay_server` backs the relay-only fetch test: the
 # defect only reproduces when the blob path crosses a relay instead of a direct
 # dial.
-iroh = { version = "1.5.0", features = ["test-utils"] }
+iroh = { version = "1.6.0", features = ["test-utils"] }
