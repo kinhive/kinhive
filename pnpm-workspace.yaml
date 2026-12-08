@@ -4,7 +4,7 @@ packages:
 storeDir: .pnpm-store
 
 overrides:
-  "editorconfig@3.0.2>minimatch": "11.0.9"
+  "editorconfig@3.0.2>minimatch": "11.0.10"
 
 allowBuilds:
   bufferutil: true
