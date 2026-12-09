@@ -467,6 +467,26 @@ describe("container surface", () => {
 			);
 		}
 	});
+
+	// Spec: specs/deployment-security.md § "Container Surface" [CONTAINER-002]
+	it("probes the compose-e2e web containers through PID 1, not a base-specific binary", () => {
+		// ci.yml builds these images without a target, so the rig runs the
+		// production (distroless) flavor in CI: a bare `node` probe cannot exec
+		// there and every web container reports unhealthy.
+		const rig = stripComments(readRepoFile("docker-compose.yml"));
+		const rigServices = childBlocks(topLevelBlock(rig, "services"));
+		for (const name of ["peer-1-web", "peer-2-web"]) {
+			const probe = sequenceEntries(rigServices.get(name) ?? "", "test");
+			expect(probe[0], `${name} probe command`).toBe("CMD");
+			expect(probe[1], `${name} probe binary`).toBe(
+				"${KINHIVE_WEB_PROBE:-/proc/1/exe}",
+			);
+			expect(
+				probe,
+				`${name} probe names no base-specific binary`,
+			).not.toContain("node");
+		}
+	});
 });
 
 describe("base role firewall", () => {

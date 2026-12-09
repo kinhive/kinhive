@@ -150,8 +150,9 @@ services:
     build:
       context: .
       dockerfile: packages/web/Dockerfile
-      # Production last in the Dockerfile: this rig needs the dev flavor's shell
-      # and `node` on PATH for its `node -e` healthchecks.
+      # Local `docker compose up --build` builds the dev flavor (shell and
+      # `node` on PATH); CI runs the production images built by ci.yml, which
+      # have neither, so nothing in this rig may name a base-specific binary.
       target: runtime-dev
       args:
         NODE_VERSION: "26"
@@ -176,10 +177,15 @@ services:
       peer-1-backend:
         condition: service_healthy
     healthcheck:
+      # One probe serves both bases: a local build is the dev flavor (`node` on
+      # PATH) while CI runs the production image (distroless, `/nodejs/bin/node`,
+      # no shell). PID 1 is the web server's own node on either base, so
+      # /proc/1/exe resolves wherever `node` lives; set KINHIVE_WEB_PROBE when a
+      # container is started some other way.
       test:
         [
           "CMD",
-          "node",
+          "${KINHIVE_WEB_PROBE:-/proc/1/exe}",
           "-e",
           "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
@@ -194,8 +200,9 @@ services:
     build:
       context: .
       dockerfile: packages/web/Dockerfile
-      # Production last in the Dockerfile: this rig needs the dev flavor's shell
-      # and `node` on PATH for its `node -e` healthchecks.
+      # Local `docker compose up --build` builds the dev flavor (shell and
+      # `node` on PATH); CI runs the production images built by ci.yml, which
+      # have neither, so nothing in this rig may name a base-specific binary.
       target: runtime-dev
       args:
         NODE_VERSION: "26"
@@ -220,10 +227,11 @@ services:
       peer-2-backend:
         condition: service_healthy
     healthcheck:
+      # Same base-agnostic probe as peer-1-web: PID 1 is node on either base.
       test:
         [
           "CMD",
-          "node",
+          "${KINHIVE_WEB_PROBE:-/proc/1/exe}",
           "-e",
           "fetch('http://127.0.0.1:3002/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
