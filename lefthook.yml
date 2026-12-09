@@ -15,7 +15,7 @@ pre-commit:
       glob:
         - "README.md"
         - "README.pl.md"
-        - "docs/**/*.md"
+        - "docs/**"
       run: node scripts/check-docs-parity.mjs
       fail_text: "English/Polish docs drift: update README.md and README.pl.md together."
 
