@@ -6,6 +6,10 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHECK="$REPO_ROOT/scripts/check-docs-parity.mjs"
+clean=""
+drift=""
+shape=""
+trap 'rm -rf "$clean" "$drift" "$shape"' EXIT
 
 make_fixture() {
     local dir
