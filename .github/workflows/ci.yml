@@ -241,6 +241,7 @@ jobs:
         run: |
           pnpm check:image-pins
           pnpm check:compose-logging
+          pnpm check:docs-parity
           pnpm check:spec-links
 
       - name: Setup Rust
@@ -328,6 +329,7 @@ jobs:
         run: |
           pnpm check:image-pins
           pnpm check:compose-logging
+          pnpm check:docs-parity
           pnpm check:spec-links
 
       # --- Quality checks (JS + Rust in parallel) ---
