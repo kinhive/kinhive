@@ -25,7 +25,7 @@ Know which layer you are reading before concluding anything. "Nothing was logged
 Why raising the whole backend to `debug` is the wrong first move:
 
 - **Our own crate already reports its decisions at `info`.** A joined Space with no live neighbours is re-dialled with a line that names it (`packages/backend/src/services/join_service.rs:535`); a doc sync session whose round never finished is rebuilt, at `warn` (`:522`). The per-Space phase progression is in the activity feed as well, not only in the log.
-- **The part that is missing belongs to the transport, and no `kinhive_backend` level reaches it.** iroh's connection and path decisions are `DEBUG` events on their own targets — `iroh::_events::conn::connecting`, `iroh::_events::conn::connected`, `iroh::_events::path::selected`, `iroh::_events::relay::home_changed` — in the pinned iroh 1.5.0 (`Cargo.lock`). `kinhive_backend=debug` turns none of them on; the target decides, not our crate's level.
+- **The part that is missing belongs to the transport, and no `kinhive_backend` level reaches it.** iroh's connection and path decisions are `DEBUG` events on their own targets — `iroh::_events::conn::connecting`, `iroh::_events::conn::connected`, `iroh::_events::path::selected`, `iroh::_events::relay::home_changed` — in the pinned iroh 1.6.0 (`Cargo.lock`). `kinhive_backend=debug` turns none of them on; the target decides, not our crate's level.
 - **Volume is the cost.** `debug` for everything lifts the per-connection and per-blob detail of a whole transfer, and the backend container's log is a bounded ring: `docker-compose.prod.yml:91-94` sets `max-size: 10m` and `max-file: "3"`, so a verbose run rotates the window you were trying to capture away before it can be copied out.
 
 So the useful moves are, in this order: read what is already there, then raise the iroh target you need, and only then consider our own crate.
@@ -83,15 +83,16 @@ curl -fsS -H "Authorization: Bearer ${ADMIN_TOKEN}" \
 
 What the archive contains, member by member (`specs/api-surface.md` § "Diagnostics Bundle"):
 
-| Member                | Source                                       |
-| --------------------- | -------------------------------------------- |
-| `node-info.json`      | `GET /api/nodeInfo`                          |
-| `config.json`         | the effective configuration the process runs |
-| `activity.json`       | `GET /api/activity`                          |
-| `download-stats.json` | the per-provider download tracker            |
-| `provider-stats.json` | `GET /api/contentProviders`                  |
-| `client-events.json`  | the client error ring (DIAG-002)             |
-| `collectedAt.json`    | `{"collectedAt": "<RFC 3339, UTC>"}`         |
+| Member                | Source                                                                          |
+| --------------------- | ------------------------------------------------------------------------------- |
+| `node-info.json`      | `GET /api/nodeInfo`                                                             |
+| `config.json`         | the effective configuration the process runs                                    |
+| `activity.json`       | `GET /api/activity`                                                             |
+| `download-stats.json` | the per-provider download tracker                                               |
+| `provider-stats.json` | `GET /api/contentProviders`                                                     |
+| `client-events.json`  | the client error ring (DIAG-002)                                                |
+| `blob-reclaim.json`   | the reclaimer's last completed run and the oldest staged plan's age (SPACE-012) |
+| `collectedAt.json`    | `{"collectedAt": "<RFC 3339, UTC>"}`                                            |
 
 **The archive carries no log content of any kind** (DIAG-001): the subscriber writes to stdout, so the process cannot read its own history. The collection timestamp — `collectedAt.json` inside the archive, the `x-kinhive-collected-at` header on the response — is what pairs the archive with the log taken beside it:
 
