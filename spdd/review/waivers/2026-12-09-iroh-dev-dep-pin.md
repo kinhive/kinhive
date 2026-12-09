@@ -1,0 +1,6 @@
+## 2026-12-09 — chore(deps): refresh the protocol dev-dependency on iroh to 1.6.0 (Story #623)
+
+- Scope: `packages/protocol/Cargo.toml` `[dev-dependencies]` only — the `iroh` requirement moves `1.5.0` → `1.6.0` and keeps `features = ["tls-ring"]`. No `.rs` file, ALPN string, ticket format, data layout or `Cargo.lock` change. This finishes the 2026-12-03 bump (#623, PR #630): that waiver scoped the normal dependency, and the dev-dependency added by #625 kept the old pin.
+- Why lightweight: the workspace already compiles and tests against `iroh` 1.6.0. `Cargo.lock` resolves a single `iroh` 1.6.0 because the normal dependency requires `^1.6.0`, and Cargo unifies the dev-dependency's `^1.5.0` requirement into it, so the stale string never described a build that ran. The edit makes the manifest state what the lock and the tests already use; no behavior or source change is implied.
+- Lock movement: none — `cargo metadata` resolves both the normal and the dev dependency to `^1.6.0` and leaves `Cargo.lock` byte-identical.
+- Risk check: `cargo metadata --format-version 1` exit 0, manifest valid, resolved `iroh` 1.6.0 for both requirement kinds; the compile graph is unchanged, and the PR gate (clippy + nextest) runs in CI.
