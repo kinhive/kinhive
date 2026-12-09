@@ -149,6 +149,8 @@ export const MAX_PROXY_BODY_BYTES = 2 * 1024 * 1024;
 
 export interface WebServerOptions {
 	proxyTimeoutMs?: number;
+	/** Invoked once the upstream response headers are received. */
+	onUpstreamHeaders?: (headers: http.IncomingHttpHeaders) => void;
 }
 
 export class PayloadTooLargeError extends Error {
@@ -453,6 +455,8 @@ export function createWebServer(
 							}
 						},
 					);
+
+					options.onUpstreamHeaders?.(upstreamRes.headers);
 
 					const status = upstreamRes.statusCode ?? 502;
 					const noBodyStatus =
