@@ -247,7 +247,7 @@ Tasks are grouped by rung. Each lists responsibility, files, signatures, logic a
 
 ### Rung 3 — Space ALPN
 
-Rung 3a is superseded by `spdd/prompt/GH-374-202612010132-[Canvas]-rung-3a-foundation.md`, and the capability shape of Task 5 below no longer applies.
+Rung 3a is superseded by `spdd/prompt/GH-374-202612010132-[Canvas]-rung-3a-foundation.md`, and the capability shape of Task 5 below no longer applies. Rung 3b is specified by `spdd/prompt/GH-374-202612090145-[Canvas]-rung-3b-production-mount.md`; Tasks 6–8 below survive only as the design history that Canvas restates.
 
 **Task 5 — Capability type and verifier.**
 
