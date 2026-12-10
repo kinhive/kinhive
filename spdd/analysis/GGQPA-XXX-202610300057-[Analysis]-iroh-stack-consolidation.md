@@ -3141,6 +3141,8 @@ The owner accepted the architecture in the decision atlas of 2026-11-05. **A15 i
 
 **Owner-device certification (P-CAP-35).** A certificate carries a tag `owner-device/v1` (distinct from capabilities), the anchor, the device key, a ceremony nonce and a proof of possession; only the root issues it, in a local ceremony (QR/USB), never over the network. Verifiers check signer, tag, PoP and revocation. No API or UI exposes "owner" or "device" as a grantable right, and no action creates a co-owner. `DeviceCertified` alerts every other owner device.
 
+> **Owner answer (2026-12-10):** the device certificate is signed by `K`; `root_i` certifies only `K` and never signs a peer's wire. The reading rule stands; "root" in P-CAP-35 means the chain top, not `root_i`.
+
 **Split kit (P-CAP-32/33, stated honestly).** Only the seed is split (SLIP-0039, 2-of-3 or 3-of-5); the key-service snapshot is ciphertext, copied and sealed to a seed-derived **public** key (HPKE) so devices can reseal without the seed. Reconstruction is offline and only for succession, device loss or a lost root medium. Purge must reseal and request deletion of old snapshots — otherwise an old snapshot plus the seed reopens purged epochs. Shamir is a split kit, not a split root.
 
 **Rejected.** 1-of-n owners (no attribution, no removal short of a new Space, breaks P-CAP-17's single sequencer and Invariant 1); a threshold root for now; ZK proofs of same plaintext across Spaces; delegated purge. If trigger 11(c) ever fires, FROST(Ed25519) keeps RFC 8032 verifiers unchanged, and Shamir remains the cold-recovery tool.
