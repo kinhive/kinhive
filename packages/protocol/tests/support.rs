@@ -20,9 +20,9 @@ use iroh::{Endpoint, EndpointId, SecretKey, endpoint::presets};
 use kinhive_protocol::frozen::{FrozenReceiptBody, RECEIPT_VERSION, sign_receipt};
 use kinhive_protocol::owned::{DeviceCertificate, OwnedWindowBody, WINDOW_VERSION, sign_window};
 use kinhive_protocol::{
-    AcceptConfig, Admitted, AllowAll, BoundedBytes, BoundedVec, CarriesProof, DenyView, Dispatch,
-    FrozenReceipt, OwnedWindow, Proof, ReceiptRights, Right, SPACE_ALPN, SpaceAcceptLoop, SpaceId,
-    WindowRights,
+    AcceptConfig, Admitted, AllowAll, CarriesProof, DenyView, Dispatch, FrozenReceipt, OwnedWindow,
+    Proof, ReceiptRights, Right, SPACE_ALPN, ScopeEntry, SpaceAcceptLoop, SpaceId, WindowRights,
+    WriteScope,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
@@ -274,7 +274,7 @@ impl Owner {
         let certificate = DeviceCertificate::issue(&self.anchor, &self.device, vec![1u8; 16])
             .expect("certificate");
         let write_scope = rights.contains(Right::Write).then(|| {
-            BoundedVec::new(vec![BoundedBytes::new(b"docs/".to_vec()).expect("prefix")])
+            WriteScope::new(vec![ScopeEntry::plain(b"docs".to_vec()).expect("entry")])
                 .expect("scope")
         });
         let body = OwnedWindowBody {
@@ -288,7 +288,9 @@ impl Owner {
             expiry: now + 3600,
             capability_id: [7u8; 16],
             line_id: [8u8; 16],
+            grant_id: [6u8; 16],
             cycle: 0,
+            epoch: 0,
             predecessor: None,
             extension: None,
         };

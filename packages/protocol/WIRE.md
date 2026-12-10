@@ -92,28 +92,32 @@ The **possession message** is `kinhive/owner-device/v1 || postcard((anchor, devi
 
 ### Owned capability window
 
-A window is finite, bound to one holder, and belongs to a grant line.
+A window is finite, bound to one holder, belongs to a grant line, and carries the grant's id and epoch.
 
-| Field           | Type               | Notes                                                         |
-| --------------- | ------------------ | ------------------------------------------------------------- |
-| `version`       | `u8`               | Always 1.                                                     |
-| `anchor`        | 32 bytes           | The Space id, which is `K`'s public key.                      |
-| `certificate`   | device certificate | The device that issued this window.                           |
-| `holder`        | 32 bytes           | The peer this window is bound to.                             |
-| `rights`        | one byte           | A valid window rights set (see § Rights).                     |
-| `write_scope`   | optional sequence  | Path prefixes Write may touch; present exactly when Write is. |
-| `not_before`    | `u64` seconds      | First valid second, inclusive.                                |
-| `expiry`        | `u64` seconds      | First invalid second, exclusive.                              |
-| `capability_id` | 16 bytes           | The identifier of this window.                                |
-| `line_id`       | 16 bytes           | The grant line this window belongs to.                        |
-| `cycle`         | `u64`              | Zero for the first window of a line.                          |
-| `predecessor`   | optional 16 bytes  | The previous cycle's capability id.                           |
-| `extension`     | optional extension | Present when a line resumes after dormancy.                   |
-| `signature`     | 64 bytes           | The certified device's signature over the body.               |
+| Field           | Type               | Notes                                                       |
+| --------------- | ------------------ | ----------------------------------------------------------- |
+| `version`       | `u8`               | Always 1.                                                   |
+| `anchor`        | 32 bytes           | The Space id, which is `K`'s public key.                    |
+| `certificate`   | device certificate | The device that issued this window.                         |
+| `holder`        | 32 bytes           | The peer this window is bound to.                           |
+| `rights`        | one byte           | A valid window rights set (see § Rights).                   |
+| `write_scope`   | optional entry set | The entries Write may touch; present exactly when Write is. |
+| `not_before`    | `u64` seconds      | First valid second, inclusive.                              |
+| `expiry`        | `u64` seconds      | First invalid second, exclusive.                            |
+| `capability_id` | 16 bytes           | The identifier of this window.                              |
+| `line_id`       | 16 bytes           | The grant line this window belongs to.                      |
+| `grant_id`      | 16 bytes           | The grant this window was issued under.                     |
+| `cycle`         | `u64`              | Zero for the first window of a line.                        |
+| `epoch`         | `u64`              | The grant's epoch at issuance; zero until a path bumps it.  |
+| `predecessor`   | optional 16 bytes  | The previous cycle's capability id.                         |
+| `extension`     | optional extension | Present when a line resumes after dormancy.                 |
+| `signature`     | 64 bytes           | The certified device's signature over the body.             |
 
 An **extension** carries `expired_cycle` (`u64`), `holder_nonce` (bounded bytes, at most 32) and `holder_signature` (64 bytes). The holder signs `kinhive/window-extension/v1 || postcard((line_id, expired_cycle, holder_nonce))`.
 
-Verifying a window checks, in order: the version; that the certificate's anchor equals the window's anchor; the certificate; that the window is signed by the certified device; that the holder equals the authenticated peer; that the current time lies in `[not_before - skew, expiry + skew)`; that the interval is non-empty and at most 31 622 400 seconds; that the line shape holds; that the scope is present exactly when Write is; that an extension's nonce is signed by the holder and names a lower cycle; and that none of the line id, the capability id and the device key is denied. Verification performs no I/O and reads no clock: the time, the skew allowance and the deny inputs are arguments.
+The **write scope** is a tagged set of at most 64 entries occupying at most 4 096 postcard bytes. A plain entry carries a canonical path prefix of at most 1 024 bytes; a hashed entry carries a `u16` depth and a 32-byte chain hash, and is required for a path longer than a plain entry may be. A canonical path is valid UTF-8 with no NUL byte, at most 256 components of at most 1 020 bytes each, joined by a single `/`, with no leading, trailing or doubled separator and no `.` or `..` component. The chain starts at `h_0 = BLAKE3-256("kinhive/write-scope/v1")` and continues `h_i = BLAKE3-256(h_{i-1} ‖ len(component_i) ‖ component_i)`, where `len` is a `u32` little-endian. `h_0` is fixed, so the same path hashes to the same value in every Space and a hashed entry is not confidential. A hashed entry at depth `i` covers exactly the subtree at the path whose chain reaches `h_i`; the whole Space is the single hashed entry at depth zero (`h_0`), and a depth-zero entry carrying any other hash is malformed. A plain entry matches on component boundaries only, so `docs` covers `docs/a` and not `docsx`. A path that is not canonical is covered by nothing.
+
+Verifying a window checks, in order: the version; that the certificate's anchor equals the window's anchor; the certificate; that the window is signed by the certified device; that the holder equals the authenticated peer; that the current time lies in `[not_before - skew, expiry + skew)`; that the interval is non-empty and at most 31 622 400 seconds; that the line shape holds; that the scope is present exactly when Write is; that an extension's nonce is signed by the holder and names a lower cycle; that none of the grant id, the line id, the capability id and the device key is denied; and that the grant is known and the window carries its current epoch. An unknown grant, an older epoch and a newer epoch are all refused. Verification performs no I/O and reads no clock: the time, the skew allowance and the deny inputs, the grant's current epoch among them, are arguments.
 
 The line shape is: cycle zero carries no predecessor, every later cycle carries one, and an extension's expired cycle is below the window's cycle.
 
@@ -165,8 +169,10 @@ Every variable-length field is capped, and the cap is checked before the decoder
 | Certificate `tag`            | 32 bytes.                                                                                     |
 | Certificate `nonce`          | 32 bytes.                                                                                     |
 | Extension `holder_nonce`     | 32 bytes.                                                                                     |
-| Write scope                  | 8 path prefixes.                                                                              |
-| One write-scope prefix       | 1 024 bytes.                                                                                  |
+| Write scope                  | 64 entries, and at most 4 096 bytes of postcard encoding.                                     |
+| Plain write-scope entry      | 1 024 bytes.                                                                                  |
+| Write-scope path             | 16 384 bytes, at most 256 components of at most 1 020 bytes each.                             |
+| Owned window                 | 5 120 bytes, body and signature included.                                                     |
 | Capability, line, receipt id | 16 bytes.                                                                                     |
 | Space id, device key, holder | 32 bytes.                                                                                     |
 | Publication root             | 32 bytes.                                                                                     |

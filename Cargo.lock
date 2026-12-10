@@ -2596,6 +2596,7 @@ dependencies = [
 name = "kinhive-protocol"
 version = "0.0.0"
 dependencies = [
+ "blake3",
  "hex",
  "iroh",
  "irpc 1.0.0",

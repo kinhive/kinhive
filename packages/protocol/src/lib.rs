@@ -22,8 +22,9 @@ pub use frozen::{
 };
 pub use id::{SpaceCapability, SpaceId, SpaceIdParseError};
 pub use owned::{
-    AllowAll, DenyKey, DenyView, DeviceCertificate, OwnedWindow, OwnedWindowBody, VerifiedWindow,
-    WindowError, WindowExtension, sign_window, verify_window,
+    AllowAll, DenyKey, DenyView, DeviceCertificate, OwnedWindow, OwnedWindowBody, ScopeEntry,
+    ScopeError, VerifiedWindow, WindowError, WindowExtension, WriteScope, sign_window,
+    verify_window,
 };
 pub use rights::{ReceiptRights, Right, RightsError, WindowRights};
 pub use wire::{MAX_FRAME_SIZE, Outcome, SPACE_ALPN, SpaceErrorCode, StrikeBudget, Verdict};
