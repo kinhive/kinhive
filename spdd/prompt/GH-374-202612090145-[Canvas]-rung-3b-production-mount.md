@@ -30,14 +30,15 @@ Rung 3b mounts the rung-3a Space protocol in the production router. It gives the
 
 The rung is complete when:
 
-1. **Request.** `SpaceRequest` exists with exactly one variant at position 0, `WindowRenew`. It carries the caller's `OwnedWindow` as proof and returns the next window in the same line (A.1).
+1. **Request.** `SpaceRequest` exists with exactly one variant at position 0, `WindowRenew`. It carries the caller's `OwnedWindow` as proof and returns the grant's line set at the next cycle, length 1 in rung 3b (A.1).
 2. **Mount.** `SpaceAcceptLoop<SpaceRequest, SpaceDispatch>` is mounted on `SPACE_ALPN` after the deny snapshot and the issuance store are rebuilt. `AuthHook` manages the ALPN, and control connections are demand-scoped (A.2).
-3. **Deny snapshot.** One read model implements `DenyView`. It is rebuilt before the router accepts connections, updated on the append path, and fails closed. Every grant-removal path closes the peer's line in the same batch (A.3).
-4. **Issuance.** Window-issuance records and K-signed device certificates are stored. The cycle-0 window is minted at grant creation and delivered on the claim path. Renewal is idempotent per `(line, cycle)` (A.3).
+3. **Deny snapshot.** One read model implements `DenyView`. It is rebuilt before the router accepts connections, updated on the append path, and fails closed. Every grant-removal path appends the grant's deny entry in the same batch (A.3).
+4. **Issuance.** Window-issuance records and K-signed device certificates are stored. The cycle-0 window is minted at grant creation and delivered on the claim path. Renewal is idempotent per `(grant_id, epoch, cycle)` (A.3).
 5. **Shadow.** The byte-plane shadow classifies every gate decision as Class A, Class B or agreement, and records the result in a bounded ring exposed as the `space_shadow` diagnostics member. It never changes a fetch outcome (A.4).
 6. **Receipt admission.** `admit_coverage` exists, is tested at crate level and at its call site, and no request presents a receipt (A.5).
 7. **Spec.** `§ Space Control Plane` is added to `specs/authorization.md`, with statements minted when the implementation lands and each bound to a named test. `specs/invariants.md` is regenerated in the same commit (A.6).
-8. **Values.** The five production values live in `AppConfig` with documented defaults. The `permits` value is re-measured by the mount's C2 run, and the `read_deadline` p95 is printed before the value is treated as fixed (A.7).
+8. **Values.** The five production values live in `AppConfig` with documented defaults. The `permits` value is re-measured by the mount's C2 run; `read_deadline` and `strike_limit` are final, and the measured p95 is printed as evidence (A.7).
+9. **Window format.** The amended window carries `grant_id` and `epoch`; the scope is the bounded plain/hashed entry set; an epoch that is not the grant's current one is refused (Task 0).
 
 ---
 
@@ -111,7 +112,7 @@ A.1–A.8 below are decided as well. Each section states the decision, the named
 
 ### A.1 Control-plane requests and append order
 
-Rung 3b allocates exactly one request discriminant on `/kinhive/space/0`: **position 0 is `WindowRenew`**. The request carries the caller's current `OwnedWindow` as its proof and no other field. The response is the next `OwnedWindow` in the same line. Every future request is appended at the next free position and carries `Proof` first. Nothing is renumbered or reused.
+Rung 3b allocates exactly one request discriminant on `/kinhive/space/0`: **position 0 is `WindowRenew`**. The request carries the caller's current `OwnedWindow` as its proof and no other field. The response is the grant's **line set** at the next cycle — a `BoundedVec<OwnedWindow, 64>` — so a permanent position never has to widen its response type later. In rung 3b the set has length 1, because 3b mints one line per grant. Every future request is appended at the next free position and carries `Proof` first. Nothing is renumbered or reused.
 
 These operations are deliberately not allocated in rung 3b:
 
@@ -126,18 +127,18 @@ Rules:
 
 - **Who serves it.** Only a node holding the Space's `K` signing material serves `WindowRenew`. Every other node maps the operation to no right (`required_right` → `None`) and refuses it with `OperationNotImplemented`.
   - `required_right` sees only the operation (`packages/protocol/src/accept.rs:104`), so the mapping is chosen per node.
-  - On an issuing node, a window whose line has no issuance record there (a foreign Space, or a line opened elsewhere) is reset with `ProofRefused` and gets no payload. That way an unknown Space and an invalid proof stay indistinguishable (P-CAP-08, R8 `:457`).
-- **Right required.** `WindowRenew` requires `Fetch`, which every valid window rights set carries, so any live window holder can renew. A closed or denied line is refused with `ProofRefused`.
-- **Idempotence.** Renewal is idempotent per `(line, cycle)`. Presenting cycle `c` returns the window at cycle `c+1` if it has already been issued; otherwise it issues that window once. It never mints past `c+1` and never issues a different window for the same cycle.
+  - On an issuing node, a window whose line has no issuance record there (a foreign Space, a line opened elsewhere, or an `epoch` that is not the grant's current one) is reset with `ProofRefused` and gets no payload. That way an unknown Space and an invalid proof stay indistinguishable (P-CAP-08, R8 `:457`).
+- **Right required.** `WindowRenew` requires `Fetch`, which every valid window rights set carries, so any live window holder can renew. A revoked grant, a stale epoch, a closed line or a denied window is refused with `ProofRefused`.
+- **Idempotence.** Renewal is idempotent per `(grant_id, epoch, cycle)`. Presenting cycle `c` returns the whole line set at cycle `c+1` if it has already been issued; otherwise it issues that set once. It never mints past `c+1`, never issues a different set for the same key, and all lines of the grant advance in lockstep.
 - **Expiry.** An expired window is not renewable. Extension after dormancy is a later operation and is deliberately not burned.
 - **Error codes.** No new error code is allocated; the five rung-3a codes cover the request.
-- **First window.** The first window (cycle 0) is minted at grant creation on the owner. It is delivered on the existing authenticated claim path, `EntitlementClaimResponse` (`packages/backend/src/protocol/entitlement_claim.rs:73`), the path that already binds the grantee and whitelists the joiner.
+- **First window.** The first window (cycle 0) is minted at grant creation on the owner. It is delivered on the existing authenticated claim path, `EntitlementClaimResponse` (`packages/backend/src/protocol/entitlement_claim.rs:73`), the path that already binds the grantee and whitelists the joiner. In 3b one line is minted per grant, so the claim carries one window.
   - It travels as a new optional field, so an older joiner ignores it.
   - A re-claim of an existing grant mints nothing and returns the line's newest window.
   - The local join path stores the same artefact from the join outcome.
   - The Space ALPN never issues a first window, because a peer must hold one before it can connect.
-- **Window contents.** Expiry follows the P-CAP-24 default of three months (R8 `:473`), capped at the line policy's date. Rights follow the grant: Read gives `{Fetch, Read}`, and Write gives `{Fetch, Read, Write}` with the write scope in § Owner answers 1: at most 64 entries in at most 4096 encoded bytes, a plain entry of at most 1024 bytes or a hashed entry of a `u16` depth plus a 32-byte chain hash. A whole-Space scope is the single hashed entry at depth 0 (`h_0`, the domain tag). The line policy is `until <date>` when the grant's entitlement expires, and `perpetual` otherwise. Renewal carries rights, scope, `grant_id` and `epoch` forward unchanged, because a line holds one set of rights (R8 `:1710-1725`).
-- **Holder side.** The holder stores its newest window per line. It renews proactively at the two-thirds point (P-CAP-25, R8 `:474`) over a demand-scoped connection. Failed attempts retry on the existing jittered re-dial ladder (`packages/backend/src/backoff.rs`), so no new delay constant is introduced.
+- **Window contents.** Expiry follows the P-CAP-24 default of three months (R8 `:473`), capped at the line policy's date. Rights follow the grant: Read gives `{Fetch, Read}`, and Write gives `{Fetch, Read, Write}` with the write scope in § Owner answers 1: at most 64 entries in at most 4096 encoded bytes, a plain entry of at most 1024 bytes or a hashed entry of a `u16` depth plus a 32-byte chain hash. The whole window is bounded by `MAX_WINDOW_BYTES` (A.8). A whole-Space scope is the single hashed entry at depth 0 (A.8; Canvas derivation). The line policy is `until <date>` when the grant's entitlement expires, and `perpetual` otherwise. Renewal carries rights, scope, `grant_id` and `epoch` forward unchanged, because a line holds one set of rights (R8 `:1710-1725`).
+- **Holder side.** The holder stores its newest window per line; in 3b one line per grant. It renews proactively at the two-thirds point (P-CAP-25, R8 `:474`) over a demand-scoped connection. Failed attempts retry on the existing jittered re-dial ladder (`packages/backend/src/backoff.rs`), so no new delay constant is introduced.
 
 **Alternative rejected:** allocate all four deferred operations now, as stubs returning `OperationNotImplemented`. A permanent positional discriminant would encode an operation before its semantics exist, and a stub is indistinguishable on the wire from an implemented operation that refuses. The rung-3a rule is that an unimplemented operation is refused, not reserved.
 
@@ -149,17 +150,17 @@ sequenceDiagram
     participant I as Issuance store
     H->>O: WindowRenew(proof = window at cycle c)
     O->>O: funnel: required_right = Fetch
-    O->>D: verify_window (cert to K, holder, interval, line, deny)
-    alt denied, closed or unknown line
+    O->>D: verify_window (cert to K, grant, epoch, holder, interval, line, deny)
+    alt revoked grant, stale epoch, denied, closed or unknown line
         O-->>H: reset ProofRefused, no payload
     else verified
-        O->>I: lookup (line, c+1)
+        O->>I: lookup (grant, epoch, c+1)
         alt already issued
-            I-->>O: window c+1
+            I-->>O: line set at c+1
         else not yet issued
-            O->>I: issue c+1 once (same batch as its record)
+            O->>I: issue the set once (same batch as its records)
         end
-        O-->>H: OwnedWindow at cycle c+1
+        O-->>H: BoundedVec<OwnedWindow, 64> at cycle c+1 (length 1 in 3b)
     end
 ```
 
@@ -189,12 +190,12 @@ Mount `SpaceAcceptLoop<SpaceRequest, SpaceDispatch>` in the router builder (`pac
 **Deny-input snapshot.**
 
 - **One read model.** It sits behind the `DenyView` trait (`packages/protocol/src/owned.rs:454`). It is rebuilt from the owner's event store at startup, before the router accepts connections. It is updated in the same `emit_strict` batch that appends the revocation events (`packages/backend/src/store/event_emitter.rs:78`), so a refresh never trails the event that caused it. A load error fails it closed. Production never uses `AllowAll`.
-- **Entries.** Entries are `DenyKey`s (`packages/protocol/src/owned.rs:444`): a closed grant (`grant_id`), a closed grant line (line id), a revoked window (capability id) and a retired owner device (device key). The snapshot also carries each grant's current `epoch`, so a window at an older epoch is refused. There is also a NodeId projection for the byte-plane shadow (A.4), labelled by input.
-- **Grant removal.** Every existing grant-removal path that removes a peer's grant for a Space appends one grant entry (`grant_id`) to the snapshot in the same event batch; a per-line removal appends the line id instead. This is the batch rule AUTH-043 already carries (`specs/authorization.md:118`).
+- **Entries.** Entries are `DenyKey`s (`packages/protocol/src/owned.rs:444`): a closed grant (`grant_id`), a closed grant line (line id), a revoked window (capability id) and a retired owner device (device key). The snapshot also carries each grant's current `epoch`, so a window whose epoch is not current is refused. There is also a NodeId projection for the byte-plane shadow (A.4), labelled by input.
+- **Grant removal.** Every existing grant-removal path that removes a peer's grant for a Space appends one grant entry (`grant_id`) to the snapshot in the same event batch. No rung-3b path emits a line entry; lines are not user-facing. This is the batch rule AUTH-043 already carries (`specs/authorization.md:118`).
 - **Device entries.** No rung-3b path emits a device deny entry. The device-key input exists for the verifier and for the later owner-device retirement lifecycle.
 - **Growth law.**
-  - There is one line entry per closed line. It is pruned once the last issued window of that line has expired (P-CAP-28, R8 `:477`).
-  - There is one grant entry per revoked grant, and one current-epoch row per active grant. A grant entry is pruned once every line of that grant has expired; the epoch row drops with the grant.
+  - There is one line entry per closed line. It is pruned once the last issued window's `expiry + skew` has passed, because the verifier accepts a window until then (P-CAP-28, R8 `:477`; WIRE.md § Artefacts).
+  - There is one grant entry per revoked grant, and one current-epoch row per active grant. A grant entry is pruned once every line of that grant has expired plus `skew`; the epoch row drops with the grant.
   - Device entries persist while a device is retired.
   - Only the owner's own revocation events add entries, and each maps to a grant that existed.
   - A failed rebuild refuses startup (fail closed), matching `rebuild_blob_share_index`.
@@ -203,17 +204,18 @@ Mount `SpaceAcceptLoop<SpaceRequest, SpaceDispatch>` in the router builder (`pac
 
 **Window-issuance records.**
 
-- **Rows.** There is one row per issued window: anchor, holder, rights, write scope (plaintext entries for UI and audit, plus the signed entries), `grant_id`, `epoch`, line id, cycle, capability id, `not_before`, `expiry`, predecessor, line policy (`perpetual` or `until <date>`) and the signed artefact.
+- **Rows.** There is one row per issued window: anchor, holder, rights, write scope (the signed entries only), `grant_id`, `epoch`, line id, cycle, capability id, `not_before`, `expiry`, predecessor, line policy (`perpetual` or `until <date>`) and the signed artefact.
+- **Grant record.** The grant record holds the plaintext scope once, for UI and audit; window rows keep only the signed entries (A.8). The plaintext is never copied per window row.
 - **Device certificates.** There is one device certificate per `(Space, endpoint key)`, signed by `K` (owner answer 3, 2026-12-10), provisioned on first issue and stored with the records. A node that cannot obtain `K`'s signing material (it holds only a Read capability) does not issue.
 - **Derived state.** `active`, `dormant` and `closed` are derived from the records plus the deny snapshot. There is no line-state row (P-CAP-29, R8 `:478`).
 - **Retention.** Expired windows are kept 90 days by default and then archived out of hot state (P-CAP-29).
-- **Idempotence.** There is at most one window per `(line, cycle)`. Concurrent renewals serialise on the line, and a re-request returns the already-issued window.
+- **Idempotence.** There is at most one line set per `(grant_id, epoch, cycle)`. Concurrent renewals serialise on the grant, and a re-request returns the already-issued set.
 - **Growth.** Growth is bounded by cycles, not requests. The minimum window (7 days) bounds a line to about 52 cycles per year, and retention bounds the total.
-- **Event sourcing.** Records are event-sourced. They live on a per-line stream with issued and closed events, plus a device-certificate event; the names are the implementation's choice. A reducer and a projection follow the house pattern.
+- **Event sourcing.** Records are event-sourced. They live on a per-grant stream with issued and closed events, plus a device-certificate event; the names are the implementation's choice. A reducer and a projection follow the house pattern.
 
 **Alternatives rejected:**
 
-- Stateless renewal from the presented window alone. It cannot refuse a closed line, cannot prevent two windows in one cycle, and cannot carry the line policy.
+- Stateless renewal from the presented window alone. It cannot refuse a closed line, cannot prevent two line sets in one cycle, and cannot carry the line policy.
 - A stored line-state machine. The state is derivable from records the design keeps anyway.
 
 ### A.4 Byte-plane shadow
@@ -271,16 +273,17 @@ Rung 3b adds one pure admission predicate over the existing receipt verifier: `a
 
 A new section `## § Space Control Plane` goes in `specs/authorization.md`, inserted between `§ Defence-in-Depth Layers` (`specs/authorization.md:306`) and `§ Directional Trust Model` (`specs/authorization.md:318`). Its statements are minted from the next free ID after AUTH-043, at implementation time only. Nothing is minted by this Canvas.
 
-| Planned ID (minted when the implementation lands) | Statement                                                                                                                                                                                                                                                                                                                                                                                      | Bound test                                                                                           |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| AUTH-044                                          | Control-plane proof before payload: every `/kinhive/space/0` control stream carries an owned window first. It verifies (certificate to `K`, holder = TLS peer, interval with skew, line shape, deny inputs, required right) before any handler runs or any payload byte leaves.                                                                                                                | `space_control_plane.rs`: `refused_window_reaches_no_handler_and_sends_no_payload`                   |
-| AUTH-045                                          | An operation no implemented variant consumes is refused with `OperationNotImplemented`; a verified right is never stored as session authority beyond the request it admitted.                                                                                                                                                                                                                  | `space_control_plane.rs`: `renewal_on_a_non_issuing_node_is_not_implemented`                         |
-| AUTH-046                                          | Renewal issues at most one window per `(line, cycle)`, only to the line's holder, and never for a closed line; a closed line never reopens.                                                                                                                                                                                                                                                    | `space_control_plane.rs`: `renewal_is_idempotent_per_line_and_cycle`, `closed_line_is_never_renewed` |
-| AUTH-047                                          | The byte-plane shadow computes the target rule beside the projected-grant gate, records Class A/B disagreements with their input label, and never alters the gate's outcome.                                                                                                                                                                                                                   | `blob_auth_security.rs`: the three A.4 fixtures                                                      |
-| AUTH-048                                          | A frozen receipt is admitted only to the coverage exchange's admission predicate, verified offline against the expected `(K, R)`; it is never presented on the byte plane.                                                                                                                                                                                                                     | crate `admit_coverage_*` tests and `space_control_plane.rs`: `receipt_is_refused_at_dispatch`        |
-| AUTH-049                                          | A write scope is a bounded set of entries: a plain canonical path prefix of at most 1024 bytes, or a depth plus a 32-byte chain hash that names any legal path exactly; a window carries at most 64 entries in at most 4096 encoded bytes, and a whole-Space scope is the depth-0 entry. A line carries `grant_id` and `epoch`; a window whose epoch is older than the current one is refused. | crate scope and epoch tests; `space_control_plane.rs`: `stale_epoch_is_refused`                      |
+| Planned ID (minted when the implementation lands) | Statement                                                                                                                                                                                                                                                                                                         | Bound test                                                                                                                                                                                                                                              |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AUTH-044                                          | Control-plane proof before payload: every `/kinhive/space/0` control stream carries an owned window first. It verifies (certificate to `K`, grant, epoch, holder = TLS peer, interval with skew, line shape, deny inputs, required right) before any handler runs or any payload byte leaves.                     | `space_control_plane.rs`: `refused_window_reaches_no_handler_and_sends_no_payload`                                                                                                                                                                      |
+| AUTH-045                                          | An operation no implemented variant consumes is refused with `OperationNotImplemented`; a verified right is never stored as session authority beyond the request it admitted.                                                                                                                                     | `space_control_plane.rs`: `renewal_on_a_non_issuing_node_is_not_implemented`                                                                                                                                                                            |
+| AUTH-046                                          | Renewal issues at most one line set per `(grant_id, epoch, cycle)`, only to the grant's holder, and never for a revoked grant, a stale epoch or a closed line; neither the grant nor the line reopens.                                                                                                            | `space_control_plane.rs`: `renewal_is_idempotent_per_grant_epoch_cycle`, `closed_line_is_never_renewed`                                                                                                                                                 |
+| AUTH-047                                          | The byte-plane shadow computes the target rule beside the projected-grant gate, records Class A/B disagreements with their input label, and never alters the gate's outcome.                                                                                                                                      | `blob_auth_security.rs`: the three A.4 fixtures                                                                                                                                                                                                         |
+| AUTH-048                                          | A frozen receipt is admitted only to the coverage exchange's admission predicate, verified offline against the expected `(K, R)`; it is never presented on the byte plane.                                                                                                                                        | crate `admit_coverage_*` tests and `space_control_plane.rs`: `receipt_is_refused_at_dispatch`                                                                                                                                                           |
+| AUTH-049                                          | A write scope is a bounded set of entries: a plain canonical path prefix of at most 1024 bytes, or a `u16` depth plus a 32-byte chain hash that covers the subtree rooted at exactly that path; a window carries at most 64 entries in at most 4096 postcard bytes, and a whole-Space scope is the depth-0 entry. | `scope_over_64_entries_or_4096_bytes_is_rejected_before_allocation`, `plain_entry_over_1024_bytes_is_rejected`, `plain_prefix_matches_on_component_boundary_only`, `hashed_entry_covers_exactly_its_subtree`, `depth_zero_entry_covers_the_whole_space` |
+| AUTH-050                                          | A grant carries `grant_id` and `epoch`; revoking a grant is one deny entry by `grant_id`, and a window whose epoch is not the grant's current epoch is refused.                                                                                                                                                   | `stale_epoch_is_refused`, `unknown_grant_is_refused`, `revoked_grant_denies_every_line`                                                                                                                                                                 |
 
-- The test names above are the implementation's targets. They are not existing tests.
+- The test names above are the implementation's targets. They are not existing tests. AUTH-049 and AUTH-050 bind the Task 0 crate tests; all IDs are minted in Task 8.
 - Crate-level tests carry a `Spec:` line naming `specs/authorization.md`, the new section heading and the bracketed statement ID, the shape `packages/backend/src/services/revocation_service.rs:7` already uses for AUTH-041; backend tests do likewise. The new backend test file is `packages/backend/tests/space_control_plane.rs`; the shadow extends `packages/backend/tests/blob_auth_security.rs`.
 - The `WIRE.md § "Admission"` spec headers of `packages/protocol/tests/space_accept_loop.rs` (`:1-7`) are replaced with the new section, a change 3A deferred to this rung.
 - Run `node scripts/check-invariants.mjs --write` in the same commit as the spec edit (`scripts/check-invariants.mjs:35`), because the generated `specs/invariants.md` copies the statement text. `pnpm check:spec-links` stays green; protocol tests are scanned as test files (`scripts/check-invariants.mjs:224`, `scripts/check-spec-links.sh:28`, `:57-75`).
@@ -293,7 +296,7 @@ A new section `## § Space Control Plane` goes in `specs/authorization.md`, inse
 | Constant        | Value | Derivation and measurement                                                                                                                                                                                                                                                 |
 | --------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `permits`       | 2     | C2 budget 128 MB minus the measured C2 peak 89.5 MB leaves 38.5 MB; 2 × 16 MiB = 32 MiB fits, 3 × 16 MiB = 48 MiB does not. Re-measured by the mount's C2 run (baseline → after → growth, sampled on a node process); if headroom falls below 32 MiB the value drops to 1. |
-| `read_deadline` | 10 s  | Final (owner answer 2, 2026-12-10). Set from the measured p95 control-plane RTT on the two-host deployment (≥ 5 × p95, floor 5 s, ceiling 30 s); the implementation prints the measured p95 as evidence.                                                                   |
+| `read_deadline` | 10 s  | Final at 10 s (owner answer 2, 2026-12-10). The value was derived from the measured p95 control-plane RTT on the two-host deployment (≥ 5 × p95, floor 5 s, ceiling 30 s); the implementation prints the measured p95 as evidence, not as a trigger.                       |
 | `strike_limit`  | 6     | 6 × 10 s = 60 s worst-case permit hold before close.                                                                                                                                                                                                                       |
 | `decode_limit`  | 32    | 4 × `strike_limit` plus headroom for a newer peer's unknown discriminants; FRAME-1 tolerance.                                                                                                                                                                              |
 | `skew`          | 300 s | 5 min, under 0.05 % of the 7-day minimum window; covers clock drift. Not a memory constant.                                                                                                                                                                                |
@@ -305,13 +308,43 @@ A new section `## § Space Control Plane` goes in `specs/authorization.md`, inse
 
 **Alternative named:** `permits = 1` (16 MiB, 22.5 MB headroom). It is safe, but it serialises two peers, and one quiet connection then delays a valid request by a full deadline. It is rejected unless the measurement forces it.
 
-### A.8 The encoding constants — answered
+### A.8 The amended window format
 
-The rung-3a constants were confirmed by the owner on 2026-12-10, except the write scope, which is replaced by the answer in § Owner answers. Rung 3b builds on the amended format: ids, keys, signatures, seconds, tags, the 12-month maximum and the 16 MiB frame are as shipped; the write scope is the bounded plain/hashed entry set, and the window carries `grant_id` and `epoch`. The format amendment is its own protocol PR before Task 3.
+The owner's answer in § Owner answers 1 replaces the rung-3a scope and adds `grant_id`/`epoch`; the other constants are as shipped. This section records the Canvas derivations and the Task 0 proposals; it is not a second source of owner words.
 
----
+**Canvas derivations.**
+
+- The whole-Space scope is the single hashed entry at depth 0 (`h_0`). The empty component sequence is the root; the encoding has one canonical form: an empty plain prefix is rejected at decode, and a depth-0 entry whose hash is not `h_0` is malformed. Issuance emits it as the sole entry for a whole-Space grant.
+- `MAX_WINDOW_BYTES`: the fixed field maximum is about 578 bytes (anchor, holder, the certificate's own fields, the ids, the timestamps, the predecessor and the extension option, the window signature) plus 4096 bytes of scope plus the scope framing. The proposed cap is 5120 bytes (5 KiB), asserted by a test and recorded on #374. The claim payload cap is 64 KiB (`packages/backend/src/protocol/entitlement_claim.rs:56`), so one maximal window fits; a full 64-line set does not, which is why 3b mints one line per grant.
+- 3b mints one line per grant and renews the set of length 1; multi-line issuance and delivery are rung 4.
+- Epoch: `u64`, starts at 0; no rung-3b path bumps it; the verifier accepts only `epoch == current`. The owner's "older" is read as "not current": a newer epoch cannot be valid because the grant's current epoch is the latest, and an unknown grant is refused. A window that has gone stale cannot renew; the re-issue path after an edit is rung 4.
+- The format amendment is its own protocol PR (Task 0) before the mount; this Canvas is not that PR.
+
+**Chain-hash proposal for Task 0 (confirm on that PR).**
+
+- `H`: BLAKE3-256 (a direct dependency; already in the lock) or SHA-256.
+- `len`: `u32` little-endian.
+- Components: canonical wire components — UTF-8, non-empty, no `.`/`..`, no NUL, `/` separators, no normalization beyond the wire grammar.
+- Maximum depth: 256, the sync path bound.
+- `h_0 = H("kinhive/write-scope/v1")` or the tag bytes; whether `h_0` binds the anchor is an option. The owner's word was "fixed"; a fixed value gives the same hash for the same path in every Space, so a guessable name can be brute-forced. Do not describe hashed entries as confidential.
+- Coverage: a hashed entry covers the subtree rooted at exactly that path; a plain entry matches on component boundaries only (`/a/b` never covers `/a/bc`); the verifier checks `(i, h_i)` for every depth `i` from 0 to the request path's depth.
+- Version: the window stays version 1, amended in place at birth — pre-release, no peers, and WIRE.md's "adding a field requires a new version" is satisfied because the field set is fixed from the first release.
 
 ## S — Steps / Tasks
+
+### Task 0 — Format amendment (its own protocol PR)
+
+**Prerequisite of Tasks 2–4.** The issue is filed when this Canvas is approved; the PR lands before the mount.
+
+- **Files:** `packages/protocol/src/owned.rs`, `packages/protocol/src/bounded.rs` (a scope type), `packages/protocol/WIRE.md`, `packages/protocol/tests/space_accept_loop.rs` (fixtures).
+- **Fields:** add `grant_id: [u8; 16]` and `epoch: u64` to the window body. Epoch starts at 0 and no rung-3b path bumps it; the verifier accepts only `epoch == current`, and an unknown grant, an older epoch or a newer epoch is `ProofRefused` (fail closed, P-CAP-08).
+- **Scope:** a tagged union of entries, at most 64 entries and at most 4096 postcard bytes, checked before allocation; a plain entry is a canonical path prefix of at most 1024 bytes; a hashed entry is a `u16` depth plus a 32-byte chain hash, required above 1024 bytes and allowed for any entry. `MAX_WINDOW_BYTES` is computed as the fixed field maximum plus 4096 plus scope framing (5 KiB proposed) and asserted by a test.
+- **Chain hash:** implement the A.8 proposal for `H`, `len`, components, maximum depth, `h_0` and coverage, after the values are confirmed on this PR.
+- **Deny:** `DenyKey::Grant([u8; 16])` and `DenyView::current_epoch(grant_id) -> Option<u64>` (or an epoch argument to `verify_window`); `VerifiedWindow::covers(path)` replaces the plaintext `write_scope()` accessor.
+- **WIRE.md:** the owned-window field list and the Bounds rows for the scope.
+- **Version:** v1 amended in place at birth (A.8).
+- **Tests:** `scope_over_64_entries_or_4096_bytes_is_rejected_before_allocation`, `plain_entry_over_1024_bytes_is_rejected`, `plain_prefix_matches_on_component_boundary_only`, `hashed_entry_covers_exactly_its_subtree`, `depth_zero_entry_covers_the_whole_space`, `stale_epoch_is_refused`, `unknown_grant_is_refused`.
+- **Completion:** the crate encodes and verifies the amended format, and these tests pass.
 
 ### Task 1 — Production values in `AppConfig`
 
@@ -323,24 +356,24 @@ The rung-3a constants were confirmed by the owner on 2026-12-10, except the writ
 ### Task 2 — Deny-input snapshot
 
 - **Files:** a new deny-snapshot model under `packages/backend/src/store/`; `packages/backend/src/store/event_emitter.rs` (refresh step); `packages/backend/src/services/revocation_service.rs` (removal batch); `packages/backend/src/startup.rs` (rebuild before `:258`).
-- **Shape:** an in-memory `DenyView` implementation keyed by `DenyKey`, plus the NodeId projection labelled `input=revocation-projection`. It is rebuilt from the event store after the projection caches (`packages/backend/src/startup.rs:213`), and a failed rebuild returns an error. Every grant removal appends the line-closed event in the same `emit_strict` batch. Pruning follows P-CAP-28.
-- **Tests:** `deny_snapshot_rebuild_failure_refuses_startup`, `grant_removal_closes_the_line_in_the_same_batch`, `closed_line_entry_is_pruned_after_its_last_window_expires`.
-- **Completion:** no production path constructs `AllowAll`, and every removal path closes the line.
+- **Shape:** an in-memory `DenyView` implementation keyed by `DenyKey`, plus the NodeId projection labelled `input=revocation-projection` and the grant-epoch lookup from Task 0. It is rebuilt from the event store after the projection caches (`packages/backend/src/startup.rs:213`), and a failed rebuild returns an error. Every grant removal appends the grant-closed event and its `grant_id` deny entry in the same `emit_strict` batch. Pruning follows P-CAP-28 with the skew allowance.
+- **Tests:** `deny_snapshot_rebuild_failure_refuses_startup`, `grant_removal_denies_the_grant_in_the_same_batch`, `revoked_grant_entry_is_pruned_after_its_last_window_expires`, `closed_line_entry_is_pruned_after_its_last_window_expires`, `grant_epoch_is_carried_by_the_snapshot`.
+- **Completion:** no production path constructs `AllowAll`, and every removal path denies the grant.
 
 ### Task 3 — Issuance records, cycle-0 delivery, holder storage
 
-**Prerequisite:** the write-scope, line-identity and deny-input amendment (its own protocol PR; see § Owner answers 1). Task 3 mints cycle-0 windows in the amended format.
+**Prerequisite:** Task 0. Task 3 mints cycle-0 windows in the amended format, one line per grant.
 
 - **Files:** a reducer under `packages/backend/src/domain/` and a projection under `packages/backend/src/store/`; a window service under `packages/backend/src/services/`; `packages/backend/src/protocol/entitlement_claim.rs`; `packages/backend/src/services/invite_service.rs` and `packages/backend/src/services/join_service.rs` (holder side).
-- **Shape:** issuance records and device certificates as described in A.3. The cycle-0 window is minted in the same batch as the grant's creation on the claim path and returned in a new optional field of `EntitlementClaimResponse`. A re-claim returns the newest window and mints nothing. The local join path stores the same artefact. The holder appends the window to its own event store, with a newest-window-per-line projection.
-- **Tests:** `grant_creation_mints_cycle_zero_once`, `claim_response_carries_the_window_and_old_joiners_ignore_it`, `largest_window_fits_the_claim_payload_cap`, `read_only_node_does_not_issue`, `local_join_stores_the_same_window`.
-- **Completion:** every new grant has a cycle-0 window on both sides.
+- **Shape:** issuance records and device certificates as described in A.3, with the plaintext scope stored once on the grant record. The cycle-0 window is minted in the same batch as the grant's creation on the claim path and returned in a new optional field of `EntitlementClaimResponse`. A re-claim returns the newest window and mints nothing. The local join path stores the same artefact. The holder appends the window to its own event store, with a newest-window-per-line projection. One maximal window (about 4.7 KiB) fits the 64 KiB claim payload; multi-line delivery waits for rung 4.
+- **Tests:** `grant_creation_mints_cycle_zero_once`, `claim_response_carries_the_window_and_old_joiners_ignore_it`, `largest_window_fits_the_claim_payload_cap`, `read_only_node_does_not_issue`, `local_join_stores_the_same_window`, `grant_record_keeps_the_plaintext_scope_once`.
+- **Completion:** every new grant has one line and a cycle-0 window on both sides.
 
 ### Task 4 — `SpaceRequest`, `WindowRenew`, `SpaceDispatch`, holder renewal
 
-- **Files:** a new request module in `packages/protocol/src/` (position 0 `WindowRenew`, response `OwnedWindow`); `packages/protocol/WIRE.md` (Status `:5` and a requests table); a new `SpaceDispatch` in `packages/backend/src/protocol/`; the window service from Task 3, plus the holder renewal driver.
-- **Shape:** `required_right` returns `Some(Fetch)` on an issuing node and `None` elsewhere. The handler serialises on the line, returns `c+1` if it already exists, and otherwise issues it once. An unknown line gets `ProofRefused` with no payload. The holder renews at the two-thirds point, demand-scoped, retrying on the jittered ladder.
-- **Tests:** crate `window_renew_is_position_zero`; backend `renewal_is_idempotent_per_line_and_cycle`, `closed_line_is_never_renewed`, `expired_window_is_not_renewable`, `renewal_on_a_non_issuing_node_is_not_implemented`, `unknown_line_is_refused_like_a_bad_proof`, `holder_renews_at_two_thirds_with_jitter`.
+- **Files:** a new request module in `packages/protocol/src/` (position 0 `WindowRenew`, response `BoundedVec<OwnedWindow, 64>`); `packages/protocol/WIRE.md` (Status `:5` and a requests table); a new `SpaceDispatch` in `packages/backend/src/protocol/`; the window service from Task 3, plus the holder renewal driver.
+- **Shape:** `required_right` returns `Some(Fetch)` on an issuing node and `None` elsewhere. The handler serialises on the grant, returns the whole set at `c+1` if it already exists, and otherwise issues it once. A revoked grant, a stale epoch or an unknown line gets `ProofRefused` with no payload. The holder renews at the two-thirds point, demand-scoped, retrying on the jittered ladder; in 3b the set has length 1.
+- **Tests:** crate `window_renew_is_position_zero`; backend `renewal_is_idempotent_per_grant_epoch_cycle`, `renewal_returns_the_whole_line_set`, `closed_line_is_never_renewed`, `expired_window_is_not_renewable`, `renewal_on_a_non_issuing_node_is_not_implemented`, `unknown_line_is_refused_like_a_bad_proof`, `stale_epoch_is_refused`, `holder_renews_at_two_thirds_with_jitter`.
 - **Completion:** the A.1 sequence holds end to end on two nodes.
 
 ### Task 5 — Mount and `AuthHook`
@@ -366,8 +399,8 @@ The rung-3a constants were confirmed by the owner on 2026-12-10, except the writ
 
 ### Task 8 — Spec section and gates
 
-- **Files:** `specs/authorization.md`, `specs/invariants.md` (generated), the `packages/protocol/tests/space_accept_loop.rs` header, and the `packages/protocol/WIRE.md` Status.
-- **Shape:** as in A.6, with all edits in the same commit. `frozen_receipt_is_refused_at_dispatch_in_rung_3a` may lose its rung narration when it is bound.
+- **Files:** `specs/authorization.md`, `specs/invariants.md` (generated), the `packages/protocol/tests/space_accept_loop.rs` header, and `packages/protocol/WIRE.md` (Status and § Admission).
+- **Shape:** as in A.6, with all edits in the same commit. Add one sentence to `WIRE.md` § Admission: control connections are demand-scoped; an idle connection collects one strike per read deadline and closes at the strike limit. AUTH-049 and AUTH-050 bind the Task 0 crate tests. `frozen_receipt_is_refused_at_dispatch_in_rung_3a` may lose its rung narration when it is bound.
 - **Tests:** every statement names its bound test, and `pnpm check:spec-links` passes.
 - **Completion:** the invariant index is fresh, and no `Spec:` line points at `WIRE.md § "Admission"`.
 
@@ -375,22 +408,23 @@ The rung-3a constants were confirmed by the owner on 2026-12-10, except the writ
 
 | Requirement          | Tasks | Proving tests                                                                                                   |
 | -------------------- | ----- | --------------------------------------------------------------------------------------------------------------- |
-| R1 request           | 4     | `window_renew_is_position_zero`, `renewal_is_idempotent_per_line_and_cycle`                                     |
+| R1 request           | 4     | `window_renew_is_position_zero`, `renewal_is_idempotent_per_grant_epoch_cycle`                                  |
 | R2 mount             | 5     | `refused_window_reaches_no_handler_and_sends_no_payload`, `strict_mode_rejects_a_non_whitelisted_window_holder` |
-| R3 deny snapshot     | 2     | `deny_snapshot_rebuild_failure_refuses_startup`, `grant_removal_closes_the_line_in_the_same_batch`              |
+| R3 deny snapshot     | 2     | `deny_snapshot_rebuild_failure_refuses_startup`, `grant_removal_denies_the_grant_in_the_same_batch`             |
 | R4 issuance          | 3, 4  | `grant_creation_mints_cycle_zero_once`, `closed_line_is_never_renewed`                                          |
 | R5 shadow            | 6     | the three A.4 fixtures                                                                                          |
 | R6 receipt admission | 7     | `admit_coverage_refuses_a_foreign_root`, `receipt_is_refused_at_dispatch`                                       |
 | R7 spec              | 8     | `pnpm check:spec-links`, `check-invariants` freshness                                                           |
 | R8 values            | 1, 5  | config defaults test, C2 run                                                                                    |
+| R9 window format     | 0     | `stale_epoch_is_refused`, `depth_zero_entry_covers_the_whole_space`                                             |
 
 ---
 
 ## O — Out of Scope
 
-Each item names where it belongs. The write-scope and line-identity amendment is a prerequisite, not out of scope: its own protocol PR before Task 3 (Owner answers 1).
+Each item names where it belongs. The format amendment is Task 0: a prerequisite, not out of scope.
 
-- **Rung 4 / #451.** Head subscription and quorum read, the signed-head chain and the manifest log; key release and write submission; restricting issuance to certified owner devices (P-CAP-35); rights changes on an existing grant; backfilling windows for grants created before the mount.
+- **Rung 4 / #451.** Head subscription and quorum read, the signed-head chain and the manifest log; key release and write submission; restricting issuance to certified owner devices (P-CAP-35); any grant edit (epoch bump), atomic line-set re-issuance after an edit and its delivery to the holder; requests that present a path; cross-line moves and the two-window proof shape; backfilling windows for grants created before the mount.
 - **Elsewhere:**
   - Catalog admission: #308. Content view: #212.
   - The coverage-report request, its constants, the union view and sole-holder alerts: #603.
@@ -405,7 +439,7 @@ Each item names where it belongs. The write-scope and line-identity amendment is
 ## N — Norms
 
 - Follow `spdd/template/backend-norms.md` and `.github/instructions/backend.instructions.md`. Services follow `.github/instructions/services.instructions.md`, so no HTTP type enters a service.
-- Event sourcing: issuance, line closure and holder storage go through `emit_strict`, pure reducers and projections. Removal stays funnelled through the revocation service.
+- Event sourcing: issuance, grant closure and holder storage go through `emit_strict`, pure reducers and projections. Removal stays funnelled through the revocation service.
 - The protocol crate imports no axum, rusqlite, iroh-docs, iroh-blobs or app domain type.
 - Every retry or re-dial delay carries jitter, using the existing ladder.
 - Code comments describe current behaviour, not rung history.
@@ -424,25 +458,34 @@ Each item names where it belongs. The write-scope and line-identity amendment is
 - No discriminant is allocated beyond position 0.
 - No spec ID is minted before its test exists.
 - AUTH-006/007 are untouched.
-- No constant is introduced beyond A.7, the rung-3a artefacts as amended by Owner answers 1, and the R8 values cited by ID.
+- No constant is introduced beyond A.7, the rung-3a artefacts as amended by Task 0's confirmed proposals, and the R8 values cited by ID. No derived format constant (`MAX_WINDOW_BYTES`, the chain-hash parameters) is invented outside Task 0.
 
 ### Verification
 
-| Command                                                                  | Evidence                                                                      |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check`    | Clean                                                                         |
-| `cargo clippy --workspace --tests -- -D warnings`                        | Clean                                                                         |
-| `cargo test -p kinhive-protocol`                                         | Crate tests, including `admit_coverage_*` and `window_renew_is_position_zero` |
-| `pnpm test:backend`                                                      | `space_control_plane.rs` and the extended `blob_auth_security.rs` are green   |
-| `node scripts/check-invariants.mjs --write` then `pnpm check:spec-links` | Index fresh, every ID bound                                                   |
-| `scripts/e2e-peers.sh run c2 --peers 51`                                 | Peak inside 128 MB; `permits` headroom recorded on #374                       |
+| Command                                                                  | Evidence                                                                                                    |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `cargo fmt --manifest-path packages/backend/Cargo.toml --all --check`    | Clean                                                                                                       |
+| `cargo clippy --workspace --tests -- -D warnings`                        | Clean                                                                                                       |
+| `cargo test -p kinhive-protocol`                                         | Crate tests, including `admit_coverage_*`, `window_renew_is_position_zero` and the Task 0 scope/epoch tests |
+| `pnpm test:backend`                                                      | `space_control_plane.rs` and the extended `blob_auth_security.rs` are green                                 |
+| `node scripts/check-invariants.mjs --write` then `pnpm check:spec-links` | Index fresh, every ID bound                                                                                 |
+| `scripts/e2e-peers.sh run c2 --peers 51`                                 | Peak inside 128 MB; `permits` headroom recorded on #374                                                     |
 
 ---
 
 ## Owner answers (2026-12-10)
 
-1. **Encoding constants (D8).** Confirmed as shipped: ids 16 B, keys and holders 32 B, signatures 64 B, `u64` seconds, domain tags `kinhive/owner-device/v1`, `kinhive/owned-window/v1` and `kinhive/window-extension/v1`, the 12-month maximum of 31 622 400 s, and the 16 MiB frame. **The write scope is replaced.** A window carries at most 64 entries in at most 4096 encoded bytes, plus a fixed header and signature of at most 128 bytes. A plain entry is a canonical path prefix of at most 1024 bytes; a hashed entry is a depth (`u16`) plus a 32-byte chain hash `h_i = H(h_{i-1} ‖ len ‖ component_i)` over canonical components with `h_0` a fixed domain tag, required above 1024 bytes and allowed for any entry. A whole-Space scope is the single hashed entry at depth 0. A grant is the user-facing object: a stable `grant_id`, an `epoch`, at most 64 lines, one expiry and one revocation; a line is a wire object carrying `grant_id` and `epoch`. Revoking a grant is one deny entry by `grant_id`; a verifier rejects a line whose epoch is older than the current one; every edit bumps the epoch; the line set renews atomically. A request presents the window of the line covering the path it touches; a cross-line move presents at most two windows of the same grant and epoch. Plaintext paths stay in the grant record; a window carries hashes only for hashed entries. **Unblocks:** freezing `WIRE.md` at the mount. The format amendment is its own protocol PR before Task 3.
+1. **Encoding constants (D8).** Confirmed as shipped: ids 16 B, keys and holders 32 B, signatures 64 B, `u64` seconds, domain tags `kinhive/owner-device/v1`, `kinhive/owned-window/v1` and `kinhive/window-extension/v1`, the 12-month maximum of 31 622 400 s, and the 16 MiB frame.
+   - **Write scope replaced.** A window carries at most 64 entries in at most 4096 encoded bytes. The 4096-byte bound covers the scope's postcard encoding; the whole window is bounded by a computed `MAX_WINDOW_BYTES` (A.8). A plain entry is a canonical path prefix of at most 1024 bytes. A hashed entry is a depth (`u16`) plus a 32-byte chain hash `h_i = H(h_{i-1} ‖ len ‖ component_i)` over canonical components with `h_0` a fixed domain tag, required above 1024 bytes and allowed for any entry.
+   - **Grant and line.** A grant is the user-facing object: a stable `grant_id`, an `epoch`, at most 64 lines, one expiry and one revocation; a line is a wire object carrying `grant_id` and `epoch`. Revoking a grant is one deny entry by `grant_id`; a verifier rejects a line whose epoch is older than the current one; every edit bumps the epoch; the line set renews atomically.
+   - **Requests.** A request presents the window of the line covering the path it touches; a cross-line move presents at most two windows of the same grant and epoch.
+   - **Plaintext paths** stay in the grant record; a window carries hashes only for hashed entries.
+   - **Unblocks:** freezing `WIRE.md` at the mount.
+   - _Canvas derivations, not owner words:_ the whole-Space depth-0 entry, `MAX_WINDOW_BYTES`, the chain-hash parameters, one line per grant in 3b and the amendment's own PR are recorded in A.8 and Task 0.
 
 2. **Idle-timeout strike and timeout reset.** Answered (a). Demand-scoped connections: a client opens a connection, performs its exchange and closes it; the server holds no keepalive request and no server-initiated subscription in rung 3b. An idle connection collects one strike per read deadline and closes at the strike limit. Rung-3a Q1 and Q2 are answered (a) for this scope: an idle timeout counts a strike, and a dropped read future lets the stream finish and counts the strike. `read_deadline = 10 s` and `strike_limit = 6` are final. A future server-initiated subscription reopens the idle rule; it is out of scope here.
 
-3. **Device-certificate signer.** Answered: `K`. The certificate is signed by `K`, as `WIRE.md` says; `root_i` certifies only `K` and never signs a peer's wire (R8 reading rule 3, § 14.1). The local QR/USB ceremony remains a physical-presence requirement, not a change of signer. R8 P-CAP-35's "root" means the chain top, not `root_i`; the note is added there.
+3. **Device-certificate signer.** Answered: `K`.
+   - _Reading:_ the certificate is signed by `K`, as `WIRE.md` says; `root_i` certifies only `K` and never signs a peer's wire (R8 reading rule 3, § 14.1). The local QR/USB ceremony remains a physical-presence requirement, not a change of signer. R8 P-CAP-35's "root" means the chain top, not `root_i`; the note is added there.
+
+These answers close the 3A Canvas Open questions 1, 2, 3 and 5 for rung 3b; Q4 is discharged by § A.6.
