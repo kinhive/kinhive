@@ -454,6 +454,8 @@ mod peer_reducer_tests {
             share_id: "s1".into(),
             capability: "Read".into(),
             entitlement_id: Some("e1".into()),
+            grant_id: kinhive_backend::services::window_service::new_grant_id(),
+            epoch: 0,
         };
         let (new_state, effects) = PeerAccessReducer::reduce(&state, &event).unwrap();
         assert_eq!(new_state.active_grants, 1);
@@ -569,6 +571,8 @@ mod peer_reducer_tests {
                 share_id: "s2".into(),
                 capability: "Read".into(),
                 entitlement_id: None,
+                grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                epoch: 0,
             },
         )
         .unwrap();
@@ -617,12 +621,16 @@ mod peer_reducer_tests {
                 share_id: "s1".into(),
                 capability: "Read".into(),
                 entitlement_id: None,
+                grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                epoch: 0,
             },
             PeerEvent::GrantCreated {
                 node_id: "n1".into(),
                 share_id: "s2".into(),
                 capability: "Write".into(),
                 entitlement_id: None,
+                grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                epoch: 0,
             },
             PeerEvent::AllGrantsRevoked {
                 node_id: "n1".into(),
@@ -1146,6 +1154,8 @@ mod event_emission_coverage_tests {
                 share_id: "share1".into(),
                 capability: "Read".into(),
                 entitlement_id: Some("ent1".into()),
+                grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                epoch: 0,
             },
         );
         assert_eq!(ev.stream_id(), "peer:node789");
@@ -1187,6 +1197,8 @@ mod event_emission_coverage_tests {
                     share_id: "s1".into(),
                     capability: "Read".into(),
                     entitlement_id: Some("e1".into()),
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             ),
         ];
@@ -1353,6 +1365,8 @@ mod event_emission_coverage_tests {
                     share_id: "s1".into(),
                     capability: "Read".into(),
                     entitlement_id: Some("e1".into()),
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             ),
             ticket_event("t1", TicketEvent::Expired),

@@ -117,6 +117,12 @@ impl TestPipelineState {
             expiry_notify: Arc::new(tokio::sync::Notify::new()),
             compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
             blob_reclaim: Arc::new(kinhive_backend::services::blob_reclaim::BlobReclaim::new()),
+            deny_snapshot: Arc::new(
+                kinhive_backend::store::deny_snapshot::DenySnapshot::loaded_empty(),
+            ),
+            grant_locks: kinhive_backend::services::window_service::GrantLocks::default(),
+            space_issuing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            space_shadow: kinhive_backend::space_shadow::SpaceShadow::start().0,
         });
 
         Self {

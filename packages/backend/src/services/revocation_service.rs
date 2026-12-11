@@ -259,6 +259,64 @@ pub async fn apply_side_effects(state: &AppState, removal: &GrantRemoval) {
     }
 }
 
+/// One revoked grant whose record this node holds, with the second its deny
+/// entry may be pruned at.
+struct GrantClosure {
+    grant_id: String,
+    key: [u8; 16],
+    node_id: String,
+    share_id: String,
+    prune_at: u64,
+}
+
+/// The grant closures a removal produces on this node.
+///
+/// A grant with no record (created before the mount) has no window and no deny
+/// entry to write. The prune time is the last issued window's expiry plus the
+/// clock-skew allowance, because the verifier accepts a window until then.
+async fn grant_closures(state: &AppState, removal: &GrantRemoval) -> Vec<GrantClosure> {
+    let now = crate::services::window_service::now_secs();
+    let skew = state.config.space_skew_secs;
+    let mut closures = Vec::new();
+    for grant in &removal.grants {
+        let Ok(Some(projected)) = state
+            .ticket_store
+            .projected_active_peer_grant_for_node_share(&grant.node_id, &grant.share_id)
+            .await
+        else {
+            continue;
+        };
+        let Some(key) = crate::store::window_store::grant_key(&projected.grant_id) else {
+            continue;
+        };
+        let record = state
+            .ticket_store
+            .materialize_grant(&projected.grant_id)
+            .await
+            .ok()
+            .flatten();
+        if record
+            .as_ref()
+            .is_some_and(|record| record.state.is_closed())
+        {
+            continue;
+        }
+        let prune_at = record
+            .as_ref()
+            .and_then(|record| record.state.last_expiry())
+            .map(|expiry| expiry.saturating_add(skew))
+            .unwrap_or_else(|| now.saturating_add(skew));
+        closures.push(GrantClosure {
+            grant_id: projected.grant_id,
+            key,
+            node_id: grant.node_id.clone(),
+            share_id: grant.share_id.clone(),
+            prune_at,
+        });
+    }
+    closures
+}
+
 /// Emit a removal's events and run its side effects.
 ///
 /// `caller_events` are the path's own domain events — a ticket revoked, an
@@ -280,9 +338,32 @@ pub async fn revoke_grants(
     events.extend(events_for_grant_removal(removal, &held_trust));
     events.extend(edge_revocations(state, removal).await);
 
+    // The grant record closes in the same batch as the `GrantRevoked` that
+    // caused it, so the deny entry can never trail the event.
+    let closures = grant_closures(state, removal).await;
+    for closure in &closures {
+        events.push(crate::services::window_service::grant_event(
+            &closure.grant_id,
+            crate::domain::grant_reducer::GrantEvent::Closed {
+                prune_at: closure.prune_at,
+            },
+        ));
+    }
+
     emit_strict(&state.ticket_store, &events)
         .await
         .map_err(|e| AppError::internal(format!("failed to persist revocation events: {e}")))?;
+
+    let now = crate::services::window_service::now_secs();
+    for closure in &closures {
+        state.deny_snapshot.close_grant(
+            closure.key,
+            &closure.node_id,
+            &closure.share_id,
+            closure.prune_at,
+        );
+    }
+    state.deny_snapshot.prune_expired(now);
 
     apply_side_effects(state, removal).await;
     Ok(())

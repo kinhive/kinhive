@@ -9,3 +9,4 @@ pub mod reshare_service;
 pub mod revocation_service;
 pub mod share_service;
 pub mod trust_service;
+pub mod window_service;

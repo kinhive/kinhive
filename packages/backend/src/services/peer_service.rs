@@ -238,6 +238,8 @@ pub async fn update_peer_grant(
                     GrantCapability::Write => "Write".to_string(),
                 },
                 entitlement_id: existing.granted_via_entitlement_id.clone(),
+                grant_id: existing.grant_id.clone(),
+                epoch: existing.epoch,
             },
         ),
     )

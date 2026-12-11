@@ -55,7 +55,7 @@ use crate::ticket_store::SqliteTicketStore;
 ///
 /// Share IDs in this codebase are hex-encoded iroh namespace IDs. We store the
 /// raw bytes to save ~20 bytes per entry. Conversion is done at the boundary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShareId([u8; 32]);
 
 impl ShareId {
@@ -462,6 +462,72 @@ fn get_many_selects_batch(request: &GetManyRequest) -> bool {
             .all(|(offset, ranges)| ranges.is_empty() || offset < request.hashes.len())
 }
 
+/// The shadow's inputs: the ring and the deny projection it reads.
+#[derive(Clone)]
+pub struct ShadowInputs {
+    pub shadow: crate::space_shadow::SpaceShadow,
+    pub deny: Arc<crate::store::deny_snapshot::DenySnapshot>,
+}
+
+impl ShadowInputs {
+    /// Records one gate decision against the target rule.
+    pub async fn record(
+        &self,
+        node_id: &str,
+        hash: &Hash,
+        index: &BlobShareIndex,
+        decision: BlobAccessDecision,
+    ) {
+        self.record_with_shares(node_id, decision, &index.shares_for_hash(hash).await)
+            .await;
+    }
+
+    /// Records a whole `get_many` batch, one comparison per hash.
+    ///
+    /// The batch answers one decision; a refusal is reported per hash as the
+    /// class that hash's own missing grant or unknown-hash state implies.
+    pub async fn record_batch(
+        &self,
+        node_id: &str,
+        hashes: &[Hash],
+        index: &BlobShareIndex,
+        allowed: bool,
+    ) {
+        for hash in hashes {
+            let shares = index.shares_for_hash(hash).await;
+            let decision = if allowed {
+                BlobAccessDecision::Allow
+            } else if shares.is_empty() {
+                BlobAccessDecision::DenyUnknownHash
+            } else {
+                BlobAccessDecision::DenyNoGrant
+            };
+            self.record_with_shares(node_id, decision, &shares).await;
+        }
+    }
+
+    async fn record_with_shares(
+        &self,
+        node_id: &str,
+        decision: BlobAccessDecision,
+        shares: &[ShareId],
+    ) {
+        let denied_spaces = self.deny.denied_spaces(node_id);
+        let denied: std::collections::BTreeSet<ShareId> = denied_spaces
+            .iter()
+            .map(|share_id| ShareId::from_share_id(share_id))
+            .collect();
+        let (class, reason) = crate::space_shadow::classify(decision, shares, &denied);
+        self.shadow.record(crate::space_shadow::ShadowSample::new(
+            node_id,
+            class,
+            reason,
+            shares.len(),
+            denied.len(),
+        ));
+    }
+}
+
 // ── Blob auth handler ────────────────────────────────────────────────────────
 
 /// Create an [`EventSender`] that intercepts blob requests for authorization.
@@ -472,6 +538,7 @@ pub fn create_blob_auth_sender(
     blob_share_index: BlobShareIndex,
     ticket_store: Arc<SqliteTicketStore>,
     internal: InternalBlobAllowList,
+    shadow: ShadowInputs,
 ) -> (EventSender, tokio::task::JoinHandle<()>) {
     let mask = EventMask {
         connected: ConnectMode::Intercept,
@@ -483,7 +550,13 @@ pub fn create_blob_auth_sender(
     };
 
     let (sender, rx) = EventSender::channel(64, mask);
-    let handle = tokio::task::spawn(blob_auth_loop(rx, blob_share_index, ticket_store, internal));
+    let handle = tokio::task::spawn(blob_auth_loop(
+        rx,
+        blob_share_index,
+        ticket_store,
+        internal,
+        shadow,
+    ));
     (sender, handle)
 }
 
@@ -492,6 +565,7 @@ async fn blob_auth_loop(
     index: BlobShareIndex,
     ticket_store: Arc<SqliteTicketStore>,
     internal: InternalBlobAllowList,
+    shadow: ShadowInputs,
 ) {
     let mut connections = ConnectionMap::default();
 
@@ -525,7 +599,7 @@ async fn blob_auth_loop(
                     msg.tx.send(Err(AbortReason::Permission)).await.ok();
                     continue;
                 }
-                let allowed = check_blob_access(
+                let decision = check_blob_access(
                     &connections,
                     connection_id,
                     &hash,
@@ -534,6 +608,12 @@ async fn blob_auth_loop(
                     &internal,
                 )
                 .await;
+                let allowed = decision
+                    .as_ref()
+                    .is_some_and(|(_, decision)| decision.is_allowed());
+                if let Some((node_id, decision)) = &decision {
+                    shadow.record(node_id, &hash, &index, *decision).await;
+                }
                 if allowed {
                     msg.tx.send(Ok(())).await.ok();
                 } else {
@@ -573,6 +653,11 @@ async fn blob_auth_loop(
                         false
                     }
                 };
+                if let Some(endpoint_id) = connections.inner.get(&connection_id) {
+                    shadow
+                        .record_batch(&endpoint_id.to_string(), hashes, &index, allowed)
+                        .await;
+                }
                 if allowed {
                     msg.tx.send(Ok(())).await.ok();
                 } else {
@@ -594,7 +679,7 @@ async fn blob_auth_loop(
                 // Observing a hash reveals its presence locally, so it obeys
                 // the same grant policy as fetching it.
                 let hash = msg.inner.request.hash;
-                let allowed = check_blob_access(
+                let decision = check_blob_access(
                     &connections,
                     msg.inner.connection_id,
                     &hash,
@@ -603,6 +688,12 @@ async fn blob_auth_loop(
                     &internal,
                 )
                 .await;
+                let allowed = decision
+                    .as_ref()
+                    .is_some_and(|(_, decision)| decision.is_allowed());
+                if let Some((node_id, decision)) = &decision {
+                    shadow.record(node_id, &hash, &index, *decision).await;
+                }
                 if allowed {
                     msg.tx.send(Ok(())).await.ok();
                 } else {
@@ -628,10 +719,10 @@ async fn check_blob_access(
     index: &BlobShareIndex,
     ticket_store: &SqliteTicketStore,
     internal: &InternalBlobAllowList,
-) -> bool {
+) -> Option<(String, BlobAccessDecision)> {
     let Some(endpoint_id) = connections.inner.get(&connection_id) else {
         warn!(connection_id, "blob auth: unknown connection_id");
-        return false;
+        return None;
     };
     let node_id = endpoint_id.to_string();
     let decision = authorize_blob_access(ticket_store, &node_id, hash, index, internal).await;
@@ -643,7 +734,7 @@ async fn check_blob_access(
             "blob request denied"
         );
     }
-    decision.is_allowed()
+    Some((node_id, decision))
 }
 
 #[cfg(test)]
@@ -840,6 +931,8 @@ mod tests {
                     share_id: share_id.to_string(),
                     capability: "Read".to_string(),
                     entitlement_id: None,
+                    grant_id: crate::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             )],
         )

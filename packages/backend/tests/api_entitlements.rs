@@ -257,6 +257,8 @@ async fn revoking_a_pending_invite_leaves_other_grants_intact() -> anyhow::Resul
                     share_id: share_id.clone(),
                     capability: "Read".to_string(),
                     entitlement_id: Some(second_ent.clone()),
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             )],
         )

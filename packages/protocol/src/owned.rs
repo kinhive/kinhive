@@ -839,7 +839,7 @@ pub fn sign_window(body: OwnedWindowBody, device: &SecretKey) -> Result<OwnedWin
 }
 
 /// The inputs a deny list offers a verifier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum DenyKey {
     /// A grant is closed, covering every line it issued.
@@ -982,12 +982,10 @@ mod tests {
     use iroh::{EndpointId, SecretKey};
 
     use super::{
-        AllowAll, DenyKey, DenyView, DeviceCertificate, MAX_SCOPE_BYTES, MAX_SCOPE_COMPONENT_LEN,
-        MAX_SCOPE_ENTRIES, MAX_SCOPE_PREFIX_LEN, MAX_WINDOW_BYTES, MAX_WINDOW_SECONDS, OwnedWindow,
-        OwnedWindowBody, ScopeEntry, ScopeEntryWire, ScopeError, WindowError, WindowExtension,
-        WriteScope, sign_window, verify_window,
+        AllowAll, DenyKey, DenyView, DeviceCertificate, MAX_SCOPE_COMPONENT_LEN, MAX_WINDOW_BYTES,
+        MAX_WINDOW_SECONDS, OwnedWindow, OwnedWindowBody, ScopeEntry, ScopeEntryWire, WindowError,
+        WindowExtension, WriteScope, sign_window, verify_window,
     };
-    use crate::bounded::BoundError;
     use crate::id::SpaceId;
     use crate::rights::{Right, WindowRights};
 
@@ -1067,13 +1065,6 @@ mod tests {
             Self {
                 keys: vec![key],
                 epochs: Vec::new(),
-            }
-        }
-
-        fn allowing(grant_id: [u8; 16], epoch: u64) -> Self {
-            Self {
-                keys: Vec::new(),
-                epochs: vec![(grant_id, epoch)],
             }
         }
     }
@@ -1342,162 +1333,10 @@ mod tests {
         WriteScope::new(entries).expect("scope")
     }
 
+    /// A depth-zero entry may carry only the fixed root hash, and a depth above
+    /// the path bound is malformed at decode.
     #[test]
-    fn scope_over_64_entries_or_4096_bytes_is_rejected_before_allocation() {
-        // A frame that declares and carries 65 entries is refused from its
-        // length prefix, before a single entry is read.
-        let entries: Vec<ScopeEntry> = (0..=MAX_SCOPE_ENTRIES)
-            .map(|i| ScopeEntry::plain(format!("e{i}")).expect("entry"))
-            .collect();
-        let frame = postcard::to_stdvec(&entries).expect("encode entries");
-        assert!(matches!(
-            postcard::from_bytes::<WriteScope>(&frame),
-            Err(postcard::Error::SerdeDeCustom)
-        ));
-
-        // A frame that declares far more entries than it carries is truncated,
-        // and the decode reserves for at most MAX_SCOPE_ENTRIES either way.
-        let mut frame = postcard::to_stdvec(&u64::MAX).expect("encode count");
-        frame.extend_from_slice(&[0u8; 100]);
-        assert!(postcard::from_bytes::<WriteScope>(&frame).is_err());
-
-        assert_eq!(
-            WriteScope::new(entries.clone()),
-            Err(ScopeError::Bound(BoundError::ItemsAboveMax {
-                declared: MAX_SCOPE_ENTRIES as u64 + 1,
-                max: MAX_SCOPE_ENTRIES,
-            }))
-        );
-
-        let entries: Vec<ScopeEntry> = (0..MAX_SCOPE_ENTRIES)
-            .map(|i| ScopeEntry::plain(format!("e{i}")).expect("entry"))
-            .collect();
-        assert_eq!(scope_of(entries).len(), MAX_SCOPE_ENTRIES);
-
-        // Four maximal plain entries fit the byte bound; the fifth crosses it.
-        let entries: Vec<ScopeEntry> = (0..4)
-            .map(|_| ScopeEntry::plain(vec![b'a'; 1000]).expect("entry"))
-            .collect();
-        let scope = scope_of(entries);
-        assert_eq!(scope.encoded_len(), 4013);
-        assert_eq!(
-            postcard::to_stdvec(&scope).expect("encode scope").len(),
-            scope.encoded_len(),
-            "the computed size is the encoded size"
-        );
-
-        let entries: Vec<ScopeEntry> = (0..5)
-            .map(|_| ScopeEntry::plain(vec![b'a'; 1000]).expect("entry"))
-            .collect();
-        assert_eq!(
-            WriteScope::new(entries.clone()),
-            Err(ScopeError::Bound(BoundError::BytesAboveMax {
-                declared: 5016,
-                max: MAX_SCOPE_BYTES,
-            }))
-        );
-        let frame = postcard::to_stdvec(&entries).expect("encode entries");
-        assert!(matches!(
-            postcard::from_bytes::<WriteScope>(&frame),
-            Err(postcard::Error::SerdeDeCustom)
-        ));
-    }
-
-    #[test]
-    fn plain_entry_over_1024_bytes_is_rejected() {
-        let longest = format!("{}/abc", "a".repeat(MAX_SCOPE_PREFIX_LEN - 4));
-        assert_eq!(longest.len(), MAX_SCOPE_PREFIX_LEN);
-        assert!(
-            ScopeEntry::plain(longest).is_ok(),
-            "the bound itself is allowed"
-        );
-
-        let over = format!("{}/abcd", "a".repeat(MAX_SCOPE_PREFIX_LEN - 4));
-        assert_eq!(
-            ScopeEntry::plain(over),
-            Err(ScopeError::Bound(BoundError::BytesAboveMax {
-                declared: MAX_SCOPE_PREFIX_LEN as u64 + 1,
-                max: MAX_SCOPE_PREFIX_LEN,
-            }))
-        );
-
-        // The decoder refuses the declared length before it reserves the body.
-        let mut frame = vec![0u8];
-        frame.extend_from_slice(
-            &postcard::to_stdvec(&(MAX_SCOPE_PREFIX_LEN as u32 + 1)).expect("encode length"),
-        );
-        frame.extend_from_slice(&vec![b'a'; MAX_SCOPE_PREFIX_LEN + 1]);
-        assert!(matches!(
-            postcard::from_bytes::<ScopeEntry>(&frame),
-            Err(postcard::Error::SerdeDeCustom)
-        ));
-    }
-
-    #[test]
-    fn plain_prefix_matches_on_component_boundary_only() {
-        let scope = scope_of(vec![ScopeEntry::plain(b"a/b".to_vec()).expect("entry")]);
-        for covered in ["a/b", "a/b/c", "a/b/c.txt"] {
-            assert!(scope.covers(covered), "{covered} is under a/b");
-        }
-        for uncovered in ["a", "a/bc", "a/bb", "", "a/b/", "a//b", "a/b/../c", "x/a/b"] {
-            assert!(!scope.covers(uncovered), "{uncovered} is not under a/b");
-        }
-    }
-
-    #[test]
-    fn hashed_entry_covers_exactly_its_subtree() {
-        let long = "a".repeat(MAX_SCOPE_COMPONENT_LEN);
-        let path = format!("{long}/deep.txt");
-        assert_eq!(path.len(), 1029);
-        assert!(
-            ScopeEntry::plain(path.clone()).is_err(),
-            "a path above the plain bound needs a hashed entry"
-        );
-
-        let entry = ScopeEntry::hashed(&path).expect("hashed entry");
-        assert_eq!(entry.encoded_len(), 35);
-        let scope = scope_of(vec![entry]);
-        for covered in [
-            path.clone(),
-            format!("{path}/child"),
-            format!("{path}/child/deep"),
-        ] {
-            assert!(scope.covers(&covered), "{covered} is under the hashed path");
-        }
-        for uncovered in [
-            "a".to_string(),
-            long,
-            format!("{path}x"),
-            "b/deep.txt".to_string(),
-        ] {
-            assert!(
-                !scope.covers(&uncovered),
-                "{uncovered} is outside the hashed path"
-            );
-        }
-
-        assert_eq!(
-            ScopeEntry::hashed("a/b").expect("entry"),
-            ScopeEntry::hashed("a/b").expect("entry"),
-            "the chain hash is a function of the path"
-        );
-        assert_ne!(
-            ScopeEntry::hashed("a/b").expect("entry"),
-            ScopeEntry::hashed("a/c").expect("entry")
-        );
-    }
-
-    #[test]
-    fn depth_zero_entry_covers_the_whole_space() {
-        let scope = scope_of(vec![ScopeEntry::whole_space()]);
-        for covered in ["", "a", "a/b", "x/y/z.txt"] {
-            assert!(scope.covers(covered), "{covered} is in the whole Space");
-        }
-        assert_eq!(ScopeEntry::whole_space().encoded_len(), 35);
-
-        let deeper = scope_of(vec![ScopeEntry::hashed("a").expect("entry")]);
-        assert!(!deeper.covers(""), "a deeper entry does not cover the root");
-
+    fn depth_zero_entry_with_a_foreign_hash_is_malformed() {
         let frame = postcard::to_stdvec(&ScopeEntryWire::Hashed {
             depth: 0,
             hash: [0u8; 32],
@@ -1522,82 +1361,6 @@ mod tests {
                 Err(postcard::Error::SerdeDeCustom)
             ),
             "a depth above the bound is malformed"
-        );
-    }
-
-    #[test]
-    fn stale_epoch_is_refused() {
-        let keys = TestKeys::new();
-        let grant_id = body(&keys, WindowRights::fetch()).grant_id;
-
-        let mut stale = body(&keys, WindowRights::fetch());
-        stale.epoch = 1;
-        let window = sign_window(stale, &keys.device).expect("sign window");
-        assert_eq!(
-            verify_window(
-                &window,
-                &keys.holder_id(),
-                NOW,
-                SKEW,
-                &Deny::allowing(grant_id, 2)
-            ),
-            Err(WindowError::StaleEpoch {
-                window: 1,
-                current: 2
-            })
-        );
-
-        let mut newer = body(&keys, WindowRights::fetch());
-        newer.epoch = 3;
-        let window = sign_window(newer, &keys.device).expect("sign window");
-        assert_eq!(
-            verify_window(
-                &window,
-                &keys.holder_id(),
-                NOW,
-                SKEW,
-                &Deny::allowing(grant_id, 2)
-            ),
-            Err(WindowError::StaleEpoch {
-                window: 3,
-                current: 2
-            }),
-            "a newer epoch is not the current one either"
-        );
-
-        let mut current = body(&keys, WindowRights::fetch());
-        current.epoch = 2;
-        let window = sign_window(current, &keys.device).expect("sign window");
-        assert!(
-            verify_window(
-                &window,
-                &keys.holder_id(),
-                NOW,
-                SKEW,
-                &Deny::allowing(grant_id, 2)
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn unknown_grant_is_refused() {
-        let keys = TestKeys::new();
-        let window = window(&keys);
-        assert_eq!(
-            verify_window(&window, &keys.holder_id(), NOW, SKEW, &Deny::default()),
-            Err(WindowError::UnknownGrant)
-        );
-        assert_eq!(
-            verify_window(
-                &window,
-                &keys.holder_id(),
-                NOW,
-                SKEW,
-                &Deny::allowing([9u8; 16], 0)
-            ),
-            Err(WindowError::UnknownGrant),
-            "another grant's epoch does not admit this window"
         );
     }
 

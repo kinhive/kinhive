@@ -33,6 +33,8 @@ pub enum ReceiptError {
     SpaceNotAKey,
     /// The signing key does not match the Space the receipt names.
     SignerMismatch,
+    /// This node holds no publication to admit the receipt against.
+    NoPublicationHeld,
 }
 
 impl fmt::Display for ReceiptError {
@@ -45,6 +47,7 @@ impl fmt::Display for ReceiptError {
             Self::NotSignedByIssuer => f.write_str("the receipt is not signed by the Space key"),
             Self::SpaceNotAKey => f.write_str("the Space id is not a public key"),
             Self::SignerMismatch => f.write_str("the signing key does not match the Space id"),
+            Self::NoPublicationHeld => f.write_str("this node holds no matching publication"),
         }
     }
 }
@@ -116,6 +119,24 @@ pub fn sign_receipt(
     }
     let signature = key.sign(&signed_payload(RECEIPT_DOMAIN_TAG, &body));
     Ok(FrozenReceipt::from_parts(body, signature))
+}
+
+/// The admission predicate for the coverage exchange.
+///
+/// A frozen receipt reaches exactly one consumer: the coverage exchange's
+/// admission step. It is verified offline against the expected `(K, R)` —
+/// the publication this node holds — and nothing else: no clock, no deny
+/// input, no holder check. A node that holds no matching publication admits
+/// nothing; resolving `(K, R)` is the caller's part, because only the caller
+/// knows which publications it holds.
+///
+/// The receipt is never presented on the byte plane.
+pub fn admit_coverage(
+    receipt: &FrozenReceipt,
+    expected_space: SpaceId,
+    expected_root: &[u8; 32],
+) -> Result<VerifiedReceipt, ReceiptError> {
+    verify_receipt(receipt, expected_space, expected_root)
 }
 
 /// A receipt that passed every check.

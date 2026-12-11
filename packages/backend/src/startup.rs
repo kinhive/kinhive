@@ -216,19 +216,56 @@ pub async fn create_app_from_endpoint(
         .rebuild_auth_whitelist_from_peer_state_cache(&auth_hook)
         .await?;
 
+    // The deny snapshot is rebuilt from the event store before the router
+    // accepts connections. An empty snapshot admits, so a failed rebuild is a
+    // startup error: the ordering and the `?` are the fail-closed guarantee.
+    let deny_snapshot = Arc::new(crate::store::deny_snapshot::DenySnapshot::new());
+    deny_snapshot
+        .rebuild(&ticket_store, crate::services::window_service::now_secs())
+        .await?;
+    let grant_locks = crate::services::window_service::GrantLocks::default();
+    let space_issuing = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        // A node that owns at least one Space holds signing material and
+        // serves `WindowRenew`; every other node refuses it as unimplemented.
+        let mut issuing = false;
+        if let Ok(mut list) = docs_api.list().await {
+            while let Some(Ok((_, capability))) = list.next().await {
+                if matches!(capability, iroh_docs::CapabilityKind::Write) {
+                    issuing = true;
+                    break;
+                }
+            }
+        }
+        space_issuing.store(issuing, std::sync::atomic::Ordering::SeqCst);
+    }
+    let (space_shadow, space_shadow_handle) = crate::space_shadow::SpaceShadow::start();
+
     // Register all iroh sub-protocols so the router can route incoming QUIC
     // connections by ALPN.
-    let entitlement_handler = Arc::new(entitlement_claim::EntitlementClaimHandler::new(
-        ticket_store.clone(),
-        auth_hook.clone(),
-        policy_engine.clone(),
-    ));
+    let entitlement_handler = Arc::new(
+        entitlement_claim::EntitlementClaimHandler::new(
+            ticket_store.clone(),
+            auth_hook.clone(),
+            policy_engine.clone(),
+        )
+        .with_window_issuing(entitlement_claim::WindowIssuing {
+            deny: deny_snapshot.clone(),
+            docs: docs_api.clone(),
+            device: endpoint.secret_key().clone(),
+            locks: grant_locks.clone(),
+        }),
+    );
     // Create blob-level authorization handler.
     let blob_share_index = blob_auth::BlobShareIndex::new();
     let (blob_event_sender, blob_auth_handle) = blob_auth::create_blob_auth_sender(
         blob_share_index.clone(),
         ticket_store.clone(),
         blob_auth::InternalBlobAllowList::default(),
+        crate::blob_auth::ShadowInputs {
+            shadow: space_shadow.clone(),
+            deny: deny_snapshot.clone(),
+        },
     );
 
     let content_providers = ContentProviderRegistry::new();
@@ -243,6 +280,20 @@ pub async fn create_app_from_endpoint(
         .accept(
             entitlement_claim::ENTITLEMENT_CLAIM_ALPN,
             entitlement_handler,
+        )
+        .accept(
+            kinhive_protocol::SPACE_ALPN,
+            kinhive_protocol::SpaceAcceptLoop::new(
+                config.space_accept_config(),
+                crate::protocol::space::SpaceDispatch::new(
+                    ticket_store.clone(),
+                    docs_api.clone(),
+                    deny_snapshot.clone(),
+                    endpoint.secret_key().clone(),
+                    grant_locks.clone(),
+                    space_issuing.clone(),
+                ),
+            ),
         )
         .accept(
             reshare_write::RESHARE_WRITE_ALPN,
@@ -299,6 +350,10 @@ pub async fn create_app_from_endpoint(
         expiry_notify: Arc::new(tokio::sync::Notify::new()),
         compaction_tracker: Arc::new(IdleTracker::new()),
         blob_reclaim: blob_reclaim.clone(),
+        deny_snapshot,
+        grant_locks,
+        space_issuing,
+        space_shadow,
     });
     blob_reclaim.attach(&state);
 
@@ -401,6 +456,9 @@ pub async fn create_app_from_endpoint(
     // cannot report the collector's absence.
     let blob_reclaim_stall_handle = services::blob_reclaim::start_stall_monitor(state.clone());
 
+    // The holder renews each window at its two-thirds point.
+    let window_renewal_handle = crate::protocol::space::start_window_renewal_loop(state.clone());
+
     let app = routes::build_router(state.clone());
 
     let admin_token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(&data_dir)?);
@@ -418,6 +476,8 @@ pub async fn create_app_from_endpoint(
             compaction_handle,
             invite_retention_handle,
             blob_reclaim_stall_handle,
+            window_renewal_handle,
+            space_shadow_handle,
         },
         state,
     ))

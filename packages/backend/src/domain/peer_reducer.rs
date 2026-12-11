@@ -40,6 +40,13 @@ pub enum PeerEvent {
         share_id: String,
         capability: String,
         entitlement_id: Option<String>,
+        /// The grant's stable id; empty for a grant created before the record
+        /// existed, which no rung-3b path issues a window for.
+        #[serde(default)]
+        grant_id: String,
+        /// The grant's current epoch. Every edit bumps it; rung 3b never does.
+        #[serde(default)]
+        epoch: u64,
     },
     /// A specific grant was revoked.
     GrantRevoked { node_id: String, share_id: String },

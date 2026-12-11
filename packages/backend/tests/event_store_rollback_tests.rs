@@ -235,6 +235,8 @@ async fn emit_strict_rolls_back_events_and_skips_projection_cache_refresh_on_mid
                 share_id: "share-rollback".to_string(),
                 capability: "Read".to_string(),
                 entitlement_id: Some("ent-strict".to_string()),
+                grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                epoch: 0,
             },
         ),
         trust_event(

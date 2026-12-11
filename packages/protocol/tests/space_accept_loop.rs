@@ -4,7 +4,7 @@
 //! Each test binds real `iroh` endpoints on the local host and joins them
 //! through a test-only `Router`; nothing here mounts a production router.
 //!
-//! Spec: packages/protocol/WIRE.md § "Admission"
+//! Spec: specs/authorization.md § "Space Control Plane"
 
 mod support;
 

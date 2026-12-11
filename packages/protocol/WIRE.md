@@ -4,7 +4,7 @@ Normative pre-release contract for `kinhive-protocol` on `/kinhive/space/0`.
 
 ## Status
 
-This document is normative for what `kinhive-protocol` implements. The ALPN is pre-release: the request variants and their discriminants are reserved for the release that mounts the protocol in a production router, and this crate defines none of them.
+This document is normative for what `kinhive-protocol` implements. The ALPN is pre-release. It defines one control request, `WindowRenew`, at position 0; every other position is reserved for a later release, and a variant is never renumbered or reused.
 
 The contract below is append-only where it says so. A peer that implements it can frame, authenticate and verify everything this crate accepts, and can implement the framing from this text alone without depending on `irpc`.
 
@@ -46,6 +46,16 @@ A non-`irpc` peer implements this section from the text.
 - **Proof rule (control streams only).** Every control stream carries its authorization proof in the first request message. The receiver verifies that proof before any handler body runs or any payload byte leaves. The rule does not apply to a byte-plane fetch, because a byte-plane fetch carries no capability.
 - **Empty streams.** A stream that ends before its declared frame is complete is malformed.
 
+## Requests
+
+Every request carries its proof first. The response travels on the return direction of the same stream pair: the varint length prefix, then one `postcard` body.
+
+| Position | Request       | Proof        | Response                                                   |
+| -------- | ------------- | ------------ | ---------------------------------------------------------- |
+| 0        | `WindowRenew` | owned window | the grant's line set at the next cycle, at most 64 windows |
+
+`WindowRenew` renews the grant line the presented window belongs to. It is served only by a node holding the Space's signing material; every other node maps it to no right and refuses it with `OperationNotImplemented`. Renewal is idempotent per `(grant_id, epoch, cycle)`: presenting cycle `c` returns the set issued at cycle `c+1`, or issues it once.
+
 ## Admission
 
 One accept loop serves one connection. Each turn takes one shared frame permit, reads one request, decides authorization, and releases the permit before any long-lived handler runs.
@@ -56,6 +66,7 @@ One accept loop serves one connection. Each turn takes one shared frame permit, 
 - **Permit scope.** The permit covers the read, the decode and the authorization decision. A long-lived handler is spawned only after the permit is released, so a running handler never holds a frame permit.
 - **Refusal.** A refused request is reset with its error code before the permit is released and before any handler code runs. A refused request reaches no handler and sends no payload byte.
 - **Two budgets.** Oversize frames, malformed frames, read-deadline expiries and funnel refusals count against the strike budget. Decode failures count against a separate, larger decode budget. When either budget is exhausted the connection is closed with that budget's error code.
+- **Demand-scoped control connections.** A client opens a connection, performs its exchanges and closes it; the server holds no keepalive request and no server-initiated subscription. An idle connection collects one strike per read deadline and closes at the strike limit.
 
 ## Error codes
 

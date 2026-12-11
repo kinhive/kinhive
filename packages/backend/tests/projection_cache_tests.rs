@@ -476,6 +476,8 @@ async fn projected_peer_access_filters_active_grants_across_queries() -> Result<
                     share_id: "share-1".to_string(),
                     capability: "Read".to_string(),
                     entitlement_id: Some("ent-1".to_string()),
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             ),
             peer_event(
@@ -485,6 +487,8 @@ async fn projected_peer_access_filters_active_grants_across_queries() -> Result<
                     share_id: "share-2".to_string(),
                     capability: "Write".to_string(),
                     entitlement_id: Some("ent-2".to_string()),
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             ),
             peer_event(
@@ -501,6 +505,8 @@ async fn projected_peer_access_filters_active_grants_across_queries() -> Result<
                     share_id: "share-1".to_string(),
                     capability: "Read".to_string(),
                     entitlement_id: Some("ent-3".to_string()),
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             ),
         ],
@@ -554,6 +560,8 @@ async fn peer_label_survives_a_projection_rebuild() -> Result<()> {
                     share_id: "share-1".to_string(),
                     capability: "read".to_string(),
                     entitlement_id: Some("ent-1".to_string()),
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             ),
             peer_event(
@@ -612,6 +620,8 @@ async fn peer_state_cache_matches_projected_grants_and_auth_after_rebuild() -> R
                     share_id: "share-1".to_string(),
                     capability: "read".to_string(),
                     entitlement_id: Some("ent-1".to_string()),
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             ),
             peer_event(

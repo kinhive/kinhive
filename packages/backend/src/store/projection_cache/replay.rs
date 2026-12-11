@@ -453,6 +453,8 @@ impl SqliteTicketStore {
                     share_id,
                     capability,
                     entitlement_id,
+                    grant_id,
+                    epoch,
                 } => {
                     let capability = grant_capability_from_str(&capability);
                     let granted_at = grants
@@ -468,6 +470,8 @@ impl SqliteTicketStore {
                             granted_via_entitlement_id: entitlement_id,
                             granted_at,
                             updated_at: stored.created_at.clone(),
+                            grant_id,
+                            epoch,
                         },
                     );
                 }
@@ -558,7 +562,7 @@ impl SqliteTicketStore {
         }
     }
 
-    pub(super) async fn list_stream_ids(&self, pattern: &str) -> Result<Vec<String>> {
+    pub(crate) async fn list_stream_ids(&self, pattern: &str) -> Result<Vec<String>> {
         let prefix = pattern.strip_suffix('%').unwrap_or(pattern);
         let upper = prefix_upper_bound(prefix);
         let conn = self.connection().await;

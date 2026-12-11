@@ -1,6 +1,7 @@
 pub mod app_ticket;
 pub mod edge_reducer;
 pub mod events;
+pub mod grant_reducer;
 pub mod peer_reducer;
 pub mod reducer;
 pub mod space;

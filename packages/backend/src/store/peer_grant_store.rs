@@ -17,4 +17,9 @@ pub struct StoredPeerGrant {
     pub granted_via_entitlement_id: Option<String>,
     pub granted_at: String,
     pub updated_at: String,
+    /// The grant's stable id; empty for a grant created before the record
+    /// existed.
+    pub grant_id: String,
+    /// The grant's current epoch.
+    pub epoch: u64,
 }
