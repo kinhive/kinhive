@@ -48,8 +48,7 @@ fn now() -> u64 {
 /// Creates an owner, one Space and a joined peer; returns both nodes and the
 /// join response.
 async fn joined_pair() -> anyhow::Result<(TestNode, TestNode, String)> {
-    let owner = TestNode::start().await?;
-    let joiner = TestNode::start().await?;
+    let (owner, joiner) = tokio::try_join!(TestNode::start(), TestNode::start())?;
     let share = create_share(&owner, "space-control-plane", None).await?;
     let share_id = share["id"].as_str().expect("share id").to_string();
     let issued = issue_ticket(&owner, &share_id, "Read").await?;
