@@ -713,7 +713,10 @@ async fn shadow_with(shadow: &SpaceShadow, expected: u64) -> Result<ShadowState>
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         let state = shadow.snapshot().await;
-        let seen = state.class_a + state.class_b + state.agreement + state.faults;
+        let seen = state.security_disagreements
+            + state.expected_divergences
+            + state.agreement
+            + state.faults;
         if seen >= expected {
             return Ok(state);
         }
@@ -750,13 +753,13 @@ async fn shadow_never_changes_the_gate_outcome() -> Result<()> {
     );
     let state = shadow_with(&inputs.shadow, 1).await?;
     assert_eq!(state.agreement, 1);
-    assert_eq!(state.class_a, 0);
+    assert_eq!(state.security_disagreements, 0);
     Ok(())
 }
 
 /// Spec: specs/authorization.md § "Space Control Plane" [AUTH-047]
 #[tokio::test]
-async fn shadow_classifies_a_denied_holder_as_class_a() -> Result<()> {
+async fn shadow_classifies_a_denied_holder_as_a_security_disagreement() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let store = open_store(dir.path()).await;
     let index = BlobShareIndex::new();
@@ -785,7 +788,7 @@ async fn shadow_classifies_a_denied_holder_as_class_a() -> Result<()> {
     };
     inputs.record(PEER, &hash, &index, gate).await;
     let state = shadow_with(&shadow, 1).await?;
-    assert_eq!(state.class_a, 1);
+    assert_eq!(state.security_disagreements, 1);
     assert_eq!(state.reason_no_projection, 0);
     assert_eq!(state.input, "revocation-projection");
     handle.abort();
@@ -794,7 +797,8 @@ async fn shadow_classifies_a_denied_holder_as_class_a() -> Result<()> {
 
 /// Spec: specs/authorization.md § "Space Control Plane" [AUTH-047]
 #[tokio::test]
-async fn shadow_classifies_a_non_grant_holder_as_class_b_no_projection() -> Result<()> {
+async fn shadow_classifies_a_non_grant_holder_as_an_expected_divergence_no_projection() -> Result<()>
+{
     let dir = tempfile::tempdir()?;
     let store = open_store(dir.path()).await;
     let index = BlobShareIndex::new();
@@ -811,11 +815,11 @@ async fn shadow_classifies_a_non_grant_holder_as_class_b_no_projection() -> Resu
     };
     inputs.record(PEER, &hash, &index, gate).await;
     let state = shadow_with(&shadow, 1).await?;
-    assert_eq!(state.class_b, 1);
+    assert_eq!(state.expected_divergences, 1);
     assert_eq!(state.reason_no_projection, 1);
-    assert_eq!(state.class_a, 0);
+    assert_eq!(state.security_disagreements, 0);
     let sample = state.samples.last().expect("a sample");
-    assert_eq!(sample.class, ShadowClass::ClassB);
+    assert_eq!(sample.class, ShadowClass::ExpectedDivergence);
     assert_eq!(sample.reason, Some(ShadowReason::NoProjection));
     handle.abort();
     Ok(())

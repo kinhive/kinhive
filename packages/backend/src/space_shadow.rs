@@ -35,16 +35,16 @@ pub const INPUT_LABEL: &str = "revocation-projection";
 #[serde(rename_all = "snake_case")]
 pub enum ShadowClass {
     /// The gate allows and the target rule denies: a security disagreement.
-    ClassA,
+    SecurityDisagreement,
     /// The gate denies and the target rule allows: expected before heads.
-    ClassB,
+    ExpectedDivergence,
     /// Both allow or both deny.
     Agreement,
     /// The gate could not decide.
     Fault,
 }
 
-/// Why a Class B disagreement is expected.
+/// Why an expected divergence happens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ShadowReason {
@@ -89,8 +89,8 @@ impl ShadowSample {
 /// samples.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ShadowState {
-    pub class_a: u64,
-    pub class_b: u64,
+    pub security_disagreements: u64,
+    pub expected_divergences: u64,
     pub agreement: u64,
     pub faults: u64,
     pub reason_no_projection: u64,
@@ -103,9 +103,11 @@ pub struct ShadowState {
 impl ShadowState {
     fn record(&mut self, sample: ShadowSample) {
         match sample.class {
-            ShadowClass::ClassA => self.class_a = self.class_a.saturating_add(1),
-            ShadowClass::ClassB => {
-                self.class_b = self.class_b.saturating_add(1);
+            ShadowClass::SecurityDisagreement => {
+                self.security_disagreements = self.security_disagreements.saturating_add(1)
+            }
+            ShadowClass::ExpectedDivergence => {
+                self.expected_divergences = self.expected_divergences.saturating_add(1);
                 match sample.reason {
                     Some(ShadowReason::NoProjection) => {
                         self.reason_no_projection = self.reason_no_projection.saturating_add(1)
@@ -205,13 +207,13 @@ pub fn classify(
     let target_allows = shares.is_empty() || !shares.iter().all(|share| denied.contains(share));
     match (gate.is_allowed(), target_allows) {
         (true, true) | (false, false) => (ShadowClass::Agreement, None),
-        (true, false) => (ShadowClass::ClassA, None),
+        (true, false) => (ShadowClass::SecurityDisagreement, None),
         (false, true) => {
             let reason = match gate {
                 BlobAccessDecision::DenyNoGrant => ShadowReason::NoProjection,
                 _ => ShadowReason::NoHead,
             };
-            (ShadowClass::ClassB, Some(reason))
+            (ShadowClass::ExpectedDivergence, Some(reason))
         }
     }
 }
@@ -252,12 +254,12 @@ mod tests {
     }
 
     #[test]
-    fn a_gate_allow_over_a_denied_holder_is_class_a() {
+    fn a_gate_allow_over_a_denied_holder_is_a_security_disagreement() {
         let shares = [a(), b()];
         let all: BTreeSet<ShareId> = [a(), b()].into_iter().collect();
         assert_eq!(
             classify(BlobAccessDecision::Allow, &shares, &all),
-            (ShadowClass::ClassA, None)
+            (ShadowClass::SecurityDisagreement, None)
         );
         let one: BTreeSet<ShareId> = [a()].into_iter().collect();
         assert_eq!(
@@ -268,20 +270,23 @@ mod tests {
     }
 
     #[test]
-    fn a_non_grant_holder_is_class_b_no_projection() {
+    fn a_non_grant_holder_is_an_expected_divergence_no_projection() {
         let shares = [a()];
         let none = BTreeSet::new();
         assert_eq!(
             classify(BlobAccessDecision::DenyNoGrant, &shares, &none),
-            (ShadowClass::ClassB, Some(ShadowReason::NoProjection))
+            (
+                ShadowClass::ExpectedDivergence,
+                Some(ShadowReason::NoProjection)
+            )
         );
         assert_eq!(
             classify(BlobAccessDecision::DenyUnknownHash, &shares, &none),
-            (ShadowClass::ClassB, Some(ShadowReason::NoHead))
+            (ShadowClass::ExpectedDivergence, Some(ShadowReason::NoHead))
         );
         assert_eq!(
             classify(BlobAccessDecision::DenyUnknownHash, &[], &none),
-            (ShadowClass::ClassB, Some(ShadowReason::NoHead)),
+            (ShadowClass::ExpectedDivergence, Some(ShadowReason::NoHead)),
             "a hash no Space references has no deny input to read"
         );
     }

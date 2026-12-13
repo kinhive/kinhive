@@ -94,8 +94,8 @@ async fn space_shadow_member_is_bounded() -> anyhow::Result<()> {
         let member: serde_json::Value = serde_json::from_str(&body)?;
         assert_eq!(member["input"], "revocation-projection");
         for key in [
-            "class_a",
-            "class_b",
+            "security_disagreements",
+            "expected_divergences",
             "agreement",
             "faults",
             "reason_no_projection",
