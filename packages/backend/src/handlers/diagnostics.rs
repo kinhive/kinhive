@@ -68,6 +68,7 @@ async fn bundle_members(state: &AppState, collected_at: &str) -> Result<Vec<Memb
         .blob_reclaim
         .status(state, std::time::SystemTime::now())
         .await;
+    let space_shadow = state.space_shadow.snapshot().await;
 
     Ok(vec![
         json_member("node-info.json", &node_info)?,
@@ -77,6 +78,7 @@ async fn bundle_members(state: &AppState, collected_at: &str) -> Result<Vec<Memb
         json_member("provider-stats.json", &provider_stats)?,
         json_member("client-events.json", &client_events)?,
         json_member("blob-reclaim.json", &blob_reclaim)?,
+        json_member("space_shadow.json", &space_shadow)?,
         json_member(
             "collectedAt.json",
             &serde_json::json!({ "collectedAt": collected_at }),

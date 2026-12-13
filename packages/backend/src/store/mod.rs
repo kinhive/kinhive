@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod content_provider_registry;
+pub mod deny_snapshot;
 pub mod diagnostics;
 pub mod edge_projection;
 pub mod entitlement_store;
@@ -9,3 +10,4 @@ pub mod mirror_state;
 pub mod peer_grant_store;
 pub mod projection_cache;
 pub mod ticket_store;
+pub mod window_store;

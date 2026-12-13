@@ -225,7 +225,7 @@ pub async fn claim_remote_entitlement(
     ticket: &DocTicket,
     ticket_str: &str,
     entitlement_id: &str,
-) -> Result<(), AppError> {
+) -> Result<Option<kinhive_protocol::OwnedWindow>, AppError> {
     let mut last_err: Option<String> = None;
     for node in &ticket.nodes {
         match crate::entitlement_claim::claim_entitlement_remote(
@@ -238,7 +238,10 @@ pub async fn claim_remote_entitlement(
         {
             Ok(resp) => {
                 if resp.ok {
-                    return Ok(());
+                    return Ok(resp
+                        .window
+                        .as_deref()
+                        .and_then(crate::entitlement_claim::decode_window));
                 } else {
                     return Err(AppError::forbidden(format!(
                         "entitlement claim denied by {}: {}",
@@ -393,9 +396,9 @@ pub async fn resume_joined_doc_syncs(state: &AppState, removed_share_ids: &BTree
 }
 
 /// Delay before the first re-dial of a joined space that has no live neighbor.
-const NEIGHBOR_REDIAL_INITIAL: std::time::Duration = std::time::Duration::from_secs(5);
+pub(crate) const NEIGHBOR_REDIAL_INITIAL: std::time::Duration = std::time::Duration::from_secs(5);
 /// Upper bound of the re-dial backoff while a joined space stays without neighbors.
-const NEIGHBOR_REDIAL_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+pub(crate) const NEIGHBOR_REDIAL_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 /// How long a started sync round may stay unfinished before the session is rebuilt.
 const SYNC_ROUND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 /// Delay before the first rebuild of a stalled sync session.
@@ -410,7 +413,7 @@ const SUPERVISOR_TICK: std::time::Duration = std::time::Duration::from_secs(1);
 /// `base` is the deterministic ladder; the draw separates joiners that lost the
 /// owner in the same instant. The floor is the first attempt's interval, so a
 /// draw never dials sooner than [`NEIGHBOR_REDIAL_INITIAL`].
-fn redial_wait(base: std::time::Duration, sample: f64) -> std::time::Duration {
+pub(crate) fn redial_wait(base: std::time::Duration, sample: f64) -> std::time::Duration {
     jittered(base, NEIGHBOR_REDIAL_INITIAL, JITTER_RATIO, sample)
 }
 
@@ -561,10 +564,18 @@ pub async fn record_peer_grants(
     imported: &ImportedDoc,
     entitlement: Option<&ValidatedEntitlement>,
 ) -> Result<(), AppError> {
+    use crate::domain::grant_reducer::GrantEvent;
+    use crate::services::window_service;
+
     let ent_id = entitlement.map(|e| e.entitlement.entitlement_id.clone());
     let share_id_str = imported.doc.id().to_string();
     let our_node_id = state.our_node_id.clone();
+    let capability = match imported.capability {
+        ShareCapability::Read => "Read".to_string(),
+        ShareCapability::Write => "Write".to_string(),
+    };
     let mut events = Vec::new();
+    let mut created: Vec<String> = Vec::new();
 
     for peer_id in &imported.ticket_peer_ids {
         let existing = state
@@ -577,21 +588,33 @@ pub async fn record_peer_grants(
             continue;
         }
 
+        let grant_id = window_service::new_grant_id();
         events.push(crate::store::event_emitter::peer_event(
             peer_id,
             crate::domain::peer_reducer::PeerEvent::GrantCreated {
                 node_id: peer_id.clone(),
                 share_id: share_id_str.clone(),
-                capability: match imported.capability {
-                    ShareCapability::Read => "Read".to_string(),
-                    ShareCapability::Write => "Write".to_string(),
-                },
+                capability: capability.clone(),
                 entitlement_id: ent_id.clone(),
+                grant_id: grant_id.clone(),
+                epoch: 0,
             },
         ));
+        events.push(window_service::grant_event(
+            &grant_id,
+            GrantEvent::Created {
+                node_id: peer_id.clone(),
+                share_id: share_id_str.clone(),
+                capability: capability.clone(),
+                entitlement_id: ent_id.clone(),
+                epoch: 0,
+                write_scope: None,
+            },
+        ));
+        created.push(grant_id);
 
-        // Per-space directional trust: the provider (peer_id) grants us trust
-        // to discover and sync this space.
+        // Per-space directional trust: the provider grants us trust to
+        // discover and sync this space.
         events.push(crate::store::event_emitter::trust_event(
             format!("{peer_id}:{our_node_id}"),
             crate::domain::trust_reducer::TrustEvent::SpaceTrustGranted {
@@ -610,6 +633,35 @@ pub async fn record_peer_grants(
         emit_strict(&state.ticket_store, &events)
             .await
             .map_err(|e| AppError::internal(format!("failed to record peer grant events: {e}")))?;
+    }
+
+    // A node that holds this Space's signing material mints the cycle-0 window
+    // and keeps it as the holder; a read-only joiner holds no `K` and issues
+    // nothing.
+    for grant_id in &created {
+        window_service::register_grant(&state.deny_snapshot, grant_id, 0);
+        let Some(record) = state
+            .ticket_store
+            .materialize_grant(grant_id)
+            .await
+            .map_err(|e| AppError::internal(format!("grant record lookup failed: {e}")))?
+        else {
+            continue;
+        };
+        let context = window_service::IssuerContext {
+            store: &state.ticket_store,
+            docs: &state.docs,
+            device: state.endpoint.secret_key(),
+        };
+        let window = window_service::ensure_cycle_zero(
+            &context,
+            &state.grant_locks,
+            &record,
+            window_service::now_secs(),
+        )
+        .await
+        .map_err(|e| AppError::internal(format!("cycle-0 window issuance failed: {e}")))?;
+        drop(window);
     }
 
     Ok(())
@@ -871,6 +923,10 @@ mod tests {
                 expiry_notify: Arc::new(tokio::sync::Notify::new()),
                 compaction_tracker: Arc::new(crate::services::compaction::IdleTracker::new()),
                 blob_reclaim: Arc::new(crate::services::blob_reclaim::BlobReclaim::new()),
+                deny_snapshot: Arc::new(crate::store::deny_snapshot::DenySnapshot::loaded_empty()),
+                grant_locks: crate::services::window_service::GrantLocks::default(),
+                space_issuing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                space_shadow: crate::space_shadow::SpaceShadow::start().0,
             });
 
             Self { state, data_dir }

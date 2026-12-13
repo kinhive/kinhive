@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::edge_reducer::EdgeEvent;
+use super::grant_reducer::GrantEvent;
 use super::peer_reducer::PeerEvent;
 use super::sync_reducer::SyncEvent;
 use super::ticket_reducer::TicketEvent;
@@ -10,6 +11,11 @@ use super::trust_reducer::TrustEvent;
 ///
 /// This wraps the domain-specific event types with metadata needed
 /// for the event store (stream_id, event_type string).
+///
+/// The grant variant carries a signed window, which is larger than every other
+/// payload; one event batch holds a handful, so the envelope keeps the value
+/// inline rather than boxing a control-plane artefact behind an allocation.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum DomainEvent {
     Ticket {
@@ -34,6 +40,11 @@ pub enum DomainEvent {
         edge_id: String,
         event: EdgeEvent,
     },
+    Grant {
+        /// Stream key: the grant id.
+        grant_id: String,
+        event: GrantEvent,
+    },
 }
 
 impl DomainEvent {
@@ -45,6 +56,7 @@ impl DomainEvent {
             Self::Sync { share_id, .. } => format!("sync:{share_id}"),
             Self::Trust { trust_pair_id, .. } => format!("trust:{trust_pair_id}"),
             Self::Edge { edge_id, .. } => format!("edge:{edge_id}"),
+            Self::Grant { grant_id, .. } => format!("grant:{grant_id}"),
         }
     }
 
@@ -99,6 +111,13 @@ impl DomainEvent {
                 EdgeEvent::UpstreamWriteRepublished { .. } => "UpstreamWriteRepublished",
                 EdgeEvent::Unknown => "Unknown",
             },
+            Self::Grant { event, .. } => match event {
+                GrantEvent::Created { .. } => "GrantRecordCreated",
+                GrantEvent::DeviceCertified { .. } => "GrantDeviceCertified",
+                GrantEvent::WindowIssued { .. } => "GrantWindowIssued",
+                GrantEvent::Closed { .. } => "GrantClosed",
+                GrantEvent::Unknown => "Unknown",
+            },
         }
     }
 
@@ -110,6 +129,7 @@ impl DomainEvent {
             Self::Sync { event, .. } => serde_json::to_string(event).unwrap_or_default(),
             Self::Trust { event, .. } => serde_json::to_string(event).unwrap_or_default(),
             Self::Edge { event, .. } => serde_json::to_string(event).unwrap_or_default(),
+            Self::Grant { event, .. } => serde_json::to_string(event).unwrap_or_default(),
         }
     }
 }

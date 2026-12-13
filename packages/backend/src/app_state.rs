@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 
 use iroh::Endpoint;
 use iroh::protocol::Router as IrohRouter;
@@ -59,6 +59,15 @@ pub struct AppState {
     /// Blob reclamation bookkeeping: the collector's protect callback and the
     /// stall surface that reports a stopped collector.
     pub blob_reclaim: Arc<crate::services::blob_reclaim::BlobReclaim>,
+    /// The deny inputs the Space control plane verifies against.
+    pub deny_snapshot: Arc<crate::store::deny_snapshot::DenySnapshot>,
+    /// Per-grant issue locks, shared by the claim path and the control plane.
+    pub grant_locks: crate::services::window_service::GrantLocks,
+    /// Whether this node holds any Space's signing material, so the control
+    /// plane serves `WindowRenew`.
+    pub space_issuing: Arc<AtomicBool>,
+    /// The byte-plane shadow: the target rule observed beside the gate.
+    pub space_shadow: crate::space_shadow::SpaceShadow,
 }
 
 /// Handles returned from [`crate::create_app`] for graceful shutdown in the caller.
@@ -72,6 +81,8 @@ pub struct ServerHandles {
     pub(crate) compaction_handle: tokio::task::JoinHandle<()>,
     pub(crate) invite_retention_handle: tokio::task::JoinHandle<()>,
     pub(crate) blob_reclaim_stall_handle: tokio::task::JoinHandle<()>,
+    pub(crate) window_renewal_handle: tokio::task::JoinHandle<()>,
+    pub(crate) space_shadow_handle: tokio::task::JoinHandle<()>,
 }
 
 impl AppState {
@@ -102,6 +113,8 @@ impl ServerHandles {
         self.compaction_handle.abort();
         self.invite_retention_handle.abort();
         self.blob_reclaim_stall_handle.abort();
+        self.window_renewal_handle.abort();
+        self.space_shadow_handle.abort();
         self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
         let _ = self.iroh_router.shutdown().await;

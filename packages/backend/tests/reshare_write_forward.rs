@@ -123,6 +123,8 @@ async fn join_with_write_access(
                     share_id: space_id.to_string(),
                     capability: "Write".to_string(),
                     entitlement_id: None,
+                    grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                    epoch: 0,
                 },
             ),
             kinhive_backend::event_emitter::trust_event(

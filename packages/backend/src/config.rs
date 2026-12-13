@@ -57,6 +57,11 @@ fn warn_unrepresentable(key: &str, value: u64, limit: u64) {
 /// | `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | 3600 | seconds | Interval between expired invite-link prune passes |
 /// | `DIAGNOSTICS_MAX_CLIENT_EVENTS` | 100 | count | Max client error reports kept for the diagnostics bundle |
 /// | `BLOB_RECLAIM_STALL_INTERVALS` | 15 | count | Sweep intervals a staged blob reclamation may wait before it is reported as stalled |
+/// | `SPACE_PERMITS` | 2 | count | Shared frame permits the Space control plane's accept loop draws from |
+/// | `SPACE_READ_DEADLINE_SECS` | 10 | seconds | Deadline on one Space control request read |
+/// | `SPACE_STRIKE_LIMIT` | 6 | count | Misuse strikes before a Space connection closes |
+/// | `SPACE_DECODE_LIMIT` | 32 | count | Decode failures before a Space connection closes |
+/// | `SPACE_SKEW_SECS` | 300 | seconds | Clock-skew allowance on a window's validity interval |
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     // ── Sync timing ──────────────────────────────────────────────────────
@@ -131,6 +136,27 @@ pub struct AppConfig {
     /// Sweep intervals a staged reclamation may wait before it is reported as
     /// stalled. One interval is the collector's own cadence.
     pub blob_reclaim_stall_intervals: u32,
+
+    // ── Space control plane ──────────────────────────────────────────────
+    /// Shared frame permits the accept loop draws from.
+    ///
+    /// The only memory-sized value of the rung: the C2 budget of 128 MB minus
+    /// the measured C2 peak leaves room for two 16 MiB frames. Re-measured by
+    /// the mount's C2 run; if the headroom falls below 32 MiB it drops to 1.
+    pub space_permits: usize,
+    /// Deadline on one control request read. Final at 10 s (owner answer,
+    /// 2026-12-10): at least five times the two-host p95 RTT, floor 5 s,
+    /// ceiling 30 s.
+    pub space_read_deadline_secs: u64,
+    /// Misuse strikes before a control connection closes.
+    /// Six deadlines is the worst-case permit hold before close.
+    pub space_strike_limit: u32,
+    /// Decode failures before a control connection closes. Four times the
+    /// strike limit, with headroom for a newer peer's unknown discriminants.
+    pub space_decode_limit: u32,
+    /// Clock-skew allowance on a window's interval. Five minutes, under
+    /// 0.05 % of the seven-day minimum window.
+    pub space_skew_secs: u64,
 }
 
 impl AppConfig {
@@ -175,6 +201,11 @@ impl AppConfig {
             env_parse::<usize>("DIAGNOSTICS_MAX_CLIENT_EVENTS").unwrap_or(100);
         let blob_reclaim_stall_intervals =
             env_parse::<u32>("BLOB_RECLAIM_STALL_INTERVALS").unwrap_or(15);
+        let space_permits = env_parse::<usize>("SPACE_PERMITS").unwrap_or(2);
+        let space_read_deadline_secs = env_parse::<u64>("SPACE_READ_DEADLINE_SECS").unwrap_or(10);
+        let space_strike_limit = env_parse::<u32>("SPACE_STRIKE_LIMIT").unwrap_or(6);
+        let space_decode_limit = env_parse::<u32>("SPACE_DECODE_LIMIT").unwrap_or(32);
+        let space_skew_secs = env_parse::<u64>("SPACE_SKEW_SECS").unwrap_or(300);
 
         // Values the arithmetic below (and its callers) saturate rather than
         // represent exactly — flag them so the clamp is operator-visible.
@@ -237,6 +268,11 @@ impl AppConfig {
             invite_retention_sweep_interval_secs: invite_retention_sweep_interval_secs.max(1),
             diagnostics_max_client_events: diagnostics_max_client_events.max(1),
             blob_reclaim_stall_intervals: blob_reclaim_stall_intervals.max(1),
+            space_permits: space_permits.max(1),
+            space_read_deadline_secs: space_read_deadline_secs.max(1),
+            space_strike_limit: space_strike_limit.max(1),
+            space_decode_limit: space_decode_limit.max(1),
+            space_skew_secs: space_skew_secs.max(1),
         }
     }
 
@@ -264,8 +300,25 @@ impl AppConfig {
             invite_link_retention_days = self.invite_link_retention_days,
             invite_retention_sweep_interval_secs = self.invite_retention_sweep_interval_secs,
             blob_reclaim_stall_intervals = self.blob_reclaim_stall_intervals,
+            space_permits = self.space_permits,
+            space_read_deadline_secs = self.space_read_deadline_secs,
+            space_strike_limit = self.space_strike_limit,
+            space_decode_limit = self.space_decode_limit,
+            space_skew_secs = self.space_skew_secs,
             "effective configuration"
         );
+    }
+
+    /// The Space control plane's accept-loop configuration, built from the
+    /// five production values. Nothing is hard-coded at the mount.
+    pub fn space_accept_config(&self) -> kinhive_protocol::AcceptConfig {
+        kinhive_protocol::AcceptConfig::new(
+            std::sync::Arc::new(tokio::sync::Semaphore::new(self.space_permits)),
+            Duration::from_secs(self.space_read_deadline_secs),
+            Duration::from_secs(self.space_skew_secs),
+            self.space_strike_limit,
+            self.space_decode_limit,
+        )
     }
 
     /// The effective configuration as the diagnostics bundle serialises it.
@@ -369,6 +422,14 @@ impl AppConfig {
             "BLOB_RECLAIM_STALL_INTERVALS",
             Value::from(self.blob_reclaim_stall_intervals),
         );
+        put("SPACE_PERMITS", Value::from(self.space_permits));
+        put(
+            "SPACE_READ_DEADLINE_SECS",
+            Value::from(self.space_read_deadline_secs),
+        );
+        put("SPACE_STRIKE_LIMIT", Value::from(self.space_strike_limit));
+        put("SPACE_DECODE_LIMIT", Value::from(self.space_decode_limit));
+        put("SPACE_SKEW_SECS", Value::from(self.space_skew_secs));
         values
     }
 }
@@ -398,6 +459,11 @@ impl Default for AppConfig {
             invite_retention_sweep_interval_secs: 3600,
             diagnostics_max_client_events: 100,
             blob_reclaim_stall_intervals: 15,
+            space_permits: 2,
+            space_read_deadline_secs: 10,
+            space_strike_limit: 6,
+            space_decode_limit: 32,
+            space_skew_secs: 300,
         }
     }
 }
@@ -458,6 +524,33 @@ mod tests {
         assert_eq!(cfg.invite_retention_sweep_interval_secs, 3600);
         assert_eq!(cfg.diagnostics_max_client_events, 100);
         assert_eq!(cfg.blob_reclaim_stall_intervals, 15);
+        assert_eq!(cfg.space_permits, 2);
+        assert_eq!(cfg.space_read_deadline_secs, 10);
+        assert_eq!(cfg.space_strike_limit, 6);
+        assert_eq!(cfg.space_decode_limit, 32);
+        assert_eq!(cfg.space_skew_secs, 300);
+    }
+
+    /// The Space control plane's accept configuration is built from the five
+    /// production values, never from a constant at the mount.
+    ///
+    /// Spec: specs/authorization.md § "Space Control Plane" [AUTH-044]
+    #[test]
+    fn space_accept_config_is_built_from_app_config() {
+        let cfg = AppConfig {
+            space_permits: 3,
+            space_read_deadline_secs: 11,
+            space_strike_limit: 7,
+            space_decode_limit: 40,
+            space_skew_secs: 301,
+            ..AppConfig::default()
+        };
+        let accept = cfg.space_accept_config();
+        assert_eq!(accept.permits.available_permits(), 3);
+        assert_eq!(accept.read_deadline, Duration::from_secs(11));
+        assert_eq!(accept.strike_limit, 7);
+        assert_eq!(accept.decode_limit, 40);
+        assert_eq!(accept.skew, Duration::from_secs(301));
     }
 
     #[test]
@@ -486,6 +579,11 @@ mod tests {
                 ("INVITE_RETENTION_SWEEP_INTERVAL_SECS", "600"),
                 ("DIAGNOSTICS_MAX_CLIENT_EVENTS", "25"),
                 ("BLOB_RECLAIM_STALL_INTERVALS", "4"),
+                ("SPACE_PERMITS", "5"),
+                ("SPACE_READ_DEADLINE_SECS", "12"),
+                ("SPACE_STRIKE_LIMIT", "9"),
+                ("SPACE_DECODE_LIMIT", "64"),
+                ("SPACE_SKEW_SECS", "120"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -511,6 +609,11 @@ mod tests {
                 assert_eq!(cfg.invite_retention_sweep_interval_secs, 600);
                 assert_eq!(cfg.diagnostics_max_client_events, 25);
                 assert_eq!(cfg.blob_reclaim_stall_intervals, 4);
+                assert_eq!(cfg.space_permits, 5);
+                assert_eq!(cfg.space_read_deadline_secs, 12);
+                assert_eq!(cfg.space_strike_limit, 9);
+                assert_eq!(cfg.space_decode_limit, 64);
+                assert_eq!(cfg.space_skew_secs, 120);
             },
         );
     }
@@ -558,6 +661,11 @@ mod tests {
                 ("INVITE_RETENTION_SWEEP_INTERVAL_SECS", "0"),
                 ("DIAGNOSTICS_MAX_CLIENT_EVENTS", "0"),
                 ("BLOB_RECLAIM_STALL_INTERVALS", "0"),
+                ("SPACE_PERMITS", "0"),
+                ("SPACE_READ_DEADLINE_SECS", "0"),
+                ("SPACE_STRIKE_LIMIT", "0"),
+                ("SPACE_DECODE_LIMIT", "0"),
+                ("SPACE_SKEW_SECS", "0"),
             ],
             || {
                 let cfg = AppConfig::from_env();
@@ -583,6 +691,11 @@ mod tests {
                 assert_eq!(cfg.invite_retention_sweep_interval_secs, 1);
                 assert_eq!(cfg.diagnostics_max_client_events, 1);
                 assert_eq!(cfg.blob_reclaim_stall_intervals, 1);
+                assert_eq!(cfg.space_permits, 1);
+                assert_eq!(cfg.space_read_deadline_secs, 1);
+                assert_eq!(cfg.space_strike_limit, 1);
+                assert_eq!(cfg.space_decode_limit, 1);
+                assert_eq!(cfg.space_skew_secs, 1);
             },
         );
     }

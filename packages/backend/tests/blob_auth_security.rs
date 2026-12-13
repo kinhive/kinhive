@@ -51,6 +51,8 @@ async fn grant_share(store: &SqliteTicketStore, node_id: &str, share_id: &str) {
                 share_id: share_id.to_string(),
                 capability: "Read".to_string(),
                 entitlement_id: None,
+                grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                epoch: 0,
             },
         )],
     )
@@ -697,5 +699,128 @@ async fn blob_share_index_is_rebuilt_after_restart() -> Result<()> {
         );
     }
     node.close().await;
+    Ok(())
+}
+
+// ── Byte-plane shadow ────────────────────────────────────────────────────────
+
+use kinhive_backend::blob_auth::ShadowInputs;
+use kinhive_backend::space_shadow::{ShadowClass, ShadowReason, ShadowState, SpaceShadow};
+use kinhive_backend::store::deny_snapshot::DenySnapshot;
+
+/// Waits until the shadow ring has folded `expected` comparisons.
+async fn shadow_with(shadow: &SpaceShadow, expected: u64) -> Result<ShadowState> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let state = shadow.snapshot().await;
+        let seen = state.security_disagreements
+            + state.expected_divergences
+            + state.agreement
+            + state.faults;
+        if seen >= expected {
+            return Ok(state);
+        }
+        anyhow::ensure!(
+            std::time::Instant::now() < deadline,
+            "the shadow did not fold {expected} comparisons"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// Spec: specs/authorization.md § "Space Control Plane" [AUTH-047]
+#[tokio::test]
+async fn shadow_never_changes_the_gate_outcome() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let store = open_store(dir.path()).await;
+    let index = BlobShareIndex::new();
+    let internal = InternalBlobAllowList::new();
+    let hash = Hash::from([21u8; 32]);
+    index.register(hash, SHARE).await;
+    grant_share(&store, PEER, SHARE).await;
+
+    let inputs = ShadowInputs {
+        shadow: SpaceShadow::start().0,
+        deny: Arc::new(DenySnapshot::loaded_empty()),
+    };
+    let before = authorize_blob_access(&store, PEER, &hash, &index, &internal).await;
+    inputs.record(PEER, &hash, &index, before).await;
+    let after = authorize_blob_access(&store, PEER, &hash, &index, &internal).await;
+    assert_eq!(before, BlobAccessDecision::Allow);
+    assert_eq!(
+        before, after,
+        "recording a comparison must not change the gate's answer"
+    );
+    let state = shadow_with(&inputs.shadow, 1).await?;
+    assert_eq!(state.agreement, 1);
+    assert_eq!(state.security_disagreements, 0);
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Space Control Plane" [AUTH-047]
+#[tokio::test]
+async fn shadow_classifies_a_denied_holder_as_a_security_disagreement() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let store = open_store(dir.path()).await;
+    let index = BlobShareIndex::new();
+    let internal = InternalBlobAllowList::new();
+    let hash = Hash::from([22u8; 32]);
+    index.register(hash, SHARE).await;
+    grant_share(&store, PEER, SHARE).await;
+
+    // The projected-grant gate still allows this peer: the grant row is live.
+    let gate = authorize_blob_access(&store, PEER, &hash, &index, &internal).await;
+    assert_eq!(gate, BlobAccessDecision::Allow);
+
+    // The deny input says the peer is revoked for that Space: the target rule
+    // denies, so the shadow must call this a security disagreement.
+    let deny = DenySnapshot::loaded_empty();
+    deny.close_grant(
+        [9u8; 16],
+        PEER,
+        SHARE,
+        kinhive_backend::services::window_service::now_secs() + 3_600,
+    );
+    let (shadow, handle) = SpaceShadow::start();
+    let inputs = ShadowInputs {
+        shadow: shadow.clone(),
+        deny: Arc::new(deny),
+    };
+    inputs.record(PEER, &hash, &index, gate).await;
+    let state = shadow_with(&shadow, 1).await?;
+    assert_eq!(state.security_disagreements, 1);
+    assert_eq!(state.reason_no_projection, 0);
+    assert_eq!(state.input, "revocation-projection");
+    handle.abort();
+    Ok(())
+}
+
+/// Spec: specs/authorization.md § "Space Control Plane" [AUTH-047]
+#[tokio::test]
+async fn shadow_classifies_a_non_grant_holder_as_an_expected_divergence_no_projection() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let store = open_store(dir.path()).await;
+    let index = BlobShareIndex::new();
+    let internal = InternalBlobAllowList::new();
+    let hash = Hash::from([23u8; 32]);
+    index.register(hash, SHARE).await;
+
+    let gate = authorize_blob_access(&store, PEER, &hash, &index, &internal).await;
+    assert_eq!(gate, BlobAccessDecision::DenyNoGrant);
+    let (shadow, handle) = SpaceShadow::start();
+    let inputs = ShadowInputs {
+        shadow: shadow.clone(),
+        deny: Arc::new(DenySnapshot::loaded_empty()),
+    };
+    inputs.record(PEER, &hash, &index, gate).await;
+    let state = shadow_with(&shadow, 1).await?;
+    assert_eq!(state.expected_divergences, 1);
+    assert_eq!(state.reason_no_projection, 1);
+    assert_eq!(state.security_disagreements, 0);
+    let sample = state.samples.last().expect("a sample");
+    assert_eq!(sample.class, ShadowClass::ExpectedDivergence);
+    assert_eq!(sample.reason, Some(ShadowReason::NoProjection));
+    handle.abort();
     Ok(())
 }

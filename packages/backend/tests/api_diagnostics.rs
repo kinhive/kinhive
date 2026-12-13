@@ -11,7 +11,7 @@ use kinhive_backend::services::blob_reclaim::SWEEP_INTERVAL;
 use tower::ServiceExt;
 
 /// Member names the archive must carry, in the order the bundle writes them.
-const MEMBERS: [&str; 8] = [
+const MEMBERS: [&str; 9] = [
     "node-info.json",
     "config.json",
     "activity.json",
@@ -19,6 +19,7 @@ const MEMBERS: [&str; 8] = [
     "provider-stats.json",
     "client-events.json",
     "blob-reclaim.json",
+    "space_shadow.json",
     "collectedAt.json",
 ];
 
@@ -78,6 +79,42 @@ async fn bundle_contains_every_member() -> anyhow::Result<()> {
         let node_info: serde_json::Value =
             serde_json::from_str(&read_member(&mut archive, "node-info.json")?)?;
         assert_eq!(node_info, direct);
+        Ok(())
+    })
+    .await
+}
+
+/// Spec: specs/authorization.md § "Space Control Plane" [AUTH-047]
+#[tokio::test]
+async fn space_shadow_member_is_bounded() -> anyhow::Result<()> {
+    with_app(|app, _dir| async move {
+        let (bytes, _headers) = bundle_bytes(app).await?;
+        let mut archive = zip::ZipArchive::new(Cursor::new(&bytes))?;
+        let body = read_member(&mut archive, "space_shadow.json")?;
+        let member: serde_json::Value = serde_json::from_str(&body)?;
+        assert_eq!(member["input"], "revocation-projection");
+        for key in [
+            "security_disagreements",
+            "expected_divergences",
+            "agreement",
+            "faults",
+            "reason_no_projection",
+            "reason_no_head",
+            "dropped",
+        ] {
+            assert!(member[key].is_u64(), "the member must carry {key}");
+        }
+        let samples = member["samples"].as_array().expect("samples array");
+        assert!(
+            samples.len() <= 32,
+            "the ring is bounded at 32 samples, got {}",
+            samples.len()
+        );
+        assert!(
+            body.len() < 16 * 1024,
+            "a full member stays far below the bundle cap, got {} bytes",
+            body.len()
+        );
         Ok(())
     })
     .await

@@ -76,6 +76,7 @@ A beta tester hands the owner one archive instead of a screenshot and a descript
 | `provider-stats.json` | `GET /api/contentProviders`                                                     |
 | `client-events.json`  | the client error ring (DIAG-002)                                                |
 | `blob-reclaim.json`   | the reclaimer's last completed run and the oldest staged plan's age (SPACE-012) |
+| `space_shadow.json`   | the byte-plane shadow's counters and its bounded sample ring (AUTH-047)         |
 | `collectedAt.json`    | `{"collectedAt": "<RFC 3339, UTC>"}`                                            |
 
 **DIAG-001 (MUST).** The bundle MUST carry no log content of any kind and MUST answer `413` naming its cap rather than stream an unbounded body. The subscriber writes to stdout, so the process cannot read its own history; the owner pairs the archive with `docker compose logs --since <collectedAt>`. The cap is 8 MiB. The response also carries `x-kinhive-collected-at` and a `content-disposition` filename of `kinhive-diagnostics-<short-sha>-<collectedAt>.zip`, so a caller can name what it saves. <!-- invariant: DIAG-001 -->

@@ -34,7 +34,7 @@ The rung is complete when:
 2. **Mount.** `SpaceAcceptLoop<SpaceRequest, SpaceDispatch>` is mounted on `SPACE_ALPN` after the deny snapshot and the issuance store are rebuilt. `AuthHook` manages the ALPN, and control connections are demand-scoped (A.2).
 3. **Deny snapshot.** One read model implements `DenyView`. It is rebuilt before the router accepts connections, updated on the append path, and fails closed. Every grant-removal path appends the grant's deny entry in the same batch (A.3).
 4. **Issuance.** Window-issuance records and K-signed device certificates are stored. The cycle-0 window is minted at grant creation and delivered on the claim path. Renewal is idempotent per `(grant_id, epoch, cycle)` (A.3).
-5. **Shadow.** The byte-plane shadow classifies every gate decision as Class A, Class B or agreement, and records the result in a bounded ring exposed as the `space_shadow` diagnostics member. It never changes a fetch outcome (A.4).
+5. **Shadow.** The byte-plane shadow classifies every gate decision as a security disagreement, an expected divergence or agreement, and records the result in a bounded ring exposed as the `space_shadow` diagnostics member. It never changes a fetch outcome (A.4).
 6. **Receipt admission.** `admit_coverage` exists, is tested at crate level and at its call site, and no request presents a receipt (A.5).
 7. **Spec.** `§ Space Control Plane` is added to `specs/authorization.md`, with statements minted when the implementation lands and each bound to a named test. `specs/invariants.md` is regenerated in the same commit (A.6).
 8. **Values.** The five production values live in `AppConfig` with documented defaults. The `permits` value is re-measured by the mount's C2 run; `read_deadline` and `strike_limit` are final, and the measured p95 is printed as evidence (A.7).
@@ -228,8 +228,8 @@ The projected-grant gate stays authoritative (`packages/backend/src/blob_auth.rs
   - When signed heads land, the same seam reads `input=newest-held-head`, and nothing else changes.
 - **Target rule (stand-in).** Allow, unless the requester is on the deny input of every Space whose content references the hash. With a hash reachable from several Spaces, this mirrors the gate's any-share-allow shape: the requester is denied only when every referencing Space denies it. Cross-Space reach is the AUTH-042 residue (`specs/authorization.md:230`).
 - **Disagreement definition** (verbatim):
-  - **Class A (security):** the gate allows and the target rule denies (the requester is on the deny input). Zero tolerated at cutover.
-  - **Class B (expected divergence):** the gate denies and the target rule allows; reason tags `no-projection` (the peer holds no grant) and `no-head` (no deny input was held). Counted, never acted on in rung 3b.
+  - **Security disagreement:** the gate allows and the target rule denies (the requester is on the deny input). Zero tolerated at cutover.
+  - **Expected divergence:** the gate denies and the target rule allows; reason tags `no-projection` (the peer holds no grant) and `no-head` (no deny input was held). Counted, never acted on in rung 3b.
   - **Agreement:** both allow or both deny; counted only.
 - **Mapping and faults.** A gate store error is a fault, not a class. It is counted apart.
 - **Record.** The shadow keeps a bounded in-memory ring: counters per class and reason, plus the last N samples. It is exposed as a `space_shadow` member of the diagnostics bundle (`packages/backend/src/handlers/diagnostics.rs:133`). There is no new HTTP route and no per-request log line. N is chosen at implementation and recorded on #374 together with the measured member size.
@@ -238,8 +238,8 @@ The projected-grant gate stays authoritative (`packages/backend/src/blob_auth.rs
 **Cutover criterion — explicitly NOT part of rung 3b.** The target rule becomes authoritative only after all three of the following hold. Cutover is its own card.
 
 1. Signed heads exist, and the input is `newest-held-head`.
-2. A bound fixture battery passes: `shadow_never_changes_the_gate_outcome`, `shadow_classifies_a_denied_holder_as_class_a` and `shadow_classifies_a_non_grant_holder_as_class_b_no_projection`.
-3. A stated window of production traffic — 14 consecutive days on both deployments — shows zero Class A, and every Class B is attributable to `no-projection` or `no-head`.
+2. A bound fixture battery passes: `shadow_never_changes_the_gate_outcome`, `shadow_classifies_a_denied_holder_as_a_security_disagreement` and `shadow_classifies_a_non_grant_holder_as_an_expected_divergence_no_projection`.
+3. A stated window of production traffic — 14 consecutive days on both deployments — shows zero security disagreements, and every expected divergence is attributable to `no-projection` or `no-head`.
 
 **Alternative rejected:** make the target rule authoritative now. Before signed heads, "the newest head" is nobody's attested state. Enforcing it would either trust an unsigned input or add the central checker R8 rejects (the owner's answer, A27 § 9 Q3, `:244`).
 
@@ -249,8 +249,8 @@ flowchart LR
         F[Blob fetch] --> G{Projected-grant gate}
         G -->|authoritative| R[Reply]
         G -->|after decision, non-blocking| S[Target rule + deny input]
-        S --> A[Class A]
-        S --> B[Class B]
+        S --> A[Security disagreement]
+        S --> B[Expected divergence]
         S --> Q[Agreement]
         A --> D[(space_shadow ring)]
         B --> D
@@ -278,7 +278,7 @@ A new section `## § Space Control Plane` goes in `specs/authorization.md`, inse
 | AUTH-044                                          | Control-plane proof before payload: every `/kinhive/space/0` control stream carries an owned window first. It verifies (certificate to `K`, grant, epoch, holder = TLS peer, interval with skew, line shape, deny inputs, required right) before any handler runs or any payload byte leaves.                     | `space_control_plane.rs`: `refused_window_reaches_no_handler_and_sends_no_payload`                                                                                                                                                                                              |
 | AUTH-045                                          | An operation no implemented variant consumes is refused with `OperationNotImplemented`; a verified right is never stored as session authority beyond the request it admitted.                                                                                                                                     | `space_control_plane.rs`: `renewal_on_a_non_issuing_node_is_not_implemented`                                                                                                                                                                                                    |
 | AUTH-046                                          | Renewal issues at most one line set per `(grant_id, epoch, cycle)`, only to the grant's holder, and never for a revoked grant, a stale epoch or a closed line; neither the grant nor the line reopens.                                                                                                            | `space_control_plane.rs`: `renewal_is_idempotent_per_grant_epoch_cycle`, `closed_line_is_never_renewed`                                                                                                                                                                         |
-| AUTH-047                                          | The byte-plane shadow computes the target rule beside the projected-grant gate, records Class A/B disagreements with their input label, and never alters the gate's outcome.                                                                                                                                      | `blob_auth_security.rs`: the three A.4 fixtures                                                                                                                                                                                                                                 |
+| AUTH-047                                          | The byte-plane shadow computes the target rule beside the projected-grant gate, records security disagreements and expected divergences with their input label, and never alters the gate's outcome.                                                                                                              | `blob_auth_security.rs`: the three A.4 fixtures                                                                                                                                                                                                                                 |
 | AUTH-048                                          | A frozen receipt is admitted only to the coverage exchange's admission predicate, verified offline against the expected `(K, R)`; it is never presented on the byte plane.                                                                                                                                        | crate `admit_coverage_*` tests and `space_control_plane.rs`: `receipt_is_refused_at_dispatch`                                                                                                                                                                                   |
 | AUTH-049                                          | A write scope is a bounded set of entries: a plain canonical path prefix of at most 1024 bytes, or a `u16` depth plus a 32-byte chain hash that covers the subtree rooted at exactly that path; a window carries at most 64 entries in at most 4096 postcard bytes, and a whole-Space scope is the depth-0 entry. | crate `owned.rs` tests: `scope_over_64_entries_or_4096_bytes_is_rejected_before_allocation`, `plain_entry_over_1024_bytes_is_rejected`, `plain_prefix_matches_on_component_boundary_only`, `hashed_entry_covers_exactly_its_subtree`, `depth_zero_entry_covers_the_whole_space` |
 | AUTH-050                                          | A grant carries `grant_id` and `epoch`; revoking a grant is one deny entry by `grant_id`, and a window whose epoch is not the grant's current epoch is refused.                                                                                                                                                   | crate `owned.rs`: `stale_epoch_is_refused`, `unknown_grant_is_refused`; `space_control_plane.rs` (Task 2): `revoked_grant_denies_every_line`                                                                                                                                    |
@@ -388,7 +388,7 @@ The owner's answer in § Owner answers 1 replaces the rung-3a scope and adds `gr
 
 - **Files:** a new shadow module in `packages/backend/src/`; `packages/backend/src/blob_auth.rs` (a hand-off after the decision, for single and batch requests); `packages/backend/src/handlers/diagnostics.rs` (the `space_shadow` member); the members table of `specs/api-surface.md` § Diagnostics Bundle (no new ID).
 - **Shape:** as in A.4. The hand-off is non-blocking, and the gate's equal-work property (AUTH-021, `specs/authorization.md:63`) is preserved.
-- **Tests:** `shadow_never_changes_the_gate_outcome`, `shadow_classifies_a_denied_holder_as_class_a`, `shadow_classifies_a_non_grant_holder_as_class_b_no_projection`, `space_shadow_member_is_bounded`.
+- **Tests:** `shadow_never_changes_the_gate_outcome`, `shadow_classifies_a_denied_holder_as_a_security_disagreement`, `shadow_classifies_a_non_grant_holder_as_an_expected_divergence_no_projection`, `space_shadow_member_is_bounded`.
 - **Completion:** the bundle carries `space_shadow`, and no fetch outcome differs with the shadow enabled.
 
 ### Task 7 — `admit_coverage`

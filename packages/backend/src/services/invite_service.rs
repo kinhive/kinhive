@@ -274,6 +274,7 @@ pub async fn redeem_invite(
         None
     };
 
+    let mut claimed_window: Option<kinhive_protocol::OwnedWindow> = None;
     if local_ticket.is_none() {
         // Reject self-joins on the remote path: if this node is the source,
         // attempting remote ALPN back to ourselves is nonsensical.
@@ -283,7 +284,8 @@ pub async fn redeem_invite(
             ));
         }
         // Remote invite: claim entitlement via ALPN protocol
-        claim_remote_entitlement(state, &ticket, &ticket_str, &invite.entitlement_id).await?;
+        claimed_window =
+            claim_remote_entitlement(state, &ticket, &ticket_str, &invite.entitlement_id).await?;
     }
 
     // 5. Import ticket + start sync
@@ -291,6 +293,15 @@ pub async fn redeem_invite(
 
     // 6. Record peer grants
     record_peer_grants(state, &imported, local_entitlement.as_ref()).await?;
+
+    // The owner mints the grant's cycle-0 window and hands it over on the
+    // claim; the holder keeps the same artefact in its own event store.
+    if let Some(window) = claimed_window
+        && let Err(error) =
+            crate::services::window_service::store_holder_window(&state.ticket_store, &window).await
+    {
+        tracing::warn!(%error, "failed to store the claimed window");
+    }
 
     let imported_space_id = crate::doc_keys::space_id_from_namespace(imported.doc.id());
 

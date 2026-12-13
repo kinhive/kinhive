@@ -24,6 +24,7 @@ pub mod protocol;
 pub mod reconciler;
 mod routes;
 pub mod services;
+pub mod space_shadow;
 mod startup;
 pub mod store;
 pub mod sync;

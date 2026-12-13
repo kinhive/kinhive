@@ -41,9 +41,13 @@ use serde::{Deserialize, Serialize};
 use super::claim_locks::ClaimLocks;
 use crate::{
     auth::AuthHook,
+    domain::grant_reducer::GrantEvent,
+    services::window_service::{self, GrantLocks, IssuerContext},
+    store::deny_snapshot::DenySnapshot,
     ticket_policy::{TicketPolicyEngine, TicketStatus},
     ticket_store::SqliteTicketStore,
 };
+use iroh::SecretKey;
 
 /// ALPN identifier used for entitlement-claim connections.
 pub const ENTITLEMENT_CLAIM_ALPN: &[u8] = b"/kinhive/entitlement-claim/1";
@@ -80,8 +84,24 @@ pub struct EntitlementClaimResponse {
     /// The transport capability above stays Read regardless.
     #[serde(rename = "edgeCapability", skip_serializing_if = "Option::is_none")]
     pub edge_capability: Option<String>,
+    /// The grant's newest owned window, postcard-encoded and hex-encoded.
+    ///
+    /// An older joiner ignores the unknown field, so the claim path stays
+    /// compatible in both directions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// Encodes a window for the claim response: postcard bytes as lowercase hex.
+pub fn encode_window(window: &kinhive_protocol::OwnedWindow) -> Option<String> {
+    kinhive_protocol::encode_window_hex(window)
+}
+
+/// Decodes a window a claim response carried.
+pub fn decode_window(encoded: &str) -> Option<kinhive_protocol::OwnedWindow> {
+    kinhive_protocol::decode_window_hex(encoded)
 }
 
 impl EntitlementClaimResponse {
@@ -91,6 +111,7 @@ impl EntitlementClaimResponse {
             share_id: Some(share_id),
             capability: Some(capability.to_string()),
             edge_capability,
+            window: None,
             error: None,
         }
     }
@@ -101,9 +122,19 @@ impl EntitlementClaimResponse {
             share_id: None,
             capability: None,
             edge_capability: None,
+            window: None,
             error: Some(reason.into()),
         }
     }
+}
+
+/// The app-side stores a claim needs to mint and deliver the cycle-0 window.
+#[derive(Clone)]
+pub struct WindowIssuing {
+    pub deny: Arc<DenySnapshot>,
+    pub docs: Arc<iroh_docs::api::DocsApi>,
+    pub device: SecretKey,
+    pub locks: GrantLocks,
 }
 
 /// Server-side handler installed in the iroh router.
@@ -114,6 +145,8 @@ pub struct EntitlementClaimHandler {
     policy_engine: Arc<TicketPolicyEngine>,
     /// Per-issued-ticket claim locks, keyed by ticket id.
     claim_locks: ClaimLocks,
+    /// Attached in production: mints and delivers the cycle-0 window.
+    window_issuing: Option<WindowIssuing>,
 }
 
 impl std::fmt::Debug for EntitlementClaimHandler {
@@ -136,7 +169,14 @@ impl EntitlementClaimHandler {
             auth,
             policy_engine,
             claim_locks: ClaimLocks::default(),
+            window_issuing: None,
         }
+    }
+
+    /// Attaches the stores that mint and deliver the cycle-0 window.
+    pub fn with_window_issuing(mut self, issuing: WindowIssuing) -> Self {
+        self.window_issuing = Some(issuing);
+        self
     }
 
     /// Number of per-ticket claim locks currently held live.
@@ -335,6 +375,7 @@ impl EntitlementClaimHandler {
         };
 
         let mut events = Vec::new();
+        let mut created_grant: Option<String> = None;
         if let Some(edge) = &edge_offer
             && edge.active
             && edge.grantee_node_id.is_none()
@@ -366,6 +407,7 @@ impl EntitlementClaimHandler {
         // serialized and losers are denied above, and a re-claim by the bound
         // node creates the grant only if it does not exist yet.
         if existing_grant.is_none() {
+            let grant_id = window_service::new_grant_id();
             events.push(crate::store::event_emitter::peer_event(
                 &remote_node_id,
                 crate::domain::peer_reducer::PeerEvent::GrantCreated {
@@ -373,8 +415,22 @@ impl EntitlementClaimHandler {
                     share_id: issued.share_id.clone(),
                     capability: capability.to_string(),
                     entitlement_id: Some(req.entitlement_id.clone()),
+                    grant_id: grant_id.clone(),
+                    epoch: 0,
                 },
             ));
+            events.push(window_service::grant_event(
+                &grant_id,
+                GrantEvent::Created {
+                    node_id: remote_node_id.clone(),
+                    share_id: issued.share_id.clone(),
+                    capability: capability.to_string(),
+                    entitlement_id: Some(req.entitlement_id.clone()),
+                    epoch: 0,
+                    write_scope: None,
+                },
+            ));
+            created_grant = Some(grant_id);
         }
         if !already_whitelisted {
             events.push(crate::store::event_emitter::peer_event(
@@ -397,11 +453,66 @@ impl EntitlementClaimHandler {
             self.auth.allow(id);
         }
 
-        EntitlementClaimResponse::ok(
+        let window = self
+            .cycle_zero_window(created_grant.as_deref(), existing_grant.as_ref())
+            .await;
+        let mut response = EntitlementClaimResponse::ok(
             issued.share_id.clone(),
             capability,
             edge_offer.map(|edge| edge.capability.as_str().to_string()),
-        )
+        );
+        response.window = window.as_ref().and_then(encode_window);
+        response
+    }
+
+    /// The window a claim returns: the cycle-0 window a fresh grant mints, or
+    /// the newest window of an existing grant. `None` when this node cannot
+    /// issue.
+    async fn cycle_zero_window(
+        &self,
+        created_grant: Option<&str>,
+        existing_grant: Option<&crate::peer_grant_store::StoredPeerGrant>,
+    ) -> Option<kinhive_protocol::OwnedWindow> {
+        let issuing = self.window_issuing.as_ref()?;
+        let grant_id = created_grant
+            .map(str::to_owned)
+            .or_else(|| existing_grant.map(|grant| grant.grant_id.clone()))
+            .filter(|grant_id| !grant_id.is_empty())?;
+        window_service::register_grant(&issuing.deny, &grant_id, 0);
+        let context = IssuerContext {
+            store: &self.ticket_store,
+            docs: &issuing.docs,
+            device: &issuing.device,
+        };
+        if created_grant.is_some() {
+            let record = self
+                .ticket_store
+                .materialize_grant(&grant_id)
+                .await
+                .ok()??;
+            match window_service::ensure_cycle_zero(
+                &context,
+                &issuing.locks,
+                &record,
+                window_service::now_secs(),
+            )
+            .await
+            {
+                Ok(window) => window,
+                Err(error) => {
+                    tracing::error!(%error, "cycle-0 window issuance failed");
+                    None
+                }
+            }
+        } else {
+            match window_service::newest_window(&self.ticket_store, &grant_id).await {
+                Ok(window) => window,
+                Err(error) => {
+                    tracing::error!(%error, "window lookup failed");
+                    None
+                }
+            }
+        }
     }
 }
 

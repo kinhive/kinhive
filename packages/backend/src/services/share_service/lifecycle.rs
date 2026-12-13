@@ -48,6 +48,12 @@ pub async fn create_share(
         .await
         .map_err(|e| AppError::internal(format!("failed to create doc: {e}")))?;
 
+    // This node now holds a Space's signing material, so the control plane
+    // serves `WindowRenew`.
+    state
+        .space_issuing
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
     // Per-space author: generate a fresh AuthorId instead of using the node's
     // default, so that peers with access to multiple spaces cannot correlate
     // the same AuthorId across spaces.

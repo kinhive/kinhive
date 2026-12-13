@@ -89,6 +89,8 @@ fn head_events() -> Vec<EventRecord> {
             share_id: "share-rebuild".to_string(),
             capability: "Read".to_string(),
             entitlement_id: Some("entitlement-0".to_string()),
+            grant_id: kinhive_backend::services::window_service::new_grant_id(),
+            epoch: 0,
         }),
         trust(TrustEvent::SpaceTrustGranted {
             granter_node_id: "granter-rebuild".to_string(),

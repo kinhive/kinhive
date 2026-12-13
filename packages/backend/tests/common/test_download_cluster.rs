@@ -295,6 +295,8 @@ impl TestDownloadCluster {
                 share_id: space_id.to_string(),
                 capability: "Read".to_string(),
                 entitlement_id: None,
+                grant_id: kinhive_backend::services::window_service::new_grant_id(),
+                epoch: 0,
             },
         );
         emit_strict(&provider.state.ticket_store, &[grant_event])
@@ -385,6 +387,10 @@ async fn spawn_cluster_node(
         blob_share_index.clone(),
         ticket_store.clone(),
         kinhive_backend::blob_auth::InternalBlobAllowList::default(),
+        kinhive_backend::blob_auth::ShadowInputs {
+            shadow: kinhive_backend::space_shadow::SpaceShadow::start().0,
+            deny: Arc::new(kinhive_backend::store::deny_snapshot::DenySnapshot::loaded_empty()),
+        },
     );
 
     let content_providers = ContentProviderRegistry::new();
@@ -437,6 +443,12 @@ async fn spawn_cluster_node(
         expiry_notify: Arc::new(Notify::new()),
         compaction_tracker: Arc::new(kinhive_backend::services::compaction::IdleTracker::new()),
         blob_reclaim: Arc::new(kinhive_backend::services::blob_reclaim::BlobReclaim::new()),
+        deny_snapshot: Arc::new(
+            kinhive_backend::store::deny_snapshot::DenySnapshot::loaded_empty(),
+        ),
+        grant_locks: kinhive_backend::services::window_service::GrantLocks::default(),
+        space_issuing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        space_shadow: kinhive_backend::space_shadow::SpaceShadow::start().0,
     });
 
     Ok(ClusterNode {

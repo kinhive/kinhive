@@ -4,7 +4,7 @@
 //! real `iroh` endpoints joined through a test-only `Router`, and raw-frame
 //! writers for the misuse cases.
 //!
-//! Spec: packages/protocol/WIRE.md § "Admission"
+//! Spec: specs/authorization.md § "Space Control Plane"
 
 #![allow(dead_code)]
 
