@@ -172,11 +172,13 @@ Order is dependency, not preference: an increment may not start before the ones 
 
 The shortest honest path to "the app behaves as `idea/` says" is I1 → I2 → I3, with I4 after I1, I6 after I1, and I5 in parallel at any point. Everything else in the idea layer is either already aligned or waits on those.
 
-## 11. Owner decisions (genuine forks only)
+## 11. Two cards and one number
 
-1. **The per-Space provider-set cap (R5 § 7.9).** #461's Canvas needs a number and the record carries no derivation. The fork is what it is anchored on: a comparable (comparable systems cap the encoded document rather than an element count), or a product shape (one serving holder per Space by default).
-2. **Is the relay switch a product setting?** #577's shape question is settled by #645 (`off` / `always` / `trusted`, per node, through environment variables). Whether that ships as a user-facing setting in v1 is open.
-3. **Is the recovery kit in v1?** `idea/app.md` states "losing every device does not lose an owned Space" as a product fact; nothing in the tree implements it and P-CAP-33 is design. Either the kit gets an increment or the claim needs a scope sentence.
+The first draft of this section asked whether the recovery kit or the relay switch belongs "in v1". That frame was wrong, and the owner said so: he does not version the product by labels — the idea layer states what must stay true, a card is either filed and prioritised or it is not, and a claim with no card is simply not implemented yet. So there is one genuine design input and two ordinary cards that need no version boundary:
+
+1. **The per-Space provider-set cap (R5 § 7.9).** A number #461's Canvas needs and the record does not derive. Anchor it on a comparable (comparable systems cap the encoded document, not an element count) or on a product shape (one serving holder per Space by default).
+2. **The recovery kit needs a card.** `idea/app.md` states that losing every device does not lose an owned Space, and `git grep -iE 'recovery kit\|succession' -- packages/` is empty, so the claim is false today. That is a card at whatever priority the owner gives it; until it lands, the map keeps calling the claim a `GAP`.
+3. **The relay switch needs a card.** Its shape is settled (#645: `off` / `always` / `trusted`, per node, through environment variables). Whether the software ever exposes it is a product decision carried by a card, not a version decision; #577 already tracks it and can stay draft.
 
 ## 12. What NOT to do next
 
