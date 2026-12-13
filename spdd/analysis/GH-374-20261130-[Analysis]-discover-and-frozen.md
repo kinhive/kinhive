@@ -80,6 +80,7 @@ Rejecting generic frozen Discover follows from the frozen record. The positive p
 - **What it settles:** the frozen kind gets no Discover right. A frozen Space becomes findable through a node's local offer, not through a grant, and the envelope authenticates the publication while the hashes admit the fetches.
 - **What it leaves open, deliberately:** who may ask a node for its offers, and the default posture — off, trusted peers only, or an allowlist. That is #308's admission design, with #461 supplying provider reachability and the T0 meaning.
 - **Accepted cost:** existence disclosure is irreversible. A peer that has learned `(K, R)` cannot be made to forget it, so the boundary is who is allowed to query, not a recall mechanism. This is why the offer is a per-peer local policy and never a Space-wide broadcast.
+- **What the offer carries:** the answering node's own serve-list entry. A publicly listed frozen Space would additionally publish a provider record signed by that node's endpoint key; public listing, and the separate endpoint T0 requires for it, are deferred to the public flip (#461).
 
 ## 7. Owner decision — Discover withdrawn (2026-11-30)
 
