@@ -1,6 +1,0 @@
-## 2026-11-09 — refactor(reconciler): split reconciler.rs into a reconciler/ module
-
-- Scope: `packages/backend/src/reconciler.rs` (removed), `packages/backend/src/reconciler/{mod.rs,engine.rs,plan.rs,streaming.rs}` (added), plus stale-path updates in `packages/backend/README.md`, `scripts/test-backend-related.sh`, `.github/copilot-instructions.md`, `.github/instructions/backend.instructions.md` and `.github/copilot-prompts/spdd-reasons-canvas.md`.
-- Why lightweight: pure module move. Type and function bodies are copied unchanged and re-exported from `mod.rs`, so `crate::reconciler::*` and every handler/integration-test import stay valid; there is no new logic, signature, public path, API or schema change. The only visibility edit is `SortMergeReconciler::new` becoming `pub(super)` so the sibling `plan` and `streaming` modules can construct it; the other edits point docs and the test-selector map at the new directory.
-- Risk check: `cargo check -p kinhive-backend --all-targets`, `cargo fmt --check` and `pnpm test:backend` pass. The module doc keeps the condensed header from the comment-only pass; the streaming entry point's doc became the `streaming.rs` module doc.
-- Follow-up: none.
