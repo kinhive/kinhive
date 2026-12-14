@@ -123,6 +123,8 @@ These operations are deliberately not allocated in rung 3b:
 | Catalog                         | Serving-node policy; admission #308, content view #212                             |
 | Write submission                | Manifest log and write sequencing, rung 4 / #451                                   |
 
+Rung 4 is specified by `spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md`; these deferrals now point at it.
+
 Rules:
 
 - **Who serves it.** Only a node holding the Space's `K` signing material serves `WindowRenew`. Every other node maps the operation to no right (`required_right` → `None`) and refuses it with `OperationNotImplemented`.
@@ -425,7 +427,7 @@ The owner's answer in § Owner answers 1 replaces the rung-3a scope and adds `gr
 
 Each item names where it belongs. The format amendment is Task 0: a prerequisite, not out of scope.
 
-- **Rung 4 / #451.** Head subscription and quorum read, the signed-head chain and the manifest log; key release and write submission; restricting issuance to certified owner devices (P-CAP-35); any grant edit (epoch bump), atomic line-set re-issuance after an edit and its delivery to the holder; requests that present a path; cross-line moves and the two-window proof shape; backfilling windows for grants created before the mount.
+- **Rung 4 / #451.** Head subscription and quorum read, the signed-head chain and the manifest log; key release and write submission; restricting issuance to certified owner devices (P-CAP-35); any grant edit (epoch bump), atomic line-set re-issuance after an edit and its delivery to the holder; requests that present a path; cross-line moves and the two-window proof shape; backfilling windows for grants created before the mount. Rung 4 is specified by `spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md`; these deferrals now point at it.
 - **Elsewhere:**
   - Catalog admission: #308. Content view: #212.
   - The coverage-report request, its constants, the union view and sole-holder alerts: #603.
