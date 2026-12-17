@@ -2227,11 +2227,11 @@
           "constraints": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Vec",
                 "description": "Optional ticket constraints (defaults apply if omitted)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
