@@ -180,7 +180,6 @@ Archived: 2026-12-07
 - Risk check: the diff touches doc comments plus one TypeScript comment; nothing is compiled differently, which the gate confirms — `cargo fmt --check`, `cargo clippy --tests -- -D warnings`, `cargo nextest`, `pnpm build:web` and `pnpm check:spec-links` all pass on the branch.
 - Follow-up: none. The spec already carries the story lineage in its `<!-- Informed by: [User-story-18], …, [User-story-55] -->` line, so no `specs/` edit is needed.
 
-
 ## 2026-11-03 — fix(auth): gate a remote claim on the issued ticket's policy
 
 - Scope: `packages/backend/src/domain/ticket_policy.rs` (`evaluate_ticket_claim`), `packages/backend/src/store/projection_cache.rs` (`projected_consumer_bindings`), `packages/backend/src/handlers/join_pipeline.rs` (local join gate), `packages/backend/src/protocol/entitlement_claim.rs` (remote claim gate), `packages/backend/tests/claim_security.rs` and `packages/backend/tests/join_pipeline_tests.rs` (regression tests, fixtures that now carry the policy real issuance always writes), `specs/authorization.md` (AUTH-019).

@@ -135,7 +135,7 @@ export const Vec = z.array(z.union([z.object({
 })]));
 
 export const InviteCreateInput = z.object({
-	constraints: z.union([z.null(), Vec]).optional(),
+	constraints: z.union([Vec, z.null()]).optional(),
 	edgeCapability: z.string().nullable().optional(),
 	expiresAt: z.string().nullable().optional(),
 	linkTtlSecs: z.number().int().min(1),

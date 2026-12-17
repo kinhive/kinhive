@@ -877,7 +877,7 @@ export interface components {
             shareId: string;
         };
         InviteCreateInput: {
-            constraints?: null | components["schemas"]["Vec"];
+            constraints?: components["schemas"]["Vec"] | null;
             /**
              * @description Edge capability this invite offers its joiner: `Read` (default) or
              *     `Write`. The transport ticket stays Read-mode either way.

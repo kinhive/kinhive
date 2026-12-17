@@ -392,11 +392,11 @@ Open `https://<host-name>/` (the host's mikr.us subdomain). The browser challeng
 ### Secrets (operator host, never in git)
 
 | File under `<private-secrets>/` | Content                                |
-| ------------------------------------ | -------------------------------------- |
-| `web_basic_auth_user_<host>`         | login user (single line)               |
-| `web_basic_auth_hash_<host>`         | bcrypt hash from `caddy hash-password` |
-| `web_basic_auth_extra_<host>`        | extra logins (optional, below)         |
-| `backend_admin_token_<host>`         | pinned admin token (§ Admin token)     |
+| ------------------------------- | -------------------------------------- |
+| `web_basic_auth_user_<host>`    | login user (single line)               |
+| `web_basic_auth_hash_<host>`    | bcrypt hash from `caddy hash-password` |
+| `web_basic_auth_extra_<host>`   | extra logins (optional, below)         |
+| `backend_admin_token_<host>`    | pinned admin token (§ Admin token)     |
 
 `<host>` is the Ansible inventory hostname of the host. Generate the hash without ever storing the password:
 
