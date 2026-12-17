@@ -323,9 +323,14 @@ if action == "skip":
     if same(current, incoming) and (current or {}).get("tag") == incoming.get("tag"):
         new_state = state
     else:
+        # The recorded time describes the release `current` names, so it carries
+        # over only when that record is the incoming release — a retag of the
+        # same digests redeployed nothing. Otherwise the entry would date the
+        # incoming build by a release it is not, and the only time a skip plan
+        # has for that build is its own.
+        recorded_at = (current or {}).get("deployed_at") if same(current, incoming) else None
         new_state = {"version": 1,
-                     "current": entry(incoming, incoming.get("tag"),
-                                      (current or {}).get("deployed_at") or now),
+                     "current": entry(incoming, incoming.get("tag"), recorded_at or now),
                      "previous": previous,
                      "updated_at": now}
     reason = "already running %s" % (incoming.get("tag") or incoming["backend_image"])
