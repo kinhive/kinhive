@@ -16,7 +16,7 @@ futures = "0.3.32"
 futures-util = "0.3.32"
 iroh = "1.7.0"
 kinhive-protocol = { path = "../protocol" }
-notify = "8.2"
+notify = "9.0"
 iroh-blobs = "0.103.1"
 iroh-docs = "0.101.0"
 iroh-gossip = "0.101.0"
