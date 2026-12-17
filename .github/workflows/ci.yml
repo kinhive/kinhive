@@ -1,10 +1,20 @@
 name: CI
 
 on:
-  # Master CI runs on a quiet window: an external dispatcher (scheduled automation)
-  # fires workflow_dispatch once master has been quiet for 3h, so merges
-  # accumulate into one run instead of one pipeline per push. The wait lives
-  # outside GitHub and therefore costs no Actions minutes.
+  # The repository is public: standard GitHub-hosted runners are free, so the
+  # default branch gets a full run on every push instead of the retired 3h
+  # quiet-window batch. workflow_dispatch stays for manual runs. A pull request
+  # runs the same suites so every required status check reports before merge.
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "spdd/**"
+      - "infra/**"
+      - "**/*.md"
+      - ".gitignore"
   workflow_dispatch:
     inputs:
       full:
@@ -15,18 +25,14 @@ on:
     branches:
       - main
     types: [opened, synchronize, reopened, ready_for_review]
-    # Kept in sync with IGNORED_PREFIXES in the master-batch dispatcher, a
-    # Dispatcher-side script outside this repo: a diff this list ignores costs no
-    # pull-request run, and the dispatcher does not batch it for the branch.
-    # That list is a superset of this one: the extra prefix it ignores matches
-    # no path in this tree.
-    paths-ignore:
-      - "docs/**"
-      - "specs/**"
-      - "spdd/**"
-      - "infra/**"
-      - "**/*.md"
-      - ".gitignore"
+    # No paths-ignore: a required status check that never reports leaves the
+    # pull request waiting forever, so a docs-only diff still runs the cheap
+    # jobs and lets the classifier skip the heavy suite.
+
+# Least privilege at the workflow level; jobs that need more (packages,
+# attestations, id-token, actions) override it under their own permissions.
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -40,7 +46,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Read pnpm Version From packageManager
         id: pnpm-version
@@ -58,7 +64,7 @@ jobs:
           version: ${{ steps.pnpm-version.outputs.version }}
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
           cache: pnpm
@@ -100,7 +106,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Read pnpm Version From packageManager
         id: pnpm-version
@@ -118,7 +124,7 @@ jobs:
           version: ${{ steps.pnpm-version.outputs.version }}
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
           cache: pnpm
@@ -197,7 +203,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # The classifier diffs the pull request against its base branch.
           fetch-depth: 0
@@ -218,7 +224,7 @@ jobs:
           version: ${{ steps.pnpm-version.outputs.version }}
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
           cache: pnpm
@@ -269,7 +275,7 @@ jobs:
     name: Quality And Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     env:
       CARGO_INCREMENTAL: 0
 
@@ -283,7 +289,7 @@ jobs:
           df -h /
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Read pnpm Version From packageManager
         id: pnpm-version
@@ -301,7 +307,7 @@ jobs:
           version: ${{ steps.pnpm-version.outputs.version }}
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
           cache: pnpm
@@ -358,15 +364,16 @@ jobs:
       - name: Rust Memory Budget Tests
         run: pnpm test:backend:memory
 
-  # Classifies the batch diff so a run provisions only the heavy work its change
-  # set can break. The path table lives in scripts/ci-changed-scopes.sh; an
-  # unresolved base or a `full` dispatch falls back to every suite.
+  # Classifies the run diff so a run provisions only the heavy work its change
+  # set can break: on a pull request against the base branch, on the default
+  # branch everything merged since the last successful run. The path table lives
+  # in scripts/ci-changed-scopes.sh; an unresolved base or a `full` dispatch
+  # falls back to every suite.
   changes:
     name: Changed Scopes
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Pull requests stop at lint, so nothing on them needs classifying.
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       actions: read
       contents: read
@@ -379,23 +386,29 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # A batch reaches back to the last verified commit.
           fetch-depth: 0
 
-      # The batch is everything merged since the last successful run on the
-      # branch, so that run's head is the diff base. A red batch leaves the base
-      # where it was, and the next batch re-verifies its changes instead of
-      # skipping them.
-      - name: Resolve Batch Base
+      # A pull request diffs against its base branch. On the default branch the
+      # run covers everything merged since the last successful run, so that
+      # run's head is the diff base: a red run leaves the base where it was and
+      # the next run re-verifies its changes instead of skipping them.
+      - name: Resolve Base
         id: base
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          base=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // ""' 2> /dev/null) || base=""
+          if [ "$EVENT" = "pull_request" ]; then
+            base="origin/$BASE_REF"
+          else
+            base=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""' 2> /dev/null) || base=""
+          fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
       - name: Test Classifier
@@ -427,10 +440,13 @@ jobs:
     timeout-minutes: 60
     needs: [quality-and-unit, changes]
     if: needs.changes.outputs.heavy == 'true'
-    # The docker leg pushes the `sha-` tag the promotion job copies.
+    # The docker leg pushes the `sha-` tag the promotion job copies and
+    # attests the pushed digests.
     permissions:
       contents: read
       packages: write
+      attestations: write
+      id-token: write
     # Both knobs are hashed into the artifact cache key, so changing either one
     # rebuilds instead of restoring artifacts built with the other setting.
     env:
@@ -458,7 +474,7 @@ jobs:
           df -h /
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Read pnpm Version From packageManager
         id: pnpm-version
@@ -476,7 +492,7 @@ jobs:
           version: ${{ steps.pnpm-version.outputs.version }}
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
           cache: pnpm
@@ -513,7 +529,7 @@ jobs:
       - name: Cache Playwright Browsers
         if: matrix.suite != 'integration'
         id: playwright-cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -566,6 +582,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Backend Image
+        id: push-backend
         if: matrix.suite == 'docker'
         uses: docker/build-push-action@v7
         with:
@@ -579,6 +596,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
       - name: Build Web Image
+        id: push-web
         if: matrix.suite == 'docker'
         uses: docker/build-push-action@v7
         with:
@@ -590,6 +608,24 @@ jobs:
           build-args: NODE_VERSION=${{ steps.nvmrc.outputs.version }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+
+      # Attestations ride the pushed digest, so they run only where the image
+      # reaches the registry (default branch).
+      - name: Attest Backend Image Provenance
+        if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.image.outputs.backend }}
+          subject-digest: ${{ steps.push-backend.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest Web Image Provenance
+        if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.image.outputs.web }}
+          subject-digest: ${{ steps.push-web.outputs.digest }}
+          push-to-registry: true
 
       - name: Tag Images For Compose
         if: matrix.suite == 'docker'
@@ -643,6 +679,24 @@ jobs:
       - name: Clean Up Compose Test Data
         if: always() && matrix.suite == 'docker'
         run: sudo rm -rf "${{ github.workspace }}/.data/compose-e2e"
+
+  # A stable check name over the classifier-gated matrix: the matrix job is
+  # skipped when the diff touches no heavy scope, and its legs report under
+  # matrix-qualified names when it runs, so neither can be a required status
+  # check on its own. This wrapper always reports on a pull request and fails
+  # only when the heavy suite did.
+  heavy-gate:
+    name: Heavy Suite Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [heavy-suite]
+    if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft
+    steps:
+      - name: Check Heavy Suite Result
+        if: needs.heavy-suite.result != 'success' && needs.heavy-suite.result != 'skipped'
+        run: |
+          echo "heavy-suite result: ${{ needs.heavy-suite.result }}"
+          exit 1
 
   # Skipped with the heavy suite: without a docker leg there is no `sha-` tag to
   # promote, and a batch that leaves every image input untouched has nothing new

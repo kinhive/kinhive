@@ -57,4 +57,4 @@ echo "✓ sccache $(sccache --version 2>/dev/null | head -1) available"
 
 # Playwright OS deps are already baked into the Dockerfile; only install the browser binary here.
 pnpm exec playwright install chromium
-playwright-cli --version
+pnpm exec playwright-cli --version
