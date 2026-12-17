@@ -87,16 +87,16 @@ Consequence already visible: a joiner node only projects **its own** grant, so i
 
 ### 4.2 R8 — the owner role carries eight exclusive functions
 
-| Function                                                                       | R8 basis               |
-| ------------------------------------------------------------------------------ | ---------------------- |
-| Mint & renew capabilities, finite windows                                      | P-CAP-01, -24/25       |
-| Sequence writes; sign heads under a term certificate (one sequencer at a time) | P-CAP-17/18, § 14.1    |
-| Release epoch keys (separate key-release role, bounded 90 d, sequencer-issued) | P-CAP-19, -30; § 14.4  |
-| Revoke: deny-list entries sequenced into heads + epoch rotation                | P-CAP-13, -28; § 14.7  |
-| Purge: crypto-shredding — destroys content keys, not derivability              | P-CAP-23; R5           |
-| Emit liveness receipts that refresh holder acceptance leases                   | P-CAP-15               |
-| Certify devices, terms, key-release grants — root ceremonies (root offline)    | P-CAP-31/32            |
-| Recovery kit: seed + sealed key-service snapshot; split kit = succession tool  | P-CAP-33; § 11.5, § 12 |
+| Function                                                                               | R8 basis                              |
+| -------------------------------------------------------------------------------------- | ------------------------------------- |
+| Mint & renew capabilities, finite windows                                              | P-CAP-01, -24/25                      |
+| Sequence writes; sign heads under a term certificate (one sequencer at a time)         | P-CAP-17/18, § 14.1                   |
+| Release epoch keys by owner-device standing (live-term holder always; standing window) | P-CAP-19, -30 as of R9; § 14.4 / § 15 |
+| Revoke: deny-list entries sequenced into heads + epoch rotation                        | P-CAP-13, -28; § 14.7                 |
+| Purge: crypto-shredding — destroys content keys, not derivability                      | P-CAP-23; R5                          |
+| Emit liveness receipts that refresh holder acceptance leases                           | P-CAP-15                              |
+| Certify devices, terms, key-release grants — root ceremonies (root offline)            | P-CAP-31/32                           |
+| Recovery kit: seed + sealed key-service snapshot; split kit = succession tool          | P-CAP-33; § 11.5, § 12                |
 
 ### 4.3 Five owner states against those functions
 

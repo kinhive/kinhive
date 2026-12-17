@@ -121,9 +121,9 @@ These operations are deliberately not allocated in rung 3b:
 | Head subscription / quorum read | Signed-head chain and manifest log, rung 4 / #451; quorum rule R8 § 14.5 (`:3274`) |
 | Key release                     | Key service, rung 4 / #451                                                         |
 | Catalog                         | Serving-node policy; admission #308, content view #212                             |
-| Write submission                | Manifest log and write sequencing, rung 4 / #451                                   |
+| Write submission                | Rung 4 Canvas § O re-homes it to #648 (W1 and remote writes)                       |
 
-Rung 4 is specified by `spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md`; these deferrals now point at it.
+Rung 4 is specified by `spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md`; it takes head/quorum read, the manifest log and key release, while Canvas § O re-homes the rest (#648, #647, unowned).
 
 Rules:
 
