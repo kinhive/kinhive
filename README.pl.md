@@ -292,4 +292,4 @@ Klauzula sieciowa AGPL ma tu zastosowanie: kto uruchamia zmodyfikowany kinhive j
 
 `packages/protocol` (`kinhive-protocol`) jest udostępniany na licencji **MIT OR Apache-2.0**; pełne teksty w [packages/protocol/LICENSE-MIT](packages/protocol/LICENSE-MIT) i [packages/protocol/LICENSE-APACHE](packages/protocol/LICENSE-APACHE).
 
-Wkłady do projektu są przyjmowane na podstawie [Contributor License Agreement](CLA.md). Otwierając pull request, zgadzasz się na jego warunki.
+Wkłady do projektu są przyjmowane na podstawie [Contributor License Agreement](CLA.md): zachowujesz prawa autorskie do swoich wkładów, a projekt może objąć je inną licencją tylko zatwierdzoną przez OSI. Otwierając pull request, zgadzasz się na jego warunki.

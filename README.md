@@ -291,4 +291,4 @@ The AGPL network clause applies here: anyone who runs a modified kinhive as a ne
 
 `packages/protocol` (`kinhive-protocol`) is licensed under **MIT OR Apache-2.0**; the full texts are in [packages/protocol/LICENSE-MIT](packages/protocol/LICENSE-MIT) and [packages/protocol/LICENSE-APACHE](packages/protocol/LICENSE-APACHE).
 
-Contributions to the Project are accepted under the [Contributor License Agreement](CLA.md). By opening a pull request you agree to its terms.
+Contributions to the Project are accepted under the [Contributor License Agreement](CLA.md): You keep copyright in Your Contributions, and the Project may relicense them only under another OSI-approved open source license. By opening a pull request you agree to its terms.

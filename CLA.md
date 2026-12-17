@@ -2,6 +2,15 @@
 
 Thank you for contributing to kinhive (the "Project"), maintained by baterja and the kinhive contributors (the "Maintainers"). This Contributor License Agreement (the "Agreement") applies to every Contribution you submit to the Project and takes effect on the date you accept it.
 
+## Plain-language summary
+
+This summary is for orientation only; the terms below govern.
+
+- You keep copyright in Your Contributions and remain free to use them yourself.
+- You allow the Project to distribute Your Contributions and to change the Project's license in the future, but only to another license approved by the Open Source Initiative (OSI) - never to proprietary terms.
+- You grant a narrow patent license covering only patent claims You own that are necessarily infringed by Your Contribution; it ends if an entity sues the Project for patent infringement.
+- You confirm You have the right to submit Your Contribution and that it is Your original work, or that any third-party material is identified.
+
 ## 1. Definitions
 
 - **"You"** means the individual or legal entity that submits a Contribution to the Project.
@@ -11,11 +20,11 @@ Thank you for contributing to kinhive (the "Project"), maintained by baterja and
 
 You retain copyright ownership of Your Contributions.
 
-You grant the Maintainers and recipients of software distributed by the Project a perpetual, worldwide, non-exclusive, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense and distribute Your Contributions and any derivative works, **and to license or relicense Your Contributions and any derivative works under any license terms**, including the current and future license terms of the Project. This includes the right to use Your Contributions in versions of the Project distributed under different licenses.
+You grant the Maintainers and recipients of software distributed by the Project a perpetual, worldwide, non-exclusive, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense and distribute Your Contributions and any derivative works, **and to license or relicense Your Contributions and any derivative works, as part of the Project, under any license approved by the Open Source Initiative (OSI)**, including the current and future license terms of the Project. The Maintainers will not relicense Your Contributions under proprietary terms. You retain all other rights not expressly granted in this Agreement, including the right to use, license and relicense Your own Contributions for any purpose.
 
 ## 3. Patent license
 
-You grant the Maintainers and recipients of software distributed by the Project a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import and otherwise transfer the Project, where such license applies only to those patent claims licensable by You that are necessarily infringed by Your Contribution alone or by its combination with the Project. If any entity institutes patent litigation against You or any other entity alleging that Your Contribution or the Project infringes a patent, the patent licenses granted to that entity under this Agreement terminate as of the date such litigation is filed.
+You grant the Maintainers and recipients of software distributed by the Project a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import and otherwise transfer the Project, where such license applies only to those patent claims licensable by You that are necessarily infringed by Your Contribution alone. This patent license does not cover any other patent claims or patents. If any entity institutes patent litigation against You or any other entity alleging that Your Contribution or the Project infringes a patent, the patent licenses granted to that entity under this Agreement terminate as of the date such litigation is filed.
 
 ## 4. Your representations
 
