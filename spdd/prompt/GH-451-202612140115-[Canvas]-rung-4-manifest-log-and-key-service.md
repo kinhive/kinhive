@@ -231,7 +231,7 @@ sequenceDiagram
 - **Release mechanics.** A release is a staged plan in the existing `pending_blob_reclaims` machinery, with its protection rules unchanged: a hash any live set or any tag still references is never deleted, and a run with an incomplete reference set aborts (`packages/backend/src/services/blob_reclaim.rs:34-45`). That module's "never a blob with no removal behind it" sentence gains its second cause.
 - **`document_hashes`.** It is not part of the v2 live set; it keeps serving v1 Spaces until rung 5 deletes it with `iroh-docs` (A.0). The v2 live set is built from manifest content references alone.
 
-**The byte-plane decision for v2 hashes.** Provisional branch of Open question 7: a fetch of a hash referenced only by owned v2 Spaces is decided by the R6 rule — serve when this node's serving toggle is on for a Space referencing the hash, unless the requester is on the byte-plane deny register of the newest head this node holds for that Space (R8 `:3327-3328`). v1 hashes keep the projected-grant gate, and the 3b shadow keeps running for them (3B `:225-262`). The shadow for v2 hashes reads `input=newest-held-head` (3B `:230`). The share index learns v2 hashes from the storage sections of the pages the node holds.
+**The byte-plane decision for v2 hashes.** Owner answers 7: a fetch of a hash referenced only by owned v2 Spaces is decided by the R6 rule — serve when this node's serving toggle is on for a Space referencing the hash, unless the requester is on the byte-plane deny register of the newest head this node holds for that Space (R8 `:3327-3328`). v1 hashes keep the projected-grant gate, and the 3b shadow keeps running for them (3B `:225-262`). The shadow for v2 hashes reads `input=newest-held-head` (3B `:230`). The share index learns v2 hashes from the storage sections of the pages the node holds.
 
 **Alternative rejected:** keep the projected-grant gate authoritative for v2 too. On a non-owner node it holds no grant for any other holder, so only the owner could ever serve an owned v2 Space: Fetch-only mirrors could not re-offer what they hold (`idea/backup.md:15`), and the Story 70 swarm scenario could not run on v2 at all.
 
@@ -257,7 +257,7 @@ No ID is minted by this Canvas. Each statement below is minted from the owning s
 | `specs/authorization.md` § "Key Service"                                 | Removing a Read grant of an owned v2 Space rotates the key epoch in the same batch; the revoked holder cannot decrypt a page sequenced after it.                                             | `read_revocation_rotates_in_the_same_batch`, `revoked_reader_cannot_decrypt_after_rotation`                |
 | `specs/sync-reconciliation.md` — new § "Serving Toggle and Store Copies" | A v2 file hash is a content reference, not a GC root; serving off releases the store copy after a verified destination write, serving on keeps and serves it.                                | `serving_off_releases_the_store_copy_after_verified_write`, `serving_on_keeps_and_serves_the_store_copy`   |
 
-- The byte-plane rule for v2 hashes is minted only if the owner confirms Open question 7; otherwise it stays target behaviour and nothing is minted.
+- The byte-plane rule for v2 hashes is confirmed in Owner answers 7 and mints with the rung.
 - `WIRE.md` gains the head, the term certificate, the page format, the K2 envelope, the two request rows and the Status update in the protocol PR (Task 0), not in this Canvas.
 - AUTH-006/007 are untouched for v1, as in 3b (3B `:292`).
 
@@ -305,7 +305,7 @@ The tasks are ordered by dependency. Task 0 can start: Owner answers 1 fixes the
 ### Task 5 — The byte plane, the serving toggle and the two copies
 
 - **Files:** `packages/backend/src/blob_auth.rs`, `packages/backend/src/services/share_service/sync_registration.rs` (share index from storage sections), `packages/backend/src/services/blob_reclaim.rs` (the release plan and the v2 live set), the serving-toggle state.
-- **Shape:** A.7 with the provisional branch of Open question 7. `document_hashes` stays for v1 and is not consulted for v2.
+- **Shape:** A.7 with the byte-plane rule confirmed in Owner answers 7. `document_hashes` stays for v1 and is not consulted for v2.
 - **Tests:** `serving_off_releases_the_store_copy_after_verified_write`, `serving_on_keeps_and_serves_the_store_copy`, `rematerialisation_refetches_a_released_hash`, `release_never_deletes_a_hash_another_live_set_references`, `v2_hash_is_refused_to_a_requester_in_the_head_deny_register`, `v2_live_set_does_not_read_documents`.
 - **Completion:** the #399 measurement shows one copy with serving off and two with serving on.
 
@@ -339,17 +339,17 @@ The tasks are ordered by dependency. Task 0 can start: Owner answers 1 fixes the
 
 ### Idea-layer rows this rung touches
 
-| MAP row     | What rung 4 makes true                                                                                                                                                      | What stays with another card                                 |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| P3, B1, B8  | On an owned v2 Space a Fetch-only holder holds ciphertext and pages, receives no key, and cannot read; the leak test pins it.                                               | The offer flow and the UI (#606).                            |
-| P10, B2, B3 | A `{Fetch}` grant exists for owned v2 Spaces and pulls without read.                                                                                                        | Choosing pull-only as a level in the product surface (#606). |
-| B4, B6, B7  | Holding a v2 copy carries no authority; the byte-plane decision checks no grant (provisional, Open question 7); a copy can serve the owner's node like any other requester. | —                                                            |
-| B5          | A holder serves an owned v2 Space it holds under its own toggle.                                                                                                            | The user-facing switch (#606).                               |
-| B9          | —                                                                                                                                                                           | The offer flow is #606 entirely.                             |
-| R18         | Signed heads, highest `(term, seq)`, equivocation halts.                                                                                                                    | Writer signatures inside the log (#648).                     |
-| W4          | On an owned v2 Space nothing becomes official except a head the owner's node signs, because only that node writes.                                                          | Remote writers sequenced by the owner (#648).                |
-| W9          | No v2 path hands out whole-Space write material: an owned v2 Space has no namespace secret and refuses Write.                                                               | Enforcing the bounded write scope at sequencing (#648).      |
-| W10         | One head chain and one key epoch per owned v2 Space: a write cannot carve the audience.                                                                                     | —                                                            |
+| MAP row     | What rung 4 makes true                                                                                                                                         | What stays with another card                                 |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| P3, B1, B8  | On an owned v2 Space a Fetch-only holder holds ciphertext and pages, receives no key, and cannot read; the leak test pins it.                                  | The offer flow and the UI (#606).                            |
+| P10, B2, B3 | A `{Fetch}` grant exists for owned v2 Spaces and pulls without read.                                                                                           | Choosing pull-only as a level in the product surface (#606). |
+| B4, B6, B7  | Holding a v2 copy carries no authority; the byte-plane decision checks no grant (Owner answers 7); a copy can serve the owner's node like any other requester. | —                                                            |
+| B5          | A holder serves an owned v2 Space it holds under its own toggle.                                                                                               | The user-facing switch (#606).                               |
+| B9          | —                                                                                                                                                              | The offer flow is #606 entirely.                             |
+| R18         | Signed heads, highest `(term, seq)`, equivocation halts.                                                                                                       | Writer signatures inside the log (#648).                     |
+| W4          | On an owned v2 Space nothing becomes official except a head the owner's node signs, because only that node writes.                                             | Remote writers sequenced by the owner (#648).                |
+| W9          | No v2 path hands out whole-Space write material: an owned v2 Space has no namespace secret and refuses Write.                                                  | Enforcing the bounded write scope at sequencing (#648).      |
+| W10         | One head chain and one key epoch per owned v2 Space: a write cannot carve the audience.                                                                        | —                                                            |
 
 ---
 
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3, Q5 and Q6 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3 and Q5–Q7 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
 
 ---
 
@@ -493,3 +493,5 @@ Each question names what it blocks, the options with their costs, the recommenda
 5. **The `Page` request.** Answered (a): do not allocate `Page`; pages are byte-plane blobs, and the request enum is append-only if a need appears later.
 
 6. **Head distribution.** Answered (a): demand-scoped `Head` polling on the mirror-loop tick; no server-initiated subscription. The owner also directs an adaptive poll cadence rather than a fixed 3 s tick for rarely changing sources (exact backoff and cap fixed on the implementation PR).
+
+7. **The byte-plane decision for v2 hashes.** Answered (a): for hashes referenced only by owned v2 Spaces the R6 rule is authoritative from rung 4; v1 hashes keep the projected-grant gate and the 3b cutover card. Why it is safe: v2 bytes are ciphertext under per-Space keys, which is the property R6 rests on; v1 bytes are plaintext.
