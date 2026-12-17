@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3, Q5–Q8 and Q10 answered (a); Q4 and Q9 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3, Q5–Q8, Q10 and Q11 answered (a); Q4 and Q9 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
 
 ---
 
@@ -501,3 +501,5 @@ Each question names what it blocks, the options with their costs, the recommenda
 9. **Skipping a rotation when no key was ever released.** Answered (b): skip the rotation when the release record shows no K1 release and no sealed K2 envelope for the grant, once a test proves the release record complete; until that test exists the provisional branch is (a), always rotate.
 
 10. **The scheduled-rotation interval.** Answered (a): pick it after prototype 7 measures rotation cost, with the owner-device standing window as the first candidate the prototype tests; the mechanism ships disabled.
+
+11. **Grant-log compaction.** Answered (a): leave compaction with whichever card puts grants into the head log; rung 4 adds nothing that grows it.
