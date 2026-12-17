@@ -3,7 +3,8 @@ name: CI
 on:
   # The repository is public: standard GitHub-hosted runners are free, so the
   # default branch gets a full run on every push instead of the retired 3h
-  # quiet-window batch. workflow_dispatch stays for manual runs.
+  # quiet-window batch. workflow_dispatch stays for manual runs. A pull request
+  # runs the same suites so every required status check reports before merge.
   push:
     branches:
       - main
@@ -24,13 +25,14 @@ on:
     branches:
       - main
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - "docs/**"
-      - "specs/**"
-      - "spdd/**"
-      - "infra/**"
-      - "**/*.md"
-      - ".gitignore"
+    # No paths-ignore: a required status check that never reports leaves the
+    # pull request waiting forever, so a docs-only diff still runs the cheap
+    # jobs and lets the classifier skip the heavy suite.
+
+# Least privilege at the workflow level; jobs that need more (packages,
+# attestations, id-token, actions) override it under their own permissions.
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -273,7 +275,7 @@ jobs:
     name: Quality And Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     env:
       CARGO_INCREMENTAL: 0
 
@@ -362,15 +364,16 @@ jobs:
       - name: Rust Memory Budget Tests
         run: pnpm test:backend:memory
 
-  # Classifies the batch diff so a run provisions only the heavy work its change
-  # set can break. The path table lives in scripts/ci-changed-scopes.sh; an
-  # unresolved base or a `full` dispatch falls back to every suite.
+  # Classifies the run diff so a run provisions only the heavy work its change
+  # set can break: on a pull request against the base branch, on the default
+  # branch everything merged since the last successful run. The path table lives
+  # in scripts/ci-changed-scopes.sh; an unresolved base or a `full` dispatch
+  # falls back to every suite.
   changes:
     name: Changed Scopes
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Pull requests stop at lint, so nothing on them needs classifying.
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       actions: read
       contents: read
@@ -388,18 +391,24 @@ jobs:
           # A batch reaches back to the last verified commit.
           fetch-depth: 0
 
-      # The batch is everything merged since the last successful run on the
-      # branch, so that run's head is the diff base. A red batch leaves the base
-      # where it was, and the next batch re-verifies its changes instead of
-      # skipping them.
-      - name: Resolve Batch Base
+      # A pull request diffs against its base branch. On the default branch the
+      # run covers everything merged since the last successful run, so that
+      # run's head is the diff base: a red run leaves the base where it was and
+      # the next run re-verifies its changes instead of skipping them.
+      - name: Resolve Base
         id: base
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          base=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // ""' 2> /dev/null) || base=""
+          if [ "$EVENT" = "pull_request" ]; then
+            base="origin/$BASE_REF"
+          else
+            base=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""' 2> /dev/null) || base=""
+          fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
       - name: Test Classifier
@@ -670,6 +679,24 @@ jobs:
       - name: Clean Up Compose Test Data
         if: always() && matrix.suite == 'docker'
         run: sudo rm -rf "${{ github.workspace }}/.data/compose-e2e"
+
+  # A stable check name over the classifier-gated matrix: the matrix job is
+  # skipped when the diff touches no heavy scope, and its legs report under
+  # matrix-qualified names when it runs, so neither can be a required status
+  # check on its own. This wrapper always reports on a pull request and fails
+  # only when the heavy suite did.
+  heavy-gate:
+    name: Heavy Suite Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [heavy-suite]
+    if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft
+    steps:
+      - name: Check Heavy Suite Result
+        if: needs.heavy-suite.result != 'success' && needs.heavy-suite.result != 'skipped'
+        run: |
+          echo "heavy-suite result: ${{ needs.heavy-suite.result }}"
+          exit 1
 
   # Skipped with the heavy suite: without a docker leg there is no `sha-` tag to
   # promote, and a batch that leaves every image input untouched has nothing new
