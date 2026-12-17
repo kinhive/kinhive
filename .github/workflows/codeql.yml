@@ -1,26 +1,15 @@
 name: CodeQL
 
 on:
+  # Every change is analyzed: the "Require code scanning results" ruleset needs
+  # an analysis for each commit, so a path filter would leave a docs-only pull
+  # request with no result to judge.
   push:
     branches:
       - main
-    paths-ignore:
-      - "docs/**"
-      - "specs/**"
-      - "spdd/**"
-      - "infra/**"
-      - "**/*.md"
-      - ".gitignore"
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - "docs/**"
-      - "specs/**"
-      - "spdd/**"
-      - "infra/**"
-      - "**/*.md"
-      - ".gitignore"
   schedule:
     - cron: "23 3 * * 1"
   workflow_dispatch:
@@ -46,6 +35,8 @@ jobs:
           - language: javascript-typescript
             build-mode: none
           - language: actions
+            build-mode: none
+          - language: rust
             build-mode: none
     steps:
       - name: Checkout

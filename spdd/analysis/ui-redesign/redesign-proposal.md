@@ -175,7 +175,7 @@ Keep `WorkspaceTab` ids and API names unchanged; put labels in `src/client/i18n/
 
 | Area     | Current                                         | Proposed PL                     | Proposed EN                | Code key                      | Rationale                                                  |
 | -------- | ----------------------------------------------- | ------------------------------- | -------------------------- | ----------------------------- | ---------------------------------------------------------- |
-| App      | Kinhive / Filesharing Control Plane          | Kinhive                      | Kinhive                 | `app.title`                   | "Control plane" is infra jargon                            |
+| App      | Kinhive / Filesharing Control Plane             | Kinhive                         | Kinhive                    | `app.title`                   | "Control plane" is infra jargon                            |
 | Tab      | Status                                          | Przegląd                        | Overview                   | `nav.overview`                | Page shows a summary, not just status                      |
 | Tab      | Folders                                         | Moje foldery                    | My folders                 | `nav.folders`                 | Contrasts with "Shared with me"                            |
 | Tab      | Shared with me                                  | Udostępnione mi                 | Shared with me             | `nav.shared`                  | Keep — Drive/Dropbox convention                            |
