@@ -10,9 +10,7 @@
 pub mod admin_token;
 pub mod api_types;
 mod app_state;
-pub mod auth;
 pub mod backoff;
-pub mod blob_auth;
 pub mod build_info;
 pub mod config;
 pub mod doc_keys;
@@ -38,6 +36,8 @@ pub use store::peer_grant_store;
 pub use store::projection_cache;
 pub use store::ticket_store;
 
+pub use protocol::auth;
+pub use protocol::blob_auth;
 pub use protocol::entitlement_claim;
 pub use protocol::reshare_write;
 

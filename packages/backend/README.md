@@ -37,7 +37,7 @@ The backend is organized into specialized modules, each with clear responsibilit
 | **`fs`**               | Filesystem watching and operations                                       | `src/fs/`                       |
 | **`reconciler`**       | Sort-merge reconciliation engine (diff + apply planning)                 | `src/reconciler.rs`             |
 | **`mirror_state`**     | SQLite persistence for mirror entries, conflicts, local configs, authors | `src/store/mirror_state/`       |
-| **`auth`**             | Endpoint authentication hooks and in-memory whitelist                    | `src/auth.rs`                   |
+| **`auth`**             | Endpoint authentication hooks and in-memory whitelist                    | `src/protocol/auth.rs`          |
 | **`event_store`**      | Append-only domain event log and snapshots                               | `src/store/event_store.rs`      |
 | **`projection_cache`** | Event-sourced ticket and peer access read models                         | `src/store/projection_cache.rs` |
 | **`ticket_policy`**    | Cedar Policy authorization engine for ticket/entitlement constraints     | `src/domain/ticket_policy.rs`   |
@@ -398,7 +398,9 @@ packages/backend/src/
 │   ├── scan.rs                  # Baseline full_scan and cached incremental_scan
 │   └── watcher.rs               # WatcherManager and document write helpers
 ├── reconciler.rs                # Sort-merge reconciliation engine
-├── auth.rs                      # Endpoint auth hooks
+├── protocol/
+│   ├── auth.rs                  # Endpoint auth hooks
+│   └── blob_auth.rs             # Blob-level authorization gate
 ├── store/
 │   ├── event_store.rs           # Append-only domain events and snapshots
 │   ├── projection_cache.rs      # Ticket and peer access read models
