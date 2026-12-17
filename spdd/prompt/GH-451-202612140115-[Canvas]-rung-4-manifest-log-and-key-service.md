@@ -101,7 +101,7 @@ The rung is complete when:
 
 **Scope out (verbatim):** rung 5 (remove `iroh-docs`/`iroh-gossip`, migrate or archive v1 Spaces) and rung 6 (publication); W1 owner-sequenced writes and the retirement of `ShareMode::Write` (R5 Phase 4, its own story); storage pooling, Store contracts, quotas and possession audits (R5 Phase 6); re-share semantics (Story 79 / #193).
 
-One scope item carries an open question rather than a settled shape: the `Page` variant (Open question 5). The key-release rule (live-term holder and owner-device standing) is settled in Owner answers 3 and 3a. Every other decision in A.1–A.9 is the Canvas's own; each names its rejected alternative.
+The `Page` variant is settled in Owner answers 5; the key-release rule (live-term holder and owner-device standing) in Owner answers 3 and 3a. No scope item carries an open question. Every other decision in A.1–A.9 is the Canvas's own; each names its rejected alternative.
 
 ### A.1 The v2 engine and its identity
 
@@ -188,7 +188,7 @@ Rules:
 - **Third-party verification.** A non-owner node serving `Head` cannot know grant epochs, so it verifies a window against the revoked grant ids in its newest held head instead of the issuer's deny snapshot (R8 `:1198-1203`); the grant-epoch check is the issuing node's alone. The protocol crate gains a `DenyView` implementation over a verified head for this purpose.
 - **No new error code.** The five rung-3a codes cover both requests (WIRE `:75-81`).
 - **Size.** Every field is a bounded type (MS `:326`, decision 2); the head and the release response are fixed-shape plus the bounded deny registers.
-- **Not allocated.** `Page` (Open question 5: pages are byte-plane blobs), write submission (#648), catalog (#308/#212), the coverage report (#603), and a server-initiated head subscription (Open question 6).
+- **Not allocated.** `Page` (Owner answers 5: pages are byte-plane blobs), write submission (#648), catalog (#308/#212), the coverage report (#603), and a server-initiated head subscription (Open question 6).
 
 ```mermaid
 sequenceDiagram
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3 and Q5 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
 
 ---
 
@@ -489,3 +489,5 @@ Each question names what it blocks, the options with their costs, the recommenda
    3a. **Amendment (2026-12-17, Opus review 04 adopted under the owner's instruction "zapisz jak opus rekomenduje").** The clause "the separate role binds only from the second owner device onward" is void: the key-release role is removed. Key release is performed by a non-revoked owner device in standing that holds the current epoch key; the device holding the live term is always in standing. It is never obtainable through Mint. For a multi-device owner, the current sequencer records each owner device's last authenticated contact; a device silent for longer than the standing window (default: the maximum window) loses standing, and the sequencer then stops sequencing its mint records, delivering epoch keys to it and accepting its liveness receipts, until the owner re-admits it on the sequencer, which is an event; no non-sequencer device confers standing. Revoking an owner device rotates the epoch. Rung 4 behaviour is otherwise unchanged. R8 § 15 records the amendment and its reason.
 
 4. **The deny projection and K2 lookup against R10.** Answered (b): both carry a per-Space keyed hash of each NodeId, `H(tag, K, NodeId)`; a provider hashes the requester's NodeId and compares it against the newest held head, and a K2 holder looks up its envelope by the same hash. Residue: whoever already knows a NodeId can test whether it was revoked from that Space; nobody learns a NodeId it did not know.
+
+5. **The `Page` request.** Answered (a): do not allocate `Page`; pages are byte-plane blobs, and the request enum is append-only if a need appears later.
