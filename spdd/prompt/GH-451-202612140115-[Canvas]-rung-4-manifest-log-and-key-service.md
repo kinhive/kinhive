@@ -124,7 +124,7 @@ Two scope items carry an open question rather than a settled shape: the `Page` v
 - Entries are grouped into pages; the snapshot root is a Merkle root over the page hashes. A page that did not change keeps its ciphertext and hash within a key epoch, because pages use deterministic SIV-style encryption under the epoch key (R8 `:1034`).
 - **Two layers in every page.** A page carries a plaintext storage section — the ciphertext hashes and sizes its entries reference — and the encrypted meaning section (paths, metadata, content keys). The storage section is what a Fetch holder needs to mirror bytes without a key (R8 `:1042-1046`); it reveals counts and sizes, which is the accepted residue (R8 `:1308-1312`).
 - Pages and content blobs are byte-plane objects (WIRE `:16`). A holder learns page hashes from the root and fetches them by hash.
-- Page size, the paging scheme and padding are measured, not chosen here (Open question 2).
+- Page size, the paging scheme and padding are measured by prototypes 2 and 5 and fixed on the protocol PR, not chosen here (Open question 2, answered (a)).
 
 **Deny registers in the head.** The head carries the two registers R8 keeps apart (R8 `:429`): the revoked grant ids, so a third-party verifier refuses a revoked window on the control plane (R8 `:1198-1203`), and a projection the byte-plane gate checks per requester (R8 `:3327`). The encoding of the second register is Open question 4, because a list of NodeIds in a head contradicts R10 (R8 `:3295`). Both registers prune on the 3b rule (3B `:199-200`, P-CAP-22).
 
@@ -160,7 +160,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 
 - **Space secret** — generated at creation, never rotated (R8 `:3256`), held on the owner's node only. Rung 4 releases it to nobody: a reader gets content keys from decrypted entries (R8 `:1061`) and never needs the secret. This keeps the idea layer's open door closed in the narrowest way — whoever holds the secret is a reader, and it never reaches a peer asked only to keep bytes (`idea/backup.md:53`). Who else may hold it is a question #648 must answer, because a remote writer derives content keys from it (R8 `:1116`).
 - **Key epochs** — one random symmetric key per epoch (R8 `:1060`). Epoch keys are retained while content sequenced under them exists (P-CAP-23) — under A.3, while a retained page set uses them.
-- **Content keys** — `KDF(Space secret, plaintext hash)`, stored inside the encrypted entry (R8 `:1061`). Content is chunked AEAD with a fixed chunk size (R8 `:1063`); the chunk size is Open question 2.
+- **Content keys** — `KDF(Space secret, plaintext hash)`, stored inside the encrypted entry (R8 `:1061`). Content is chunked AEAD with a fixed chunk size (R8 `:1063`); the chunk size is measured by prototype 5 and fixed on the protocol PR (Open question 2, answered (a)).
 - Every key-service mutation (epoch created, rotated, envelope sealed, release served, purge) is an event on the owner's event store through `emit_strict`; secret bytes live in the key store, not in event payloads.
 
 **K1 release (default, R8 `:1076`).** A Read holder sends `KeyRelease` with its window as proof. The node verifies the window (WIRE `:131`), requires `Read`, and returns the current key epoch's number and key over the authenticated session; the session's TLS binding to the holder is the binding R8 names (R8 `:1074`). It never returns an older epoch: rotation re-encrypts every current page (R8 `:1210`), so a reader needs only the current key. Which device may serve `KeyRelease` when the owner has one device is Open question 3; the provisional branch is "the device holding the live term releases".
@@ -265,7 +265,7 @@ No ID is minted by this Canvas. Each statement below is minted from the owning s
 
 ## S — Steps / Tasks
 
-The tasks are ordered by dependency. Task 0 cannot start before Open question 2 is answered (the library set and the review plan are fixed by Owner answers 1); every task implements the provisional branch of the open questions it touches until the owner answers them.
+The tasks are ordered by dependency. Task 0 can start: Owner answers 1 fixes the library set and review plan, and Owner answers 2 runs prototypes 5 and 2 before the constants are fixed on the protocol PR; every task implements the provisional branch of the open questions it touches until the owner answers them.
 
 ### Task 0 — Protocol PR: heads, pages, keys and two requests
 
@@ -476,10 +476,11 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answer (2026-12-17):** Q1 answered (a) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1 and Q2 answered (a) — see § Owner answers.
 
 ---
 
 ## Owner answers (2026-12-17)
 
-1. **The cryptography library set and the external review.** Answered (a): one audited family for AEAD, deterministic page encryption, KDF and K2 sealing, chosen on the protocol PR with test vectors, and an external review by an outside reviewer before v2 leaves the owner's hosts; the review is not deferred to the wire freeze. This fixes the library set and the review plan for Task 0; Task 0 still waits on Open question 2 (chunk size, page size and padding).
+1. **The cryptography library set and the external review.** Answered (a): one audited family for AEAD, deterministic page encryption, KDF and K2 sealing, chosen on the protocol PR with test vectors, and an external review by an outside reviewer before v2 leaves the owner's hosts; the review is not deferred to the wire freeze. This fixes the library set and the review plan for Task 0.
+2. **Chunk size, page size and padding.** Answered (a): run prototypes 5 and 2, then fix the constants on the protocol PR. Padding ships off. Both content and page constants enter the hashes of every owned v2 Space, so they are fixed before Task 0's protocol PR.
