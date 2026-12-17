@@ -148,7 +148,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 3. **Pruned by whom.** Only the sequencer, and only on an owner action: **compaction** to a checkpoint (drops page sets and the bytes only they reference; keeps every head) or **purge** (crypto-shredding: destroys the Space secret and every epoch key, P-CAP-23; asks holders to delete, R8 `:1215-1219`). A holder prunes its own disk by its own policy; nothing a holder does changes the sequencer's history.
 4. **What a holder keeps.** Its newest accepted head per Space (plus any equivocation evidence) and the pages of that head. History pages are not shipped to holders: a reader is released the current key epoch only (A.4), so older-epoch history is readable on the owner's node alone.
 
-**Growth law.** One head per sequenced change, plus the pages that change touched, within an epoch; a rotation adds one full page set. In rung 4 only the owner's own node writes an owned v2 Space (A.1), so no other actor can make the log grow: the Write-holder inflation vector R8 names (`:2416`) arrives with remote writes in #648, which must carry the per-writer quota (Open question 12). Ciphertext bytes on the sequencer grow with churn until the owner compacts; that cost is the price of undelete and is stated in the PR body.
+**Growth law.** One head per sequenced change, plus the pages that change touched, within an epoch; a rotation adds one full page set. In rung 4 only the owner's own node writes an owned v2 Space (A.1), so no other actor can make the log grow: the Write-holder inflation vector R8 names (`:2416`) arrives with remote writes in #648, which must carry the per-writer quota (Owner answers 12). Ciphertext bytes on the sequencer grow with churn until the owner compacts; that cost is the price of undelete and is stated in the PR body.
 
 **Anchors.** Undelete needs the superseded version's key and bytes (kept, item 1). Audit needs the ordered, signed record of changes (every head, item 1). Story 91 needs tombstones distinguishable from written-empty entries and the removed version reachable (item 1). None of the three needs a time bound to work; a bound only trades their reach for disk, which is the owner's call.
 
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3, Q5–Q8, Q10 and Q11 answered (a); Q4 and Q9 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3, Q5–Q8 and Q10–Q12 answered (a); Q4 and Q9 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
 
 ---
 
@@ -503,3 +503,5 @@ Each question names what it blocks, the options with their costs, the recommenda
 10. **The scheduled-rotation interval.** Answered (a): pick it after prototype 7 measures rotation cost, with the owner-device standing window as the first candidate the prototype tests; the mechanism ships disabled.
 
 11. **Grant-log compaction.** Answered (a): leave compaction with whichever card puts grants into the head log; rung 4 adds nothing that grows it.
+
+12. **Per-writer quotas at the sequencer.** Answered (a): #648 makes a per-writer quota a precondition of enabling remote writes on v2; rung 4 refuses Write grants.
