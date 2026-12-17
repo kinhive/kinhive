@@ -165,19 +165,30 @@ function statement(text) {
 	return s.trim();
 }
 
+// A backslash run directly before a pipe doubles, so the pipe's own escape is
+// never escaped away: GFM reads a pipe as a delimiter when the run before it
+// has even length.
+function escapePipes(text) {
+	return text.replace(/(\\*)\|/g, (_, run) => `${run}${run}\\|`);
+}
+
+function unescapePipes(text) {
+	return text.replace(
+		/(\\*)\|/g,
+		(_, run) => `${"\\".repeat(run.length >> 1)}|`,
+	);
+}
+
 // A markdown table cell: `&`, `<` and `>` would reach the renderer as markup,
 // `|` would split the cell.
 function cell(text) {
-	return text
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/\|/g, "\\|");
+	return escapePipes(
+		text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+	);
 }
 
 function uncell(text) {
-	return text
-		.replace(/\\\|/g, "|")
+	return unescapePipes(text)
 		.replace(/&lt;/g, "<")
 		.replace(/&gt;/g, ">")
 		.replace(/&amp;/g, "&");
@@ -189,7 +200,7 @@ function uncell(text) {
 function codeSpan(text) {
 	const runs = text.match(/`+/g) ?? [];
 	const fence = "`".repeat(Math.max(0, ...runs.map((r) => r.length)) + 1);
-	const body = text.replace(/\|/g, "\\|");
+	const body = escapePipes(text);
 	const pad = body.startsWith("`") || body.endsWith("`") ? " " : "";
 	return `${fence}${pad}${body}${pad}${fence}`;
 }
@@ -634,7 +645,7 @@ function parseIndex(text) {
 			tests: [...rawBound.matchAll(/(`+)([\s\S]*?)\1/g)].map((x) => {
 				let t = x[2];
 				if (t.startsWith(" ") && t.endsWith(" ")) t = t.slice(1, -1);
-				return t.replace(/\\\|/g, "|");
+				return unescapePipes(t);
 			}),
 		});
 	}
@@ -1154,6 +1165,21 @@ function selfTest() {
 			statement(blockAt(nested, 1)) === "A statement that must hold.",
 		findings: [statement(blockAt(nested, 1))],
 		expect: "A statement that must hold.",
+	});
+
+	// A backslash directly before a pipe: the encoded run stays odd so GFM
+	// still reads the pipe as escaped, and uncell restores the source text.
+	const backslashed = "RESOLVE_IN_ROOT \\| RESOLVE_NO_SYMLINKS";
+	const backslashedCell = cell(backslashed);
+	const runBeforePipe = /(\\+)\|/.exec(backslashedCell)?.[1].length ?? 0;
+	cases.push({
+		name: "a backslash before a pipe keeps the pipe escaped and round-trips",
+		ok:
+			runBeforePipe === 3 &&
+			runBeforePipe % 2 === 1 &&
+			uncell(backslashedCell) === backslashed,
+		findings: [backslashedCell, `run=${runBeforePipe}`],
+		expect: "three backslashes before the pipe and uncell(cell(x)) === x",
 	});
 
 	console.log("=== Invariant Index Self-Test ===");
