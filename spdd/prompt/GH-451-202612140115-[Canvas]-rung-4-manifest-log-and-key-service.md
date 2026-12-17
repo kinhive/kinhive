@@ -24,6 +24,8 @@ Two words collide in the record and are kept apart here:
 - **Grant epoch** — the `epoch` field of an owned window (WIRE `:122`), bumped by a grant edit. Rung 4 never bumps it (§ O).
 - **Key epoch** — the epoch of the Space's manifest encryption key, carried by every signed head (R8 `:1027`, `:1060`). Read revocation and scheduled rotation advance it (R8 `:1207-1213`, `:1223`).
 
+**Owned Spaces only.** Every v2 Space in this Canvas is an owned Space. A frozen Space has no owner, no head chain, no terms, epochs, deny list or purge (WIRE `:26-28`), so nothing in A.2–A.7 applies to it; the frozen kind is its own later increment.
+
 ---
 
 ## R — Requirement
@@ -33,7 +35,7 @@ Rung 4 gives a v2 Space its state as an end-to-end-encrypted, owner-sequenced ma
 The rung is complete when:
 
 1. **Engine flag.** A Space is born v1 or v2 and keeps its engine; a v2 Space creates no `iroh-docs` document, its `SpaceId` is a random `K`, and its invite carries no `DocTicket` (A.1).
-2. **Manifest log.** The owner's node sequences every change of a v2 Space into a signed head over a paged, Merkle-rooted, encrypted snapshot; pages are blobs on the byte plane (A.2).
+2. **Manifest log.** The owner's node sequences every change of an owned v2 Space into a signed head over a paged, Merkle-rooted, encrypted snapshot; pages are blobs on the byte plane (A.2).
 3. **History retention.** The log ships with the retention rule in A.3: what is kept, for how long, and who prunes it.
 4. **Key service.** Key epochs, the Space secret, K1 release under the provisional release rule (Open question 3), rotation on Read revocation and the scheduled-rotation mechanism, and K2 envelopes as a per-Space option (A.4).
 5. **Requests.** `Head` and `KeyRelease` are appended to `SpaceRequest` after `WindowRenew`; nothing is renumbered (A.5).
@@ -114,7 +116,7 @@ Two scope items carry an open question rather than a settled shape: the `Page` v
 
 ### A.2 The manifest log
 
-**Sequencing.** The owner's node turns every local change of a v2 Space (the watcher's output, R8 `:1337`) into a new snapshot and signs the next head. A head is a signed artefact with its own domain tag, following the WIRE convention that each kind has its own tag (WIRE `:85`). Its body is `{version, space K, term, key epoch, seq, root, prev, timestamp}` plus the deny registers below (R8 `:1027`, `:426`). `prev` is the hash of the previous head; `seq` increases by one per head; `root` is the snapshot's Merkle root.
+**Sequencing.** The owner's node turns every local change of an owned v2 Space (the watcher's output, R8 `:1337`) into a new snapshot and signs the next head. A head is a signed artefact with its own domain tag, following the WIRE convention that each kind has its own tag (WIRE `:85`). Its body is `{version, space K, term, key epoch, seq, root, prev, timestamp}` plus the deny registers below (R8 `:1027`, `:426`). `prev` is the hash of the previous head; `seq` increases by one per head; `root` is the snapshot's Merkle root.
 
 **Snapshot and pages.**
 
@@ -199,7 +201,7 @@ sequenceDiagram
     H->>P: Head(proof = window)
     O-->>H: head (term, e, seq+1)
     P-->>H: head (term, e, seq)
-    H->>H: verify chains to K, take highest (term, seq); equal (term, seq) with different roots halts
+    H->>H: verify chains to K, take highest (term, seq), halt on equal (term, seq) with different roots
     H->>O: KeyRelease(proof = window with Read)
     O-->>H: key epoch e
     H->>P: byte plane: fetch changed pages and ciphertext by hash
