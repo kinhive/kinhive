@@ -289,3 +289,7 @@ kinhive jest udostępniany na licencji **GNU Affero General Public License v3.0 
 Copyright (C) 2026 baterja i współtwórcy kinhive.
 
 Klauzula sieciowa AGPL ma tu zastosowanie: kto uruchamia zmodyfikowany kinhive jako usługę sieciową, musi zaoferować jej użytkownikom odpowiadający kod źródłowy.
+
+`packages/protocol` (`kinhive-protocol`) jest udostępniany na licencji **MIT OR Apache-2.0**; pełne teksty w [packages/protocol/LICENSE-MIT](packages/protocol/LICENSE-MIT) i [packages/protocol/LICENSE-APACHE](packages/protocol/LICENSE-APACHE).
+
+Wkłady do projektu są przyjmowane na podstawie [Contributor License Agreement](CLA.md): zachowujesz prawa autorskie do swoich wkładów, a projekt może objąć je inną licencją tylko zatwierdzoną przez OSI. Otwierając pull request, zgadzasz się na jego warunki.
