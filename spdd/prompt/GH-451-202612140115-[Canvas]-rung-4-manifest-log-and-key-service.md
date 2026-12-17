@@ -167,7 +167,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 
 **K2 envelopes (per-Space option, off by default, R8 `:1075-1076`).** For each Read holder and each key epoch, the owner's node seals the epoch key to the holder's endpoint key and publishes the envelope as a blob referenced from the head, so a holder catches up while the owner is offline. The sealing primitive is part of the library set confirmed in Owner answers 1; the lookup key that tells a holder which envelope is its own is the per-Space keyed hash of its NodeId (Owner answers 4), so no NodeId appears in clear.
 
-**Rotation on Read revocation (P-CAP-07).** Every grant-removal path that removes a Read-or-stronger grant of an owned v2 Space appends, in the same `emit_strict` batch as the grant's deny entry (AUTH-050), a rotation: a new key epoch, every current page re-encrypted under it, and the next head carrying the new epoch and the updated deny registers (R8 `:1207-1213`). The revoked holder keeps what it could already decrypt and nothing sequenced after (R4, R8 `:3289`). Coalescing and skipping are Open questions 8 and 9; the provisional branch rotates once per batch that removes at least one Read grant, and never skips.
+**Rotation on Read revocation (P-CAP-07).** Every grant-removal path that removes a Read-or-stronger grant of an owned v2 Space appends, in the same `emit_strict` batch as the grant's deny entry (AUTH-050), a rotation: a new key epoch, every current page re-encrypted under it, and the next head carrying the new epoch and the updated deny registers (R8 `:1207-1213`). The revoked holder keeps what it could already decrypt and nothing sequenced after (R4, R8 `:3289`). Coalescing is settled in Owner answers 8 (one rotation per batch that removes at least one Read grant); skipping is Open question 9, with the provisional branch always rotating.
 
 **Scheduled rotation (R8 `:1223`).** The mechanism ships: a per-Space interval in `AppConfig`, a tick that rotates when the interval has elapsed since the last rotation, jittered through `crate::backoff`. It ships **disabled**, because its interval is unmeasured (trigger 7, prototype 7; Open question 10).
 
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3 and Q5–Q7 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3 and Q5–Q8 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
 
 ---
 
@@ -495,3 +495,5 @@ Each question names what it blocks, the options with their costs, the recommenda
 6. **Head distribution.** Answered (a): demand-scoped `Head` polling on the mirror-loop tick; no server-initiated subscription. The owner also directs an adaptive poll cadence rather than a fixed 3 s tick for rarely changing sources (exact backoff and cap fixed on the implementation PR).
 
 7. **The byte-plane decision for v2 hashes.** Answered (a): for hashes referenced only by owned v2 Spaces the R6 rule is authoritative from rung 4; v1 hashes keep the projected-grant gate and the 3b cutover card. Why it is safe: v2 bytes are ciphertext under per-Space keys, which is the property R6 rests on; v1 bytes are plaintext.
+
+8. **Rotation coalescing.** Answered (a): one rotation per batch that removes at least one Read grant. Interval-based coalescing waits until a measurement shows it is needed.
