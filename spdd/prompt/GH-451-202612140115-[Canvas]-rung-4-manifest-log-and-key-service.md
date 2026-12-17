@@ -37,7 +37,7 @@ The rung is complete when:
 1. **Engine flag.** A Space is born v1 or v2 and keeps its engine; an owned v2 Space creates no `iroh-docs` document, its `SpaceId` is a random `K`, and its invite carries no `DocTicket` (A.1).
 2. **Manifest log.** The owner's node sequences every change of an owned v2 Space into a signed head over a paged, Merkle-rooted, encrypted snapshot; pages are blobs on the byte plane (A.2).
 3. **History retention.** The log ships with the retention rule in A.3: what is kept, for how long, and who prunes it.
-4. **Key service.** Key epochs, the Space secret, K1 release under the provisional release rule (Open question 3), rotation on Read revocation and the scheduled-rotation mechanism, and K2 envelopes as a per-Space option (A.4).
+4. **Key service.** Key epochs, the Space secret, K1 release under the single-device rule (Owner answers 3), rotation on Read revocation and the scheduled-rotation mechanism, and K2 envelopes as a per-Space option (A.4).
 5. **Requests.** `Head` and `KeyRelease` are appended to `SpaceRequest` after `WindowRenew`; nothing is renumbered (A.5).
 6. **Holder path.** A holder reads heads by quorum, accepts the highest valid `(term, seq)`, halts on equivocation, fetches changed pages, decrypts them, and feeds the reconciler a snapshot diff instead of docs entries (A.6).
 7. **Two copies.** File hashes are content references, not GC roots; a node with serving off releases its store copy after a verified destination write, and a node with serving on keeps and serves it (A.7).
@@ -101,7 +101,7 @@ The rung is complete when:
 
 **Scope out (verbatim):** rung 5 (remove `iroh-docs`/`iroh-gossip`, migrate or archive v1 Spaces) and rung 6 (publication); W1 owner-sequenced writes and the retirement of `ShareMode::Write` (R5 Phase 4, its own story); storage pooling, Store contracts, quotas and possession audits (R5 Phase 6); re-share semantics (Story 79 / #193).
 
-Two scope items carry an open question rather than a settled shape: the `Page` variant (Open question 5) and the key-release role for a single owner device (Open question 3). Every other decision in A.1–A.9 is the Canvas's own; each names its rejected alternative.
+One scope item carries an open question rather than a settled shape: the `Page` variant (Open question 5). The key-release role for a single owner device is settled in Owner answers 3. Every other decision in A.1–A.9 is the Canvas's own; each names its rejected alternative.
 
 ### A.1 The v2 engine and its identity
 
@@ -163,7 +163,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 - **Content keys** — `KDF(Space secret, plaintext hash)`, stored inside the encrypted entry (R8 `:1061`). Content is chunked AEAD with a fixed chunk size (R8 `:1063`); the chunk size is measured by prototype 5 and fixed on the protocol PR (Open question 2, answered (a)).
 - Every key-service mutation (epoch created, rotated, envelope sealed, release served, purge) is an event on the owner's event store through `emit_strict`; secret bytes live in the key store, not in event payloads.
 
-**K1 release (default, R8 `:1076`).** A Read holder sends `KeyRelease` with its window as proof. The node verifies the window (WIRE `:131`), requires `Read`, and returns the current key epoch's number and key over the authenticated session; the session's TLS binding to the holder is the binding R8 names (R8 `:1074`). It never returns an older epoch: rotation re-encrypts every current page (R8 `:1210`), so a reader needs only the current key. Which device may serve `KeyRelease` when the owner has one device is Open question 3; the provisional branch is "the device holding the live term releases".
+**K1 release (default, R8 `:1076`).** A Read holder sends `KeyRelease` with its window as proof. The node verifies the window (WIRE `:131`), requires `Read`, and returns the current key epoch's number and key over the authenticated session; the session's TLS binding to the holder is the binding R8 names (R8 `:1074`). It never returns an older epoch: rotation re-encrypts every current page (R8 `:1210`), so a reader needs only the current key. On a single-device owner the device holding the live term releases (Owner answers 3).
 
 **K2 envelopes (per-Space option, off by default, R8 `:1075-1076`).** For each Read holder and each key epoch, the owner's node seals the epoch key to the holder's endpoint key and publishes the envelope as a blob referenced from the head, so a holder catches up while the owner is offline. Two parts are open: the sealing primitive (part of the library set confirmed in Owner answers 1) and the lookup key that tells a holder which envelope is its own without naming it in clear (Open question 4 — the same R10 constraint).
 
@@ -180,7 +180,7 @@ Appended after `WindowRenew`, in this order; the protocol PR fixes the positions
 | Request      | Proof        | Right | Served by                                                                                                | Response                                                                           |
 | ------------ | ------------ | ----- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `Head`       | owned window | Fetch | the owner's node, and any node with serving activated for that owned v2 Space that holds a verified head | the newest head this node holds for the window's Space, with its certificate chain |
-| `KeyRelease` | owned window | Read  | the owner's node (Open question 3)                                                                       | the current key epoch's number and key                                             |
+| `KeyRelease` | owned window | Read  | the owner's node (Owner answers 3)                                                                       | the current key epoch's number and key                                             |
 
 Rules:
 
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1 and Q2 answered (a) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1, Q2 and Q3 answered (a) — see § Owner answers.
 
 ---
 
@@ -484,3 +484,4 @@ Each question names what it blocks, the options with their costs, the recommenda
 
 1. **The cryptography library set and the external review.** Answered (a): one audited family for AEAD, deterministic page encryption, KDF and K2 sealing, chosen on the protocol PR with test vectors, and an external review by an outside reviewer before v2 leaves the owner's hosts; the review is not deferred to the wire freeze. This fixes the library set and the review plan for Task 0.
 2. **Chunk size, page size and padding.** Answered (a): run prototypes 5 and 2, then fix the constants on the protocol PR. Padding ships off. Both content and page constants enter the hashes of every owned v2 Space, so they are fixed before Task 0's protocol PR.
+3. **Key release with a single owner device.** Answered (a): the device holding the live term releases without a separate key-release role; a zombie whose term was superseded releases nothing, which keeps protection (v). P-CAP-19 gains the single-device exception, and the separate role binds only from the second owner device onward.
