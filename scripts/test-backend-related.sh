@@ -55,9 +55,9 @@ declare -A MAP
 
 # Single-file modules
 MAP["src/reconciler"]="mirror_reconciliation"
-MAP["src/auth.rs"]="auth_hook api_authorization api_trust"
+MAP["src/protocol/auth.rs"]="auth_hook api_authorization api_trust"
 MAP["src/config.rs"]="api_node_info"
-MAP["src/blob_auth.rs"]="e2e_sync e2e_backend_multi_app"
+MAP["src/protocol/blob_auth.rs"]="e2e_sync e2e_backend_multi_app"
 MAP["src/api_types.rs"]="api_authorization api_entitlements api_grants api_invites api_node_info api_peers api_shares api_sync api_tickets api_trust api_conflicts api_share_removal"
 
 # Directories → likely integration test targets
