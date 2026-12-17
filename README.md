@@ -1,5 +1,7 @@
 # Kinhive
 
+[![CI](https://github.com/kinhive/kinhive/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/ci.yml) [![CodeQL](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml) [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE) [![GHCR: public images](https://img.shields.io/badge/ghcr.io-public%20images-blue.svg?logo=docker)](https://github.com/orgs/kinhive/packages)
+
 Secure peer-to-peer file synchronization over Iroh.
 
 > Polish version / Wersja polska: [README.pl.md](README.pl.md)
@@ -280,6 +282,7 @@ Filesystem watcher tuning (`packages/backend/src/fs/watcher_config.rs`):
 - [GitHub issues](https://github.com/kinhive/kinhive/issues) - story cards (`type:story`) and the Projects board that mirrors them.
 - `spdd/` - SPDD process artifacts, prompts, reviews, and analysis.
 - `README.pl.md` - Polish translation of this document.
+- `CONTRIBUTING.md` - development setup, SPDD workflow, CLA signing and pull request expectations.
 
 ## License
 
