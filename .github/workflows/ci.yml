@@ -29,6 +29,11 @@ on:
     # pull request waiting forever, so a docs-only diff still runs the cheap
     # jobs and lets the classifier skip the heavy suite.
 
+# Least privilege at the workflow level; jobs that need more (packages,
+# attestations, id-token, actions) override it under their own permissions.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
