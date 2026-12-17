@@ -145,12 +145,12 @@ flowchart TD
 
 Prose product mentions renamed `Kinhive` → `kinhive`/`Kinhive` in R8: **38 occurrences across 32 lines**. Kept verbatim, by reason:
 
-| Kept text                                                               | Lines                                       | Why                                                         |
-| ----------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------- |
+| Kept text                                                         | Lines                                       | Why                                                         |
+| ----------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------- |
 | `/kinhive/…` ALPN strings (incl. the proposed `/kinhive/space/1`) | 27, 235–237, 335–337, 406, 928, 938         | wire identifiers; the doc records the pre-#240 wire         |
-| `kinhive-protocol`                                                   | 924, 948, 971, 1800, 2006, 2079, 2361, 2598 | crate name (proposal)                                       |
-| `kinhive-net`                                                        | 610, 627                                    | facade crate name (proposal)                                |
-| `Kinhive::Action::"Join"`                                            | 1893                                        | code identifier verbatim (code now reads `Kinhive::Action`) |
+| `kinhive-protocol`                                                | 924, 948, 971, 1800, 2006, 2079, 2361, 2598 | crate name (proposal)                                       |
+| `kinhive-net`                                                     | 610, 627                                    | facade crate name (proposal)                                |
+| `Kinhive::Action::"Join"`                                         | 1893                                        | code identifier verbatim (code now reads `Kinhive::Action`) |
 
 `spdd/archive/` (6 files), `spdd/review/` (12 waivers) and older `spdd/` documents also carry the retired name; history is not rewritten — reported only. `specs/` keeps it solely in the `kinhive-review-2026-10` audit ID (2 sites), a historical review identifier.
 

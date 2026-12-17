@@ -5,7 +5,7 @@
 | ID     | GH-307-202611161602-[Analysis]-trust-bundles                      |
 | Story  | User Story 307 — Bundle trust grants with a creation-time default |
 | Status | Analysis                                                          |
-| Author | Automation (baterja)                                            |
+| Author | Automation (baterja)                                              |
 
 ## Business input
 
