@@ -9,6 +9,17 @@ Thanks for your interest in improving Kinhive. This guide covers the practical s
 
 ## Development setup
 
+### Recommended: dev container
+
+The repository ships a VS Code Dev Container under `.devcontainer/` with Node 26, pnpm, Rust, Docker-outside-of-Docker, Playwright and the language servers preinstalled, so you do not need to match host toolchains by hand.
+
+- VS Code: install the **Dev Containers** extension, open the repository, and run **Dev Containers: Reopen in Container**.
+- CLI: `devcontainer up --workspace-folder .`, then `devcontainer exec --workspace-folder . pnpm dev:all`.
+- On first create, `.devcontainer/post-create.sh` installs dependencies and Playwright; ports `3000` (web), `3002` (web peer 2), `46815` (backend) and `46817` (backend peer 2) are forwarded automatically.
+- Details and troubleshooting: `.devcontainer/README.md`.
+
+### Local setup
+
 Prerequisites (details in `README.md` § Quick Start):
 
 - Node.js 26 (`.nvmrc`)
