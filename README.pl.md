@@ -1,5 +1,7 @@
 # Kinhive
 
+[![CI](https://github.com/kinhive/kinhive/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/ci.yml) [![CodeQL](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml) [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE) [![GHCR: public images](https://img.shields.io/badge/ghcr.io-public%20images-blue.svg?logo=docker)](https://github.com/orgs/kinhive/packages)
+
 Bezpieczna synchronizacja plików peer-to-peer w oparciu o Iroh.
 
 > Wersja angielska / English version: [README.md](README.md)
@@ -279,6 +281,7 @@ Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`)
 - `specs/` — żywe specyfikacje tożsamości Space, synchronizacji, autoryzacji, ticketów, zachowania watchera, UI, person, infrastruktury web i bezpieczeństwa wdrożenia, a także conformance audit.
 - [GitHub issues](https://github.com/kinhive/kinhive/issues) — karty stories (`type:story`) i board Projects, który je odzwierciedla.
 - `spdd/` — artefakty procesu SPDD: prompty, analizy i review.
+- `CONTRIBUTING.md` — konfiguracja środowiska, workflow SPDD, podpisywanie CLA i wymagania dla pull requestów (dokument angielski).
 
 Pozostała dokumentacja projektu jest po angielsku; ten plik jest tłumaczeniem `README.md`.
 
