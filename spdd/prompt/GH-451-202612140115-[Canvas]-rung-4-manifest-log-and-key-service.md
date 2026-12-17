@@ -37,7 +37,7 @@ The rung is complete when:
 1. **Engine flag.** A Space is born v1 or v2 and keeps its engine; an owned v2 Space creates no `iroh-docs` document, its `SpaceId` is a random `K`, and its invite carries no `DocTicket` (A.1).
 2. **Manifest log.** The owner's node sequences every change of an owned v2 Space into a signed head over a paged, Merkle-rooted, encrypted snapshot; pages are blobs on the byte plane (A.2).
 3. **History retention.** The log ships with the retention rule in A.3: what is kept, for how long, and who prunes it.
-4. **Key service.** Key epochs, the Space secret, K1 release under the single-device rule (Owner answers 3), rotation on Read revocation and the scheduled-rotation mechanism, and K2 envelopes as a per-Space option (A.4).
+4. **Key service.** Key epochs, the Space secret, K1 release by an owner device in standing (Owner answers 3 and 3a), rotation on Read revocation and the scheduled-rotation mechanism, and K2 envelopes as a per-Space option (A.4).
 5. **Requests.** `Head` and `KeyRelease` are appended to `SpaceRequest` after `WindowRenew`; nothing is renumbered (A.5).
 6. **Holder path.** A holder reads heads by quorum, accepts the highest valid `(term, seq)`, halts on equivocation, fetches changed pages, decrypts them, and feeds the reconciler a snapshot diff instead of docs entries (A.6).
 7. **Two copies.** File hashes are content references, not GC roots; a node with serving off releases its store copy after a verified destination write, and a node with serving on keeps and serves it (A.7).
@@ -97,11 +97,11 @@ The rung is complete when:
 > - Discovery (#645): no provider list, a signature is consent, no listing field in the frozen envelope.
 > - FRAME-1: a retired variant stays a reserved tag forever; request enums only append.
 
-**Scope in (#451, restated, not extended):** manifest log (signed heads and encrypted pages, owner-sequenced, snapshot compaction with a checkpointed head chain, and the retention rule it ships with); key service (epoch keys, wrapping, release under the key-release role P-CAP-19, rotation on Read revocation P-CAP-07 and on schedule, K1/K2 envelope modes P-CAP-24…P-CAP-29); `Head` and `Page` request variants appended to the request enum (FRAME-1: a retired variant stays a reserved tag forever); owned v2 Spaces behind a flag with v1 staying on `iroh-docs`; the reconciler's input changing from docs entries to decrypted snapshot diffs; the two-copies behaviour above.
+**Scope in (#451, restated, not extended):** manifest log (signed heads and encrypted pages, owner-sequenced, snapshot compaction with a checkpointed head chain, and the retention rule it ships with); key service (epoch keys, wrapping, release by an owner device in standing (P-CAP-19 as amended in R8 § 15), rotation on Read revocation P-CAP-07 and on schedule, K1/K2 envelope modes P-CAP-24…P-CAP-29); `Head` and `Page` request variants appended to the request enum (FRAME-1: a retired variant stays a reserved tag forever); owned v2 Spaces behind a flag with v1 staying on `iroh-docs`; the reconciler's input changing from docs entries to decrypted snapshot diffs; the two-copies behaviour above.
 
 **Scope out (verbatim):** rung 5 (remove `iroh-docs`/`iroh-gossip`, migrate or archive v1 Spaces) and rung 6 (publication); W1 owner-sequenced writes and the retirement of `ShareMode::Write` (R5 Phase 4, its own story); storage pooling, Store contracts, quotas and possession audits (R5 Phase 6); re-share semantics (Story 79 / #193).
 
-One scope item carries an open question rather than a settled shape: the `Page` variant (Open question 5). The key-release role for a single owner device is settled in Owner answers 3. Every other decision in A.1–A.9 is the Canvas's own; each names its rejected alternative.
+One scope item carries an open question rather than a settled shape: the `Page` variant (Open question 5). The key-release rule (live-term holder and owner-device standing) is settled in Owner answers 3 and 3a. Every other decision in A.1–A.9 is the Canvas's own; each names its rejected alternative.
 
 ### A.1 The v2 engine and its identity
 
@@ -163,7 +163,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 - **Content keys** — `KDF(Space secret, plaintext hash)`, stored inside the encrypted entry (R8 `:1061`). Content is chunked AEAD with a fixed chunk size (R8 `:1063`); the chunk size is measured by prototype 5 and fixed on the protocol PR (Open question 2, answered (a)).
 - Every key-service mutation (epoch created, rotated, envelope sealed, release served, purge) is an event on the owner's event store through `emit_strict`; secret bytes live in the key store, not in event payloads.
 
-**K1 release (default, R8 `:1076`).** A Read holder sends `KeyRelease` with its window as proof. The node verifies the window (WIRE `:131`), requires `Read`, and returns the current key epoch's number and key over the authenticated session; the session's TLS binding to the holder is the binding R8 names (R8 `:1074`). It never returns an older epoch: rotation re-encrypts every current page (R8 `:1210`), so a reader needs only the current key. On a single-device owner the device holding the live term releases (Owner answers 3).
+**K1 release (default, R8 `:1076`).** A Read holder sends `KeyRelease` with its window as proof. The node verifies the window (WIRE `:131`), requires `Read`, and returns the current key epoch's number and key over the authenticated session; the session's TLS binding to the holder is the binding R8 names (R8 `:1074`). It never returns an older epoch: rotation re-encrypts every current page (R8 `:1210`), so a reader needs only the current key. The device holding the live term is always in standing and releases; any other owner device releases only while in standing (Owner answers 3 and 3a).
 
 **K2 envelopes (per-Space option, off by default, R8 `:1075-1076`).** For each Read holder and each key epoch, the owner's node seals the epoch key to the holder's endpoint key and publishes the envelope as a blob referenced from the head, so a holder catches up while the owner is offline. The sealing primitive is part of the library set confirmed in Owner answers 1; the lookup key that tells a holder which envelope is its own is the per-Space keyed hash of its NodeId (Owner answers 4), so no NodeId appears in clear.
 
@@ -180,7 +180,7 @@ Appended after `WindowRenew`, in this order; the protocol PR fixes the positions
 | Request      | Proof        | Right | Served by                                                                                                | Response                                                                           |
 | ------------ | ------------ | ----- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `Head`       | owned window | Fetch | the owner's node, and any node with serving activated for that owned v2 Space that holds a verified head | the newest head this node holds for the window's Space, with its certificate chain |
-| `KeyRelease` | owned window | Read  | the owner's node (Owner answers 3)                                                                       | the current key epoch's number and key                                             |
+| `KeyRelease` | owned window | Read  | the owner's node (Owner answers 3 and 3a)                                                                | the current key epoch's number and key                                             |
 
 Rules:
 
@@ -359,7 +359,7 @@ Each item names where it belongs.
 
 - **Rung 5 (#647).** Removing `iroh-docs` and `iroh-gossip`, deleting `document_hashes`, migrating or archiving v1 Spaces, and backfilling windows for v1 grants created before the 3b mount (3B `:430`): v2 grants are all minted with windows, so the backfill concerns v1 only.
 - **W1 and remote writes (#648).** Write submission, requests that present a path, cross-line moves and the two-window proof shape (3B `:430`, `:484`), writer-signed operations (P-CAP-18), per-writer quotas, who besides the owner holds the Space secret, and the retirement of `ShareMode::Write`.
-- **Owner devices beyond one.** Term handover and the sequencer lease (P-CAP-17), issuing the key-release role to a second device (P-CAP-30), restricting issuance to certified owner devices (P-CAP-35, 3B `:430`), and owner-device retirement (P-CAP-20). No card exists for these yet; the PR body names them for the owner.
+- **Owner devices beyond one.** Term handover and the sequencer lease (P-CAP-17), owner-device standing for a second device (P-CAP-30), restricting issuance to certified owner devices (P-CAP-35, 3B `:430`), and owner-device retirement (P-CAP-20). No card exists for these yet; the PR body names them for the owner.
 - **Grant edits.** A grant-epoch bump and atomic line-set re-issuance after an edit (3B `:430`, `:323`): no rung-4 requirement edits a grant. No card exists yet; the PR body names it.
 - **Identity and recovery (#649).** `root_i`, the seed and the recovery kit's key-service snapshot (P-CAP-33).
 - **Backup offer and the switch in the UI (#606).** The offer flow, quotas and honest display.
@@ -461,7 +461,7 @@ Each question names what it blocks, the options with their costs, the recommenda
    - Provisional branch: (a).
 10. **The scheduled-rotation interval (R8 `:1223`, trigger 7, prototype 7 at `:2273`).**
     - (a) Pick it after prototype 7 measures rotation cost.
-    - (b) Tie it to the key-release role's lifetime (90 days, P-CAP-30), because protection (iv) works only together with (v) (R8 `:1610`). Cost: the number is inherited, not measured.
+    - (b) Tie it to the owner-device standing window (default: the maximum window, P-CAP-30 as amended), because protection (iv) works only together with (v) (R8 `:1610`). Cost: the number is inherited, not measured.
     - Recommendation: (a), with (b) as the candidate the prototype tests first.
     - Provisional branch: the mechanism ships disabled.
 11. **Grant-log compaction (R8 `:2412`, Open, a Phase 2 item).** Rung 4 adds no grant log to the heads; the 3b issuance records keep their P-CAP-29 retention (3B `:213`).
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3 answered (a), Q4 answered (b) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
 
 ---
 
@@ -485,4 +485,7 @@ Each question names what it blocks, the options with their costs, the recommenda
 1. **The cryptography library set and the external review.** Answered (a): one audited family for AEAD, deterministic page encryption, KDF and K2 sealing, chosen on the protocol PR with test vectors, and an external review by an outside reviewer before v2 leaves the owner's hosts; the review is not deferred to the wire freeze. This fixes the library set and the review plan for Task 0.
 2. **Chunk size, page size and padding.** Answered (a): run prototypes 5 and 2, then fix the constants on the protocol PR. Padding ships off. Both content and page constants enter the hashes of every owned v2 Space, so they are fixed before Task 0's protocol PR.
 3. **Key release with a single owner device.** Answered (a): the device holding the live term releases without a separate key-release role; a zombie whose term was superseded releases nothing, which keeps protection (v). P-CAP-19 gains the single-device exception, and the separate role binds only from the second owner device onward.
+
+   3a. **Amendment (2026-12-17, Opus review 04 adopted under the owner's instruction "zapisz jak opus rekomenduje").** The clause "the separate role binds only from the second owner device onward" is void: the key-release role is removed. Key release is performed by a non-revoked owner device in standing that holds the current epoch key; the device holding the live term is always in standing. It is never obtainable through Mint. For a multi-device owner, the current sequencer records each owner device's last authenticated contact; a device silent for longer than the standing window (default: the maximum window) loses standing, and the sequencer then stops sequencing its mint records, delivering epoch keys to it and accepting its liveness receipts, until the owner re-admits it on the sequencer, which is an event; no non-sequencer device confers standing. Revoking an owner device rotates the epoch. Rung 4 behaviour is otherwise unchanged. R8 § 15 records the amendment and its reason.
+
 4. **The deny projection and K2 lookup against R10.** Answered (b): both carry a per-Space keyed hash of each NodeId, `H(tag, K, NodeId)`; a provider hashes the requester's NodeId and compares it against the newest held head, and a K2 holder looks up its envelope by the same hash. Residue: whoever already knows a NodeId can test whether it was revoked from that Space; nobody learns a NodeId it did not know.
