@@ -169,7 +169,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 
 **Rotation on Read revocation (P-CAP-07).** Every grant-removal path that removes a Read-or-stronger grant of an owned v2 Space appends, in the same `emit_strict` batch as the grant's deny entry (AUTH-050), a rotation: a new key epoch, every current page re-encrypted under it, and the next head carrying the new epoch and the updated deny registers (R8 `:1207-1213`). The revoked holder keeps what it could already decrypt and nothing sequenced after (R4, R8 `:3289`). Coalescing is settled in Owner answers 8 (one rotation per batch that removes at least one Read grant); skipping is settled in Owner answers 9: skip when the release record shows no K1 release and no sealed K2 envelope for the grant, once a test proves the release record complete; until then the provisional branch always rotates.
 
-**Scheduled rotation (R8 `:1223`).** The mechanism ships: a per-Space interval in `AppConfig`, a tick that rotates when the interval has elapsed since the last rotation, jittered through `crate::backoff`. It ships **disabled**, because its interval is unmeasured (trigger 7, prototype 7; Open question 10).
+**Scheduled rotation (R8 `:1223`).** The mechanism ships: a per-Space interval in `AppConfig`, a tick that rotates when the interval has elapsed since the last rotation, jittered through `crate::backoff`. It ships **disabled**: the interval is chosen after prototype 7 measures rotation cost, with the owner-device standing window as the first candidate (Owner answers 10).
 
 **Alternative rejected:** wrapping every release to the holder's endpoint key even for K1. The QUIC session is already authenticated to the holder and encrypted; a second wrap adds a primitive and a review surface for no property K1 needs. K2 is the mode that must survive storage on a third party, so only K2 seals.
 
@@ -284,7 +284,7 @@ The tasks are ordered by dependency. Task 0 can start: Owner answers 1 fixes the
 ### Task 2 — The key service
 
 - **Files:** a key-service module under `packages/backend/src/services/`, its reducer under `packages/backend/src/domain/`, `packages/backend/src/services/revocation_service.rs` (rotation in the removal batch), `packages/backend/src/protocol/space.rs` (`KeyRelease` dispatch).
-- **Shape:** A.4, with the provisional branches of Open questions 3, 8, 9 and 10: the device holding the live term releases; one rotation per batch that removes a Read grant; no skip; scheduled rotation present and disabled. K2 behind its per-Space option, off by default.
+- **Shape:** A.4, with the answers in Owner answers 3/3a, 8, 9 and 10: an owner device in standing releases (live-term holder always); one rotation per batch that removes a Read grant; skip only once a test proves the release record complete (provisionally no skip); scheduled rotation present and disabled. K2 behind its per-Space option, off by default.
 - **Tests:** `key_release_requires_read`, `fetch_only_holder_receives_no_key_material`, `reader_receives_only_the_current_epoch`, `read_revocation_rotates_in_the_same_batch`, `scheduled_rotation_is_disabled_by_default`, `k2_envelope_opens_only_for_its_holder`, `purge_destroys_every_epoch_key_and_the_space_secret`.
 - **Completion:** a Read holder can decrypt the current snapshot, and a revoked one cannot decrypt a later page.
 
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3 and Q5–Q8 answered (a); Q4 and Q9 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3, Q5–Q8 and Q10 answered (a); Q4 and Q9 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
 
 ---
 
@@ -499,3 +499,5 @@ Each question names what it blocks, the options with their costs, the recommenda
 8. **Rotation coalescing.** Answered (a): one rotation per batch that removes at least one Read grant. Interval-based coalescing waits until a measurement shows it is needed.
 
 9. **Skipping a rotation when no key was ever released.** Answered (b): skip the rotation when the release record shows no K1 release and no sealed K2 envelope for the grant, once a test proves the release record complete; until that test exists the provisional branch is (a), always rotate.
+
+10. **The scheduled-rotation interval.** Answered (a): pick it after prototype 7 measures rotation cost, with the owner-device standing window as the first candidate the prototype tests; the mechanism ships disabled.
