@@ -126,7 +126,7 @@ One scope item carries an open question rather than a settled shape: the `Page` 
 - Pages and content blobs are byte-plane objects (WIRE `:16`). A holder learns page hashes from the root and fetches them by hash.
 - Page size, the paging scheme and padding are measured by prototypes 2 and 5 and fixed on the protocol PR, not chosen here (Open question 2, answered (a)).
 
-**Deny registers in the head.** The head carries the two registers R8 keeps apart (R8 `:429`): the revoked grant ids, so a third-party verifier refuses a revoked window on the control plane (R8 `:1198-1203`), and a projection the byte-plane gate checks per requester (R8 `:3327`). The encoding of the second register is Open question 4, because a list of NodeIds in a head contradicts R10 (R8 `:3295`). Both registers prune on the 3b rule (3B `:199-200`, P-CAP-22).
+**Deny registers in the head.** The head carries the two registers R8 keeps apart (R8 `:429`): the revoked grant ids, so a third-party verifier refuses a revoked window on the control plane (R8 `:1198-1203`), and a projection the byte-plane gate checks per requester (R8 `:3327`). The second register carries a per-Space keyed hash of each denied NodeId, `H(tag, K, NodeId)`, so a provider hashes the requester and compares without any NodeId in clear (Owner answers 4; R8 `:3295`). Both registers prune on the 3b rule (3B `:199-200`, P-CAP-22).
 
 **Head acceptance (holder and provider).** Verify the head's signature chain up to `K` (device certificate, term certificate, head signature); accept the highest valid `(term, seq)`, lexicographic, term first; reject a term lower than the highest seen (P-CAP-17); two heads with the same `(term, seq)` and different roots are equivocation: that Space's sync halts, the event is recorded and the user is alerted, and no winner is picked (R8 `:1037`, `:3276`).
 
@@ -165,7 +165,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 
 **K1 release (default, R8 `:1076`).** A Read holder sends `KeyRelease` with its window as proof. The node verifies the window (WIRE `:131`), requires `Read`, and returns the current key epoch's number and key over the authenticated session; the session's TLS binding to the holder is the binding R8 names (R8 `:1074`). It never returns an older epoch: rotation re-encrypts every current page (R8 `:1210`), so a reader needs only the current key. On a single-device owner the device holding the live term releases (Owner answers 3).
 
-**K2 envelopes (per-Space option, off by default, R8 `:1075-1076`).** For each Read holder and each key epoch, the owner's node seals the epoch key to the holder's endpoint key and publishes the envelope as a blob referenced from the head, so a holder catches up while the owner is offline. Two parts are open: the sealing primitive (part of the library set confirmed in Owner answers 1) and the lookup key that tells a holder which envelope is its own without naming it in clear (Open question 4 — the same R10 constraint).
+**K2 envelopes (per-Space option, off by default, R8 `:1075-1076`).** For each Read holder and each key epoch, the owner's node seals the epoch key to the holder's endpoint key and publishes the envelope as a blob referenced from the head, so a holder catches up while the owner is offline. The sealing primitive is part of the library set confirmed in Owner answers 1; the lookup key that tells a holder which envelope is its own is the per-Space keyed hash of its NodeId (Owner answers 4), so no NodeId appears in clear.
 
 **Rotation on Read revocation (P-CAP-07).** Every grant-removal path that removes a Read-or-stronger grant of an owned v2 Space appends, in the same `emit_strict` batch as the grant's deny entry (AUTH-050), a rotation: a new key epoch, every current page re-encrypted under it, and the next head carrying the new epoch and the updated deny registers (R8 `:1207-1213`). The revoked holder keeps what it could already decrypt and nothing sequenced after (R4, R8 `:3289`). Coalescing and skipping are Open questions 8 and 9; the provisional branch rotates once per batch that removes at least one Read grant, and never skips.
 
@@ -238,7 +238,7 @@ sequenceDiagram
 ### A.8 Leak and parity tests
 
 - **Per-role wire leak tests** (R8 § 7.5, MS rung-3 harness): for a Fetch-only holder, a Read holder and a stranger, capture every `/kinhive/space/0` response and every blob the node received, and assert: the Fetch-only holder received heads, pages and ciphertext and no key material (R1, R8 `:3286`); the stranger received no payload (P-CAP-08); a revoked reader cannot decrypt a page sequenced after the rotation and can still decrypt what it held (R4).
-- **R10 capture.** No `Head` or `KeyRelease` response carries a NodeId other than the sender's or the recipient's, except inside a record signed by the key that NodeId names (R8 `:3295`) — whichever encoding Open question 4 picks.
+- **R10 capture.** No `Head` or `KeyRelease` response carries a NodeId other than the sender's or the recipient's, except inside a record signed by the key that NodeId names (R8 `:3295`); the deny register and the K2 lookup key carry per-Space keyed hashes, not NodeIds (Owner answers 4).
 - **Story 70 parity.** The three-peer harness (`packages/backend/tests/three_peer_swarm.rs`, `packages/backend/tests/three_peer_churn.rs`) runs on owned v2 Spaces with every participant joining the owner directly, because re-share is out of scope: convergence holds and end-to-end latency stays within the 3 s baseline (R8 trigger 1, `:2085`). The v1 transitivity scenario has no v2 analogue in this rung, and the PR says so.
 - **Two copies.** A disk measurement on a temporary mirror root: store bytes before and after a verified destination write, with serving off and on (#451 § Verification).
 
@@ -270,7 +270,7 @@ The tasks are ordered by dependency. Task 0 can start: Owner answers 1 fixes the
 ### Task 0 — Protocol PR: heads, pages, keys and two requests
 
 - **Files:** `packages/protocol/src/` (a `head` module, a `page` module, a `key` module; `request.rs` gains two variants), `packages/protocol/WIRE.md`, `packages/protocol/tests/`.
-- **Shape:** the term certificate (signed by `K`, naming device and term, with the reserved device-set slot R8 `:1137` names); the signed head with its own domain tag and both deny registers (Open question 4 encoding); the page with its storage section and SIV-encrypted meaning section; the content chunk format; the K2 envelope; `Head` and `KeyRelease` appended in that order; a `DenyView` over a verified head. Domain-tag strings are proposed on the PR and confirmed there, as 3b did for the chain hash (3B `:326-334`).
+- **Shape:** the term certificate (signed by `K`, naming device and term, with the reserved device-set slot R8 `:1137` names); the signed head with its own domain tag and both deny registers (Owner answers 4 encoding); the page with its storage section and SIV-encrypted meaning section; the content chunk format; the K2 envelope; `Head` and `KeyRelease` appended in that order; a `DenyView` over a verified head. Domain-tag strings are proposed on the PR and confirmed there, as 3b did for the chain hash (3B `:326-334`).
 - **Tests:** `head_and_key_release_follow_window_renew`, `head_signature_chains_to_k`, `lower_term_head_is_rejected`, `equal_term_seq_with_different_roots_is_equivocation`, `unchanged_page_keeps_its_hash_within_an_epoch`, `rotated_page_changes_hash`, `storage_section_names_every_ciphertext_hash`, `every_head_field_is_bounded_before_allocation`.
 - **Completion:** the crate encodes and verifies heads, pages and envelopes, and `cargo test -p kinhive-protocol` is green.
 
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1, Q2 and Q3 answered (a) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3 answered (a), Q4 answered (b) — see § Owner answers.
 
 ---
 
@@ -485,3 +485,4 @@ Each question names what it blocks, the options with their costs, the recommenda
 1. **The cryptography library set and the external review.** Answered (a): one audited family for AEAD, deterministic page encryption, KDF and K2 sealing, chosen on the protocol PR with test vectors, and an external review by an outside reviewer before v2 leaves the owner's hosts; the review is not deferred to the wire freeze. This fixes the library set and the review plan for Task 0.
 2. **Chunk size, page size and padding.** Answered (a): run prototypes 5 and 2, then fix the constants on the protocol PR. Padding ships off. Both content and page constants enter the hashes of every owned v2 Space, so they are fixed before Task 0's protocol PR.
 3. **Key release with a single owner device.** Answered (a): the device holding the live term releases without a separate key-release role; a zombie whose term was superseded releases nothing, which keeps protection (v). P-CAP-19 gains the single-device exception, and the separate role binds only from the second owner device onward.
+4. **The deny projection and K2 lookup against R10.** Answered (b): both carry a per-Space keyed hash of each NodeId, `H(tag, K, NodeId)`; a provider hashes the requester's NodeId and compares it against the newest held head, and a K2 holder looks up its envelope by the same hash. Residue: whoever already knows a NodeId can test whether it was revoked from that Space; nobody learns a NodeId it did not know.
