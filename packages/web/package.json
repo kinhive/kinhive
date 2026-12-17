@@ -17,10 +17,10 @@
 		"test": "pnpm test:unit && pnpm test:integration && pnpm test:functional"
 	},
 	"dependencies": {
-		"@ripple-ts/vite-plugin": "0.6.1",
+		"@ripple-ts/vite-plugin": "0.3.65",
 		"@tanstack/query-core": "^5.108.7",
 		"dotenv": "^17.4.2",
-		"ripple": "0.6.1",
+		"ripple": "0.3.65",
 		"zod": "^4.6.6"
 	},
 	"devDependencies": {
