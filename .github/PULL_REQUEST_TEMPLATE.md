@@ -21,3 +21,9 @@ See docs/spdd-workflow-reference.md § Visuals. -->
 - Story:
 - Analysis:
 - Canvas:
+
+## CLA
+
+<!-- First-time contributors: read CLA.md and sign by commenting on the pull request. -->
+
+- [ ] I have read and agree to the [Contributor License Agreement](CLA.md).
