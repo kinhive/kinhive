@@ -4,7 +4,7 @@
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Canvas ID  | GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service                                                                                                                                                                     |
 | Story      | #451                                                                                                                                                                                                                                 |
-| Status     | Draft — open questions in § Open questions; for owner review before implementation                                                                                                                                                   |
+| Status     | Draft — all 13 open questions answered (Owner answers 2026-12-17); for owner review before implementation                                                                                                                            |
 | Analysis   | `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md`, `spdd/analysis/GGQPA-XXX-202611102122-[Analysis]-protocol-and-module-split.md`, `spdd/analysis/GGQPA-XXX-20261214-[Analysis]-idea-conformance-map.md` |
 | Norms      | `spdd/template/backend-norms.md`                                                                                                                                                                                                     |
 | Safeguards | `spdd/template/global-safeguards.md`                                                                                                                                                                                                 |
@@ -144,7 +144,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
    - **Every head**, for the life of the Space, on the sequencer: one fixed-shape record per change. Audit reads it (who sequenced what, under which term), and it is the equivocation evidence.
    - **Every page set reachable from a retained head**, on the sequencer: current and superseded entries, tombstones included. A tombstone keeps the removed entry's last version reference (content key and ciphertext hashes), so removal and written-empty stay different operations (R8 `:1151`), which is what Story 91's peer-side opt-out keys on (#205), and so undelete can restore the version.
    - **The bytes of superseded versions**, on the sequencer: its live set (A.7) includes the content references of every retained page set, because undelete restores bytes, not only metadata. A content reference is still not a GC root anywhere else: a holder keeps only what its own serving toggle says.
-2. **For how long.** Until the owner prunes it. Nothing expires automatically in rung 4. Whether and when an automatic horizon runs is Open question 13.
+2. **For how long.** Until the owner prunes it. Nothing expires automatically in rung 4. Whether and when an automatic horizon runs is Owner answers 13: none in rung 4; compaction stays manual.
 3. **Pruned by whom.** Only the sequencer, and only on an owner action: **compaction** to a checkpoint (drops page sets and the bytes only they reference; keeps every head) or **purge** (crypto-shredding: destroys the Space secret and every epoch key, P-CAP-23; asks holders to delete, R8 `:1215-1219`). A holder prunes its own disk by its own policy; nothing a holder does changes the sequencer's history.
 4. **What a holder keeps.** Its newest accepted head per Space (plus any equivocation evidence) and the pages of that head. History pages are not shipped to holders: a reader is released the current key epoch only (A.4), so older-epoch history is readable on the owner's node alone.
 
@@ -410,7 +410,7 @@ Each item names where it belongs.
 
 ## Open questions
 
-Each question names what it blocks, the options with their costs, the recommendation, and the provisional branch the tasks implement until the owner answers. A provisional branch is not a decision.
+Each question names what it blocks, the options with their costs, the recommendation, and its provisional branch; all 13 are answered in § Owner answers, and the question text stays as the record of the options put to the owner.
 
 1. **The cryptography library set and the external review (blocks Task 0).** R8 leaves both open (R8 `:2450`, `:2338`) and asks for an external review before the Phase 3 gate (R8 `:2242`).
    - (a) One audited family for AEAD, deterministic page encryption, KDF and K2 sealing, chosen on the protocol PR with test vectors; review by an outside reviewer before v2 leaves the owner's hosts.
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3, Q5–Q8 and Q10–Q12 answered (a); Q4 and Q9 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
+> **Owner answers (2026-12-17):** all 13 open questions answered — Q1–Q3, Q5–Q8 and Q10–Q13 (a); Q4 and Q9 (b). Owner answer 3 is amended by Owner answer 3a (Opus review 04). See § Owner answers.
 
 ---
 
@@ -505,3 +505,5 @@ Each question names what it blocks, the options with their costs, the recommenda
 11. **Grant-log compaction.** Answered (a): leave compaction with whichever card puts grants into the head log; rung 4 adds nothing that grows it.
 
 12. **Per-writer quotas at the sequencer.** Answered (a): #648 makes a per-writer quota a precondition of enabling remote writes on v2; rung 4 refuses Write grants.
+
+13. **An automatic history horizon.** Answered (a): no automatic horizon in rung 4; compaction stays manual, revisited when the sequencer's measured disk growth on a real Space is known (candidate anchor: the 90-day P-CAP-29 retention).
