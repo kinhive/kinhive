@@ -24,17 +24,17 @@ Two words collide in the record and are kept apart here:
 - **Grant epoch** — the `epoch` field of an owned window (WIRE `:122`), bumped by a grant edit. Rung 4 never bumps it (§ O).
 - **Key epoch** — the epoch of the Space's manifest encryption key, carried by every signed head (R8 `:1027`, `:1060`). Read revocation and scheduled rotation advance it (R8 `:1207-1213`, `:1223`).
 
-**Owned Spaces only.** Every v2 Space in this Canvas is an owned Space. A frozen Space has no owner, no head chain, no terms, epochs, deny list or purge (WIRE `:26-28`), so nothing in A.2–A.7 applies to it; the frozen kind is its own later increment.
+**Owned Spaces only.** Every Space in this Canvas is an owned Space. A frozen Space has no owner, no head chain, no terms, epochs, deny list or purge (WIRE `:26-28`), so nothing in A.2–A.7 applies to it; the frozen kind is its own later increment.
 
 ---
 
 ## R — Requirement
 
-Rung 4 gives a v2 Space its state as an end-to-end-encrypted, owner-sequenced manifest log served over `/kinhive/space/0` and the byte plane, and builds the key service that releases the manifest key only to Read holders. A v1 Space stays on `iroh-docs` unchanged.
+Rung 4 gives an owned v2 Space its state as an end-to-end-encrypted, owner-sequenced manifest log served over `/kinhive/space/0` and the byte plane, and builds the key service that releases the manifest key only to Read holders. A v1 Space stays on `iroh-docs` unchanged.
 
 The rung is complete when:
 
-1. **Engine flag.** A Space is born v1 or v2 and keeps its engine; a v2 Space creates no `iroh-docs` document, its `SpaceId` is a random `K`, and its invite carries no `DocTicket` (A.1).
+1. **Engine flag.** A Space is born v1 or v2 and keeps its engine; an owned v2 Space creates no `iroh-docs` document, its `SpaceId` is a random `K`, and its invite carries no `DocTicket` (A.1).
 2. **Manifest log.** The owner's node sequences every change of an owned v2 Space into a signed head over a paged, Merkle-rooted, encrypted snapshot; pages are blobs on the byte plane (A.2).
 3. **History retention.** The log ships with the retention rule in A.3: what is kept, for how long, and who prunes it.
 4. **Key service.** Key epochs, the Space secret, K1 release under the provisional release rule (Open question 3), rotation on Read revocation and the scheduled-rotation mechanism, and K2 envelopes as a per-Space option (A.4).
@@ -42,7 +42,7 @@ The rung is complete when:
 6. **Holder path.** A holder reads heads by quorum, accepts the highest valid `(term, seq)`, halts on equivocation, fetches changed pages, decrypts them, and feeds the reconciler a snapshot diff instead of docs entries (A.6).
 7. **Two copies.** File hashes are content references, not GC roots; a node with serving off releases its store copy after a verified destination write, and a node with serving on keeps and serves it (A.7).
 8. **No plaintext to a non-reader.** A per-role wire leak test proves that a Fetch-only holder receives heads, pages and ciphertext and no key material, and that a revoked reader cannot decrypt a page sequenced after the rotation (A.8).
-9. **Parity.** Story 70 convergence and the 3 s latency baseline hold on v2 Spaces, or R8 trigger 1 fires (A.8).
+9. **Parity.** Story 70 convergence and the 3 s latency baseline hold on owned v2 Spaces, or R8 trigger 1 fires (A.8).
 10. **Spec.** The sections named in A.9 carry the rung's statements, minted when the implementation lands and each bound to a named test.
 
 ---
@@ -97,7 +97,7 @@ The rung is complete when:
 > - Discovery (#645): no provider list, a signature is consent, no listing field in the frozen envelope.
 > - FRAME-1: a retired variant stays a reserved tag forever; request enums only append.
 
-**Scope in (#451, restated, not extended):** manifest log (signed heads and encrypted pages, owner-sequenced, snapshot compaction with a checkpointed head chain, and the retention rule it ships with); key service (epoch keys, wrapping, release under the key-release role P-CAP-19, rotation on Read revocation P-CAP-07 and on schedule, K1/K2 envelope modes P-CAP-24…P-CAP-29); `Head` and `Page` request variants appended to the request enum (FRAME-1: a retired variant stays a reserved tag forever); v2 Spaces behind a flag with v1 staying on `iroh-docs`; the reconciler's input changing from docs entries to decrypted snapshot diffs; the two-copies behaviour above.
+**Scope in (#451, restated, not extended):** manifest log (signed heads and encrypted pages, owner-sequenced, snapshot compaction with a checkpointed head chain, and the retention rule it ships with); key service (epoch keys, wrapping, release under the key-release role P-CAP-19, rotation on Read revocation P-CAP-07 and on schedule, K1/K2 envelope modes P-CAP-24…P-CAP-29); `Head` and `Page` request variants appended to the request enum (FRAME-1: a retired variant stays a reserved tag forever); owned v2 Spaces behind a flag with v1 staying on `iroh-docs`; the reconciler's input changing from docs entries to decrypted snapshot diffs; the two-copies behaviour above.
 
 **Scope out (verbatim):** rung 5 (remove `iroh-docs`/`iroh-gossip`, migrate or archive v1 Spaces) and rung 6 (publication); W1 owner-sequenced writes and the retirement of `ShareMode::Write` (R5 Phase 4, its own story); storage pooling, Store contracts, quotas and possession audits (R5 Phase 6); re-share semantics (Story 79 / #193).
 
@@ -105,14 +105,14 @@ Two scope items carry an open question rather than a settled shape: the `Page` v
 
 ### A.1 The v2 engine and its identity
 
-- **Birth-time engine.** The engine is a property of the Space, fixed at creation and recorded in the Space's creation event. A node-level flag decides only whether `shareCreate` may create a v2 Space; it never converts an existing one, in line with "a Space is born owned or frozen; nothing converts in place" (WIRE `:30`). A v1 Space keeps every current path.
-- **Identity.** A v2 Space's `K` is a fresh random Ed25519 key generated at creation; its public key is the `SpaceId` (R8 `:3209`). No `iroh-docs` namespace exists for it. `K`'s secret is held on the creating node in a local key store with the same at-rest protection as the node identity (`specs/endpoint-runtime.md` § "Node Identity Persistence"). Moving `K` under a seed-derived `root_i`, and the recovery kit, belong to #649.
+- **Birth-time engine.** The engine is a property of the Space, fixed at creation and recorded in the Space's creation event. A node-level flag decides only whether `shareCreate` may create an owned v2 Space; it never converts an existing one, in line with "a Space is born owned or frozen; nothing converts in place" (WIRE `:30`). A v1 Space keeps every current path.
+- **Identity.** An owned v2 Space's `K` is a fresh random Ed25519 key generated at creation; its public key is the `SpaceId` (R8 `:3209`). No `iroh-docs` namespace exists for it. `K`'s secret is held on the creating node in a local key store with the same at-rest protection as the node identity (`specs/endpoint-runtime.md` § "Node Identity Persistence"). Moving `K` under a seed-derived `root_i`, and the recovery kit, belong to #649.
 - **Owner device and term.** The creating node is the Space's only owner device in rung 4. At creation, `K` issues the node's device certificate (the 3b artefact, WIRE `:89-102`) and a term certificate naming that device at term 1. Every head carries the term (R8 `:1137`). Handover, the sequencer lease and a second owner device are out of scope (§ O).
 - **Invite and join.** A v2 invite carries `K`, the owner's address and the entitlement-claim token, and no `DocTicket` (R8 `:1334`). The claim delivers the cycle-0 window exactly as 3b does (3B `:137-141`); the joiner then reads a head, releases a key if its window carries Read, and fetches pages.
-- **Write on v2.** A v2 Space accepts no Write grant in rung 4: W1 is scoped out, and a v2 Space has no document whose write secret could stand in for it. Only the owner's node changes a v2 Space. A Write invite for a v2 Space is refused with an explicit error; Write arrives with #648.
-- **Fetch-only on v2.** The grant record gains a Fetch-only level for v2 Spaces, so the window service can mint `{Fetch}` windows (WIRE `:164`). It is reachable through the service layer and the tests; the offer flow and its HTTP/UI surface are #606.
+- **Write on v2.** An owned v2 Space accepts no Write grant in rung 4: W1 is scoped out, and an owned v2 Space has no document whose write secret could stand in for it. Only the owner's node changes an owned v2 Space. A Write invite for an owned v2 Space is refused with an explicit error; Write arrives with #648.
+- **Fetch-only on v2.** The grant record gains a Fetch-only level for owned v2 Spaces, so the window service can mint `{Fetch}` windows (WIRE `:164`). It is reachable through the service layer and the tests; the offer flow and its HTTP/UI surface are #606.
 
-**Alternative rejected:** a v2 Space that keeps an `iroh-docs` namespace for identity and only moves content to pages. It keeps the namespace secret as `K`'s signing material and the Write-mode export path the map calls the sharpest custody gap (MAP `:35`), and it would make rung 5 a second identity migration.
+**Alternative rejected:** an owned v2 Space that keeps an `iroh-docs` namespace for identity and only moves content to pages. It keeps the namespace secret as `K`'s signing material and the Write-mode export path the map calls the sharpest custody gap (MAP `:35`), and it would make rung 5 a second identity migration.
 
 ### A.2 The manifest log
 
@@ -148,7 +148,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 3. **Pruned by whom.** Only the sequencer, and only on an owner action: **compaction** to a checkpoint (drops page sets and the bytes only they reference; keeps every head) or **purge** (crypto-shredding: destroys the Space secret and every epoch key, P-CAP-23; asks holders to delete, R8 `:1215-1219`). A holder prunes its own disk by its own policy; nothing a holder does changes the sequencer's history.
 4. **What a holder keeps.** Its newest accepted head per Space (plus any equivocation evidence) and the pages of that head. History pages are not shipped to holders: a reader is released the current key epoch only (A.4), so older-epoch history is readable on the owner's node alone.
 
-**Growth law.** One head per sequenced change, plus the pages that change touched, within an epoch; a rotation adds one full page set. In rung 4 only the owner's own node writes a v2 Space (A.1), so no other actor can make the log grow: the Write-holder inflation vector R8 names (`:2416`) arrives with remote writes in #648, which must carry the per-writer quota (Open question 12). Ciphertext bytes on the sequencer grow with churn until the owner compacts; that cost is the price of undelete and is stated in the PR body.
+**Growth law.** One head per sequenced change, plus the pages that change touched, within an epoch; a rotation adds one full page set. In rung 4 only the owner's own node writes an owned v2 Space (A.1), so no other actor can make the log grow: the Write-holder inflation vector R8 names (`:2416`) arrives with remote writes in #648, which must carry the per-writer quota (Open question 12). Ciphertext bytes on the sequencer grow with churn until the owner compacts; that cost is the price of undelete and is stated in the PR body.
 
 **Anchors.** Undelete needs the superseded version's key and bytes (kept, item 1). Audit needs the ordered, signed record of changes (every head, item 1). Story 91 needs tombstones distinguishable from written-empty entries and the removed version reachable (item 1). None of the three needs a time bound to work; a bound only trades their reach for disk, which is the owner's call.
 
@@ -167,7 +167,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 
 **K2 envelopes (per-Space option, off by default, R8 `:1075-1076`).** For each Read holder and each key epoch, the owner's node seals the epoch key to the holder's endpoint key and publishes the envelope as a blob referenced from the head, so a holder catches up while the owner is offline. Two parts are open: the sealing primitive (Open question 1) and the lookup key that tells a holder which envelope is its own without naming it in clear (Open question 4 — the same R10 constraint).
 
-**Rotation on Read revocation (P-CAP-07).** Every grant-removal path that removes a Read-or-stronger grant of a v2 Space appends, in the same `emit_strict` batch as the grant's deny entry (AUTH-050), a rotation: a new key epoch, every current page re-encrypted under it, and the next head carrying the new epoch and the updated deny registers (R8 `:1207-1213`). The revoked holder keeps what it could already decrypt and nothing sequenced after (R4, R8 `:3289`). Coalescing and skipping are Open questions 8 and 9; the provisional branch rotates once per batch that removes at least one Read grant, and never skips.
+**Rotation on Read revocation (P-CAP-07).** Every grant-removal path that removes a Read-or-stronger grant of an owned v2 Space appends, in the same `emit_strict` batch as the grant's deny entry (AUTH-050), a rotation: a new key epoch, every current page re-encrypted under it, and the next head carrying the new epoch and the updated deny registers (R8 `:1207-1213`). The revoked holder keeps what it could already decrypt and nothing sequenced after (R4, R8 `:3289`). Coalescing and skipping are Open questions 8 and 9; the provisional branch rotates once per batch that removes at least one Read grant, and never skips.
 
 **Scheduled rotation (R8 `:1223`).** The mechanism ships: a per-Space interval in `AppConfig`, a tick that rotates when the interval has elapsed since the last rotation, jittered through `crate::backoff`. It ships **disabled**, because its interval is unmeasured (trigger 7, prototype 7; Open question 10).
 
@@ -177,10 +177,10 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 
 Appended after `WindowRenew`, in this order; the protocol PR fixes the positions and nothing is renumbered (FRAME-1, `packages/protocol/src/request.rs:3-6`).
 
-| Request      | Proof        | Right | Served by                                                                                          | Response                                                                           |
-| ------------ | ------------ | ----- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `Head`       | owned window | Fetch | the owner's node, and any node with serving activated for that v2 Space that holds a verified head | the newest head this node holds for the window's Space, with its certificate chain |
-| `KeyRelease` | owned window | Read  | the owner's node (Open question 3)                                                                 | the current key epoch's number and key                                             |
+| Request      | Proof        | Right | Served by                                                                                                | Response                                                                           |
+| ------------ | ------------ | ----- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `Head`       | owned window | Fetch | the owner's node, and any node with serving activated for that owned v2 Space that holds a verified head | the newest head this node holds for the window's Space, with its certificate chain |
+| `KeyRelease` | owned window | Read  | the owner's node (Open question 3)                                                                       | the current key epoch's number and key                                             |
 
 Rules:
 
@@ -221,41 +221,41 @@ sequenceDiagram
 
 ### A.7 The two copies and the byte plane for v2
 
-**The serving toggle.** Every node stores a per-Space serving toggle for each v2 Space it holds (P-CAP-14). It defaults to **on** on the owner's node, which is the first and often the only source, and to **off** on every other holder, as #451 records. Rung 4 adds the toggle as backend state and its effects below; turning it from the UI, and the offer flow around it, is #606.
+**The serving toggle.** Every node stores a per-Space serving toggle for each owned v2 Space it holds (P-CAP-14). It defaults to **on** on the owner's node, which is the first and often the only source, and to **off** on every other holder, as #451 records. Rung 4 adds the toggle as backend state and its effects below; turning it from the UI, and the offer flow around it, is #606.
 
 **Live set and release.**
 
-- A node's live set for v2 Spaces is the content references of the page sets it retains _and_ serves: the sequencer's retained history (A.3), and each serving holder's newest snapshot. A non-serving holder's references protect nothing once its destination write is verified.
+- A node's live set for owned v2 Spaces is the content references of the page sets it retains _and_ serves: the sequencer's retained history (A.3), and each serving holder's newest snapshot. A non-serving holder's references protect nothing once its destination write is verified.
 - **Serving off:** once a destination file is written and its plaintext verified against the entry, the store copy of its ciphertext is released. A re-materialisation re-fetches by hash from a provider. This is #399's behaviour. A Fetch-only holder materialises nothing, so its store copy is its holding and is never released by this rule; what it keeps is its own storage decision (`idea/backup.md:31`).
 - **Serving on:** the store copy stays and is served.
 - **Release mechanics.** A release is a staged plan in the existing `pending_blob_reclaims` machinery, with its protection rules unchanged: a hash any live set or any tag still references is never deleted, and a run with an incomplete reference set aborts (`packages/backend/src/services/blob_reclaim.rs:34-45`). That module's "never a blob with no removal behind it" sentence gains its second cause.
 - **`document_hashes`.** It is not part of the v2 live set; it keeps serving v1 Spaces until rung 5 deletes it with `iroh-docs` (A.0). The v2 live set is built from manifest content references alone.
 
-**The byte-plane decision for v2 hashes.** Provisional branch of Open question 7: a fetch of a hash referenced only by v2 Spaces is decided by the R6 rule — serve when this node's serving toggle is on for a Space referencing the hash, unless the requester is on the byte-plane deny register of the newest head this node holds for that Space (R8 `:3327-3328`). v1 hashes keep the projected-grant gate, and the 3b shadow keeps running for them (3B `:225-262`). The shadow for v2 hashes reads `input=newest-held-head` (3B `:230`). The share index learns v2 hashes from the storage sections of the pages the node holds.
+**The byte-plane decision for v2 hashes.** Provisional branch of Open question 7: a fetch of a hash referenced only by owned v2 Spaces is decided by the R6 rule — serve when this node's serving toggle is on for a Space referencing the hash, unless the requester is on the byte-plane deny register of the newest head this node holds for that Space (R8 `:3327-3328`). v1 hashes keep the projected-grant gate, and the 3b shadow keeps running for them (3B `:225-262`). The shadow for v2 hashes reads `input=newest-held-head` (3B `:230`). The share index learns v2 hashes from the storage sections of the pages the node holds.
 
-**Alternative rejected:** keep the projected-grant gate authoritative for v2 too. On a non-owner node it holds no grant for any other holder, so only the owner could ever serve a v2 Space: Fetch-only mirrors could not re-offer what they hold (`idea/backup.md:15`), and the Story 70 swarm scenario could not run on v2 at all.
+**Alternative rejected:** keep the projected-grant gate authoritative for v2 too. On a non-owner node it holds no grant for any other holder, so only the owner could ever serve an owned v2 Space: Fetch-only mirrors could not re-offer what they hold (`idea/backup.md:15`), and the Story 70 swarm scenario could not run on v2 at all.
 
 ### A.8 Leak and parity tests
 
 - **Per-role wire leak tests** (R8 § 7.5, MS rung-3 harness): for a Fetch-only holder, a Read holder and a stranger, capture every `/kinhive/space/0` response and every blob the node received, and assert: the Fetch-only holder received heads, pages and ciphertext and no key material (R1, R8 `:3286`); the stranger received no payload (P-CAP-08); a revoked reader cannot decrypt a page sequenced after the rotation and can still decrypt what it held (R4).
 - **R10 capture.** No `Head` or `KeyRelease` response carries a NodeId other than the sender's or the recipient's, except inside a record signed by the key that NodeId names (R8 `:3295`) — whichever encoding Open question 4 picks.
-- **Story 70 parity.** The three-peer harness (`packages/backend/tests/three_peer_swarm.rs`, `packages/backend/tests/three_peer_churn.rs`) runs on v2 Spaces with every participant joining the owner directly, because re-share is out of scope: convergence holds and end-to-end latency stays within the 3 s baseline (R8 trigger 1, `:2085`). The v1 transitivity scenario has no v2 analogue in this rung, and the PR says so.
+- **Story 70 parity.** The three-peer harness (`packages/backend/tests/three_peer_swarm.rs`, `packages/backend/tests/three_peer_churn.rs`) runs on owned v2 Spaces with every participant joining the owner directly, because re-share is out of scope: convergence holds and end-to-end latency stays within the 3 s baseline (R8 trigger 1, `:2085`). The v1 transitivity scenario has no v2 analogue in this rung, and the PR says so.
 - **Two copies.** A disk measurement on a temporary mirror root: store bytes before and after a verified destination write, with serving off and on (#451 § Verification).
 
 ### A.9 Spec promotion — sections, not IDs
 
 No ID is minted by this Canvas. Each statement below is minted from the owning section's next free ID when its implementation lands, bound to the named test, and `node scripts/check-invariants.mjs --write` runs in the same commit.
 
-| Owning section (new or existing)                                         | Statement                                                                                                                                                                             | Bound test (implementation target)                                                                         |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `specs/space-identity.md` — new § "Space Engine"                         | A Space is born v1 or v2 and keeps its engine; a v2 Space has a random `K` as its id, creates no `iroh-docs` document, accepts no Write grant, and its invite carries no `DocTicket`. | `v2_space_creates_no_docs_namespace`, `v2_invite_carries_no_doc_ticket`, `v2_space_refuses_a_write_invite` |
-| `specs/sync-reconciliation.md` — new § "Manifest Log"                    | The owner's node signs one head per change; a holder accepts the highest valid `(term, seq)` and halts a Space's sync on equivocation.                                                | `holder_accepts_the_highest_term_then_seq`, `equivocating_heads_halt_the_space`                            |
-| `specs/sync-reconciliation.md` § "Manifest Log"                          | History retention: every head and every page set reachable from a retained head are kept by the sequencer until an owner compaction or purge; nothing expires automatically.          | `compaction_keeps_every_head_and_drops_old_page_sets`, `tombstone_keeps_the_removed_version_reference`     |
-| `specs/sync-reconciliation.md` § "Manifest Log"                          | A v2 holder reconciles from the decrypted snapshot diff; the sync status names the sampled peers and their `(term, seq)`.                                                             | `v2_reconciler_input_is_the_decrypted_diff`, `sync_status_reports_sampled_heads`                           |
-| `specs/authorization.md` § "Space Control Plane"                         | `Head` requires Fetch and `KeyRelease` requires Read; a non-owner node verifies a window against the revoked grant ids of its newest held head.                                       | `head_requires_fetch`, `key_release_requires_read`, `provider_refuses_a_window_revoked_in_its_head`        |
-| `specs/authorization.md` — new § "Key Service"                           | A Fetch-only holder receives no key material; a Read holder receives the current key epoch only; the Space secret leaves no node.                                                     | `fetch_only_holder_receives_no_key_material`, `reader_receives_only_the_current_epoch`                     |
-| `specs/authorization.md` § "Key Service"                                 | Removing a Read grant of a v2 Space rotates the key epoch in the same batch; the revoked holder cannot decrypt a page sequenced after it.                                             | `read_revocation_rotates_in_the_same_batch`, `revoked_reader_cannot_decrypt_after_rotation`                |
-| `specs/sync-reconciliation.md` — new § "Serving Toggle and Store Copies" | A v2 file hash is a content reference, not a GC root; serving off releases the store copy after a verified destination write, serving on keeps and serves it.                         | `serving_off_releases_the_store_copy_after_verified_write`, `serving_on_keeps_and_serves_the_store_copy`   |
+| Owning section (new or existing)                                         | Statement                                                                                                                                                                                    | Bound test (implementation target)                                                                         |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `specs/space-identity.md` — new § "Space Engine"                         | A Space is born v1 or v2 and keeps its engine; an owned v2 Space has a random `K` as its id, creates no `iroh-docs` document, accepts no Write grant, and its invite carries no `DocTicket`. | `v2_space_creates_no_docs_namespace`, `v2_invite_carries_no_doc_ticket`, `v2_space_refuses_a_write_invite` |
+| `specs/sync-reconciliation.md` — new § "Manifest Log"                    | The owner's node signs one head per change; a holder accepts the highest valid `(term, seq)` and halts a Space's sync on equivocation.                                                       | `holder_accepts_the_highest_term_then_seq`, `equivocating_heads_halt_the_space`                            |
+| `specs/sync-reconciliation.md` § "Manifest Log"                          | History retention: every head and every page set reachable from a retained head are kept by the sequencer until an owner compaction or purge; nothing expires automatically.                 | `compaction_keeps_every_head_and_drops_old_page_sets`, `tombstone_keeps_the_removed_version_reference`     |
+| `specs/sync-reconciliation.md` § "Manifest Log"                          | A v2 holder reconciles from the decrypted snapshot diff; the sync status names the sampled peers and their `(term, seq)`.                                                                    | `v2_reconciler_input_is_the_decrypted_diff`, `sync_status_reports_sampled_heads`                           |
+| `specs/authorization.md` § "Space Control Plane"                         | `Head` requires Fetch and `KeyRelease` requires Read; a non-owner node verifies a window against the revoked grant ids of its newest held head.                                              | `head_requires_fetch`, `key_release_requires_read`, `provider_refuses_a_window_revoked_in_its_head`        |
+| `specs/authorization.md` — new § "Key Service"                           | A Fetch-only holder receives no key material; a Read holder receives the current key epoch only; the Space secret leaves no node.                                                            | `fetch_only_holder_receives_no_key_material`, `reader_receives_only_the_current_epoch`                     |
+| `specs/authorization.md` § "Key Service"                                 | Removing a Read grant of an owned v2 Space rotates the key epoch in the same batch; the revoked holder cannot decrypt a page sequenced after it.                                             | `read_revocation_rotates_in_the_same_batch`, `revoked_reader_cannot_decrypt_after_rotation`                |
+| `specs/sync-reconciliation.md` — new § "Serving Toggle and Store Copies" | A v2 file hash is a content reference, not a GC root; serving off releases the store copy after a verified destination write, serving on keeps and serves it.                                | `serving_off_releases_the_store_copy_after_verified_write`, `serving_on_keeps_and_serves_the_store_copy`   |
 
 - The byte-plane rule for v2 hashes is minted only if the owner confirms Open question 7; otherwise it stays target behaviour and nothing is minted.
 - `WIRE.md` gains the head, the term certificate, the page format, the K2 envelope, the two request rows and the Status update in the protocol PR (Task 0), not in this Canvas.
@@ -274,12 +274,12 @@ The tasks are ordered by dependency. Task 0 cannot start before Open questions 1
 - **Tests:** `head_and_key_release_follow_window_renew`, `head_signature_chains_to_k`, `lower_term_head_is_rejected`, `equal_term_seq_with_different_roots_is_equivocation`, `unchanged_page_keeps_its_hash_within_an_epoch`, `rotated_page_changes_hash`, `storage_section_names_every_ciphertext_hash`, `every_head_field_is_bounded_before_allocation`.
 - **Completion:** the crate encodes and verifies heads, pages and envelopes, and `cargo test -p kinhive-protocol` is green.
 
-### Task 1 — v2 Space creation, identity and invite
+### Task 1 — owned v2 Space creation, identity and invite
 
 - **Files:** `packages/backend/src/config.rs` (the creation flag), `packages/backend/src/services/share_service/lifecycle.rs`, `packages/backend/src/services/share_service/invites.rs`, `packages/backend/src/protocol/entitlement_claim.rs`, a key store under `packages/backend/src/`.
-- **Shape:** A.1. `K` and the Space secret are generated at creation and stored in the key store; the device certificate and the term-1 certificate are issued; the creation event records the engine. A Write invite for a v2 Space is refused. The Fetch-only grant level exists for v2 Spaces.
+- **Shape:** A.1. `K` and the Space secret are generated at creation and stored in the key store; the device certificate and the term-1 certificate are issued; the creation event records the engine. A Write invite for an owned v2 Space is refused. The Fetch-only grant level exists for owned v2 Spaces.
 - **Tests:** `v2_space_creates_no_docs_namespace`, `v2_invite_carries_no_doc_ticket`, `v2_space_refuses_a_write_invite`, `engine_is_fixed_at_creation`, `fetch_only_grant_mints_a_fetch_window`.
-- **Completion:** a v2 Space exists end to end without an `iroh-docs` namespace, and v1 behaviour is unchanged.
+- **Completion:** an owned v2 Space exists end to end without an `iroh-docs` namespace, and v1 behaviour is unchanged.
 
 ### Task 2 — The key service
 
@@ -293,14 +293,14 @@ The tasks are ordered by dependency. Task 0 cannot start before Open questions 1
 - **Files:** a manifest-log module under `packages/backend/src/services/`, `packages/backend/src/fs/watcher.rs` (v2 output), the event store's new events.
 - **Shape:** A.2 and A.3. The watcher's v2 output becomes snapshot changes; one head per change; tombstones keep the removed version reference; compaction is a service operation and an owner-only API call; purge goes through the existing purge path with crypto-shredding added.
 - **Tests:** `one_head_per_sequenced_change`, `tombstone_keeps_the_removed_version_reference`, `written_empty_is_not_a_tombstone`, `compaction_keeps_every_head_and_drops_old_page_sets`, `history_bytes_stay_in_the_sequencer_live_set_until_compaction`.
-- **Completion:** a v2 Space's history is kept and pruned exactly as A.3 states.
+- **Completion:** an owned v2 Space's history is kept and pruned exactly as A.3 states.
 
 ### Task 4 — The holder path
 
 - **Files:** `packages/backend/src/protocol/space.rs` (`Head` dispatch and its third-party `DenyView`), `packages/backend/src/services/share_service/mirror_sync.rs` (the v2 branch), `packages/backend/src/reconciler/` (input source only), the sync-status projection.
 - **Shape:** A.6 with the provisional branch of Open question 6 (demand-scoped `Head` polling on the mirror-loop tick).
 - **Tests:** `holder_accepts_the_highest_term_then_seq`, `equivocating_heads_halt_the_space`, `provider_refuses_a_window_revoked_in_its_head`, `head_requires_fetch`, `v2_reconciler_input_is_the_decrypted_diff`, `sync_status_reports_sampled_heads`, `one_known_source_declares_freshness_unguaranteed`.
-- **Completion:** a second node mirrors a v2 Space from heads and pages alone.
+- **Completion:** a second node mirrors an owned v2 Space from heads and pages alone.
 
 ### Task 5 — The byte plane, the serving toggle and the two copies
 
@@ -341,15 +341,15 @@ The tasks are ordered by dependency. Task 0 cannot start before Open questions 1
 
 | MAP row     | What rung 4 makes true                                                                                                                                                      | What stays with another card                                 |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| P3, B1, B8  | On a v2 Space a Fetch-only holder holds ciphertext and pages, receives no key, and cannot read; the leak test pins it.                                                      | The offer flow and the UI (#606).                            |
-| P10, B2, B3 | A `{Fetch}` grant exists for v2 Spaces and pulls without read.                                                                                                              | Choosing pull-only as a level in the product surface (#606). |
+| P3, B1, B8  | On an owned v2 Space a Fetch-only holder holds ciphertext and pages, receives no key, and cannot read; the leak test pins it.                                               | The offer flow and the UI (#606).                            |
+| P10, B2, B3 | A `{Fetch}` grant exists for owned v2 Spaces and pulls without read.                                                                                                        | Choosing pull-only as a level in the product surface (#606). |
 | B4, B6, B7  | Holding a v2 copy carries no authority; the byte-plane decision checks no grant (provisional, Open question 7); a copy can serve the owner's node like any other requester. | —                                                            |
-| B5          | A holder serves a v2 Space it holds under its own toggle.                                                                                                                   | The user-facing switch (#606).                               |
+| B5          | A holder serves an owned v2 Space it holds under its own toggle.                                                                                                            | The user-facing switch (#606).                               |
 | B9          | —                                                                                                                                                                           | The offer flow is #606 entirely.                             |
 | R18         | Signed heads, highest `(term, seq)`, equivocation halts.                                                                                                                    | Writer signatures inside the log (#648).                     |
-| W4          | On a v2 Space nothing becomes official except a head the owner's node signs, because only that node writes.                                                                 | Remote writers sequenced by the owner (#648).                |
-| W9          | No v2 path hands out whole-Space write material: a v2 Space has no namespace secret and refuses Write.                                                                      | Enforcing the bounded write scope at sequencing (#648).      |
-| W10         | One head chain and one key epoch per v2 Space: a write cannot carve the audience.                                                                                           | —                                                            |
+| W4          | On an owned v2 Space nothing becomes official except a head the owner's node signs, because only that node writes.                                                          | Remote writers sequenced by the owner (#648).                |
+| W9          | No v2 path hands out whole-Space write material: an owned v2 Space has no namespace secret and refuses Write.                                                               | Enforcing the bounded write scope at sequencing (#648).      |
+| W10         | One head chain and one key epoch per owned v2 Space: a write cannot carve the audience.                                                                                     | —                                                            |
 
 ---
 
@@ -386,7 +386,7 @@ Each item names where it belongs.
 ### Safeguards
 
 - No v1 path changes behaviour.
-- No v2 Space creates an `iroh-docs` namespace or emits a `DocTicket`.
+- No owned v2 Space creates an `iroh-docs` namespace or emits a `DocTicket`.
 - No key material reaches a Fetch-only holder, and the Space secret leaves no node.
 - No head, page, blob or key leaves before the proof is verified on the control plane (P-CAP-09).
 - No discriminant is allocated beyond `Head` and `KeyRelease`, and nothing is renumbered.
@@ -419,12 +419,12 @@ Each question names what it blocks, the options with their costs, the recommenda
    - Provisional branch: none — Task 0 waits for the answer.
 2. **Chunk size, page size and padding (blocks Task 0).** Prototypes 5 and 2 decide them (R8 `:2271`, `:2268`); padding is a per-Space option in R8 (`:1311-1312`).
    - (a) Run both prototypes, then fix the constants on the protocol PR.
-   - (b) Ship provisional constants and re-measure later, which changes the page and chunk hashes of every v2 Space at the change.
-   - Recommendation: (a), because both constants enter the hashes of every v2 Space.
+   - (b) Ship provisional constants and re-measure later, which changes the page and chunk hashes of every owned v2 Space at the change.
+   - Recommendation: (a), because both constants enter the hashes of every owned v2 Space.
    - Provisional branch: none for the constants; padding ships off.
 3. **Key release with a single owner device.** P-CAP-19 requires the key-release role, and P-CAP-30 lets only the current sequencer issue it, never to itself (R8 `:1618`). A Space with one owner device — every Space in rung 4 — therefore has nobody who may release.
    - (a) The device holding the live term releases without a separate role. A zombie whose term was superseded releases nothing, which keeps protection (v) (R8 `:1611`). Cost: P-CAP-19 gains a sentence, and the separate role binds only from the second device onward.
-   - (b) A v2 Space with readers requires a second certified owner device before any release. Cost: no single-device owner can share for reading.
+   - (b) An owned v2 Space with readers requires a second certified owner device before any release. Cost: no single-device owner can share for reading.
    - (c) Allow self-issuance for the sequencer. Cost: reopens the mutual-renewal reasoning P-CAP-30 closed.
    - Recommendation: (a).
    - Provisional branch: (a).
@@ -445,7 +445,7 @@ Each question names what it blocks, the options with their costs, the recommenda
    - Recommendation: (a) now; (b) only if trigger 1 fires on the parity run.
    - Provisional branch: (a).
 7. **The byte-plane decision for v2 hashes.** 3b keeps the projected-grant gate authoritative and makes cutover its own card (3B `:240-244`).
-   - (a) For hashes referenced only by v2 Spaces, the R6 rule is authoritative from rung 4; v1 hashes keep the gate and the cutover card. Why it is safe: v2 bytes are ciphertext under per-Space keys, which is the property R6 rests on (R8 `:3311-3313`); v1 bytes are plaintext.
+   - (a) For hashes referenced only by owned v2 Spaces, the R6 rule is authoritative from rung 4; v1 hashes keep the gate and the cutover card. Why it is safe: v2 bytes are ciphertext under per-Space keys, which is the property R6 rests on (R8 `:3311-3313`); v1 bytes are plaintext.
    - (b) Keep the gate for v2. Cost: only the owner's node serves v2, so no Fetch-only holder can re-offer and the Story 70 swarm cannot run on v2.
    - Recommendation: (a).
    - Provisional branch: (a).
