@@ -21,7 +21,7 @@ iroh-blobs = "0.103.1"
 iroh-docs = "0.101.0"
 iroh-gossip = "0.101.0"
 libc = "0.2"
-rusqlite = { version = "0.39", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 cedar-policy = "4.9"
 unicode-normalization = "0.1"
 
