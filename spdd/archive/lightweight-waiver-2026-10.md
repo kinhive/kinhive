@@ -348,7 +348,6 @@ Archived: 2026-11-23
 - Risk check: `spdd-archive.sh check` reports nothing archivable afterwards; every relative markdown link in the tree resolves (only pre-existing broken links in `spdd/analysis/0*-*.md` remain); the dashboard renders 53 active / 30 archived; a second `waivers` run is a no-op.
 - Follow-up: three non-markdown `Spec:` references still name pre-archive paths (`packages/backend/tests/multi_peer_download.rs`, `packages/backend/tests/common/test_download_cluster.rs`, `scripts/leann-rebuild.sh`); the two `[User-story-68]` cards remained an ID collision (resolved later 2026-10-28: living-docs card renumbered to Story 92).
 
-
 ## 2026-10-28 — docs(spdd): close out stories 28 and 43 with measured evidence
 
 - Scope: `requirements/[User-story-28]spdd-ai-first-workflow-guardrails.md`, `requirements/[User-story-43]ci-minutes-budget-reduction.md` (State: Implemented → Done with evidence in Readiness), `requirements/README.md` (regenerated).

@@ -14,7 +14,7 @@
 
 What you _do_ need is a **local content provider registry** — a mapping from `BLAKE3 hash → Vec<NodeId>` that tracks which of your _already-connected_ peers can serve a given blob. This is closer to BitTorrent's _tracker_ concept (a known set of peers for specific content) than to a DHT (a distributed lookup table across strangers).
 
-| Concept                   | BitTorrent           | kinhive-tracker                             |
+| Concept                   | BitTorrent           | kinhive-tracker                            |
 | ------------------------- | -------------------- | ------------------------------------------ |
 | **Discovery**             | DHT / tracker (open) | Ticket exchange (closed, invitation-only)  |
 | **Content identity**      | SHA-256 piece hashes | BLAKE3 blob hashes (already in iroh-blobs) |
