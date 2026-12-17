@@ -167,7 +167,7 @@ Order is dependency, not preference: an increment may not start before the ones 
 
 **I3 — owner-sequenced writes (R5 Phase 4).** Makes W4 and R18 true and W9's bound enforceable. Gate: a write from a peer is not part of the Space's history until the owner's side sequences it, and a bound test shows a second writer's conflicting version is refused rather than merged. Size: L. Prerequisite: I1. Card: #648.
 
-**I4 — a pull-only capability in the backend, and serving as the holder's own switch (#606).** Makes P3, P4, P10, R7, B1–B9 true. Gate: a peer joined with Fetch-only holds the bytes, fails every read attempt against a real cipher, serves them onward, and a test asserts no key material reached it. Size: L. Prerequisite: I1 (there is nothing encrypted to fetch before it).
+**I4 — Fetch-only offer flow, UI and serving as the holder's own switch (#606).** Makes P3, P4, P10, R7, B1–B9 true; the service-layer Fetch-only grant level lands in rung 4 (#451). Gate: a peer joined with Fetch-only holds the bytes, fails every read attempt against a real cipher, serves them onward, and a test asserts no key material reached it. Size: L. Prerequisite: I1 (there is nothing encrypted to fetch before it).
 
 **I5 — the frozen kind: publish, detach, read-only serving (#603).** Makes P6, B12, B13, A1 true. Gate: publish a frozen Space, take the publisher offline, and a holder serves a read-only manifest a fresh peer verifies and fetches. Size: L. Prerequisite: I1.
 
