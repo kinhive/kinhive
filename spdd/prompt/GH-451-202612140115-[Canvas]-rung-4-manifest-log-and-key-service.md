@@ -165,7 +165,7 @@ This closes the **Open** manifest-log row of R8 § 7.9 (`:2416`) for rung 4 and 
 
 **K1 release (default, R8 `:1076`).** A Read holder sends `KeyRelease` with its window as proof. The node verifies the window (WIRE `:131`), requires `Read`, and returns the current key epoch's number and key over the authenticated session; the session's TLS binding to the holder is the binding R8 names (R8 `:1074`). It never returns an older epoch: rotation re-encrypts every current page (R8 `:1210`), so a reader needs only the current key. Which device may serve `KeyRelease` when the owner has one device is Open question 3; the provisional branch is "the device holding the live term releases".
 
-**K2 envelopes (per-Space option, off by default, R8 `:1075-1076`).** For each Read holder and each key epoch, the owner's node seals the epoch key to the holder's endpoint key and publishes the envelope as a blob referenced from the head, so a holder catches up while the owner is offline. Two parts are open: the sealing primitive (Open question 1) and the lookup key that tells a holder which envelope is its own without naming it in clear (Open question 4 — the same R10 constraint).
+**K2 envelopes (per-Space option, off by default, R8 `:1075-1076`).** For each Read holder and each key epoch, the owner's node seals the epoch key to the holder's endpoint key and publishes the envelope as a blob referenced from the head, so a holder catches up while the owner is offline. Two parts are open: the sealing primitive (part of the library set confirmed in Owner answers 1) and the lookup key that tells a holder which envelope is its own without naming it in clear (Open question 4 — the same R10 constraint).
 
 **Rotation on Read revocation (P-CAP-07).** Every grant-removal path that removes a Read-or-stronger grant of an owned v2 Space appends, in the same `emit_strict` batch as the grant's deny entry (AUTH-050), a rotation: a new key epoch, every current page re-encrypted under it, and the next head carrying the new epoch and the updated deny registers (R8 `:1207-1213`). The revoked holder keeps what it could already decrypt and nothing sequenced after (R4, R8 `:3289`). Coalescing and skipping are Open questions 8 and 9; the provisional branch rotates once per batch that removes at least one Read grant, and never skips.
 
@@ -265,7 +265,7 @@ No ID is minted by this Canvas. Each statement below is minted from the owning s
 
 ## S — Steps / Tasks
 
-The tasks are ordered by dependency. Task 0 cannot start before Open questions 1 and 2 are answered; every task implements the provisional branch of the open questions it touches until the owner answers them.
+The tasks are ordered by dependency. Task 0 cannot start before Open question 2 is answered (the library set and the review plan are fixed by Owner answers 1); every task implements the provisional branch of the open questions it touches until the owner answers them.
 
 ### Task 0 — Protocol PR: heads, pages, keys and two requests
 
@@ -374,7 +374,7 @@ Each item names where it belongs.
 - Follow `spdd/template/backend-norms.md` and `.github/instructions/backend.instructions.md`; services follow `.github/instructions/services.instructions.md`.
 - Event sourcing: engine choice, key-service mutations, heads, compaction and the serving toggle go through `emit_strict`, pure reducers and projections. Secret bytes never enter an event payload.
 - The protocol crate imports no axum, rusqlite, iroh-docs, iroh-blobs or app domain type; storage enters through traits the app implements (MS `:85`).
-- Cryptography uses only the library set the owner confirms (Open question 1), with explicit domain separation per artefact kind and test vectors per primitive (R8 `:2242`).
+- Cryptography uses only the audited library set chosen on the protocol PR under Owner answers 1, with explicit domain separation per artefact kind and test vectors per primitive (R8 `:2242`).
 - Every retry, poll or rotation delay draws its wait through `crate::backoff`.
 - Code comments describe current behaviour, not rung history.
 - Commits carry `SPDD: full`, `Story: #451` and `Instructions-Read:` trailers and never use `--no-verify`.
@@ -475,3 +475,11 @@ Each question names what it blocks, the options with their costs, the recommenda
     - (b) A per-Space horizon with a default, after which compaction runs by itself. Candidate anchor: the 90 days P-CAP-29 already uses for window audit, so a grant's audit context and the history it touched expire together.
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
+
+> **Owner answer (2026-12-17):** Q1 answered (a) — see § Owner answers.
+
+---
+
+## Owner answers (2026-12-17)
+
+1. **The cryptography library set and the external review.** Answered (a): one audited family for AEAD, deterministic page encryption, KDF and K2 sealing, chosen on the protocol PR with test vectors, and an external review by an outside reviewer before v2 leaves the owner's hosts; the review is not deferred to the wire freeze. This fixes the library set and the review plan for Task 0; Task 0 still waits on Open question 2 (chunk size, page size and padding).
