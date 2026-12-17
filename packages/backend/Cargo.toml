@@ -34,7 +34,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 utoipa = { version = "5.4.0", features = ["axum_extras"] }
 uuid = { version = "1", features = ["v4"] }
-walkdir = "2.5.0"
+walkdir = "3.1.1"
 # Diagnostics bundle: writes the archive in-process. `default-features = false`
 # keeps the compression backends out; the members are JSON the operator reads,
 # so `Stored` is enough and the bundle stays well under its cap.
