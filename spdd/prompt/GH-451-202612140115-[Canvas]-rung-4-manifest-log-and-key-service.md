@@ -188,7 +188,7 @@ Rules:
 - **Third-party verification.** A non-owner node serving `Head` cannot know grant epochs, so it verifies a window against the revoked grant ids in its newest held head instead of the issuer's deny snapshot (R8 `:1198-1203`); the grant-epoch check is the issuing node's alone. The protocol crate gains a `DenyView` implementation over a verified head for this purpose.
 - **No new error code.** The five rung-3a codes cover both requests (WIRE `:75-81`).
 - **Size.** Every field is a bounded type (MS `:326`, decision 2); the head and the release response are fixed-shape plus the bounded deny registers.
-- **Not allocated.** `Page` (Owner answers 5: pages are byte-plane blobs), write submission (#648), catalog (#308/#212), the coverage report (#603), and a server-initiated head subscription (Open question 6).
+- **Not allocated.** `Page` (Owner answers 5: pages are byte-plane blobs), write submission (#648), catalog (#308/#212), the coverage report (#603), and a server-initiated head subscription (Owner answers 6).
 
 ```mermaid
 sequenceDiagram
@@ -211,7 +211,7 @@ sequenceDiagram
 
 ### A.6 The holder path
 
-- **Freshness.** On every mirror-loop tick (`packages/backend/src/config.rs:440`) the holder sends `Head` to the owner and to every serving peer it already knows for the Space, up to `T = 8`, sampling eight at random above that, and accepts per A.2 (R8 `:3276`). It learns serving peers only from peers it already met for that Space; there is no provider list (#645). The sync status reports which NodeIds were sampled and at which `(term, seq)`; with one source it says freshness is unguaranteed (R9, R8 `:3294`, `:3277`).
+- **Freshness.** On every mirror-loop tick (`packages/backend/src/config.rs:440`) the holder sends `Head` to the owner and to every serving peer it already knows for the Space, up to `T = 8`, sampling eight at random above that, and accepts per A.2 (R8 `:3276`). The poll cadence is adaptive — slower for a source with no changes and fast again after a change — with jitter through `crate::backoff` (Owner answers 6; exact backoff fixed on the implementation PR). It learns serving peers only from peers it already met for that Space; there is no provider list (#645). The sync status reports which NodeIds were sampled and at which `(term, seq)`; with one source it says freshness is unguaranteed (R9, R8 `:3294`, `:3277`).
 - **Pages.** It fetches the pages whose hashes differ from its held snapshot, verifies each against the root, and keeps the pages of its newest head only.
 - **Decryption.** A Read holder decrypts the meaning section with the released key and verifies each fetched blob against the manifest hash (R8 § 14.6 row R8, `:3293`). A Fetch-only holder never decrypts: it mirrors the ciphertext the storage sections name and materialises nothing.
 - **Reconciler input.** The decrypted snapshot diff becomes the reconciler's input: the same `IncomingManifestEntry` stream the docs path feeds today (`packages/backend/src/reconciler/engine.rs:10-14`), with a v2 revision marker (`seq` of the head that last changed the entry) in place of the docs timestamp. The reconciler stays an app module and only its input source changes (MS `:241`). TB-DOC-KEY and the name policy run on decrypted paths unchanged (R8 `:1339`).
@@ -298,7 +298,7 @@ The tasks are ordered by dependency. Task 0 can start: Owner answers 1 fixes the
 ### Task 4 — The holder path
 
 - **Files:** `packages/backend/src/protocol/space.rs` (`Head` dispatch and its third-party `DenyView`), `packages/backend/src/services/share_service/mirror_sync.rs` (the v2 branch), `packages/backend/src/reconciler/` (input source only), the sync-status projection.
-- **Shape:** A.6 with the provisional branch of Open question 6 (demand-scoped `Head` polling on the mirror-loop tick).
+- **Shape:** A.6 with demand-scoped `Head` polling on the mirror-loop tick, adaptive per Owner answers 6.
 - **Tests:** `holder_accepts_the_highest_term_then_seq`, `equivocating_heads_halt_the_space`, `provider_refuses_a_window_revoked_in_its_head`, `head_requires_fetch`, `v2_reconciler_input_is_the_decrypted_diff`, `sync_status_reports_sampled_heads`, `one_known_source_declares_freshness_unguaranteed`.
 - **Completion:** a second node mirrors an owned v2 Space from heads and pages alone.
 
@@ -476,7 +476,7 @@ Each question names what it blocks, the options with their costs, the recommenda
     - Recommendation: (a) in rung 4, revisited when the sequencer's measured disk growth on a real Space is known.
     - Provisional branch: (a).
 
-> **Owner answers (2026-12-17):** Q1–Q3 and Q5 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
+> **Owner answers (2026-12-17):** Q1–Q3, Q5 and Q6 answered (a), Q4 answered (b); Owner answer 3 amended by Owner answer 3a (Opus review 04) — see § Owner answers.
 
 ---
 
@@ -491,3 +491,5 @@ Each question names what it blocks, the options with their costs, the recommenda
 4. **The deny projection and K2 lookup against R10.** Answered (b): both carry a per-Space keyed hash of each NodeId, `H(tag, K, NodeId)`; a provider hashes the requester's NodeId and compares it against the newest held head, and a K2 holder looks up its envelope by the same hash. Residue: whoever already knows a NodeId can test whether it was revoked from that Space; nobody learns a NodeId it did not know.
 
 5. **The `Page` request.** Answered (a): do not allocate `Page`; pages are byte-plane blobs, and the request enum is append-only if a need appears later.
+
+6. **Head distribution.** Answered (a): demand-scoped `Head` polling on the mirror-loop tick; no server-initiated subscription. The owner also directs an adaptive poll cadence rather than a fixed 3 s tick for rarely changing sources (exact backoff and cap fixed on the implementation PR).
