@@ -236,7 +236,7 @@ scripts/release.sh deploy sha-1a2b3c4 --check   # preview: resolve and print, ch
 The tag is the input; the digest it resolves to is what the host records. `deploy` runs `playbooks/deploy.yml`, i.e. the same `kinhive` role as the full site play (which also defaults to `latest`):
 
 1. **Resolve.** Each host pulls `<repo>:<tag>` for both images and reads the digest the tag resolves to right now. A tag that does not exist ends the play before anything changes.
-2. **Plan.** `release-state.sh plan` compares the resolved digests with what the containers actually run. A host that already runs the release stops here: no backup, no recreate, no record change, so deploying the same release twice changes nothing.
+2. **Plan.** `release-state.sh plan` compares the resolved digests with what the containers actually run. A host that already runs the release stops here: no backup and no recreate, so deploying the same release twice changes nothing. The record is still written — unchanged when it already names that release, corrected when it names a different one, so a deploy that failed before its own record is repaired by the next deploy instead of leaving a false one behind.
 3. **Back up.** The `backend-data` volume is archived to `<kinhive_dir>/backups/` with the backend stopped and the volume mounted read-only, so a SQLite store is never copied mid-write. The play fails — and brings the backend back up untouched — when the archive cannot be written, is empty, or does not contain `secret.key`. Before the backend is stopped, the backup pre-flights the space: an archive needs the volume's own size again plus a 10% margin on the filesystem that holds the backup directory, and a host without it aborts with the numbers rather than halfway through the archive:
 
    ```
@@ -283,6 +283,8 @@ The tag is the input; the digest it resolves to is what the host records. `deplo
    ```
 
    `previous` is the release the deploy replaced — the recorded one when it still matches what runs, the measured container digests otherwise (`"tag": null` on a host that predates the record).
+
+   `current.deployed_at` is when that release was recorded. A skip plan that corrects a record stamps the repair's own time: it cannot know when the build it found running really went live, and it never reuses the timestamp of the release the record used to name.
 
 Deploying `latest` again after CI promotes a new batch moves the hosts forward; no repository change is involved, and `scripts/release.sh status` (backed by the same record) answers which build each host actually runs. A build promoted as `sha-<short>` can still be deployed or rolled back to by name as long as GHCR keeps the tag.
 

@@ -16,12 +16,12 @@ futures = "0.3.32"
 futures-util = "0.3.32"
 iroh = "1.7.0"
 kinhive-protocol = { path = "../protocol" }
-notify = "8.2"
+notify = "9.0"
 iroh-blobs = "0.103.1"
 iroh-docs = "0.101.0"
 iroh-gossip = "0.101.0"
 libc = "0.2"
-rusqlite = { version = "0.39", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 cedar-policy = "4.9"
 unicode-normalization = "0.1"
 
@@ -29,12 +29,12 @@ serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 smallvec = "1.15"
 tokio = { version = "1.50.0", features = ["full", "rt-multi-thread"] }
-tower-http = { version = "0.6.8", features = ["cors"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-utoipa = { version = "5.4.0", features = ["axum_extras"] }
+utoipa = { version = "6.0.0", features = ["axum_extras"] }
 uuid = { version = "1", features = ["v4"] }
-walkdir = "2.5.0"
+walkdir = "3.1.1"
 # Diagnostics bundle: writes the archive in-process. `default-features = false`
 # keeps the compression backends out; the members are JSON the operator reads,
 # so `Stored` is enough and the bundle stays well under its cap.

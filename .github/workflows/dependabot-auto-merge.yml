@@ -30,7 +30,7 @@ jobs:
       # The verdict and the merge decision come from main, never from code the
       # pull request controls.
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Resolve Gate State
         id: gate
