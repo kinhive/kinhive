@@ -1,10 +1,19 @@
 name: CI
 
 on:
-  # Master CI runs on a quiet window: an external dispatcher (scheduled automation)
-  # fires workflow_dispatch once master has been quiet for 3h, so merges
-  # accumulate into one run instead of one pipeline per push. The wait lives
-  # outside GitHub and therefore costs no Actions minutes.
+  # The repository is public: standard GitHub-hosted runners are free, so the
+  # default branch gets a full run on every push instead of the retired 3h
+  # quiet-window batch. workflow_dispatch stays for manual runs.
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "spdd/**"
+      - "infra/**"
+      - "**/*.md"
+      - ".gitignore"
   workflow_dispatch:
     inputs:
       full:
@@ -15,11 +24,6 @@ on:
     branches:
       - main
     types: [opened, synchronize, reopened, ready_for_review]
-    # Kept in sync with IGNORED_PREFIXES in the master-batch dispatcher, a
-    # Dispatcher-side script outside this repo: a diff this list ignores costs no
-    # pull-request run, and the dispatcher does not batch it for the branch.
-    # That list is a superset of this one: the extra prefix it ignores matches
-    # no path in this tree.
     paths-ignore:
       - "docs/**"
       - "specs/**"
@@ -427,10 +431,13 @@ jobs:
     timeout-minutes: 60
     needs: [quality-and-unit, changes]
     if: needs.changes.outputs.heavy == 'true'
-    # The docker leg pushes the `sha-` tag the promotion job copies.
+    # The docker leg pushes the `sha-` tag the promotion job copies and
+    # attests the pushed digests.
     permissions:
       contents: read
       packages: write
+      attestations: write
+      id-token: write
     # Both knobs are hashed into the artifact cache key, so changing either one
     # rebuilds instead of restoring artifacts built with the other setting.
     env:
@@ -566,6 +573,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Backend Image
+        id: push-backend
         if: matrix.suite == 'docker'
         uses: docker/build-push-action@v7
         with:
@@ -579,6 +587,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
       - name: Build Web Image
+        id: push-web
         if: matrix.suite == 'docker'
         uses: docker/build-push-action@v7
         with:
@@ -590,6 +599,24 @@ jobs:
           build-args: NODE_VERSION=${{ steps.nvmrc.outputs.version }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+
+      # Attestations ride the pushed digest, so they run only where the image
+      # reaches the registry (default branch).
+      - name: Attest Backend Image Provenance
+        if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.image.outputs.backend }}
+          subject-digest: ${{ steps.push-backend.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest Web Image Provenance
+        if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.image.outputs.web }}
+          subject-digest: ${{ steps.push-web.outputs.digest }}
+          push-to-registry: true
 
       - name: Tag Images For Compose
         if: matrix.suite == 'docker'
