@@ -7,6 +7,7 @@ This directory contains documentation about _how to work on_ the project — not
 ## What belongs here
 
 - Project structure and guidelines
+- Technical reference for working on the code: capabilities, development commands, runtime model, HTTP API and configuration (see `14-technical-guide.md`)
 - Development workflow references (SPDD, OpenAPI, testing strategy)
 - E2E test flow diagrams and infrastructure docs
 - Deployment and operations guides (see `10-deployment.md`, `11-synology-deployment.md`)
