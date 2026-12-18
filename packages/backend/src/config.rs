@@ -157,6 +157,12 @@ pub struct AppConfig {
     /// Clock-skew allowance on a window's interval. Five minutes, under
     /// 0.05 % of the seven-day minimum window.
     pub space_skew_secs: u64,
+    /// Whether `shareCreate` may create an owned v2 Space on this node. The
+    /// flag never converts an existing Space.
+    pub space_v2_create: bool,
+    /// Scheduled key-epoch rotation interval, seconds. `None` disables the
+    /// mechanism (the default until the rotation cost is measured).
+    pub space_v2_rotation_interval_secs: Option<u64>,
 }
 
 impl AppConfig {
@@ -206,6 +212,12 @@ impl AppConfig {
         let space_strike_limit = env_parse::<u32>("SPACE_STRIKE_LIMIT").unwrap_or(6);
         let space_decode_limit = env_parse::<u32>("SPACE_DECODE_LIMIT").unwrap_or(32);
         let space_skew_secs = env_parse::<u64>("SPACE_SKEW_SECS").unwrap_or(300);
+        let space_v2_create = matches!(
+            std::env::var("SPACE_V2_CREATE").ok().as_deref(),
+            Some("1") | Some("true") | Some("TRUE")
+        );
+        let space_v2_rotation_interval_secs =
+            env_parse::<u64>("SPACE_V2_ROTATION_INTERVAL_SECS").filter(|seconds| *seconds > 0);
 
         // Values the arithmetic below (and its callers) saturate rather than
         // represent exactly — flag them so the clamp is operator-visible.
@@ -273,6 +285,8 @@ impl AppConfig {
             space_strike_limit: space_strike_limit.max(1),
             space_decode_limit: space_decode_limit.max(1),
             space_skew_secs: space_skew_secs.max(1),
+            space_v2_create,
+            space_v2_rotation_interval_secs,
         }
     }
 
@@ -305,6 +319,8 @@ impl AppConfig {
             space_strike_limit = self.space_strike_limit,
             space_decode_limit = self.space_decode_limit,
             space_skew_secs = self.space_skew_secs,
+            space_v2_create = self.space_v2_create,
+            space_v2_rotation_interval_secs = self.space_v2_rotation_interval_secs,
             "effective configuration"
         );
     }
@@ -430,6 +446,11 @@ impl AppConfig {
         put("SPACE_STRIKE_LIMIT", Value::from(self.space_strike_limit));
         put("SPACE_DECODE_LIMIT", Value::from(self.space_decode_limit));
         put("SPACE_SKEW_SECS", Value::from(self.space_skew_secs));
+        put("SPACE_V2_CREATE", Value::from(self.space_v2_create));
+        put(
+            "SPACE_V2_ROTATION_INTERVAL_SECS",
+            Value::from(self.space_v2_rotation_interval_secs),
+        );
         values
     }
 }
@@ -464,6 +485,8 @@ impl Default for AppConfig {
             space_strike_limit: 6,
             space_decode_limit: 32,
             space_skew_secs: 300,
+            space_v2_create: false,
+            space_v2_rotation_interval_secs: None,
         }
     }
 }

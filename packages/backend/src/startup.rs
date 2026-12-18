@@ -205,6 +205,12 @@ pub async fn create_app_from_endpoint(
     );
     let policy_engine = Arc::new(TicketPolicyEngine::new().map_err(|e| anyhow::anyhow!(e))?);
     let ticket_seq_start = ticket_store.next_seq().await.unwrap_or(1);
+    let space_v2 = crate::services::space_v2::SpaceV2Service::load(
+        ticket_store.clone(),
+        &data_dir,
+        config.space_v2_create,
+    )
+    .await?;
 
     // Attach grant store for defence-in-depth checking in Strict mode.
     // Setting unconditionally is safe: Open mode never consults the store.
@@ -237,7 +243,10 @@ pub async fn create_app_from_endpoint(
                 }
             }
         }
-        space_issuing.store(issuing, std::sync::atomic::Ordering::SeqCst);
+        space_issuing.store(
+            issuing || space_v2.owns_any_space(),
+            std::sync::atomic::Ordering::SeqCst,
+        );
     }
     let (space_shadow, space_shadow_handle) = crate::space_shadow::SpaceShadow::start();
 
@@ -254,7 +263,9 @@ pub async fn create_app_from_endpoint(
             docs: docs_api.clone(),
             device: endpoint.secret_key().clone(),
             locks: grant_locks.clone(),
-        }),
+            space_v2: Some(space_v2.clone()),
+        })
+        .with_space_v2(space_v2.clone()),
     );
     // Create blob-level authorization handler.
     let blob_share_index = blob_auth::BlobShareIndex::new();
@@ -266,6 +277,7 @@ pub async fn create_app_from_endpoint(
             shadow: space_shadow.clone(),
             deny: deny_snapshot.clone(),
         },
+        Some(space_v2.clone()),
     );
 
     let content_providers = ContentProviderRegistry::new();
@@ -292,7 +304,8 @@ pub async fn create_app_from_endpoint(
                     endpoint.secret_key().clone(),
                     grant_locks.clone(),
                     space_issuing.clone(),
-                ),
+                )
+                .with_space_v2(space_v2.clone()),
             ),
         )
         .accept(
@@ -354,6 +367,7 @@ pub async fn create_app_from_endpoint(
         grant_locks,
         space_issuing,
         space_shadow,
+        space_v2,
     });
     blob_reclaim.attach(&state);
 
@@ -459,6 +473,12 @@ pub async fn create_app_from_endpoint(
     // The holder renews each window at its two-thirds point.
     let window_renewal_handle = crate::protocol::space::start_window_renewal_loop(state.clone());
 
+    // Joined owned v2 Spaces poll heads on the mirror-loop cadence.
+    let v2_sync_handle = crate::services::space_v2::holder::start_holder_sync_loop(state.clone());
+    // Scheduled epoch rotation ships disabled unless an interval is configured.
+    let v2_rotation_handle =
+        crate::services::space_v2::SpaceV2Service::start_rotation_loop(state.clone());
+
     let app = routes::build_router(state.clone());
 
     let admin_token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(&data_dir)?);
@@ -478,6 +498,8 @@ pub async fn create_app_from_endpoint(
             blob_reclaim_stall_handle,
             window_renewal_handle,
             space_shadow_handle,
+            v2_sync_handle,
+            v2_rotation_handle,
         },
         state,
     ))

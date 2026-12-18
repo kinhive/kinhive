@@ -219,10 +219,13 @@ impl BlobReclaim {
             return Ok(None);
         }
 
-        // Hashes anything living still points at: surviving documents and the
-        // store's own tags (an in-flight transfer holds a temporary one).
+        // Hashes anything living still points at: surviving documents, the
+        // store's own tags (an in-flight transfer holds a temporary one) and
+        // the owned v2 Space live sets (manifest content references; a
+        // non-serving holder protects nothing once its write is verified).
         let mut referenced = document_hashes(state).await?;
         referenced.extend(tag_hashes(state).await?);
+        referenced.extend(state.space_v2.live_content_hashes());
 
         let stored = stored_hashes(state).await?;
         let present: HashSet<Hash> = candidates.intersection(&stored).copied().collect();

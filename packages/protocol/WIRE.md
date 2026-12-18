@@ -4,7 +4,7 @@ Normative pre-release contract for `kinhive-protocol` on `/kinhive/space/0`.
 
 ## Status
 
-This document is normative for what `kinhive-protocol` implements. The ALPN is pre-release. It defines one control request, `WindowRenew`, at position 0; every other position is reserved for a later release, and a variant is never renumbered or reused.
+This document is normative for what `kinhive-protocol` implements. The ALPN is pre-release. It defines three control requests — `WindowRenew` at position 0, `Head` at position 1 and `KeyRelease` at position 2 — and every other position is reserved for a later release; a variant is never renumbered or reused.
 
 The contract below is append-only where it says so. A peer that implements it can frame, authenticate and verify everything this crate accepts, and can implement the framing from this text alone without depending on `irpc`.
 
@@ -17,7 +17,7 @@ The Space protocol has two planes, and the words "capability" and "proof" belong
 
 A capability on the byte plane would put Space, rights, holder and freshness metadata on the hot path and would make every store node depend on control-plane state. It would also give a frozen Space a post-publication verifier role its design removes. Neither artefact defined here is ever presented on the byte plane.
 
-The byte-plane rule is the target contract. Until the control plane is mounted in a production router, a byte fetch is still authorized by the projected-grant gate described in `specs/authorization.md` § "Blob-Level Authorization"; that gate is byte-plane behaviour this crate does not implement and does not change.
+The byte-plane rule is enforced per hash population: a hash referenced only by owned v2 Spaces is served when the serving node's serving toggle is on for a Space referencing it, unless the requester is on that Space's byte-plane deny register in the newest head the node holds (no projected grant is checked); a v1 hash keeps the projected-grant gate described in `specs/authorization.md` § "Blob-Level Authorization". That gate is byte-plane behaviour this crate does not implement.
 
 ## Profiles
 
@@ -50,11 +50,17 @@ A non-`irpc` peer implements this section from the text.
 
 Every request carries its proof first. The response travels on the return direction of the same stream pair: the varint length prefix, then one `postcard` body.
 
-| Position | Request       | Proof        | Response                                                   |
-| -------- | ------------- | ------------ | ---------------------------------------------------------- |
-| 0        | `WindowRenew` | owned window | the grant's line set at the next cycle, at most 64 windows |
+| Position | Request       | Proof        | Right | Response                                                                                           |
+| -------- | ------------- | ------------ | ----- | -------------------------------------------------------------------------------------------------- |
+| 0        | `WindowRenew` | owned window | Fetch | the grant's line set at the next cycle, at most 64 windows                                         |
+| 1        | `Head`        | owned window | Fetch | the newest signed head this node holds for the window's Space, with its certificate chain, or none |
+| 2        | `KeyRelease`  | owned window | Read  | the current key epoch's number and key                                                             |
 
 `WindowRenew` renews the grant line the presented window belongs to. It is served only by a node holding the Space's signing material; every other node maps it to no right and refuses it with `OperationNotImplemented`. Renewal is idempotent per `(grant_id, epoch, cycle)`: presenting cycle `c` returns the set issued at cycle `c+1`, or issues it once.
+
+`Head` returns the newest signed head the serving node holds for the presented window's Space. The owner's node serves it, and any node with serving activated that holds a verified head. A non-owner node verifies the presented window against the revoked grant ids in its newest held head instead of the issuer's deny snapshot; the grant-epoch check is the issuing node's alone.
+
+`KeyRelease` returns the current key epoch's number and key. It is served only by the owner's node, to a window carrying Read. The key is never an older epoch: rotation re-encrypts every current page, so a reader needs only the current key.
 
 ## Admission
 
@@ -132,6 +138,87 @@ Verifying a window checks, in order: the version; that the certificate's anchor 
 
 The line shape is: cycle zero carries no predecessor, every later cycle carries one, and an extension's expired cycle is below the window's cycle.
 
+### Term certificate
+
+A term certificate is signed by `K` and names the one device allowed to sequence an owned Space at one term.
+
+| Field        | Type                   | Notes                                                  |
+| ------------ | ---------------------- | ------------------------------------------------------ |
+| `version`    | `u8`                   | Always 1.                                              |
+| `space`      | 32 bytes               | The Space key `K`.                                     |
+| `device`     | 32 bytes               | The device allowed to sequence at this term.           |
+| `term`       | `u64`                  | The term number; every head carries its term.          |
+| `device_set` | optional bounded bytes | Reserved for a later automatic handover; absent today. |
+| `signature`  | 64 bytes               | `K`'s signature over the body.                         |
+
+The signing payload is `kinhive/term-certificate/v1 || postcard(body without signature)`.
+
+### Manifest head
+
+A manifest head is one signed record per sequenced change of an owned v2 Space.
+
+| Field           | Type                           | Notes                                                           |
+| --------------- | ------------------------------ | --------------------------------------------------------------- |
+| `version`       | `u8`                           | Always 1.                                                       |
+| `space`         | 32 bytes                       | The Space key `K`.                                              |
+| `term`          | `u64`                          | The sequencer's term, from its term certificate.                |
+| `key_epoch`     | `u64`                          | The epoch key the snapshot pages are encrypted under.           |
+| `seq`           | `u64`                          | Dense sequence number, one per sequenced change.                |
+| `root`          | 32 bytes                       | BLAKE3 hash of the snapshot index blob.                         |
+| `prev`          | optional 32 bytes              | The previous head's hash; absent exactly for `seq == 0`.        |
+| `timestamp`     | `u64` seconds                  | When the head was signed.                                       |
+| `envelopes`     | optional 32 bytes              | Hash of the K2 envelope-set blob; absent when K2 is off.        |
+| `denied_grants` | bounded list of 16-byte ids    | Revoked grant ids, at most 128 entries.                         |
+| `denied_nodes`  | bounded list of 32-byte hashes | Per-Space keyed hashes of denied node ids, at most 128 entries. |
+| `signature`     | 64 bytes                       | The certified device's signature over the body.                 |
+
+A signed head travels with its certificate chain: the device certificate, the term certificate and the signature. The signing payload is `kinhive/manifest-head/v1 || postcard(body without signature)`, signed by the certified device. The hash of a head is `BLAKE3(kinhive/manifest-head/v1 || postcard(body without signature))`, which is what the next head's `prev` names. Every head carries its term and the chain is verified against `K`: the term certificate under `K`, the device certificate under `K`, both naming the same device, then the head signature by that device.
+
+Accepting a head keeps the highest valid `(term, seq)`, term first; rejects any head whose term is below the highest term seen; and halts the Space's sync on equivocation: two heads with the same `(term, seq)` and different roots. `denied_nodes` carries `keyed_hash(tag = "kinhive/head-deny-node/v1", K, node id)` = BLAKE3 keyed with `K` over `tag || node id`.
+
+### Manifest pages and snapshot index
+
+A snapshot is a set of pages, one per path bucket and part, with a Merkle root over the page hashes.
+
+| Page field | Type                           | Notes                                                                                                |
+| ---------- | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `version`  | `u8`                           | Always 1.                                                                                            |
+| `bucket`   | `u16`                          | The path bucket: first two bytes of `BLAKE3("kinhive/page-bucket/v1" \|\| path)` reduced modulo 256. |
+| `part`     | `u16`                          | The part of the bucket, zero unless the bucket outgrew one page.                                     |
+| `storage`  | bounded list of `(hash, size)` | The ciphertext hashes and sizes of the page's live entries, plaintext, at most 2 048 entries.        |
+| `meaning`  | bounded bytes                  | The entries, encrypted with AES-256-GCM-SIV.                                                         |
+
+The meaning section's AAD is `kinhive/manifest-page/v1 || version || bucket || part` with a fixed nonce, so the encryption is deterministic: the same entries under the same epoch key produce the same ciphertext and page hash, and a rotated key changes every page hash. A page hash is `BLAKE3` of the encoded page blob. An entry holds the path, its state and the sequence number of the head that last changed it. A present file carries its size, mtime, content key and ciphertext list; an empty file is a present entry with size zero and no ciphertext reference, never a tombstone; a tombstone keeps the removed version's size, content key and ciphertext list so undelete can restore the version.
+
+The snapshot index blob is addressed by the head's `root` and hashes to it:
+
+| Field         | Type                                         | Notes                                    |
+| ------------- | -------------------------------------------- | ---------------------------------------- |
+| `version`     | `u8`                                         | Always 1.                                |
+| `key_epoch`   | `u64`                                        | The epoch the pages are encrypted under. |
+| `merkle_root` | 32 bytes                                     | Merkle root over the page hashes.        |
+| `pages`       | bounded list of `(bucket, part, hash, size)` | At most 2 048 pages.                     |
+
+Merkle leaves are `BLAKE3(kinhive/page-leaf/v1 || page hash)`; interior nodes are `BLAKE3(kinhive/page-node/v1 || left || right)`; an odd node at any level is carried up unchanged.
+
+### Content chunk framing
+
+File content is encrypted as chunked AES-256-GCM: the ciphertext blob carries a version byte, the plaintext length, the chunk count and one length-prefixed ciphertext per chunk of at most 256 KiB of plaintext. Chunk `i` uses nonce `0^4 || i` (eight bytes big-endian) and AAD `kinhive/content-chunk/v1 || i || chunk_count || plaintext_len` (little-endian), so a reordered, dropped or padded chunk fails. The content key of a version is `BLAKE3_keyed(Space secret, "kinhive/content-key/v1" || plaintext_hash)`.
+
+### K2 key envelope
+
+For K2, the owner seals an epoch key to a holder's endpoint key.
+
+| Field        | Type          | Notes                                   |
+| ------------ | ------------- | --------------------------------------- |
+| `version`    | `u8`          | Always 1.                               |
+| `lookup`     | 32 bytes      | The holder's envelope lookup hash.      |
+| `ephemeral`  | 32 bytes      | The ephemeral X25519 public key.        |
+| `nonce`      | 12 bytes      | The AES-256-GCM nonce.                  |
+| `ciphertext` | bounded bytes | The sealed epoch key, at most 64 bytes. |
+
+The lookup key is `keyed_hash(tag = "kinhive/envelope-lookup/v1", K, node id)`, distinct from the deny tag. The holder's endpoint key is converted from Ed25519 to X25519; the sealing key is `BLAKE3("kinhive/key-envelope/v1" || shared_secret || lookup || ephemeral || K)`; AES-256-GCM encrypts the epoch key with the lookup key as associated data.
+
 ### Frozen receipt
 
 A receipt binds one holder to one publication `(K, R)`. It is termless by type: it has no expiry, no window, no line and no issuance chain, and `K` signs it directly.
@@ -174,19 +261,28 @@ A right that no implemented operation consumes is refused when a request tries t
 
 Every variable-length field is capped, and the cap is checked before the decoder reserves memory for the declared length. All caps below are the crate's constants.
 
-| Field                        | Bound                                                                                         |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
-| Frame body                   | 16 777 216 bytes (16 MiB).                                                                    |
-| Certificate `tag`            | 32 bytes.                                                                                     |
-| Certificate `nonce`          | 32 bytes.                                                                                     |
-| Extension `holder_nonce`     | 32 bytes.                                                                                     |
-| Write scope                  | 64 entries, and at most 4 096 bytes of postcard encoding.                                     |
-| Plain write-scope entry      | 1 024 bytes.                                                                                  |
-| Write-scope path             | 16 384 bytes, at most 256 components of at most 1 020 bytes each.                             |
-| Owned window                 | 5 120 bytes, body and signature included.                                                     |
-| Capability, line, receipt id | 16 bytes.                                                                                     |
-| Space id, device key, holder | 32 bytes.                                                                                     |
-| Publication root             | 32 bytes.                                                                                     |
-| Signature                    | 64 bytes.                                                                                     |
-| Timestamp                    | `u64` seconds since the Unix epoch.                                                           |
-| Window interval              | 31 622 400 seconds (twelve months, expressed as 366 days so no calendar count can exceed it). |
+| Field                        | Bound                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Frame body                   | 16 777 216 bytes (16 MiB).                                                                                                         |
+| Certificate `tag`            | 32 bytes.                                                                                                                          |
+| Certificate `nonce`          | 32 bytes.                                                                                                                          |
+| Extension `holder_nonce`     | 32 bytes.                                                                                                                          |
+| Write scope                  | 64 entries, and at most 4 096 bytes of postcard encoding.                                                                          |
+| Plain write-scope entry      | 1 024 bytes.                                                                                                                       |
+| Write-scope path             | 16 384 bytes, at most 256 components of at most 1 020 bytes each.                                                                  |
+| Owned window                 | 5 120 bytes, body and signature included.                                                                                          |
+| Capability, line, receipt id | 16 bytes.                                                                                                                          |
+| Space id, device key, holder | 32 bytes.                                                                                                                          |
+| Publication root             | 32 bytes.                                                                                                                          |
+| Signature                    | 64 bytes.                                                                                                                          |
+| Timestamp                    | `u64` seconds since the Unix epoch.                                                                                                |
+| Window interval              | 31 622 400 seconds (twelve months, expressed as 366 days so no calendar count can exceed it).                                      |
+| Manifest head                | 32 768 bytes, certificate chain included.                                                                                          |
+| Head deny register           | 128 entries each (grant ids 16 bytes, node hashes 32 bytes).                                                                       |
+| Term-certificate device set  | 256 bytes.                                                                                                                         |
+| Manifest page                | 2 097 152 bytes encoded; at most 256 entries; meaning plaintext at most 1 048 576 bytes; storage section at most 2 048 references. |
+| Snapshot index               | 131 072 bytes; at most 2 048 pages.                                                                                                |
+| Entry path                   | 16 384 bytes.                                                                                                                      |
+| Entry ciphertext references  | 64 per entry.                                                                                                                      |
+| Content chunk                | 256 KiB of plaintext per chunk; at most 4 096 chunks per plaintext.                                                                |
+| K2 envelope ciphertext       | 64 bytes.                                                                                                                          |

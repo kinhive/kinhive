@@ -12,7 +12,7 @@ use crate::activity::ActivityEventKind;
 use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
 use crate::store::event_emitter::sync_event;
-use crate::store::event_emitter::ticket_event;
+use crate::store::event_emitter::{self, ticket_event};
 use crate::sync::safe_root::{ContainmentError, LocalRelPath, SafeRoot};
 use crate::ticket_policy::TicketStatus;
 
@@ -40,6 +40,10 @@ pub async fn create_share(
     if let Some(ref path) = root_path {
         validate_root_path(PathBuf::from(path).as_path(), RootPathPurpose::ShareSource)
             .map_err(|err| AppError::bad_request(format!("invalid rootPath: {err}")))?;
+    }
+
+    if state.space_v2.creation_enabled() {
+        return create_v2_share(state, name, root_path).await;
     }
 
     let doc = state
@@ -139,6 +143,10 @@ pub async fn remove_share(
 ) -> Result<(), AppError> {
     let share_id = crate::domain::space::SpaceId::from_str(share_id_str)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
+
+    if state.space_v2.is_v2(share_id_str).await {
+        return remove_v2_share(state, share_id, share_id_str, purge).await;
+    }
 
     // Verify the share exists. `Doc` has no `Drop` impl, so this open registers
     // a handle that only `close_all_doc_handles` releases — the storage release
@@ -269,6 +277,145 @@ pub async fn remove_share(
         )
         .await;
 
+    Ok(())
+}
+
+/// Creates an owned v2 Space: no `iroh-docs` namespace exists for it.
+async fn create_v2_share(
+    state: Arc<AppState>,
+    name: String,
+    root_path: Option<String>,
+) -> Result<CreatedShare, AppError> {
+    let created =
+        crate::services::space_v2::SpaceV2Service::create_space(&state, &name, root_path.clone())
+            .await
+            .map_err(|e| AppError::internal(format!("failed to create v2 space: {e}")))?;
+    let space_id = crate::domain::space::SpaceId::from_bytes(created.space_id.to_bytes());
+    state
+        .record_activity(
+            ActivityEventKind::ShareCreated,
+            format!("Created share {space_id}"),
+            Some(space_id.to_string()),
+            None,
+            None,
+        )
+        .await;
+    let auto_granted_peers =
+        crate::services::trust_service::grant_new_space_defaults(&state, &space_id.to_string())
+            .await?;
+    Ok(CreatedShare {
+        id: space_id,
+        name,
+        created_at: created.created_at,
+        root_path,
+        auto_granted_peers,
+    })
+}
+
+/// Removes an owned v2 Space: its grants are revoked in one batch, its
+/// holders' state is dropped and `purge` destroys every key (crypto-shredding).
+async fn remove_v2_share(
+    state: &Arc<AppState>,
+    share_id: crate::domain::space::SpaceId,
+    share_id_str: &str,
+    purge: bool,
+) -> Result<(), AppError> {
+    let revoked_ticket_ids: Vec<String> = state
+        .ticket_store
+        .list_projected_issued_tickets()
+        .await
+        .map_err(|e| AppError::internal(format!("ticket projection failed: {e}")))?
+        .into_iter()
+        .filter(|ticket| {
+            ticket.share_id == share_id_str
+                && matches!(ticket.status, TicketStatus::Pending | TicketStatus::Claimed)
+        })
+        .map(|ticket| ticket.id)
+        .collect();
+    let share_grants = state
+        .ticket_store
+        .projected_peer_grants_for_share(share_id_str)
+        .await
+        .map_err(|e| AppError::internal(format!("peer grant projection failed: {e}")))?;
+    let mut whitelist_revoked_peers = std::collections::BTreeSet::new();
+    for grant in &share_grants {
+        let remaining = state
+            .ticket_store
+            .projected_peer_grants_for_node(&grant.node_id)
+            .await
+            .map_err(|e| AppError::internal(format!("peer grant lookup failed: {e}")))?;
+        if !remaining
+            .iter()
+            .any(|existing| existing.share_id != share_id_str)
+        {
+            whitelist_revoked_peers.insert(grant.node_id.clone());
+        }
+    }
+    let mut events = vec![
+        event_emitter::sync_event(
+            share_id_str,
+            SyncEvent::WatcherStopped {
+                share_id: share_id_str.to_owned(),
+            },
+        ),
+        event_emitter::sync_event(
+            share_id_str,
+            SyncEvent::AllStopped {
+                share_id: share_id_str.to_owned(),
+            },
+        ),
+    ];
+    for ticket_id in &revoked_ticket_ids {
+        events.push(event_emitter::ticket_event(
+            ticket_id,
+            crate::domain::ticket_reducer::TicketEvent::Revoked,
+        ));
+    }
+    let removal = crate::services::revocation_service::GrantRemoval {
+        grants: share_grants
+            .iter()
+            .map(|grant| crate::services::revocation_service::RevokedGrant {
+                node_id: grant.node_id.clone(),
+                share_id: grant.share_id.clone(),
+            })
+            .collect(),
+        stopped_shares: [share_id_str.to_owned()].into(),
+        fully_revoked_peers: std::collections::BTreeSet::new(),
+        whitelist_lost_peers: whitelist_revoked_peers,
+    };
+    crate::services::revocation_service::revoke_grants(state, &removal, events).await?;
+    state.watchers.stop_watcher(&share_id).await;
+    state.blob_share_index.deregister_share(share_id_str).await;
+    state.content_providers.remove_space(share_id_str).await;
+    if purge {
+        state
+            .space_v2
+            .purge(share_id_str)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to purge v2 space: {e}")))?;
+    }
+    state
+        .mirror_state
+        .purge_share(share_id_str)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to release share storage: {e}")))?;
+    state
+        .ticket_store
+        .delete_joined_for_share(share_id_str)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to release share storage: {e}")))?;
+    state
+        .record_activity(
+            ActivityEventKind::ShareRemoved,
+            format!(
+                "{} share {share_id_str}",
+                if purge { "Purged" } else { "Removed" }
+            ),
+            Some(share_id_str.to_owned()),
+            None,
+            None,
+        )
+        .await;
     Ok(())
 }
 

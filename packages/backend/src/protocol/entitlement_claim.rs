@@ -135,6 +135,8 @@ pub struct WindowIssuing {
     pub docs: Arc<iroh_docs::api::DocsApi>,
     pub device: SecretKey,
     pub locks: GrantLocks,
+    /// The owned v2 Space service, when this node serves v2 Spaces.
+    pub space_v2: Option<Arc<crate::services::space_v2::SpaceV2Service>>,
 }
 
 /// Server-side handler installed in the iroh router.
@@ -147,6 +149,8 @@ pub struct EntitlementClaimHandler {
     claim_locks: ClaimLocks,
     /// Attached in production: mints and delivers the cycle-0 window.
     window_issuing: Option<WindowIssuing>,
+    /// The owned v2 Space service, when this node serves v2 Spaces.
+    space_v2: Option<Arc<crate::services::space_v2::SpaceV2Service>>,
 }
 
 impl std::fmt::Debug for EntitlementClaimHandler {
@@ -170,7 +174,14 @@ impl EntitlementClaimHandler {
             policy_engine,
             claim_locks: ClaimLocks::default(),
             window_issuing: None,
+            space_v2: None,
         }
+    }
+
+    /// Attaches the owned v2 Space service.
+    pub fn with_space_v2(mut self, v2: Arc<crate::services::space_v2::SpaceV2Service>) -> Self {
+        self.space_v2 = Some(v2);
+        self
     }
 
     /// Attaches the stores that mint and deliver the cycle-0 window.
@@ -337,6 +348,7 @@ impl EntitlementClaimHandler {
         // Determine capability from the ticket.
         let capability = match issued.mode.as_str() {
             "Write" => "Write",
+            "Fetch" => "Fetch",
             _ => "Read",
         };
         let existing_grant = match self
@@ -454,7 +466,11 @@ impl EntitlementClaimHandler {
         }
 
         let window = self
-            .cycle_zero_window(created_grant.as_deref(), existing_grant.as_ref())
+            .cycle_zero_window(
+                &issued.share_id,
+                created_grant.as_deref(),
+                existing_grant.as_ref(),
+            )
             .await;
         let mut response = EntitlementClaimResponse::ok(
             issued.share_id.clone(),
@@ -470,6 +486,7 @@ impl EntitlementClaimHandler {
     /// issue.
     async fn cycle_zero_window(
         &self,
+        share_id: &str,
         created_grant: Option<&str>,
         existing_grant: Option<&crate::peer_grant_store::StoredPeerGrant>,
     ) -> Option<kinhive_protocol::OwnedWindow> {
@@ -484,6 +501,42 @@ impl EntitlementClaimHandler {
             docs: &issuing.docs,
             device: &issuing.device,
         };
+        // An owned v2 Space signs its windows with the `K` in the key store.
+        let v2 = self.space_v2.as_ref().or(issuing.space_v2.as_ref());
+        if let Some(v2) = v2
+            && v2.is_v2(share_id).await
+        {
+            let key = v2.k_secret(share_id).ok().flatten()?;
+            if created_grant.is_some() {
+                let record = self
+                    .ticket_store
+                    .materialize_grant(&grant_id)
+                    .await
+                    .ok()??;
+                return match window_service::ensure_cycle_zero_with_key(
+                    &context,
+                    &issuing.locks,
+                    &record,
+                    key,
+                    window_service::now_secs(),
+                )
+                .await
+                {
+                    Ok(window) => window,
+                    Err(error) => {
+                        tracing::error!(%error, "v2 cycle-0 window issuance failed");
+                        None
+                    }
+                };
+            }
+            return match window_service::newest_window(&self.ticket_store, &grant_id).await {
+                Ok(window) => window,
+                Err(error) => {
+                    tracing::error!(%error, "window lookup failed");
+                    None
+                }
+            };
+        }
         if created_grant.is_some() {
             let record = self
                 .ticket_store

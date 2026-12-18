@@ -894,6 +894,13 @@ mod tests {
             let config = crate::config::AppConfig::default();
             let content_fetcher =
                 crate::sync::multi_source_download::ContentFetcher::new(&endpoint, &config);
+            let space_v2 = crate::services::space_v2::SpaceV2Service::load(
+                ticket_store.clone(),
+                data_dir.path(),
+                false,
+            )
+            .await
+            .unwrap();
             let state = Arc::new(AppState {
                 config: config.clone(),
                 our_node_id: endpoint.id().to_string(),
@@ -927,6 +934,7 @@ mod tests {
                 grant_locks: crate::services::window_service::GrantLocks::default(),
                 space_issuing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 space_shadow: crate::space_shadow::SpaceShadow::start().0,
+                space_v2,
             });
 
             Self { state, data_dir }
