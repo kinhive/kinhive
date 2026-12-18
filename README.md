@@ -1,13 +1,5 @@
 # Kinhive
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/banner-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/banner-light.png">
-    <img src="docs/assets/readme/banner-light.png" alt="Kinhive" width="820">
-  </picture>
-</p>
-
 [![CI](https://github.com/kinhive/kinhive/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/ci.yml) [![CodeQL](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml) [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE) [![GHCR: public images](https://img.shields.io/badge/ghcr.io-public%20images-blue.svg?logo=docker)](https://github.com/orgs/kinhive/packages)
 
 **Share a folder with the people you choose — their devices keep it alive, not a cloud.**
@@ -28,7 +20,7 @@ Kinhive is **pre-v1.0**, built in the open. Each feature below carries where it 
 
 ## See it in action
 
-![Sharing a folder: the owner creates an invite link, a second device joins, and the files arrive](docs/assets/readme/demo.gif)
+![Sharing a folder: the owner creates an invite link, a second device joins, and the files arrive](docs/assets/readme/demo.en.gif)
 
 ## What Kinhive does
 
@@ -94,7 +86,7 @@ To share a Space you create an invite link and hand it to someone however you li
 
 ## Try it
 
-There is no one-click installer yet; a node runs with Docker on a computer or small server — a machine with about 1 GB of memory is the design target. If someone invited you, follow the [joiner quickstart](docs/12-joiner-quickstart.md): from nothing installed to a synced folder. To run a node of your own, see the deployment docs starting at [docs/10-deployment.md](docs/10-deployment.md).
+There is no one-click installer yet; a node runs with Docker on a computer or small server, and is designed to run in 256 MB of memory. If someone invited you, follow the [joiner quickstart](docs/12-joiner-quickstart.md): from nothing installed to a synced folder. To run a node of your own, see the deployment docs starting at [docs/10-deployment.md](docs/10-deployment.md).
 
 ## For developers
 

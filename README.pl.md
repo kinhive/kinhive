@@ -1,13 +1,5 @@
 # Kinhive
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/banner-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/banner-light.png">
-    <img src="docs/assets/readme/banner-light.png" alt="Kinhive" width="820">
-  </picture>
-</p>
-
 [![CI](https://github.com/kinhive/kinhive/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/ci.yml) [![CodeQL](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml) [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE) [![GHCR: public images](https://img.shields.io/badge/ghcr.io-public%20images-blue.svg?logo=docker)](https://github.com/orgs/kinhive/packages)
 
 **Udostępnij folder ludziom, których wybierzesz — kopie trzymają ich urządzenia, nie chmura.**
@@ -28,7 +20,7 @@ Kinhive jest **przed wersją 1.0 (pre-v1.0)**, rozwijany otwarcie. Przy każdej 
 
 ## Zobacz w akcji
 
-![Udostępnianie folderu: właściciel tworzy link z zaproszeniem, drugie urządzenie dołącza, pliki się pojawiają](docs/assets/readme/demo.gif)
+![Udostępnianie folderu: właściciel tworzy link z zaproszeniem, drugie urządzenie dołącza, pliki się pojawiają](docs/assets/readme/demo.pl.gif)
 
 ## Co robi Kinhive
 
@@ -94,7 +86,7 @@ sequenceDiagram
 
 ## Wypróbuj
 
-Nie ma jeszcze instalatora jednym kliknięciem; węzeł działa w Dockerze na komputerze albo małym serwerze — maszyna z około 1 GB pamięci to cel konstrukcyjny. Jeśli ktoś Cię zaprosił, zajrzyj do [szybkiego startu dla dołączającego](docs/12-joiner-quickstart.md): od niczego do zsynchronizowanego folderu. Żeby postawić własny węzeł, zacznij od dokumentacji wdrożenia: [docs/10-deployment.md](docs/10-deployment.md).
+Nie ma jeszcze instalatora jednym kliknięciem; węzeł działa w Dockerze na komputerze albo małym serwerze, a cel konstrukcyjny to 256 MB pamięci. Jeśli ktoś Cię zaprosił, zajrzyj do [szybkiego startu dla dołączającego](docs/12-joiner-quickstart.md): od niczego do zsynchronizowanego folderu. Żeby postawić własny węzeł, zacznij od dokumentacji wdrożenia: [docs/10-deployment.md](docs/10-deployment.md).
 
 ## Dla deweloperów
 
