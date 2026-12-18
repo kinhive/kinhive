@@ -83,6 +83,11 @@ impl ShareId {
         Self(bytes)
     }
 
+    /// The hex form of this share id (the Space id for a 64-hex Space).
+    pub fn to_hex_string(&self) -> String {
+        data_encoding::HEXLOWER.encode(&self.0)
+    }
+
     fn decode_hex(s: &str) -> Result<[u8; 32], ()> {
         let mut bytes = [0u8; 32];
         let s = s.as_bytes();
@@ -387,6 +392,93 @@ pub async fn authorize_blob_access(
     BlobAccessDecision::DenyNoGrant
 }
 
+/// Decide whether `node_id` may fetch `hash`, applying the owned v2 Space rule
+/// to hashes referenced only by owned v2 Spaces.
+///
+/// The v2 rule is the R6 rule: serve when this node's serving toggle is on for
+/// a Space referencing the hash, unless the requester is on that Space's
+/// byte-plane deny register in the newest head the node holds; no projected
+/// peer grant is checked. A hash any v1 share references keeps the
+/// projected-grant gate.
+pub async fn authorize_blob_access_v2(
+    ticket_store: &SqliteTicketStore,
+    node_id: &str,
+    hash: &Hash,
+    index: &BlobShareIndex,
+    internal: &InternalBlobAllowList,
+    v2: Option<&crate::services::space_v2::SpaceV2Service>,
+) -> BlobAccessDecision {
+    if internal.contains(hash) {
+        return BlobAccessDecision::Allow;
+    }
+    let shares = index.shares_for_hash(hash).await;
+    if shares.is_empty() {
+        return BlobAccessDecision::DenyUnknownHash;
+    }
+    let mut v2_spaces: Vec<String> = Vec::new();
+    let mut v1_shares: Vec<ShareId> = Vec::new();
+    match v2 {
+        Some(v2) => {
+            for share in &shares {
+                let id = share.to_hex_string();
+                if v2.is_v2(&id).await {
+                    v2_spaces.push(id);
+                } else {
+                    v1_shares.push(*share);
+                }
+            }
+        }
+        None => v1_shares = shares.clone(),
+    }
+    if !v1_shares.is_empty() {
+        let peer_grants = match ticket_store.projected_peer_grants_for_node(node_id).await {
+            Ok(grants) => grants,
+            Err(e) => {
+                warn!(error = %e, node_id, "failed to query peer grants for blob auth");
+                return BlobAccessDecision::DenyStoreError;
+            }
+        };
+        let granted = v1_shares.iter().any(|share_id| {
+            peer_grants
+                .iter()
+                .any(|grant| ShareId::from_share_id(&grant.share_id) == *share_id)
+        });
+        if granted {
+            return BlobAccessDecision::Allow;
+        }
+        return BlobAccessDecision::DenyNoGrant;
+    }
+    if let Some(v2) = v2 {
+        for space_id in &v2_spaces {
+            if v2.serves_hash_to(space_id, node_id, hash) {
+                return BlobAccessDecision::Allow;
+            }
+        }
+    }
+    BlobAccessDecision::DenyNoGrant
+}
+
+/// Batch form of [`authorize_blob_access_v2`]: allowed only when every hash is.
+pub async fn authorize_blob_batch_v2(
+    ticket_store: &SqliteTicketStore,
+    node_id: &str,
+    hashes: &[Hash],
+    index: &BlobShareIndex,
+    internal: &InternalBlobAllowList,
+    v2: Option<&crate::services::space_v2::SpaceV2Service>,
+) -> bool {
+    if hashes.is_empty() {
+        return true;
+    }
+    let mut allowed = true;
+    for hash in hashes {
+        allowed &= authorize_blob_access_v2(ticket_store, node_id, hash, index, internal, v2)
+            .await
+            .is_allowed();
+    }
+    allowed
+}
+
 /// Decide a whole `get_many` batch: allowed only when every hash is.
 ///
 /// Every hash is examined before the batch is answered — the loop has no early
@@ -539,6 +631,7 @@ pub fn create_blob_auth_sender(
     ticket_store: Arc<SqliteTicketStore>,
     internal: InternalBlobAllowList,
     shadow: ShadowInputs,
+    v2: Option<Arc<crate::services::space_v2::SpaceV2Service>>,
 ) -> (EventSender, tokio::task::JoinHandle<()>) {
     let mask = EventMask {
         connected: ConnectMode::Intercept,
@@ -556,6 +649,7 @@ pub fn create_blob_auth_sender(
         ticket_store,
         internal,
         shadow,
+        v2,
     ));
     (sender, handle)
 }
@@ -566,6 +660,7 @@ async fn blob_auth_loop(
     ticket_store: Arc<SqliteTicketStore>,
     internal: InternalBlobAllowList,
     shadow: ShadowInputs,
+    v2: Option<Arc<crate::services::space_v2::SpaceV2Service>>,
 ) {
     let mut connections = ConnectionMap::default();
 
@@ -606,6 +701,7 @@ async fn blob_auth_loop(
                     &index,
                     &ticket_store,
                     &internal,
+                    v2.as_deref(),
                 )
                 .await;
                 let allowed = decision
@@ -639,12 +735,13 @@ async fn blob_auth_loop(
                 let hashes = &msg.inner.request.hashes;
                 let allowed = match connections.inner.get(&connection_id) {
                     Some(endpoint_id) => {
-                        authorize_blob_batch(
+                        authorize_blob_batch_v2(
                             &ticket_store,
                             &endpoint_id.to_string(),
                             hashes,
                             &index,
                             &internal,
+                            v2.as_deref(),
                         )
                         .await
                     }
@@ -686,6 +783,7 @@ async fn blob_auth_loop(
                     &index,
                     &ticket_store,
                     &internal,
+                    v2.as_deref(),
                 )
                 .await;
                 let allowed = decision
@@ -712,6 +810,7 @@ async fn blob_auth_loop(
 /// Check whether the peer on `connection_id` should be allowed to fetch `hash`.
 ///
 /// Deny-by-default: see [`authorize_blob_access`] for the policy.
+#[allow(clippy::too_many_arguments)]
 async fn check_blob_access(
     connections: &ConnectionMap,
     connection_id: u64,
@@ -719,13 +818,15 @@ async fn check_blob_access(
     index: &BlobShareIndex,
     ticket_store: &SqliteTicketStore,
     internal: &InternalBlobAllowList,
+    v2: Option<&crate::services::space_v2::SpaceV2Service>,
 ) -> Option<(String, BlobAccessDecision)> {
     let Some(endpoint_id) = connections.inner.get(&connection_id) else {
         warn!(connection_id, "blob auth: unknown connection_id");
         return None;
     };
     let node_id = endpoint_id.to_string();
-    let decision = authorize_blob_access(ticket_store, &node_id, hash, index, internal).await;
+    let decision =
+        authorize_blob_access_v2(ticket_store, &node_id, hash, index, internal, v2).await;
     if !decision.is_allowed() {
         warn!(
             connection_id,

@@ -1,0 +1,1651 @@
+//! Owned v2 Space integration tests: the engine flag, the key service, the
+//! manifest log, the holder path and the serving toggle.
+//!
+//! Spec: specs/space-identity.md § "Space Engine"
+//! Spec: specs/sync-reconciliation.md § "Manifest Log"
+//! Spec: specs/authorization.md § "Key Service"
+
+mod common;
+
+use std::time::Duration;
+
+use common::share_ticket_flow::create_share;
+use common::space_v2_helpers::{
+    blob_bytes, entries, file, held_head, held_window, invite_for, join_v2, join_v2_fetch_only,
+    learn_peer, newest_head, owner_with_v2_enabled, sequence, v2_share,
+};
+use common::support::{TestNode, wait_until};
+use iroh_blobs::Hash;
+use kinhive_backend::config::AppConfig;
+use kinhive_backend::domain::edge_reducer::EdgeCapability;
+use kinhive_backend::domain::space_invite::SpaceInvite;
+use kinhive_backend::reconciler::{ReconciliationAction, ReconciliationInput, plan_reconciliation};
+use kinhive_backend::services::revocation_service::{GrantRemoval, RevokedGrant};
+use kinhive_backend::services::space_v2::{Freshness, SpaceV2Service};
+use kinhive_backend::services::window_service;
+use kinhive_protocol::{
+    BoundedVec, EntryKind, HEAD_VERSION, HeadAcceptance, HeadBody, Right, SignedHead, SpaceId,
+    TermCertificate, WindowRights, sign_head, verify_window,
+};
+
+fn now() -> u64 {
+    window_service::now_secs()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sign_head_for(
+    owner: &TestNode,
+    space_id: &str,
+    term: u64,
+    key_epoch: u64,
+    seq: u64,
+    root: [u8; 32],
+    prev: Option<[u8; 32]>,
+    denied_grants: Vec<[u8; 16]>,
+    denied_nodes: Vec<[u8; 32]>,
+) -> SignedHead {
+    let space = space_id.parse::<SpaceId>().unwrap();
+    let device = owner.state.endpoint.secret_key().clone();
+    let k = owner.state.space_v2.k_secret(space_id).unwrap().unwrap();
+    let space_state = &owner.state.space_v2.space(space_id).unwrap().state;
+    let term_certificate = if term == 1 {
+        space_state.term_certificate.clone().unwrap()
+    } else {
+        TermCertificate::issue(&k, device.public(), term).unwrap()
+    };
+    let device_certificate = space_state.device_certificate.clone().unwrap();
+    let body = HeadBody {
+        version: HEAD_VERSION,
+        space,
+        term,
+        key_epoch,
+        seq,
+        root,
+        prev,
+        timestamp: now(),
+        envelopes: None,
+        denied_grants: BoundedVec::new(denied_grants).unwrap(),
+        denied_nodes: BoundedVec::new(denied_nodes).unwrap(),
+    };
+    sign_head(body, term_certificate, device_certificate, &device).unwrap()
+}
+
+// ── Task 1: engine flag ─────────────────────────────────────────────────────
+
+// Spec: specs/space-identity.md § "Space Engine" [SPACE-013]
+#[tokio::test]
+async fn v2_space_creates_no_docs_namespace() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-docs").await.unwrap();
+    let mut list = std::pin::pin!(owner.state.docs.list().await.unwrap());
+    assert!(
+        futures_util::StreamExt::next(&mut list).await.is_none(),
+        "creating a v2 share must not create an iroh-docs namespace"
+    );
+    assert!(owner.state.space_v2.is_v2(&space_id).await);
+    assert!(owner.state.space_v2.serves_head_for(&space_id));
+    assert!(owner.state.space_v2.serves_head());
+}
+
+// Spec: specs/space-identity.md § "Space Engine" [SPACE-013]
+#[tokio::test]
+async fn v2_invite_carries_no_doc_ticket() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-invite").await.unwrap();
+    let (invite_string, entitlement) = invite_for(&owner, &space_id).await.unwrap();
+    let invite = SpaceInvite::from_string_repr(&invite_string).unwrap();
+    assert_eq!(invite.engine.as_deref(), Some("v2"));
+    assert_eq!(invite.space_id, space_id);
+    assert!(!invite.entitlement_id.is_empty());
+    assert_eq!(invite.entitlement_id, entitlement);
+    assert_eq!(invite.source_nodes.len(), 1);
+    assert_eq!(invite.source_nodes[0].node_id, owner.state.our_node_id);
+    let tickets = owner
+        .state
+        .ticket_store
+        .list_projected_issued_tickets()
+        .await
+        .unwrap();
+    let ticket = tickets
+        .iter()
+        .find(|ticket| ticket.share_id == space_id)
+        .expect("v2 ticket recorded");
+    assert_eq!(
+        ticket.ticket,
+        kinhive_backend::services::space_v2::v2_ticket_string(&space_id)
+    );
+    assert!(ticket.ticket.parse::<iroh_docs::DocTicket>().is_err());
+}
+
+// Spec: specs/space-identity.md § "Space Engine" [SPACE-013]
+#[tokio::test]
+async fn v2_space_refuses_a_write_invite() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-write-refusal").await.unwrap();
+    let issued = kinhive_backend::services::share_service::issue_ticket(
+        &owner.state,
+        &space_id,
+        "Write",
+        None,
+        None,
+        1,
+        Some(3600),
+    )
+    .await;
+    let err = issued
+        .err()
+        .expect("a Write invite for a v2 space must be refused");
+    assert!(format!("{err}").to_lowercase().contains("write"));
+    let created = kinhive_backend::services::invite_service::create_invite(
+        &owner.state,
+        &space_id,
+        None,
+        None,
+        Some(EdgeCapability::Write),
+        Some(3600),
+    )
+    .await;
+    let err = created
+        .err()
+        .expect("a Write edge invite for a v2 space must be refused");
+    assert!(format!("{err}").to_lowercase().contains("write"));
+}
+
+// Spec: specs/space-identity.md § "Space Engine" [SPACE-013]
+#[tokio::test]
+async fn engine_is_fixed_at_creation() {
+    let node = TestNode::start().await.unwrap();
+    let v1_share = create_share(&node, "v1", None).await.unwrap();
+    let v1_id = v1_share["id"].as_str().unwrap().to_owned();
+    assert!(!node.state.space_v2.is_v2(&v1_id).await);
+
+    node.state.space_v2.set_creation_enabled(true);
+    let v2_id = v2_share(&node, "v2").await.unwrap();
+    assert!(node.state.space_v2.is_v2(&v2_id).await);
+    let heads_after_create = node
+        .state
+        .space_v2
+        .space_state(&v2_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .heads
+        .len();
+
+    node.state.space_v2.set_creation_enabled(false);
+    assert!(!node.state.space_v2.is_v2(&v1_id).await);
+    assert!(node.state.space_v2.is_v2(&v2_id).await);
+    assert_eq!(
+        node.state
+            .space_v2
+            .space_state(&v2_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .heads
+            .len(),
+        heads_after_create
+    );
+}
+
+// Spec: specs/space-identity.md § "Capability Levels" [SPACE-014]
+#[tokio::test]
+async fn fetch_only_grant_mints_a_fetch_window() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-fetch-window").await.unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let window =
+        SpaceV2Service::mint_fetch_only_window(&owner.state, &space_id, holder.state.endpoint.id())
+            .await
+            .unwrap();
+    assert_eq!(window.body().rights, WindowRights::fetch());
+    assert!(!window.body().rights.contains(Right::Read));
+    assert!(window.body().rights.contains(Right::Fetch));
+    assert_eq!(window.body().anchor.to_string(), space_id);
+    let verified = verify_window(
+        &window,
+        &holder.state.endpoint.id(),
+        now(),
+        300,
+        owner.state.deny_snapshot.as_ref(),
+    );
+    assert!(verified.is_ok(), "fetch-only window verifies: {verified:?}");
+}
+
+// ── Task 2: key service ─────────────────────────────────────────────────────
+
+// Spec: specs/authorization.md § "Space Control Plane" [AUTH-051]
+#[tokio::test]
+async fn key_release_requires_read() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-k1-read").await.unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    let owner_addr = owner.state.endpoint.addr();
+
+    let fetch_only =
+        SpaceV2Service::mint_fetch_only_window(&owner.state, &space_id, holder.state.endpoint.id())
+            .await
+            .unwrap();
+    let refused = kinhive_backend::protocol::space::request_key_release_remote(
+        &holder.state.endpoint,
+        owner_addr.clone(),
+        &fetch_only,
+    )
+    .await;
+    assert!(refused.is_err(), "a Fetch-only window must not receive K1");
+    let releases = owner
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .state
+        .releases;
+    assert!(
+        releases
+            .iter()
+            .all(|record| record.grant_id != hex::encode(fetch_only.body().grant_id))
+    );
+
+    let read_window = held_window(&holder, &space_id).await;
+    assert!(read_window.body().rights.contains(Right::Read));
+    let response = kinhive_backend::protocol::space::request_key_release_remote(
+        &holder.state.endpoint,
+        owner_addr,
+        &read_window,
+    )
+    .await
+    .unwrap();
+    let (epoch, key) = owner
+        .state
+        .space_v2
+        .key_store()
+        .current_epoch(&space_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(response.epoch, epoch);
+    assert_eq!(response.key, key);
+    let releases = owner
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .state
+        .releases;
+    assert!(releases.iter().any(|record| record.epoch == epoch));
+}
+
+// Spec: specs/authorization.md § "Key Service" [AUTH-052]
+#[tokio::test]
+async fn fetch_only_holder_receives_no_key_material() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-fetch-only").await.unwrap();
+    let content = b"fetch-only holders never receive key material".repeat(64);
+    sequence(&owner, &space_id, &[file("a.bin", &content)])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    join_v2_fetch_only(&holder, &owner, &space_id, None)
+        .await
+        .unwrap();
+    let window = held_window(&holder, &space_id).await;
+    assert_eq!(window.body().rights, WindowRights::fetch());
+
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(
+        outcome.key_pending,
+        "KeyRelease must be refused to a Fetch-only holder"
+    );
+    let holder_space = holder.state.space_v2.space(&space_id).unwrap();
+    assert!(holder_space.runtime.epoch_keys.is_empty());
+    assert!(holder_space.runtime.entries.is_empty());
+    assert!(holder_space.runtime.materialized.is_empty());
+
+    // The wire Head answer carries a signed head but never the epoch key.
+    let head = kinhive_backend::protocol::space::request_head_remote(
+        &holder.state.endpoint,
+        owner.state.endpoint.addr(),
+        &window,
+    )
+    .await
+    .unwrap()
+    .expect("owner serves Head to a Fetch window");
+    let (_, epoch_key) = owner
+        .state
+        .space_v2
+        .key_store()
+        .current_epoch(&space_id)
+        .unwrap()
+        .unwrap();
+    let encoded = kinhive_protocol::encode_head_response(Some(&head)).unwrap();
+    assert!(
+        !encoded
+            .windows(epoch_key.len())
+            .any(|window| window == epoch_key),
+        "a Head response must never carry the epoch key"
+    );
+}
+
+// Spec: specs/authorization.md § "Key Service" [AUTH-052]
+#[tokio::test]
+async fn reader_receives_only_the_current_epoch() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-epochs").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    let window = held_window(&holder, &space_id).await;
+    let owner_addr = owner.state.endpoint.addr();
+
+    let (epoch0, key0) = owner
+        .state
+        .space_v2
+        .key_store()
+        .current_epoch(&space_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(epoch0, 0);
+    SpaceV2Service::rotate_epoch(&owner.state, &space_id, "scheduled", now())
+        .await
+        .unwrap();
+    let (epoch1, key1) = owner
+        .state
+        .space_v2
+        .key_store()
+        .current_epoch(&space_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(epoch1, 1);
+    assert_ne!(key0, key1);
+
+    let response = kinhive_backend::protocol::space::request_key_release_remote(
+        &holder.state.endpoint,
+        owner_addr,
+        &window,
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.epoch, 1, "only the current epoch is released");
+    assert_eq!(response.key, key1);
+    assert_ne!(response.key, key0);
+
+    // The holder catches up to the rotated epoch through the head's key_epoch.
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(!outcome.key_pending);
+    assert_eq!(
+        holder
+            .state
+            .space_v2
+            .space(&space_id)
+            .unwrap()
+            .runtime
+            .epoch_keys
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![0, 1]
+    );
+    // The joiner's own key store holds no Space key material.
+    assert!(!holder.state.space_v2.key_store().has_space_key(&space_id));
+}
+
+// Spec: specs/authorization.md § "Key Service" [AUTH-053]
+#[tokio::test]
+async fn read_revocation_rotates_in_the_same_batch() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-revoke").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+
+    let db_path = owner.data_dir.path().join("tickets.sqlite3");
+    let before_max: i64 = {
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        conn.query_row("SELECT COALESCE(MAX(id), 0) FROM events", [], |row| {
+            row.get(0)
+        })
+        .unwrap()
+    };
+    let (_, key0) = owner
+        .state
+        .space_v2
+        .key_store()
+        .current_epoch(&space_id)
+        .unwrap()
+        .unwrap();
+
+    let grants = owner
+        .state
+        .ticket_store
+        .projected_peer_grants_for_share(&space_id)
+        .await
+        .unwrap();
+    let grant = grants
+        .iter()
+        .find(|grant| grant.node_id == holder.state.endpoint.id().to_string())
+        .expect("holder's grant")
+        .clone();
+    let grant_key = kinhive_backend::store::window_store::grant_key(&grant.grant_id).unwrap();
+    let removal = GrantRemoval {
+        grants: vec![RevokedGrant {
+            node_id: grant.node_id.clone(),
+            share_id: space_id.clone(),
+        }],
+        ..GrantRemoval::default()
+    };
+    kinhive_backend::services::revocation_service::revoke_grants(
+        &owner.state,
+        &removal,
+        Vec::new(),
+    )
+    .await
+    .unwrap();
+
+    let space_state = owner.state.space_v2.space(&space_id).unwrap().state;
+    assert_eq!(space_state.key_epoch, 1);
+    let (epoch, key1) = owner
+        .state
+        .space_v2
+        .key_store()
+        .current_epoch(&space_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(epoch, 1);
+    assert_ne!(key0, key1);
+    let head = newest_head(&owner, &space_id);
+    assert_eq!(head.body().key_epoch, 1);
+    assert!(
+        head.body().denied_grants.as_slice().contains(&grant_key),
+        "the rotation head carries the revoked grant id"
+    );
+
+    // The grant event and the rotation head are in one contiguous append.
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let mut stmt = conn
+        .prepare("SELECT id, stream_id, payload FROM events WHERE id > ?1 ORDER BY id")
+        .unwrap();
+    let rows: Vec<(i64, String, String)> = stmt
+        .query_map([before_max], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .unwrap()
+        .map(|row| row.unwrap())
+        .collect();
+    assert!(!rows.is_empty());
+    let min = rows.first().unwrap().0;
+    let max = rows.last().unwrap().0;
+    assert_eq!(
+        max - min + 1,
+        rows.len() as i64,
+        "revocation events share one contiguous batch"
+    );
+    assert!(rows.iter().any(|(_, stream, payload)| {
+        stream == &format!("spacev2:{space_id}")
+            && payload.contains("HeadSigned")
+            && payload.contains("\"key_epoch\":1")
+    }));
+    assert!(
+        rows.iter()
+            .any(|(_, stream, _)| { stream == &format!("grant:{}", grant.grant_id) })
+    );
+}
+
+#[tokio::test]
+async fn scheduled_rotation_is_disabled_by_default() {
+    let config = AppConfig::default();
+    assert_eq!(config.space_v2_rotation_interval_secs, None);
+    assert!(
+        !kinhive_backend::services::space_v2::key_service::scheduled_rotation_due(
+            &config,
+            0,
+            u64::MAX,
+        )
+    );
+    let node = owner_with_v2_enabled().await.unwrap();
+    assert!(
+        SpaceV2Service::start_rotation_loop(node.state.clone()).is_none(),
+        "the scheduled rotation loop spawns no task while the interval is unset"
+    );
+    let configured = AppConfig {
+        space_v2_rotation_interval_secs: Some(600),
+        ..AppConfig::default()
+    };
+    assert!(
+        !kinhive_backend::services::space_v2::key_service::scheduled_rotation_due(
+            &configured,
+            100,
+            699,
+        )
+    );
+    assert!(
+        kinhive_backend::services::space_v2::key_service::scheduled_rotation_due(
+            &configured,
+            100,
+            700,
+        )
+    );
+}
+
+#[tokio::test]
+async fn k2_envelope_opens_only_for_its_holder() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-k2").await.unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let other = TestNode::start().await.unwrap();
+    assert!(
+        !owner.state.space_v2.space(&space_id).unwrap().state.k2,
+        "K2 ships off by default"
+    );
+    let holder_key = holder.state.endpoint.secret_key().clone();
+    let other_key = other.state.endpoint.secret_key().clone();
+    let envelope_hash =
+        SpaceV2Service::publish_envelopes(&owner.state, &space_id, &[holder_key.public()], now())
+            .await
+            .unwrap();
+    let (_, epoch_key) = owner
+        .state
+        .space_v2
+        .key_store()
+        .current_epoch(&space_id)
+        .unwrap()
+        .unwrap();
+    let opened = SpaceV2Service::open_envelope_from_set(
+        &owner.state,
+        &space_id,
+        &envelope_hash,
+        &holder_key,
+    )
+    .await
+    .unwrap();
+    assert_eq!(opened, Some(epoch_key));
+    let denied =
+        SpaceV2Service::open_envelope_from_set(&owner.state, &space_id, &envelope_hash, &other_key)
+            .await
+            .unwrap();
+    assert_eq!(denied, None);
+    // K2's envelope set does not name the holder: its lookup is keyed.
+    let blob = blob_bytes(&owner, &envelope_hash).await.unwrap();
+    let holder_id = holder_key.public();
+    let holder_id_bytes = holder_id.as_bytes();
+    assert!(
+        !blob
+            .windows(holder_id_bytes.len())
+            .any(|window| window == holder_id_bytes)
+    );
+
+    owner.state.space_v2.set_k2(&space_id, true).await.unwrap();
+    assert!(owner.state.space_v2.space(&space_id).unwrap().state.k2);
+}
+
+#[tokio::test]
+async fn purge_destroys_every_epoch_key_and_the_space_secret() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-purge").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    SpaceV2Service::rotate_epoch(&owner.state, &space_id, "scheduled", now())
+        .await
+        .unwrap();
+    assert!(owner.state.space_v2.key_store().has_space_key(&space_id));
+    assert!(
+        owner
+            .state
+            .space_v2
+            .key_store()
+            .epoch_key(&space_id, 0)
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        owner
+            .state
+            .space_v2
+            .key_store()
+            .epoch_key(&space_id, 1)
+            .unwrap()
+            .is_some()
+    );
+
+    owner.state.space_v2.purge(&space_id).await.unwrap();
+    assert!(!owner.state.space_v2.key_store().has_space_key(&space_id));
+    assert!(
+        owner
+            .state
+            .space_v2
+            .key_store()
+            .load_space(&space_id)
+            .unwrap()
+            .is_none()
+    );
+    let state = owner.state.space_v2.space(&space_id).unwrap().state;
+    assert!(state.purged);
+    let purged_epochs = state.key_epochs.to_vec();
+    assert_eq!(purged_epochs, vec![0, 1]);
+    assert!(!owner.state.space_v2.is_owner(&space_id));
+}
+
+// ── Task 3: manifest log ────────────────────────────────────────────────────
+
+// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-020]
+#[tokio::test]
+async fn one_head_per_sequenced_change() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-sequencer").await.unwrap();
+    let genesis_heads = owner
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .state
+        .heads
+        .len();
+    assert_eq!(genesis_heads, 1);
+
+    let outcome = sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    assert!(outcome.sequenced);
+    assert_eq!(outcome.seq, 1);
+    let heads = owner.state.space_v2.space(&space_id).unwrap().state.heads;
+    assert_eq!(heads.len(), 2);
+
+    let repeat = sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    assert!(!repeat.sequenced, "an unchanged snapshot signs no head");
+    assert_eq!(repeat.seq, 1);
+    assert_eq!(
+        owner
+            .state
+            .space_v2
+            .space(&space_id)
+            .unwrap()
+            .state
+            .heads
+            .len(),
+        2
+    );
+
+    let second = sequence(
+        &owner,
+        &space_id,
+        &[file("a.txt", b"one"), file("b.txt", b"two")],
+    )
+    .await
+    .unwrap();
+    assert!(second.sequenced);
+    assert_eq!(second.seq, 2);
+    assert_eq!(
+        owner
+            .state
+            .space_v2
+            .space(&space_id)
+            .unwrap()
+            .state
+            .heads
+            .len(),
+        3
+    );
+}
+
+// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-021]
+#[tokio::test]
+async fn tombstone_keeps_the_removed_version_reference() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-tombstone").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.bin", b"content")])
+        .await
+        .unwrap();
+    let before = entries(&owner, &space_id);
+    let (old_key, old_refs) = match &before["a.bin"].kind {
+        EntryKind::File {
+            content_key,
+            ciphertexts,
+            ..
+        } => (*content_key, ciphertexts.as_slice().to_vec()),
+        other => panic!("expected a file entry, got {other:?}"),
+    };
+    assert_eq!(old_refs.len(), 1);
+
+    let outcome = sequence(&owner, &space_id, &[]).await.unwrap();
+    assert!(outcome.sequenced);
+    assert_eq!(outcome.seq, 2);
+    let after = entries(&owner, &space_id);
+    match &after["a.bin"].kind {
+        EntryKind::Tombstone {
+            last_size,
+            last_content_key,
+            last_ciphertexts,
+            removed_seq,
+        } => {
+            assert_eq!(*last_size, 7);
+            assert_eq!(*last_content_key, old_key);
+            assert_eq!(last_ciphertexts.as_slice(), old_refs.as_slice());
+            assert_eq!(*removed_seq, 2);
+        }
+        other => panic!("expected a tombstone, got {other:?}"),
+    }
+    assert!(after["a.bin"].is_tombstone());
+    assert!(after["a.bin"].live_refs().is_empty());
+}
+
+// Spec: specs/space-identity.md § "Zero-Byte File Handling" [SPACE-015]
+#[tokio::test]
+async fn written_empty_is_not_a_tombstone() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-empty").await.unwrap();
+    let outcome = sequence(&owner, &space_id, &[file("empty.txt", b"")])
+        .await
+        .unwrap();
+    assert!(outcome.sequenced);
+    let entry = entries(&owner, &space_id)["empty.txt"].clone();
+    assert!(entry.is_written_empty());
+    assert!(!entry.is_tombstone());
+    assert!(entry.live_refs().is_empty());
+    match &entry.kind {
+        EntryKind::File {
+            size, ciphertexts, ..
+        } => {
+            assert_eq!(*size, 0);
+            assert!(ciphertexts.is_empty());
+        }
+        other => panic!("expected a file entry, got {other:?}"),
+    }
+    // Repeating the empty file signs nothing.
+    let repeat = sequence(&owner, &space_id, &[file("empty.txt", b"")])
+        .await
+        .unwrap();
+    assert!(!repeat.sequenced);
+}
+
+// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-021]
+#[tokio::test]
+async fn compaction_keeps_every_head_and_drops_old_page_sets() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-compact").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"two")])
+        .await
+        .unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"three")])
+        .await
+        .unwrap();
+    let heads_before = owner
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .state
+        .heads
+        .len();
+    assert_eq!(heads_before, 4);
+    let page_set_seqs: Vec<u64> = owner
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .runtime
+        .page_sets
+        .keys()
+        .copied()
+        .collect();
+    assert!(page_set_seqs.contains(&1));
+    assert!(page_set_seqs.contains(&2));
+    assert!(page_set_seqs.contains(&3));
+
+    let dropped = owner
+        .state
+        .space_v2
+        .compact(&owner.state, &space_id, 2)
+        .await
+        .unwrap();
+    assert_eq!(dropped, 2, "genesis and seq-1 page sets dropped");
+    let state = owner.state.space_v2.space(&space_id).unwrap();
+    assert_eq!(state.state.heads.len(), heads_before, "every head is kept");
+    assert_eq!(state.state.compaction_checkpoint, Some(2));
+    let retained: Vec<u64> = state.runtime.page_sets.keys().copied().collect();
+    assert_eq!(retained, vec![2, 3]);
+}
+
+#[tokio::test]
+async fn history_bytes_stay_in_the_sequencer_live_set_until_compaction() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-history").await.unwrap();
+    let ref_of = |owner: &TestNode, space: &str, path: &str| -> [u8; 32] {
+        entries(owner, space)[path].live_refs()[0].hash
+    };
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let h1 = ref_of(&owner, &space_id, "a.txt");
+    sequence(&owner, &space_id, &[file("a.txt", b"two")])
+        .await
+        .unwrap();
+    let h2 = ref_of(&owner, &space_id, "a.txt");
+    sequence(&owner, &space_id, &[file("a.txt", b"three")])
+        .await
+        .unwrap();
+    let h3 = ref_of(&owner, &space_id, "a.txt");
+
+    let live = owner.state.space_v2.live_content_hashes();
+    assert!(
+        live.contains(&Hash::from(h1)),
+        "history ref h1 is live until compaction"
+    );
+    assert!(live.contains(&Hash::from(h2)));
+    assert!(live.contains(&Hash::from(h3)));
+
+    owner
+        .state
+        .space_v2
+        .compact(&owner.state, &space_id, 3)
+        .await
+        .unwrap();
+    let live = owner.state.space_v2.live_content_hashes();
+    assert!(
+        !live.contains(&Hash::from(h1)),
+        "h1 dropped with its page set"
+    );
+    assert!(
+        !live.contains(&Hash::from(h2)),
+        "h2 dropped with its page set"
+    );
+    assert!(live.contains(&Hash::from(h3)));
+}
+
+// ── Task 4: holder path ─────────────────────────────────────────────────────
+
+// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-020]
+#[tokio::test]
+async fn holder_accepts_the_highest_term_then_seq() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-tracker").await.unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+
+    let h_t1_s5 = sign_head_for(
+        &owner,
+        &space_id,
+        1,
+        0,
+        5,
+        [1; 32],
+        Some([9; 32]),
+        vec![],
+        vec![],
+    );
+    let same = holder
+        .state
+        .space_v2
+        .offer_head(&space_id, &h_t1_s5)
+        .unwrap();
+    assert_eq!(same, HeadAcceptance::Accepted);
+    assert_eq!(
+        holder
+            .state
+            .space_v2
+            .offer_head(&space_id, &h_t1_s5)
+            .unwrap(),
+        HeadAcceptance::Duplicate
+    );
+    let h_t2_s0 = sign_head_for(&owner, &space_id, 2, 0, 0, [2; 32], None, vec![], vec![]);
+    assert_eq!(
+        holder
+            .state
+            .space_v2
+            .offer_head(&space_id, &h_t2_s0)
+            .unwrap(),
+        HeadAcceptance::Accepted
+    );
+    let h_t1_s9 = sign_head_for(
+        &owner,
+        &space_id,
+        1,
+        0,
+        9,
+        [3; 32],
+        Some([8; 32]),
+        vec![],
+        vec![],
+    );
+    assert_eq!(
+        holder
+            .state
+            .space_v2
+            .offer_head(&space_id, &h_t1_s9)
+            .unwrap(),
+        HeadAcceptance::LowerTerm
+    );
+    let h_t2_s3 = sign_head_for(
+        &owner,
+        &space_id,
+        2,
+        0,
+        3,
+        [4; 32],
+        Some(h_t2_s0.hash()),
+        vec![],
+        vec![],
+    );
+    assert_eq!(
+        holder
+            .state
+            .space_v2
+            .offer_head(&space_id, &h_t2_s3)
+            .unwrap(),
+        HeadAcceptance::Accepted
+    );
+    let held = holder
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .runtime
+        .held_verified
+        .unwrap();
+    assert_eq!((held.term(), held.seq()), (2, 3));
+}
+
+// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-020]
+#[tokio::test]
+async fn equivocating_heads_halt_the_space() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-equivocation").await.unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+
+    let first = sign_head_for(
+        &owner,
+        &space_id,
+        1,
+        0,
+        4,
+        [5; 32],
+        Some([0; 32]),
+        vec![],
+        vec![],
+    );
+    let conflicting = sign_head_for(
+        &owner,
+        &space_id,
+        1,
+        0,
+        4,
+        [6; 32],
+        Some([1; 32]),
+        vec![],
+        vec![],
+    );
+    assert_eq!(
+        holder.state.space_v2.offer_head(&space_id, &first).unwrap(),
+        HeadAcceptance::Accepted
+    );
+    assert_eq!(
+        holder
+            .state
+            .space_v2
+            .offer_head(&space_id, &conflicting)
+            .unwrap(),
+        HeadAcceptance::Equivocation
+    );
+    let status = holder.state.space_v2.sync_status(&space_id).unwrap();
+    assert!(status.halted);
+
+    let later = sign_head_for(
+        &owner,
+        &space_id,
+        1,
+        0,
+        5,
+        [7; 32],
+        Some(first.hash()),
+        vec![],
+        vec![],
+    );
+    assert_eq!(
+        holder.state.space_v2.offer_head(&space_id, &later).unwrap(),
+        HeadAcceptance::Halted
+    );
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(outcome.halted);
+}
+
+// Spec: specs/authorization.md § "Space Control Plane" [AUTH-051]
+#[tokio::test]
+async fn provider_refuses_a_window_revoked_in_its_head() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-provider-deny").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let provider = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&provider, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&provider.state, &space_id)
+        .await
+        .unwrap();
+    provider
+        .state
+        .space_v2
+        .set_serving(&space_id, true)
+        .await
+        .unwrap();
+
+    let client = TestNode::start().await.unwrap();
+    let window =
+        SpaceV2Service::mint_fetch_only_window(&owner.state, &space_id, client.state.endpoint.id())
+            .await
+            .unwrap();
+    let provider_addr = provider.state.endpoint.addr();
+
+    // Before the deny register names its grant, the serving provider answers.
+    let allowed = kinhive_backend::protocol::space::request_head_remote(
+        &client.state.endpoint,
+        provider_addr.clone(),
+        &window,
+    )
+    .await
+    .unwrap();
+    assert!(
+        allowed.is_some(),
+        "a serving provider answers Head to a Fetch window"
+    );
+
+    // A verified head that revokes the window's grant makes the provider refuse.
+    let held = held_head(&provider, &space_id);
+    let denied = sign_head_for(
+        &owner,
+        &space_id,
+        2,
+        0,
+        100,
+        [7; 32],
+        Some(held.hash()),
+        vec![window.body().grant_id],
+        vec![],
+    );
+    assert_eq!(
+        provider
+            .state
+            .space_v2
+            .offer_head(&space_id, &denied)
+            .unwrap(),
+        HeadAcceptance::Accepted
+    );
+    let refused = kinhive_backend::protocol::space::request_head_remote(
+        &client.state.endpoint,
+        provider_addr,
+        &window,
+    )
+    .await;
+    assert!(
+        refused.is_err(),
+        "a window revoked in the provider's head is refused"
+    );
+}
+
+// Spec: specs/authorization.md § "Space Control Plane" [AUTH-051]
+#[tokio::test]
+async fn head_requires_fetch() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-head-fetch").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let fetcher = TestNode::start().await.unwrap();
+    let window = SpaceV2Service::mint_fetch_only_window(
+        &owner.state,
+        &space_id,
+        fetcher.state.endpoint.id(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(window.body().rights, WindowRights::fetch());
+    let head = kinhive_backend::protocol::space::request_head_remote(
+        &fetcher.state.endpoint,
+        owner.state.endpoint.addr(),
+        &window,
+    )
+    .await
+    .unwrap();
+    let head = head.expect("a Fetch-only window admits Head");
+    assert_eq!(head.body().seq, 1);
+    assert_eq!(head.body().term, 1);
+}
+
+// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-022]
+#[tokio::test]
+async fn v2_reconciler_input_is_the_decrypted_diff() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-reconciler").await.unwrap();
+    sequence(
+        &owner,
+        &space_id,
+        &[file("a.txt", b"alpha"), file("b.txt", b"beta")],
+    )
+    .await
+    .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+
+    let manifest = holder.state.space_v2.v2_manifest_input(&space_id);
+    assert_eq!(manifest.len(), 2);
+    assert_eq!(manifest[0].relative_path, "a.txt");
+    assert_eq!(manifest[1].relative_path, "b.txt");
+    let owner_entries = entries(&owner, &space_id);
+    assert_eq!(
+        manifest[0].content_hash,
+        hex::encode(owner_entries["a.txt"].live_refs()[0].hash)
+    );
+    assert_eq!(
+        manifest[1].content_hash,
+        hex::encode(owner_entries["b.txt"].live_refs()[0].hash)
+    );
+    assert_eq!(manifest[0].last_seen_revision, "1");
+    let plan = plan_reconciliation(ReconciliationInput {
+        share_id: space_id.clone(),
+        current_tracked_entries: Vec::new(),
+        incoming_manifest: manifest,
+        known_local_extras: Vec::new(),
+        selection: kinhive_backend::fs::selection::SelectionMatcher::empty(),
+    });
+    assert_eq!(plan.actions.len(), 2);
+    let mut created = std::collections::BTreeMap::new();
+    for action in &plan.actions {
+        match action {
+            ReconciliationAction::Create {
+                relative_path,
+                content_hash,
+                last_seen_revision,
+            } => {
+                created.insert(
+                    relative_path.clone(),
+                    (content_hash.clone(), last_seen_revision.clone()),
+                );
+            }
+            other => panic!("expected Create, got {other:?}"),
+        }
+    }
+    for path in ["a.txt", "b.txt"] {
+        let (hash, revision) = created.get(path).expect("created action");
+        assert_eq!(hash, &hex::encode(owner_entries[path].live_refs()[0].hash));
+        assert_eq!(revision, "1");
+    }
+
+    // b.txt removed: its destination file goes and the manifest input drops it.
+    sequence(&owner, &space_id, &[file("a.txt", b"alpha")])
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    let manifest = holder.state.space_v2.v2_manifest_input(&space_id);
+    assert_eq!(manifest.len(), 1);
+    assert_eq!(manifest[0].relative_path, "a.txt");
+    assert!(!root.path().join("b.txt").exists());
+    assert_eq!(std::fs::read(root.path().join("a.txt")).unwrap(), b"alpha");
+}
+
+// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-022]
+#[tokio::test]
+async fn sync_status_reports_sampled_heads() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-status").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    let status = holder.state.space_v2.sync_status(&space_id).unwrap();
+    assert_eq!(status.held_term, Some(1));
+    assert_eq!(status.held_seq, Some(1));
+    assert!(!status.halted);
+    let sample = status
+        .sampled
+        .iter()
+        .find(|sample| sample.node_id == owner.state.our_node_id)
+        .expect("owner sampled");
+    assert!(sample.ok);
+    assert_eq!(sample.term, Some(1));
+    assert_eq!(sample.seq, Some(1));
+}
+
+#[tokio::test]
+async fn one_known_source_declares_freshness_unguaranteed() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-freshness").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    let status = holder.state.space_v2.sync_status(&space_id).unwrap();
+    assert_eq!(status.freshness, Freshness::Unguaranteed);
+}
+
+// ── Task 5: serving toggle and live set ─────────────────────────────────────
+
+// Spec: specs/sync-reconciliation.md § "Serving Toggle and Store Copies" [SYNC-023]
+// Spec: specs/sync-reconciliation.md § "Freeing a Mirrored Path" [SYNC-024]
+#[tokio::test]
+async fn serving_off_releases_the_store_copy_after_verified_write() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-release").await.unwrap();
+    let content = b"release after the verified write".repeat(8192);
+    sequence(&owner, &space_id, &[file("a.bin", &content)])
+        .await
+        .unwrap();
+    let hash = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    assert!(!holder.state.space_v2.serving(&space_id));
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+
+    assert_eq!(std::fs::read(root.path().join("a.bin")).unwrap(), content);
+    let verified = holder
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .runtime
+        .materialized
+        .contains_key("a.bin");
+    assert!(verified);
+
+    wait_until(
+        Duration::from_secs(30),
+        Duration::from_millis(500),
+        || async { Ok(!holder.state.blobs.blobs().has(Hash::from(hash)).await?) },
+    )
+    .await
+    .expect("the store copy is released after a verified write");
+    assert_eq!(std::fs::read(root.path().join("a.bin")).unwrap(), content);
+}
+
+// Spec: specs/sync-reconciliation.md § "Serving Toggle and Store Copies" [SYNC-023]
+#[tokio::test]
+async fn serving_on_keeps_and_serves_the_store_copy() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-serving-on").await.unwrap();
+    let content = b"served from the store copy".repeat(4096);
+    sequence(&owner, &space_id, &[file("a.bin", &content)])
+        .await
+        .unwrap();
+    let hash = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    holder
+        .state
+        .space_v2
+        .set_serving(&space_id, true)
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(root.path().join("a.bin")).unwrap(), content);
+
+    // Let at least one GC sweep pass: the serving store copy stays.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(
+        holder
+            .state
+            .blobs
+            .blobs()
+            .has(Hash::from(hash))
+            .await
+            .unwrap()
+    );
+
+    // Another peer fetches it from the serving holder over the byte plane.
+    let client = TestNode::start().await.unwrap();
+    learn_peer(&client, &holder).await;
+    client
+        .state
+        .content_fetcher
+        .fetch_from(
+            &client.state.blobs,
+            &client.state.download_stats,
+            holder.state.endpoint.id(),
+            Hash::from(hash),
+        )
+        .await
+        .expect("serving holder serves its store copy");
+    assert!(
+        client
+            .state
+            .blobs
+            .blobs()
+            .has(Hash::from(hash))
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn rematerialisation_refetches_a_released_hash() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-rematerialise").await.unwrap();
+    let content = b"refetch after release".repeat(4096);
+    sequence(&owner, &space_id, &[file("a.bin", &content)])
+        .await
+        .unwrap();
+    let hash = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    wait_until(
+        Duration::from_secs(30),
+        Duration::from_millis(500),
+        || async { Ok(!holder.state.blobs.blobs().has(Hash::from(hash)).await?) },
+    )
+    .await
+    .expect("released");
+    std::fs::remove_file(root.path().join("a.bin")).unwrap();
+
+    SpaceV2Service::materialize_entry(&holder.state, &space_id, "a.bin")
+        .await
+        .unwrap()
+        .expect("entry materialized");
+    assert_eq!(std::fs::read(root.path().join("a.bin")).unwrap(), content);
+    assert!(
+        holder
+            .state
+            .blobs
+            .blobs()
+            .has(Hash::from(hash))
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn release_never_deletes_a_hash_another_live_set_references() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-protected").await.unwrap();
+    let content = b"still referenced by the owner live set".repeat(1024);
+    sequence(&owner, &space_id, &[file("a.bin", &content)])
+        .await
+        .unwrap();
+    let hash = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+    assert!(
+        owner
+            .state
+            .space_v2
+            .live_content_hashes()
+            .contains(&Hash::from(hash))
+    );
+
+    owner
+        .state
+        .space_v2
+        .stage_release(&owner.state, &space_id, &[hash])
+        .await
+        .unwrap();
+    wait_until(
+        Duration::from_secs(30),
+        Duration::from_millis(500),
+        || async {
+            Ok(owner
+                .state
+                .mirror_state
+                .list_pending_reclaims(&space_id)
+                .await?
+                .is_empty())
+        },
+    )
+    .await
+    .expect("the staged reclaim plan completes");
+    assert!(
+        owner
+            .state
+            .blobs
+            .blobs()
+            .has(Hash::from(hash))
+            .await
+            .unwrap(),
+        "a hash a live set references is never deleted"
+    );
+}
+
+// Spec: specs/authorization.md § "Space Control Plane" [AUTH-054]
+#[tokio::test]
+async fn v2_hash_is_refused_to_a_requester_in_the_head_deny_register() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-deny-register").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.bin", b"before")])
+        .await
+        .unwrap();
+    let h1 = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+
+    let allowed_client = TestNode::start().await.unwrap();
+    learn_peer(&allowed_client, &owner).await;
+    allowed_client
+        .state
+        .content_fetcher
+        .fetch_from(
+            &allowed_client.state.blobs,
+            &allowed_client.state.download_stats,
+            owner.state.endpoint.id(),
+            Hash::from(h1),
+        )
+        .await
+        .expect("a non-denied requester fetches a v2 hash");
+
+    let denied_client = TestNode::start().await.unwrap();
+    learn_peer(&denied_client, &owner).await;
+    SpaceV2Service::publish_deny_registers(
+        &owner.state,
+        &space_id,
+        Vec::new(),
+        &[denied_client.state.endpoint.id()],
+    )
+    .await
+    .unwrap();
+    sequence(&owner, &space_id, &[file("a.bin", b"after")])
+        .await
+        .unwrap();
+    let h2 = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+    assert!(!owner.state.space_v2.serves_hash_to(
+        &space_id,
+        &denied_client.state.our_node_id,
+        &Hash::from(h2)
+    ));
+    assert!(owner.state.space_v2.serves_hash_to(
+        &space_id,
+        &allowed_client.state.our_node_id,
+        &Hash::from(h2)
+    ));
+    let refused = denied_client
+        .state
+        .content_fetcher
+        .fetch_from(
+            &denied_client.state.blobs,
+            &denied_client.state.download_stats,
+            owner.state.endpoint.id(),
+            Hash::from(h2),
+        )
+        .await;
+    assert!(
+        refused.is_err(),
+        "a denied requester is refused the byte plane"
+    );
+}
+
+#[tokio::test]
+async fn two_copies_disk_measurement_serving_off_and_on() {
+    fn dir_bytes(root: &std::path::Path) -> u64 {
+        walkdir::WalkDir::new(root)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.metadata().ok())
+            .filter(|meta| meta.is_file())
+            .map(|meta| meta.len())
+            .sum()
+    }
+
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-two-copies").await.unwrap();
+    let content: Vec<u8> = (0..512 * 1024u32)
+        .map(|i| ((i.wrapping_mul(2_654_435_761)) >> 13) as u8)
+        .collect();
+    sequence(&owner, &space_id, &[file("a.bin", &content)])
+        .await
+        .unwrap();
+    let hash = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+
+    // Serving off: the store copy is released after the verified write, so the
+    // node holds the destination file plus the small manifest blobs.
+    let off_holder = TestNode::start().await.unwrap();
+    let off_root = tempfile::tempdir().unwrap();
+    join_v2(&off_holder, &owner, &space_id, off_root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&off_holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(off_root.path().join("a.bin")).unwrap(),
+        content
+    );
+    let off_store_before = dir_bytes(&off_holder.data_dir.path().join("blobs"));
+    wait_until(
+        Duration::from_secs(30),
+        Duration::from_millis(500),
+        || async { Ok(!off_holder.state.blobs.blobs().has(Hash::from(hash)).await?) },
+    )
+    .await
+    .expect("serving-off release");
+    let off_store_after = dir_bytes(&off_holder.data_dir.path().join("blobs"));
+    let off_dest = dir_bytes(off_root.path());
+    assert!(
+        off_store_before.saturating_sub(off_store_after) >= content.len() as u64,
+        "the released store copy accounted for the content"
+    );
+    assert_eq!(off_dest, content.len() as u64);
+
+    // Serving on: the store copy stays and the destination file exists too.
+    let on_holder = TestNode::start().await.unwrap();
+    let on_root = tempfile::tempdir().unwrap();
+    join_v2(&on_holder, &owner, &space_id, on_root.path())
+        .await
+        .unwrap();
+    on_holder
+        .state
+        .space_v2
+        .set_serving(&space_id, true)
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&on_holder.state, &space_id)
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let on_store = dir_bytes(&on_holder.data_dir.path().join("blobs"));
+    let on_dest = dir_bytes(on_root.path());
+    assert!(
+        on_holder
+            .state
+            .blobs
+            .blobs()
+            .has(Hash::from(hash))
+            .await
+            .unwrap()
+    );
+    assert_eq!(on_dest, content.len() as u64);
+    assert!(
+        on_store > off_store_after,
+        "serving on keeps the store copy"
+    );
+    println!(
+        "two copies measurement: content={}B serving-off store before={}B after={}B dest={}B; serving-on store={}B dest={}B",
+        content.len(),
+        off_store_before,
+        off_store_after,
+        off_dest,
+        on_store,
+        on_dest
+    );
+}
+
+#[tokio::test]
+async fn v2_live_set_does_not_read_documents() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-live-set").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.bin", b"live")])
+        .await
+        .unwrap();
+    let hash = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+    // No documents exist on the node; the live set still protects the hash.
+    let mut list = std::pin::pin!(owner.state.docs.list().await.unwrap());
+    assert!(futures_util::StreamExt::next(&mut list).await.is_none());
+    let live = owner.state.space_v2.live_content_hashes();
+    assert_eq!(live.len(), 1);
+    assert!(live.contains(&Hash::from(hash)));
+}

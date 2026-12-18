@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::edge_reducer::EdgeEvent;
 use super::grant_reducer::GrantEvent;
 use super::peer_reducer::PeerEvent;
+use super::space_v2_reducer::V2Event;
 use super::sync_reducer::SyncEvent;
 use super::ticket_reducer::TicketEvent;
 use super::trust_reducer::TrustEvent;
@@ -45,6 +46,11 @@ pub enum DomainEvent {
         grant_id: String,
         event: GrantEvent,
     },
+    SpaceV2 {
+        /// Stream key: the owned v2 Space id (`K`).
+        space_id: String,
+        event: V2Event,
+    },
 }
 
 impl DomainEvent {
@@ -57,6 +63,7 @@ impl DomainEvent {
             Self::Trust { trust_pair_id, .. } => format!("trust:{trust_pair_id}"),
             Self::Edge { edge_id, .. } => format!("edge:{edge_id}"),
             Self::Grant { grant_id, .. } => format!("grant:{grant_id}"),
+            Self::SpaceV2 { space_id, .. } => format!("spacev2:{space_id}"),
         }
     }
 
@@ -118,6 +125,21 @@ impl DomainEvent {
                 GrantEvent::Closed { .. } => "GrantClosed",
                 GrantEvent::Unknown => "Unknown",
             },
+            Self::SpaceV2 { event, .. } => match event {
+                V2Event::EngineChosen { .. } => "V2EngineChosen",
+                V2Event::DeviceCertified { .. } => "V2DeviceCertified",
+                V2Event::TermCertified { .. } => "V2TermCertified",
+                V2Event::KeyEpochCreated { .. } => "V2KeyEpochCreated",
+                V2Event::KeyReleased { .. } => "V2KeyReleased",
+                V2Event::EnvelopeSealed { .. } => "V2EnvelopeSealed",
+                V2Event::EnvelopeSetPublished { .. } => "V2EnvelopeSetPublished",
+                V2Event::K2Toggled { .. } => "V2K2Toggled",
+                V2Event::HeadSigned { .. } => "V2HeadSigned",
+                V2Event::Compacted { .. } => "V2Compacted",
+                V2Event::ServingToggled { .. } => "V2ServingToggled",
+                V2Event::Purged { .. } => "V2Purged",
+                V2Event::Unknown => "Unknown",
+            },
         }
     }
 
@@ -130,6 +152,7 @@ impl DomainEvent {
             Self::Trust { event, .. } => serde_json::to_string(event).unwrap_or_default(),
             Self::Edge { event, .. } => serde_json::to_string(event).unwrap_or_default(),
             Self::Grant { event, .. } => serde_json::to_string(event).unwrap_or_default(),
+            Self::SpaceV2 { event, .. } => serde_json::to_string(event).unwrap_or_default(),
         }
     }
 }

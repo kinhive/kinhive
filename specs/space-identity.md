@@ -125,6 +125,18 @@ Bound tests: `packages/backend/tests/blob_reclaim.rs` (`blob_reclaim_reports_a_s
 
 A removal therefore guarantees both halves: the Space's blobs are no longer indexed, authorised or served, and their bytes are removed from the store unless a surviving Space references them.
 
+## § Space Engine
+
+<!-- Informed by: spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md -->
+
+**SPACE-013 (MUST).** A Space is born v1 or v2 and keeps its engine; an owned v2 Space has a random `K` as its id, creates no `iroh-docs` document, accepts no Write grant, and its invite carries no `DocTicket`. An engine flag at the node decides only whether a new Space may be created as owned v2; it never converts an existing Space. Bound tests: `v2_space_creates_no_docs_namespace`, `v2_invite_carries_no_doc_ticket`, `v2_space_refuses_a_write_invite`. <!-- invariant: SPACE-013 -->
+
+## § Zero-Byte File Handling
+
+<!-- Informed by: spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md -->
+
+**SPACE-015 (MUST).** On owned v2 Spaces an empty file is an entry with no blob; the v1 zero-byte null sentinel does not apply. Bound test: `written_empty_is_not_a_tombstone`. <!-- invariant: SPACE-015 -->
+
 ## § Capability Levels
 
 <!-- Informed by: spdd/analysis/01-content-sharing-design.md -->
@@ -133,6 +145,8 @@ Two capability levels exist:
 
 - **Read**: consume/sync shared state without write authority. Owner-side deletes, edits, and renames propagate to the reader's mirrored view. Reader-local extra files remain local-only.
 - **Write**: full write authority for the Space. Enables bidirectional sync.
+
+**SPACE-014 (MUST).** A Fetch-only capability level exists for owned v2 Spaces at the service layer: its cycle-0 window carries `{Fetch}` and no `Read`; the offer flow and its HTTP/UI surface stay out of the service layer. Bound test: `fetch_only_grant_mints_a_fetch_window`. <!-- invariant: SPACE-014 -->
 
 ## § Root Path Validation
 

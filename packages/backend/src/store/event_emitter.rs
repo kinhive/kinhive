@@ -151,6 +151,17 @@ pub fn edge_event(
     }
 }
 
+/// Helper to build a v2 Space event.
+pub fn v2_event(
+    space_id: impl Into<String>,
+    event: crate::domain::space_v2_reducer::V2Event,
+) -> DomainEvent {
+    DomainEvent::SpaceV2 {
+        space_id: space_id.into(),
+        event,
+    }
+}
+
 /// Load all events for a stream and return them (convenience wrapper).
 pub async fn load_stream(
     store: &SqliteTicketStore,

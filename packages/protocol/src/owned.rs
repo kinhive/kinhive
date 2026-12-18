@@ -860,6 +860,17 @@ pub trait DenyView {
     /// The grant's current epoch, or `None` when the view does not know the
     /// grant.
     fn current_epoch(&self, grant_id: [u8; 16]) -> Option<u64>;
+
+    /// Whether `window_epoch` is accepted for `grant_id`.
+    ///
+    /// The default is the issuing node's check: the view must know the grant
+    /// and the window must carry its current epoch. A non-owner node serving
+    /// `Head` verifies a window against the revoked grant ids of its newest
+    /// held head only; the grant-epoch check is the issuing node's alone, so
+    /// that view accepts the window's epoch and refuses through `is_denied`.
+    fn epoch_ok(&self, grant_id: [u8; 16], window_epoch: u64) -> bool {
+        self.current_epoch(grant_id) == Some(window_epoch)
+    }
 }
 
 /// A deny view that denies nothing.
@@ -960,15 +971,14 @@ pub fn verify_window(
     {
         return Err(WindowError::Denied);
     }
-    match deny.current_epoch(body.grant_id) {
-        Some(current) if current == body.epoch => {}
-        Some(current) => {
-            return Err(WindowError::StaleEpoch {
+    if !deny.epoch_ok(body.grant_id, body.epoch) {
+        return match deny.current_epoch(body.grant_id) {
+            Some(current) => Err(WindowError::StaleEpoch {
                 window: body.epoch,
                 current,
-            });
-        }
-        None => return Err(WindowError::UnknownGrant),
+            }),
+            None => Err(WindowError::UnknownGrant),
+        };
     }
     Ok(VerifiedWindow {
         rights: body.rights,

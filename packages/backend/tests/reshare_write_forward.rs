@@ -848,6 +848,7 @@ fn invite_with_every_field() -> SpaceInvite {
         }],
         edge_capability: EdgeCapability::Write,
         link_expires_at: Some("2026-01-01T00:00:00Z".into()),
+        engine: Some("v2".into()),
     }
 }
 
@@ -864,6 +865,7 @@ fn invite_with_optional_fields_unset() -> SpaceInvite {
         }],
         edge_capability: EdgeCapability::Write,
         link_expires_at: None,
+        engine: None,
     }
 }
 

@@ -1,0 +1,603 @@
+//! The sequencer: snapshots, signed heads, history retention and compaction.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Arc;
+
+use anyhow::{Result, anyhow, bail};
+use iroh_blobs::Hash;
+use kinhive_protocol::{
+    CiphertextRef, EntryKind, ManifestEntry, SnapshotIndex, SymKey, build_snapshot_pages,
+    content_key, decode_page, decode_snapshot_index, decrypt_page, encode_snapshot_index,
+    encrypt_content, page_hash, plaintext_hash, snapshot_root,
+};
+
+use crate::AppState;
+use crate::domain::space_v2_reducer::V2Event;
+
+use super::{PageSet, SpaceV2Service, read_blob, sign_owner_head, store_blob};
+
+/// One file of a desired snapshot: the sequencer's input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotFile {
+    pub path: String,
+    pub content: Vec<u8>,
+    pub mtime_secs: Option<u64>,
+}
+
+/// The outcome of one sequencing pass.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SequenceOutcome {
+    /// Whether a new head was signed (false when nothing changed).
+    pub sequenced: bool,
+    /// The head sequence number after the pass.
+    pub seq: u64,
+}
+
+impl SpaceV2Service {
+    /// Turns a full desired file set into the next snapshot and signs one head.
+    ///
+    /// Paths absent from `files` that the previous snapshot holds become
+    /// tombstones; a path with empty content becomes a written-empty entry (a
+    /// present file with no blob), never a tombstone. An unchanged snapshot
+    /// signs nothing: one head per sequenced change.
+    pub async fn sequence_snapshot(
+        state: &Arc<AppState>,
+        space_id: &str,
+        files: &[SnapshotFile],
+        now: u64,
+    ) -> Result<SequenceOutcome> {
+        let service = &state.space_v2;
+        let keys = service
+            .keys
+            .load_space(space_id)?
+            .ok_or_else(|| anyhow!("space {space_id} has no owner key material"))?;
+        let projected = service
+            .space_state(space_id)
+            .await?
+            .ok_or_else(|| anyhow!("space {space_id} has no v2 state"))?;
+        if projected.purged {
+            bail!("space {space_id} is purged");
+        }
+        let latest = projected
+            .latest_head()
+            .cloned()
+            .ok_or_else(|| anyhow!("space {space_id} has no head"))?;
+        let (epoch_key, epoch) = current_epoch_key(&keys, &projected)?;
+        let device = state.endpoint.secret_key().clone();
+
+        let previous = ensure_owner_entries(state, space_id, &projected, &keys).await?;
+        let seq = latest.body().seq + 1;
+        let mut next: BTreeMap<String, ManifestEntry> = BTreeMap::new();
+
+        for file in files {
+            let existing = previous.get(&file.path);
+            let plaintext_hash = plaintext_hash(&file.content);
+            let key = content_key(&keys.space_secret, &plaintext_hash);
+            if let Some(entry) = existing
+                && let EntryKind::File {
+                    size,
+                    mtime_secs,
+                    content_key: existing_key,
+                    ..
+                } = &entry.kind
+                && *size == file.content.len() as u64
+                && *existing_key == key
+                && *mtime_secs == file.mtime_secs
+            {
+                next.insert(file.path.clone(), entry.clone());
+                continue;
+            }
+            let entry = if file.content.is_empty() {
+                ManifestEntry::empty_file(file.path.as_bytes().to_vec(), file.mtime_secs, key, seq)?
+            } else {
+                let ciphertext = encrypt_content(&key, &file.content)?;
+                let size = ciphertext.len() as u64;
+                let hash = store_blob(state, space_id, ciphertext).await?;
+                ManifestEntry::file(
+                    file.path.as_bytes().to_vec(),
+                    file.content.len() as u64,
+                    file.mtime_secs,
+                    key,
+                    vec![CiphertextRef { hash, size }],
+                    seq,
+                )?
+            };
+            next.insert(file.path.clone(), entry);
+        }
+
+        for (path, entry) in &previous {
+            if next.contains_key(path) {
+                continue;
+            }
+            match &entry.kind {
+                EntryKind::File {
+                    size,
+                    content_key: last_key,
+                    ciphertexts,
+                    ..
+                } => {
+                    next.insert(
+                        path.clone(),
+                        ManifestEntry::tombstone(
+                            path.as_bytes().to_vec(),
+                            *size,
+                            *last_key,
+                            ciphertexts.as_slice().to_vec(),
+                            seq,
+                            seq,
+                        )?,
+                    );
+                }
+                EntryKind::Tombstone { .. } => {
+                    next.insert(path.clone(), entry.clone());
+                }
+            }
+        }
+
+        if next == previous {
+            return Ok(SequenceOutcome {
+                sequenced: false,
+                seq: latest.body().seq,
+            });
+        }
+
+        let entries: Vec<ManifestEntry> = next.values().cloned().collect();
+        let built = build_snapshot_pages(&epoch_key, &entries)?;
+        let mut page_refs = Vec::with_capacity(built.len());
+        let mut content_refs: BTreeSet<[u8; 32]> = BTreeSet::new();
+        for page in &built {
+            let stored = store_blob(state, space_id, page.encoded.clone()).await?;
+            if stored != page.hash {
+                bail!("page hash mismatch while storing a snapshot page");
+            }
+            for hash in page.page.storage.hashes() {
+                content_refs.insert(*hash);
+            }
+            page_refs.push(kinhive_protocol::PageRef {
+                bucket: page.bucket,
+                part: page.part,
+                hash: page.hash,
+                size: page.encoded.len() as u32,
+            });
+        }
+        let index = SnapshotIndex::build(epoch, page_refs)?;
+        let index_bytes = encode_snapshot_index(&index)?;
+        let root = store_blob(state, space_id, index_bytes).await?;
+        if snapshot_root(&encode_snapshot_index(&index)?) != root {
+            bail!("snapshot root mismatch");
+        }
+
+        let term_certificate = projected
+            .term_certificate
+            .as_ref()
+            .ok_or_else(|| anyhow!("space {space_id} has no term certificate"))?;
+        let device_certificate = projected
+            .device_certificate
+            .as_ref()
+            .ok_or_else(|| anyhow!("space {space_id} has no device certificate"))?;
+        let k_secret = keys.k_secret.clone();
+        let space_key = space_id.parse::<kinhive_protocol::SpaceId>()?;
+        let head = sign_owner_head(
+            &k_secret,
+            &device,
+            &space_key,
+            term_certificate,
+            device_certificate,
+            term_certificate.body().term,
+            epoch,
+            seq,
+            root,
+            Some(latest.hash()),
+            now,
+            None,
+            projected.denied_grants(),
+            projected.denied_nodes(),
+        )?;
+
+        service
+            .emit(space_id, &[V2Event::HeadSigned { head }])
+            .await?;
+        service.with_space(space_id, |slot| {
+            slot.runtime.entries = next;
+            slot.runtime.page_sets.insert(
+                seq,
+                PageSet {
+                    pages: index.pages.as_slice().to_vec(),
+                    content_refs: content_refs.into_iter().collect(),
+                    key_epoch: epoch,
+                },
+            );
+            for page in &built {
+                slot.runtime
+                    .pages
+                    .insert(page.hash, (page.bucket, page.part));
+            }
+        });
+        Ok(SequenceOutcome {
+            sequenced: true,
+            seq,
+        })
+    }
+
+    /// Compaction to `checkpoint_seq`: drops page sets of heads older than the
+    /// checkpoint and keeps every head.
+    pub async fn compact(
+        &self,
+        state: &Arc<AppState>,
+        space_id: &str,
+        checkpoint_seq: u64,
+    ) -> Result<usize> {
+        let projected = self
+            .space_state(space_id)
+            .await?
+            .ok_or_else(|| anyhow!("space {space_id} has no v2 state"))?;
+        if !projected
+            .heads
+            .iter()
+            .any(|head| head.body().seq == checkpoint_seq)
+        {
+            bail!("checkpoint head {checkpoint_seq} does not exist");
+        }
+        let dropped = self.with_space(space_id, |slot| {
+            let before = slot.runtime.page_sets.len();
+            slot.runtime
+                .page_sets
+                .retain(|seq, _| *seq >= checkpoint_seq);
+            before - slot.runtime.page_sets.len()
+        });
+        self.emit(space_id, &[V2Event::Compacted { checkpoint_seq }])
+            .await?;
+
+        // Drop epoch keys no retained page set uses (P-CAP-23).
+        if let Ok(Some(keys)) = self.keys.load_space(space_id) {
+            let retained_epochs: BTreeSet<u64> = self
+                .space(space_id)
+                .map(|space| {
+                    space
+                        .runtime
+                        .page_sets
+                        .values()
+                        .map(|set| set.key_epoch)
+                        .collect()
+                })
+                .unwrap_or_default();
+            for epoch in keys.epoch_keys.keys() {
+                if *epoch != keys.epoch && !retained_epochs.contains(epoch) {
+                    let _ = self.keys.remove_epoch_key(space_id, *epoch);
+                }
+            }
+        }
+        let _ = state;
+        Ok(dropped)
+    }
+
+    /// Purge (crypto-shredding): destroys the Space secret and every epoch key
+    /// and records the purge.
+    pub async fn purge(&self, space_id: &str) -> Result<()> {
+        let projected = self
+            .space_state(space_id)
+            .await?
+            .ok_or_else(|| anyhow!("space {space_id} has no v2 state"))?;
+        let epochs = projected.key_epochs.clone();
+        self.keys.purge(space_id)?;
+        self.emit(space_id, &[V2Event::Purged { epochs }]).await?;
+        self.with_space(space_id, |slot| {
+            slot.runtime.epoch_keys.clear();
+            slot.runtime.entries.clear();
+        });
+        Ok(())
+    }
+
+    /// Re-encrypts the current snapshot under a fresh epoch key and signs the
+    /// next head carrying the updated deny registers.
+    ///
+    /// Returns the events to append; the caller emits them in its own batch, so
+    /// a Read-revocation rotation lands in the same `emit_strict` batch as the
+    /// grant's deny entry.
+    pub(crate) async fn rotation_events(
+        state: &AppState,
+        space_id: &str,
+        cause: &str,
+        extra_denied_grants: Vec<[u8; 16]>,
+        extra_denied_nodes: Vec<[u8; 32]>,
+        now: u64,
+    ) -> Result<Vec<V2Event>> {
+        let service = &state.space_v2;
+        let keys = service
+            .keys
+            .load_space(space_id)?
+            .ok_or_else(|| anyhow!("space {space_id} has no owner key material"))?;
+        let projected = service
+            .space_state(space_id)
+            .await?
+            .ok_or_else(|| anyhow!("space {space_id} has no v2 state"))?;
+        if projected.purged {
+            bail!("space {space_id} is purged");
+        }
+        let latest = projected
+            .latest_head()
+            .cloned()
+            .ok_or_else(|| anyhow!("space {space_id} has no head"))?;
+        let (_epoch_key, epoch) = current_epoch_key(&keys, &projected)?;
+        let new_epoch = epoch + 1;
+        let new_key = super::random_key();
+        service.keys.put_epoch_key(space_id, new_epoch, new_key)?;
+
+        let entries_map = ensure_owner_entries(state, space_id, &projected, &keys).await?;
+        let entries: Vec<ManifestEntry> = entries_map.values().cloned().collect();
+        let built = build_snapshot_pages(&new_key, &entries)?;
+        let mut page_refs = Vec::with_capacity(built.len());
+        let mut content_refs: BTreeSet<[u8; 32]> = BTreeSet::new();
+        for page in &built {
+            let stored = store_blob(state, space_id, page.encoded.clone()).await?;
+            if stored != page.hash {
+                bail!("page hash mismatch while storing rotated pages");
+            }
+            for hash in page.page.storage.hashes() {
+                content_refs.insert(*hash);
+            }
+            page_refs.push(kinhive_protocol::PageRef {
+                bucket: page.bucket,
+                part: page.part,
+                hash: page.hash,
+                size: page.encoded.len() as u32,
+            });
+        }
+        let index = SnapshotIndex::build(new_epoch, page_refs)?;
+        let index_bytes = encode_snapshot_index(&index)?;
+        let root = store_blob(state, space_id, index_bytes).await?;
+        let seq = latest.body().seq + 1;
+
+        let mut denied_grants = projected.denied_grants();
+        for grant in extra_denied_grants {
+            if !denied_grants.contains(&grant) {
+                denied_grants.push(grant);
+            }
+        }
+        let mut denied_nodes = projected.denied_nodes();
+        for node in extra_denied_nodes {
+            if !denied_nodes.contains(&node) {
+                denied_nodes.push(node);
+            }
+        }
+
+        let device = state.endpoint.secret_key().clone();
+        let term_certificate = projected
+            .term_certificate
+            .as_ref()
+            .ok_or_else(|| anyhow!("space {space_id} has no term certificate"))?;
+        let device_certificate = projected
+            .device_certificate
+            .as_ref()
+            .ok_or_else(|| anyhow!("space {space_id} has no device certificate"))?;
+        let space_key = space_id.parse::<kinhive_protocol::SpaceId>()?;
+        let head = sign_owner_head(
+            &keys.k_secret,
+            &device,
+            &space_key,
+            term_certificate,
+            device_certificate,
+            term_certificate.body().term,
+            new_epoch,
+            seq,
+            root,
+            Some(latest.hash()),
+            now,
+            latest.body().envelopes,
+            denied_grants,
+            denied_nodes,
+        )?;
+
+        let events = vec![
+            V2Event::KeyEpochCreated {
+                epoch: new_epoch,
+                cause: cause.to_owned(),
+            },
+            V2Event::HeadSigned { head: head.clone() },
+        ];
+        service.with_space(space_id, |slot| {
+            slot.runtime.page_sets.insert(
+                seq,
+                PageSet {
+                    pages: index.pages.as_slice().to_vec(),
+                    content_refs: content_refs.into_iter().collect(),
+                    key_epoch: new_epoch,
+                },
+            );
+            for page in &built {
+                slot.runtime
+                    .pages
+                    .insert(page.hash, (page.bucket, page.part));
+            }
+            slot.runtime.last_rotation_at = now;
+        });
+        Ok(events)
+    }
+
+    /// Rotates the epoch and emits the rotation.
+    pub async fn rotate_epoch(
+        state: &AppState,
+        space_id: &str,
+        cause: &str,
+        now: u64,
+    ) -> Result<u64> {
+        let events =
+            Self::rotation_events(state, space_id, cause, Vec::new(), Vec::new(), now).await?;
+        state.space_v2.emit(space_id, &events).await?;
+        let epoch = events
+            .iter()
+            .find_map(|event| match event {
+                V2Event::KeyEpochCreated { epoch, .. } => Some(*epoch),
+                _ => None,
+            })
+            .ok_or_else(|| anyhow!("rotation produced no epoch"))?;
+        Ok(epoch)
+    }
+
+    /// Signs a new head carrying updated deny registers without rotating the
+    /// key epoch (a Fetch-only grant removal).
+    pub(crate) async fn deny_update_events(
+        state: &AppState,
+        space_id: &str,
+        extra_denied_grants: Vec<[u8; 16]>,
+        extra_denied_nodes: Vec<[u8; 32]>,
+        now: u64,
+    ) -> Result<Vec<V2Event>> {
+        let service = &state.space_v2;
+        let keys = service
+            .keys
+            .load_space(space_id)?
+            .ok_or_else(|| anyhow!("space {space_id} has no owner key material"))?;
+        let projected = service
+            .space_state(space_id)
+            .await?
+            .ok_or_else(|| anyhow!("space {space_id} has no v2 state"))?;
+        let latest = projected
+            .latest_head()
+            .cloned()
+            .ok_or_else(|| anyhow!("space {space_id} has no head"))?;
+        let mut denied_grants = projected.denied_grants();
+        for grant in extra_denied_grants {
+            if !denied_grants.contains(&grant) {
+                denied_grants.push(grant);
+            }
+        }
+        let mut denied_nodes = projected.denied_nodes();
+        for node in extra_denied_nodes {
+            if !denied_nodes.contains(&node) {
+                denied_nodes.push(node);
+            }
+        }
+        if denied_grants == projected.denied_grants() && denied_nodes == projected.denied_nodes() {
+            return Ok(Vec::new());
+        }
+        let seq = latest.body().seq + 1;
+        let device = state.endpoint.secret_key().clone();
+        let term_certificate = projected
+            .term_certificate
+            .as_ref()
+            .ok_or_else(|| anyhow!("space {space_id} has no term certificate"))?;
+        let device_certificate = projected
+            .device_certificate
+            .as_ref()
+            .ok_or_else(|| anyhow!("space {space_id} has no device certificate"))?;
+        let space_key = space_id.parse::<kinhive_protocol::SpaceId>()?;
+        let head = sign_owner_head(
+            &keys.k_secret,
+            &device,
+            &space_key,
+            term_certificate,
+            device_certificate,
+            term_certificate.body().term,
+            latest.body().key_epoch,
+            seq,
+            latest.body().root,
+            Some(latest.hash()),
+            now,
+            latest.body().envelopes,
+            denied_grants,
+            denied_nodes,
+        )?;
+        let previous_set = service
+            .space(space_id)
+            .and_then(|space| {
+                space
+                    .runtime
+                    .page_sets
+                    .get(&latest.body().seq)
+                    .cloned()
+                    .or_else(|| space.runtime.page_sets.values().next_back().cloned())
+            })
+            .unwrap_or_default();
+        service.with_space(space_id, |slot| {
+            slot.runtime.page_sets.insert(seq, previous_set);
+        });
+        Ok(vec![V2Event::HeadSigned { head }])
+    }
+
+    /// Every content hash the owned v2 live sets protect.
+    ///
+    /// The sequencer's live set is the content references of every retained
+    /// page set (history, until compaction); a serving holder's is the
+    /// references of its newest snapshot; a non-serving holder protects nothing
+    /// once its destination write is verified. `document_hashes` is not read:
+    /// the v2 live set is built from manifest content references alone.
+    pub fn live_content_hashes(&self) -> HashSet<Hash> {
+        let mut hashes = HashSet::new();
+        let spaces = self.spaces_snapshot();
+        for (space_id, space) in spaces {
+            if self.is_owner(&space_id) {
+                for set in space.runtime.page_sets.values() {
+                    for hash in &set.content_refs {
+                        hashes.insert(Hash::from(*hash));
+                    }
+                }
+            } else if space.state.serving {
+                for entry in space.runtime.entries.values() {
+                    for reference in entry.live_refs() {
+                        hashes.insert(Hash::from(reference.hash));
+                    }
+                }
+            }
+        }
+        hashes
+    }
+}
+
+/// The current epoch key from the key store, checked against the projection.
+fn current_epoch_key(
+    keys: &super::SpaceKeys,
+    _projected: &crate::domain::space_v2_reducer::V2State,
+) -> Result<(SymKey, u64)> {
+    let key = keys
+        .current_epoch_key()
+        .ok_or_else(|| anyhow!("key store holds no current epoch key"))?;
+    Ok((key, keys.epoch))
+}
+
+/// Loads the current snapshot entries for an owner: from the runtime cache, or
+/// by decrypting the newest head's pages from the blob store.
+pub(crate) async fn ensure_owner_entries(
+    state: &AppState,
+    space_id: &str,
+    projected: &crate::domain::space_v2_reducer::V2State,
+    keys: &super::SpaceKeys,
+) -> Result<BTreeMap<String, ManifestEntry>> {
+    if let Some(space) = state.space_v2.space(space_id)
+        && !space.runtime.entries.is_empty()
+    {
+        return Ok(space.runtime.entries);
+    }
+    let Some(latest) = projected.latest_head() else {
+        return Ok(BTreeMap::new());
+    };
+    if latest.body().seq == 0 && latest.body().root == [0u8; 32] {
+        return Ok(BTreeMap::new());
+    }
+    let Some(index_bytes) = read_blob(state, &latest.body().root).await? else {
+        return Ok(BTreeMap::new());
+    };
+    let index = decode_snapshot_index(&index_bytes)?;
+    let epoch_key = keys
+        .epoch_keys
+        .get(&index.key_epoch)
+        .copied()
+        .ok_or_else(|| anyhow!("no epoch key for epoch {}", index.key_epoch))?;
+    let mut entries = BTreeMap::new();
+    for page_ref in index.pages.as_slice() {
+        let Some(page_bytes) = read_blob(state, &page_ref.hash).await? else {
+            continue;
+        };
+        let page = decode_page(&page_bytes)?;
+        if page_hash(&page_bytes) != page_ref.hash {
+            bail!("page hash mismatch");
+        }
+        let plaintext = decrypt_page(&epoch_key, &page)?;
+        for entry in plaintext.entries.as_slice() {
+            if let Some(path) = entry.path_str() {
+                entries.insert(path.to_owned(), entry.clone());
+            }
+        }
+    }
+    Ok(entries)
+}

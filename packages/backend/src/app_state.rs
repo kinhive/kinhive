@@ -68,6 +68,8 @@ pub struct AppState {
     pub space_issuing: Arc<AtomicBool>,
     /// The byte-plane shadow: the target rule observed beside the gate.
     pub space_shadow: crate::space_shadow::SpaceShadow,
+    /// Owned v2 Spaces: manifest log, key service and holder state.
+    pub space_v2: Arc<crate::services::space_v2::SpaceV2Service>,
 }
 
 /// Handles returned from [`crate::create_app`] for graceful shutdown in the caller.
@@ -83,6 +85,8 @@ pub struct ServerHandles {
     pub(crate) blob_reclaim_stall_handle: tokio::task::JoinHandle<()>,
     pub(crate) window_renewal_handle: tokio::task::JoinHandle<()>,
     pub(crate) space_shadow_handle: tokio::task::JoinHandle<()>,
+    pub(crate) v2_sync_handle: tokio::task::JoinHandle<()>,
+    pub(crate) v2_rotation_handle: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl AppState {
@@ -115,6 +119,10 @@ impl ServerHandles {
         self.blob_reclaim_stall_handle.abort();
         self.window_renewal_handle.abort();
         self.space_shadow_handle.abort();
+        self.v2_sync_handle.abort();
+        if let Some(handle) = self.v2_rotation_handle {
+            handle.abort();
+        }
         self.read_sync.stop_all().await;
         self.watchers.stop_all().await;
         let _ = self.iroh_router.shutdown().await;

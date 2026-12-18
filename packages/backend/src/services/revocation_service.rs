@@ -338,6 +338,16 @@ pub async fn revoke_grants(
     events.extend(events_for_grant_removal(removal, &held_trust));
     events.extend(edge_revocations(state, removal).await);
 
+    // Owned v2 Spaces: a Read-revocation rotates the key epoch and its head
+    // lands in this same append as the grant's deny entry (AUTH-050).
+    let (v2_events, v2_updates) =
+        crate::services::space_v2::SpaceV2Service::revocation_events(state, removal)
+            .await
+            .map_err(|e| {
+                AppError::internal(format!("failed to prepare v2 revocation events: {e}"))
+            })?;
+    events.extend(v2_events);
+
     // The grant record closes in the same batch as the `GrantRevoked` that
     // caused it, so the deny entry can never trail the event.
     let closures = grant_closures(state, removal).await;
@@ -353,6 +363,10 @@ pub async fn revoke_grants(
     emit_strict(&state.ticket_store, &events)
         .await
         .map_err(|e| AppError::internal(format!("failed to persist revocation events: {e}")))?;
+
+    for (space_id, updates) in &v2_updates {
+        state.space_v2.apply_projected_events(space_id, updates);
+    }
 
     let now = crate::services::window_service::now_secs();
     for closure in &closures {

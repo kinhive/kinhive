@@ -140,6 +140,12 @@ pub async fn create_invite(
     // The transport ticket is always read-mode: a write capability is an
     // app-level edge, never a namespace secret handed to the joiner.
     let edge_capability = edge_capability.unwrap_or_default();
+    let v2 = state.space_v2.is_v2(space_id).await;
+    if v2 && edge_capability.allows_write() {
+        return Err(AppError::bad_request(
+            "a v2 owned space refuses write invites",
+        ));
+    }
     let issued = share_service::issue_ticket(
         state,
         space_id,
@@ -187,6 +193,7 @@ pub async fn create_invite(
             relay_url,
             direct_addresses,
         }],
+        engine: v2.then(|| "v2".to_owned()),
     };
 
     Ok(CreatedInvite {
@@ -245,6 +252,11 @@ pub async fn redeem_invite(
 
     if nodes.is_empty() {
         return Err(AppError::bad_request("invite contains no source nodes"));
+    }
+
+    if invite.engine.as_deref() == Some("v2") {
+        return crate::services::space_v2::holder::join_v2_space(state, &invite, &nodes, root_path)
+            .await;
     }
 
     // 3. Build a DocTicket with Read capability
