@@ -631,7 +631,20 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
-      # Attestations ride the pushed digest, so they run only where the image
+      # The pushed tag is an OCI index (the platform manifest plus buildx's
+      # provenance manifest), so the build outputs name the platform manifest
+      # inside it. A tag resolves to the index digest and `gh attestation
+      # verify oci://…:<tag>` queries that digest.
+      - name: Resolve Image Index Digests
+        id: index
+        if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        run: |
+          backend=$(docker buildx imagetools inspect "${{ steps.image.outputs.backend }}:${{ steps.image.outputs.sha }}" --format '{{.Manifest.Digest}}')
+          web=$(docker buildx imagetools inspect "${{ steps.image.outputs.web }}:${{ steps.image.outputs.sha }}" --format '{{.Manifest.Digest}}')
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+
+      # Attestations ride the pushed digests, so they run only where the image
       # reaches the registry (default branch).
       - name: Attest Backend Image Provenance
         if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -647,6 +660,22 @@ jobs:
         with:
           subject-name: ${{ steps.image.outputs.web }}
           subject-digest: ${{ steps.push-web.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest Backend Image Index Provenance
+        if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.image.outputs.backend }}
+          subject-digest: ${{ steps.index.outputs.backend }}
+          push-to-registry: true
+
+      - name: Attest Web Image Index Provenance
+        if: matrix.suite == 'docker' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.image.outputs.web }}
+          subject-digest: ${{ steps.index.outputs.web }}
           push-to-registry: true
 
       - name: Tag Images For Compose
