@@ -83,6 +83,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
+          config-file: .github/codeql/codeql-config.yml
 
       - name: Perform CodeQL Analysis
         if: matrix.language != 'rust' || needs.classify.outputs.rust == 'true'
