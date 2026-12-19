@@ -5,7 +5,7 @@ import { t } from "../i18n/index.mts";
  * performs it: the other device is not told and keeps what it already synced
  * (`specs/authorization.md` § "Revocation Boundary", AUTH-042).
  */
-export component RevokeScopeNote() {
+export function RevokeScopeNote() @{
   <p
     class="text-xs text-(--color-text-muted) mt-3"
     data-testid="RevokeScopeNote"

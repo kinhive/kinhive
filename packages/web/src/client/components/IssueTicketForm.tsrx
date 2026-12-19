@@ -2,18 +2,26 @@ import { track } from "ripple";
 import type { Share, MountInfo, TicketConstraint } from "../api-contracts.mts";
 import { resolveMountForPath } from "../utils/mountUtils.mts";
 import { t, tf } from "../i18n/index.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 
 type Props = {
-  shares: Share[];
-  mounts: MountInfo[];
-  onIssueTicket: (shareId: string, mode: "Read" | "Write", expiresAt?: string, constraints?: TicketConstraint[]) => Promise<void>;
+  shares: Reactive<Share[]>;
+  mounts: Reactive<MountInfo[]>;
+  onIssueTicket: (
+    shareId: string,
+    mode: "Read" | "Write",
+    expiresAt?: string,
+    constraints?: TicketConstraint[],
+  ) => Promise<void>;
 };
 
 export type ParsedExpiry =
-  { kind: "none" } | { kind: "valid"; iso: string; ms: number } | {
-    kind: "invalid";
-    message: string;
-  };
+  | { kind: "none" }
+  | { kind: "valid"; iso: string; ms: number }
+  | {
+      kind: "invalid";
+      message: string;
+    };
 
 export function parseTicketExpiry(raw: string, now = Date.now()): ParsedExpiry {
   const trimmed = raw.trim();
@@ -42,16 +50,16 @@ function toDateTimeLocalValue(date: Date): string {
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
-export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
-  let &[shareId] = track("");
-  let &[mode] = track<"Read" | "Write">("Read");
-  let &[expiresAt] = track(
+export function IssueTicketForm({ shares, mounts, onIssueTicket }: Props) @{
+  const shareId = track("");
+  const mode = track<"Read" | "Write">("Read");
+  const expiresAt = track(
     toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000)),
   );
-  let &[reuseMode] = track<"single" | "reusable" | "limited">("single");
-  let &[maxUses] = track(5);
-  let &[error] = track<string | null>(null);
-  let &[isBusy] = track(false);
+  const reuseMode = track<"single" | "reusable" | "limited">("single");
+  const maxUses = track(5);
+  const error = track<string | null>(null);
+  const isBusy = track(false);
 
   function buildConstraints(
     now: number,
@@ -59,10 +67,10 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
   ): TicketConstraint[] {
     const constraints: TicketConstraint[] = [];
 
-    if (reuseMode === "single") {
+    if (reuseMode.value === "single") {
       constraints.push({ type: "max_uses", max: 1 });
-    } else if (reuseMode === "limited") {
-      constraints.push({ type: "max_uses", max: maxUses });
+    } else if (reuseMode.value === "limited") {
+      constraints.push({ type: "max_uses", max: maxUses.value });
     }
     // 'reusable' => no max_uses constraint
 
@@ -75,16 +83,16 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
   }
 
   async function handleIssueTicket() {
-    if (!shareId || isBusy) return;
+    if (!shareId.value || isBusy.value) return;
 
-    const selectedShare = shares.find((s) => s.id === shareId) ?? null;
-    const selectedMount =
-      selectedShare?.rootPath
-        ? resolveMountForPath(selectedShare.rootPath, mounts)
-        : null;
+    const selectedShare =
+      read(shares).find((s) => s.id === shareId.value) ?? null;
+    const selectedMount = selectedShare?.rootPath
+      ? resolveMountForPath(selectedShare.rootPath, read(mounts))
+      : null;
 
-    if (mode === "Write" && selectedMount?.isReadOnly) {
-      error = tf("issue.readOnlyEditError", {
+    if (mode.value === "Write" && selectedMount?.isReadOnly) {
+      error.value = tf("issue.readOnlyEditError", {
         path: selectedShare?.rootPath ?? "",
         target: selectedMount.target,
       });
@@ -92,22 +100,24 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
     }
 
     const now = Date.now();
-    const parsedExpiry = parseTicketExpiry(expiresAt, now);
+    const parsedExpiry = parseTicketExpiry(expiresAt.value, now);
     if (parsedExpiry.kind === "invalid") {
-      error = parsedExpiry.message;
+      error.value = parsedExpiry.message;
       return;
     }
 
     if (
-      reuseMode === "limited" &&
-        (!Number.isInteger(maxUses) || maxUses < 2 || maxUses > 10000)
+      reuseMode.value === "limited" &&
+      (!Number.isInteger(maxUses.value) ||
+        maxUses.value < 2 ||
+        maxUses.value > 10000)
     ) {
-      error = "Maximum uses must be a whole number between 2 and 10000.";
+      error.value = "Maximum uses must be a whole number between 2 and 10000.";
       return;
     }
 
-    error = null;
-    isBusy = true;
+    error.value = null;
+    isBusy.value = true;
     try {
       const expiresAtValue =
         parsedExpiry.kind === "valid" ? parsedExpiry.iso : undefined;
@@ -115,17 +125,24 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
         now,
         parsedExpiry.kind === "valid" ? parsedExpiry.ms : undefined,
       );
-      await onIssueTicket(shareId, mode, expiresAtValue, constraints);
-      shareId = "";
-      mode = "Read";
-      expiresAt = toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000));
-      reuseMode = "single";
-      maxUses = 5;
-      error = null;
+      await onIssueTicket(
+        shareId.value,
+        mode.value,
+        expiresAtValue,
+        constraints,
+      );
+      shareId.value = "";
+      mode.value = "Read";
+      expiresAt.value = toDateTimeLocalValue(
+        new Date(Date.now() + 60 * 60 * 1000),
+      );
+      reuseMode.value = "single";
+      maxUses.value = 5;
+      error.value = null;
     } catch {
       // Error handling done by parent
     } finally {
-      isBusy = false;
+      isBusy.value = false;
     }
   }
 
@@ -138,15 +155,15 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
         <span class="field-label">{t("issue.folder")}</span>
         <select
           class="field-input"
-          value={shareId}
+          value={shareId.value}
           onInput={(e) => {
-            shareId = (e.target as HTMLSelectElement).value;
-            error = null;
+            shareId.value = (e.target as HTMLSelectElement).value;
+            error.value = null;
           }}
-          disabled={isBusy}
+          disabled={isBusy.value}
         >
           <option value="">{t("issue.selectFolder")}</option>
-          for (const s of shares; key s.id) {
+          @for (const s of read(shares); key s.id) {
             <option value={s.id}>{s.name || s.id}</option>
           }
         </select>
@@ -155,12 +172,13 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
         <span class="field-label">{t("issue.accessLevel")}</span>
         <select
           class="field-input"
-          value={mode}
+          value={mode.value}
           onInput={(e) => {
-            mode = (e.target as HTMLSelectElement).value as "Read" | "Write";
-            error = null;
+            mode.value = (e.target as HTMLSelectElement).value as
+              "Read" | "Write";
+            error.value = null;
           }}
-          disabled={isBusy}
+          disabled={isBusy.value}
         >
           <option value="Read">{t("access.view")}</option>
           <option value="Write">{t("access.edit")}</option>
@@ -170,20 +188,20 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
         <span class="field-label">{t("issue.reusePolicy")}</span>
         <select
           class="field-input"
-          value={reuseMode}
+          value={reuseMode.value}
           onInput={(e) => {
-            reuseMode =
-              (e.target as HTMLSelectElement).value as "single" | "reusable" | "limited";
-            error = null;
+            reuseMode.value = (e.target as HTMLSelectElement).value as
+              "single" | "reusable" | "limited";
+            error.value = null;
           }}
-          disabled={isBusy}
+          disabled={isBusy.value}
         >
           <option value="single">{t("reuse.single")}</option>
           <option value="reusable">{t("reuse.reusableUnlimited")}</option>
           <option value="limited">{t("reuse.limited")}</option>
         </select>
       </label>
-      if (reuseMode === "limited") {
+      @if (reuseMode.value === "limited") {
         <label class="space-y-1">
           <span class="field-label">{t("issue.maxUses")}</span>
           <input
@@ -191,12 +209,12 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
             type="number"
             min="2"
             max="10000"
-            value={String(maxUses)}
+            value={String(maxUses.value)}
             onInput={(e) => {
-              maxUses = Number((e.target as HTMLInputElement).value) || 5;
-              error = null;
+              maxUses.value = Number((e.target as HTMLInputElement).value) || 5;
+              error.value = null;
             }}
-            disabled={isBusy}
+            disabled={isBusy.value}
           />
         </label>
       }
@@ -206,29 +224,29 @@ export component IssueTicketForm(&{ shares, mounts, onIssueTicket }: Props) {
           class="field-input"
           type="datetime-local"
           step="60"
-          value={expiresAt}
+          value={expiresAt.value}
           onInput={(e) => {
-            expiresAt = (e.target as HTMLInputElement).value;
-            error = null;
+            expiresAt.value = (e.target as HTMLInputElement).value;
+            error.value = null;
           }}
-          disabled={isBusy}
+          disabled={isBusy.value}
         />
       </label>
     </div>
-    if (error) {
+    @if (error.value) {
       <div
         role="alert"
         class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
       >
-        {error}
+        {error.value}
       </div>
     }
     <button
       class="action-secondary"
       onClick={handleIssueTicket}
-      disabled={isBusy || !shareId}
+      disabled={isBusy.value || !shareId.value}
     >
-      {isBusy ? t("issue.creating") : t("issue.title")}
+      {isBusy.value ? t("issue.creating") : t("issue.title")}
     </button>
   </div>
 }

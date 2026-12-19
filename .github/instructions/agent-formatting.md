@@ -71,21 +71,23 @@ This file defines formatting and linting standards that the AI agent should foll
 
 1. **Prettier formatting** — Use `pnpm exec prettier --write 'packages/web/src/**/*.tsrx'`
 2. **ESLint** — Use `@tsrx/eslint-plugin` + `@tsrx/eslint-parser`
-3. **Lazy destructuring for tracked state**:
+3. **Tracked state and props (Ripple 0.6 / TSRX 0.7)**:
 
    ```tsrx
    // ✅ Correct — component state
+   const count = track(0);
+   count.value = count.value + 1;
+
+   // ✅ Correct — component props; live values arrive as Reactive<T>
+   export function Foo({ name, onClick }: { name: Reactive<string>; onClick: () => void }) @{
+     <button onClick={onClick}>{read(name)}</button>
+   }
+
+   // ✅ Correct — hook getter read inside a reactive scope
+   const shares = track(() => useShares().shares);
+
+   // ❌ Incorrect — lazy destructuring was removed in Ripple 0.6
    let &[count] = track(0);
-   count = count + 1;
-
-   // ✅ Correct — component props
-   export component Foo(&{ name, onClick }: { name: string; onClick: () => void })
-
-   // ✅ Correct — hook consumers
-   const &{ shares, loading } = useShares();
-
-   // ❌ Incorrect — old @ syntax (removed in 0.3.42)
-   if (@isVisible) { ... }
    ```
 
 ## Files Requiring Formatting
