@@ -2,24 +2,29 @@ import type { Share } from "../api-contracts.mts";
 import { track } from "ripple";
 import { t } from "../i18n/index.mts";
 import { shortId } from "../utils/formatters.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 
-export component ShareCard(&{
+export function ShareCard({
   share,
   conflictCount,
   onViewDetails,
 }: {
-  share: Share;
-  conflictCount?: number;
+  share: Reactive<Share>;
+  conflictCount?: Reactive<number | undefined>;
   onViewDetails: () => void;
-}) {
-  let &[copiedId] = track(false);
+}) @{
+  const copiedId = track(false);
+
+  function count(): number {
+    return read(conflictCount) ?? 0;
+  }
 
   async function copyShareId() {
     try {
-      await navigator.clipboard.writeText(share.id);
-      copiedId = true;
+      await navigator.clipboard.writeText(read(share).id);
+      copiedId.value = true;
       setTimeout(() => {
-        copiedId = false;
+        copiedId.value = false;
       }, 2000);
     } catch (e) {
       console.error("Failed to copy", e);
@@ -34,46 +39,46 @@ export component ShareCard(&{
         <div class="flex items-center gap-3 mb-1.5">
           <h3
             class="text-lg font-semibold text-(--color-text-heading) leading-snug truncate"
-            title={share.name || t("card.unnamed")}
+            title={read(share).name || t("card.unnamed")}
           >
-            {share.name || t("card.unnamed")}
+            {read(share).name || t("card.unnamed")}
           </h3>
           <div class="flex gap-2 shrink-0">
             <span
               class={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                share.capability === "Write"
+                read(share).capability === "Write"
                   ? "bg-(--color-success-bg) text-(--color-success) border-(--color-success-border)"
                   : "bg-(--color-secondary-bg) text-(--color-text-nav) border-(--color-border-strong)"
               }`}
             >
-              {share.capability === "Write"
+              {read(share).capability === "Write"
                 ? t("access.edit")
                 : t("access.view")}
             </span>
-            if (conflictCount != null && conflictCount > 0) {
+            @if (count() > 0) {
               <span
                 class="px-2 py-0.5 rounded text-[10px] font-bold border bg-(--color-danger-bg) text-(--color-danger) border-(--color-danger-border)"
-                title={`${conflictCount} ${
-                  conflictCount === 1 ? t("conflict.one") : t("conflict.many")
+                title={`${count()} ${
+                  count() === 1 ? t("conflict.one") : t("conflict.many")
                 }`}
               >
-                {`${conflictCount} ${
-                  conflictCount === 1 ? t("conflict.one") : t("conflict.many")
+                {`${count()} ${
+                  count() === 1 ? t("conflict.one") : t("conflict.many")
                 }`}
               </span>
             }
           </div>
         </div>
 
-        if (share.rootPath) {
+        @if (read(share).rootPath) {
           <p class="text-xs text-(--color-text-muted) wrap-anywhere mb-2">
-            {`${t("card.root")} ${share.rootPath}`}
+            {`${t("card.root")} ${read(share).rootPath}`}
           </p>
         }
 
         <div class="flex items-center gap-2 min-w-0 mb-2">
           <code class="mono-truncate text-xs text-(--color-text-muted)">
-            {shortId(share.id)}
+            {shortId(read(share).id)}
           </code>
           <button
             class="btn btn-ghost text-xs"
@@ -82,7 +87,7 @@ export component ShareCard(&{
               copyShareId();
             }}
           >
-            {copiedId ? t("details.copied") : t("details.copyId")}
+            {copiedId.value ? t("details.copied") : t("details.copyId")}
           </button>
         </div>
       </div>

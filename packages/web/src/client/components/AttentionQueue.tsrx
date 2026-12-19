@@ -3,6 +3,7 @@ import type {
   AttentionQueue as Queue,
 } from "../home/attentionQueue.mts";
 import { t, tf } from "../i18n/index.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 
 /**
  * What needs attention, above the folder list.
@@ -51,15 +52,15 @@ function overflowLine(overflow: number): string {
   return tf("attention.more", { count: overflow });
 }
 
-export component AttentionQueue(&{
+export function AttentionQueue({
   queue,
   onOpenFolder,
   onShowInvites,
 }: {
-  queue: Queue;
+  queue: Reactive<Queue>;
   onOpenFolder: (shareId: string) => void;
   onShowInvites: () => void;
-}) {
+}) @{
   function run(item: AttentionItem) {
     if (item.action === "show") {
       onShowInvites();
@@ -68,7 +69,7 @@ export component AttentionQueue(&{
     if (item.shareId) onOpenFolder(item.shareId);
   }
 
-  if (queue.total > 0) {
+  @if (read(queue).total > 0) {
     <section
       class="panel p-4 md:p-5 space-y-3"
       aria-labelledby="attention-heading"
@@ -87,12 +88,12 @@ export component AttentionQueue(&{
           aria-live="polite"
           data-testid="AttentionCount"
         >
-          {summaryLine(queue.total)}
+          {summaryLine(read(queue).total)}
         </span>
       </div>
 
       <ul class="space-y-2">
-        for (const item of queue.items; key item.key) {
+        @for (const item of read(queue).items; key item.key) {
           <li
             class="action-row flex-wrap sm:flex-nowrap gap-2"
             data-kind={item.kind}
@@ -104,10 +105,8 @@ export component AttentionQueue(&{
               <p class="text-xs text-(--color-text-muted) wrap-anywhere">
                 {folderLine(item)}
               </p>
-              if (item.detail) {
-                <p
-                  class="text-xs text-(--color-text-secondary) wrap-anywhere mt-1"
-                >
+              @if (item.detail) {
+                <p class="text-xs text-(--color-text-secondary) wrap-anywhere mt-1">
                   {item.detail}
                 </p>
               }
@@ -123,9 +122,9 @@ export component AttentionQueue(&{
         }
       </ul>
 
-      if (queue.overflow > 0) {
+      @if (read(queue).overflow > 0) {
         <p class="text-xs text-(--color-text-muted)">
-          {overflowLine(queue.overflow)}
+          {overflowLine(read(queue).overflow)}
         </p>
       }
     </section>

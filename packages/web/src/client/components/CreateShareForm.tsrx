@@ -2,59 +2,60 @@ import { track } from "ripple";
 import type { MountInfo } from "../api-contracts.mts";
 import { getReadOnlyMountError } from "../utils/mountUtils.mts";
 import { t } from "../i18n/index.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 import { Modal } from "./Modal.tsrx";
 import { MountQuickSelect } from "./MountQuickSelect.tsrx";
 
 type Props = {
-  isOpen: boolean;
-  mounts: MountInfo[];
+  isOpen: Reactive<boolean>;
+  mounts: Reactive<MountInfo[]>;
   /** Devices that receive access to every new Space, by display name. */
-  autoGrantPeers: string[];
+  autoGrantPeers: Reactive<string[]>;
   onClose: () => void;
   onCreateShare: (name: string, rootPath?: string) => Promise<void>;
   onPickPath?: () => Promise<string | undefined>;
 };
 
-export component CreateShareForm(&{
+export function CreateShareForm({
   isOpen,
   mounts,
   autoGrantPeers,
   onClose,
   onCreateShare,
   onPickPath,
-}: Props) {
-  let &[name] = track("");
-  let &[rootPath] = track("");
-  let &[validationError] = track<string | null>(null);
-  let &[isBusy] = track(false);
+}: Props) @{
+  const name = track("");
+  const rootPath = track("");
+  const validationError = track<string | null>(null);
+  const isBusy = track(false);
 
   async function handleCreate() {
-    const trimmedName = name.trim();
-    const trimmedPath = rootPath.trim();
+    const trimmedName = name.value.trim();
+    const trimmedPath = rootPath.value.trim();
     if (!trimmedName || !trimmedPath) {
       if (!trimmedPath) {
-        validationError = t("share.pathRequired");
+        validationError.value = t("share.pathRequired");
       }
       return;
     }
 
-    const error = getReadOnlyMountError(trimmedPath, mounts, "source");
+    const error = getReadOnlyMountError(trimmedPath, read(mounts), "source");
     if (error) {
-      validationError = error;
+      validationError.value = error;
       return;
     }
 
-    validationError = null;
-    isBusy = true;
+    validationError.value = null;
+    isBusy.value = true;
     try {
       await onCreateShare(trimmedName, trimmedPath);
-      name = "";
-      rootPath = "";
-      validationError = null;
+      name.value = "";
+      rootPath.value = "";
+      validationError.value = null;
     } catch (e) {
       // Error handling is done by parent
     } finally {
-      isBusy = false;
+      isBusy.value = false;
     }
   }
 
@@ -62,25 +63,30 @@ export component CreateShareForm(&{
     if (!onPickPath) return;
     const selectedPath = await onPickPath();
     if (selectedPath) {
-      rootPath = selectedPath;
-      validationError = null;
+      rootPath.value = selectedPath;
+      validationError.value = null;
     }
   }
 
-  <Modal title={t("share.title")} {isOpen} {onClose} busy={isBusy}>
+  <Modal
+    title={t("share.title")}
+    isOpen={isOpen}
+    onClose={onClose}
+    busy={isBusy}
+  >
     <div class="space-y-4">
       <label class="space-y-1 block">
         <span class="field-label field-required">{t("field.name")}</span>
         <input
           class="field-input"
           type="text"
-          value={name}
+          value={name.value}
           aria-required="true"
           onInput={(e) => {
-            name = (e.target as HTMLInputElement).value;
+            name.value = (e.target as HTMLInputElement).value;
           }}
           placeholder={t("share.namePlaceholder")}
-          disabled={isBusy}
+          disabled={isBusy.value}
         />
       </label>
 
@@ -90,19 +96,19 @@ export component CreateShareForm(&{
           <input
             class="field-input"
             type="text"
-            value={rootPath}
+            value={rootPath.value}
             aria-required="true"
             onInput={(e) => {
-              rootPath = (e.target as HTMLInputElement).value;
-              validationError = null;
+              rootPath.value = (e.target as HTMLInputElement).value;
+              validationError.value = null;
             }}
             placeholder={t("share.pathPlaceholder")}
-            disabled={isBusy}
+            disabled={isBusy.value}
           />
           <button
             class="action-secondary"
             onClick={pickPath}
-            disabled={isBusy || !onPickPath}
+            disabled={isBusy.value || !onPickPath}
           >
             {t("action.choose")}
           </button>
@@ -110,24 +116,22 @@ export component CreateShareForm(&{
       </label>
 
       <MountQuickSelect
-        {mounts}
+        mounts={mounts}
         onSelectPath={(path) => {
-          rootPath = path;
-          validationError = null;
+          rootPath.value = path;
+          validationError.value = null;
         }}
       />
 
-      if (autoGrantPeers.length > 0) {
+      @if (read(autoGrantPeers).length > 0) {
         <p class="text-xs text-(--color-text-secondary)">
-          {`${t("share.autoGrantTo")} ${autoGrantPeers.join(", ")}`}
+          {`${t("share.autoGrantTo")} ${read(autoGrantPeers).join(", ")}`}
         </p>
       }
 
-      if (validationError) {
-        <div
-          class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
-        >
-          {validationError}
+      @if (validationError.value) {
+        <div class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)">
+          {validationError.value}
         </div>
       }
 
@@ -135,11 +139,17 @@ export component CreateShareForm(&{
         <button
           class="action-primary"
           onClick={handleCreate}
-          disabled={isBusy || !name.trim() || !rootPath.trim()}
+          disabled={
+            isBusy.value || !name.value.trim() || !rootPath.value.trim()
+          }
         >
-          {isBusy ? t("share.creating") : t("share.submit")}
+          {isBusy.value ? t("share.creating") : t("share.submit")}
         </button>
-        <button class="action-secondary" onClick={onClose} disabled={isBusy}>
+        <button
+          class="action-secondary"
+          onClick={onClose}
+          disabled={isBusy.value}
+        >
           {t("action.cancel")}
         </button>
       </div>

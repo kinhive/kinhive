@@ -6,27 +6,28 @@ import {
   saveBlob,
 } from "../utils/diagnosticsExport.mts";
 import { isDirectoryMount } from "../utils/mountUtils.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 
-export component SettingsTab(&{
+export function SettingsTab({
   mounts,
   mountsLoading,
   mountsError,
 }: {
-  mounts: MountInfo[];
-  mountsLoading: boolean;
-  mountsError: string | null;
-}) {
-  const locations = mounts.filter(isDirectoryMount);
-  let &[exportState] = track<"idle" | "saving" | "saved" | "failed">("idle");
+  mounts: Reactive<MountInfo[]>;
+  mountsLoading: Reactive<boolean>;
+  mountsError: Reactive<string | null>;
+}) @{
+  const locations = read(mounts).filter(isDirectoryMount);
+  const exportState = track<"idle" | "saving" | "saved" | "failed">("idle");
 
   async function exportDiagnostics() {
-    exportState = "saving";
+    exportState.value = "saving";
     try {
       const bundle = await fetchDiagnosticsBundle();
       saveBlob(bundle.blob, bundle.filename);
-      exportState = "saved";
+      exportState.value = "saved";
     } catch {
-      exportState = "failed";
+      exportState.value = "failed";
     }
   }
 
@@ -35,28 +36,27 @@ export component SettingsTab(&{
       <h2 class="text-lg font-semibold text-(--color-text-heading)">
         {t("settings.locations")}
       </h2>
-      if (mountsLoading) {
+      @if (read(mountsLoading)) {
         <p class="text-sm text-(--color-text-muted)">
           {t("storage.inspecting")}
         </p>
-      } else if (mountsError) {
-        <p class="text-sm text-rose-700">{mountsError}</p>
-      } else if (locations.length === 0) {
+      } @else if (read(mountsError)) {
+        <p class="text-sm text-rose-700">{read(mountsError)}</p>
+      } @else if (locations.length === 0) {
         <p class="text-sm text-(--color-text-muted)">{t("storage.empty")}</p>
-      } else {
+      } @else {
         <div class="space-y-2">
-          for (const mount of locations; key `${mount.source}-${mount.target}`) {
+          @for (
+            const mount of locations;
+            key `${mount.source}-${mount.target}`
+          ) {
             <div class="action-row">
               <div class="min-w-0">
-                <p
-                  class="text-sm font-semibold text-(--color-text-heading) truncate"
-                >
+                <p class="text-sm font-semibold text-(--color-text-heading) truncate">
                   {mount.target}
                 </p>
                 <details>
-                  <summary
-                    class="min-h-11 flex items-center text-xs font-semibold text-(--color-text-muted) cursor-pointer"
-                  >
+                  <summary class="min-h-11 flex items-center text-xs font-semibold text-(--color-text-muted) cursor-pointer">
                     {t("device.tech")}
                   </summary>
                   <p class="text-xs text-(--color-text-muted) break-all">
@@ -91,16 +91,16 @@ export component SettingsTab(&{
       <button
         type="button"
         class="action-secondary"
-        disabled={exportState === "saving"}
+        disabled={exportState.value === "saving"}
         onClick={exportDiagnostics}
       >
         {t("settings.exportDiagnostics")}
       </button>
-      if (exportState === "saved") {
+      @if (exportState.value === "saved") {
         <p class="text-sm text-(--color-text-muted)">
           {t("settings.exportSaved")}
         </p>
-      } else if (exportState === "failed") {
+      } @else if (exportState.value === "failed") {
         <p class="text-sm text-rose-700">{t("settings.exportFailed")}</p>
       }
     </div>

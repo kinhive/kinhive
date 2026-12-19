@@ -103,10 +103,10 @@ export interface HomeSummary {
   degraded: boolean;
   refresh: () => Promise<void>;
   /**
- * Re-read the peer list without waiting for the next fast tick. A peer
- * mutation changes the list the tab renders, and the fast poll is paused
- * while the People tab is open, so the mutation has to ask for the re-read.
- */
+   * Re-read the peer list without waiting for the next fast tick. A peer
+   * mutation changes the list the tab renders, and the fast poll is paused
+   * while the People tab is open, so the mutation has to ask for the re-read.
+   */
   refreshPeers: () => Promise<void>;
   setActive: (active: boolean) => void;
 }
@@ -133,10 +133,10 @@ export function useHomeSummary(): HomeSummary {
   let sweepCursor = 0;
 
   /**
- * Apply one settled peer read to the tracks the People tab renders. Shared
- * by the fast tick and the post-mutation re-read so both report the same
- * loading and error state.
- */
+   * Apply one settled peer read to the tracks the People tab renders. Shared
+   * by the fast tick and the post-mutation re-read so both report the same
+   * loading and error state.
+   */
   function applyPeers(result: PromiseSettledResult<PeerSession[]>): void {
     if (result.status === "fulfilled") {
       peers.value = result.value;
@@ -148,11 +148,11 @@ export function useHomeSummary(): HomeSummary {
   }
 
   /**
- * Re-read the peer list on demand. A revoke changes the list the People tab
- * renders, and the fast poll is paused while that tab is open, so the
- * mutation has to ask for the re-read instead of waiting for a tick that
- * will not come.
- */
+   * Re-read the peer list on demand. A revoke changes the list the People tab
+   * renders, and the fast poll is paused while that tab is open, so the
+   * mutation has to ask for the re-read instead of waiting for a tick that
+   * will not come.
+   */
   async function refreshPeers(): Promise<void> {
     try {
       applyPeers({
@@ -165,10 +165,10 @@ export function useHomeSummary(): HomeSummary {
   }
 
   /**
- * Fast tier. Returns `true` when the set of folders changed, which is the
- * signal the polling task uses to sweep immediately instead of waiting a
- * whole slow interval.
- */
+   * Fast tier. Returns `true` when the set of folders changed, which is the
+   * signal the polling task uses to sweep immediately instead of waiting a
+   * whole slow interval.
+   */
   async function refreshFast(): Promise<boolean> {
     const previousIds = shares.value.map((share) => share.id).join(",");
     const [info, peerList, events, shareList] = await Promise.allSettled([
@@ -213,25 +213,26 @@ export function useHomeSummary(): HomeSummary {
     ]);
     if (issued.status === "fulfilled") issuedTickets.value = issued.value;
     if (joined.status === "fulfilled") joinedTickets.value = joined.value;
-    ticketsError.value = issued.status === "rejected"
-      ? (issued.reason as Error).message
-      : joined.status === "rejected"
-        ? (joined.reason as Error).message
-        : null;
+    ticketsError.value =
+      issued.status === "rejected"
+        ? (issued.reason as Error).message
+        : joined.status === "rejected"
+          ? (joined.reason as Error).message
+          : null;
   }
 
   /**
- * Peers, then progress only when the folder reports a state that has a
- * snapshot worth reading, then conflicts.
- *
- * A share's progress snapshot exists only while it is syncing (SYNC-014), so
- * asking for every folder would 404 on every idle one. `/api/sharePeers`
- * derives its `syncState` from that same snapshot, which makes it the cheap
- * gate: `idle` means no snapshot at all, and `completed` means a snapshot
- * with nothing left to report. Only `syncing` and `error` carry a state the
- * queue can act on. Conflicts are always fetched: they outlive a stopped
- * sync and they are the row that has to reach the home page.
- */
+   * Peers, then progress only when the folder reports a state that has a
+   * snapshot worth reading, then conflicts.
+   *
+   * A share's progress snapshot exists only while it is syncing (SYNC-014), so
+   * asking for every folder would 404 on every idle one. `/api/sharePeers`
+   * derives its `syncState` from that same snapshot, which makes it the cheap
+   * gate: `idle` means no snapshot at all, and `completed` means a snapshot
+   * with nothing left to report. Only `syncing` and `error` carry a state the
+   * queue can act on. Conflicts are always fetched: they outlive a stopped
+   * sync and they are the row that has to reach the home page.
+   */
   async function sweepFolder(shareId: string): Promise<void> {
     const [peerResult, conflictResult] = await Promise.allSettled([
       apiDataClient.listSharePeers(shareId),
@@ -253,9 +254,9 @@ export function useHomeSummary(): HomeSummary {
 
     const actionable =
       peerResult.status === "fulfilled" &&
-        peerResult.value.some(
-          (peer) => peer.syncState === "syncing" || peer.syncState === "error",
-        );
+      peerResult.value.some(
+        (peer) => peer.syncState === "syncing" || peer.syncState === "error",
+      );
     if (!actionable) return;
 
     try {
@@ -313,19 +314,27 @@ export function useHomeSummary(): HomeSummary {
   }
 
   effect(() => {
-    return startPolling(async () => {
-      if (!active.value || isHidden()) return;
-      // A folder appearing or disappearing changes what the queue can
-      // report, so the sweep runs now rather than a slow interval later.
-      if (await refreshFast()) await refreshSlow();
-    }, FAST_INTERVAL_MS, { pauseWhenHidden: false }); // running under automation so a test can observe the pause itself. // The store owns its own visibility gate: the shared poller keeps
+    return startPolling(
+      async () => {
+        if (!active.value || isHidden()) return;
+        // A folder appearing or disappearing changes what the queue can
+        // report, so the sweep runs now rather than a slow interval later.
+        if (await refreshFast()) await refreshSlow();
+      },
+      FAST_INTERVAL_MS,
+      { pauseWhenHidden: false },
+    ); // running under automation so a test can observe the pause itself. // The store owns its own visibility gate: the shared poller keeps
   });
 
   effect(() => {
-    return startPolling(async () => {
-      if (!active.value || isHidden()) return;
-      await refreshSlow();
-    }, SLOW_INTERVAL_MS, { pauseWhenHidden: false });
+    return startPolling(
+      async () => {
+        if (!active.value || isHidden()) return;
+        await refreshSlow();
+      },
+      SLOW_INTERVAL_MS,
+      { pauseWhenHidden: false },
+    );
   });
 
   return {

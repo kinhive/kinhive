@@ -42,80 +42,109 @@ function pageError(
   return sharesError ?? actionError ?? "";
 }
 
-export component App() {
+export function App() @{
   // `useHomeSummary` owns every home-page poll (folder list, node, peers,
   // activity, invites and the per-folder sweep), so the per-domain hooks run
   // with `poll: false` and keep only their mutations.
-  const &{
-    shares,
-    orderedShares,
-    sharesError,
-    nodeInfo,
-    nodeInfoError,
-    activity,
-    activityError,
-    peers,
-    peersLoading,
-    peersError,
-    issuedTickets,
-    joinedTickets,
-    ticketsError,
-    peersByShare,
-    progressByShare,
-    queue,
-    lastSyncedAt,
-    refresh: refreshSummary,
-    refreshPeers: refreshSummaryPeers,
-    setActive: setSummaryActive,
-  } = useHomeSummary();
-  const &{ lastError: actionError, createShare, joinShare } = useShares({
-    poll: false,
-  });
-  const &{ mounts, mountsLoading, mountsError } = useMounts();
-  const &{ refreshTickets, revokeIssuedTicket } = useTickets({ poll: false });
-  const &{
-    peersError: peersActionError,
-    trustPeers,
+  const summary = useHomeSummary();
+  const sharesHook = useShares({ poll: false });
+  const mountsHook = useMounts();
+  const ticketsHook = useTickets({ poll: false });
+  const peersHook = usePeers({ poll: false });
+
+  const refreshSummary = summary.refresh;
+  const refreshSummaryPeers = summary.refreshPeers;
+  const setSummaryActive = summary.setActive;
+  const { createShare, joinShare } = sharesHook;
+  const { refreshTickets, revokeIssuedTicket } = ticketsHook;
+  const {
     refreshTrustPeers,
     revokePeer,
     renamePeer,
     setNewSpaceDefault,
     revokeTrustBundle,
-  } = usePeers({
-    poll: false,
-  });
+  } = peersHook;
 
-  let &[activeTab] = track<WorkspaceTab>("status");
-  let &[selectedShareId] = track<string | null>(null);
-  let &[createModalOpen] = track(false);
-  let &[joinModalOpen] = track(false);
-  let &[isNavOpen] = track(false);
-  let &[menuButtonEl] = track<HTMLButtonElement | null>(null);
-  let &[mainEl] = track<HTMLElement | null>(null);
+  const shares = track(() => summary.shares);
+  const orderedShares = track(() => summary.orderedShares);
+  const sharesError = track(() => summary.sharesError);
+  const nodeInfo = track(() => summary.nodeInfo);
+  const nodeInfoError = track(() => summary.nodeInfoError);
+  const activity = track(() => summary.activity);
+  const activityError = track(() => summary.activityError);
+  const peers = track(() => summary.peers);
+  const peersLoading = track(() => summary.peersLoading);
+  const peersError = track(() => summary.peersError);
+  const issuedTickets = track(() => summary.issuedTickets);
+  const joinedTickets = track(() => summary.joinedTickets);
+  const ticketsError = track(() => summary.ticketsError);
+  const peersByShare = track(() => summary.peersByShare);
+  const progressByShare = track(() => summary.progressByShare);
+  const queue = track(() => summary.queue);
+  const lastSyncedAt = track(() => summary.lastSyncedAt);
+
+  const actionError = track(() => sharesHook.lastError);
+  const mounts = track(() => mountsHook.mounts);
+  const mountsLoading = track(() => mountsHook.mountsLoading);
+  const mountsError = track(() => mountsHook.mountsError);
+  const trustPeers = track(() => peersHook.trustPeers);
+  const peersActionError = track(() => peersHook.peersError);
+  const peersTabError = track(() => peersError.value ?? peersActionError.value);
+  const pageErrorText = track(() =>
+    pageError(sharesError.value, actionError.value),
+  );
+  const autoGrantPeers = track(() =>
+    trustPeers.value
+      .filter((row) => row.includeInNewSpaces)
+      .map((row) => {
+        const peer = peers.value.find(
+          (entry) => entry.peerId === row.granteeNodeId,
+        );
+        return peer?.displayName ?? shortPeerId(row.granteeNodeId);
+      }),
+  );
+  const shareNames = track(() =>
+    Object.fromEntries(
+      shares.value
+        .filter((share) => (share.name ?? "").length > 0)
+        .map((share) => [share.id, share.name as string]),
+    ),
+  );
+
+  const activeTab = track<WorkspaceTab>("status");
+  const selectedShareId = track<string | null>(null);
+  const activeShareId = track(() => selectedShareId.value ?? "");
+  const createModalOpen = track(false);
+  const joinModalOpen = track(false);
+  const isNavOpen = track(false);
+  const menuButtonEl = track<HTMLButtonElement | null>(null);
+  const mainEl = track<HTMLElement | null>(null);
 
   function toggleNav() {
-    isNavOpen = !isNavOpen;
+    isNavOpen.value = !isNavOpen.value;
   }
 
   function closeNav() {
-    isNavOpen = false;
-    menuButtonEl?.focus();
+    isNavOpen.value = false;
+    menuButtonEl.value?.focus();
   }
 
   effect(() => {
-    mainEl?.toggleAttribute("inert", isNavOpen);
+    mainEl.value?.toggleAttribute("inert", isNavOpen.value);
   });
 
   // Only the two tabs that read the summary keep its polls running; a user
   // sitting on Settings should not pay for a folder sweep.
   effect(() => {
-    setSummaryActive(activeTab === "status" || activeTab === "network");
+    setSummaryActive(
+      activeTab.value === "status" || activeTab.value === "network",
+    );
   });
 
   // The peers tab and the create dialog both read the per-peer trust view: the granted Spaces,
   // their bundles and which devices a new Space is granted to automatically.
   effect(() => {
-    if (activeTab === "people" || activeTab === "status") {
+    if (activeTab.value === "people" || activeTab.value === "status") {
       void refreshTrustPeers();
     }
   });
@@ -123,7 +152,7 @@ export component App() {
   effect(() => {
     const query = window.matchMedia("(min-width: 1024px)");
     const resetDrawer = () => {
-      isNavOpen = false;
+      isNavOpen.value = false;
     };
     query.addEventListener("change", resetDrawer);
     return () => {
@@ -142,8 +171,8 @@ export component App() {
       queryKey: [...queryKeys.mounts()],
     });
     await refreshSummary();
-    createModalOpen = false;
-    activeTab = "folders";
+    createModalOpen.value = false;
+    activeTab.value = "folders";
   }
 
   async function onJoin(ticket: string, rootPath?: string) {
@@ -153,125 +182,127 @@ export component App() {
     });
     await refreshTickets();
     await refreshSummary();
-    activeTab = "shared";
+    activeTab.value = "shared";
   }
 
   <div class="min-h-screen">
     <AppHeader
-      {isNavOpen}
+      isNavOpen={isNavOpen}
       onToggleNav={toggleNav}
       onShare={() => {
-        createModalOpen = true;
+        createModalOpen.value = true;
       }}
       onJoin={() => {
-        joinModalOpen = true;
+        joinModalOpen.value = true;
       }}
-      {nodeInfo}
+      nodeInfo={nodeInfo}
       menuButtonRef={(el: HTMLButtonElement | null) => {
-        menuButtonEl = el;
+        menuButtonEl.value = el;
       }}
     />
 
     <PrimaryActionFab
       onShare={() => {
-        createModalOpen = true;
+        createModalOpen.value = true;
       }}
       onJoin={() => {
-        joinModalOpen = true;
+        joinModalOpen.value = true;
       }}
     />
 
-    <div
-      class="max-w-350 mx-auto p-4 md:p-8 flex flex-col lg:flex-row lg:items-start gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)]"
-    >
+    <div class="max-w-350 mx-auto p-4 md:p-8 flex flex-col lg:flex-row lg:items-start gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)]">
       <AppNav
         items={NAV_ITEMS}
         active={activeTab}
         isOpen={isNavOpen}
         onSelect={(tab) => {
-          activeTab = tab;
+          activeTab.value = tab;
         }}
         onClose={closeNav}
       />
 
       <main
         ref={(el: HTMLElement | null) => {
-          mainEl = el;
+          mainEl.value = el;
         }}
         class="flex-1 min-w-0 flex items-start gap-4 md:gap-6"
       >
         <section class="flex-1 min-w-0 max-w-[960px] space-y-3">
-          if (pageError(sharesError, actionError)) {
-            <ErrorDisplay error={pageError(sharesError, actionError)} />
+          @if (pageErrorText.value) {
+            <ErrorDisplay error={pageErrorText} />
           }
 
-          if (activeTab === "status") {
-            <OverviewTab
-              shares={orderedShares}
-              {nodeInfo}
-              {nodeInfoError}
-              {issuedTickets}
-              {queue}
-              {peersByShare}
-              {lastSyncedAt}
-              onShowAllFolders={() => {
-                activeTab = "folders";
-              }}
-              onOpenFolder={(shareId) => {
-                selectedShareId = shareId;
-              }}
-              onShowInvites={() => {
-                activeTab = "links";
-              }}
-              onShowNetwork={() => {
-                activeTab = "network";
-              }}
-              onShareFolder={() => {
-                createModalOpen = true;
-              }}
-              onAddFromLink={() => {
-                joinModalOpen = true;
-              }}
-            />
-            <div data-testid="ActivityCard" class="xl:hidden">
-              <ActivityStream {activity} {activityError} />
-            </div>
+          @if (activeTab.value === "status") {
+            <>
+              <OverviewTab
+                shares={orderedShares}
+                nodeInfo={nodeInfo}
+                nodeInfoError={nodeInfoError}
+                issuedTickets={issuedTickets}
+                queue={queue}
+                peersByShare={peersByShare}
+                lastSyncedAt={lastSyncedAt}
+                onShowAllFolders={() => {
+                  activeTab.value = "folders";
+                }}
+                onOpenFolder={(shareId) => {
+                  selectedShareId.value = shareId;
+                }}
+                onShowInvites={() => {
+                  activeTab.value = "links";
+                }}
+                onShowNetwork={() => {
+                  activeTab.value = "network";
+                }}
+                onShareFolder={() => {
+                  createModalOpen.value = true;
+                }}
+                onAddFromLink={() => {
+                  joinModalOpen.value = true;
+                }}
+              />
+              <div data-testid="ActivityCard" class="xl:hidden">
+                <ActivityStream
+                  activity={activity}
+                  activityError={activityError}
+                />
+              </div>
+            </>
           }
 
-          if (activeTab === "folders") {
+          @if (activeTab.value === "folders") {
             <ShareList
-              {shares}
-              lastError={pageError(sharesError, actionError)}
+              shares={shares}
+              lastError={pageErrorText}
               onSelectShare={(shareId) => {
-                selectedShareId = shareId;
+                selectedShareId.value = shareId;
               }}
             />
           }
 
-          if (activeTab === "links") {
+          @if (activeTab.value === "links") {
             <TicketsTab
-              {issuedTickets}
-              {ticketsError}
-              {shares}
+              issuedTickets={issuedTickets}
+              ticketsError={ticketsError}
+              shares={shares}
               onRevokeTicket={revokeIssuedTicket}
             />
           }
 
-          if (activeTab === "shared") {
-            <SharedWithMeTab {joinedTickets} {ticketsError} />
+          @if (activeTab.value === "shared") {
+            <SharedWithMeTab
+              joinedTickets={joinedTickets}
+              ticketsError={ticketsError}
+            />
           }
 
-          if (activeTab === "people") {
+          @if (activeTab.value === "people") {
             <PeersTab
-              {peers}
-              {peersLoading}
-              {trustPeers}
-              shareNames={Object.fromEntries(
-                shares.filter((share) => (share.name ?? "").length > 0).map(
-                  (share) => [share.id, share.name as string],
-                ),
-              )}
-              peersError={peersError ?? peersActionError}
+              peers={peers}
+              peersLoading={peersLoading}
+              trustPeers={trustPeers}
+              shareNames={shareNames}
+              peersError={peersTabError}
               onRevokePeer={async (peerId: string) => {
                 await revokePeer(peerId);
                 await refreshSummaryPeers();
@@ -285,21 +316,25 @@ export component App() {
             />
           }
 
-          if (activeTab === "network") {
+          @if (activeTab.value === "network") {
             <NetworkView
               shares={orderedShares}
-              {joinedTickets}
-              {activity}
-              {peersByShare}
-              {progressByShare}
+              joinedTickets={joinedTickets}
+              activity={activity}
+              peersByShare={peersByShare}
+              progressByShare={progressByShare}
               onOpenFolder={(shareId) => {
-                selectedShareId = shareId;
+                selectedShareId.value = shareId;
               }}
             />
           }
 
-          if (activeTab === "storage") {
-            <SettingsTab {mounts} {mountsLoading} {mountsError} />
+          @if (activeTab.value === "storage") {
+            <SettingsTab
+              mounts={mounts}
+              mountsLoading={mountsLoading}
+              mountsError={mountsError}
+            />
           }
         </section>
 
@@ -307,22 +342,17 @@ export component App() {
           data-testid="ActivityRail"
           class="hidden xl:block w-[320px] shrink-0"
         >
-          <ActivityStream {activity} {activityError} />
+          <ActivityStream activity={activity} activityError={activityError} />
         </div>
       </main>
     </div>
 
     <CreateShareForm
       isOpen={createModalOpen}
-      {mounts}
-      autoGrantPeers={trustPeers.filter((row) => row.includeInNewSpaces).map((
-        row,
-      ) => {
-        const peer = peers.find((entry) => entry.peerId === row.granteeNodeId);
-        return peer?.displayName ?? shortPeerId(row.granteeNodeId);
-      })}
+      mounts={mounts}
+      autoGrantPeers={autoGrantPeers}
       onClose={() => {
-        createModalOpen = false;
+        createModalOpen.value = false;
       }}
       onCreateShare={onCreate}
       onPickPath={pickPath}
@@ -330,36 +360,36 @@ export component App() {
 
     <CommandPalette
       onNavigate={(tab) => {
-        activeTab = tab;
+        activeTab.value = tab;
       }}
       onOpenCreate={() => {
-        createModalOpen = true;
+        createModalOpen.value = true;
       }}
       onOpenJoin={() => {
-        joinModalOpen = true;
+        joinModalOpen.value = true;
       }}
     />
 
     <JoinShareForm
       isOpen={joinModalOpen}
-      {mounts}
+      mounts={mounts}
       onClose={() => {
-        joinModalOpen = false;
+        joinModalOpen.value = false;
       }}
       onJoinShare={onJoin}
       onPickPath={pickPath}
     />
 
-    if (selectedShareId) {
+    @if (selectedShareId.value) {
       <ShareDetails
-        shareId={selectedShareId}
-        {mounts}
+        shareId={activeShareId}
+        mounts={mounts}
         onClose={() => {
-          selectedShareId = null;
+          selectedShareId.value = null;
         }}
         onTicketIssued={refreshTickets}
         onShareRemoved={() => {
-          selectedShareId = null;
+          selectedShareId.value = null;
           refreshSummary();
         }}
       />

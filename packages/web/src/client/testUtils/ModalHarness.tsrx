@@ -1,31 +1,32 @@
 import { track } from "ripple";
 import { Modal } from "../components/Modal.tsrx";
+import { type Reactive } from "../utils/reactive.mts";
 
-export component ModalHarness(&{
+export function ModalHarness({
   onClose,
   busy,
 }: {
   onClose?: () => void;
-  busy?: boolean;
-}) {
-  let &[isOpen] = track(false);
+  busy?: Reactive<boolean>;
+}) @{
+  const isOpen = track(false);
 
   <div>
     <button
       id="harness-trigger"
       type="button"
       onClick={() => {
-        isOpen = true;
+        isOpen.value = true;
       }}
     >
       "open"
     </button>
     <Modal
       title="Probe dialog"
-      {isOpen}
-      {busy}
+      isOpen={isOpen}
+      busy={busy}
       onClose={() => {
-        isOpen = false;
+        isOpen.value = false;
         onClose?.();
       }}
     >
