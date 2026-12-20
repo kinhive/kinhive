@@ -203,7 +203,7 @@ Merkle leaves are `BLAKE3(kinhive/page-leaf/v1 || page hash)`; interior nodes ar
 
 ### Content chunk framing
 
-File content is encrypted as chunked AES-256-GCM: the ciphertext blob carries a version byte, the plaintext length, the chunk count and one length-prefixed ciphertext per chunk of at most 256 KiB of plaintext. Chunk `i` uses nonce `0^4 || i` (eight bytes big-endian) and AAD `kinhive/content-chunk/v1 || i || chunk_count || plaintext_len` (little-endian), so a reordered, dropped or padded chunk fails. The content key of a version is `BLAKE3_keyed(Space secret, "kinhive/content-key/v1" || plaintext_hash)`.
+File content is encrypted as chunked AES-256-GCM: the ciphertext blob carries a version byte, the plaintext length, the chunk count and one length-prefixed ciphertext per chunk of at most 256 KiB of plaintext. Chunk `i` uses nonce `0^4 || i` (eight bytes big-endian) and AAD `kinhive/content-chunk/v1 || i || chunk_count || plaintext_len` (little-endian), so a reordered, dropped or padded chunk fails. The content key of a version is `BLAKE3_keyed(Space secret, "kinhive/content-key/v1" || plaintext_hash)`. The framing is sequential — each chunk's length prefix sits directly before its ciphertext — so sealing and opening proceed one chunk at a time and never hold the whole content in memory.
 
 ### K2 key envelope
 

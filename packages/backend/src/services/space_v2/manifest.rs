@@ -1,15 +1,17 @@
 //! The sequencer: snapshots, signed heads, history retention and compaction.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use iroh_blobs::Hash;
 use kinhive_protocol::{
-    CiphertextRef, EntryKind, ManifestEntry, SnapshotIndex, SymKey, build_snapshot_pages,
-    content_key, decode_page, decode_snapshot_index, decrypt_page, encode_snapshot_index,
-    encrypt_content, page_hash, plaintext_hash, snapshot_root,
+    CHUNK_SIZE, CiphertextRef, ContentSealer, EntryKind, ManifestEntry, SnapshotIndex, SymKey,
+    build_snapshot_pages, content_key, decode_page, decode_snapshot_index, decrypt_page,
+    encode_snapshot_index, page_hash, snapshot_root,
 };
+use tokio::io::AsyncReadExt;
 
 use crate::AppState;
 use crate::domain::space_v2_reducer::V2Event;
@@ -17,10 +19,13 @@ use crate::domain::space_v2_reducer::V2Event;
 use super::{PageSet, SpaceV2Service, read_blob, sign_owner_head, store_blob};
 
 /// One file of a desired snapshot: the sequencer's input.
+///
+/// The plaintext lives at `source` on disk and is streamed a chunk at a time;
+/// the sequencer never holds a whole file in memory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotFile {
     pub path: String,
-    pub content: Vec<u8>,
+    pub source: PathBuf,
     pub mtime_secs: Option<u64>,
 }
 
@@ -71,34 +76,40 @@ impl SpaceV2Service {
 
         for file in files {
             let existing = previous.get(&file.path);
-            let plaintext_hash = plaintext_hash(&file.content);
+            let size = tokio::fs::metadata(&file.source)
+                .await
+                .with_context(|| format!("stat {} while sequencing", file.source.display()))?
+                .len();
+            let plaintext_hash = hash_file(&file.source).await?;
             let key = content_key(&keys.space_secret, &plaintext_hash);
             if let Some(entry) = existing
                 && let EntryKind::File {
-                    size,
+                    size: previous_size,
                     mtime_secs,
                     content_key: existing_key,
                     ..
                 } = &entry.kind
-                && *size == file.content.len() as u64
+                && *previous_size == size
                 && *existing_key == key
                 && *mtime_secs == file.mtime_secs
             {
                 next.insert(file.path.clone(), entry.clone());
                 continue;
             }
-            let entry = if file.content.is_empty() {
+            let entry = if size == 0 {
                 ManifestEntry::empty_file(file.path.as_bytes().to_vec(), file.mtime_secs, key, seq)?
             } else {
-                let ciphertext = encrypt_content(&key, &file.content)?;
-                let size = ciphertext.len() as u64;
-                let hash = store_blob(state, space_id, ciphertext).await?;
+                let (hash, ciphertext_len) =
+                    store_encrypted_content(state, space_id, &file.source, &key, size).await?;
                 ManifestEntry::file(
                     file.path.as_bytes().to_vec(),
-                    file.content.len() as u64,
+                    size,
                     file.mtime_secs,
                     key,
-                    vec![CiphertextRef { hash, size }],
+                    vec![CiphertextRef {
+                        hash,
+                        size: ciphertext_len,
+                    }],
                     seq,
                 )?
             };
@@ -542,6 +553,113 @@ impl SpaceV2Service {
         }
         hashes
     }
+}
+
+/// Streams `source` through blake3, returning its plaintext hash.
+async fn hash_file(source: &Path) -> Result<[u8; 32]> {
+    let mut file = tokio::fs::File::open(source)
+        .await
+        .with_context(|| format!("open {} while hashing", source.display()))?;
+    let mut hasher = blake3::Hasher::new();
+    let mut buf = vec![0u8; CHUNK_SIZE];
+    loop {
+        let read = file.read(&mut buf).await?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+    }
+    Ok(*hasher.finalize().as_bytes())
+}
+
+/// Seals `source` chunk by chunk straight into the blob store; returns the
+/// ciphertext blob hash and its length.
+async fn store_encrypted_content(
+    state: &AppState,
+    space_id: &str,
+    source: &Path,
+    key: &SymKey,
+    total_len: u64,
+) -> Result<([u8; 32], u64)> {
+    let file = tokio::fs::File::open(source)
+        .await
+        .with_context(|| format!("open {} for sequencing", source.display()))?;
+    let sealer = ContentSealer::new(key, total_len)?;
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<std::io::Result<bytes::Bytes>>(2);
+    let producer = tokio::spawn(async move { encrypt_file(file, sealer, total_len, tx).await });
+    let stream = futures_util::stream::poll_fn(move |cx| rx.poll_recv(cx));
+    let stored = state
+        .blobs
+        .blobs()
+        .add_stream(stream)
+        .await
+        .temp_tag()
+        .await
+        .context("store encrypted content");
+    let produced = producer.await.context("content encrypt task panicked")?;
+    let tag = stored?;
+    let (digest, blob_len) = produced?;
+    let hash: [u8; 32] = *tag.hash().as_bytes();
+    drop(tag);
+    if digest != hash {
+        bail!("stored content hash differs from the sealed content digest");
+    }
+    state
+        .blob_share_index
+        .register(Hash::from(hash), space_id)
+        .await;
+    Ok((hash, blob_len))
+}
+
+/// Reads the plaintext in chunk-size pieces, seals each, and feeds the framed
+/// ciphertext to the blob import stream; returns the ciphertext digest and size.
+async fn encrypt_file(
+    mut file: tokio::fs::File,
+    sealer: ContentSealer,
+    total_len: u64,
+    tx: tokio::sync::mpsc::Sender<std::io::Result<bytes::Bytes>>,
+) -> Result<([u8; 32], u64)> {
+    let mut sealer = Some(sealer);
+    let mut hasher = blake3::Hasher::new();
+    let mut blob_len = 0u64;
+    let header = sealer.as_ref().expect("sealer").header();
+    hasher.update(&header);
+    blob_len += header.len() as u64;
+    if tx.send(Ok(bytes::Bytes::from(header))).await.is_err() {
+        bail!("content import stream closed before the header");
+    }
+    let mut buf = vec![0u8; CHUNK_SIZE];
+    let mut remaining = total_len;
+    while remaining > 0 {
+        let want = remaining.min(CHUNK_SIZE as u64) as usize;
+        file.read_exact(&mut buf[..want])
+            .await
+            .with_context(|| "source file is shorter than its declared length")?;
+        remaining -= want as u64;
+        let mut sealed = Vec::new();
+        sealer
+            .as_mut()
+            .expect("sealer")
+            .seal(&buf[..want], &mut sealed)?;
+        if sealed.is_empty() {
+            continue;
+        }
+        hasher.update(&sealed);
+        blob_len += sealed.len() as u64;
+        if tx.send(Ok(bytes::Bytes::from(sealed))).await.is_err() {
+            bail!("content import stream closed mid-file");
+        }
+    }
+    let mut tail = Vec::new();
+    sealer.take().expect("sealer").finish(&mut tail)?;
+    if !tail.is_empty() {
+        hasher.update(&tail);
+        blob_len += tail.len() as u64;
+        if tx.send(Ok(bytes::Bytes::from(tail))).await.is_err() {
+            bail!("content import stream closed before the last chunk");
+        }
+    }
+    Ok((*hasher.finalize().as_bytes(), blob_len))
 }
 
 /// The current epoch key from the key store, checked against the projection.

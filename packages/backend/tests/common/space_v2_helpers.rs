@@ -110,11 +110,21 @@ pub async fn join_v2_fetch_only(
     Ok(())
 }
 
-/// One snapshot input file.
+/// One snapshot input file, spooled to disk because the sequencer streams it.
 pub fn file(path: &str, content: &[u8]) -> SnapshotFile {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!("kinhive-v2-inputs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create snapshot input dir");
+    let source = dir.join(format!(
+        "{}-{}",
+        NEXT.fetch_add(1, Ordering::SeqCst),
+        path.replace(['/', '\\'], "_")
+    ));
+    std::fs::write(&source, content).expect("write snapshot input");
     SnapshotFile {
         path: path.to_owned(),
-        content: content.to_vec(),
+        source,
         mtime_secs: Some(1_800_000_000),
     }
 }

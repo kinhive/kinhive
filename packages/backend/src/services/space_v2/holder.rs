@@ -6,13 +6,15 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use iroh::EndpointId;
 use iroh_blobs::Hash;
 use kinhive_protocol::{
-    EntryKind, HeadAcceptance, ManifestEntry, OwnedWindow, SignedHead, VerifiedHead, decode_page,
-    decode_snapshot_index, decrypt_content, decrypt_page, page_hash, plaintext_hash, verify_head,
+    CHUNK_SIZE, ContentReader, EntryKind, HeadAcceptance, ManifestEntry, OwnedWindow, SignedHead,
+    VerifiedHead, decode_page, decode_snapshot_index, decrypt_page, page_hash, plaintext_hash,
+    verify_head,
 };
+use tokio::io::AsyncReadExt;
 
 use crate::AppState;
 use crate::domain::space_v2_reducer::V2State;
@@ -448,11 +450,22 @@ impl SpaceV2Service {
         else {
             return Ok(None);
         };
-        let mut plaintext = Vec::new();
         let mut hashes = Vec::new();
+        let root = mirror_root(state, space_id).await?;
+        let mut destination = DestinationFile::create(&root, path)?;
+        let mut plaintext_hasher = blake3::Hasher::new();
+        let mut written = 0u64;
+        let mut buffer = vec![0u8; CHUNK_SIZE];
         for reference in ciphertexts.as_slice() {
             hashes.push(reference.hash);
-            let Some(bytes) = super::read_blob(state, &reference.hash).await? else {
+            let blob = Hash::from(reference.hash);
+            if !state
+                .blobs
+                .blobs()
+                .has(blob)
+                .await
+                .context("probe content blob")?
+            {
                 let owner = space
                     .runtime
                     .join
@@ -460,25 +473,36 @@ impl SpaceV2Service {
                     .and_then(|join| join.owner_id())
                     .ok_or_else(|| anyhow!("space {space_id} has no owner address"))?;
                 fetch_blob(state, owner, &reference.hash).await?;
-                let Some(bytes) = super::read_blob(state, &reference.hash).await? else {
-                    bail!("ciphertext {:02x?} unavailable after fetch", reference.hash);
-                };
-                let clear = decrypt_content(key, &bytes)?;
-                plaintext.extend_from_slice(&clear);
-                continue;
-            };
-            if plaintext_hash(&bytes) != reference.hash {
+            }
+            let mut reader = state.blobs.blobs().reader(blob);
+            let mut content = ContentReader::new(key);
+            let mut ciphertext_hasher = blake3::Hasher::new();
+            let mut clear = Vec::new();
+            loop {
+                let read = reader
+                    .read(&mut buffer)
+                    .await
+                    .context("read content blob")?;
+                if read == 0 {
+                    break;
+                }
+                ciphertext_hasher.update(&buffer[..read]);
+                clear.clear();
+                content.push(&buffer[..read], &mut clear)?;
+                plaintext_hasher.update(&clear);
+                written += clear.len() as u64;
+                destination.write(&clear)?;
+            }
+            content.finish()?;
+            if *ciphertext_hasher.finalize().as_bytes() != reference.hash {
                 bail!("ciphertext hash mismatch");
             }
-            let clear = decrypt_content(key, &bytes)?;
-            plaintext.extend_from_slice(&clear);
         }
-        if plaintext.len() as u64 != *size {
+        if written != *size {
             bail!("decrypted size differs from the manifest entry");
         }
-        let root = mirror_root(state, space_id).await?;
-        write_destination(&root, path, &plaintext)?;
-        let plaintext_digest = plaintext_hash(&plaintext);
+        destination.commit()?;
+        let plaintext_digest = *plaintext_hasher.finalize().as_bytes();
         service.with_space(space_id, |slot| {
             slot.runtime
                 .materialized
@@ -593,18 +617,37 @@ async fn mirror_root(state: &Arc<AppState>, space_id: &str) -> Result<PathBuf> {
     Ok(PathBuf::from(root))
 }
 
-/// Writes `bytes` to `root/relative` through a containment-checked path.
-fn write_destination(root: &Path, relative: &str, bytes: &[u8]) -> Result<()> {
-    let target = safe_join(root, relative)?;
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
+/// Destination write through a temp file beside the target: bytes go out as
+/// they decrypt, are fsynced, and renamed over the target on commit.
+struct DestinationFile {
+    tmp: PathBuf,
+    target: PathBuf,
+    file: std::fs::File,
+}
+
+impl DestinationFile {
+    fn create(root: &Path, relative: &str) -> Result<Self> {
+        let target = safe_join(root, relative)?;
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let tmp = target.with_extension("kinhive-tmp");
+        let file = std::fs::File::create(&tmp)?;
+        Ok(Self { tmp, target, file })
     }
-    let tmp = target.with_extension("kinhive-tmp");
-    let mut file = std::fs::File::create(&tmp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    std::fs::rename(&tmp, &target)?;
-    Ok(())
+
+    fn write(&mut self, bytes: &[u8]) -> Result<()> {
+        self.file.write_all(bytes)?;
+        Ok(())
+    }
+
+    fn commit(self) -> Result<()> {
+        let Self { tmp, target, file } = self;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, &target)?;
+        Ok(())
+    }
 }
 
 async fn remove_destination(state: &Arc<AppState>, space_id: &str, relative: &str) {

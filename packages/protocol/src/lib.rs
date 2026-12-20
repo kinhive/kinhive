@@ -32,9 +32,9 @@ pub use head::{
 };
 pub use id::{SpaceCapability, SpaceId, SpaceIdParseError};
 pub use key::{
-    CHUNK_SIZE, KeyEnvelope, KeyError, SymKey, content_key, decrypt_content, deny_node_hash,
-    encrypt_content, envelope_lookup, keyed_node_hash, open_epoch_key, plaintext_hash,
-    seal_epoch_key,
+    CHUNK_SIZE, ContentReader, ContentSealer, KeyEnvelope, KeyError, SymKey, content_key,
+    decrypt_content, deny_node_hash, encrypt_content, envelope_lookup, keyed_node_hash,
+    open_epoch_key, plaintext_hash, seal_epoch_key,
 };
 pub use owned::{
     AllowAll, DenyKey, DenyView, DeviceCertificate, OwnedWindow, OwnedWindowBody, ScopeEntry,
